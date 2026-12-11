@@ -1120,7 +1120,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 /** The fields a track writes under their own names. */
 const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
-    "output", "sends", "children", "route_children", "solo_safe", "instrument",
+    "output", "sends", "children", "folder", "route_children", "solo_safe", "instrument",
     "frozen", "timebase", "record_inputs", "automation_mode"];
 
 /** **What a region's lock holds** ({@link Region.lock}). */
@@ -1794,6 +1794,20 @@ export class Track extends Held {
     set children(tracks: Iterable<Track>) {
         const ids = [...tracks].map((t) => t.ident);
         this.#set("children", ids.length > 0 ? ids : undefined, "set a folder's tracks");
+    }
+
+    /**
+     * **A folder**, whether it holds tracks yet or not: what keeps a folder
+     * made empty, or emptied, one. A track that holds tracks is a folder
+     * whatever this says.
+     */
+    get folder(): boolean {
+        const found = this.found(true);
+        return found.folder === true || ((found.children as number[] | undefined)?.length ?? 0) > 0;
+    }
+
+    set folder(value: boolean) {
+        this.#set("folder", value ? true : undefined, "make a track a folder");
     }
 
     /**

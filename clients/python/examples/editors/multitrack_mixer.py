@@ -36,10 +36,15 @@ What to do in the window:
 - **The master's width**, the choice under its effects: *Mono* folds the
   two tracks into one channel, heard in the middle, and *Stereo* puts them
   back; Ctrl+Z takes it back too.
-- **A folder**: hold a box of each take and Track > Make a folder, then its
-  header's ``-`` folds the two tracks out of the stack and its ``+`` brings
-  them back (Track > Fold or unfold the folders does it to every folder),
-  no edit and nothing heard otherwise.
+- **A folder**: press the first track's header, Ctrl+press the second's,
+  and Track > New folder: a folder over the two, which only holds them, so
+  it has no strip in the mixer and no dials. Its mute silences both, and
+  each keeps its own. Track > Sum the folder gives it a strip, and the two
+  go to it; turned off, the strip goes. A header dragged out from under
+  the folder takes its track out, and dragged back under it puts it in.
+  The folder's ``-`` folds the two tracks out of the stack and its ``+``
+  brings them back (Track > Fold or unfold the folders does it to every
+  folder), no edit and nothing heard otherwise.
 
 Run it as a script (``python multitrack_mixer.py``) or cell by cell
 (``# %%``). Needs a display and a GPU adapter.

@@ -499,6 +499,15 @@ reads it, `"post_fader"`, `"pre_fader"` or `"pre_effects"`, as the choice
 under the strip's meter does; on the structure it is the track's
 `meter_tap` (`meterTap`).
 
+`make_folder(tracks, name=, sum=)` (`makeFolder`) makes a folder over the
+tracks named, or over the tracks held, or an empty one with none held; with
+`sum` it sums them. `set_folder(tracks, folder)` (`setFolder`) puts tracks in
+a folder, after the tracks it holds, or takes each out of its folder with no
+folder named. `folder_sum(folder, sum=)` (`folderSum`) turns a folder's sum
+on or off (the other state when `sum` is not given). On the structure a
+folder is a track whose `folder` is set or that has `children`, and its sum
+is its `route_children` with a bus as its `feed`.
+
 `fold(folder, folded)` folds a folder or unfolds it (the other state when
 `folded` is not given; every folder when none is named), and `folded` lists
 the folders the window folds. A fold is the window's state and no edit.

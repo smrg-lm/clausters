@@ -354,20 +354,30 @@ impl Multitrack {
             // tracks of a group were chosen by holding a box on each)*: a
             // plain press holds it alone and lets go of the boxes, one kind of
             // hold at a time; Ctrl adds it to the tracks held or lets go of
-            // it. What the owner's verbs over tracks act on, told to it.
+            // it. A folder is held with every track it holds. What the
+            // owner's verbs over tracks act on, told to it.
             track::HeaderPart::Body => {
                 if input.clicks >= 2 {
                     return self.add_track(track + 1);
                 }
                 let name = self.tracks[track].name.clone();
+                // **a folder holds the tracks it holds with it**
+                let mut group = vec![name.clone()];
+                if self.is_folder(&name) {
+                    group.extend(self.held_by(&name));
+                }
                 if input.mods.ctrl {
-                    if let Some(at) = self.held_tracks.iter().position(|n| *n == name) {
-                        self.held_tracks.remove(at);
+                    if self.held_tracks.contains(&name) {
+                        self.held_tracks.retain(|n| !group.contains(n));
                     } else {
-                        self.held_tracks.push(name);
+                        for held in group {
+                            if !self.held_tracks.contains(&held) {
+                                self.held_tracks.push(held);
+                            }
+                        }
                     }
                 } else {
-                    self.held_tracks = vec![name];
+                    self.held_tracks = group;
                     self.selected.clear();
                 }
                 self.track = Some(track);

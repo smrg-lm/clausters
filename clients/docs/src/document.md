@@ -1783,9 +1783,12 @@ width and a name. A track's `output` is the bus its signal goes to (`None`,
 the master); its `sends` each carry it to a bus at its own `level`, `pan`
 and mute, from a **tap**: `"pre_effects"`, `"pre_fader"` (heard whatever
 its fader says) or `"post_fader"`. A track whose `feed` is a bus is a
-**group** (or a return): it plays what reaches that bus. A track's
-`children` make it a folder, which holds them for display and edits, and
-with `{{api route_children}}` takes the output of each child that names none.
+**group** (or a return): it plays what reaches that bus. A **folder** is
+a track whose `folder` is set or that has `children`: it holds them, to
+show, hide, mute, solo and select them together, and carries no signal of
+its own. With `{{api route_children}}` and a bus as its `feed` it **sums**
+them: the output of each child that names none goes to its bus. A folder
+that does not sum has no strip and plays nothing.
 
 ```python
 from clausters.document import Send

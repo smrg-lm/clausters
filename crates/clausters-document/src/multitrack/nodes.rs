@@ -341,8 +341,8 @@ pub struct PlannedTrack {
     pub width: f32,
     /// `1.0` when it is muted: its own mute, a hand's.
     pub mute: f32,
-    /// **`1.0` when a solo elsewhere silences it** ([`super::routing::solo_muted`]),
-    /// a port of its own beside its mute.
+    /// **`1.0` when a solo elsewhere or a folder's mute silences it**
+    /// ([`super::routing::silenced`]), a port of its own beside its mute.
     #[serde(default)]
     pub solo_mute: f32,
     /// **What its VCAs scale it by** ([`super::links::vca_of`]), a gain of
@@ -790,7 +790,8 @@ pub fn track_gain(track: &Track) -> f32 {
     crate::multitrack::picture::level_of(track) as f32
 }
 
-/// **What silences a track**: its own mute, or somebody else's solo.
+/// **What silences a track**: its own mute, somebody else's solo, or the
+/// mute of a folder that holds it.
 ///
 /// The document records that a track was *marked* soloed and stops there,
 /// because what a mark does to everything else is a rule about a mixer and not
@@ -799,7 +800,7 @@ pub fn track_gain(track: &Track) -> f32 {
 /// and a track that is both soloed and muted is still muted -- a mute is a
 /// statement about *this* track and a solo is a statement about the others.
 pub fn track_mute(multitrack: &Multitrack, track: &Track) -> f32 {
-    let silent = track.muted || super::routing::solo_muted(multitrack).contains(&track.id);
+    let silent = track.muted || super::routing::silenced(multitrack).contains(&track.id);
     if silent { 1.0 } else { 0.0 }
 }
 
@@ -1032,11 +1033,12 @@ pub fn plan_voiced(
     let frames = |secs: f64| secs * sample_rate;
     let mut widths: Vec<(usize, usize)> = Vec::new();
     let mut tracks = Vec::new();
-    let soloed_away = super::routing::solo_muted(multitrack);
+    let soloed_away = super::routing::silenced(multitrack);
 
     for track in &multitrack.tracks {
-        // **a VCA's track has no node**: its gain is its members'
-        if super::links::is_vca(multitrack, track.id) {
+        // **a VCA's track has no node**: its gain is its members'; nor has
+        // a folder that does not sum, which only holds tracks
+        if super::links::is_vca(multitrack, track.id) || !track.has_strip() {
             continue;
         }
         let channels = track.channels.max(1);

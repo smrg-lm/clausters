@@ -3958,3 +3958,78 @@ fn zoom_to_fit_fits_the_tracks_to_the_height_drawn() {
         "never below the floor"
     );
 }
+
+/// **A folder that does not sum has no strip**: its header is its mute, its
+/// solo and its fold; a press on it holds it with every track it holds; and
+/// its menu, as every track's, offers the folders a track can go in, the one
+/// it can come out of and a folder's sum, each reported to the owner.
+#[test]
+fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 330.0);
+    let len = 1000.0;
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["f", "Drums", 100, 0, 0, 1, 1, 0, 1,
+                       "noise", "", 100, 0, 0, 1, 1, 0, 1,
+                       "tone", "", 100, 0, 0, 1, 1, 0, 1],
+            "folders": ["noise", "f"],
+            "folder_sums": ["f", 0, "e", 0],
+            "folded": ""}"#,
+    ));
+    let folder = mt.header(&mt.tracks[0], 100.0);
+    assert!(folder.dials.is_empty() && folder.curves.is_none() && folder.meters.is_empty());
+    assert_eq!(
+        (folder.mute, folder.solo, folder.fold),
+        (Some(false), Some(false), Some(false))
+    );
+    let track = mt.header(&mt.tracks[1], 100.0);
+    assert_eq!(track.dials.len(), 3, "a track keeps its strip");
+    // summing, it has its strip
+    mt.set("folder_sums", &serde_json::json!(["f", 1]));
+    assert_eq!(mt.header(&mt.tracks[0], 100.0).dials.len(), 3);
+    mt.set("folder_sums", &serde_json::json!(["f", 0]));
+
+    // a press on the folder's header holds it and what it holds
+    let inp = input(&m, rect, len);
+    let at = mt.track_rects(rect, &Metrics::default());
+    let beside = |i: usize| (f64::from(rect.x) + 4.0, f64::from(at[i].y) + 2.0);
+    mt.press(beside(0), &inp);
+    mt.release(beside(0), true, &inp);
+    assert_eq!(mt.held_tracks, ["f", "noise"]);
+
+    // the menu over the third: into the folder; over the second: out of it
+    let verbs = |entries: &[crate::host::menu::Entry]| -> Vec<String> {
+        entries
+            .iter()
+            .flat_map(|e| {
+                e.submenu()
+                    .map(|s| s.iter().filter_map(|e| e.verb.clone()).collect::<Vec<_>>())
+                    .unwrap_or_else(|| e.verb.clone().into_iter().collect())
+            })
+            .filter(|v| v.starts_with("set_folder") || v.starts_with("folder_sum"))
+            .collect()
+    };
+    let menu = mt.context_at(beside(2), &inp);
+    assert_eq!(verbs(&menu), ["set_folder:tone:f"]);
+    let menu = mt.context_at(beside(1), &inp);
+    assert_eq!(verbs(&menu), ["set_folder:noise:"], "out of its own");
+    let menu = mt.context_at(beside(0), &inp);
+    assert_eq!(verbs(&menu), ["folder_sum:f"], "a folder sums");
+    assert_eq!(
+        mt.commanded("set_folder:tone:f")
+            .expect("taken")
+            .into_messages(),
+        vec![vec![
+            OscType::String("set_folder".into()),
+            OscType::String("tone".into()),
+            OscType::String("f".into()),
+        ]]
+    );
+    assert_eq!(
+        mt.commanded("folder_sum:f").expect("taken").into_messages(),
+        vec![vec![
+            OscType::String("folder_sum".into()),
+            OscType::String("f".into()),
+        ]]
+    );
+}

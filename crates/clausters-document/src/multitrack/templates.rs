@@ -75,6 +75,7 @@ pub fn template_of(multitrack: &Multitrack, track: NodeId, curves: bool) -> Opti
     held.frozen = None;
     held.children.clear();
     held.route_children = false;
+    held.folder = false;
     if !curves {
         held.automation.clear();
     } else {

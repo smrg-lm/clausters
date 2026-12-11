@@ -3,7 +3,8 @@
 //!
 //! What a menu offers here is what has no gesture of its own: which of a
 //! clip's or a track's curves are shown, one at a time -- the `A` of a header
-//! shows or hides them all at once -- and how tall the rows are as a whole.
+//! shows or hides them all at once -- the folder a track is in and whether a
+//! folder sums, and how tall the rows are as a whole.
 //! A box is moved, trimmed and faded by the hand, and those are not here.
 //!
 //! An entry's verb carries its subject (`show:<curve>:<0|1>`, `add_track:<at>`),
@@ -24,6 +25,11 @@ const ADD_TRACK: &str = "add_track";
 const RESET_HEIGHTS: &str = "reset_heights";
 /// Every row at its floor.
 const COMPACT: &str = "compact_tracks";
+/// Puts a track in a folder, or takes it out with no folder:
+/// `set_folder:<track>:<folder>`, reported to the owner as it is.
+const SET_FOLDER: &str = "set_folder";
+/// Turns a folder's sum on or off: `folder_sum:<folder>`.
+const FOLDER_SUM: &str = "folder_sum";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
@@ -54,15 +60,71 @@ impl Multitrack {
         };
         if let Some(i) = track.filter(|_| out.is_empty()) {
             let owner = &self.tracks[i].name;
-            out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
-            out.extend(self.curve_offers(&self.curves, owner));
-            out.push(Entry::separator());
+            if self.has_strip(owner) {
+                out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
+                out.extend(self.curve_offers(&self.curves, owner));
+                out.push(Entry::separator());
+            }
+            out.extend(self.folder_entries(i));
         }
         let at = track.map_or(self.tracks.len(), |i| i + 1);
         out.push(Entry::action("Add Track", &format!("{ADD_TRACK}:{at}")));
         out.push(Entry::separator());
         out.push(Entry::action("Reset Track Heights", RESET_HEIGHTS));
         out.push(Entry::action("Compact Tracks", COMPACT));
+        out
+    }
+
+    /// **What a track's menu offers of folders**: a submenu of the folders
+    /// it can be put in (none it holds, nor its own), its folder's name to
+    /// take it out of, and a folder's sum; nothing in a multitrack with no
+    /// folder.
+    fn folder_entries(&self, i: usize) -> Vec<Entry> {
+        if !self.tracks.iter().any(|t| self.is_folder(&t.name)) {
+            return Vec::new();
+        }
+        let track = &self.tracks[i].name;
+        let mine = self.held_by(track);
+        let label = |name: &str| {
+            self.tracks.iter().find(|t| t.name == name).map_or_else(
+                || name.to_string(),
+                |t| {
+                    if t.label.is_empty() {
+                        t.name.clone()
+                    } else {
+                        t.label.clone()
+                    }
+                },
+            )
+        };
+        let holder = self.folders.get(track);
+        let into: Vec<Entry> = self
+            .tracks
+            .iter()
+            .filter(|t| self.is_folder(&t.name))
+            .filter(|t| t.name != *track && !mine.contains(&t.name) && Some(&t.name) != holder)
+            .map(|t| Entry::action(&label(&t.name), &format!("{SET_FOLDER}:{track}:{}", t.name)))
+            .collect();
+        let mut out = Vec::new();
+        if into.is_empty() {
+            out.push(Entry::action("Put in Folder", "").disabled());
+        } else {
+            out.push(Entry::opens("Put in Folder", into));
+        }
+        if let Some(holder) = holder {
+            out.push(Entry::action(
+                &format!("Take Out of {}", label(holder)),
+                &format!("{SET_FOLDER}:{track}:"),
+            ));
+        }
+        if self.is_folder(track) {
+            out.push(Entry::check(
+                "Sum the Folder",
+                &format!("{FOLDER_SUM}:{track}"),
+                self.has_strip(track),
+            ));
+        }
+        out.push(Entry::separator());
         out
     }
 
@@ -159,6 +221,20 @@ impl Multitrack {
                     _ => None,
                 }
             }
+            // **A track put in a folder or taken out, a folder's sum**: the
+            // owner's edits, so the pick says which and the owner answers
+            SET_FOLDER => {
+                let (track, folder) = rest.split_once(':')?;
+                Some(Events::message(vec![
+                    OscType::String(SET_FOLDER.into()),
+                    OscType::String(track.to_string()),
+                    OscType::String(folder.to_string()),
+                ]))
+            }
+            FOLDER_SUM => Some(Events::message(vec![
+                OscType::String(FOLDER_SUM.into()),
+                OscType::String(rest.to_string()),
+            ])),
             RESET_HEIGHTS => {
                 self.reset_heights();
                 Some(Events::none())

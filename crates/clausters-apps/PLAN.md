@@ -2956,7 +2956,12 @@ each with one name.
   mixer's edit and mix groups, the VCA and the quick link. It stops being
   called a group.
 
-- ⬜ **X68 - A folder is a container, and its sum a switch.** What the
+- ✅ **X68 - A folder is a container, and its sum a switch.** *(Done
+  2026-12-11: `Track::folder`, `is_folder`, `sums`, `has_strip`;
+  `routing::put_in_folder`, `contain_by_place`, `tree_order`, `silenced`;
+  the verbs `make_folder` (with `sum`), `set_folder`, `folder_sum`; the
+  multitrack's `folder_sums` prop; both clients' members and `Track.folder`.)*
+  What the
   field's editors agree on, read in their manuals: a folder is made empty
   or over the tracks held; tracks are put in it and taken out of it by
   dragging their headers and by a verb; its fold hides them; its mute and
@@ -2978,12 +2983,11 @@ each with one name.
     again, the bus removed when nothing else reads or writes it), one
     entry. A track put in a summing folder that names no output goes to
     its bus; one that names an output keeps it, and stays in the folder.
-  - **The hand**: a header dragged onto the middle of a folder's header
-    puts the tracks held in it, and onto the edge of a row moves them as it
-    does now (out of a folder when the row is outside it); the folder's
-    header shows whether it sums; Track > *New folder*, *Put in folder*,
-    *Take out of folder* and *Sum the folder*, and the header's context
-    menu, name the same verbs.
+  - **The hand**: a header dragged among a folder's tracks puts its track
+    in it, and among tracks no folder holds takes it out (decided in
+    landing, below); the folder's header shows whether it sums by having a
+    strip or not; the Track menu and the header's context menu name the
+    same verbs.
   - **What reaches the children**: the folder's mute and solo are applied
     to its children by the routing's rule (`routing::solo_muted` and the
     mute the plan writes), never by copying them onto the children's own
@@ -3000,6 +3004,37 @@ each with one name.
   folder's mute and solo silence its children without changing their
   toggles, nested; the editor's manual and both clients' books say what a
   folder is, against a bus track and a link.
+
+  **Decided in landing:**
+  - **A drag puts a track in by where it lands**, not by a zone of the
+    folder's header: a row moved (or added) takes the folder whose header
+    is the row above it, else the folder that holds the row above it, else
+    none (`routing::contain_by_place`, run by `picture::read_rows` on every
+    `tracks` report). So the existing header drag is the gesture, out as
+    well as in, and a folder dragged carries what it holds, since the rows
+    are always in tree order (`routing::tree_order`: each folder followed
+    by what it holds). A track dropped right under a folder's last track
+    stays in it; dropped under a track no folder holds, it comes out.
+  - **A folder made empty is `Track::folder`**, a field of its own: the
+    containment alone (`children`) cannot say a folder holds nothing yet.
+    A track that holds tracks is a folder whatever the field says, so an
+    older file reads as it did.
+  - **A folder's mute and solo use the strip's `solo_mute` port**
+    (`routing::silenced`: a solo elsewhere, or a folder muted over the
+    track), and a folder soloed solos what it holds, as a VCA does.
+  - **What the hand holds**: a press on a folder's header holds it with
+    every track it holds, and a verb over held tracks moves a folder with
+    its tracks rather than each of them (`put_in_folder` leaves a track
+    whose folder is a member where it is).
+  - **The menus**: Track > *New folder*, *Take out of the folder* and *Sum
+    the folder*; the header's menu, *Put in Folder* (a submenu of the
+    folders it can go in), *Take Out of* its folder and *Sum the Folder*,
+    reported as `"set_folder" <track> <folder>` and `"folder_sum"
+    <folder>`; none of them in a multitrack with no folder. A folder made
+    by hand does not sum.
+  - **No regions on a folder** is not refused yet: a bus track does not
+    refuse a box either, and both are one rule, written in Found by use
+    ("A box can be placed on a track that plays no regions").
 
 - ⬜ **X69 - Links are named apart from the sum.** The mixer's *Groups*
   tab, its entries and its verbs called a link set a group, and a console
@@ -3554,6 +3589,16 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
+- ⬜ **A folder's row shows what it holds, and edits it** *(2026-12-11,
+  landing `X68`)*. The field's editors draw on a folder's row an overview
+  of the boxes of the tracks it holds, and an edit made there (a move, a
+  split, a delete over a span) is made on every one of them; a folded
+  folder is then still read and edited. Here a folder's row is empty. It
+  needs the row to draw boxes it does not own, and an edit of them to be
+  the tracks' own edits, which is what an edit link already does
+  (`links::linked_regions`), so containment would act as a link set for
+  edits, as the design's "folder selection" says.
+
 - ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
   removing the gain envelope's preview)*. An effect that runs in real time
   can be heard on the take as it plays and then rendered into it, with
@@ -3846,6 +3891,15 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A box can be placed on a track that plays no regions** *(2026-12-11,
+  landing `X68`)*. A track fed by a bus plays no regions (`nodes::plan`
+  plans none for it) and a folder that does not sum has no node, but a box
+  dragged, pasted or imported onto either lands there and is silent, with
+  nothing drawn to say so. **What is wanted:** one rule, a track that plays
+  no regions takes no box, asked of the track's structure (its feed and
+  whether it has a strip) by the host's landing and by the document's
+  placing alike.
 
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a

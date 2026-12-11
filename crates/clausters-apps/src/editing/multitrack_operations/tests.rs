@@ -3878,11 +3878,16 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let refused = f.gesture(39, 25, "set_master_width", json!([{"channels": 9}]));
     assert!(json!(refused.effects).to_string().contains("channels wide"));
 
-    // a folder over the two
-    f.gesture(39, 14, "make_folder", json!([{"tracks": [a.0, b.0]}]));
+    // a folder over the two, summing them
+    f.gesture(
+        39,
+        14,
+        "make_folder",
+        json!([{"tracks": [a.0, b.0], "sum": true}]),
+    );
     let folder = tracks(&f)[0].clone();
     assert_eq!(folder.children, vec![a, b]);
-    assert!(folder.route_children);
+    assert!(folder.sums());
     assert_eq!(f.editor().multitrack().buses.len(), 2);
 
     // folded by a script and unfolded by its header's toggle: the window's
@@ -3910,13 +3915,130 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert!(
         json!(refused.effects)
             .to_string()
-            .contains("holds no tracks")
+            .contains("is not a folder")
     );
     // the menu's: every folder folded, then every one unfolded
     f.gesture(39, 18, "fold", json!([]));
     assert_eq!(f.editor().folded(), vec![folder.id]);
     f.gesture(39, 19, "fold", json!([]));
     assert!(f.editor().folded().is_empty());
+}
+
+/// **A folder is a container, and its sum a switch**: made empty, filled
+/// by a script, by the header's menu and by a drag, emptied, each one edit
+/// undone whole; it has no strip until it sums, and its sum turned off
+/// takes away the bus nothing else uses.
+#[test]
+fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
+    let mut f = Fixture::new();
+    let measured = f.open("folders", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    for seq in 1..=3 {
+        f.drop(
+            seq,
+            "sources",
+            items.clone(),
+            json!({"at": 0.0, "track": null}),
+        );
+    }
+    let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
+    let order = |f: &Fixture| tracks(f).iter().map(|t| t.id).collect::<Vec<_>>();
+    let (a, b, c) = (tracks(&f)[0].id, tracks(&f)[1].id, tracks(&f)[2].id);
+
+    // an empty folder, with nothing held: after every track, no strip
+    f.gesture(39, 4, "make_folder", json!([{"name": "Drums"}]));
+    let folder = tracks(&f)[3].clone();
+    assert!(folder.is_folder() && folder.children.is_empty());
+    assert!(!folder.has_strip());
+    assert_eq!(f.editor().multitrack().buses.len(), 0);
+    assert_eq!(
+        f.editor().picture(40)["folder_sums"],
+        json!([folder.id.0.to_string(), 0])
+    );
+
+    // a script puts the first two in it: they follow it
+    f.gesture(
+        39,
+        5,
+        "set_folder",
+        json!([{"tracks": [a.0, b.0], "folder": folder.id.0}]),
+    );
+    assert_eq!(order(&f), vec![c, folder.id, a, b]);
+    assert_eq!(tracks(&f)[1].children, vec![a, b]);
+    // undone whole
+    f.gesture(39, 6, "undo", json!([]));
+    assert_eq!(order(&f), vec![a, b, c, folder.id]);
+    f.gesture(39, 7, "redo", json!([]));
+    assert_eq!(order(&f), vec![c, folder.id, a, b]);
+
+    // the header's menu takes the second out
+    f.gesture(40, 8, "set_folder", json!([b.0.to_string(), ""]));
+    assert_eq!(tracks(&f)[1].children, vec![a]);
+    assert_eq!(order(&f), vec![c, folder.id, a, b]);
+    // and puts the third in
+    f.gesture(
+        40,
+        9,
+        "set_folder",
+        json!([c.0.to_string(), folder.id.0.to_string()]),
+    );
+    assert_eq!(order(&f), vec![folder.id, a, c, b]);
+
+    // a drag: the last row moved under the folder's header goes in
+    let row = |id: clausters_document::NodeId| {
+        vec![
+            json!(id.0.to_string()),
+            json!(""),
+            json!(100),
+            json!(0),
+            json!(0),
+            json!(1),
+            json!(0),
+            json!(0),
+            json!(1),
+        ]
+    };
+    let rows: Vec<Value> = [folder.id, b, a, c].into_iter().flat_map(row).collect();
+    f.gesture(40, 10, "tracks", Value::Array(rows));
+    assert_eq!(tracks(&f)[0].children, vec![b, a, c]);
+    // and one moved past the folder's tracks comes out
+    let rows: Vec<Value> = [folder.id, a, c, b].into_iter().flat_map(row).collect();
+    f.gesture(40, 11, "tracks", Value::Array(rows));
+    assert_eq!(tracks(&f)[0].children, vec![a, c, b], "under a held track");
+    let refused = f.gesture(
+        39,
+        12,
+        "set_folder",
+        json!([{"tracks": [folder.id.0], "folder": a.0}]),
+    );
+    assert!(json!(refused.effects).to_string().contains("not a folder"));
+
+    // the sum on: a bus of its own feeds it, its tracks go to it
+    f.gesture(39, 13, "folder_sum", json!([{"track": folder.id.0}]));
+    let summing = tracks(&f)[0].clone();
+    assert!(summing.sums() && summing.has_strip());
+    let bus = summing.feed.bus().expect("fed by a bus");
+    assert_eq!(f.editor().multitrack().buses.len(), 1);
+    let child = tracks(&f)[1].clone();
+    let routed =
+        clausters_document::multitrack::routing::output_of(&f.editor().multitrack(), &child);
+    assert_eq!(routed, Some(bus));
+    // and off from the header's menu: no strip, no bus
+    f.gesture(40, 14, "folder_sum", json!([folder.id.0.to_string()]));
+    assert!(!tracks(&f)[0].has_strip());
+    assert!(f.editor().multitrack().buses.is_empty());
+    let refused = f.gesture(39, 15, "folder_sum", json!([{"track": a.0}]));
+    assert!(json!(refused.effects).to_string().contains("not a folder"));
+
+    // emptied, it is still a folder
+    f.gesture(39, 16, "set_folder", json!([{"tracks": [a.0, b.0, c.0]}]));
+    assert!(
+        tracks(&f)
+            .iter()
+            .any(|t| t.id == folder.id && t.is_folder() && t.children.is_empty())
+    );
 }
 
 /// **Groups and the VCA, by the hand and by a script**: a group of two

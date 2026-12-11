@@ -105,6 +105,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         colors: parse_colors(props),
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
+        folder_sums: parse_folder_sums(props.get("folder_sums")),
         heights: parse_name_pairs("heights", props.get("heights")),
         lanes: parse_lanes(props.get("lanes")),
         lane_clips: parse_clips(&parse::as_array_props(
@@ -560,6 +561,25 @@ pub(super) fn parse_folders(value: Option<&Value>) -> HashMap<String, String> {
     parse_name_pairs("folders", value)
 }
 
+/// The `folder_sums` prop: the flat `folder 1|0` pairs, by name.
+pub(super) fn parse_folder_sums(value: Option<&Value>) -> HashMap<String, bool> {
+    let Some(value) = value else {
+        return HashMap::new();
+    };
+    let Some(Value::Array(items)) = parse::as_array_props("folder_sums", value)
+        .get("folder_sums")
+        .cloned()
+    else {
+        return HashMap::new();
+    };
+    items
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .filter_map(|pair| Some((pair[0].as_str()?.to_string(), pair[1].as_f64()? != 0.0)))
+        .collect()
+}
+
 /// A prop of flat name pairs, as a map from the first of each to the second.
 pub(super) fn parse_name_pairs(prop: &str, value: Option<&Value>) -> HashMap<String, String> {
     let Some(value) = value else {
@@ -859,6 +879,10 @@ impl Multitrack {
             }
             "folders" => {
                 self.folders = parse_folders(Some(v));
+                true
+            }
+            "folder_sums" => {
+                self.folder_sums = parse_folder_sums(Some(v));
                 true
             }
             "heights" => {

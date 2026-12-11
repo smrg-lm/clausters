@@ -1006,12 +1006,31 @@ class MultitrackEditor(Marking, HostedEditor):
         named). One edit."""
         return self._mixer_verb("new_bus", track, send=send, name=name)
 
-    def make_folder(self, tracks=None, *, name: "str | None" = None) -> bool:
-        """**A folder over** ``tracks`` (those of the boxes held when none
-        are given): a track above them, fed by a bus of its own, that holds
-        them and takes the output of each that names none. One edit."""
+    def make_folder(self, tracks=None, *, name: "str | None" = None,
+                    sum: "bool | None" = None) -> bool:
+        """**A folder over** ``tracks`` (the tracks held when none are given,
+        and an empty folder when none is held): a track above the first of
+        them, in the folder that held it, that holds them. With ``sum`` it
+        sums them, as `folder_sum` does. One edit."""
         ids = None if tracks is None else [int(t._id) for t in tracks]
-        return self._mixer_verb("make_folder", tracks=ids, name=name)
+        return self._mixer_verb("make_folder", tracks=ids, name=name, sum=sum)
+
+    def set_folder(self, tracks=None, folder=None) -> bool:
+        """**Put** ``tracks`` **in** ``folder`` (the tracks held when none are
+        given), after the tracks it holds, or take each out of the folder
+        that holds it with no ``folder``, as Track > Take out of the folder
+        does. A track whose folder is among them goes with it. One edit."""
+        ids = None if tracks is None else [int(t._id) for t in tracks]
+        return self._mixer_verb(
+            "set_folder", tracks=ids, folder=None if folder is None else int(folder._id))
+
+    def folder_sum(self, folder=None, sum: "bool | None" = None) -> bool:
+        """**Turn** ``folder``'s **sum on or off** (the first folder held when
+        none is given; the other state when ``sum`` is not given): on, a bus
+        of its own feeds it and the tracks it holds that name no output go
+        to it; off, it only holds them and has no strip, and its bus goes
+        when nothing else uses it. One edit."""
+        return self._mixer_verb("folder_sum", folder, sum=sum)
 
     def set_master_width(self, channels: int) -> bool:
         """**The master made** ``channels`` **wide**, one to eight, as the
@@ -1031,8 +1050,8 @@ class MultitrackEditor(Marking, HostedEditor):
         from the stack, or shown again; the other state when ``folded`` is
         not given. With no ``folder``, every folder is folded where any is
         open and unfolded where all are folded, as Track > Fold or unfold
-        the folders does. The window's state, so no edit; a track that
-        holds no tracks is refused."""
+        the folders does. The window's state, so no edit; a track that is
+        not a folder is refused."""
         return self._mixer_verb("fold", folder, folded=folded)
 
     @property

@@ -1163,6 +1163,10 @@ pub struct Track {
     /// Containment carries no signal.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub children: Vec<NodeId>,
+    /// **A folder**, whether it holds tracks yet or not: what keeps a folder
+    /// made empty, or emptied, one ([`Track::is_folder`]).
+    #[serde(default, skip_serializing_if = "crate::value::omit_false")]
+    pub folder: bool,
     /// **Whether its children's outputs go to the bus it is fed by**, those
     /// of them that name none: a folder that sums them.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
@@ -1230,6 +1234,7 @@ impl Track {
             output: None,
             sends: Vec::new(),
             children: Vec::new(),
+            folder: false,
             route_children: false,
             solo_safe: false,
             meter_tap: routing::Tap::PostFader,
@@ -1246,6 +1251,24 @@ impl Track {
     pub fn named(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
+    }
+
+    /// **Whether it is a folder**: one made as a folder, or one that holds
+    /// tracks.
+    pub fn is_folder(&self) -> bool {
+        self.folder || !self.children.is_empty()
+    }
+
+    /// **Whether it is a folder that sums its children**, through the bus it
+    /// is fed by ([`Track::route_children`]).
+    pub fn sums(&self) -> bool {
+        self.is_folder() && self.route_children && self.feed.bus().is_some()
+    }
+
+    /// **Whether it has a strip**: every track but a folder that does not sum,
+    /// which only holds tracks, with no node, no fader and no meter.
+    pub fn has_strip(&self) -> bool {
+        !self.is_folder() || self.sums()
     }
 
     /// The take lane that plays, or `None` when [`Track::active`] names one that is

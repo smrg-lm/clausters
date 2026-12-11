@@ -19,7 +19,7 @@ use clausters_core::graphs::mixer::{
 };
 use clausters_document::NodeId;
 use clausters_document::multitrack::picture;
-use clausters_document::multitrack::routing::mint_send;
+use clausters_document::multitrack::routing::{self, mint_send};
 use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
 
@@ -40,11 +40,22 @@ pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
 /// where all are folded.
 pub const FOLD_VERB: &str = "fold";
 
+/// **The verb that puts tracks in a folder**, or takes them out of the one
+/// that holds each when no folder is named: the tracks named (`tracks`), or
+/// those the hand holds.
+pub const SET_FOLDER_VERB: &str = "set_folder";
+
+/// **The verb that turns a folder's sum on or off** (`sum`, the other state
+/// when none is given): on, the folder is fed by a bus of its own and takes
+/// the output of each track it holds that names none; off, it only holds
+/// them, and has no strip.
+pub const FOLDER_SUM_VERB: &str = "folder_sum";
+
 /// **The mixer's verbs**, by name: the panel, the grid and the solo's mode
 /// shown or chosen, the folders folded, and each edit of the routing, of
 /// where a strip is metered and of the master's width, which a script names
 /// with its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
-/// `safe`, `tracks`, `channels`, `name`, `folded`).
+/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`).
 pub const MIXER_VERBS: &[&str] = &[
     MIXER_PANEL_VERB,
     ROUTING_VERB,
@@ -57,6 +68,8 @@ pub const MIXER_VERBS: &[&str] = &[
     "remove_send",
     NEW_BUS_VERB,
     "make_folder",
+    SET_FOLDER_VERB,
+    FOLDER_SUM_VERB,
     FOLD_VERB,
     "solo_safe",
     "set_meter_tap",
@@ -203,9 +216,15 @@ struct Args {
     /// A track solo safe; the other state when none is given.
     #[serde(default)]
     safe: Option<bool>,
-    /// The tracks a folder holds.
+    /// The tracks a folder is made over, or put in a folder or taken out.
     #[serde(default)]
     tracks: Option<Vec<u64>>,
+    /// The folder tracks are put in; `null` takes them out.
+    #[serde(default)]
+    folder: Option<u64>,
+    /// A folder's sum on or off; the other state when none is given.
+    #[serde(default)]
+    sum: Option<bool>,
     /// A new bus's width.
     #[serde(default)]
     channels: Option<usize>,
@@ -298,11 +317,7 @@ impl MultitrackEditor {
         self.folded
             .iter()
             .copied()
-            .filter(|id| {
-                multitrack
-                    .track(*id)
-                    .is_some_and(|t| !t.children.is_empty())
-            })
+            .filter(|id| multitrack.track(*id).is_some_and(Track::is_folder))
             .collect()
     }
 
@@ -329,13 +344,13 @@ impl MultitrackEditor {
             .multitrack()
             .tracks
             .iter()
-            .filter(|t| !t.children.is_empty())
+            .filter(|t| t.is_folder())
             .map(|t| t.id)
             .collect();
         let named = match track {
             Some(id) if folders.contains(&id) => vec![id],
             Some(id) if self.multitrack().track(id).is_some() => {
-                return (Some("the track holds no tracks".into()), Vec::new());
+                return (Some("the track is not a folder".into()), Vec::new());
             }
             Some(_) => return (Some("no such track".into()), Vec::new()),
             None if folders.is_empty() => {
@@ -365,15 +380,18 @@ impl MultitrackEditor {
 
     /// The tracks of the page the mixer shows, with their place in the
     /// multitrack.
+    /// A folder that does not sum has no strip, and takes no place.
     fn mixer_page(&self) -> Vec<(usize, Track)> {
         let multitrack = self.multitrack();
-        let pages = multitrack.tracks.len().div_ceil(STRIPS).max(1);
+        let strips = multitrack.tracks.iter().filter(|t| t.has_strip()).count();
+        let pages = strips.div_ceil(STRIPS).max(1);
         let page = self.mixer_page.min(pages - 1);
         multitrack
             .tracks
             .iter()
             .cloned()
             .enumerate()
+            .filter(|(_, t)| t.has_strip())
             .skip(page * STRIPS)
             .take(STRIPS)
             .collect()
@@ -994,6 +1012,7 @@ impl MultitrackEditor {
             multitrack
                 .tracks
                 .iter()
+                .filter(|t| t.has_strip())
                 .map(|t| (t.id.0, t.sends.len().min(SENDS)))
                 .collect(),
             multitrack.buses.len(),
@@ -1338,13 +1357,15 @@ impl MultitrackEditor {
         self.mixed(payloads, "new group from a send", out)
     }
 
-    /// **A folder over `members`**: a track fed by a bus of its own that
-    /// contains them and takes their output, those that name none, one
-    /// edit.
+    /// **A folder over `members`**, or an empty one with none: a track that
+    /// holds them, above the first of them and in the folder that held it,
+    /// or after every track. With `sum` it sums them ([`Self::sum_folder`]).
+    /// One edit.
     fn make_folder(
         &mut self,
         members: &[NodeId],
         name: Option<String>,
+        sum: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let (mut tracks, mut buses, fresh) = {
@@ -1355,31 +1376,40 @@ impl MultitrackEditor {
                 clausters_document::multitrack::ids::fresh(&multitrack),
             )
         };
-        if members.is_empty() || members.iter().any(|m| !tracks.iter().any(|t| t.id == *m)) {
-            return (
-                Some("a folder names the tracks it holds".into()),
-                Vec::new(),
-            );
+        if members.iter().any(|m| !tracks.iter().any(|t| t.id == *m)) {
+            return (Some("no such track".into()), Vec::new());
         }
-        let bus = NodeId(fresh + 2);
         let name = name.unwrap_or_else(|| {
             (1..)
                 .map(|n| format!("Folder {n}"))
                 .find(|n| !tracks.iter().any(|t| t.name.as_deref() == Some(n)))
                 .expect("a number no track is called by")
         });
-        buses.push(Bus::new(bus, 2).named(&name));
         let mut folder = Track::new(NodeId(fresh), NodeId(fresh + 1));
         folder.name = Some(name);
-        folder.feed = Feed::Bus(bus);
-        folder.children = members.to_vec();
-        folder.route_children = true;
-        // above the first of the tracks it holds
-        let at = tracks
-            .iter()
-            .position(|t| members.contains(&t.id))
-            .unwrap_or(tracks.len());
-        tracks.insert(at, folder);
+        folder.folder = true;
+        let id = folder.id;
+        let first = tracks.iter().position(|t| members.contains(&t.id));
+        let holder = first.and_then(|at| {
+            let member = tracks[at].id;
+            tracks
+                .iter()
+                .find(|t| t.children.contains(&member))
+                .map(|t| t.id)
+        });
+        tracks.insert(first.unwrap_or(tracks.len()), folder);
+        // the folder that held the first member holds the new one
+        if let Some(holder) = holder
+            && let Some(held) = tracks.iter_mut().find(|t| t.id == holder)
+        {
+            held.children.push(id);
+        }
+        if let Err(why) = routing::put_in_folder(&mut tracks, members, Some(id)) {
+            return (Some(why), Vec::new());
+        }
+        if sum {
+            sum_on(&mut tracks, &mut buses, id, NodeId(fresh + 2));
+        }
         let payloads = [
             serde_json::to_value(MultitrackIntent::SetBuses { buses }),
             serde_json::to_value(MultitrackIntent::SetTracks { tracks }),
@@ -1388,6 +1418,114 @@ impl MultitrackEditor {
         .filter_map(Result::ok)
         .collect();
         self.mixed(payloads, "make a folder", out)
+    }
+
+    /// **`members` put in `folder`**, or taken out of the folder that holds
+    /// each with none ([`routing::put_in_folder`]). One edit.
+    fn set_folder(
+        &mut self,
+        members: &[NodeId],
+        folder: Option<NodeId>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if members.is_empty() {
+            return (Some("no track is held".into()), Vec::new());
+        }
+        let mut tracks = self.multitrack().tracks.clone();
+        if let Err(why) = routing::put_in_folder(&mut tracks, members, folder) {
+            return (Some(why), Vec::new());
+        }
+        if tracks == self.multitrack().tracks {
+            return (None, Vec::new());
+        }
+        let Ok(payload) = serde_json::to_value(MultitrackIntent::SetTracks { tracks }) else {
+            return (None, Vec::new());
+        };
+        let label = if folder.is_some() {
+            "put in a folder"
+        } else {
+            "take out of a folder"
+        };
+        self.mixed(vec![payload], label, out)
+    }
+
+    /// **The sum of `folder` turned on or off** (the other state with
+    /// `None`): on, a bus of its own named for it feeds it and the tracks it
+    /// holds that name no output go to it; off, it only holds them, and the
+    /// bus goes when nothing else reads or writes it. One edit.
+    pub(super) fn sum_folder(
+        &mut self,
+        folder: NodeId,
+        sum: Option<bool>,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let (mut tracks, mut buses, fresh) = {
+            let multitrack = self.multitrack();
+            (
+                multitrack.tracks.clone(),
+                multitrack.buses.clone(),
+                clausters_document::multitrack::ids::fresh(&multitrack),
+            )
+        };
+        let Some(held) = tracks.iter().find(|t| t.id == folder) else {
+            return (Some("no such folder".into()), Vec::new());
+        };
+        if !held.is_folder() {
+            return (Some("the track is not a folder".into()), Vec::new());
+        }
+        let on = sum.unwrap_or(!held.sums());
+        if on == held.sums() {
+            return (None, Vec::new());
+        }
+        if on {
+            sum_on(&mut tracks, &mut buses, folder, NodeId(fresh));
+        } else {
+            let at = tracks
+                .iter()
+                .position(|t| t.id == folder)
+                .expect("found above");
+            let bus = tracks[at].feed.bus();
+            tracks[at].route_children = false;
+            tracks[at].feed = clausters_document::multitrack::Feed::Regions;
+            // the bus goes with the sum when nothing else uses it
+            if let Some(bus) = bus {
+                let used = tracks.iter().any(|t| {
+                    t.feed.bus() == Some(bus)
+                        || t.output == Some(bus)
+                        || t.sends.iter().any(|s| s.to == bus)
+                });
+                if !used {
+                    buses.retain(|b| b.id != bus);
+                }
+            }
+        }
+        let payloads = [
+            serde_json::to_value(MultitrackIntent::SetBuses { buses }),
+            serde_json::to_value(MultitrackIntent::SetTracks { tracks }),
+        ]
+        .into_iter()
+        .filter_map(Result::ok)
+        .collect();
+        let label = if on {
+            "sum a folder"
+        } else {
+            "stop summing a folder"
+        };
+        self.mixed(payloads, label, out)
+    }
+
+    /// **The folder a verb names**, or the first folder the hand holds.
+    fn folder_named(&self, track: Option<u64>) -> Result<NodeId, String> {
+        match track.map(NodeId) {
+            Some(id) => Ok(id),
+            None => {
+                let held = self.held_tracks();
+                let multitrack = self.multitrack();
+                held.into_iter()
+                    .find(|id| multitrack.track(*id).is_some_and(Track::is_folder))
+                    .ok_or_else(|| "no folder is held".to_string())
+            }
+        }
     }
 
     /// **A mixer's verb**, from the window or a script.
@@ -1454,7 +1592,21 @@ impl MultitrackEditor {
                     Some(ids) => ids.iter().copied().map(NodeId).collect(),
                     None => self.held_tracks(),
                 };
-                return self.make_folder(&members, args.name, out);
+                let sum = args.sum.unwrap_or(false);
+                return self.make_folder(&members, args.name, sum, out);
+            }
+            SET_FOLDER_VERB => {
+                let members: Vec<NodeId> = match &args.tracks {
+                    Some(ids) => ids.iter().copied().map(NodeId).collect(),
+                    None => self.held_tracks(),
+                };
+                return self.set_folder(&members, args.folder.map(NodeId), out);
+            }
+            FOLDER_SUM_VERB => {
+                return match self.folder_named(args.track) {
+                    Ok(folder) => self.sum_folder(folder, args.sum, out),
+                    Err(why) => (Some(why), Vec::new()),
+                };
             }
             FOLD_VERB => return self.fold(args.track.map(NodeId), args.folded),
             _ => {}
@@ -1621,4 +1773,17 @@ impl MultitrackEditor {
             .map(|t| t.id)
             .collect()
     }
+}
+
+/// **`folder` made to sum**: a bus named for it, `bus`, feeds it, and the
+/// tracks it holds that name no output go to it ([`routing::output_of`]).
+fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: NodeId) {
+    let Some(held) = tracks.iter_mut().find(|t| t.id == folder) else {
+        return;
+    };
+    let name = held.name.clone().unwrap_or_default();
+    buses.push(Bus::new(bus, 2).named(&name));
+    held.feed = Feed::Bus(bus);
+    held.route_children = true;
+    held.folder = true;
 }

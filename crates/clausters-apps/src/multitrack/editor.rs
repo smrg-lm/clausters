@@ -1263,13 +1263,33 @@ impl MultitrackEditor {
         }
         // **A fold needs a folder**
         if let Some(state) = actions.get_mut(mixer_panel::FOLD_VERB)
-            && !self
-                .multitrack()
-                .tracks
-                .iter()
-                .any(|t| !t.children.is_empty())
+            && !self.multitrack().tracks.iter().any(|t| t.is_folder())
         {
             state.refuse("the multitrack has no folder");
+        }
+        // **Taking out of a folder needs a held track a folder holds**, and
+        // a folder's sum a folder held
+        if let Some(state) = actions.get_mut(mixer_panel::SET_FOLDER_VERB) {
+            // held first: the multitrack's guard is not taken twice
+            let held = self.held_tracks();
+            let multitrack = self.multitrack();
+            if held.is_empty() {
+                state.refuse("no track is held");
+            } else if !held.iter().any(|id| {
+                clausters_document::multitrack::routing::folder_of(&multitrack, *id).is_some()
+            }) {
+                state.refuse("no track held is in a folder");
+            }
+        }
+        if let Some(state) = actions.get_mut(mixer_panel::FOLDER_SUM_VERB) {
+            let held = self.held_tracks();
+            let multitrack = self.multitrack();
+            if !held
+                .iter()
+                .any(|id| multitrack.track(*id).is_some_and(|t| t.is_folder()))
+            {
+                state.refuse("no folder is held");
+            }
         }
         // **The verbs over regions need a box held** (a regroup, a group
         // undone), and a fill and a trim to the range a time range too
@@ -3124,6 +3144,36 @@ impl MultitrackEditor {
             let named = values.first().map(crate::turn::text).unwrap_or_default();
             return match named.parse::<u64>() {
                 Ok(id) => self.fold(Some(clausters_document::NodeId(id)), None),
+                Err(_) => (Some("no such folder".into()), Vec::new()),
+            };
+        }
+        // **A track put in a folder or taken out, from the header's menu**:
+        // the track the menu was opened over, or every track held when it
+        // is one of them; the folder named, or none
+        if tag == mixer_panel::SET_FOLDER_VERB && self.widget.map(i64::from) == Some(widget) {
+            let id = |i: usize| {
+                values
+                    .get(i)
+                    .map(crate::turn::text)
+                    .and_then(|t| t.parse::<u64>().ok())
+            };
+            let Some(track) = id(0) else {
+                return (Some("no such track".into()), Vec::new());
+            };
+            let held = self.held_tracks();
+            let tracks: Vec<u64> = if held.iter().any(|h| h.0 == track) {
+                held.iter().map(|h| h.0).collect()
+            } else {
+                vec![track]
+            };
+            let args = json!({"tracks": tracks, "folder": id(1)});
+            return self.mixer_verb(tag, &[args], out);
+        }
+        // **A folder's sum turned on or off, from the header's menu**
+        if tag == mixer_panel::FOLDER_SUM_VERB && self.widget.map(i64::from) == Some(widget) {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            return match named.parse::<u64>() {
+                Ok(id) => self.sum_folder(clausters_document::NodeId(id), None, out),
                 Err(_) => (Some("no such folder".into()), Vec::new()),
             };
         }

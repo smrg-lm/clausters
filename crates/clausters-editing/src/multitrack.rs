@@ -839,6 +839,18 @@ pub fn folders(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **Every folder of the multitrack, with whether it sums**: the flat
+/// `folder 1|0` pairs, by name, an empty folder among them. A folder that
+/// does not sum has no strip: its header has no dials and no meter.
+pub fn folder_sums(multitrack: &Multitrack) -> Vec<Value> {
+    multitrack
+        .tracks
+        .iter()
+        .filter(|t| t.is_folder())
+        .flat_map(|t| [json!(t.id.0.to_string()), json!(i64::from(t.sums()))])
+        .collect()
+}
+
 /// **The multitrack's markers as the ruler draws them**: flat `time label
 /// color` triples, the time in the axis' samples and the label the marker's
 /// name (its id's place in the list when it has none), in the order of
@@ -1031,6 +1043,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("tracks".into(), Value::Array(tracks(multitrack)));
     out.insert("folders".into(), Value::Array(folders(multitrack)));
+    out.insert("folder_sums".into(), Value::Array(folder_sums(multitrack)));
     out.insert("heights".into(), Value::Array(heights(multitrack)));
     out.insert("clips".into(), Value::Array(clips(multitrack, look)));
     out.insert("curves".into(), Value::Array(curves(multitrack)));
@@ -1774,6 +1787,19 @@ mod tests {
         assert_eq!(
             props(&multitrack, &look(&table))["folders"],
             json!(["6", "1", "8", "6"])
+        );
+        // every folder with whether it sums, an empty one among them
+        multitrack.tracks[2].folder = true;
+        assert_eq!(
+            folder_sums(&multitrack),
+            [
+                json!("1"),
+                json!(0),
+                json!("6"),
+                json!(0),
+                json!("8"),
+                json!(0)
+            ]
         );
     }
 

@@ -131,9 +131,37 @@ impl Multitrack {
         false
     }
 
-    /// Whether this track is a folder: one that holds some other.
+    /// Whether this track is a folder: one the owner names one, or one that
+    /// holds some other.
     pub(super) fn is_folder(&self, track: &str) -> bool {
-        self.folders.values().any(|f| f == track)
+        self.folder_sums.contains_key(track) || self.folders.values().any(|f| f == track)
+    }
+
+    /// **Whether this track has a strip**: every track but a folder that
+    /// does not sum.
+    pub(super) fn has_strip(&self, track: &str) -> bool {
+        self.folder_sums.get(track) != Some(&false)
+    }
+
+    /// **The tracks `folder` holds**, at any depth, by name in the stack's
+    /// order. A folder that holds itself, however far round, holds nothing
+    /// twice.
+    pub(super) fn held_by(&self, folder: &str) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        let mut left = vec![folder.to_string()];
+        while let Some(at) = left.pop() {
+            for (child, holder) in &self.folders {
+                if *holder == at && child != folder && !found.contains(child) {
+                    found.push(child.clone());
+                    left.push(child.clone());
+                }
+            }
+        }
+        self.tracks
+            .iter()
+            .filter(|t| found.contains(&t.name))
+            .map(|t| t.name.clone())
+            .collect()
     }
 
     /// **Whether a row is on screen**: inside the element's rect and taking
@@ -375,7 +403,12 @@ impl Multitrack {
 
     /// The track header a track's own props ask for. Presence-driven, like every
     /// header here: a track that carries no mixer state offers no controls.
+    ///
+    /// **A folder that does not sum has no strip**: its header is its mute,
+    /// its solo and its fold, which reach the tracks it holds, and nothing a
+    /// strip would answer (no dial, no meter, no automation, no freeze).
     pub(super) fn header(&self, track: &TrackRow, indent: f32) -> track::Header {
+        let strip = self.has_strip(&track.name);
         track::Header {
             w: (indent > 0.0).then_some(indent),
             mute: Some(track.mute),
@@ -383,6 +416,7 @@ impl Multitrack {
             freeze: self
                 .frozen
                 .as_ref()
+                .filter(|_| strip)
                 .map(|frozen| frozen.contains(&track.name)),
             fold: self
                 .folded
@@ -399,6 +433,7 @@ impl Multitrack {
             // it, and each drawn live where a curve drives it.
             dials: DIAL_PORTS
                 .iter()
+                .filter(|_| strip)
                 .map(|&port| track::Dial {
                     port,
                     fraction: dial_fraction(port, port_value(track, port)),
@@ -419,13 +454,14 @@ impl Multitrack {
             // with automation editable while that is worked out. See
             // `crates/clausters-gui/PLAN.md`, "The whole interaction vocabulary is
             // provisional".
-            curves: Some(track.curves),
+            curves: strip.then_some(track.curves),
             // **Silent, and the right length**: the strip's width follows the
             // channel count and nothing else, so a hit test lays the header out
             // exactly where the drawing did without reading a bus.
             meters: self
                 .meters
                 .get(&track.name)
+                .filter(|_| strip)
                 .map_or_else(Vec::new, |m| vec![(0.0, 0.0); m.channels]),
         }
     }

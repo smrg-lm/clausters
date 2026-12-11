@@ -384,9 +384,35 @@ by.
 **Track → Quick link** (`Alt+L`) links the tracks of the boxes held for as
 long as it is on, sharing everything, and is never saved.
 
-**Track → Add a bus** adds a bus of the session, and **Track → Make a
-folder** a folder over the tracks of the boxes held: a track fed by a bus of
-its own that holds them and takes the output of each that names none.
+**Track → Add a bus** adds a bus of the session: a track fed by it is a
+**bus track**, where the tracks that reach the bus are summed and processed.
+
+**Folders.** A folder holds tracks, to show, hide, mute, solo and select
+them together. **Track → New folder** makes one over the tracks held by
+their headers (or the tracks of the boxes held), above the first of them,
+and an empty one after every track when nothing is held. A track goes into
+a folder and out of it:
+
+- **by dragging its header**: dropped under a folder's header, or among the
+  tracks a folder holds, it goes in; dropped among tracks no folder holds,
+  it comes out. A folder dragged carries the tracks it holds.
+- **by its menu** (the secondary button over its header): **Put in Folder**
+  lists the folders it can go in, and **Take Out of** names the one it is
+  in.
+- **Track → Take out of the folder** takes the tracks held out of theirs.
+
+A press on a folder's header holds it with every track it holds. Its mute
+and its solo reach every track it holds, at any depth, and leave each
+track's own toggles as they were.
+
+**A folder sums or only holds.** As it is made it only holds its tracks: it
+has no strip in the mixer, and its header has no dials, meter or
+automation. **Track → Sum the folder**, or **Sum the Folder** in its menu,
+turns its sum on: a bus of its own feeds it, the tracks it holds that name
+no output of their own go to it, and it is a bus track with its strip, its
+effects and its fader. Turned off, it only holds them again, and its bus
+goes when nothing else uses it. A track that names an output keeps it, in
+a folder that sums or not.
 
 A folder's header has a fold toggle, `-` while it is open: a press folds
 it, `+`, and the tracks it holds (and those their folders hold) leave the

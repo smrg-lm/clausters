@@ -1210,13 +1210,36 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **A folder over** `tracks` (those of the boxes held when none are given):
-     * a track above them, fed by a bus of its own, that holds them and takes
-     * the output of each that names none. One edit.
+     * **A folder over** `tracks` (the tracks held when none are given, and an
+     * empty folder when none is held): a track above the first of them, in
+     * the folder that held it, that holds them. With `sum` it sums them, as
+     * {@link MultitrackEditor.folderSum} does. One edit.
      */
-    makeFolder(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
+    makeFolder(tracks?: Iterable<Track>, options: { name?: string; sum?: boolean } = {}): Promise<boolean> {
         const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
         return this.mixerVerb("make_folder", undefined, { tracks: ids, ...options });
+    }
+
+    /**
+     * **Put** `tracks` **in** `folder` (the tracks held when none are given),
+     * after the tracks it holds, or take each out of the folder that holds it
+     * with no `folder`, as Track > Take out of the folder does. A track whose
+     * folder is among them goes with it. One edit.
+     */
+    setFolder(tracks?: Iterable<Track>, folder?: Track): Promise<boolean> {
+        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
+        return this.mixerVerb("set_folder", undefined, { tracks: ids, folder: folder?.ident });
+    }
+
+    /**
+     * **Turn** `folder`'s **sum on or off** (the first folder held when none
+     * is given; the other state when `sum` is not given): on, a bus of its
+     * own feeds it and the tracks it holds that name no output go to it; off,
+     * it only holds them and has no strip, and its bus goes when nothing else
+     * uses it. One edit.
+     */
+    folderSum(folder?: Track, sum?: boolean): Promise<boolean> {
+        return this.mixerVerb("folder_sum", folder, { sum });
     }
 
     /**
@@ -1243,7 +1266,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * stack, or shown again; the other state when `folded` is not given. With
      * no `folder`, every folder is folded where any is open and unfolded
      * where all are folded, as Track > Fold or unfold the folders does. The
-     * window's state, so no edit; a track that holds no tracks is refused.
+     * window's state, so no edit; a track that is not a folder is refused.
      */
     fold(folder?: Track, folded?: boolean): Promise<boolean> {
         return this.mixerVerb("fold", folder, { folded });

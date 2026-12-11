@@ -172,7 +172,9 @@ The verdict is one of three:
 | `multitrack` | `set_send` | `MultitrackEditor.set_send` | `MultitrackEditor.setSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `remove_send` | `MultitrackEditor.remove_send` | `MultitrackEditor.removeSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `new_bus` | `MultitrackEditor.new_bus` | `MultitrackEditor.newBus` | **api** — `new_bus(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New bus* |
-| `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=)`; on the structure, `Track.children` and `Track.route_children` |
+| `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=, sum=)`; the tracks held, or an empty folder with none; on the structure, `Track.folder` and `Track.children` |
+| `multitrack` | `set_folder` | `MultitrackEditor.set_folder` | `MultitrackEditor.setFolder` | **api** — `set_folder(tracks, folder)`; with no folder, each track taken out of the one that holds it; on the structure, `Track.children` |
+| `multitrack` | `folder_sum` | `MultitrackEditor.folder_sum` | `MultitrackEditor.folderSum` | **api** — `folder_sum(folder, sum=)`; on, a bus feeds the folder and its tracks go to it; off, no strip; on the structure, `Track.route_children` and `Track.feed` |
 | `multitrack` | `fold` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | `MultitrackEditor.fold`, `MultitrackEditor.folded` | **api** — `fold(folder, folded=)`; the window's state, no edit; with no folder, every folder |
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
 | `multitrack` | `set_meter_tap` | `MultitrackEditor.set_meter_tap` | `MultitrackEditor.setMeterTap` | **api** — `set_meter_tap(track, tap)`; on the structure, `Track.meter_tap` |

@@ -1510,6 +1510,17 @@ class Track(_Held):
         self._set("children", ids or None, "set a folder's tracks")
 
     @property
+    def folder(self) -> bool:
+        """**A folder**, whether it holds tracks yet or not: what keeps a
+        folder made empty, or emptied, one. A track that holds tracks is a
+        folder whatever this says."""
+        return bool(self._field("folder")) or bool(self._field("children"))
+
+    @folder.setter
+    def folder(self, value: bool) -> None:
+        self._set("folder", True if value else None, "make a track a folder")
+
+    @property
     def route_children(self) -> bool:
         """**Whether its children go to the bus it is fed by**, those that
         name no output of their own: a folder that sums them."""
@@ -1721,7 +1732,7 @@ class Track(_Held):
 
 _TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
-                 "effects", "feed", "output", "sends", "children", "route_children",
+                 "effects", "feed", "output", "sends", "children", "folder", "route_children",
                  "solo_safe", "instrument", "frozen", "timebase", "record_inputs",
                  "automation_mode")
 
