@@ -3772,6 +3772,13 @@ finished work, where a pending item reads as done.
   an X11 child that selects no key events lets them through to its
   parent) to the engine, and the engine to the window's owner as its key
   table would read them.
+  *Found 2026-12-11, looking for the field's answer:* the X11 path reaches
+  only a plugin whose child window selects no key events, and the common
+  plugin toolkits select them, so the case this entry is about is the one
+  that path does not cover. A key the helper's window does get has no way
+  to the server but the audio plane's events, which edits travel by (a key
+  kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
+  by hand, with a display and real plugins.
 - ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
   user)*. The audio editor's handler has the menus' verbs (cut, copy,
   paste, delete, mix, reverse, the gain curve) and none of the gestures
