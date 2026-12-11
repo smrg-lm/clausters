@@ -1556,6 +1556,27 @@ export function signal(
  * `verbs`): its default chords -- one, or a list -- or those as `keys` with
  * the words a key sheet shows it with as `label`.
  */
+/**
+ * **One section an owner puts on its window's status bar** (the window's
+ * `statusItems`): a dot, an icon, a short text, or an icon and a text; with a
+ * `verb`, a click performs it as the window's menu entry naming it would.
+ */
+export interface StatusItem {
+    /** What the list of sections hides and shows it by, in every window. */
+    key: string;
+    text?: string;
+    /** A name of the icons the host carries. */
+    icon?: string;
+    /** A role of the theme a dot before the text is drawn in: `"success"`, `"warning"`, `"destructive"`. */
+    dot?: string;
+    /** The window's verb a click performs. */
+    verb?: string;
+    /** What it is, said under a resting pointer and in the list of sections. */
+    tip?: string;
+    /** The group it stands in: `"left"`, or `"right"` (the default). */
+    side?: "left" | "right";
+}
+
 export type VerbDeclaration =
     | string
     | readonly string[]
@@ -1603,11 +1624,26 @@ export function view(
      * reason. **On unless this turns it off**, and it is the host's: nothing
      * here writes to it, because the host already knows what it did and
      * sending that back
-     * over the wire would be telling it something it told us. Clicking it
-     * opens it into the window's log area, where the wheel scrolls back
-     * through the lines it kept; clicking again closes it.
+     * over the wire would be telling it something it told us. It is one
+     * line: the last thing done between what the owner puts at its two ends,
+     * and a click on it opens the lines kept over the bar. A right click
+     * lists the bar's sections with a check each, and what a reader hides
+     * there stays hidden in every window.
      */
     status?: boolean;
+    /**
+     * **What the owner puts on the bar**: a list of sections
+     * ({@link StatusItem}), at its two ends. An owner sets it again as what
+     * it says changes (`host.set(window, { status_items: [...] })`).
+     *
+     * ```ts
+     * statusItems: [
+     *     { key: "rate", text: "48 kHz", tip: "Sample rate" },
+     *     { key: "restart", icon: "rotate-ccw", verb: "restart", tip: "Restart the session" },
+     * ]
+     * ```
+     */
+    statusItems?: StatusItem[];
     /**
      * **The window's owner plays it**: the space bar is then the window's own
      * `play` verb, with the loop switch (`L`) beside it, whatever the pointer
@@ -1779,7 +1815,7 @@ export function view(
     ...children: GuiNode[]
 ): View {
     const {
-        title, flow, layout, margin, gap, cols, hug, status, plays, keys, verbs, askClose,
+        title, flow, layout, margin, gap, cols, hug, status, statusItems, plays, keys, verbs, askClose,
         history, dockPage, dockEdge, dockTab, dockFold, dockTip, dockIcon, remember, kept, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
         ...rest
     } = options;
@@ -1798,6 +1834,7 @@ export function view(
             ["split", flag(split)],
             ["hug", flag(hug)],
             ["status", flag(status)],
+            ["status_items", statusItems === undefined ? undefined : statusItems.map((s) => ({ ...s }))],
             ["plays", flag(plays)],
             ["keys", keys === undefined ? undefined : [...keys]],
             ["verbs", verbs === undefined ? undefined : { ...verbs }],

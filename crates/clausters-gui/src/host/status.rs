@@ -48,20 +48,37 @@
 //! stack, because a drag emits per motion and a log of four hundred `clip`
 //! lines is a log of one.
 //!
-//! # Closed, open, hidden
+//! # One row of sections
 //!
-//! Closed it is one line: the newest. Clicking it **opens** it into the app's
-//! log area -- the last several lines, newest at the bottom -- and clicking
-//! again closes it. A window that wants neither says `status: false`, and the
-//! band is not carved at all: the content gets the pixels back.
+//! The band is **one line**, never taller, made of sections in two groups:
+//! the owner's tools and places at the left, its readings and their buttons
+//! at the right, and the last thing done filling what is between them
+//! ([`row`], the one placement the frame draws and the hit test reads). A
+//! section is what its owner says of the work it holds -- the interpreter's
+//! state, a file's sample rate, a button that switches the look -- and
+//! crosses as the window's `status_items` prop ([`Section`]); the last thing
+//! done, what is under the pointer and the work in progress are the host's
+//! own sections, with reserved keys ([`HISTORY`], [`READING`]). A section that
+//! names a verb is pressed as a flat tool is, and the verb is the window's,
+//! performed as a menu entry naming it would be.
+//!
+//! A press on the last thing done opens the window's recent lines **over**
+//! the bar, in the popup layer: read, never picked, scrolled, newest at the
+//! bottom. The work under it does not move.
+//!
+//! **Which sections a reader sees is the reader's**: a right press on the bar
+//! lists them with a check each, and what is hidden is kept by the host, once
+//! for every window ([`Hidden`]). The last thing done is one of them, so a
+//! window that says each act on its bar is a choice. A window that wants no
+//! bar at all says `status: false`, and the band is not carved.
 //!
 //! # What the owner puts there
 //!
-//! One thing, and not as a line: the window's `progress` prop, work the owner
-//! is doing for it (an offline render an edit waits on), drawn at the band's
-//! right end as its name and a bar. The host cannot know how far a render in
-//! the owner has got, so that fact crosses as the prop it is; the log stays
-//! the host's own.
+//! Its sections, and the window's `progress` prop, work the owner is doing
+//! for it (an offline render an edit waits on), drawn at the band's right end
+//! as its name and a bar. The host cannot know how far a render in the owner
+//! has got, so that fact crosses as the prop it is; the log stays the host's
+//! own.
 //!
 //! # What the element under the pointer says
 //!
@@ -90,9 +107,9 @@ use clausters_gui_draw::rect::Rect;
 /// log the host already writes.
 pub const KEEP: usize = 128;
 
-/// How many lines the **open** bar shows, before the window's own height has
-/// its say ([`bar`]).
-pub const OPEN_LINES: usize = 8;
+/// How many of the window's recent lines the list opened over the bar shows
+/// before it scrolls.
+pub const OPEN_ROWS: usize = 12;
 
 /// What kind of thing a line reports, which is the only thing that colors it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -296,14 +313,10 @@ fn trim_zeros(s: &str) -> String {
     }
 }
 
-/// One window's status: what it has said, and whether the bar is open.
+/// One window's status: what it has said.
 #[derive(Debug, Default)]
 pub struct Status {
     lines: VecDeque<Line>,
-    open: bool,
-    /// How many lines **above the newest** the open log is anchored at. `0` is
-    /// the bottom, which is where a log is read from.
-    scroll: usize,
 }
 
 impl Status {
@@ -327,17 +340,9 @@ impl Status {
             self.lines.pop_front();
         }
         self.lines.push_back(line);
-        // **A reader who scrolled up is left where they were.** The anchor
-        // counts from the newest line, so a line arriving under it would slide
-        // the whole log up under the pointer -- which is how a log becomes
-        // unreadable exactly while something is happening in it. At the bottom
-        // (`0`) it follows, which is the other half of the same rule.
-        if self.scroll > 0 {
-            self.scroll = (self.scroll + 1).min(KEEP);
-        }
     }
 
-    /// The newest line, which is what the closed bar draws.
+    /// The newest line, which is what the bar draws.
     pub fn last(&self) -> Option<&Line> {
         self.lines.back()
     }
@@ -357,59 +362,178 @@ impl Status {
         self.lines.is_empty()
     }
 
-    /// Whether the bar is opened into the log area.
-    pub fn is_open(&self) -> bool {
-        self.open
-    }
-
-    /// Opens or closes it. Returns whether that changed anything, so a front
-    /// repaints on a toggle and not on a press that landed elsewhere.
-    ///
-    /// Closing returns it to the bottom: the closed bar draws the newest line
-    /// and nothing else, so a bar reopened where it was left would be a bar
-    /// showing one thing and then, on the next click, a different one.
-    pub fn set_open(&mut self, open: bool) -> bool {
-        let moved = self.open != open;
-        self.open = open;
-        if !open {
-            self.scroll = 0;
-        }
-        moved
-    }
-
-    /// Where the open log is anchored: how many lines above the newest.
-    pub fn scroll(&self) -> usize {
-        self.scroll
-    }
-
-    /// Moves the anchor by `lines` (positive is **back through the log**),
-    /// with `visible` lines on screen. Returns whether it moved.
-    ///
-    /// The floor is the bottom and the ceiling is the oldest line still on
-    /// screen: scrolling past either end would leave the band blank, and a log
-    /// that can be scrolled into nothing reads as a log that lost its contents.
-    pub fn scroll_by(&mut self, lines: isize, visible: usize) -> bool {
-        let ceiling = self.lines.len().saturating_sub(visible.max(1));
-        let want = (self.scroll as isize + lines).clamp(0, ceiling as isize) as usize;
-        let moved = want != self.scroll;
-        self.scroll = want;
-        moved
-    }
-
-    /// How many of this log's lines fit in `band` -- what the scroll clamps
-    /// against, and what the drawing stops at. One function so the two agree:
-    /// a clamp that allowed one line more than the band draws would scroll to
-    /// a position that looks like the end of the log and is not.
-    pub fn visible_lines(band: Rect, m: &Metrics) -> usize {
-        let advance = font::line_advance(text_size(m)).max(1.0);
-        (((band.h - m.pad) / advance).floor().max(1.0)) as usize
-    }
-
-    /// Forgets every line. The bar stays where it is -- clearing a log is not
-    /// closing it.
+    /// Forgets every line.
     pub fn clear(&mut self) {
         self.lines.clear();
     }
+}
+
+/// The reserved key of **the last thing done**: the host's section that
+/// shows the newest line and opens the others.
+pub const HISTORY: &str = "history";
+
+/// The reserved key of **what the element under the pointer says** of the
+/// point it is over.
+pub const READING: &str = "reading";
+
+/// The verb of a check in the list of sections, the section's key after
+/// it: the host's own, never reported.
+pub const SHOW: &str = "status_show:";
+
+/// The host's own sections a reader may hide, with what the list of
+/// sections calls each.
+pub const OWN: &[(&str, &str)] = &[(HISTORY, "Last action"), (READING, "Under the pointer")];
+
+pub use super::widget::{Section, Side, sections_of};
+
+/// **The sections a reader has hidden**, by key: the host's, once for every
+/// window, kept among what it remembers.
+pub type Hidden = std::collections::BTreeSet<String>;
+
+/// What a part of the row is, for the hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The owner's section at this index of the window's `status_items`.
+    Section(usize),
+    /// The last thing done, which opens the others.
+    History,
+    /// What is under the pointer.
+    Reading,
+    /// The owner's work in progress.
+    Progress,
+}
+
+/// **What one bar shows**: the owner's sections, what the reader hid, the
+/// window's lines, what is under the pointer and the work in progress.
+#[derive(Clone, Copy, Default)]
+pub struct Row<'a> {
+    pub sections: &'a [Section],
+    pub hidden: Option<&'a Hidden>,
+    pub status: Option<&'a Status>,
+    pub reading: Option<&'a str>,
+    pub progress: Option<&'a (f32, String)>,
+}
+
+impl Row<'_> {
+    fn shows(&self, key: &str) -> bool {
+        !self.hidden.is_some_and(|h| h.contains(key))
+    }
+}
+
+/// The size a section's icon is drawn at: a tool's.
+pub fn icon_size(m: &Metrics) -> f32 {
+    font::em_scale(font::Family::Ui, m.type_sm)
+}
+
+/// The character of a section's icon, where the host carries it.
+fn icon_char(section: &Section) -> Option<char> {
+    section
+        .icon
+        .as_deref()
+        .and_then(clausters_gui_draw::font::outline::icon)
+}
+
+/// **How wide a section is**: its dot, its icon and its text, with a pad at
+/// each side so the pressed area reaches past what is drawn.
+pub fn section_w(section: &Section, m: &Metrics) -> f32 {
+    let size = text_size(m);
+    let mut w = 2.0 * m.pad;
+    let mut parts = 0;
+    if section.dot.is_some() {
+        w += font::height(size) * 0.8;
+        parts += 1;
+    }
+    if let Some(c) = icon_char(section) {
+        w += font::width(&c.to_string(), icon_size(m));
+        parts += 1;
+    }
+    if !section.text.is_empty() {
+        w += font::width(&section.text, size);
+        parts += 1;
+    }
+    w + (parts.max(1) - 1) as f32 * m.pad * 0.5
+}
+
+/// The progress' share of a band `w` wide: its bar, and its name beside it.
+fn progress_w(progress: &(f32, String), band_w: f32, m: &Metrics) -> f32 {
+    let bar = (band_w * 0.2).min(6.0 * m.control_h).max(0.0);
+    let label = if progress.1.is_empty() {
+        0.0
+    } else {
+        font::width(&progress.1, text_size(m)) + m.pad
+    };
+    bar + label + m.pad
+}
+
+/// **Where each part of the row is in `band`**: the one placement the frame
+/// draws and the hit test reads, so a press lands on what was drawn.
+///
+/// The left group runs from the left edge in order; the right group stands
+/// against the right edge in order, the progress last of all and what is
+/// under the pointer first, so a reading that comes and goes does not move
+/// the buttons beside it. The last thing done takes what is left between
+/// them, and is the first to give its room up: a group that does not fit is
+/// cut at the far end of the band.
+pub fn row(row: &Row, band: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
+    let mut parts = Vec::new();
+    let line = Rect::new(band.x, band.y, band.w, band.h);
+    let start = band.x + m.pad * 0.5;
+    let end = band.x + band.w - m.pad * 0.5;
+    let at = |x: f32, w: f32| Rect::new(x, line.y, w.max(0.0), line.h);
+    // the right group, from the right edge leftward
+    let mut right = end;
+    if let Some(progress) = row.progress {
+        let w = progress_w(progress, band.w, m).min(right - start);
+        right -= w;
+        parts.push((Part::Progress, at(right, w)));
+    }
+    let shown = |s: &&(usize, &Section)| row.shows(&s.1.key);
+    let rights: Vec<(usize, &Section)> = row
+        .sections
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.side == Side::Right)
+        .collect();
+    for (i, section) in rights.iter().filter(shown).rev() {
+        let w = section_w(section, m);
+        if right - w < start {
+            break;
+        }
+        right -= w;
+        parts.push((Part::Section(*i), at(right, w)));
+    }
+    if let Some(reading) = row.reading.filter(|r| !r.is_empty() && row.shows(READING)) {
+        let room = ((right - start) * 0.6).max(0.0);
+        let w = (font::width(reading, text_size(m)) + 2.0 * m.pad).min(room);
+        right -= w;
+        parts.push((Part::Reading, at(right, w)));
+    }
+    // the left group, from the left edge rightward, up to the right group
+    let mut left = start;
+    for (i, section) in row.sections.iter().enumerate() {
+        if section.side != Side::Left || !row.shows(&section.key) {
+            continue;
+        }
+        let w = section_w(section, m);
+        if left + w > right {
+            break;
+        }
+        parts.push((Part::Section(i), at(left, w)));
+        left += w;
+    }
+    // what is left is the last thing done's
+    if row.shows(HISTORY) && row.status.is_some_and(|s| !s.is_empty()) && right - left > m.pad {
+        parts.push((Part::History, at(left, right - left)));
+    }
+    parts
+}
+
+/// The part of the row at `x`, if any.
+pub fn part_at(parts: &[(Part, Rect)], x: f32) -> Option<Part> {
+    parts
+        .iter()
+        .find(|(_, r)| x >= r.x && x < r.x + r.w)
+        .map(|(p, _)| *p)
 }
 
 /// Whether window `tree` carries a status bar at all -- its `status` prop,
@@ -423,6 +547,14 @@ pub fn shown(tree: &Widget) -> bool {
     matches!(tree.kind, WidgetKind::Window { status: true, .. })
 }
 
+/// **The sections window `tree`'s owner puts on its bar** (`status_items`).
+pub fn sections(tree: &Widget) -> &[Section] {
+    match &tree.kind {
+        WidgetKind::Window { status_items, .. } => status_items,
+        _ => &[],
+    }
+}
+
 /// **The size the bar's lines are drawn at**: the smallest of the type
 /// scale, a status line's.
 pub fn text_size(m: &Metrics) -> f32 {
@@ -430,39 +562,23 @@ pub fn text_size(m: &Metrics) -> f32 {
 }
 
 /// The band the status bar occupies inside `area`, or `None` when this window
-/// has none.
+/// has none: one line along its bottom edge.
 ///
 /// **Both the renderer and the hit test call it**, which is the point of it
 /// being one function: a bar drawn over pixels the layout also handed to a
 /// widget would be a bar that swallows presses meant for the widget under it,
 /// and a bar the layout avoided but the frame did not draw would be a strip of
 /// window that does nothing.
-///
-/// Open, it asks for [`OPEN_LINES`] lines and takes what the window can spare:
-/// a log that ate its own window would be a log with nothing to report about.
-pub fn bar(tree: &Widget, status: Option<&Status>, area: Rect, m: &Metrics) -> Option<Rect> {
+pub fn bar(tree: &Widget, area: Rect, m: &Metrics) -> Option<Rect> {
     if !shown(tree) {
         return None;
     }
-    let line = m.status_h.max(1.0);
-    let want = if status.is_some_and(Status::is_open) {
-        line * OPEN_LINES as f32
-    } else {
-        line
-    };
-    // A third of the window, and never more than half of it: the bar is chrome
-    // over the work, and the work stays the larger half of its own window.
-    let h = want.min(area.h * 0.5).min(area.h);
+    let h = m.status_h.max(1.0).min(area.h * 0.5);
     Some(Rect::new(area.x, area.y + area.h - h, area.w, h))
 }
 
-/// The height a **closed** status bar costs a window that is being fitted to
-/// its content -- zero when it has none.
-///
-/// Only the closed height, and deliberately: a window is sized when it opens,
-/// and opening the log is a thing a hand does afterwards to a window that
-/// already has a size. Growing the OS window under the reader's pointer to
-/// make room for a log would move the work they were looking at.
+/// The height a status bar costs a window that is being fitted to its
+/// content -- zero when it has none.
 pub fn bar_h(tree: &Widget, m: &Metrics) -> f32 {
     if shown(tree) {
         m.status_h.max(1.0)
@@ -472,8 +588,8 @@ pub fn bar_h(tree: &Widget, m: &Metrics) -> f32 {
 }
 
 /// `area` with the status band taken off -- where the window's tree is laid out.
-pub fn content(tree: &Widget, status: Option<&Status>, area: Rect, m: &Metrics) -> Rect {
-    match bar(tree, status, area, m) {
+pub fn content(tree: &Widget, area: Rect, m: &Metrics) -> Rect {
+    match bar(tree, area, m) {
         Some(band) => Rect::new(area.x, area.y, area.w, (area.h - band.h).max(0.0)),
         None => area,
     }
@@ -517,41 +633,6 @@ mod tests {
         assert_eq!(s.last().unwrap().verb, format!("verb{}", KEEP + 9));
     }
 
-    #[test]
-    fn the_log_scrolls_back_and_stops_at_both_ends() {
-        let mut s = Status::default();
-        for i in 0..20 {
-            s.say(line(&format!("verb{i}")));
-        }
-        assert_eq!(s.scroll(), 0, "a log opens at its newest line");
-        assert!(!s.scroll_by(-1, 5), "and does not scroll past it");
-        assert!(s.scroll_by(3, 5));
-        assert_eq!(s.scroll(), 3);
-        // The ceiling is the oldest line still on screen, so the band never
-        // scrolls into nothing.
-        assert!(s.scroll_by(100, 5));
-        assert_eq!(s.scroll(), 15, "20 lines, 5 of them visible");
-        assert!(!s.scroll_by(1, 5));
-    }
-
-    #[test]
-    fn a_line_arriving_leaves_a_scrolled_reader_where_they_were() {
-        let mut s = Status::default();
-        for i in 0..20 {
-            s.say(line(&format!("verb{i}")));
-        }
-        s.scroll_by(4, 5);
-        s.say(line("something-new"));
-        assert_eq!(s.scroll(), 5, "the anchor followed its own lines up");
-        // ...and closing it returns to the bottom, which is all the closed bar
-        // can show.
-        s.set_open(true);
-        s.set_open(false);
-        assert_eq!(s.scroll(), 0);
-    }
-
-    /// A note is the third kind and collapses like the other two, so a note
-    /// said once per motion of a drag is one line rather than four hundred.
     #[test]
     fn a_note_is_the_machines_line_and_collapses_by_its_verb() {
         let mut s = Status::default();

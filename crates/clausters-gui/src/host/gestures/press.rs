@@ -178,12 +178,10 @@ impl Gestures {
                 );
                 return out;
             }
-            // **The status bar**: a click opens it into the window's log area
-            // and the next one closes it again.
+            // **The status bar**: a section performs its verb, and the last
+            // thing done opens the window's recent lines over the bar.
             Under::StatusBar => {
-                let open = !host.status_open(ctx.def_id);
-                host.set_status_open(ctx.def_id, open);
-                out.push(GestureEffect::Redraw(ctx.def_id));
+                self.status_press(host, ctx, cx, &mut out);
                 return out;
             }
             Under::Chrome(found) => {

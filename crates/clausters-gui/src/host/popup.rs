@@ -59,6 +59,14 @@ pub enum Owner {
     /// window under a title strip with a close mark, and only that mark and
     /// Escape take it down -- a press anywhere else is swallowed.
     Keys,
+    /// **The window's recent lines**, opened over its status bar by a press
+    /// on the last thing done ([`super::status`]): read and never picked,
+    /// newest at the bottom.
+    Status,
+    /// **The list of the status bar's sections**, each with a check, opened
+    /// by a right press on the bar: a pick shows or hides one, the host's own
+    /// choice ([`super::status::Hidden`]), never reported.
+    StatusSections,
     /// **The dock's own menu** -- a panel's or a page's -- opened over the
     /// dock's surface rather than a window's, and answered by the dock
     /// ([`crate::host::dock`]).
@@ -149,7 +157,9 @@ impl Stack {
             | Owner::Button(id)
             | Owner::Edit(id)
             | Owner::Own(id) => Some(id),
-            Owner::Bar(_) | Owner::Keys | Owner::Dock => None,
+            Owner::Bar(_) | Owner::Keys | Owner::Dock | Owner::Status | Owner::StatusSections => {
+                None
+            }
         }
     }
 
@@ -1164,7 +1174,8 @@ pub fn owner_rect(
             .iter()
             .find(|p| p.widget.id == Some(id))
             .map(|p| p.rect),
-        Owner::Keys | Owner::Dock => None,
+        // the bar's lists hang where they were opened, on the bar
+        Owner::Keys | Owner::Dock | Owner::Status | Owner::StatusSections => None,
     }
 }
 
@@ -1488,7 +1499,7 @@ pub fn layout(stack: &Stack, owner: Option<Rect>, work: Rect, m: &Metrics) -> Ve
         // a menu is at least the specification's width, a submenu a little
         // less; a chooser's list is at least its field
         let least = match (i, &stack.owner) {
-            (0, Owner::Element(_) | Owner::Keys) => stack.min_w,
+            (0, Owner::Element(_) | Owner::Keys | Owner::Status) => stack.min_w,
             (0, _) => stack.min_w.max(m.menu_w),
             _ => m.submenu_w,
         };

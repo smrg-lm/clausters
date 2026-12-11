@@ -57,6 +57,7 @@ pub(crate) mod parse;
 mod props;
 mod query;
 pub mod reconcile;
+mod section;
 pub(crate) mod size;
 pub mod takes;
 
@@ -70,6 +71,7 @@ pub use props::{
     Layout, Marker, MenuShown, Naming, Place, Range, Rate, Ruler, RulerDir, RulerY, ScrollView,
     SourceWindow, Span, YMeasure, markers_json,
 };
+pub use section::{Section, Side, sections_of};
 pub use size::Natural;
 
 use parse::*;
@@ -94,6 +96,11 @@ pub enum WidgetKind {
         /// exists to show were already being said into nothing. A window that
         /// wants the pixels back turns it off.
         status: bool,
+        /// The `status_items` prop: **what the owner says on the bar**, a
+        /// list of sections ([`Section`]) -- the
+        /// interpreter's state, a file's sample rate, a button that switches
+        /// the look. None by default.
+        status_items: Vec<Section>,
         /// The `plays` prop: **the window's owner plays it**. The space bar
         /// is then the window's own `play` verb, with the loop switch beside
         /// it, whatever the pointer is over -- an application plays its take
@@ -123,7 +130,7 @@ pub enum WidgetKind {
         /// called -- an offline render an edit waits on. Drawn at the right
         /// end of the status bar, and as a panel over the window's content,
         /// while it is set; a negative value takes it away. A fact the owner has and the host has not, so it is a prop
-        /// like any other, never a line of the status log.
+        /// like any other, never a line of the status bar's history.
         progress: Option<(f32, String)>,
         /// The `activation` prop: **the owner is told when the window is
         /// activated** -- it gains or loses the platform's focus, or its page

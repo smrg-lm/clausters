@@ -146,6 +146,9 @@ pub(crate) struct FrameInputs<'a> {
     /// -- the band is still carved, because a window that carries a bar carries
     /// it before it has anything to put in it.
     pub(crate) status: Option<&'a status::Status>,
+    /// **The sections of a bar the reader hid** ([`status::Hidden`]), in
+    /// every window. `None` shows them all.
+    pub(crate) status_hidden: Option<&'a status::Hidden>,
     /// **What is open over this window**: the lists and the tip of the popup
     /// layer (see [`super::popup`]). The host's, like the status bar, and
     /// drawn last so it covers whatever it opened over.
@@ -184,6 +187,7 @@ impl Default for FrameInputs<'_> {
             header: None,
             grab: Grab::None,
             status: None,
+            status_hidden: None,
             popups: None,
             clipboard: None,
             selected: None,
@@ -1302,8 +1306,8 @@ pub(crate) fn picture(
     // makes (`Host::content_area`), so the pixels a press lands on are the
     // pixels the tree was drawn on.
     let headed = super::header::content(inputs.header.as_ref(), window);
-    let bar = status::bar(tree, inputs.status, window, inputs.metrics);
-    let area = status::content(tree, inputs.status, headed, inputs.metrics);
+    let bar = status::bar(tree, window, inputs.metrics);
+    let area = status::content(tree, headed, inputs.metrics);
     // ...and the menu bar's off the top, by the same rule.
     let menu_bar = super::menubar::bar(tree, headed, inputs.metrics);
     let area = super::menubar::content(tree, area, inputs.metrics);
@@ -1476,7 +1480,14 @@ pub(crate) fn picture(
             WidgetKind::Window { progress, .. } => progress.as_ref(),
             _ => None,
         };
-        draw_status(&mut top, band, inputs, progress, reading.as_deref(), theme);
+        let row = status::Row {
+            sections: status::sections(tree),
+            hidden: inputs.status_hidden,
+            status: inputs.status,
+            reading: reading.as_deref(),
+            progress,
+        };
+        draw_status(&mut top, band, &row, inputs.metrics, theme);
     }
     // **Work in progress over the window**, while the owner says it runs.
     if let WidgetKind::Window {

@@ -21,6 +21,7 @@ use super::super::menu::{self, Entry, EntryKind};
 use super::super::menubar::{self, Title};
 use super::super::popup::{self, Anchor, Keyed, Owner, Stack, Walk};
 use super::super::recent;
+use super::super::status::{self, SHOW};
 use super::super::widget::element::{Key, KeyInput, Mods};
 use super::effects::emit;
 use super::{GestureCtx, GestureEffect, Gestures, element};
@@ -174,7 +175,13 @@ fn report_in(
                 .and_then(|w| w.context.as_mut())
                 .and_then(|m| menu::pick(m, path)),
         ),
-        Owner::Element(_) | Owner::Edit(_) | Owner::Own(_) | Owner::Keys | Owner::Dock => return,
+        Owner::Element(_)
+        | Owner::Edit(_)
+        | Owner::Own(_)
+        | Owner::Keys
+        | Owner::Dock
+        | Owner::Status
+        | Owner::StatusSections => return,
     };
     let Some(picked) = picked else {
         return;
@@ -298,9 +305,16 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
                 edit_pick(host, ctx, out, id, &verb);
             }
         }
+        // **a section of the status bar is shown or hidden**, on every bar:
+        // the host's own choice, which no owner hears
+        Owner::StatusSections => {
+            if let Some(key) = verb.as_deref().and_then(|v| v.strip_prefix(SHOW)) {
+                host.toggle_status_section(key);
+            }
+        }
         // a sheet is read, and nothing on it is picked; the dock's menu is
         // never a window's
-        Owner::Keys | Owner::Dock => {}
+        Owner::Keys | Owner::Dock | Owner::Status => {}
     }
 }
 
@@ -832,8 +846,16 @@ impl Gestures {
         // A list already open is dismissed by any press, this one included.
         let closed = host.close_popup(def_id);
         let mut out = Vec::new();
-        let found = own_context(host, ctx, &mut out, cx, cy)
-            .or_else(|| host.context_at(def_id, ctx.fb_w, ctx.fb_h, cx, cy));
+        // **the status bar lists its sections**, each with its check
+        let on_bar = host
+            .status_bar_rect(def_id, ctx.fb_w, ctx.fb_h)
+            .is_some_and(|band| band.contains(cx, cy));
+        let found = if on_bar {
+            Some((Owner::StatusSections, host.status_menu(def_id)))
+        } else {
+            own_context(host, ctx, &mut out, cx, cy)
+                .or_else(|| host.context_at(def_id, ctx.fb_w, ctx.fb_h, cx, cy))
+        };
         let Some((owner, entries)) = found else {
             if closed || !out.is_empty() {
                 out.push(GestureEffect::Redraw(def_id));
@@ -854,6 +876,54 @@ impl Gestures {
         out.push(GestureEffect::Redraw(def_id));
         out.extend(others.into_iter().map(GestureEffect::Redraw));
         Some(out)
+    }
+
+    /// **A press on the status bar**: a section that names a verb performs
+    /// it, as the window's menu entry naming it would, and the last thing
+    /// done opens the window's recent lines over the bar.
+    pub(super) fn status_press(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        cx: f64,
+        out: &mut Vec<GestureEffect>,
+    ) {
+        let parts = host.status_parts(ctx.def_id, ctx.fb_w, ctx.fb_h);
+        let Some(part) = status::part_at(&parts, cx as f32) else {
+            return;
+        };
+        match part {
+            status::Part::Section(i) => {
+                let verb = host
+                    .window_def(ctx.def_id)
+                    .and_then(|tree| status::sections(tree).get(i))
+                    .and_then(|s| s.verb.clone());
+                if let Some(verb) = verb {
+                    out.extend(Gestures::default().command(host, ctx, &verb));
+                }
+            }
+            status::Part::History => {
+                let Some(rect) = parts
+                    .iter()
+                    .find(|(p, _)| *p == status::Part::History)
+                    .map(|(_, r)| *r)
+                else {
+                    return;
+                };
+                let lines = host.status_lines(ctx.def_id);
+                let size = popup::list_size(host.metrics_for(ctx.def_id));
+                let mut stack = Stack::new(Owner::Status, lines, Anchor::Below(rect), size);
+                stack.min_w = rect.w.min(host.metrics_for(ctx.def_id).menu_w * 2.0);
+                stack.max_rows = Some(status::OPEN_ROWS);
+                // **newest at the bottom, and shown**: the layout clamps the
+                // scroll to the list's end
+                stack.levels[0].scroll = f32::MAX;
+                let others = host.open_popup(ctx.def_id, stack);
+                out.push(GestureEffect::Redraw(ctx.def_id));
+                out.extend(others.into_iter().map(GestureEffect::Redraw));
+            }
+            status::Part::Reading | status::Part::Progress => {}
+        }
     }
 
     /// Opens the `menu` of button `id` under `rect`, when it carries one.

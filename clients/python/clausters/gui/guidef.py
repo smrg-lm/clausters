@@ -1140,7 +1140,8 @@ def signal(*, view: str | None = None, data=None, blob: int | None = None,
 def view(*children, title: str | None = None, w: int | None = None, h: int | None = None,
          flow: str | None = None, layout: str | None = None, margin: float | None = None,
          gap: float | None = None, cols: int | None = None, hug: bool | None = None,
-         status: bool | None = None, plays: bool | None = None,
+         status: bool | None = None, status_items: list | None = None,
+         plays: bool | None = None,
          keys: list | str | None = None, verbs: dict | None = None,
          ask_close: bool | None = None, activation: bool | None = None,
          history: bool | None = None, dock_page: str | None = None,
@@ -1185,9 +1186,28 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     with a reason.
     It is **on unless this turns it off**, and it is the host's: nothing here
     writes to it, because the host already knows what it did and sending that
-    back over the wire would be telling it something it told us. Clicking it
-    opens it into the window's log area, where the wheel scrolls back through
-    the lines it kept; clicking again closes it.
+    back over the wire would be telling it something it told us. It is one
+    line: the last thing done between what the owner puts at its two ends,
+    and a click on it opens the lines kept over the bar. A right click lists
+    the bar's sections with a check each, and what a reader hides there stays
+    hidden in every window.
+
+    ``status_items`` is **what the owner puts on the bar**: a list of
+    sections, each a dict with a ``key`` (what the list of sections hides it
+    by), and any of a ``text``, an ``icon`` (a name of the icons the host
+    carries), a ``dot`` (a role of the theme: ``"success"``, ``"warning"``,
+    ``"destructive"``), a ``verb`` a click performs as the window's menu
+    entry would, a ``tip``, and a ``side``, ``"left"`` or ``"right"`` (the
+    default)::
+
+        status_items=[
+            {"key": "rate", "text": "48 kHz", "tip": "Sample rate"},
+            {"key": "restart", "icon": "rotate-ccw", "verb": "restart",
+             "tip": "Restart the session"},
+        ]
+
+    An owner sets it again as what it says changes
+    (``host.set(window, status_items=[...])``).
 
     ``plays`` says **the window's owner plays it**: the space bar is then the
     window's own ``play`` verb, with the loop switch (``L``) beside it, whatever
@@ -1329,6 +1349,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
         extra["hug"] = 1 if hug else 0
     if status is not None:
         extra["status"] = 1 if status else 0
+    if status_items is not None:
+        extra["status_items"] = list(status_items)
     if plays is not None:
         extra["plays"] = 1 if plays else 0
     if ask_close is not None:

@@ -254,6 +254,10 @@ fn element_pointer(
 ///
 /// [`Element::tip_at`]: crate::host::widget::element::Element::tip_at
 pub(super) fn tip_at(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<Tip> {
+    // the status bar is chrome, over the tree's last pixels
+    if let Some(on_bar) = host.status_tip(ctx.def_id, ctx.fb_w, ctx.fb_h, x, y) {
+        return on_bar;
+    }
     let point = hit(host, ctx, x, y)
         .filter(|found| matches!(found.kind, WidgetKind::Custom(_)))
         .and_then(|found| {

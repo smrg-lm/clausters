@@ -1589,7 +1589,14 @@ Decisions taken opening the track:
 
 The milestones:
 
-- ⬜ **G70 - The bar is a row of sections.** `status_items` on a window,
+- ✅ **G70 - The bar is a row of sections.** *(Done 2026-12-11:
+  `host::widget::Section` read from `status_items`, placed by
+  `host::status::row` for the frame and the hit test alike; a section's
+  verb performed as a bar entry's is, its tip under a resting pointer; the
+  history opened as `popup::Owner::Status`, the band that grew deleted;
+  the right press as `Owner::StatusSections`, the hidden keys kept by the
+  host under its own key in `host::remember`. The code editor's
+  preferences list the sections with its bar, in `G71`.)* `status_items` on a window,
   the two groups, a section's dot, icon, text, verb and tip, the
   reserved sections, the history as a popup (the growing band deleted),
   the right press with its checks and the hidden keys kept by the host.

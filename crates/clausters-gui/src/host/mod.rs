@@ -667,6 +667,10 @@ pub struct Host {
     /// they are fed by the same two events: an edit going out, and the
     /// acknowledgement coming back.
     status: std::cell::RefCell<HashMap<i32, status::Status>>,
+    /// **The sections of a status bar the reader hid**, read from what the
+    /// host remembers the first time a bar asks and kept here after
+    /// ([`status::Hidden`]).
+    status_hidden: std::cell::OnceCell<status::Hidden>,
     /// **What is open over each window**: the lists and the tip of the popup
     /// layer, per def id (see [`popup`]). The host's and not an element's,
     /// because a menu bar and a context menu have no element to live in.
@@ -954,6 +958,7 @@ impl Host {
             told_kept: HashMap::new(),
             handed_kept: HashMap::new(),
             status: Default::default(),
+            status_hidden: Default::default(),
             popups: HashMap::new(),
             popup_areas: HashMap::new(),
             dialogs_up: HashMap::new(),
@@ -1656,7 +1661,7 @@ impl Host {
         // along the bottom and the menu bar under the header.
         let header = header::place(tree, self.header_bands.get(&def_id).copied(), area, m);
         let area = header::content(header.as_ref(), area);
-        let area = status::content(tree, self.status.borrow().get(&def_id), area, m);
+        let area = status::content(tree, area, m);
         menubar::content(tree, area, m)
     }
 
@@ -1761,12 +1766,7 @@ impl Host {
     ) -> Option<clausters_gui_draw::rect::Rect> {
         let area = clausters_gui_draw::rect::Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
         let tree = self.window_def(def_id)?;
-        status::bar(
-            tree,
-            self.status.borrow().get(&def_id),
-            area,
-            self.metrics_for(def_id),
-        )
+        status::bar(tree, area, self.metrics_for(def_id))
     }
 
     /// **Where window `def_id`'s work-in-progress panel has its button**, while
@@ -1787,7 +1787,7 @@ impl Host {
         };
         let m = self.metrics_for(def_id);
         let window = clausters_gui_draw::rect::Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
-        let area = status::content(tree, self.status.borrow().get(&def_id), window, m);
+        let area = status::content(tree, window, m);
         let area = menubar::content(tree, area, m);
         Some(frame::draw::progress_panel(area, m).cancel)
     }

@@ -465,7 +465,7 @@ fn a_tall_multitracks_meters_stay_inside_it() {
     // The work area: the window less its status band and its menu bar,
     // which are drawn over it after everything else.
     let window = Rect::new(0.0, 0.0, 800.0, 600.0);
-    let area = status::content(tree, inputs.status, window, inputs.metrics);
+    let area = status::content(tree, window, inputs.metrics);
     let area = crate::host::menubar::content(tree, area, inputs.metrics);
     let bounds = place
         .clip

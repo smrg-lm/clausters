@@ -1959,10 +1959,10 @@ fn draw_list(
     over.round_border(rect, m.divider_w, radius, with_alpha(theme.text, 0.1));
 }
 
-/// Draws the **status bar** into `band`: the window's newest line, or -- open --
-/// as many of its recent lines as the band holds, newest at the bottom --
-/// and, at its right end beside the owner's progress, `reading`: what the
-/// element under the pointer says of the point it is over.
+/// Draws the **status bar** into `band`: one line of sections placed by
+/// [`status::row`], the placement the hit test reads -- the owner's at the
+/// two ends, what is under the pointer and the work in progress at the
+/// right, and the last thing done between them.
 ///
 /// It is drawn into the *overlay* mesh and last, so it reads over a heavy view
 /// that runs to the window's edge. What colors a line is the only thing a line
@@ -1974,87 +1974,139 @@ fn draw_list(
 pub(crate) fn draw_status(
     over: &mut Mesh,
     band: Rect,
-    inputs: &FrameInputs,
-    progress: Option<&(f32, String)>,
-    reading: Option<&str>,
+    row: &status::Row,
+    m: &Metrics,
     theme: &Theme,
 ) {
-    let m = inputs.metrics;
     over.set_clip(Some(band));
     over.rect(band, theme.status_bar);
     // The edge that separates the bar from the work above it.
     over.rect(Rect::new(band.x, band.y, band.w, m.divider_w), theme.frame);
     let size = status::text_size(m);
-    // **The owner's work in progress**, at the right end of the band's first
-    // line: its name, then a bar filled to the fraction done. What it takes
-    // the log's line gives up.
-    let mut right = band.x + band.w - m.pad;
-    if let Some((fraction, label)) = progress {
-        let line_h = m.status_h.max(1.0);
-        let y = band.y + band.h - line_h;
-        let bar_w = (band.w * 0.2).min(6.0 * m.control_h).max(0.0);
-        let bar_h = (line_h * 0.4).max(1.0);
-        let bar = Rect::new(right - bar_w, y + (line_h - bar_h) * 0.5, bar_w, bar_h);
-        over.rect(bar, theme.frame);
-        over.rect(
-            Rect::new(bar.x, bar.y, bar.w * fraction, bar.h),
-            theme.accent,
-        );
-        right = bar.x - m.pad;
-        if !label.is_empty() {
-            let w = font::width(label, size).min((right - band.x - m.pad).max(0.0));
-            let ty = (y + (line_h - font::height(size)) * 0.5).max(band.y);
-            font::text_ellipsis(over, label, right - w, ty, w, size, theme.text_dim);
-            right -= w + m.pad;
+    let text_y = (band.y + (band.h - font::height(size)) * 0.5).max(band.y);
+    for (part, rect) in status::row(row, band, m) {
+        match part {
+            status::Part::Section(i) => {
+                if let Some(section) = row.sections.get(i) {
+                    draw_section(over, section, rect, m, theme);
+                }
+            }
+            status::Part::History => {
+                let Some(line) = row.status.and_then(status::Status::last) else {
+                    continue;
+                };
+                let color = match line.kind {
+                    status::Kind::Refused => theme.warn,
+                    status::Kind::Did => theme.text_dim,
+                    // A note reports on the machine and not on the work, so
+                    // it is colored apart from both -- the accent's quiet
+                    // form, legible beside the dim text without competing
+                    // with the warning a refusal is.
+                    status::Kind::Note => theme.accent_dim,
+                };
+                let avail = (rect.w - m.pad).max(0.0);
+                font::text_ellipsis(
+                    over,
+                    &line.text,
+                    rect.x + m.pad * 0.5,
+                    text_y,
+                    avail,
+                    size,
+                    color,
+                );
+            }
+            // **What is under the pointer**: a reading of the host's, said
+            // while the pointer is there and gone when it leaves, so nothing
+            // of it enters the log.
+            status::Part::Reading => {
+                let Some(said) = row.reading else { continue };
+                let avail = (rect.w - 2.0 * m.pad).max(0.0);
+                let w = font::width(said, size).min(avail);
+                font::text_ellipsis(
+                    over,
+                    said,
+                    rect.x + rect.w - m.pad - w,
+                    text_y,
+                    w,
+                    size,
+                    theme.text,
+                );
+            }
+            // **The owner's work in progress**: its name, then a bar filled
+            // to the fraction done.
+            status::Part::Progress => {
+                let Some((fraction, label)) = row.progress else {
+                    continue;
+                };
+                let bar_w = (band.w * 0.2).min(6.0 * m.control_h).max(0.0).min(rect.w);
+                let bar_h = (band.h * 0.4).max(1.0);
+                let bar = Rect::new(
+                    rect.x + rect.w - m.pad - bar_w,
+                    band.y + (band.h - bar_h) * 0.5,
+                    bar_w,
+                    bar_h,
+                );
+                over.rect(bar, theme.frame);
+                over.rect(
+                    Rect::new(bar.x, bar.y, bar.w * fraction, bar.h),
+                    theme.accent,
+                );
+                if !label.is_empty() {
+                    let w = (bar.x - rect.x - m.pad).max(0.0);
+                    font::text_ellipsis(over, label, rect.x, text_y, w, size, theme.text_dim);
+                }
+            }
         }
-    }
-    // **What is under the pointer**, beside the history and left of the
-    // owner's progress: a reading of the host's, said while the pointer is
-    // there and gone when it leaves, so nothing of it enters the log.
-    if let Some(said) = reading.filter(|r| !r.is_empty()) {
-        let line_h = m.status_h.max(1.0);
-        let y = band.y + band.h - line_h;
-        let room = ((right - band.x) * 0.6).max(0.0);
-        let w = font::width(said, size).min(room);
-        let ty = (y + (line_h - font::height(size)) * 0.5).max(band.y);
-        font::text_ellipsis(over, said, right - w, ty, w, size, theme.text);
-        right -= w + 2.0 * m.pad;
-    }
-    let Some(status) = inputs.status else {
-        over.set_clip(None);
-        return;
-    };
-    let left = band.x + m.pad;
-    let avail = (right - left).max(0.0);
-    let color = |line: &crate::host::status::Line| match line.kind {
-        crate::host::status::Kind::Refused => theme.warn,
-        crate::host::status::Kind::Did => theme.text_dim,
-        // A note reports on the machine and not on the work, so it is colored
-        // apart from both -- the accent's quiet form, which is legible beside
-        // the dim text without competing with the warning a refusal is.
-        crate::host::status::Kind::Note => theme.accent_dim,
-    };
-    if !status.is_open() {
-        if let Some(line) = status.last() {
-            let y = (band.y + (band.h - font::height(size)) * 0.5).max(band.y);
-            font::text_ellipsis(over, &line.text, left, y, avail, size, color(line));
-        }
-        over.set_clip(None);
-        return;
-    }
-    // Open: the newest line sits on the bottom and the log grows upward, which
-    // is the direction a log is read in when what matters is what just
-    // happened. A line that would start above the band is not drawn.
-    let advance = font::line_advance(size);
-    let mut y = band.y + band.h - m.pad - font::height(size);
-    for line in status.lines().rev().skip(status.scroll()) {
-        if y < band.y + m.divider_w {
-            break;
-        }
-        font::text_ellipsis(over, &line.text, left, y, avail, size, color(line));
-        y -= advance;
     }
     over.set_clip(None);
+}
+
+/// **One section of an owner's**, in `rect`: its dot, its icon and its text,
+/// each a pad apart, inside the pad at either side. A section that names a
+/// verb is drawn at full strength, as a tool is; one that only says
+/// something, quieter.
+fn draw_section(
+    over: &mut Mesh,
+    section: &status::Section,
+    rect: Rect,
+    m: &Metrics,
+    theme: &Theme,
+) {
+    let size = status::text_size(m);
+    let ink = if section.verb.is_some() {
+        theme.text
+    } else {
+        theme.text_dim
+    };
+    let mut x = rect.x + m.pad;
+    let cy = rect.y + rect.h * 0.5;
+    if let Some(color) = section.dot.as_deref().and_then(|role| theme.get(role)) {
+        let r = (font::height(size) * 0.4).max(1.0);
+        over.disc(x + r, cy, r, color);
+        x += 2.0 * r + m.pad * 0.5;
+    }
+    if let Some(c) = section
+        .icon
+        .as_deref()
+        .and_then(clausters_gui_draw::font::outline::icon)
+    {
+        let icon_size = status::icon_size(m);
+        let s = c.to_string();
+        font::text(
+            over,
+            &s,
+            x,
+            cy - font::height(icon_size) * 0.5,
+            icon_size,
+            ink,
+        );
+        x += font::width(&s, icon_size) + m.pad * 0.5;
+    }
+    if !section.text.is_empty() {
+        let w = (rect.x + rect.w - m.pad - x).max(0.0);
+        let y = cy - font::height(size) * 0.5;
+        font::text_ellipsis(over, &section.text, x, y, w, size, ink);
+    }
 }
 
 /// **Where the work-in-progress panel's parts are**, at the centre of `area`:

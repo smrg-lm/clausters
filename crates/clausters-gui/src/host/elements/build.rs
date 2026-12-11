@@ -42,6 +42,10 @@ pub(super) fn build_kind(
             hug: hug(props),
             // On unless the window says otherwise: see `host::status::shown`.
             status: props.get("status").and_then(truthy).unwrap_or(true),
+            status_items: props
+                .get("status_items")
+                .map(crate::host::widget::sections_of)
+                .unwrap_or_default(),
             plays: props.get("plays").and_then(truthy).unwrap_or(false),
             keys: props.get("keys").map(scopes).unwrap_or_default(),
             ask_close: props.get("ask_close").and_then(truthy).unwrap_or(false),
@@ -80,7 +84,8 @@ pub(super) fn build_kind(
             remember: props
                 .get("remember")
                 .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
+                // a key starting with `@` is the host's own (`host::remember`)
+                .filter(|s| !s.is_empty() && !s.starts_with('@'))
                 .map(str::to_string),
         },
         // A container with no axes. `stack` -- one child at a time, the one

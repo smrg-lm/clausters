@@ -387,6 +387,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
             // grips are its own and nothing else lights up.
             grab: parts.hand.gestures.grab(),
             status: statuses.get(&def),
+            status_hidden: Some(host.status_hidden()),
             popups: host.popups(def),
             float: host.floating_area(def),
             caret: host.caret_shown(def, now),

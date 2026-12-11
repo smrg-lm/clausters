@@ -106,6 +106,11 @@ impl Change {
     }
 }
 
+/// **The key the host keeps its own choices under**, beside the windows':
+/// a name no window's `remember` can take, since a window's key starting
+/// with `@` is read as none.
+const HOST: &str = "@host";
+
 /// What windows were last left as, keyed by their `remember` prop.
 #[derive(Default)]
 pub struct Remembered {
@@ -197,6 +202,23 @@ impl Remembered {
                 change.widgets.insert(name, state);
             }
         }
+    }
+
+    /// **What the host keeps of its own under `name`**, as it was handed to
+    /// [`Remembered::keep_host`]: a choice a reader made of the host's
+    /// chrome, which is the same in every window (the sections a status bar
+    /// shows). Read from what the record held when last read in, so it costs
+    /// no read of the record.
+    pub fn host(&self, name: &str) -> Option<Value> {
+        self.windows.get(HOST)?.widgets.get(name).cloned()
+    }
+
+    /// **The host's own `name` is now `state`**, written with the windows'
+    /// at the next [`Remembered::save`].
+    pub fn keep_host(&mut self, name: &str, state: Value) {
+        let mut one = Map::new();
+        one.insert(name.to_string(), state);
+        self.keep_widgets(HOST, one);
     }
 
     /// **Writes what moved since the memory was last written**, laid over

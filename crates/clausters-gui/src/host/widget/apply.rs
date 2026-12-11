@@ -25,6 +25,10 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
         WidgetKind::Window { status, .. } if key == "status" => {
             truthy(v).map(|b| *status = b).is_some()
         }
+        WidgetKind::Window { status_items, .. } if key == "status_items" => {
+            *status_items = crate::host::widget::sections_of(v);
+            true
+        }
         WidgetKind::Window { plays, .. } if key == "plays" => {
             truthy(v).map(|b| *plays = b).is_some()
         }

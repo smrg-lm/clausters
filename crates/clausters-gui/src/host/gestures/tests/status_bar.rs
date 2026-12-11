@@ -55,34 +55,218 @@ fn a_window_that_declines_the_bar_keeps_every_pixel() {
     );
 }
 
+/// A window with a bar holding a section at each side, one of them a button.
+fn sectioned_host() -> Host {
+    let mut host = Host::new();
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![
+                OscType::Int(1),
+                OscType::String(
+                    r#"{"type":"window","status_items":[
+                            {"key":"place","text":"Ln 4, Col 1","side":"left"},
+                            {"key":"rate","text":"48 kHz","tip":"Sample rate"},
+                            {"key":"look","icon":"check","verb":"theme_toggle","tip":"Look"}],
+                        "children":[
+                            {"id":9,"type":"toggle","label":"Mute","value":0}]}"#
+                        .into(),
+                ),
+            ],
+        }),
+        from(),
+    );
+    host.say(
+        1,
+        crate::host::status::Line::of_note("one", "first line".into()),
+    );
+    host.say(
+        1,
+        crate::host::status::Line::of_note("two", "second line".into()),
+    );
+    host
+}
+
+/// The part of window 1's bar named `part`, at 800 by 400.
+fn part_rect(host: &Host, part: crate::host::status::Part) -> Rect {
+    host.status_parts(1, 800, 400)
+        .into_iter()
+        .find(|(p, _)| *p == part)
+        .map(|(_, r)| r)
+        .unwrap_or_else(|| panic!("no {part:?} on the bar"))
+}
+
+/// **The row is one line in two groups**: the owner's left sections from the
+/// left edge, its right ones against the right edge in the order given, and
+/// the last thing done between them.
 #[test]
-fn a_press_on_the_band_opens_the_log_and_reaches_no_widget() {
-    let mut host = barred_host();
+fn the_row_stands_in_two_groups_with_the_last_act_between() {
+    use crate::host::status::Part;
+    let host = sectioned_host();
+    let band = host.status_bar_rect(1, 800, 400).unwrap();
+    assert_eq!(band.h, host.metrics_for(1).status_h, "one line");
+    let place = part_rect(&host, Part::Section(0));
+    let history = part_rect(&host, Part::History);
+    let rate = part_rect(&host, Part::Section(1));
+    let look = part_rect(&host, Part::Section(2));
+    assert!(place.x < band.x + 8.0, "the left group starts at the left");
+    assert!(place.x + place.w <= history.x + 0.5);
+    assert!(
+        history.x + history.w <= rate.x + 0.5,
+        "the last act between"
+    );
+    assert!(
+        rate.x + rate.w <= look.x + 0.5,
+        "the right group in its order"
+    );
+    assert!(look.x + look.w > band.w - 8.0, "against the right edge");
+    for (_, r) in host.status_parts(1, 800, 400) {
+        assert_eq!((r.y, r.h), (band.y, band.h), "every part on the one line");
+    }
+}
+
+/// **A press on the last thing done opens the window's lines over the
+/// bar**: the band keeps its height, the work under it does not move, and
+/// nothing under it was pressed.
+#[test]
+fn a_press_on_the_last_act_opens_the_lines_over_the_bar() {
+    use crate::host::status::Part;
+    let mut host = sectioned_host();
     let mut g = Gestures::default();
     let ctx = GestureCtx::new(1, 800, 400);
     let band = host.status_bar_rect(1, 800, 400).unwrap();
-    let (px, py) = ((band.x + 4.0) as f64, (band.y + band.h * 0.5) as f64);
-
+    let content = host.content_area(1, 800, 400);
+    let history = part_rect(&host, Part::History);
+    let (px, py) = ((history.x + 4.0) as f64, (band.y + band.h * 0.5) as f64);
     let effects = g.press(&mut host, &ctx, px, py);
-    assert!(host.status_open(1), "the click opened it");
-    assert!(!g.dragging(), "and started no gesture");
+    g.release(&mut host, &ctx, px, py);
+    assert!(!g.dragging(), "no gesture started");
     assert!(
         !effects
             .iter()
             .any(|e| matches!(e, GestureEffect::Emit { .. })),
         "the band is chrome: nothing under it was pressed"
     );
-    // Open, it is taller -- and the press that closes it is the one aimed
-    // at where it now is.
-    let open_band = host.status_bar_rect(1, 800, 400).unwrap();
-    assert!(open_band.h > band.h, "the log area is several lines");
-    g.press(
-        &mut host,
-        &ctx,
-        px,
-        (open_band.y + open_band.h * 0.5) as f64,
+    let stack = host.popup(1).expect("the lines opened");
+    assert_eq!(stack.owner, crate::host::popup::Owner::Status);
+    let rows: Vec<&str> = stack.levels[0]
+        .entries
+        .iter()
+        .map(|e| e.label.as_str())
+        .collect();
+    assert_eq!(rows, ["first line", "second line"], "oldest first");
+    assert_eq!(
+        host.status_bar_rect(1, 800, 400),
+        Some(band),
+        "the bar did not grow"
     );
-    assert!(!host.status_open(1), "and the next click closed it");
+    assert_eq!(host.content_area(1, 800, 400), content, "nor the work move");
+    let placed = host.popup_placed(1, 800, 400).expect("placed");
+    assert!(
+        placed[0].rect.y + placed[0].rect.h <= band.y + 0.5,
+        "over the bar"
+    );
+}
+
+/// **A section that names a verb performs it**, as the window's menu entry
+/// naming it would: a verb nothing in the window takes goes to its owner.
+#[test]
+fn a_section_with_a_verb_performs_it() {
+    use crate::host::status::Part;
+    let mut host = sectioned_host();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let look = part_rect(&host, Part::Section(2));
+    let (px, py) = (
+        (look.x + look.w * 0.5) as f64,
+        (look.y + look.h * 0.5) as f64,
+    );
+    let effects = g.press(&mut host, &ctx, px, py);
+    assert_eq!(
+        emitted_args(&effects, 1),
+        Some(vec![OscType::String("theme_toggle".into())])
+    );
+    // a section that says something and names no verb does nothing
+    let rate = part_rect(&host, Part::Section(1));
+    let effects = g.press(&mut host, &ctx, (rate.x + 2.0) as f64, py);
+    assert_eq!(emitted_args(&effects, 1), None);
+    assert!(host.popup(1).is_none());
+}
+
+/// **A right press on the bar lists its sections with a check each**, and a
+/// pick hides one on every bar, kept by the host: a window defined after it
+/// does not show it either.
+#[test]
+fn a_section_hidden_from_the_list_stays_hidden() {
+    use crate::host::status::Part;
+    let mut host = sectioned_host();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let band = host.status_bar_rect(1, 800, 400).unwrap();
+    let (px, py) = (
+        (band.x + band.w * 0.5) as f64,
+        (band.y + band.h * 0.5) as f64,
+    );
+    g.context(&mut host, &ctx, px, py).expect("a list opened");
+    let stack = host.popup(1).expect("the list");
+    assert_eq!(stack.owner, crate::host::popup::Owner::StatusSections);
+    let names: Vec<(&str, bool)> = stack.levels[0]
+        .entries
+        .iter()
+        .filter_map(|e| match e.kind {
+            crate::host::menu::EntryKind::Check(on) => Some((e.label.as_str(), on)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("Ln 4, Col 1", true),
+            ("Sample rate", true),
+            ("Look", true),
+            ("Last action", true),
+            ("Under the pointer", true)
+        ]
+    );
+    // pick "Sample rate", the second row, as a hand would
+    let placed = host.popup_placed(1, 800, 400).expect("placed");
+    let row = placed[0].rows[1];
+    let (rx, ry) = ((row.x + 8.0) as f64, (row.y + row.h * 0.5) as f64);
+    g.press(&mut host, &ctx, rx, ry);
+    g.release(&mut host, &ctx, rx, ry);
+    assert!(host.status_hidden().contains("rate"));
+    assert!(
+        !host
+            .status_parts(1, 800, 400)
+            .iter()
+            .any(|(p, _)| *p == Part::Section(1)),
+        "hidden on this bar"
+    );
+    // and on a window defined after it, which shows the same key
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![
+                OscType::Int(2),
+                OscType::String(
+                    r#"{"type":"window","status_items":[{"key":"rate","text":"44.1 kHz"}]}"#.into(),
+                ),
+            ],
+        }),
+        from(),
+    );
+    assert!(
+        host.status_parts(2, 800, 400).is_empty(),
+        "hidden there too"
+    );
+    // the last thing done is one of them
+    host.toggle_status_section("history");
+    assert!(
+        !host
+            .status_parts(1, 800, 400)
+            .iter()
+            .any(|(p, _)| *p == Part::History)
+    );
 }
 
 #[test]
@@ -214,41 +398,6 @@ fn a_bound_widget_says_what_it_did() {
     assert_eq!(line.text, "value 1 (bound)");
 }
 
-/// **A notch of the wheel moves the open log three lines**, as it moves
-/// every list and document, and never past its ends.
-#[test]
-fn a_notch_moves_the_open_log_three_lines() {
-    let mut host = barred_host();
-    for i in 0..40 {
-        host.say(
-            1,
-            crate::host::status::Line::of_note(&format!("say{i}"), format!("line {i}")),
-        );
-    }
-    let mut g = Gestures::default();
-    let ctx = GestureCtx::new(1, 800, 400);
-    let band = host.status_bar_rect(1, 800, 400).unwrap();
-    g.press(
-        &mut host,
-        &ctx,
-        (band.x + 4.0) as f64,
-        (band.y + band.h * 0.5) as f64,
-    );
-    assert!(host.status_open(1));
-    let open = host.status_bar_rect(1, 800, 400).unwrap();
-    let visible = crate::host::status::Status::visible_lines(open, host.metrics_for(1));
-    assert!(visible >= 3, "the log shows {visible} lines");
-    let (x, y) = ((open.x + 4.0) as f64, (open.y + open.h * 0.5) as f64);
-    g.wheel(&mut host, &ctx, x, y, 1.0);
-    assert_eq!(host.status.borrow()[&1].scroll(), 3, "back three lines");
-    g.wheel(&mut host, &ctx, x, y, -1.0);
-    assert_eq!(
-        host.status.borrow()[&1].scroll(),
-        0,
-        "and down to the newest"
-    );
-}
-
 /// **What a file dialog's own widgets report is no line of the window's**:
 /// the host answers it and no owner hears it, while the window's widgets are
 /// said as ever.
@@ -275,4 +424,24 @@ fn a_file_dialog_s_own_widgets_say_nothing() {
     assert_eq!(host.statuses().get(&1).map_or(0, |s| s.len()), before);
     crate::host::gestures::effects::emit(&host, &mut out, 1, 21, vec![OscType::Int(0)]);
     assert_eq!(host.statuses().get(&1).map_or(0, |s| s.len()), before + 1);
+}
+
+/// **A section says what it is under a resting pointer**, as a tool does:
+/// its tip, and the part of the bar that names none says nothing.
+#[test]
+fn a_section_s_tip_is_its_own() {
+    use crate::host::status::Part;
+    let host = sectioned_host();
+    let look = part_rect(&host, Part::Section(2));
+    let at = |r: Rect| ((r.x + r.w * 0.5) as f64, (r.y + r.h * 0.5) as f64);
+    let (x, y) = at(look);
+    let tip = host.status_tip(1, 800, 400, x, y).expect("on the bar");
+    assert_eq!(tip.map(|t| t.text), Some("Look".to_string()));
+    let (x, y) = at(part_rect(&host, Part::History));
+    assert_eq!(host.status_tip(1, 800, 400, x, y), Some(None));
+    assert_eq!(
+        host.status_tip(1, 800, 400, 10.0, 10.0),
+        None,
+        "off the bar"
+    );
 }
