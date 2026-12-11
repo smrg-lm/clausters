@@ -338,6 +338,13 @@ code that keeps it lives.
   included. *(Found 2026-12-07: a reversed box's captions were drawn as
   mirror writing.)*
 
+- **A join sounds as its boxes did.** A box read backwards, at another
+  speed or around a loop is rendered first, as it plays, and the join is
+  one entry of the history once the render is written; the halves of a
+  cut, in whatever direction and at whatever speed they read, are put back
+  as the window they were and render nothing. Check it by joining a
+  reversed box to a plain one and playing it, then undoing and redoing.
+
 - **Four words, each its own question.** A **view** is one picture of an
   object on a lane (the waveform, the spectrogram). A **visualization layer** is
   a measure drawn inside one view, on that view's vertical (peak, RMS). An **edit layer** is a body a hand edits, superposed on a view in a

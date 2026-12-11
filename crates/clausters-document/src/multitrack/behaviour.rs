@@ -20,7 +20,9 @@
 //!   the window keeps the source past it: a trim changes what is shown, never
 //!   the curve, and pulling the edge back shows the points again;
 //! - **a join of regions that disagree keeps the first's** value of every
-//!   property, and never renders: a glue is the verb that renders;
+//!   property, and renders only a box whose reading its parts cannot say
+//!   (read backwards, at another speed, around a loop), as that box read its
+//!   window: a glue is the verb that renders what is heard;
 //! - **a region's curves scale in time when the region is stretched**.
 
 /// **Which part of a region a property belongs to**, the unit the verbs that
@@ -239,7 +241,7 @@ pub const REGION: &[Row] = &[
         copied: COPIED,
         trimmed: KEEPS,
         split: BOTH,
-        joined: FIRST,
+        joined: "the first's over one run; forwards over the source the join mints",
         stretched: KEEPS,
         reversed: "turned over",
     },
@@ -349,7 +351,7 @@ pub const REGION: &[Row] = &[
         copied: COPIED,
         trimmed: "a left trim slides the window over the source",
         split: "each half reads its side of the window",
-        joined: "the first's, or the joined source the join mints",
+        joined: "the first's, or the source the join mints, a box read backwards, at another speed or around a loop rendered into it as it played",
         stretched: "its playrate changes",
         reversed: "its window opens at the other end of what it shows",
     },

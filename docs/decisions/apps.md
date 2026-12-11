@@ -2603,3 +2603,46 @@ back. A switch's click reaches the owner as one more hold
 (`port_switch` from a header, the control's value from a strip or the
 effects panel), latched by the holder, which knows whether the transport
 rolls.
+
+
+## A join renders a box no part can say, as that box read its window (2026-12-11)
+
+**Context.** A join of boxes that are not one run of one source mints a
+source of parts (`Location::Segments`), and a part reads a span of a take
+forwards, at the take's own speed. A box read backwards had no span to
+name, so the join refused it; a box at another playrate was joined as if it
+read its source at the take's speed, and was heard faster or slower than
+it played. The behaviour table had settled that a join of regions that
+disagree keeps the first's value of every property and never renders,
+leaving the render to a glue. The field's editors agree on the material
+underneath: a reversed piece is reversed samples by the time anything joins
+it, whether the join renders a new file or gathers spans of what was
+already rendered, and none keeps a part read backwards inside a join.
+
+**Decision** (the user's, for the reversed box: the engine renders it).
+
+- **A box whose reading no part can say is rendered first**: read
+  backwards, at a playrate other than one, or around a loop. It is
+  rendered alone, as it reads its window (its direction, its speed, its
+  wrap), dry (`Tap::Source`), into the multitrack's folder, and its part is
+  that render from its zero for as long as the box shows
+  (`render::for_join`). Every other box is a span of its take as before, so
+  the parts' format, `file::Part`, and the clients' segments are unchanged.
+- **The join is checked whole before anything is rendered**
+  (`picture::join_renders` reads it once with a stand-in for each render),
+  and lands, once the files are written, as one entry of the history; it
+  lands only over the boxes it rendered as they were.
+- **What the joined region carries over every part stays the first's**:
+  its transposition, its formants and its matrix, as every other property
+  of a join. A render takes none of them, so they are not applied twice.
+  The joined region reads its minted source forwards.
+- **The halves of a cut are one run in any direction and at any speed**:
+  a box reads on from the one before it when its window starts where the
+  other's stopped at their shared signed rate, so a cut of a reversed or
+  stretched box put back is the window it was, and nothing is rendered.
+
+**Consequence.** A join no longer refuses a reversed or looping box, and
+no longer changes the speed of a box at another playrate. It writes files,
+so it needs the multitrack's folder and takes as long as the render; a
+caller that renders nothing (the reading of a report alone) still refuses
+it and says so. A glue stays the verb that renders what is heard.

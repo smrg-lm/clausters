@@ -195,7 +195,8 @@ pub enum MultitrackIntent {
     ///
     /// The join spans from the first region's position to the last one's end,
     /// keeps the first's fade in and the last's fade out, and reads what
-    /// `content` says or else what the first one read. Each region's curves
+    /// `content` says, forwards, or else what the first one read, as it read
+    /// it. Each region's curves
     /// go on in it, the one before's last value held until the next's first
     /// point (`nodes::join_points`).
     JoinRegions {
@@ -1194,8 +1195,10 @@ fn join_regions(
     joined.fade_out = held.last().expect("two at least").fade_out.clone();
     if let Some(content) = content {
         joined.content = content.clone();
-        // the joined source is what plays, with nothing under it
+        // the joined source is what plays, with nothing under it, and
+        // forwards: a part read backwards is a render of it read forwards
         joined.processed = None;
+        joined.reverse = false;
     }
     for id in regions {
         take_region(multitrack, *id);

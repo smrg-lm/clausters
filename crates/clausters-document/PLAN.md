@@ -1463,11 +1463,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A join refuses reversed boxes** *(2026-12-07, landing `O42`)*. A
-  join's parts are spans of files read forwards, so `picture` refuses a
-  join over a region read backwards rather than writing a part that plays
-  the other way. **Open:** whether a part carries a direction, or a
-  reversed run is joined by rendering it.
 - ⬜ **Nothing writes a source's time stamp yet** *(2026-12-07, landing
   `O42`)*. `file::Source::stamp` is what a spot to the original time reads;
   a recording onto the timeline is what writes it, and imports leave it

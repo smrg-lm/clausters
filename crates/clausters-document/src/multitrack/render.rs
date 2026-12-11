@@ -450,6 +450,43 @@ pub fn plan(multitrack: &Multitrack, render: &Render) -> Result<Vec<Job>, String
     Ok(jobs)
 }
 
+/// **The render a join reads box `region` from** when no part can say what
+/// it reads (`picture::read_join`): the box alone, from its first instant to
+/// its last, as it reads its window -- its direction, its speed and whether
+/// it wraps -- with nothing done to it past that (no fades, no level, no
+/// effects, as [`Tap::Source`] takes it), and without what the joined region
+/// goes on carrying over every part: its transposition and its channel
+/// matrix, which are the first box's after a join.
+pub fn for_join(multitrack: &Multitrack, region: NodeId) -> Result<Job, String> {
+    let render = Render {
+        scope: Scope::Regions {
+            regions: vec![region],
+        },
+        tap: Tap::Source,
+        destination: Destination::FilePerRegion,
+        originals: Originals::Kept,
+        tail: 0.0,
+        tier: Tier::RealTime,
+    };
+    let mut jobs = plan(multitrack, &render)?;
+    let (Some(mut job), true) = (jobs.pop(), jobs.is_empty()) else {
+        return Err("a box of a join is rendered alone".into());
+    };
+    let held = job
+        .multitrack
+        .tracks
+        .iter_mut()
+        .flat_map(|t| t.take_lanes.iter_mut())
+        .flat_map(|l| l.regions.iter_mut())
+        .filter(|r| r.id == region);
+    for held in held {
+        held.pitch = 0.0;
+        held.formants = false;
+        held.matrix = None;
+    }
+    Ok(job)
+}
+
 /// Every track, in order.
 fn all_tracks(multitrack: &Multitrack) -> Vec<NodeId> {
     multitrack.tracks.iter().map(|t| t.id).collect()

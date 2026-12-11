@@ -1501,6 +1501,9 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                 &look.sources.taken(),
                 &|source| look.sources.parts(source),
                 &|source| look.sources.frames(source),
+                // **nothing renders here**: an application with an engine
+                // renders what a join asks first (`picture::join_renders`)
+                &|_| None,
             ) {
                 Ok(intents) => Reading::of(intents),
                 Err(why) => Reading::refused(why),
@@ -2373,6 +2376,145 @@ mod tests {
                 ..
             }]
         ));
+    }
+
+    /// **The halves of a cut of a box read backwards, or at another speed,
+    /// are one run too**: the second reads on from where the first stops in
+    /// the direction and at the speed both read, so the join is the window it
+    /// was and renders nothing.
+    #[test]
+    fn halves_read_backwards_or_faster_join_without_minting_or_rendering() {
+        use clausters_document::multitrack::picture::join_renders;
+        let sources = HashMap::new();
+        let names = ["10".to_string(), "11".to_string()];
+        // backwards: the head reads the take's seconds 2..1, the tail 1..0
+        let mut backwards = halves();
+        // ...and faster: the head its seconds 0..2, the tail 2..4
+        let mut faster = halves();
+        for (i, start) in [(0, 2.0), (1, 1.0)] {
+            let region = &mut backwards.tracks[0].take_lanes[0].regions[i];
+            region.reverse = true;
+            if let Content::Window { window, .. } = &mut region.content {
+                window.start = start;
+            }
+        }
+        for (i, start) in [(0, 0.0), (1, 2.0)] {
+            let region = &mut faster.tracks[0].take_lanes[0].regions[i];
+            if let Content::Window {
+                window, playrate, ..
+            } = &mut region.content
+            {
+                window.start = start;
+                *playrate = 2.0;
+            }
+        }
+        for multitrack in [backwards, faster] {
+            let intents = read(
+                &multitrack,
+                "join",
+                &[json!("10"), json!("11")],
+                &look(&sources),
+            );
+            assert!(
+                matches!(
+                    intents.as_slice(),
+                    [MultitrackIntent::JoinRegions {
+                        content: None,
+                        source: None,
+                        ..
+                    }]
+                ),
+                "{intents:?}"
+            );
+            let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+            assert_eq!(renders, Ok(Vec::new()));
+        }
+    }
+
+    /// **A box read backwards is joined from its render** *(2026-12-11, the
+    /// user: the engine renders it)*. No part of a join reads backwards, so
+    /// the box is asked a render; the part it becomes is that render from its
+    /// zero, as long as the box shows, and the joined box reads its source
+    /// forwards. Where nothing renders it, the join is refused and says why.
+    #[test]
+    fn a_box_read_backwards_is_joined_from_its_render() {
+        use clausters_document::multitrack::edit::apply;
+        use clausters_document::multitrack::picture::{join_renders, read_join};
+        use clausters_document::{Against, Rules};
+        let mut multitrack = swapped();
+        // the head, behind the tail, read backwards
+        multitrack.tracks[0].take_lanes[0].regions[0].reverse = true;
+        let sources = HashMap::new();
+        let refused = reading(
+            &multitrack,
+            "join",
+            &[json!("10"), json!("11")],
+            &look(&sources),
+        );
+        assert!(
+            refused.refusal.is_some_and(|why| why.contains("rendering")),
+            "{refused:?}"
+        );
+        let names = ["10".to_string(), "11".to_string()];
+        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+        assert_eq!(renders, Ok(vec![NodeId(10)]), "the head alone");
+        let intents = read_join(
+            &multitrack,
+            &names,
+            48_000.0,
+            &[SourceId(9)],
+            &|_| None,
+            &|_| None,
+            &|id| (id == NodeId(10)).then_some(SourceId(9)),
+        )
+        .expect("joined");
+        let [
+            MultitrackIntent::JoinRegions {
+                source: Some(minted),
+                ..
+            },
+        ] = intents.as_slice()
+        else {
+            panic!("a join that mints its source: {intents:?}");
+        };
+        let Location::Segments { parts } = &minted.source.location else {
+            panic!("a join is segments: {:?}", minted.source.location);
+        };
+        let spans: Vec<_> = parts
+            .iter()
+            .map(|p| (p.source.source, p.source.range.map(|r| (r.start, r.end))))
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                (SourceId(7), Some((48_000, 96_000))),
+                (SourceId(9), Some((0, 48_000)))
+            ],
+            "the tail's span of the take, then the head's render"
+        );
+        assert_ne!(minted.id, SourceId(9), "minted clear of the render");
+        apply(
+            &mut multitrack,
+            &intents[0],
+            &Against::default(),
+            &Rules::none(),
+        );
+        let joined = &multitrack.tracks[0].take_lanes[0].regions[0];
+        assert!(!joined.reverse, "a join's source is read forwards");
+    }
+
+    /// **Nothing is rendered for a join that would be refused**: boxes with
+    /// a gap between them are refused before any box is asked a render.
+    #[test]
+    fn a_join_refused_asks_no_render() {
+        use clausters_document::multitrack::picture::join_renders;
+        let mut multitrack = swapped();
+        let regions = &mut multitrack.tracks[0].take_lanes[0].regions;
+        regions[0].reverse = true;
+        regions[0].position = Second(1.5);
+        let names = ["10".to_string(), "11".to_string()];
+        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+        assert!(renders.is_err(), "{renders:?}");
     }
 
     /// **Boxes that meet on a sample still meet after the round trip, and

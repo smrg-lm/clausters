@@ -1047,7 +1047,17 @@ pub fn fresh_source(multitrack: &Multitrack, taken: &[SourceId]) -> SourceId {
 ///   window onto one source, so fragments in an order their source does not
 ///   have have no region that describes them. What is missing is the source, so
 ///   the join makes one ([`Location::Segments`]) and the box is then a plain
-///   window onto it, from its zero, for the whole of it.
+///   window onto it, from its zero, for the whole of it, read forwards.
+///
+/// **A part reads its span forwards, at the source's own speed.** A box that
+/// does not -- read backwards, at another playrate, or around a loop -- has
+/// no span to name, so it is **rendered** as it reads its window, and its
+/// part is that render from its zero ([`super::render::for_join`]). Which
+/// boxes those are is [`join_renders`]; whoever holds an engine renders
+/// them and answers each render's source through `rendered`, and a box
+/// `rendered` has no source for is refused. What the joined region carries
+/// for every part (its transposition, its matrix) is the first box's, as
+/// every other property of a join is, so a render takes none of it.
 ///
 /// `rate` is frames per second on the shared axis: the parts of a join are
 /// **frames**, which is what the server takes them in and what
@@ -1063,6 +1073,7 @@ pub fn read_join(
     taken: &[SourceId],
     parts_of: &dyn Fn(SourceId) -> Option<Vec<Part>>,
     frames_of: &dyn Fn(SourceId) -> Option<u64>,
+    rendered: &dyn Fn(NodeId) -> Option<SourceId>,
 ) -> Result<Vec<MultitrackIntent>, &'static str> {
     let mut held: Vec<(NodeId, NodeId, &Region)> = Vec::new();
     for name in names {
@@ -1094,16 +1105,10 @@ pub fn read_join(
     // **What each box reads**, beside where it sits. A box that is not a window
     // onto samples has nothing a part could name.
     let mut spans = Vec::new();
-    for (_, _, region) in &held {
+    for (id, _, region) in &held {
         let (Some(source), start, _, looping, _) = window_of(region) else {
             return Err("one of these boxes is not a window onto samples");
         };
-        if looping {
-            return Err("a box that wraps cannot be one span of a join");
-        }
-        if region.reverse {
-            return Err("a box read backwards cannot be one span of a join");
-        }
         // **What the box shows, not what its window claims.** A trim slides the
         // window's start and leaves its duration as the multitrack had it (`read`),
         // so after a left-hand trim or a split a window claims more of its
@@ -1115,7 +1120,14 @@ pub fn read_join(
         if shown <= 0.0 {
             return Err("one of these boxes reads nothing");
         }
-        spans.push((source, start, shown, *region));
+        spans.push(JoinSpan {
+            id: *id,
+            source,
+            start,
+            shown,
+            looping,
+            region,
+        });
     }
     // **Where two boxes meet is asked in samples**, at the view's rate: a
     // second is a double, and an end and the next start that land on one
@@ -1138,11 +1150,21 @@ pub fn read_join(
     }
     let regions: Vec<NodeId> = held.iter().map(|(id, ..)| *id).collect();
     let into = regions[0];
-    // **One run of one source, in order**: the join it always was.
+    // **One run of one source, in order**: the join it always was. Each box
+    // reads on from where the one before it stops, in the same direction
+    // and at the same speed (`area::advanced` is how a cut moves the second
+    // half's window), so the halves of a cut of a box read backwards or at
+    // another playrate are a run as much as a cut of a plain one is.
     let frame = if rate > 0.0 { 0.5 / rate } else { f64::EPSILON };
     let one_run = spans.windows(2).all(|pair| {
         let (a, b) = (&pair[0], &pair[1]);
-        a.0 == b.0 && (b.1 - (a.1 + a.2)).abs() <= frame
+        let speed = a.region.rate();
+        !a.looping
+            && !b.looping
+            && a.source == b.source
+            && speed == b.region.rate()
+            && a.region.keep_pitch == b.region.keep_pitch
+            && (b.start - (a.start + a.shown * speed)).abs() <= frame * speed.abs().max(1.0)
     });
     if one_run {
         return Ok(vec![MultitrackIntent::JoinRegions {
@@ -1156,7 +1178,8 @@ pub fn read_join(
     let frames = |secs: f64| (secs * rate).round().max(0.0) as u64;
     let mut parts = Vec::new();
     let last_span = spans.len() - 1;
-    for (i, (source, start, duration, region)) in spans.iter().enumerate() {
+    for (i, span) in spans.iter().enumerate() {
+        let region = span.region;
         // **A seam is faded as the boxes on either side of it say, and no
         // more**: a box's fade at an edge the join makes inner -- its own, or
         // the multitrack's default where it states none -- is carried
@@ -1184,13 +1207,24 @@ pub fn read_join(
         // join of joins nested one source inside another until the server
         // refused it (found 2026-09-13: `sources are stitched more than 4
         // deep`).
-        let mut segments = segments_of(
-            *source,
-            frames(*start),
-            frames(start + duration),
-            parts_of,
-            frames_of,
-        )?;
+        //
+        // **A box a span cannot say is read from its render**: the render
+        // is what the box played, from its first frame, as long as it shows.
+        let mut segments = if span.reads_forwards() {
+            segments_of(
+                span.source,
+                frames(span.start),
+                frames(span.start + span.shown),
+                parts_of,
+                frames_of,
+            )?
+        } else {
+            let Some(render) = rendered(span.id) else {
+                return Err("a box read backwards, at another speed or around a loop \
+                     is joined by rendering it, and nothing here renders");
+            };
+            vec![take_part(render, 0, frames(span.shown))]
+        };
         let last = segments.len() - 1;
         for (k, part) in segments.iter_mut().enumerate() {
             if k == 0 {
@@ -1212,7 +1246,7 @@ pub fn read_join(
         }
         parts.extend(segments);
     }
-    let total: f64 = spans.iter().map(|(_, _, duration, _)| duration).sum();
+    let total: f64 = spans.iter().map(|span| span.shown).sum();
     Ok(vec![MultitrackIntent::JoinRegions {
         regions,
         into,
@@ -1248,6 +1282,70 @@ pub fn read_join(
     }])
 }
 
+/// **The boxes a join over `names` renders before it is made**: those whose
+/// reading no part can say ([`read_join`]), in the order they are shown --
+/// none when the boxes are one run, which is a window again and renders
+/// nothing. Refused for every reason the join itself would be, so nothing
+/// is rendered for a join that would then be refused.
+///
+/// The join is read once here with a stand-in for every render, and the
+/// edit it comes to is not kept: what is asked is only which boxes it asked
+/// a render of.
+pub fn join_renders(
+    multitrack: &Multitrack,
+    names: &[String],
+    rate: f64,
+    taken: &[SourceId],
+    parts_of: &dyn Fn(SourceId) -> Option<Vec<Part>>,
+    frames_of: &dyn Fn(SourceId) -> Option<u64>,
+) -> Result<Vec<NodeId>, &'static str> {
+    let asked = std::cell::RefCell::new(Vec::new());
+    read_join(multitrack, names, rate, taken, parts_of, frames_of, &|id| {
+        asked.borrow_mut().push(id);
+        Some(SourceId(0))
+    })?;
+    Ok(asked.into_inner())
+}
+
+/// **One box of a join**: which region, what it is a window onto, from where,
+/// how much of it shows and whether it wraps.
+struct JoinSpan<'a> {
+    id: NodeId,
+    source: SourceId,
+    start: f64,
+    shown: f64,
+    looping: bool,
+    region: &'a Region,
+}
+
+impl JoinSpan<'_> {
+    /// **Whether a part can say what the box reads**: its window forwards,
+    /// at the source's own speed, and once.
+    fn reads_forwards(&self) -> bool {
+        !self.looping && self.region.rate() == 1.0
+    }
+}
+
+/// **Frames `from`..`to` of the take `source`**, as one part with no fades.
+fn take_part(source: SourceId, from: u64, to: u64) -> Part {
+    Part {
+        source: SourceRef {
+            source,
+            lifetime: Lifetime::Session,
+            generation: 0,
+            range: Some(Range {
+                start: from,
+                end: to,
+            }),
+        },
+        fade_in: 0,
+        fade_out: 0,
+        fade_in_shape: SeamShape::default(),
+        fade_out_shape: SeamShape::default(),
+        channels: None,
+    }
+}
+
 /// **The segments frames `from`..`to` of `source` are**: one span of the
 /// source itself when it is a take, or -- when it is a join `parts_of` knows --
 /// the spans of the takes that join is made of that fall inside, each cut to
@@ -1280,22 +1378,7 @@ fn segments_of(
             }
             to = length;
         }
-        return Ok(vec![Part {
-            source: SourceRef {
-                source,
-                lifetime: Lifetime::Session,
-                generation: 0,
-                range: Some(Range {
-                    start: from,
-                    end: to,
-                }),
-            },
-            fade_in: 0,
-            fade_out: 0,
-            fade_in_shape: SeamShape::default(),
-            fade_out_shape: SeamShape::default(),
-            channels: None,
-        }]);
+        return Ok(vec![take_part(source, from, to)]);
     };
     let out = crate::parts::span(&parts, from, to, &crate::parts::Rates::SAME)
         .map_err(|_| "one of these boxes is a join whose parts do not say which frames they are")?;

@@ -187,6 +187,41 @@ fn a_consolidation_reads_the_regions_dry() {
     assert_eq!((jobs[0].from, jobs[0].to), (0.0, 6.5));
 }
 
+/// **A box a join renders is rendered alone, as it reads its window**:
+/// backwards and at its speed, dry, and without the transposition and the
+/// matrix the joined region goes on carrying over every part.
+#[test]
+fn a_box_a_join_renders_reads_its_window_and_nothing_the_join_carries() {
+    let mut multitrack = multitrack();
+    {
+        let held = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+        held.reverse = true;
+        held.pitch = 3.0;
+        held.formants = true;
+        held.matrix = Some(crate::multitrack::Matrix::Routing(vec![1, 0]));
+        if let Content::Window { playrate, .. } = &mut held.content {
+            *playrate = 0.5;
+        }
+    }
+    let job = for_join(&multitrack, NodeId(10)).unwrap();
+    assert_eq!((job.from, job.to, job.channels), (1.0, 3.0, 2));
+    assert_eq!(job.replaces, Replaces::Nothing);
+    let regions: Vec<&Region> = job.multitrack.regions().collect();
+    let [region] = regions[..] else {
+        panic!("the box alone: {regions:?}")
+    };
+    assert_eq!(region.id, NodeId(10));
+    assert!(region.reverse, "read backwards");
+    assert_eq!(region.rate(), -0.5, "at its own speed");
+    assert_eq!((region.pitch, region.formants), (0.0, false));
+    assert_eq!(region.matrix, None);
+    assert_eq!(
+        (region.level, region.fade_in.clone()),
+        (1.0, Some(Fade::of(Second::ZERO)))
+    );
+    assert!(for_join(&multitrack, NodeId(99)).is_err());
+}
+
 #[test]
 fn what_a_render_cannot_be_is_refused() {
     let multitrack = multitrack();

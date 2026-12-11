@@ -95,7 +95,11 @@ keeps the values on either side.
 The Edit menu acts on the selected boxes:
 
 - **Split** (`E`) cuts the boxes under the position cursor in two.
-- **Join** (`J`) makes touching boxes one box again.
+- **Join** (`J`) makes touching boxes one box again. A box read
+  backwards, at another speed or around a loop is rendered first, as it
+  plays, into the multitrack's folder, and the join lands once the render
+  is written; a multitrack never saved has no folder, so it is saved
+  first.
 - **Quantize** (`Q`) moves their snap points onto the grid: a box's start,
   unless **Region → Set the snap point** put it elsewhere.
 - **Cut**, **Copy**, **Paste** and **Delete**. A copy is of the boxes whole:

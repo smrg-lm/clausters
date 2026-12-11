@@ -1958,6 +1958,20 @@ impl MultitrackEditor {
         }
     }
 
+    /// **What an entry recorded apart from a gesture mints and names**, as
+    /// [`Self::edited`] takes it for one: each source a leg mints learned,
+    /// before the legs say which joins they hold.
+    pub(crate) fn hold_joins(&mut self, record: &mut Record) {
+        for leg in &mut record.legs {
+            let forward = leg.forward.get("edit").unwrap_or(&leg.forward).clone();
+            if let Some(source) = minted(&forward) {
+                self.learn(&source);
+            }
+            leg.holds_forward = self.joins_named(&forward);
+            leg.holds_backward = self.joins_named(&leg.backward);
+        }
+    }
+
     /// **The joins an edit names**: the sources `payload` makes something read
     /// that are joins this editor knows. What a leg holds, so a join stays
     /// while an undo or a redo can still name it and comes back to be freed
@@ -2165,6 +2179,23 @@ impl MultitrackEditor {
         self.doc.sources.insert(source, source.0 as i64);
         self.doc.lengths.insert(source, file.frames);
         self.doc.takes.insert(source, file);
+    }
+
+    /// **What the window holds of each source**: its buffer, its length,
+    /// a join's parts and a sequence, as a reading of the multitrack asks
+    /// them.
+    pub(crate) fn sources_table(&self) -> impl projection::Buffers + '_ {
+        Table {
+            buffers: &self.doc.sources,
+            lengths: &self.doc.lengths,
+            segments: &self.doc.segments,
+            sequences: &self.doc.sequences,
+        }
+    }
+
+    /// The rate the window's axis counts frames at.
+    pub(crate) fn rate(&self) -> f64 {
+        self.rate
     }
 
     /// The parts a join this editor knows is made of.
@@ -2670,12 +2701,7 @@ impl MultitrackEditor {
     /// the multitrack (`clausters_editing::multitrack::placed_notes`): what
     /// the multitrack's playback hands its event lane.
     pub fn placed_notes(&self) -> clausters_editing::notes_playback::Placement {
-        let table = Table {
-            buffers: &self.doc.sources,
-            lengths: &self.doc.lengths,
-            segments: &self.doc.segments,
-            sequences: &self.doc.sequences,
-        };
+        let table = self.sources_table();
         projection::placed_notes(&self.multitrack(), &table)
     }
 
@@ -2692,12 +2718,7 @@ impl MultitrackEditor {
         let reads = self.header_reads();
         let multitrack = self.multitrack();
         let tempo = projection::tempo_map(&multitrack);
-        let table = Table {
-            buffers: &self.doc.sources,
-            lengths: &self.doc.lengths,
-            segments: &self.doc.segments,
-            sequences: &self.doc.sequences,
-        };
+        let table = self.sources_table();
         let look = Look {
             rate: self.rate,
             sources: &table,
@@ -3116,13 +3137,42 @@ impl MultitrackEditor {
             }
             return (None, Vec::new());
         }
-        let taken = {
-            let table = Table {
-                buffers: &self.doc.sources,
-                lengths: &self.doc.lengths,
-                segments: &self.doc.segments,
-                sequences: &self.doc.sequences,
+        // **A join that renders first**: a box no part of a join can say
+        // (read backwards, at another speed, around a loop) is rendered as
+        // it reads, and the join lands over its render once it is written.
+        // Refused for any other reason, the join is read as every report is
+        // and says why.
+        if tag == "join" && self.widget.map(i64::from) == Some(widget) {
+            let names: Vec<String> = values.iter().map(turn::text).collect();
+            let rendered = {
+                use projection::Buffers as _;
+                let table = self.sources_table();
+                clausters_document::multitrack::picture::join_renders(
+                    &self.multitrack(),
+                    &names,
+                    self.rate,
+                    &table.taken(),
+                    &|source| table.parts(source),
+                    &|source| table.frames(source),
+                )
             };
+            if let Ok(rendered) = rendered
+                && !rendered.is_empty()
+            {
+                let regions = names
+                    .iter()
+                    .filter_map(|n| n.parse::<u64>().ok())
+                    .map(clausters_document::NodeId)
+                    .collect();
+                out.render = Some(Box::new(super::rendering::Asked::Join {
+                    regions,
+                    rendered,
+                }));
+                return (None, Vec::new());
+            }
+        }
+        let taken = {
+            let table = self.sources_table();
             let look = Look {
                 rate: self.rate,
                 sources: &table,

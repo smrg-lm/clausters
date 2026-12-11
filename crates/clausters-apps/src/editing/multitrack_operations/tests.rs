@@ -4199,6 +4199,60 @@ fn a_glue_of_the_boxes_held_asks_nothing() {
     assert_eq!(f.tracks()[0].1, [Some(SourceId(2))]);
 }
 
+/// **A join over a box read backwards renders it first** *(2026-12-11, the
+/// user)*: the box is rendered as it reads, and only once its file is
+/// written does the join land, one entry of the history, its source made of
+/// the other box's span and the render; one undo puts both boxes back.
+#[test]
+fn a_join_over_a_box_read_backwards_lands_once_its_render_is_written() {
+    let mut f = Fixture::at_rate(48_000.0);
+    let head = f.one_region("join-backwards");
+    let tail = 1_000;
+    edit(
+        &mut f,
+        json!({"intent": "splitregion", "region": head, "at": 64.0 / 48_000.0,
+               "left": head, "right": tail}),
+    );
+    f.windowed(true);
+    f.gesture(40, 1, "marked", json!([tail.to_string()]));
+    f.gesture(39, 2, "reverse", json!([]));
+    assert!(f.editor().multitrack().regions().any(|r| r.reverse));
+
+    let joined = f.gesture(40, 3, "join", json!([head.to_string(), tail.to_string()]));
+    let batch = joined.render.expect("the backwards box rendered first");
+    let [Step::Render(render)] = &batch.steps[..] else {
+        panic!("{:?}", batch.steps)
+    };
+    assert!(render.path.starts_with(&*f.folder.to_string_lossy()));
+    assert_eq!(f.tracks()[0].1.len(), 2, "not joined yet");
+
+    let landed = f.land(batch.run, Ok(()));
+    assert!(matches!(landed.end, Some(Ok(_))), "{:?}", landed.end);
+    let [Some(join)] = f.tracks()[0].1[..] else {
+        panic!("one box: {:?}", f.tracks())
+    };
+    let parts = f
+        .editor()
+        .segments_of(join)
+        .expect("a join the window knows");
+    let spans: Vec<_> = parts
+        .iter()
+        .map(|p| (p.source.source, p.source.range.map(|r| (r.start, r.end))))
+        .collect();
+    assert_eq!(
+        spans,
+        [(SourceId(1), Some((0, 64))), (SourceId(2), Some((0, 64)))],
+        "the head's span of the take, then the tail's render"
+    );
+    let region = f.editor().multitrack().regions().next().cloned().unwrap();
+    assert!(!region.reverse, "the join reads forwards");
+
+    f.import(json!({"verb":"undo"}));
+    assert_eq!(f.tracks()[0].1, [Some(SourceId(1)), Some(SourceId(1))]);
+    f.import(json!({"verb":"redo"}));
+    assert_eq!(f.tracks()[0].1, [Some(join)]);
+}
+
 /// **A box's processes are a chain the effects' verbs edit**, and an edit
 /// of it is a render over what the box read before: one over a def the
 /// engine does not hold is refused before anything is written.

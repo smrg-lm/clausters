@@ -2007,3 +2007,25 @@ one before made.
   reference's own `state` is the state the def is made in; reading a
   playing plugin's state back into the document is its own entry, "A
   plugin's state is not saved with its effect".
+
+- ✅ **A join refuses reversed boxes** *(2026-12-07, landing `O42`)*. A
+  join's parts are spans of files read forwards, so `picture` refuses a
+  join over a region read backwards rather than writing a part that plays
+  the other way. It asked whether a part carries a direction, or a
+  reversed run is joined by rendering it.
+  **Fixed 2026-12-11, by rendering it** (the user's choice, after the
+  field: none of its editors keeps a part read backwards inside a join).
+  A box no part can say -- read backwards, at a playrate other than one,
+  or around a loop -- is rendered alone as it reads its window, dry and
+  without the transposition and matrix the joined region carries
+  (`render::for_join`), and its part is that render; the window asks it
+  as a render (`Asked::Join`), checked whole first
+  (`picture::join_renders`), and the join lands as one entry once the
+  files are written. The same reading found a second fault: a box at
+  another playrate was joined as if it read its take at the take's own
+  speed, and the halves of a cut of a reversed or stretched box were not
+  seen as one run; both are fixed by the same rule (one run follows the
+  signed rate, `area::advanced`), and the joined region reads its minted
+  source forwards. `file::Part` and the clients' segments are unchanged.
+  `docs/decisions/apps.md`, "A join renders a box no part can say, as that
+  box read its window".

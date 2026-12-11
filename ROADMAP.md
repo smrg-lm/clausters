@@ -261,9 +261,8 @@ its plan; the plan is where its acceptance is read.
   plugin's", on their questions; the document
   plan's Found by use "A plugin's state is not saved with its effect", on
   when the state is read; "A script's own playback fits no effect", on a
-  client playing a multitrack on a server of its own; "A join refuses
-  reversed boxes" and "Nothing writes a source's time stamp yet", on
-  their open questions; and the server plan's Future direction "A UGen
+  client playing a multitrack on a server of its own; "Nothing writes a
+  source's time stamp yet", on its open question; and the server plan's Future direction "A UGen
   over the stretch tiers", on a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one

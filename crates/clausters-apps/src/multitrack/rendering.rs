@@ -19,10 +19,11 @@ use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::EffectDef;
 use clausters_document::multitrack::read::{PlacedSource, SourceShape};
 use clausters_document::multitrack::render::{self, Destination, Job, Render};
-use clausters_document::multitrack::{Effect, Multitrack};
+use clausters_document::multitrack::{Effect, Multitrack, Region, picture};
 use clausters_document::parts::TakeFile;
 use clausters_document::{NodeId, SourceId};
 use clausters_editing::apply::Step;
+use clausters_editing::multitrack::Buffers;
 
 use super::sources::Place;
 
@@ -59,6 +60,14 @@ pub enum Asked {
     /// A region's processes forgotten: its render is what it reads, with
     /// nothing under it.
     ClearProcesses { region: NodeId },
+    /// **A join over `regions`** (the boxes held, by their ids), once the
+    /// ones of them `rendered` names are rendered as they read: a box read
+    /// backwards, at another speed or around a loop, which no part of a
+    /// join can say (`picture::join_renders`).
+    Join {
+        regions: Vec<NodeId>,
+        rendered: Vec<NodeId>,
+    },
 }
 
 impl Asked {
@@ -85,6 +94,7 @@ impl Asked {
             Asked::Unfreeze { .. } => "Unfreeze",
             Asked::Process { .. } => "Process",
             Asked::ClearProcesses { .. } => "Clear processes",
+            Asked::Join { .. } => "Join",
         }
     }
 }
@@ -110,6 +120,9 @@ pub struct Rendering {
     pub steps: Vec<Step>,
     /// Where in its original a process's render starts, in its seconds.
     pub at: f64,
+    /// **The boxes a join rendered, as they were** when it was asked, at
+    /// their jobs' indices: a join lands only over the boxes it rendered.
+    pub boxes: Vec<Region>,
 }
 
 /// **What the application holds that a render reads**: the rate it runs
@@ -134,6 +147,7 @@ pub fn prepare(
     fresh: &mut dyn FnMut() -> SourceId,
 ) -> Result<Rendering, String> {
     let mut at = 0.0;
+    let mut boxes = Vec::new();
     let jobs = match &asked {
         Asked::Render { render, .. } => render::plan(multitrack, render)?,
         Asked::Freeze { track, tail } => vec![render::freeze(multitrack, *track, *tail)?],
@@ -146,6 +160,18 @@ pub fn prepare(
                 at = start;
                 vec![job]
             }
+        }
+        Asked::Join { rendered, .. } => {
+            let mut jobs = Vec::with_capacity(rendered.len());
+            for region in rendered {
+                let held = multitrack
+                    .regions()
+                    .find(|r| r.id == *region)
+                    .ok_or("one of these boxes is not one the multitrack has")?;
+                boxes.push(held.clone());
+                jobs.push(render::for_join(multitrack, *region)?);
+            }
+            jobs
         }
     };
     let tier = asked.tier();
@@ -237,6 +263,7 @@ pub fn prepare(
         made,
         steps,
         at,
+        boxes,
     })
 }
 
@@ -259,10 +286,46 @@ impl Rendering {
     }
 
     /// **What lands on `multitrack`** once the files are written: one edit,
-    /// or none for a render to files.
-    pub fn landing(&self, multitrack: &Multitrack) -> Result<Option<MultitrackIntent>, String> {
+    /// or none for a render to files. A join is read again over what the
+    /// window holds now, `rate` its frames per second and `held` its
+    /// sources, the files this rendered among them.
+    pub fn landing(
+        &self,
+        multitrack: &Multitrack,
+        rate: f64,
+        held: &dyn Buffers,
+    ) -> Result<Option<MultitrackIntent>, String> {
         let sources: Vec<SourceId> = self.made.iter().filter_map(|m| m.source).collect();
         match &self.asked {
+            Asked::Join { regions, rendered } => {
+                // **over the boxes it rendered, or not at all**: one edited
+                // while it was rendered no longer reads what its render is
+                let moved = self
+                    .boxes
+                    .iter()
+                    .any(|was| multitrack.regions().find(|r| r.id == was.id) != Some(was));
+                if moved || sources.len() != rendered.len() {
+                    return Err("the boxes changed while they were rendered".into());
+                }
+                let names: Vec<String> = regions.iter().map(|r| r.0.to_string()).collect();
+                let render_of = |region: NodeId| {
+                    rendered
+                        .iter()
+                        .position(|r| *r == region)
+                        .map(|i| sources[i])
+                };
+                picture::read_join(
+                    multitrack,
+                    &names,
+                    rate,
+                    &held.taken(),
+                    &|source| held.parts(source),
+                    &|source| held.frames(source),
+                    &render_of,
+                )
+                .map(|intents| intents.into_iter().next())
+                .map_err(String::from)
+            }
             Asked::Render { render, .. } => {
                 if sources.len() != self.made.len() {
                     return Ok(None);

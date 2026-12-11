@@ -108,14 +108,25 @@ impl Editing {
             return Err("the member is not a multitrack".into());
         };
         let shared = editor.shared();
-        let record = {
+        let landing = {
+            let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+            rendering.landing(&multitrack, editor.rate(), &editor.sources_table())?
+        };
+        let mut record = {
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-            match rendering.landing(&multitrack)? {
+            match landing {
                 Some(intent) => recorded(&mut multitrack, &[intent], rendering.asked.label())?,
                 // **a render to files** leaves the multitrack as it was
                 None => return Ok(rendering.answer()),
             }
         };
+        // **a join it landed is the window's**, as a join by hand is: its
+        // source learned, and held by the entry that names it
+        if let (Some(record), Some(Member::Multitrack(editor))) =
+            (record.as_mut(), self.member_mut(member))
+        {
+            editor.hold_joins(record);
+        }
         let taken = record.is_some_and(|record| self.record(member, &record, false));
         if !taken {
             // the sources it made are the multitrack's all the same

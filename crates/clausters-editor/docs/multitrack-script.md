@@ -238,7 +238,10 @@ await editor.unselect();
 ```
 
 `join()` joins the marked boxes, and `delete()` and `cut()` take them out. A
-copy carries the regions whole, and a paste gives each a new identity.
+join over a box read backwards, at another speed or around a loop renders
+that box first, so its edit arrives once the render is written, as a glue's
+does. A copy carries the regions whole, and a paste gives each a new
+identity.
 
 **The policies the window passes to every verb** are its members:
 `editor.ripple` (`"off"`, `"track"`, `"all"`), `editor.overlap` (`"layer"`,
