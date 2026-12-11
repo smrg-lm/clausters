@@ -63,6 +63,149 @@ impl Host {
         !shown
     }
 
+    /// **Whom window `def_id`'s bar speaks for**: itself, or -- for a
+    /// dock's footer -- the pane with the keyboard.
+    pub(crate) fn status_voice(&self, def_id: i32) -> i32 {
+        self.status_voice
+            .get(&def_id)
+            .copied()
+            .filter(|pane| self.window_def(*pane).is_some())
+            .unwrap_or(def_id)
+    }
+
+    /// **Pane `def_id`'s bar is its dock's footer's** (`away`), or its own.
+    /// Answers whether that changed.
+    pub(crate) fn set_status_away(&mut self, def_id: i32, away: bool) -> bool {
+        if away {
+            self.status_away.insert(def_id)
+        } else {
+            self.status_away.remove(&def_id)
+        }
+    }
+
+    /// Whether pane `def_id`'s bar is its dock's footer's.
+    pub(crate) fn status_away(&self, def_id: i32) -> bool {
+        self.status_away.contains(&def_id)
+    }
+
+    /// **Dock footer `footer` speaks for `pane`**, or for itself alone.
+    /// Answers whether that changed.
+    pub(crate) fn set_status_voice(&mut self, footer: i32, pane: Option<i32>) -> bool {
+        let was = match pane {
+            Some(p) => self.status_voice.insert(footer, p),
+            None => self.status_voice.remove(&footer),
+        };
+        was != pane
+    }
+
+    /// The dock footers there are, whatever they speak for.
+    pub(crate) fn status_footers(&self) -> Vec<i32> {
+        self.status_voice.keys().copied().collect()
+    }
+
+    /// **The sections window `def_id`'s bar shows**, each with the window
+    /// whose verb it performs. A dock's footer holds the pane's it speaks
+    /// for inside its own, at both ends: its left ones first and its right
+    /// ones last, so what the application says stands at the bar's edges
+    /// and what the pane says beside it.
+    pub(crate) fn status_sections(&self, def_id: i32) -> Vec<(i32, Section)> {
+        let of = |window: i32, side: Side| -> Vec<(i32, Section)> {
+            self.window_def(window)
+                .map(|tree| {
+                    sections(tree)
+                        .iter()
+                        .filter(|s| s.side == side)
+                        .map(|s| (window, s.clone()))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let voice = self.status_voice(def_id);
+        let mut out = of(def_id, Side::Left);
+        if voice != def_id {
+            out.extend(of(voice, Side::Left));
+            out.extend(of(voice, Side::Right));
+        }
+        out.extend(of(def_id, Side::Right));
+        out
+    }
+
+    /// **The work in progress window `def_id`'s bar shows**: its own, or
+    /// the pane's its footer speaks for.
+    pub(crate) fn status_progress(&self, def_id: i32) -> Option<(f32, String)> {
+        match &self.window_def(self.status_voice(def_id))?.kind {
+            crate::host::widget::WidgetKind::Window { progress, .. } => progress.clone(),
+            _ => None,
+        }
+    }
+
+    /// **What window `def_id`'s element under the pointer said** in its last
+    /// whole frame. Answers whether that changed.
+    pub(crate) fn set_reading(&self, def_id: i32, reading: Option<String>) -> bool {
+        let mut readings = self.readings.borrow_mut();
+        match reading {
+            Some(r) => readings.insert(def_id, r.clone()) != Some(r),
+            None => readings.remove(&def_id).is_some(),
+        }
+    }
+
+    /// **What is under the pointer in another window**, for a dock's
+    /// footer: what a pane whose bar it is said last. `None` for any other
+    /// window, which reads its own.
+    pub(crate) fn status_reading(&self, def_id: i32) -> Option<String> {
+        if !self.status_voice.contains_key(&def_id) {
+            return None;
+        }
+        let readings = self.readings.borrow();
+        let voice = self.status_voice(def_id);
+        readings.get(&voice).cloned().or_else(|| {
+            self.status_away
+                .iter()
+                .find_map(|pane| readings.get(pane).cloned())
+        })
+    }
+
+    /// **A stamp of what window `def_id`'s bar says**: whom it speaks for,
+    /// the lines, the sections, the progress and the reading. A front
+    /// redraws a dock's footer when a pane's frame moved it.
+    pub(crate) fn status_stamp(&self, def_id: i32) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let voice = self.status_voice(def_id);
+        voice.hash(&mut h);
+        if let Some(status) = self.status.borrow().get(&voice) {
+            status.len().hash(&mut h);
+            if let Some(last) = status.last() {
+                last.text.hash(&mut h);
+            }
+        }
+        for (window, section) in self.status_sections(def_id) {
+            window.hash(&mut h);
+            format!("{section:?}").hash(&mut h);
+        }
+        if let Some((fraction, label)) = self.status_progress(def_id) {
+            fraction.to_bits().hash(&mut h);
+            label.hash(&mut h);
+        }
+        self.status_reading(def_id).hash(&mut h);
+        h.finish()
+    }
+
+    /// **Window `def_id`'s bar was drawn now**, saying what it says.
+    pub(crate) fn status_drawn(&self, def_id: i32) {
+        // only a footer is drawn for what another window says
+        if !self.status_voice.contains_key(&def_id) {
+            return;
+        }
+        let stamp = self.status_stamp(def_id);
+        self.status_drawn.borrow_mut().insert(def_id, stamp);
+    }
+
+    /// Whether what window `def_id`'s bar says moved since it was drawn.
+    pub(crate) fn status_moved(&self, def_id: i32) -> bool {
+        self.status_drawn.borrow().get(&def_id) != Some(&self.status_stamp(def_id))
+    }
+
     /// **Where each part of window `def_id`'s bar is**, as the frame drew
     /// it with nothing under the pointer -- which is the case whenever the
     /// pointer is on the bar.
@@ -70,19 +213,15 @@ impl Host {
         let Some(band) = self.status_bar_rect(def_id, fb_w, fb_h) else {
             return Vec::new();
         };
-        let Some(tree) = self.window_def(def_id) else {
-            return Vec::new();
-        };
+        let sections = self.status_sections(def_id);
+        let progress = self.status_progress(def_id);
         let statuses = self.status.borrow();
         let row_of = Row {
-            sections: sections(tree),
+            sections: &sections,
             hidden: Some(self.status_hidden()),
-            status: statuses.get(&def_id),
+            status: statuses.get(&self.status_voice(def_id)),
             reading: None,
-            progress: match &tree.kind {
-                crate::host::widget::WidgetKind::Window { progress, .. } => progress.as_ref(),
-                _ => None,
-            },
+            progress: progress.as_ref(),
         };
         row(&row_of, band, self.metrics_for(def_id))
     }
@@ -109,7 +248,7 @@ impl Host {
             if !rect.contains(x, y) {
                 return None;
             }
-            let section = sections(self.window_def(def_id)?).get(*i)?;
+            let (_, section) = self.status_sections(def_id).get(*i)?.clone();
             let key = section.verb.as_deref().and_then(|v| self.keys.label(v));
             let text = section
                 .tip
@@ -126,11 +265,12 @@ impl Host {
     }
 
     /// **The window's recent lines**, oldest first, as rows of a list that
-    /// is read: what a press on the last thing done opens.
+    /// is read: what a press on the last thing done opens. A dock's
+    /// footer's are the pane's it speaks for.
     pub(crate) fn status_lines(&self, def_id: i32) -> Vec<Entry> {
         self.status
             .borrow()
-            .get(&def_id)
+            .get(&self.status_voice(def_id))
             .map(|s| s.lines().map(|l| Entry::note(&l.text, "")).collect())
             .unwrap_or_default()
     }
@@ -144,11 +284,9 @@ impl Host {
         };
         let mut entries: Vec<Entry> = Vec::new();
         let mut seen = std::collections::HashSet::new();
-        if let Some(tree) = self.window_def(def_id) {
-            for section in sections(tree) {
-                if seen.insert(section.key.clone()) {
-                    entries.push(check(section.name(), &section.key));
-                }
+        for (_, section) in self.status_sections(def_id) {
+            if seen.insert(section.key.clone()) {
+                entries.push(check(section.name(), &section.key));
             }
         }
         if !entries.is_empty() {

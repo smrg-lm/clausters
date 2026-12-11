@@ -386,8 +386,13 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
             // What this window's drag is holding: while one is in flight the
             // grips are its own and nothing else lights up.
             grab: parts.hand.gestures.grab(),
-            status: statuses.get(&def),
+            // a dock's footer says what the pane with the keyboard would
+            status: statuses.get(&host.status_voice(def)),
             status_hidden: Some(host.status_hidden()),
+            status_sections: host.status_sections(def),
+            status_progress: host.status_progress(def),
+            status_reading: host.status_reading(def),
+            status_away: host.status_away(def),
             popups: host.popups(def),
             float: host.floating_area(def),
             caret: host.caret_shown(def, now),
@@ -406,7 +411,21 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         let started = Self::frame_ms();
         let drawn = render.draw(tree, &inputs, &host.theme, whole);
         let cost = matches!(drawn, Drawn::Whole | Drawn::Live).then(|| render.batches.cost());
+        let reading = matches!(drawn, Drawn::Whole).then(|| render.batches.reading.clone());
         drop(statuses);
+        // **a dock's footer follows the pane whose bar it is**: what this
+        // frame said there, the footer draws when it moved
+        if let Some(reading) = reading {
+            self.host().set_reading(def, reading);
+        }
+        self.host().status_drawn(def);
+        if self.host().status_away(def) {
+            for footer in self.host().status_footers() {
+                if self.host().status_moved(footer) && self.window_open(footer) {
+                    self.redraw(footer);
+                }
+            }
+        }
         let took =
             std::time::Duration::from_secs_f64((Self::frame_ms() - started).max(0.0) / 1000.0);
         if !still {

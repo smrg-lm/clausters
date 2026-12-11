@@ -445,3 +445,106 @@ fn a_section_s_tip_is_its_own() {
         "off the bar"
     );
 }
+
+/// A pane and a dock's footer over it: window 1 the pane, with its own
+/// sections and lines, and window 2 the footer, holding nothing but its bar.
+fn footed_host() -> Host {
+    let mut host = sectioned_host();
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![
+                OscType::Int(2),
+                OscType::String(
+                    r#"{"type":"window","dock_edge":"bottom","status_items":[
+                            {"key":"py","text":"Python | ready","dot":"success","side":"left"},
+                            {"key":"theme","icon":"check","verb":"theme_toggle","tip":"Theme"}]}"#
+                        .into(),
+                ),
+            ],
+        }),
+        from(),
+    );
+    host.set_status_away(1, true);
+    host.set_status_voice(2, Some(1));
+    host
+}
+
+/// **In a dock the bar is the footer's**: the pane carves none and its tree
+/// gets the pixels, and the footer says what the pane would have -- its
+/// lines and its sections, inside the footer's own at both ends.
+#[test]
+fn a_dock_s_footer_speaks_for_the_pane_with_the_keys() {
+    let host = footed_host();
+    assert_eq!(
+        host.status_bar_rect(1, 800, 400),
+        None,
+        "the pane carves none"
+    );
+    assert_eq!(
+        host.content_area(1, 800, 400),
+        Rect::new(0.0, 0.0, 800.0, 400.0)
+    );
+    let keys: Vec<(i32, String)> = host
+        .status_sections(2)
+        .into_iter()
+        .map(|(w, s)| (w, s.key))
+        .collect();
+    let keys: Vec<(i32, &str)> = keys.iter().map(|(w, k)| (*w, k.as_str())).collect();
+    assert_eq!(
+        keys,
+        [
+            (2, "py"),
+            (1, "place"),
+            (1, "rate"),
+            (1, "look"),
+            (2, "theme")
+        ],
+        "the footer's at the edges, the pane's beside them"
+    );
+    let lines: Vec<String> = host.status_lines(2).into_iter().map(|e| e.label).collect();
+    assert_eq!(lines, ["first line", "second line"], "the pane's lines");
+    // a footer that holds nothing is as tall as its bar
+    let (_, h) = host.window_dock_edge(2).expect("an edge");
+    assert_eq!(h as f32, host.metrics.status_h.ceil());
+    // ...and with no pane to speak for, it says its own alone
+    let mut host = host;
+    host.set_status_voice(2, None);
+    assert_eq!(host.status_sections(2).len(), 2);
+}
+
+/// **A section of the pane's, pressed on the footer, is the pane's verb**:
+/// performed on the pane's window, as its own section would be.
+#[test]
+fn a_pane_s_section_on_the_footer_performs_on_the_pane() {
+    use crate::host::status::Part;
+    let mut host = footed_host();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(2, 800, 24);
+    let (i, _) = host
+        .status_sections(2)
+        .iter()
+        .enumerate()
+        .find(|(_, (_, s))| s.key == "look")
+        .map(|(i, (w, s))| (i, (*w, s.clone())))
+        .unwrap();
+    let look = host
+        .status_parts(2, 800, 24)
+        .into_iter()
+        .find(|(p, _)| *p == Part::Section(i))
+        .map(|(_, r)| r)
+        .expect("drawn");
+    let effects = g.press(
+        &mut host,
+        &ctx,
+        (look.x + look.w * 0.5) as f64,
+        (look.y + look.h * 0.5) as f64,
+    );
+    assert!(
+        effects.iter().any(|e| matches!(
+            e,
+            GestureEffect::Perform { window: 1, verb } if verb == "theme_toggle"
+        )),
+        "{effects:?}"
+    );
+}

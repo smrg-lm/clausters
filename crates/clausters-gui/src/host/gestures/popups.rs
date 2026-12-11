@@ -894,12 +894,18 @@ impl Gestures {
         };
         match part {
             status::Part::Section(i) => {
-                let verb = host
-                    .window_def(ctx.def_id)
-                    .and_then(|tree| status::sections(tree).get(i))
-                    .and_then(|s| s.verb.clone());
-                if let Some(verb) = verb {
+                let Some((window, Some(verb))) = host
+                    .status_sections(ctx.def_id)
+                    .get(i)
+                    .map(|(window, s)| (*window, s.verb.clone()))
+                else {
+                    return;
+                };
+                if window == ctx.def_id {
                     out.extend(Gestures::default().command(host, ctx, &verb));
+                } else {
+                    // a dock's footer says the pane's: the verb is the pane's
+                    out.push(GestureEffect::Perform { window, verb });
                 }
             }
             status::Part::History => {

@@ -1570,15 +1570,19 @@ Decisions taken opening the track:
 - **Which sections are shown is the reader's, and the host keeps it**,
   once for every window and every application, among what it remembers:
   a right press on the bar lists the sections it has with a check each,
-  and the code editor's preferences show the same list. The last thing
-  done (`history`) is one of them, so saying each action on the bar is
-  an option.
-- **In a dock the bar is the dock's.** No pane carves a band; one band
-  along the dock's bottom shows the sections of the dock's edge windows
-  (the application's own, always) and the focused pane's (its history,
-  its progress, what it says of itself), and what is under the pointer in
-  whichever pane it is over. The code editor's footer window is removed
-  and what it said becomes a section of the editor's bar window.
+  in every application and window alike, so no application keeps a list
+  of its own. The last thing done (`history`) is one of them, so saying
+  each action on the bar is an option.
+- **In a dock the bar is the dock's footer's.** A window along the dock's
+  bottom edge that carries a bar is the dock's footer, and its bar speaks
+  for the pane with the keyboard: that pane's history, progress and
+  sections inside the footer's own, and what is under the pointer in
+  whichever pane it is over. No other pane carves a band. The footer is
+  the dock's edge the application already gives it, so the bar is drawn,
+  pressed and opened by the window machinery every bar uses rather than by
+  a second band the dock would draw; a footer that holds nothing is as
+  tall as its bar. The code editor's footer keeps its window and loses its
+  label: what it said is a section of its bar.
 - **The look is the host's, and so is its preference.** Light, dark or
   the system's is kept by the host as its recent files are; `theme_light`,
   `theme_dark`, `theme_system` and `theme_toggle` are verbs every window
@@ -1595,8 +1599,7 @@ The milestones:
   verb performed as a bar entry's is, its tip under a resting pointer; the
   history opened as `popup::Owner::Status`, the band that grew deleted;
   the right press as `Owner::StatusSections`, the hidden keys kept by the
-  host under its own key in `host::remember`. The code editor's
-  preferences list the sections with its bar, in `G71`.)* `status_items` on a window,
+  host under its own key in `host::remember`.)* `status_items` on a window,
   the two groups, a section's dot, icon, text, verb and tip, the
   reserved sections, the history as a popup (the growing band deleted),
   the right press with its checks and the hidden keys kept by the host.
@@ -1606,9 +1609,16 @@ The milestones:
   opens over the bar and scrolls, the work under it unmoved; a section
   hidden from the right press stays hidden in another window and after
   the host restarts.
-- ⬜ **G71 - One bar in a dock.** The dock's band, the edge windows'
-  sections and the focused pane's; no pane carves its own. The code
-  editor's footer window removed, its state a section of its bar window.
+- ✅ **G71 - One bar in a dock.** *(Done 2026-12-11: the front's
+  `settle_status` tells the host which panes carve no band
+  (`Host::set_status_away`) and whom the footer speaks for
+  (`set_status_voice`); the footer's frame reads the pane's lines,
+  sections and progress, and its reading from the pane's last whole frame
+  (`Batches::reading`), and is drawn again when a pane's frame moves what
+  it would say (`status_stamp`). The code editor's footer is its bar, the
+  session's state a section.)* The footer's bar, its own sections and the
+  focused pane's; no other pane carves its own. The code editor's footer
+  label removed, its state a section of the footer's bar.
   **Acceptance:** the capture that opened the track shows one bar: the
   interpreter's state at all times, the multitrack's last action while
   its pane has the keys, the code's line and column while a file has

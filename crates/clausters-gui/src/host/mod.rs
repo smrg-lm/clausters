@@ -671,6 +671,20 @@ pub struct Host {
     /// host remembers the first time a bar asks and kept here after
     /// ([`status::Hidden`]).
     status_hidden: std::cell::OnceCell<status::Hidden>,
+    /// **The panes whose bar is their dock's footer's** ([`status`]): they
+    /// carve no band, and the footer says what they would have. Set by the
+    /// front that docks them.
+    status_away: std::collections::HashSet<i32>,
+    /// **Whom each dock's footer speaks for**: the pane with the keyboard,
+    /// by the footer's id. Set by the front that docks them.
+    status_voice: HashMap<i32, i32>,
+    /// **What the element under the pointer said** in each window's last
+    /// whole frame (`Element::reading`), for the footer that speaks for it.
+    readings: std::cell::RefCell<HashMap<i32, String>>,
+    /// **What each window's bar said when it was last drawn**, as a stamp
+    /// (`Host::status_stamp`): a dock's footer is drawn again when what it
+    /// would say moved.
+    status_drawn: std::cell::RefCell<HashMap<i32, u64>>,
     /// **What is open over each window**: the lists and the tip of the popup
     /// layer, per def id (see [`popup`]). The host's and not an element's,
     /// because a menu bar and a context menu have no element to live in.
@@ -959,6 +973,10 @@ impl Host {
             handed_kept: HashMap::new(),
             status: Default::default(),
             status_hidden: Default::default(),
+            status_away: Default::default(),
+            status_voice: HashMap::new(),
+            readings: Default::default(),
+            status_drawn: Default::default(),
             popups: HashMap::new(),
             popup_areas: HashMap::new(),
             dialogs_up: HashMap::new(),
@@ -1304,13 +1322,24 @@ impl Host {
 
     /// **The dock edge window `id` stands along** (its `dock_edge`), with
     /// the height it declares, in logical pixels.
+    ///
+    /// **A footer that holds nothing is its bar**, as tall as one line of it
+    /// whatever it declares: what it says is its `status_items`, and the
+    /// bar is the dock's ([`status`]).
     pub fn window_dock_edge(&self, id: i32) -> Option<(dock::Edge, u32)> {
-        match &self.window_def(id)?.kind {
+        let tree = self.window_def(id)?;
+        match &tree.kind {
             WidgetKind::Window {
                 dock_edge: Some(edge),
                 height,
                 ..
-            } => Some((*edge, *height)),
+            } => {
+                let bar = status::bar_h(tree, &self.metrics);
+                if tree.children.is_empty() && bar > 0.0 {
+                    return Some((*edge, bar.ceil() as u32));
+                }
+                Some((*edge, *height))
+            }
             _ => None,
         }
     }
@@ -1661,7 +1690,7 @@ impl Host {
         // along the bottom and the menu bar under the header.
         let header = header::place(tree, self.header_bands.get(&def_id).copied(), area, m);
         let area = header::content(header.as_ref(), area);
-        let area = status::content(tree, area, m);
+        let area = status::content(tree, self.status_away.contains(&def_id), area, m);
         menubar::content(tree, area, m)
     }
 
@@ -1766,7 +1795,12 @@ impl Host {
     ) -> Option<clausters_gui_draw::rect::Rect> {
         let area = clausters_gui_draw::rect::Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
         let tree = self.window_def(def_id)?;
-        status::bar(tree, area, self.metrics_for(def_id))
+        status::bar(
+            tree,
+            self.status_away.contains(&def_id),
+            area,
+            self.metrics_for(def_id),
+        )
     }
 
     /// **Where window `def_id`'s work-in-progress panel has its button**, while
@@ -1787,7 +1821,7 @@ impl Host {
         };
         let m = self.metrics_for(def_id);
         let window = clausters_gui_draw::rect::Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
-        let area = status::content(tree, window, m);
+        let area = status::content(tree, self.status_away.contains(&def_id), window, m);
         let area = menubar::content(tree, area, m);
         Some(frame::draw::progress_panel(area, m).cancel)
     }

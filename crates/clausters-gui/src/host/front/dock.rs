@@ -291,6 +291,9 @@ pub(crate) trait Docked: Front {
         shell.hidden.remove(&def);
         host.set_popup_area(def, None);
         host.set_header_band(def, None);
+        // out of the dock, a window carves its own bar and speaks for itself
+        host.set_status_away(def, false);
+        host.set_status_voice(def, None);
         if Self::EMPTY_DOCK_CLOSES
             && shell.layout.panes().is_empty()
             && let Some(dock) = shells.main.take()
@@ -479,10 +482,51 @@ pub(crate) trait Docked: Front {
             handed.take(dirty);
         }
         self.apply_gesture_effects(told);
+        self.settle_status();
         if moved {
             self.tree_changed();
         }
         handed
+    }
+
+    /// **One bar for the dock**: a window along its bottom edge that carries
+    /// a status bar is the dock's footer, and its bar is the dock's -- it
+    /// speaks for the pane with the keyboard, and no other pane carves a
+    /// band of its own ([`crate::host::status`]). A dock with no footer
+    /// leaves each pane its own bar.
+    fn settle_status(&mut self) {
+        let (shells, host) = self.shells_and_host();
+        let Some(shell) = shells.main.as_ref() else {
+            return;
+        };
+        let panes = shell.layout.panes();
+        let footer = panes.iter().copied().find(|&p| {
+            shell.layout.edge_of(p) == Some(crate::host::dock::Edge::Bottom)
+                && host.window_def(p).is_some_and(crate::host::status::shown)
+        });
+        // the pane with the keyboard, never an edge: a press on the bar or
+        // the footer leaves the keyboard where the work is
+        let voice = shell
+            .layout
+            .focused()
+            .filter(|&p| shell.layout.edge_of(p).is_none() && shell.layout.holds(p));
+        let mut moved = Vec::new();
+        for pane in panes {
+            let away = footer.is_some_and(|f| f != pane);
+            if host.set_status_away(pane, away) {
+                moved.push(pane);
+            }
+        }
+        if let Some(footer) = footer
+            && host.set_status_voice(footer, voice)
+        {
+            moved.push(footer);
+        }
+        for def in moved {
+            if self.window_open(def) {
+                self.redraw(def);
+            }
+        }
     }
 
     /// **What a hand asked of the windows of a shell**: each pane taken out

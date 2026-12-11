@@ -149,6 +149,18 @@ pub(crate) struct FrameInputs<'a> {
     /// **The sections of a bar the reader hid** ([`status::Hidden`]), in
     /// every window. `None` shows them all.
     pub(crate) status_hidden: Option<&'a status::Hidden>,
+    /// **The sections the bar shows**, each with the window whose verb it
+    /// performs: the window's own, and a dock's footer's the pane's it
+    /// speaks for ([`super::Host::status_sections`]).
+    pub(crate) status_sections: Vec<(i32, status::Section)>,
+    /// **The work in progress the bar shows**: the window's, or the pane's
+    /// its footer speaks for.
+    pub(crate) status_progress: Option<(f32, String)>,
+    /// **What is under the pointer in another window**, for a dock's
+    /// footer: the pane's last frame said it.
+    pub(crate) status_reading: Option<String>,
+    /// **The window's bar is its dock's footer's**, and it carves none.
+    pub(crate) status_away: bool,
     /// **What is open over this window**: the lists and the tip of the popup
     /// layer (see [`super::popup`]). The host's, like the status bar, and
     /// drawn last so it covers whatever it opened over.
@@ -188,6 +200,10 @@ impl Default for FrameInputs<'_> {
             grab: Grab::None,
             status: None,
             status_hidden: None,
+            status_sections: Vec::new(),
+            status_progress: None,
+            status_reading: None,
+            status_away: false,
             popups: None,
             clipboard: None,
             selected: None,
@@ -325,6 +341,9 @@ pub(crate) struct Batches {
     /// the dialog's elements draw over themselves, and its popups, one batch
     /// each in that order ([`FLOAT_LAYERS`]). Empty for a window of its own.
     pub(crate) float: [Mesh; FLOAT_LAYERS],
+    /// **What the element under the pointer said** in the last whole frame
+    /// (`Element::reading`), which a dock's footer shows for the pane.
+    pub(crate) reading: Option<String>,
     /// A pane's dialog's heavy views, drawn apart for the dock to copy over
     /// the dialog ([`DialogLayer`]).
     dialog_layer: Option<DialogLayer>,
@@ -402,6 +421,7 @@ impl Batches {
             asked: Asked::default(),
             cost: FrameCost::default(),
             float: Default::default(),
+            reading: None,
             dialog_layer: None,
         }
     }
@@ -1209,6 +1229,7 @@ fn draw_whole(
     batches.cost.layout = layout;
     batches.cost.build = started.elapsed().saturating_sub(layout);
     batches.cost.placed = picture.placed;
+    batches.reading = picture.reading.take();
     let uploading = web_time::Instant::now();
     let mut uploaded = 0;
     for (batch, mesh) in [
@@ -1266,6 +1287,8 @@ fn draw_whole(
 
 /// A whole frame as triangles and snapshots, before any of it reaches a card.
 pub(crate) struct Picture {
+    /// What the element under the pointer said ([`Batches::reading`]).
+    pub(crate) reading: Option<String>,
     pub(crate) base: Mesh,
     pub(crate) over: Mesh,
     pub(crate) live: Mesh,
@@ -1306,8 +1329,8 @@ pub(crate) fn picture(
     // makes (`Host::content_area`), so the pixels a press lands on are the
     // pixels the tree was drawn on.
     let headed = super::header::content(inputs.header.as_ref(), window);
-    let bar = status::bar(tree, window, inputs.metrics);
-    let area = status::content(tree, headed, inputs.metrics);
+    let bar = status::bar(tree, inputs.status_away, window, inputs.metrics);
+    let area = status::content(tree, inputs.status_away, headed, inputs.metrics);
     // ...and the menu bar's off the top, by the same rule.
     let menu_bar = super::menubar::bar(tree, headed, inputs.metrics);
     let area = super::menubar::content(tree, area, inputs.metrics);
@@ -1476,16 +1499,12 @@ pub(crate) fn picture(
     // Into the top batch after the tree, so the bar reads over whatever ran
     // up to its edge.
     if let Some(band) = bar {
-        let progress = match &tree.kind {
-            WidgetKind::Window { progress, .. } => progress.as_ref(),
-            _ => None,
-        };
         let row = status::Row {
-            sections: status::sections(tree),
+            sections: &inputs.status_sections,
             hidden: inputs.status_hidden,
             status: inputs.status,
-            reading: reading.as_deref(),
-            progress,
+            reading: inputs.status_reading.as_deref().or(reading.as_deref()),
+            progress: inputs.status_progress.as_ref(),
         };
         draw_status(&mut top, band, &row, inputs.metrics, theme);
     }
@@ -1542,6 +1561,7 @@ pub(crate) fn picture(
         dialog_card,
         layout: layout_time,
         placed: placed.len() as u64,
+        reading,
     }
 }
 

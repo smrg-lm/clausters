@@ -393,7 +393,7 @@ pub type Hidden = std::collections::BTreeSet<String>;
 /// What a part of the row is, for the hand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
-    /// The owner's section at this index of the window's `status_items`.
+    /// The section at this index of the bar's sections ([`Row::sections`]).
     Section(usize),
     /// The last thing done, which opens the others.
     History,
@@ -407,7 +407,8 @@ pub enum Part {
 /// window's lines, what is under the pointer and the work in progress.
 #[derive(Clone, Copy, Default)]
 pub struct Row<'a> {
-    pub sections: &'a [Section],
+    /// Each section with the window whose verb it performs.
+    pub sections: &'a [(i32, Section)],
     pub hidden: Option<&'a Hidden>,
     pub status: Option<&'a Status>,
     pub reading: Option<&'a str>,
@@ -491,6 +492,7 @@ pub fn row(row: &Row, band: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
     let rights: Vec<(usize, &Section)> = row
         .sections
         .iter()
+        .map(|(_, s)| s)
         .enumerate()
         .filter(|(_, s)| s.side == Side::Right)
         .collect();
@@ -510,7 +512,7 @@ pub fn row(row: &Row, band: Rect, m: &Metrics) -> Vec<(Part, Rect)> {
     }
     // the left group, from the left edge rightward, up to the right group
     let mut left = start;
-    for (i, section) in row.sections.iter().enumerate() {
+    for (i, (_, section)) in row.sections.iter().enumerate() {
         if section.side != Side::Left || !row.shows(&section.key) {
             continue;
         }
@@ -569,11 +571,13 @@ pub fn text_size(m: &Metrics) -> f32 {
 /// widget would be a bar that swallows presses meant for the widget under it,
 /// and a bar the layout avoided but the frame did not draw would be a strip of
 /// window that does nothing.
-pub fn bar(tree: &Widget, area: Rect, m: &Metrics) -> Option<Rect> {
-    if !shown(tree) {
+///
+/// `away` is a pane whose bar is its dock's footer's, which carves none.
+pub fn bar(tree: &Widget, away: bool, area: Rect, m: &Metrics) -> Option<Rect> {
+    if !shown(tree) || away {
         return None;
     }
-    let h = m.status_h.max(1.0).min(area.h * 0.5);
+    let h = m.status_h.max(1.0).min(area.h);
     Some(Rect::new(area.x, area.y + area.h - h, area.w, h))
 }
 
@@ -588,8 +592,8 @@ pub fn bar_h(tree: &Widget, m: &Metrics) -> f32 {
 }
 
 /// `area` with the status band taken off -- where the window's tree is laid out.
-pub fn content(tree: &Widget, area: Rect, m: &Metrics) -> Rect {
-    match bar(tree, area, m) {
+pub fn content(tree: &Widget, away: bool, area: Rect, m: &Metrics) -> Rect {
+    match bar(tree, away, area, m) {
         Some(band) => Rect::new(area.x, area.y, area.w, (area.h - band.h).max(0.0)),
         None => area,
     }

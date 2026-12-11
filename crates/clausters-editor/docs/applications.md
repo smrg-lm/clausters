@@ -38,6 +38,14 @@ configuration (see the server book's
 The status line also says what is under the pointer: a note's pitch, a
 sample's value, what a box is.
 
+In the code editor there is one status line, at the foot of the editor's
+window, and it speaks for the pane you are working in: the session's state
+stays at its left end whatever pane that is, and beside it is what that
+pane says of itself and the last thing done in it. Clicking the last thing
+done lists the ones before it, over the status line. Right-clicking the
+status line lists what it can show, each with a check; what you uncheck is
+hidden in every application and stays hidden the next time.
+
 ## The transport
 
 Every application plays on a transport of its own: playing one window moves

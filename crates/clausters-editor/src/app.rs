@@ -119,14 +119,9 @@ const BAR_WIN: i32 = IDS + 5;
 const BAR_H: i32 = 40;
 /// The side of one of the bar's tools, in logical pixels.
 const TOOL: i32 = 32;
-/// The application's footer, along the dock's bottom: the session's state.
+/// The application's footer, along the dock's bottom: the dock's status
+/// bar, which says the session's state.
 const FOOT_WIN: i32 = IDS + 11;
-const FOOT: i32 = IDS + 12;
-/// The footer's height, in logical pixels.
-const FOOT_H: i32 = 24;
-/// The footer's text size: 12 pixels to the em of the interface's face
-/// (Inter, whose capital is 0.727 of the em, over the 7-pixel cell).
-const FOOT_TEXT: f64 = 12.0 * 0.727 / 7.0;
 
 /// The line between the bar's menu titles and its tools.
 const BAR_LINE: i32 = IDS + 18;
@@ -2246,18 +2241,23 @@ impl App {
         }
     }
 
-    /// **The application's footer**: a window along the dock's bottom, across
-    /// it, saying the session's state -- a dot in its state's color and the
-    /// interpreter, the environment and what it is doing.
+    /// **The application's footer**: a window along the dock's bottom,
+    /// across it, holding nothing but its status bar -- the dock's, which
+    /// says what the pane with the keyboard says and, at its left end, the
+    /// session's state ([`App::say_session`]).
     fn open_footer(&mut self) {
         let mut tree = self.window(FOOT_WIN, "Status");
         tree["dock_edge"] = json!("bottom");
-        tree["h"] = json!(FOOT_H);
-        tree["children"] = json!([{
-            "id": FOOT, "type": "label", "text": "Python", "text_size": FOOT_TEXT,
-            "muted": 1, "dot": "destructive",
-        }]);
+        tree["status"] = json!(1);
+        tree["status_items"] = Self::session_section(self.lang.name, "destructive");
         self.link.def(FOOT_WIN, &tree);
+    }
+
+    /// **The session's section of the footer's bar**: a dot in its state's
+    /// color and what it says.
+    fn session_section(line: &str, dot: &str) -> Value {
+        json!([{"key": "session", "text": line, "dot": dot, "side": "left",
+            "tip": "Session"}])
     }
 
     fn open_post(&mut self) {
@@ -2706,8 +2706,10 @@ impl App {
             format!("{} {}", self.lang.name, self.py.version)
         };
         let line = format!("{python}{env} | {state}");
-        self.link
-            .set(FOOT, &[("text", json!(line)), ("dot", json!(dot))]);
+        self.link.set(
+            FOOT_WIN,
+            &[("status_items", Self::session_section(&line, dot))],
+        );
     }
 
     // -- the look

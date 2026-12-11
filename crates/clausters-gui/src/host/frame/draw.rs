@@ -1987,7 +1987,7 @@ pub(crate) fn draw_status(
     for (part, rect) in status::row(row, band, m) {
         match part {
             status::Part::Section(i) => {
-                if let Some(section) = row.sections.get(i) {
+                if let Some((_, section)) = row.sections.get(i) {
                     draw_section(over, section, rect, m, theme);
                 }
             }
