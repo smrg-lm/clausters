@@ -183,7 +183,7 @@ pub struct Held {
     /// What the hand holds it at; `None` as it lets go.
     pub value: Option<f32>,
     /// **A switch's click**, latched until the transport stops rather than
-    /// let go by the hand ([`MultitrackEditor::switch`]).
+    /// let go by the hand (`MultitrackEditor::switch`).
     pub latch: bool,
 }
 

@@ -75,7 +75,7 @@ pub struct Outcome {
     pub locate: Option<f64>,
     /// **A hand on a view of a parameter a curve drives**: the parameter,
     /// the value it holds, or `None` as it lets go, and whether it is a
-    /// switch's click, latched ([`MultitrackEditor::hold`]). The engine's,
+    /// switch's click, latched (`MultitrackEditor::hold`). The engine's,
     /// never a client's; boxed, since an outcome rides every turn and a
     /// hold is rare.
     #[serde(skip)]
@@ -87,7 +87,7 @@ pub struct Outcome {
     pub plugin_editor: Option<(clausters_document::multitrack::ChainOwner, u64)>,
     /// **The entry continues the one before it**: a hand on a plugin's own
     /// editor has not let go, so its moves are one entry
-    /// ([`MultitrackEditor::plugin_moved`]).
+    /// (`MultitrackEditor::plugin_moved`).
     #[serde(skip)]
     pub continuing: bool,
     /// The selection a sweep left, in seconds.
