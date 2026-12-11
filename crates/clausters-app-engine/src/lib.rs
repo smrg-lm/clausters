@@ -888,12 +888,14 @@ impl AppEngine {
         let cue = cmds
             .iter()
             .position(|cmd| matches!(cmd, Cmd::TransportCue { .. }));
+        let mut cued = false;
         if let Some(at) = cue {
             // what follows waits, pushed with the cue or after it
             let rest = cmds.split_off(at + 1);
             if let Some(Cmd::TransportCue { transport }) = cmds.last() {
                 let rest = rest.into_iter().map(Waiting::Cmd).collect();
                 self.held.push_back((Hold::Cue(*transport), rest));
+                cued = true;
             }
         }
         let mut jumped = Vec::new();
@@ -944,6 +946,12 @@ impl AppEngine {
             Ok(()) => true,
             Err(_) => {
                 tracing::warn!("app engine: the command FIFO is full; a batch was dropped");
+                // **A cue dropped is never over**: what waited for it would
+                // wait for good, and everything pushed after it with it,
+                // whichever transport it is for. It goes with its batch.
+                if cued {
+                    self.held.pop_back();
+                }
                 false
             }
         };
@@ -1753,6 +1761,42 @@ mod tests {
         // nothing waits now: a lane is made at once
         app.lane_free(5);
         assert!(app.lanes.all().is_empty());
+    }
+
+    /// **A cue the full command FIFO dropped holds nothing**: what was
+    /// pushed with it is dropped with it, and what is pushed later is sent
+    /// rather than waiting for the end of a cue the engine never had.
+    #[test]
+    fn a_cue_the_fifo_dropped_holds_nothing_after_it() {
+        let (mut app, mut engine) = AppEngine::detached(48_000.0, 2);
+        let locate = || Cmd::TransportLocate {
+            transport: 1,
+            position: 0,
+        };
+        let mut filled = false;
+        for _ in 0..1_000_000 {
+            if !app.push(vec![locate()]) {
+                filled = true;
+                break;
+            }
+        }
+        assert!(filled, "the FIFO never filled");
+        let play = vec![
+            Cmd::TransportCue { transport: 1 },
+            Cmd::TransportRun {
+                transport: 1,
+                rolling: true,
+            },
+        ];
+        assert!(!app.push(play), "the FIFO took the cue");
+        assert!(app.held.is_empty(), "a dropped cue holds what follows");
+        let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+        engine.process_block(&mut out);
+        app.pump();
+        assert!(
+            app.push(vec![locate()]),
+            "a locate after it was held or dropped"
+        );
     }
 
     /// A client's message, served as a ring's client is.
