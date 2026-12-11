@@ -2363,6 +2363,15 @@ pub trait Element: fmt::Debug {
         None
     }
 
+    /// **What the element says of itself on its window's status bar**,
+    /// while it holds the keys or is the window's `main`: sections of the
+    /// bar as a window's `status_items` are, each with the key a reader
+    /// hides it by (a code view's line and column). Asked each frame the
+    /// bar is drawn; none by default.
+    fn status_items(&self) -> Vec<super::Section> {
+        Vec::new()
+    }
+
     /// **What the hand marked, when it changed since the element last said
     /// so** -- for an element whose owner follows its selection (a roll asked
     /// to tell its marks): the reports to send, one per kind of thing marked

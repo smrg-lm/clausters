@@ -1148,6 +1148,18 @@ fn cells(line: &str) -> usize {
 }
 
 impl Element for CodeView {
+    /// The caret's line and column, counted from one as an editor's are.
+    fn status_items(&self) -> Vec<crate::host::widget::Section> {
+        let (line, col) = self.code.line_col();
+        vec![crate::host::widget::Section {
+            key: "caret".into(),
+            text: format!("Ln {}, Col {}", line + 1, col + 1),
+            tip: Some("Line and column".into()),
+            side: crate::host::widget::Side::Left,
+            ..Default::default()
+        }]
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &[]
     }

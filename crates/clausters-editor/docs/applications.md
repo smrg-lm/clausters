@@ -46,6 +46,11 @@ done lists the ones before it, over the status line. Right-clicking the
 status line lists what it can show, each with a check; what you uncheck is
 hidden in every application and stays hidden the next time.
 
+What each says of itself there: the audio editor, the sample rate, bit depth
+and format of the file shown; the multitrack, the sample rate it works at and
+the bit depth of the files it writes; a file of code, the line and column of
+the caret.
+
 ## The transport
 
 Every application plays on a transport of its own: playing one window moves

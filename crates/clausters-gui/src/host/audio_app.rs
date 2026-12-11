@@ -452,6 +452,9 @@ struct Window {
     /// **The title last set on it or published with its tree**, so an
     /// unchanged one is not set again.
     told_title: Option<(String, String)>,
+    /// **What its status bar was last told to say** (`status_items`), so
+    /// a run that left it as it was sets nothing.
+    told_status: Option<Value>,
     /// Whether it opened over no file.
     empty: bool,
 }
@@ -1129,6 +1132,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                told_status: None,
                 empty: path.is_none(),
             },
         );
@@ -1195,6 +1199,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                told_status: None,
                 empty: false,
             },
         );
@@ -1319,6 +1324,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                told_status: None,
                 empty: false,
             },
         );
@@ -1459,6 +1465,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                told_status: None,
                 empty: false,
             },
         );
@@ -1525,6 +1532,7 @@ impl App {
                 workspace,
                 actions: None,
                 told_title: None,
+                told_status: None,
                 empty: false,
             },
         );
@@ -2057,6 +2065,10 @@ impl App {
             effects.push(json!({"kind": "set", "widget": def_id,
                 "props": {"title": title, "dock_tip": tip}}));
         }
+        if let Some(items) = self.status(def_id) {
+            effects.push(json!({"kind": "set", "widget": def_id,
+                "props": {"status_items": items}}));
+        }
         let actions = self.actions(def_id);
         self.out.send(
             self.editing.said(),
@@ -2106,6 +2118,16 @@ impl App {
             tree["title"] = json!(title);
             tree["dock_tip"] = json!(tip);
             window.told_title = Some((title, tip));
+        }
+        // **what its status bar says of what it holds**: the file's rate,
+        // depth and format, the multitrack's rate and depth
+        if let (Some(items), Some(window)) = (
+            self.editing.window_status(member),
+            self.windows.get_mut(&def_id),
+        ) && tree.is_object()
+        {
+            tree["status_items"] = items.clone();
+            window.told_status = Some(items);
         }
         // **whether it asks before a close loses its work**, read the one
         // way for every application ([`clausters_apps::closing::window_asks`]):
@@ -2187,6 +2209,20 @@ impl App {
         }
         window.told_title = Some(told.clone());
         Some(told)
+    }
+
+    /// **What window `def_id`'s status bar says, when it moved**
+    /// ([`Editing::window_status`]): nothing when it reads as it was last
+    /// set.
+    fn status(&mut self, def_id: i32) -> Option<Value> {
+        let member = self.windows.get(&def_id)?.member;
+        let items = self.editing.window_status(member)?;
+        let window = self.windows.get_mut(&def_id)?;
+        if window.told_status.as_ref() == Some(&items) {
+            return None;
+        }
+        window.told_status = Some(items.clone());
+        Some(items)
     }
 
     /// **The play tools follow their transports**: a window whose transport

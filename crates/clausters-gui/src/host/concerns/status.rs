@@ -110,15 +110,16 @@ impl Host {
     /// and what the pane says beside it.
     pub(crate) fn status_sections(&self, def_id: i32) -> Vec<(i32, Section)> {
         let of = |window: i32, side: Side| -> Vec<(i32, Section)> {
-            self.window_def(window)
-                .map(|tree| {
-                    sections(tree)
-                        .iter()
-                        .filter(|s| s.side == side)
-                        .map(|s| (window, s.clone()))
-                        .collect()
-                })
-                .unwrap_or_default()
+            let Some(tree) = self.window_def(window) else {
+                return Vec::new();
+            };
+            sections(tree)
+                .iter()
+                .cloned()
+                .chain(self.element_sections(window))
+                .filter(|s| s.side == side)
+                .map(|s| (window, s))
+                .collect()
         };
         let voice = self.status_voice(def_id);
         let mut out = of(def_id, Side::Left);
@@ -128,6 +129,28 @@ impl Host {
         }
         out.extend(of(def_id, Side::Right));
         out
+    }
+
+    /// **What window `window`'s element says of itself on the bar**
+    /// ([`Element::status_items`](crate::host::widget::Element::status_items)):
+    /// the one with the keys there, else the window's `main`.
+    fn element_sections(&self, window: i32) -> Vec<Section> {
+        let Some(tree) = self.window_def(window) else {
+            return Vec::new();
+        };
+        let main = match &tree.kind {
+            crate::host::widget::WidgetKind::Window { main, .. } => *main,
+            _ => None,
+        };
+        let id = self
+            .focused()
+            .filter(|(d, _)| *d == window)
+            .map(|(_, id)| id)
+            .or(main);
+        id.and_then(|id| tree.find(id))
+            .and_then(|w| w.kind.as_element())
+            .map(|el| el.status_items())
+            .unwrap_or_default()
     }
 
     /// **The work in progress window `def_id`'s bar shows**: its own, or

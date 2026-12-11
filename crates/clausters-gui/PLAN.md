@@ -1623,7 +1623,13 @@ The milestones:
   interpreter's state at all times, the multitrack's last action while
   its pane has the keys, the code's line and column while a file has
   them.
-- ⬜ **G72 - What each application says there.** The code editor: the
+- ✅ **G72 - What each application says there.** *(Done 2026-12-11:
+  `Editing::window_status` over the audio editor's `status_items` (the
+  file shown's rate, depth and container, from what the editor holds) and
+  the multitrack's (its rate, and the depth of the files it writes),
+  published by `host::audio_app` as it publishes the title; an element's
+  own sections (`Element::status_items`), the code view's line and
+  column.)* The code editor: the
   interpreter (its dot and state) and the caret's line and column. The
   audio editor: the shown file's sample rate, bit depth and format. The
   multitrack: the session's sample rate and bit depth. Each is the

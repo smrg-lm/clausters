@@ -541,7 +541,12 @@ owner where none of them takes it; under a resting pointer it shows its `tip`
 and the key the verb is bound to. One that names none only says something. An
 owner sets the list again as what it says changes (a `/gui_set` of the
 window's `status_items`, as an array or its JSON string); the order within
-each group is the list's.
+each group is the list's. **An element says its own** beside them, while it
+holds the keys or is the window's `main`: a `code` view, the caret's line and
+column (`caret`). The applications put theirs there too: the audio editor the
+file shown's sample rate, bit depth and format (`sample_rate`, `bit_depth`,
+`file_format`), the multitrack the rate it runs at and the bit depth of the
+files it writes.
 
 **Which sections a bar shows is the reader's.** A right click on the bar lists
 its sections with a check each, the owner's by their `tip` (or their text) and

@@ -1671,3 +1671,49 @@ fn a_file_of_open_recent_names_a_path_for_the_client() {
             .contains(&json!("flac"))
     );
 }
+
+/// **The status bar says the file shown**: its rate, its bit depth and its
+/// format, each a section the reader may hide by its key -- read from what
+/// the editor holds, so a file not made yet says what it will be.
+#[test]
+fn the_status_bar_says_the_file_shown() {
+    let editor = new_json(
+        &json!({"path": "/in/take24.wav", "workspace": "/work", "frames": 100,
+                "channels": 1, "rate": 48000, "codec": "wav", "sample_format": "int24"})
+        .to_string(),
+    )
+    .unwrap();
+    let said = |e: &AudioEditor| -> Vec<(String, String)> {
+        e.status_items()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                (
+                    s["key"].as_str().unwrap().into(),
+                    s["text"].as_str().unwrap().into(),
+                )
+            })
+            .collect()
+    };
+    let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
+        v.iter()
+            .map(|(k, t)| (k.to_string(), t.to_string()))
+            .collect()
+    };
+    assert_eq!(
+        said(&editor),
+        pairs(&[
+            ("sample_rate", "48 kHz"),
+            ("bit_depth", "24-bit"),
+            ("file_format", "WAV")
+        ])
+    );
+    // a file with no codec said is named by its extension; a depth it has
+    // not said is left out
+    let editor = opened(1);
+    assert_eq!(
+        said(&editor),
+        pairs(&[("sample_rate", "44.1 kHz"), ("file_format", "WAV")])
+    );
+}

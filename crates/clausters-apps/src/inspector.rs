@@ -106,7 +106,7 @@ pub struct Inspected {
 
 /// **The name the field gives a container or a codec**: the kind of file
 /// it is among the ones an audio editor opens, else the name in capitals.
-fn container_name(codec: &str) -> String {
+pub(crate) fn container_name(codec: &str) -> String {
     let codec = codec.to_lowercase();
     crate::kinds::AUDIO
         .iter()

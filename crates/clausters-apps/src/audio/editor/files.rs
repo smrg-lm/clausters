@@ -330,6 +330,33 @@ impl AudioEditor {
     /// **What the inspector shows of the file in focus**: the file it was
     /// opened from -- the compressed one a take was decoded from -- as its
     /// header says, called as the list calls it. `None` with no file open.
+    /// **What the window's status bar says of the file shown**: its sample
+    /// rate, its bit depth and its format, from what the editor holds of it
+    /// (nothing is read from the disk for it). A file not made yet says its
+    /// rate alone.
+    pub fn status_items(&self) -> Value {
+        let mut items = vec![crate::chrome::rate_fact(self.file.rate)];
+        let format = self
+            .file
+            .written_format
+            .as_deref()
+            .or(self.file.sample_format.as_deref());
+        items.extend(format.and_then(crate::chrome::depth_fact));
+        let container = self.file.codec.clone().or_else(|| {
+            std::path::Path::new(&self.file.target)
+                .extension()
+                .map(|e| e.to_string_lossy().into_owned())
+        });
+        if let Some(container) = container.filter(|c| !c.is_empty()) {
+            items.push(crate::chrome::fact(
+                "file_format",
+                "File format",
+                &crate::inspector::container_name(&container),
+            ));
+        }
+        Value::Array(items)
+    }
+
     pub(crate) fn inspected(&self) -> Option<crate::inspector::Inspected> {
         if !self.open_files.open {
             return None;

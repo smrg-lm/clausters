@@ -548,3 +548,30 @@ fn a_pane_s_section_on_the_footer_performs_on_the_pane() {
         "{effects:?}"
     );
 }
+
+/// **An element says its own on the bar**: a code view, the window's
+/// `main`, says the caret's line and column, counted from one.
+#[test]
+fn a_code_view_says_its_line_and_column() {
+    let mut host = Host::new();
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![
+                OscType::Int(1),
+                OscType::String(
+                    r#"{"type":"window","main":5,"children":[
+                            {"id":5,"type":"code","text":"one\ntwo"}]}"#
+                        .into(),
+                ),
+            ],
+        }),
+        from(),
+    );
+    let said: Vec<(String, String)> = host
+        .status_sections(1)
+        .into_iter()
+        .map(|(_, s)| (s.key, s.text))
+        .collect();
+    assert_eq!(said, [("caret".to_string(), "Ln 1, Col 1".to_string())]);
+}

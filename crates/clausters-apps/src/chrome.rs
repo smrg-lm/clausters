@@ -929,6 +929,24 @@ pub fn remember(node: &mut Map<String, Value>, name: &str, layer: Kept) {
     node.insert("remember".into(), value);
 }
 
+/// **A section of a window's status bar** (`status_items`) that says one
+/// fact of what the window holds: `key` hides it, `tip` names it in the
+/// bar's list of sections and under the pointer, and `text` is the fact.
+pub fn fact(key: &str, tip: &str, text: &str) -> Value {
+    json!({"key": key, "tip": tip, "text": text})
+}
+
+/// **The sample rate a window works at**, as its bar says it.
+pub fn rate_fact(rate: f64) -> Value {
+    fact("sample_rate", "Sample rate", &crate::file_list::rate(rate))
+}
+
+/// **The bit depth of sample format `format`**, as its bar says it, where
+/// the format is one a file is written in.
+pub fn depth_fact(format: &str) -> Option<Value> {
+    crate::file_list::depth(format).map(|depth| fact("bit_depth", "Bit depth", depth))
+}
+
 /// **A window dressed as `app`**: its menu bar, its toolbar on top, and the
 /// page of its own it opens on in a dock ([`App::page`]), and the key the
 /// host keeps the window's size under ([`App::remember`]), so an editor

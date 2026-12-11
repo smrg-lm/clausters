@@ -2213,6 +2213,16 @@ impl MultitrackEditor {
         self.rate
     }
 
+    /// **What the window's status bar says of the multitrack**: the rate it
+    /// runs at, and the bit depth of the files it writes of its own (a
+    /// decoded import, a render in place), which is the depth its sources
+    /// are processed in.
+    pub fn status_items(&self) -> Value {
+        let mut items = vec![crate::chrome::rate_fact(self.rate)];
+        items.extend(crate::chrome::depth_fact(crate::kinds::FLOAT));
+        Value::Array(items)
+    }
+
     /// The parts a join this editor knows is made of.
     pub fn segments_of(&self, source: SourceId) -> Option<Vec<clausters_document::file::Part>> {
         self.doc.segments.get(&source).cloned()

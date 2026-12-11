@@ -968,6 +968,18 @@ impl Editing {
         Some(crate::closing::shown_title(&title, asks, unsaved))
     }
 
+    /// **What member `member`'s window says on its status bar** (its
+    /// `status_items`): the file shown's rate, depth and format, or the
+    /// multitrack's rate and depth. `None` for a member that says nothing
+    /// there.
+    pub fn window_status(&self, member: MemberId) -> Option<Value> {
+        match self.member(member)? {
+            Member::Audio(editor) => Some(editor.status_items()),
+            Member::Multitrack(editor) => Some(editor.status_items()),
+            _ => None,
+        }
+    }
+
     /// **Whether member `member`'s transport rolls**, as the engine says
     /// now: what its play tool shows ([`crate::transport::show`]). `None`
     /// for a member with no transport (a curve).
