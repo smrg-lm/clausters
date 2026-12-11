@@ -1525,6 +1525,104 @@ engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
 
+## G70-G74 — One status bar
+
+*(Opened 2026-12-11 by the user, over a capture of the code editor with a
+multitrack open in its dock: two bars said things at once. Along the
+pane's bottom, the host's band said the last thing done in the
+multitrack ("Mixer panel") and, clicked, grew upward into a log that
+pushed the work up; under the dock, the code editor's footer window said
+the interpreter's state and nothing else.)* The bars become **one**: a
+single row along the bottom of whatever holds the work, a window of its
+own or a whole dock, made of **sections**. Some are the host's (what was
+just done, what is under the pointer, work in progress), some are what
+an application says of itself (the interpreter, a file's properties, the
+caret's line and column), some are buttons (the look). Which sections a
+reader sees is theirs to choose.
+
+**The layout is one line in two groups**: sections that are tools and
+places at the left, readings and their buttons at the right, the last
+thing done filling what is between them. A section is a dot, an icon, a
+short text or an icon and a text; one that names a verb is pressed as a
+flat tool is, and its tip says what it does and its key. Nothing in the
+row is taller than one line, and the row never grows: what does not fit
+is elided from the middle out, the last thing done first.
+
+Decisions taken opening the track:
+
+- **The bar stays the host's chrome** (`host::status`), carved off the
+  bottom by the one function the frame and the hit test call. What an
+  application says there crosses as a window prop, `status_items`, a list
+  of sections, each `{key, text?, icon?, dot?, verb?, tip?, side?}`; the
+  host's own sections have reserved keys (`history`, `reading`,
+  `progress`). An element says its own the way it says its `reading`:
+  read each frame from the focused element, never a prop the owner keeps
+  in step (the caret's line and column is the code element's).
+- **A section's verb is the window's verb**: a press reports it as a pick
+  of the window's menu would (`"menu" verb`), so a section and a menu
+  entry are two callers of one verb and hold no state.
+- **The history is a popup, not a band.** A press on the last thing done
+  opens the window's recent lines over the bar in the popup layer, read
+  and never picked, scrolled, newest at the bottom, colored by kind as
+  the band colored them. The band that grew upward (`Status::open`, its
+  scroll, `OPEN_LINES`) is deleted in the same change: a replacement
+  replaces.
+- **Which sections are shown is the reader's, and the host keeps it**,
+  once for every window and every application, among what it remembers:
+  a right press on the bar lists the sections it has with a check each,
+  and the code editor's preferences show the same list. The last thing
+  done (`history`) is one of them, so saying each action on the bar is
+  an option.
+- **In a dock the bar is the dock's.** No pane carves a band; one band
+  along the dock's bottom shows the sections of the dock's edge windows
+  (the application's own, always) and the focused pane's (its history,
+  its progress, what it says of itself), and what is under the pointer in
+  whichever pane it is over. The code editor's footer window is removed
+  and what it said becomes a section of the editor's bar window.
+- **The look is the host's, and so is its preference.** Light, dark or
+  the system's is kept by the host as its recent files are; `theme_light`,
+  `theme_dark`, `theme_system` and `theme_toggle` are verbs every window
+  performs, so every application's View menu lists them and the bar's
+  look button is `theme_toggle`. The system's preference reaches the host
+  from its front; the code editor stops keeping one of its own and reads
+  the host's.
+
+The milestones:
+
+- ⬜ **G70 - The bar is a row of sections.** `status_items` on a window,
+  the two groups, a section's dot, icon, text, verb and tip, the
+  reserved sections, the history as a popup (the growing band deleted),
+  the right press with its checks and the hidden keys kept by the host.
+  Both clients' `guidef` take `status_items`; `docs/gui-protocol.md` says
+  it. **Acceptance:** a window with sections on both sides draws them in
+  one line; a press on a section with a verb reports it; the history
+  opens over the bar and scrolls, the work under it unmoved; a section
+  hidden from the right press stays hidden in another window and after
+  the host restarts.
+- ⬜ **G71 - One bar in a dock.** The dock's band, the edge windows'
+  sections and the focused pane's; no pane carves its own. The code
+  editor's footer window removed, its state a section of its bar window.
+  **Acceptance:** the capture that opened the track shows one bar: the
+  interpreter's state at all times, the multitrack's last action while
+  its pane has the keys, the code's line and column while a file has
+  them.
+- ⬜ **G72 - What each application says there.** The code editor: the
+  interpreter (its dot and state) and the caret's line and column. The
+  audio editor: the shown file's sample rate, bit depth and format. The
+  multitrack: the session's sample rate and bit depth. Each is the
+  structure's own reading (the take's header, the session's format),
+  published by the application's composition in `crates/clausters-apps`
+  so both clients and the standalone host show the same.
+- ⬜ **G73 - The look from every application.** The look's preference
+  moved to the host, its four verbs, an entry in every application's
+  View menu and the bar's button; the code editor's preference read from
+  the host.
+- ⬜ **G74 - The server, with its numbers.** A section saying the host's
+  server: running or not, its sample rate, its load and its node count,
+  read from its `/status` reply once a second while a shown bar has the
+  section, and never while none does (a settled window ticks nothing it
+  is not showing).
+
 ## Definition of done (per milestone)
 
 Following the project rule: code + tests, a clear commit message (the record of *what* shipped) and this file's checkbox updated; developer/user docs where the feature touches them; a commented example when the feature is user-facing — the example is also how new human-visible behavior gets checked by eye; and a `docs/decisions.md` note only when a choice has non-obvious context.

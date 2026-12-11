@@ -236,6 +236,13 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **`G70`-`G74` — one status bar** *(`crates/clausters-gui/PLAN.md`,
+  "G70-G74 — One status bar")*. Taken first: the code editor with an
+  application open in its dock shows two bars, and each application has a
+  reading of its own to put on one. `G70` and `G71` in that order, since the
+  dock's bar is drawn by the row `G70` builds; `G72`-`G74` after, in any
+  order.
+
 - ⬜ **The multitrack's open entries, each with the pass that touches it**
   *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,
   Future directions and Found by use)*. The multitrack's milestones are
