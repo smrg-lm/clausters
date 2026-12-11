@@ -248,6 +248,12 @@ fn carry<'a>(
             }
         }
     }
+    // **What a hand made of an element's own view** (a reader's zoom of its
+    // rows, its scroll): the host's, like the window above, and stated by no
+    // def, so a panel shown or hidden beside it changes none of it.
+    if let (Some(before), Some(now)) = (held.kind.as_element(), fresh.kind.as_element_mut()) {
+        now.carry_view(before);
+    }
     // **The bulk, when the def asked for it.** Unlike everything above this is
     // not the host's state -- the samples are the client's, and the client is
     // saying it did not change them. So it is honoured only where it was said,

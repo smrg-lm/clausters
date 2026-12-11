@@ -83,6 +83,54 @@ fn a_view_that_survives_keeps_its_zoom_when_another_one_changes() {
     assert_eq!(selection(&host, 10), (1500.0, 500.0));
 }
 
+/// **A panel shown or hidden beside a multitrack keeps its rows as the
+/// reader left them.** The owner composes the window again with the panel
+/// in it, and the element built anew took every track back to the height
+/// its payload states (found 2026-12-11: View > Mixer changed the tracks'
+/// heights).
+#[test]
+fn a_panel_shown_beside_a_multitrack_keeps_its_rows() {
+    use crate::host::clipboard::Clip;
+    use crate::host::widget::element::{KeyInput, Mods};
+
+    let heights = |host: &Host| -> Vec<f64> {
+        let tree = host.window_def(1).unwrap();
+        let info = tree.find(10).unwrap().kind.as_element().unwrap().info();
+        let tracks = &info.iter().find(|(k, _)| k == "tracks").unwrap().1;
+        let row = tracks.as_array().unwrap();
+        row.chunks(9).map(|t| t[2].as_f64().unwrap()).collect()
+    };
+    let mut host = Host::new();
+    define(&mut host, &window(""));
+    assert_eq!(heights(&host), vec![96.0]);
+    let mut clip = Clip::default();
+    let mut keys = KeyInput {
+        mods: Mods::default(),
+        clipboard: &mut clip,
+        cursor: None,
+        now_ms: 0.0,
+    };
+    let compacted = host
+        .window_def_mut(1)
+        .and_then(|t| t.find_mut(10))
+        .and_then(|w| w.kind.as_element_mut())
+        .and_then(|el| el.command("compact_tracks", &mut keys));
+    assert!(compacted.is_some());
+    let compact = heights(&host);
+    assert!(compact[0] < 96.0, "compacted: {compact:?}");
+
+    // the window composed again with a panel under the tracks, which state
+    // their height as they always do
+    define(
+        &mut host,
+        r#"{"type":"window","title":"w","children":[
+             {"id":10,"type":"multitrack","label":"one",
+               "tracks":["a","",96.0,0,0,1.0,1, 0, 1]},
+             {"id":30,"type":"knob","min":0.0,"max":1.0}]}"#,
+    );
+    assert_eq!(heights(&host), compact, "the reader's rows stand");
+}
+
 #[test]
 fn a_def_that_states_a_window_moves_it() {
     // The other half of the rule, and the one that keeps a script able to drive

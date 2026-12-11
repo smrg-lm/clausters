@@ -1874,6 +1874,15 @@ pub trait Element: fmt::Debug {
     /// names a field.
     fn kept(&self) -> &'static [&'static str];
 
+    /// **What a hand made of its view, carried across a redefine**: the
+    /// state the host writes and the wire never states, such as a reader's
+    /// zoom of its rows or its scroll, taken from the element this widget
+    /// was before its owner composed the window again (a panel shown or
+    /// hidden, a row added). The window on the axis and the selection are
+    /// carried by the reconcile itself, through [`EditorProps`](super::EditorProps); this is for
+    /// what an element keeps of its own. Nothing, the default.
+    fn carry_view(&mut self, _from: &dyn Element) {}
+
     /// What this element reads from outside itself.
     fn needs(&self) -> Needs {
         Needs::default()

@@ -1691,8 +1691,9 @@ a tree built by hand takes an anonymous lease from the same map. That is what th
 host **reconciles** a def by (`widget::reconcile`): a `/gui_def` over a tree it
 already draws is matched widget to widget — by id wherever a widget moved, by
 position for the bodies the wire does not address — and the host's own state
-(the window on the axis, the selection, the active layer, what is hidden) is
-carried across, with `"data": "keep"` carrying the bulk. So no client keeps a
+(the window on the axis, the selection, the active layer, what is hidden, and
+what an element keeps of its own view through `Element::carry_view`, such as a
+multitrack's row heights and scroll) is carried across, with `"data": "keep"` carrying the bulk. So no client keeps a
 copy of the picture, and a redraw publishes the widget its edit touched rather
 than the window. `docs/decisions.md` records why for each of the three.
 

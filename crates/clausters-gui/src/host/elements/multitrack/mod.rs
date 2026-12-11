@@ -580,6 +580,20 @@ impl Element for Multitrack {
         &[]
     }
 
+    /// **The rows as tall as the reader left them, and the stack where it
+    /// was scrolled**, across a window its owner composed again (a panel
+    /// shown or hidden, a strip added): both are this window's, and no
+    /// payload states them.
+    fn carry_view(&mut self, from: &dyn Element) {
+        let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Multitrack>()) else {
+            return;
+        };
+        self.zoom.clone_from(&was.zoom);
+        self.curve_zoom.clone_from(&was.curve_zoom);
+        self.zoom_rows();
+        self.scroll = was.scroll;
+    }
+
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }

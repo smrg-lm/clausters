@@ -549,7 +549,11 @@ code that keeps it lives.
   views: a window its owner composes again (an effect bypassed, a strip
   added) keeps every take its boxes drew. *(Found 2026-12-10: the boxes
   went empty for a moment on every bypass, the multitrack element built
-  anew with none of its takes until each was read again.)*
+  anew with none of its takes until each was read again.)* What a hand made
+  of a view's own state is kept too: the multitrack's rows stay as tall as
+  the reader left them, and its stack where it was scrolled, whatever panel
+  is shown or hidden beside it (`Element::carry_view`). *(Found 2026-12-11:
+  View > Mixer took every track back to the height its payload states.)*
 - **A panel whose rows moved is composed again, whatever moved them.** A
   correction carries a value; a row (a strip, a send, a section, an effect
   of the chain shown, a chain the chooser offers) is a widget, and no
