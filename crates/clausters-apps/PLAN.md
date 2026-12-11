@@ -2937,6 +2937,91 @@ opened it.
   "Another project opened in a running editor keeps the code files open",
   records.)*
 
+## Folders and links: the multitrack's containment and grouping, defined
+
+*Opened 2026-12-11 by the user, after finding that a folder cannot be made
+without tracks held, that no track can be put in one afterwards, and that
+what a folder is for, beside the mixer's groups, was not clear.* It
+continues the archived track "The multitrack editor, whole"
+(`docs/history/plans/apps.md`), which made `make_folder` and the groups'
+list (`X63`, `X64`). The definition is `docs/decisions/apps.md`, "A folder
+contains, a bus track sums, a link shares (2026-12-11)": three relations,
+each with one name.
+
+- **A bus track** sums and processes: a track fed by a bus (`add_bus`, a
+  send's *New bus*). It is what a console calls a group channel.
+- **A folder** contains tracks. Its sum is a switch on it: off, it only
+  organizes; on, it is the bus track of its children.
+- **A link** shares attributes between tracks and carries no signal: the
+  mixer's edit and mix groups, the VCA and the quick link. It stops being
+  called a group.
+
+- ⬜ **X68 - A folder is a container, and its sum a switch.** What the
+  field's editors agree on, read in their manuals: a folder is made empty
+  or over the tracks held; tracks are put in it and taken out of it by
+  dragging their headers and by a verb; its fold hides them; its mute and
+  its solo reach every track it holds; selecting it holds them. Its sum is
+  the editors' difference (one sums always, one has an organizing kind and
+  a routing kind, one turns a folder's sum on and off at any time), and the
+  last is the one that keeps both uses in one structure.
+  - **The document already holds it**: `Track::children` is the
+    containment and `Track::route_children` the sum, through the bus the
+    folder is fed by (`routing::output_of`). What changes is what the
+    applications let a hand and a script make of it, and that a folder
+    that does not sum is no strip: no node, no fader, no meter, no regions,
+    only its header, whose mute and solo are its children's.
+  - **The verbs**: `make_folder` with no track named and none held makes an
+    empty folder (today it refuses); `set_folder`, the tracks named put in
+    the folder named, or taken out of any with none named, one entry;
+    `folder_sum`, the sum turned on (a bus made, the folder fed by it, the
+    children that name no output routed to it) or off (the folder no strip
+    again, the bus removed when nothing else reads or writes it), one
+    entry. A track put in a summing folder that names no output goes to
+    its bus; one that names an output keeps it, and stays in the folder.
+  - **The hand**: a header dragged onto the middle of a folder's header
+    puts the tracks held in it, and onto the edge of a row moves them as it
+    does now (out of a folder when the row is outside it); the folder's
+    header shows whether it sums; Track > *New folder*, *Put in folder*,
+    *Take out of folder* and *Sum the folder*, and the header's context
+    menu, name the same verbs.
+  - **What reaches the children**: the folder's mute and solo are applied
+    to its children by the routing's rule (`routing::solo_muted` and the
+    mute the plan writes), never by copying them onto the children's own
+    toggles, so a child's own mute is kept; selecting the folder's header
+    holds its tracks. Nested folders reach down, as the fold does.
+  - **Both clients**: `MultitrackEditor.make_folder`, `set_folder`,
+    `folder_sum` (`makeFolder`, `setFolder`, `folderSum`), and on the
+    structure the track's `children` and `route_children` as they are.
+
+  **Acceptance:** an empty folder made, tracks put in it and taken out by
+  the verb and by a drag, each one entry undone whole; the sum turned on
+  routes the children that name no output to the folder's bus and turned
+  off leaves no strip and no bus nothing uses, heard in a render; a
+  folder's mute and solo silence its children without changing their
+  toggles, nested; the editor's manual and both clients' books say what a
+  folder is, against a bus track and a link.
+
+- ⬜ **X69 - Links are named apart from the sum.** The mixer's *Groups*
+  tab, its entries and its verbs called a link set a group, and a console
+  calls the summing channel a group: the word named two relations at once.
+  The structure is already `LinkSet`; the window and the clients take its
+  name.
+  - The tab is *Links*; its entries *Link the held tracks*, *VCA over the
+    held tracks*, *Quick link*; the Track menu the same.
+  - The verbs `make_group`, `set_group`, `remove_group` become `make_link`,
+    `set_link`, `remove_link`; `make_vca` and `quick_link` keep their
+    names. Both clients' members move with them (`make_link`, `makeLink`
+    ...), and the old names are removed in the same change.
+  - Every page that says "group" for a link set, in the four books, the
+    docstrings and the examples, says link; "group" is left for the
+    server's node groups. The verbs' table (`docs/verbs.md`) and the
+    example over them (`editors/multitrack_groups`, in both clients where
+    it exists) move with the names.
+
+  **Acceptance:** no verb, member, label or page names a link set a group;
+  the suites pass with the renamed verbs; the multitrack examples run in
+  both clients.
+
 ## Closed tracks
 
 The tracks whose every milestone shipped are in [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md),

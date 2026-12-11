@@ -337,6 +337,7 @@ quoted title lands here, on the link to the entry.
 - [A file's time stamp counts from midnight (2026-12-11)](decisions/apps.md#a-files-time-stamp-counts-from-midnight-2026-12-11)
 - [A plugin's state is read at a save and a render, and given to a node once (2026-12-11)](decisions/apps.md#a-plugins-state-is-read-at-a-save-and-a-render-and-given-to-a-node-once-2026-12-11)
 - [A master wider than the device is folded down to it, and only what is heard (2026-12-11)](decisions/apps.md#a-master-wider-than-the-device-is-folded-down-to-it-and-only-what-is-heard-2026-12-11)
+- [A folder contains, a bus track sums, a link shares (2026-12-11)](decisions/apps.md#a-folder-contains-a-bus-track-sums-a-link-shares-2026-12-11)
 
 ## [Notation](decisions/notation.md)
 

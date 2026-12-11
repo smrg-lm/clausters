@@ -2733,3 +2733,41 @@ routing, and the mix itself keeps its width.
 downmix, and written whole. Choosing the device's width where the
 application chooses its device is a separate matter, and needs nothing of
 this.
+
+
+## A folder contains, a bus track sums, a link shares (2026-12-11)
+
+**Context.** The multitrack had three structures a reader could take for
+one another: `make_folder` made a track that held others and summed them
+through a bus of its own; the mixer's *Groups* tab made link sets, which
+share faders, mutes and edits and carry no signal; and a console's word
+for the channel where tracks are summed is also "group". A reader could
+not tell what a folder was for beside the groups, could not make one
+empty, and could not put a track in one afterwards. The word "group" names
+two relations in the field's editors: in one it is the summing channel and
+a folder may turn one on, in the others it is the linking of controls, and
+the sum is a bus fed by sends or a folder that routes.
+
+**Decision.** Three relations, each with one name, as the document already
+separates them (`routing`'s feed, containment and output; `links`):
+
+- **A bus track sums and processes**: a track fed by a bus. It is the
+  console's group channel, and it is made with `add_bus` or from a send.
+- **A folder contains**: it shows, hides, mutes, solos and selects the
+  tracks it holds, and they go in and out of it at any time. **Its sum is
+  a switch on it**, off by default: on, the folder is the bus track of the
+  children that name no output; off, it is no strip at all. One structure
+  with a switch keeps both uses the field has (an organizing folder and a
+  routing one) without two kinds of track, and turning it on or off keeps
+  the tracks where they are.
+- **A link shares** attributes between tracks and carries no signal: the
+  edit and mix link sets, the VCA, the quick link. The window and the
+  clients call it a link, as the structure is called, and never a group;
+  "group" is left for the server's node groups.
+
+**Consequence.** A folder can be made empty, filled and emptied, and
+summed or not, by a hand and by a script; a track's mute and solo are
+reached by its folder's through the routing's rule, never copied onto its
+own toggles. The mixer's *Groups* tab and its verbs take the name *Links*.
+The milestones are the apps plan's "Folders and links: the multitrack's
+containment and grouping, defined".
