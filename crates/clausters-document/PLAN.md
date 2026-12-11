@@ -1469,13 +1469,6 @@ finished work, where a pending item reads as done.
   unset (a file's time of day is no position without an origin), so the
   verb refuses on every source today.
 
-- ⬜ **A script's own playback fits no effect** *(2026-12-07, landing
-  `O43`)*. `MultitrackPlayback::sync` fits a chain to the defs its holder
-  states (`set_effect_defs`); the application states them from its engine's
-  store, but a client playing a multitrack over a server of its own has no
-  door that reads them, so every effect is left out there. The clients'
-  sessions should state them from `/def_query`, which reports each def's
-  width.
 - ⬜ **A plugin's state is not saved with its effect** *(2026-12-10, the
   half of "An effect names a plugin by its def alone" left open)*. An
   effect keeps its plugin's reference, whose `state` is the state the def

@@ -2029,3 +2029,20 @@ one before made.
   source forwards. `file::Part` and the clients' segments are unchanged.
   `docs/decisions/apps.md`, "A join renders a box no part can say, as that
   box read its window".
+
+- ✅ **A script's own playback fits no effect** *(2026-12-07, landing
+  `O43`)*. `MultitrackPlayback::sync` fits a chain to the defs its holder
+  states (`set_effect_defs`); the application states them from its engine's
+  store, but a client playing a multitrack over a server of its own has no
+  door that reads them, so every effect is left out there. The clients'
+  sessions should state them from `/def_query`, which reports each def's
+  width.
+  **Closed 2026-12-11: the path it names does not exist.** A client has
+  played no multitrack on a server of its own since the clients became the
+  multitrack application's handler (2026-10-29, "Make the clients the
+  multitrack application's handler"): a script or a page opens the
+  multitrack in the application, whose engine states every def from its
+  store, and the editing crate's other playback, an offline render's
+  (`clausters_editing::render`), is handed the defs by the application
+  that asks it. Neither client binds a `MultitrackPlayback`, so there is
+  no holder left that states no defs.
