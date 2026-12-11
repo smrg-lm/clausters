@@ -15,6 +15,10 @@ it -- and drag the line between two panels to give one more room. The panel's
 menu splits, moves and closes its window. The same moves are verbs a script
 calls, and the arrangement they leave is data it can read and put back.
 
+A window along the dock's bottom edge that holds nothing is its **footer**,
+and the footer's status bar is the dock's one bar, saying what the pane with
+the keyboard says.
+
 Along the dock's bottom is a strip of **pages**, each an arrangement of its own: a
 window opens on the page shown, the strip switches them, and a tab dropped on a
 page's tab moves its pane there. Switching a page frees nothing.
@@ -59,6 +63,24 @@ note = view(label("a third pane makes room for itself", name="note"),
 # %%
 tone["freq"].on_event(lambda *payload: print("freq", *payload))
 level["level"].on_event(lambda *payload: print("level", *payload))
+
+# %% [markdown]
+# ## One status bar
+# A window along the dock's bottom that holds nothing is the dock's
+# **footer**, and its status bar is the dock's: what the footer says stands
+# at its two ends, and between them is what the pane with the keyboard says
+# and the last thing done in it -- press in ``tone``, then in ``level``.
+# Click the last thing done for the ones before it, and right-click the bar
+# to choose what it shows; the button at its right end switches between
+# light and dark, in every window.
+
+# %%
+view(dock_edge="bottom", status_items=[
+    {"key": "example", "text": "dock example", "dot": "success", "side": "left"},
+    {"key": "look", "icon": "sun-moon", "verb": "theme_toggle", "tip": "Light or dark"},
+]).open(host=host)
+tone.set(status_items=[{"key": "pane", "text": "the tone pane", "side": "left"}])
+level.set(status_items=[{"key": "pane", "text": "the level pane", "side": "left"}])
 
 # %% [markdown]
 # ## Tabs and splits

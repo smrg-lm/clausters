@@ -31,6 +31,9 @@ one panel, which then shows a tab for each, near one of its edges to stand
 beside it -- and drag the line between two panels to give one more room. The
 panel's menu splits, moves and closes its window. The same moves are verbs the
 code calls, and the arrangement they leave is data it can read and put back.
+<br><br>A window along the dock's bottom edge that holds nothing is its
+<b>footer</b>, and the footer's status bar is the dock's one bar, saying what the
+pane with the keyboard says.
 <br><br>Along the dock's bottom is a strip of <b>pages</b>, each an arrangement of
 its own: a window opens on the page shown, the strip switches them, and a tab
 dropped on a page's tab moves its pane there. Switching a page frees nothing.</div>
@@ -80,6 +83,14 @@ dropped on a page's tab moves its pane there. Switching a page frees nothing.</d
       // ---- each pane answers its own hand ----
       tone.widget("freq").onEvent((...payload) => log(`freq ${payload.join(" ")}`));
       level.widget("level").onEvent((...payload) => log(`level ${payload.join(" ")}`));
+
+      // ---- one status bar ----
+      await gui.view({ dockEdge: "bottom", statusItems: [
+        { key: "example", text: "dock example", dot: "success", side: "left" },
+        { key: "look", icon: "sun-moon", verb: "theme_toggle", tip: "Light or dark" },
+      ] }).open(null, { host });
+      tone.set({ status_items: [{ key: "pane", text: "the tone pane", side: "left" }] });
+      level.set({ status_items: [{ key: "pane", text: "the level pane", side: "left" }] });
 
       // ---- tabs and splits ----
       await host.dockCall({ verb: "join", pane: note.id, of: tone.id });
