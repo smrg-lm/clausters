@@ -108,6 +108,7 @@ impl Caller for Here<'_> {
             codec: info.codec,
             sample_format: info.sample_format,
             tags: info.tags,
+            time_reference: info.time_reference,
         })
     }
 

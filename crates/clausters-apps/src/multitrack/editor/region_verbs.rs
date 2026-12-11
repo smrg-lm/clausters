@@ -603,8 +603,11 @@ impl MultitrackEditor {
     }
 
     /// **The time stamp of `source`**: the instant of the timeline it was
-    /// recorded at, as the file's source table says.
+    /// recorded at, as an import read it or the file's source table says.
     fn stamp(&self, source: SourceId) -> Option<f64> {
+        if let Some(stamp) = self.doc.stamps.get(&source) {
+            return Some(*stamp);
+        }
         self.file().doc.as_ref()?.file.sources.get(&source)?.stamp
     }
 

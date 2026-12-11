@@ -967,6 +967,7 @@ impl Editing {
                     codec: String::new(),
                     sample_format: None,
                     tags: Vec::new(),
+                    time_reference: None,
                 };
                 let (peaks, step) = sources::measure(&file.path, &info, &place);
                 (id, peaks, step)

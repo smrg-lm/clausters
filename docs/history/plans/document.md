@@ -2046,3 +2046,19 @@ one before made.
   (`clausters_editing::render`), is handed the defs by the application
   that asks it. Neither client binds a `MultitrackPlayback`, so there is
   no holder left that states no defs.
+
+- ✅ **Nothing writes a source's time stamp yet** *(2026-12-07, landing
+  `O42`)*. `file::Source::stamp` is what a spot to the original time reads;
+  a recording onto the timeline is what writes it, and imports leave it
+  unset (a file's time of day is no position without an origin), so the
+  verb refuses on every source today.
+  **Fixed 2026-12-11, by the import.** A Broadcast Wave states the frame of
+  the day it was recorded at (the `bext` chunk's time reference), which is
+  what the field's editors spot a clip by, counted against their session's
+  start time, midnight unless a session states another. A multitrack
+  states none, so its zero is midnight: the import reads the reference
+  (`formats::pcm::time_reference_in`, carried by the probe's `SoundInfo`
+  and the application's `Header`) and the take's stamp is it over the
+  file's rate, written into the source table at the save. A recording onto
+  the timeline, which does not exist yet, writes the stamp when it does.
+  `docs/decisions/apps.md`, "A file's time stamp counts from midnight".

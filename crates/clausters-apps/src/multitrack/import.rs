@@ -128,6 +128,11 @@ pub struct File {
     pub measure: Option<(String, Step)>,
     /// What the document places.
     pub placed: Imported,
+    /// **Its time stamp**: the instant of the timeline its first frame was
+    /// recorded at, for a Broadcast Wave its time reference against a
+    /// timeline whose zero is midnight, as a session that states no start
+    /// of its own counts it. `None` for a file that states none.
+    pub stamp: Option<f64>,
 }
 
 /// **An import prepared**: its files, where they start, the track the
@@ -248,8 +253,13 @@ pub fn audio(
         } else {
             0.0
         };
+        let stamp = info
+            .time_reference
+            .filter(|_| info.rate > 0.0)
+            .map(|frames| frames as f64 / info.rate);
         files.push(File {
             source,
+            stamp,
             held: Held::Take(take),
             makes,
             measure,
@@ -336,6 +346,7 @@ pub fn midi(
             let seconds = sounding(&sequence);
             files.push(File {
                 source,
+                stamp: None,
                 held: Held::Sequence {
                     sequence: Box::new(sequence),
                     read: read.map(Box::new),
@@ -438,6 +449,7 @@ pub(crate) mod tests {
             codec: "wav".into(),
             sample_format: Some("int24".into()),
             tags: Vec::new(),
+            time_reference: None,
         })
     }
 

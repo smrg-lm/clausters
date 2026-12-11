@@ -503,10 +503,12 @@ pub struct Source {
     /// The destructive edit open over it, if one is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editing: Option<OpenEdit>,
-    /// **Its time stamp**: the instant of the timeline it was recorded at, in
-    /// seconds, when it was recorded onto one -- what a spot to the original
-    /// time puts a region over it back at. Not a file's time of day: that is
-    /// a position only against an origin the multitrack does not have.
+    /// **Its time stamp**: the instant of the timeline its first frame was
+    /// recorded at, in seconds -- what a spot to the original time puts a
+    /// region over it back at. An import reads it from a Broadcast Wave's
+    /// time reference, the frame of the day it was recorded at, against a
+    /// timeline whose zero is midnight: a multitrack states no start time
+    /// of its own, and that is the field's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stamp: Option<f64>,
     /// Fields a newer writer wrote. See [`Extra`].

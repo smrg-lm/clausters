@@ -1463,11 +1463,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **Nothing writes a source's time stamp yet** *(2026-12-07, landing
-  `O42`)*. `file::Source::stamp` is what a spot to the original time reads;
-  a recording onto the timeline is what writes it, and imports leave it
-  unset (a file's time of day is no position without an origin), so the
-  verb refuses on every source today.
 
 - ⬜ **A plugin's state is not saved with its effect** *(2026-12-10, the
   half of "An effect names a plugin by its def alone" left open)*. An

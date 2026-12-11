@@ -432,6 +432,7 @@ mod tests {
                     codec: "wav".into(),
                     sample_format: None,
                     tags: Vec::new(),
+                    time_reference: None,
                 })
             },
             None,

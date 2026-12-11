@@ -1039,6 +1039,7 @@ fn pcm_info<R: std::io::Read + std::io::Seek>(
         .into(),
         sample_format: Some(layout.encoding.name().into()),
         tags: clausters_core::formats::pcm::tags_in(source),
+        time_reference: clausters_core::formats::pcm::time_reference_in(source),
     })
 }
 
@@ -1097,6 +1098,11 @@ pub struct SoundInfo {
     /// **The tags the file holds**, named, in the order they come: a WAV's
     /// INFO fields, a compressed file's as its decoder reads them.
     pub tags: Vec<(String, String)>,
+    /// **A Broadcast Wave's time reference**: the frame of the day its first
+    /// frame was recorded at, at its own rate
+    /// (`clausters_core::formats::pcm::time_reference_in`). `None` for a
+    /// file that states none.
+    pub time_reference: Option<u64>,
 }
 
 /// [`SoundInfo`] for the file at `path`, through the same two decoders
@@ -1153,6 +1159,7 @@ fn probe_symphonia(
             codec: probed.codec,
             sample_format,
             tags,
+            time_reference: None,
         });
     }
     let codec = probed.codec;
@@ -1164,6 +1171,7 @@ fn probe_symphonia(
         codec,
         sample_format,
         tags,
+        time_reference: None,
     })
 }
 

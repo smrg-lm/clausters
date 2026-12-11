@@ -360,7 +360,12 @@ impl Application for MultitrackEditor {
             Change::Import(importing) => {
                 for file in &importing.files {
                     match &file.held {
-                        super::import::Held::Take(take) => self.set_take(file.source, take.clone()),
+                        super::import::Held::Take(take) => {
+                            self.set_take(file.source, take.clone());
+                            if let Some(stamp) = file.stamp {
+                                self.set_stamp(file.source, stamp);
+                            }
+                        }
                         super::import::Held::Sequence { sequence, read } => {
                             self.bind_sequence(
                                 file.source,

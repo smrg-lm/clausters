@@ -422,17 +422,43 @@ pub fn tags(path: &str) -> Vec<(String, String)> {
 /// [`tags`] over any source: what a page reads from the head it was handed.
 #[must_use]
 pub fn tags_in<R: Read + Seek>(source: &mut R) -> Vec<(String, String)> {
+    chunk_in(source, b"LIST", |body| body.starts_with(b"INFO"))
+        .map(|body| info_fields(&body[4..]))
+        .unwrap_or_default()
+}
+
+/// **The time reference of a Broadcast Wave file**: the frame of the day,
+/// counted from midnight at the file's own rate, its first frame was
+/// recorded at -- the `bext` chunk's `TimeReference` (EBU Tech 3285), what
+/// a spot to the original time places its samples by. `None` for a file
+/// with no `bext` chunk, another container, or one that cannot be read.
+#[must_use]
+pub fn time_reference_in<R: Read + Seek>(source: &mut R) -> Option<u64> {
+    // Description (256), Originator (32), OriginatorReference (32),
+    // OriginationDate (10) and OriginationTime (8) come first
+    const AT: usize = 338;
+    let body = chunk_in(source, b"bext", |body| body.len() >= AT + 8)?;
+    let low = u32::from_le_bytes(body[AT..AT + 4].try_into().ok()?);
+    let high = u32::from_le_bytes(body[AT + 4..AT + 8].try_into().ok()?);
+    Some(u64::from(high) << 32 | u64::from(low))
+}
+
+/// **The body of the first chunk `id` of a RIFF or RF64 file that `accept`
+/// takes**, up to a mebibyte long: what a reader of one of its metadata
+/// chunks walks the file for. `None` for another container, for a file
+/// with none, and for one that cannot be read.
+fn chunk_in<R: Read + Seek>(
+    source: &mut R,
+    id: &[u8; 4],
+    accept: impl Fn(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
     let mut head = [0u8; 12];
-    if source.seek(SeekFrom::Start(0)).is_err()
-        || source.read_exact(&mut head).is_err()
-        || !matches!(&head[0..4], b"RIFF" | b"RF64")
-        || &head[8..12] != b"WAVE"
-    {
-        return Vec::new();
+    source.seek(SeekFrom::Start(0)).ok()?;
+    source.read_exact(&mut head).ok()?;
+    if !matches!(&head[0..4], b"RIFF" | b"RF64") || &head[8..12] != b"WAVE" {
+        return None;
     }
-    let Ok(end) = source.seek(SeekFrom::End(0)) else {
-        return Vec::new();
-    };
+    let end = source.seek(SeekFrom::End(0)).ok()?;
     let mut at = 12u64;
     while at + 8 <= end {
         let mut chunk = [0u8; 8];
@@ -443,15 +469,15 @@ pub fn tags_in<R: Read + Seek>(source: &mut R) -> Vec<(String, String)> {
         if &chunk[0..4] == b"data" && size == u64::from(u32::MAX) {
             break;
         }
-        if &chunk[0..4] == b"LIST" && (4..=1 << 20).contains(&size) {
+        if &chunk[0..4] == id && (4..=1 << 20).contains(&size) {
             let mut body = vec![0u8; size as usize];
-            if source.read_exact(&mut body).is_ok() && &body[0..4] == b"INFO" {
-                return info_fields(&body[4..]);
+            if source.read_exact(&mut body).is_ok() && accept(&body) {
+                return Some(body);
             }
         }
         at += 8 + size + (size & 1);
     }
-    Vec::new()
+    None
 }
 
 /// The fields of an `INFO` list's body, named.
@@ -1112,5 +1138,23 @@ mod tests {
         std::fs::write(&path, plain).unwrap();
         assert!(tags(at).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// **A Broadcast Wave's time reference is its `bext` chunk's**, both
+    /// halves of it, after the samples too; a file with none has none.
+    #[test]
+    fn a_broadcast_waves_time_reference_is_read() {
+        let mut bytes = header(Container::Wav, 1, 48000.0, Encoding::I16, 4).unwrap();
+        bytes.extend([0u8; 4]);
+        let reference: u64 = (1 << 32) + 1_728_000_000;
+        let mut bext = vec![0u8; 602];
+        bext[338..346].copy_from_slice(&reference.to_le_bytes());
+        bytes.extend(b"bext");
+        bytes.extend((bext.len() as u32).to_le_bytes());
+        bytes.extend(&bext);
+        let mut read = std::io::Cursor::new(bytes);
+        assert_eq!(time_reference_in(&mut read), Some(reference));
+        let plain = header(Container::Wav, 1, 48000.0, Encoding::I16, 0).unwrap();
+        assert_eq!(time_reference_in(&mut std::io::Cursor::new(plain)), None);
     }
 }

@@ -334,6 +334,7 @@ quoted title lands here, on the link to the entry.
 - [A parameter a curve drives is its curve's bus, held in the curve (2026-12-10)](decisions/apps.md#a-parameter-a-curve-drives-is-its-curves-bus-held-in-the-curve-2026-12-10)
 - [A switch over a curve latches until the transport stops (2026-12-10)](decisions/apps.md#a-switch-over-a-curve-latches-until-the-transport-stops-2026-12-10)
 - [A join renders a box no part can say, as that box read its window (2026-12-11)](decisions/apps.md#a-join-renders-a-box-no-part-can-say-as-that-box-read-its-window-2026-12-11)
+- [A file's time stamp counts from midnight (2026-12-11)](decisions/apps.md#a-files-time-stamp-counts-from-midnight-2026-12-11)
 
 ## [Notation](decisions/notation.md)
 

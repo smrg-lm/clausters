@@ -56,4 +56,8 @@ pub struct Header {
     pub sample_format: Option<String>,
     /// The tags it holds, named.
     pub tags: Vec<(String, String)>,
+    /// **Its Broadcast Wave time reference**: the frame of the day, at its
+    /// own rate, its first frame was recorded at; `None` where it states
+    /// none.
+    pub time_reference: Option<u64>,
 }

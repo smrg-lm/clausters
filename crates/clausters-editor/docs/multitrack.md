@@ -142,7 +142,8 @@ step of the undo history.
 - **Nudge earlier**, **Nudge later** (`Alt+Left`, `Alt+Right`) move the boxes
   by one step of the grid. **Spot to the cursor** puts their start at the
   position cursor; **Spot to the original time** puts each one back where its
-  recording was made, when the file says when that was.
+  recording was made, when the file says when that was: a Broadcast Wave's
+  time reference, counted from a timeline that starts at midnight.
 - **Duplicate** (`Ctrl+D`) puts a copy right after the boxes; **Repeat...**
   asks how many copies, and whether they are linked to the boxes; **Fill the
   range** repeats them up to the end of the time range.

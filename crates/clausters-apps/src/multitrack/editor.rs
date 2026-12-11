@@ -793,6 +793,9 @@ pub(crate) struct DocumentState {
     /// **What each take is on disk**, where the application that holds the
     /// editor resolved it: the file a track's reader reads its regions from.
     takes: HashMap<SourceId, clausters_document::parts::TakeFile>,
+    /// **The time stamps of the takes an import brought**, which the
+    /// table of sources says once the multitrack is written.
+    stamps: HashMap<SourceId, f64>,
     /// **How each sequence read from a file was read**: what tells a save
     /// whether it was edited ([`super::sequences`]).
     read: HashMap<SourceId, super::sequences::Read>,
@@ -812,6 +815,7 @@ impl DocumentState {
             segments: HashMap::new(),
             sequences: HashMap::new(),
             takes: HashMap::new(),
+            stamps: HashMap::new(),
             read: HashMap::new(),
         }
     }
@@ -837,6 +841,11 @@ impl DocumentState {
                     file.rate,
                 )
             });
+        }
+        for (id, stamp) in &self.stamps {
+            if let Some(source) = doc.sources.get_mut(id) {
+                source.stamp = Some(*stamp);
+            }
         }
         for (id, shared) in &self.sequences {
             let sequence = Box::new(shared.lock().unwrap_or_else(|e| e.into_inner()).clone());
@@ -2172,6 +2181,12 @@ impl MultitrackEditor {
             );
         }
         Some(Value::Object(lists))
+    }
+
+    /// **The time stamp of the take `source`**, as an import read it from
+    /// its file ([`super::import::File::stamp`]).
+    pub fn set_stamp(&mut self, source: SourceId, stamp: f64) {
+        self.doc.stamps.insert(source, stamp);
     }
 
     /// One take's file, resolved again (its peaks measured).

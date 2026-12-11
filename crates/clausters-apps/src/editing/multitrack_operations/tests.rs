@@ -105,6 +105,8 @@ static PLUGINS_MADE: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::
 #[derive(Default)]
 struct Disk {
     repairs: usize,
+    /// The Broadcast Wave time reference every file it reads states.
+    time_reference: Option<u64>,
 }
 impl Caller for Disk {
     fn header(&mut self, path: &str) -> Result<Header, String> {
@@ -115,6 +117,7 @@ impl Caller for Disk {
             codec: if path.ends_with(".mp3") { "mp3" } else { "wav" }.into(),
             sample_format: Some("float".into()),
             tags: Vec::new(),
+            time_reference: self.time_reference,
         })
     }
     fn carry(&mut self, _: &[Step]) -> Result<(), String> {
@@ -2348,6 +2351,47 @@ impl Fixture {
         self.editing
             .start(self.member, &request, None, &mut self.disk, &mut self.ids)
     }
+}
+
+/// **A Broadcast Wave keeps its time stamp** *(2026-12-11)*: its time
+/// reference, read at the import, is where a spot to the original time puts
+/// a region over it, counted from a zero at midnight, and the source table
+/// a save writes says it.
+#[test]
+fn an_imported_broadcast_wave_is_spotted_to_its_time_reference() {
+    let mut f = Fixture::new();
+    let measured = f.open("stamped", 1);
+    f.land(measured.run, Ok(()));
+    // recorded three seconds and a half past midnight
+    f.disk.time_reference = Some(168_000);
+    let ran = f.import(json!({"verb":"import", "kind":"audio",
+        "paths":["/music/take.wav"], "at": 0.0}));
+    let mut measure = ran.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    let region = f.editor().multitrack().regions().next().unwrap().id.0;
+    let source = f
+        .editor()
+        .multitrack()
+        .regions()
+        .next()
+        .unwrap()
+        .content
+        .source();
+    f.windowed(true);
+    f.gesture(40, 1, "marked", json!([region.to_string()]));
+    f.gesture(39, 2, "spot_stamp", json!([]));
+    let at = f.editor().multitrack().regions().next().unwrap().position;
+    assert_eq!(at.get(), 3.5, "at its time reference");
+
+    let save = f.import(json!({"verb":"save", "path": f.folder.join("stamped.json")}));
+    let storage = save.render.expect("written");
+    let [Step::Store { contents, .. }] = &storage.steps[..] else {
+        panic!("a storage step")
+    };
+    let captured: MultitrackFile = serde_json::from_slice(contents).unwrap();
+    assert_eq!(captured.sources[&source.unwrap()].stamp, Some(3.5));
 }
 
 /// Files read where they are are placed at once: a track each, one entry

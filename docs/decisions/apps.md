@@ -2646,3 +2646,23 @@ no longer changes the speed of a box at another playrate. It writes files,
 so it needs the multitrack's folder and takes as long as the render; a
 caller that renders nothing (the reading of a report alone) still refuses
 it and says so. A glue stays the verb that renders what is heard.
+
+
+## A file's time stamp counts from midnight (2026-12-11)
+
+**Context.** A spot to the original time puts a region where its material
+was recorded, by its source's time stamp. Nothing wrote one: the only file
+that says when it was recorded, a Broadcast Wave, says it as a time of day
+(its `bext` time reference, frames since midnight), and a multitrack has no
+start time to place a time of day against. The field's editors all have
+one, a session start or a project's time offset, and all default it to
+midnight, so a file recorded at ten in the morning spots ten hours in.
+
+**Decision.** A multitrack's zero is midnight, as the field's default, and
+an import reads a Broadcast Wave's time reference as the take's stamp, its
+frames over the file's rate. A start time of a multitrack's own is not
+added: nothing else reads one, and adding it is the first thing a session
+that does is free to do, with the stamp minus it as the position.
+
+**Consequence.** Spot to the original time works on every Broadcast Wave
+imported; a file with no `bext` chunk has no stamp, as before.
