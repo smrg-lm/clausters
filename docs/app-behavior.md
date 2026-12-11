@@ -46,7 +46,12 @@ code that keeps it lives.
   does not touch it, the play cursor is not drawn over a file that is not
   the one playing, and the file list marks the one that plays. Stop stops
   it from any file; play is over the file shown. Stopped, switching files
-  locates the transport to the incoming file's cursor. Rebuilding the view
+  locates the transport to the incoming file's cursor, and **a pass of
+  another file that ends on its own does the same**: the file shown comes
+  into focus and the transport stands on its cursor, wherever that cursor
+  was put while the other file played. Left where the other file goes back
+  to, the play cursor stood at a place in that file's frames, away from the
+  cursor a back to start had just put down. Rebuilding the view
   (layers, file-list visibility, channel folding or edited contents) keeps
   this association: a hidden play cursor stays hidden on the inactive file.
 - **A file is not edited while it plays.** While a file of an editor plays,

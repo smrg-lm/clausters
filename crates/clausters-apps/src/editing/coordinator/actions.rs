@@ -405,9 +405,36 @@ impl Session {
                 }),
                 Task::ShowTransport,
             ],
-            Rolled::Cue(frame) => vec![Task::Playback(Op::Cue(frame)), Task::ShowTransport],
+            // **A cursor placed in a file that is not in focus** is the file
+            // shown coming into focus at it, as a view of it does: another
+            // file playing goes on and the cursor is where the transport
+            // stands once it stops; stopped, it stands there now, in the
+            // frames of the file shown.
+            Rolled::Cue(frame) => vec![
+                Task::Playback(Op::View {
+                    file: file.map_or(0, |f| f as u64),
+                    frame,
+                }),
+                Task::TellMeters,
+                Task::ShowTransport,
+            ],
             Rolled::Playing { was } => {
                 let mut tasks = Vec::new();
+                // **A pass of another file ended on its own**: the transport
+                // stood where that file goes back to, a place in its frames,
+                // so the file shown comes into focus and the transport stands
+                // on its cursor, as it does once a pass is stopped.
+                if was
+                    && !rolling
+                    && !self.focused(editing, member)
+                    && let Some(play) = space(editing, member)
+                {
+                    tasks.push(Task::Playback(Op::View {
+                        file: file.map_or(0, |f| f as u64),
+                        frame: play.back,
+                    }));
+                    tasks.push(Task::TellMeters);
+                }
                 if was != rolling {
                     tasks.push(Task::ShowTransport);
                 }
@@ -419,10 +446,15 @@ impl Session {
             Rolled::Stop if rolling => self.script_stop(editing, member),
             Rolled::Stop => Vec::new(),
             Rolled::Locate(frame) => vec![Task::Playback(
-                if rolling && self.focused(editing, member) {
-                    Op::Locate(frame)
-                } else {
-                    Op::Cue(frame)
+                match (rolling, self.focused(editing, member)) {
+                    (true, true) => Op::Locate(frame),
+                    (false, true) => Op::Cue(frame),
+                    // the file shown comes into focus at it, as a hand's
+                    // cursor does
+                    (_, false) => Op::View {
+                        file: file.map_or(0, |f| f as u64),
+                        frame,
+                    },
                 },
             )],
         }

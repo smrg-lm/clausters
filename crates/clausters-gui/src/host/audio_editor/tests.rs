@@ -4659,3 +4659,104 @@ fn a_working_folder_deleted_under_the_window() {
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&out);
 }
+
+/// **A host whose engine processes its blocks**, as a device would.
+fn host_playing() -> Host {
+    let (engine, mut processed) = AppEngine::detached(48_000.0, 2);
+    let mut host = Host::new();
+    host.hold_audio_engine(Arc::new(Mutex::new(engine)));
+    std::thread::spawn(move || {
+        let mut out = vec![0.0f32; clausters_app_engine::BLOCK_SIZE * 2];
+        // ends with the test's process, as a device's thread would with it
+        loop {
+            processed.process_block(&mut out);
+            std::thread::sleep(std::time::Duration::from_micros(300));
+        }
+    });
+    host
+}
+
+/// **A cursor placed in the file shown while another plays is where the
+/// play cursor stands once that pass ends on its own.** Back to start was
+/// taken while the other file rolled, so the transport was left alone, and
+/// the pass then stopped where the other file goes back to: the window
+/// drew its play cursor there, at a place in the other file's frames, and
+/// nothing moved it.
+#[test]
+fn a_cursor_placed_while_another_file_plays_is_where_its_pass_leaves_the_transport() {
+    use crate::host::gestures::{GestureCtx, GestureEffect, Gestures};
+
+    let a = take("ended-a", 9_600);
+    let b = take("ended-b", 48_000);
+    let mut host = host_playing();
+    let def_id = opened(&mut host, &a);
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "openFile", "paths": [b.clone()]}}),
+    );
+    settled(&mut host, def_id);
+    let ctx = GestureCtx::new(def_id, 1000, 560);
+    let mut hand = Gestures::default();
+    let mut verb = |host: &mut Host, name: &str| {
+        for effect in hand.command(host, &ctx, name) {
+            if let GestureEffect::Emit {
+                def_id,
+                widget_id,
+                seq,
+                args,
+            } = effect
+            {
+                let message = host.event_message(widget_id, seq, args);
+                host.deliver(def_id, &message);
+            }
+        }
+        host.take_effects();
+    };
+    // the play cursor drawn over the file shown, and its position cursor
+    let lines = |host: &Host| {
+        let id = widget_of(host, def_id);
+        let state = host.timelines().state(host.timeline_key(id)?)?;
+        let clocks = host.head_clocks(def_id, None);
+        Some((state.head_at(clocks.at(Some(id)))?, state.cursor))
+    };
+    let transport = |host: &mut Host| ask(host, def_id, json!({"query": "transport"}));
+    verb(&mut host, "to_end");
+    // the first file plays from a cursor of its own, and the second is shown
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "openFile", "paths": [a.clone()]}}),
+    );
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "locate", "at": 0.05}}),
+    );
+    verb(&mut host, "pause");
+    until(&mut host, "the first file never played", |h| {
+        transport(h)["state"]["rolling"] == true
+    });
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "openFile", "paths": [b.clone()]}}),
+    );
+    verb(&mut host, "to_start");
+    until(&mut host, "the pass never ended", |h| {
+        transport(h)["state"]["rolling"] == false
+    });
+    until(
+        &mut host,
+        "the play cursor never stood on the cursor",
+        |h| lines(h) == Some((0.0, 0.0)),
+    );
+    assert_eq!(
+        transport(&mut host)["focused"],
+        true,
+        "the file shown plays next"
+    );
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&a);
+    let _ = std::fs::remove_file(&b);
+}
