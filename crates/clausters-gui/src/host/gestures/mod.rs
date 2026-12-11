@@ -163,6 +163,10 @@ impl GestureCtx {
 /// anything drawn in it -- or [`Drag::Element`], which carries no geometry at
 /// all: what the drag *means* lives in the element, where its state belongs,
 /// and what the machine keeps is the sequence.
+// A window's machine holds one drag at a time (`Gestures::drag`), never a
+// collection of them, so the size of its largest variant costs one window a
+// few hundred bytes; boxing it would add an allocation to every drag.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone)]
 enum Drag {
     /// An element is holding the press. The machine remembers only what it
