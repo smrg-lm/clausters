@@ -366,7 +366,7 @@ pub enum MultitrackIntent {
         /// The master.
         master: super::Master,
     },
-    /// **The link sets, whole** ([`super::links::LinkSet`]): making a group,
+    /// **The link sets, whole** ([`super::links::LinkSet`]): making a link,
     /// a VCA or a quick link stored, changing what it shares and removing
     /// it are this verb.
     SetLinks {
@@ -820,7 +820,7 @@ fn take_lane_state(multitrack: &Multitrack, lane: NodeId) -> Option<MultitrackIn
 // ---- the verbs ----
 
 /// **The tracks, whole**, with each mix link carried
-/// ([`super::links::propagate`]): a member of a mix group moved moves the
+/// ([`super::links::propagate`]): a member of a mix link moved moves the
 /// others in the same edit, and what is recorded is the tracks as they land.
 fn set_tracks(multitrack: &mut Multitrack, tracks: &[Track]) -> Outcome<MultitrackIntent> {
     let tracks = super::links::propagate(multitrack, tracks.to_vec());

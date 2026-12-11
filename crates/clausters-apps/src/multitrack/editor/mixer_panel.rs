@@ -106,14 +106,14 @@ pub const NEW_BUS_VERB: &str = "new_bus";
 /// A send menu's entry for a bus there is: this, then the bus's index.
 const SEND_TO: &str = "send_to:";
 /// **The panel's tabs**: the mixer, the routing grid when it is shown, the
-/// groups, one page at a time on one stack ([`PAGES`]), so the panel is as
+/// links, one page at a time on one stack ([`PAGES`]), so the panel is as
 /// tall as its tallest page whichever is shown.
 const TABS: &str = "mx:tabs";
 const PAGES: &str = "mx:pages";
 /// The pages, by the name their tab shows.
 pub(super) const MIXER_TAB: &str = "Mixer";
 const ROUTING_TAB: &str = "Routing";
-const GROUPS_TAB: &str = "Groups";
+const LINKS_TAB: &str = "Links";
 const MASTER: &str = "mx:m";
 
 /// **What a master of each width is called**, by its width less one: the
@@ -170,7 +170,7 @@ fn cell_name(n: usize, c: usize) -> String {
 #[must_use]
 pub fn mixer_names() -> Vec<String> {
     let mut names = vec![PAGE.to_string(), TABS.to_string(), PAGES.to_string()];
-    names.extend(super::link_groups::names());
+    names.extend(super::links_panel::names());
     for part in ["fx", "width", "pan", "level", "meter", "lufs"] {
         names.push(format!("{MASTER}:{part}"));
     }
@@ -228,7 +228,7 @@ struct Args {
     /// A new bus's width.
     #[serde(default)]
     channels: Option<usize>,
-    /// A new bus's, group's or folder's name.
+    /// A new bus's, link's or folder's name.
     #[serde(default)]
     name: Option<String>,
     /// A folder folded; the other state when none is given.
@@ -290,7 +290,7 @@ impl MultitrackEditor {
         if self.routing_panel {
             tabs.push(ROUTING_TAB);
         }
-        tabs.push(GROUPS_TAB);
+        tabs.push(LINKS_TAB);
         tabs
     }
 
@@ -730,7 +730,7 @@ impl MultitrackEditor {
                 }
             }
         }
-        out.extend(self.groups_shown());
+        out.extend(self.links_shown());
         out
     }
 
@@ -794,7 +794,7 @@ impl MultitrackEditor {
 
     /// **The mixer's sections**, side by side under the tracks: the strips,
     /// the master's first, then the routing grid when it is shown, then the
-    /// groups; none when the mixer is hidden or the holder numbered none of
+    /// links; none when the mixer is hidden or the holder numbered none of
     /// its widgets.
     pub(super) fn mixer_sections(&self) -> Vec<Value> {
         if !self.mixer_panel || !self.has_document() || !self.dialogs.ids.contains_key(PAGE) {
@@ -896,7 +896,7 @@ impl MultitrackEditor {
         if self.routing_panel {
             pages.push(self::page(self.routing_part(&page, &widget)));
         }
-        pages.push(self::page(self.groups_part(&widget)));
+        pages.push(self::page(self.links_part(&widget)));
         let mut stack = json!({"type": "layout", "flow": "stack", "margin": 0, "hug": true,
             "index": self.mixer_tab_at(), "children": pages});
         if let Some(id) = self.dialogs.ids.get(PAGES) {
@@ -1016,7 +1016,7 @@ impl MultitrackEditor {
                 .map(|t| (t.id.0, t.sends.len().min(SENDS)))
                 .collect(),
             multitrack.buses.len(),
-            // a group added or gone is a row, a VCA a strip
+            // a link added or gone is a row, a VCA a strip
             multitrack.links.iter().map(|l| l.vca).collect(),
         )
     }
@@ -1051,7 +1051,7 @@ impl MultitrackEditor {
             });
             return Some((None, stack.into_iter().collect()));
         }
-        if let Some(answered) = self.groups_event(&name, tag, value, out) {
+        if let Some(answered) = self.links_event(&name, tag, value, out) {
             return Some(answered);
         }
         let rest = &name[PREFIX.len() + 1..];
@@ -1343,10 +1343,10 @@ impl MultitrackEditor {
                 source.sends.push(send);
             }
         }
-        let mut group = Track::new(NodeId(fresh), NodeId(fresh + 1));
-        group.name = Some(name);
-        group.feed = Feed::Bus(bus);
-        tracks.push(group);
+        let mut fed = Track::new(NodeId(fresh), NodeId(fresh + 1));
+        fed.name = Some(name);
+        fed.feed = Feed::Bus(bus);
+        tracks.push(fed);
         let payloads = [
             serde_json::to_value(MultitrackIntent::SetBuses { buses }),
             serde_json::to_value(MultitrackIntent::SetTracks { tracks }),
@@ -1354,7 +1354,7 @@ impl MultitrackEditor {
         .into_iter()
         .filter_map(Result::ok)
         .collect();
-        self.mixed(payloads, "new group from a send", out)
+        self.mixed(payloads, "new bus from a send", out)
     }
 
     /// **A folder over `members`**, or an empty one with none: a track that

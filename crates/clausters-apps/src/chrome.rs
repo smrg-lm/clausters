@@ -569,7 +569,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 entry(app, "folder_sum"),
                 entry(app, "fold"),
                 sep(),
-                entry(app, "make_group"),
+                entry(app, "make_link"),
                 entry(app, "make_vca"),
                 entry(app, "quick_link"),
                 sep(),

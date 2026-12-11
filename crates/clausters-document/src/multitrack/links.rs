@@ -144,7 +144,7 @@ impl LinkSet {
         }
     }
 
-    /// **An edit group and a mix group at once**, as a quick link is: every
+    /// **An edit link and a mix link at once**, as a quick link is: every
     /// attribute shared, relative.
     pub fn linked(id: NodeId, members: Vec<NodeId>) -> Self {
         Self {
@@ -392,7 +392,7 @@ fn carry(track: &mut Track, attr: MixLink, was: &Track, now: &Track, relative: b
     }
 }
 
-/// **A track's chain stated as its mix group shares it**: a `SetEffects`
+/// **A track's chain stated as its mix link shares it**: a `SetEffects`
 /// over a track that an active set sharing [`MixLink::Inserts`] links to
 /// another track is stated as the tracks, with that chain, so the carry is
 /// [`propagate`]'s one rule and an undo puts back every chain it moved.
@@ -462,7 +462,7 @@ mod tests {
         multitrack
     }
 
-    /// **A relative mix group keeps its offsets**: a fader moved by half
+    /// **A relative mix link keeps its offsets**: a fader moved by half
     /// moves the other member's by half, a pan by the same amount, and a
     /// track outside the set not at all.
     #[test]
@@ -489,7 +489,7 @@ mod tests {
         assert!(after[1].muted);
     }
 
-    /// **A group sharing its sends moves the members' sends to the same
+    /// **A link set sharing its sends moves the members' sends to the same
     /// bus**: by the same ratio when relative, and a mute is carried; a
     /// send to another bus is left.
     #[test]
@@ -510,7 +510,7 @@ mod tests {
         assert!(!after[1].sends[1].muted);
     }
 
-    /// **A group sharing its inserts sets the same control on the same
+    /// **A link set sharing its inserts sets the same control on the same
     /// effect**, the effect at the same place and of the same def; the edit
     /// that sets one member's chain is stated as the tracks, so its inverse
     /// puts every chain back.
@@ -574,7 +574,7 @@ mod tests {
         );
     }
 
-    /// **An edit group holds the boxes over the same time** on its other
+    /// **An edit link holds the boxes over the same time** on its other
     /// members, and nothing outside it.
     #[test]
     fn an_edit_group_holds_the_boxes_over_the_same_time() {

@@ -349,7 +349,7 @@ pub struct PlannedTrack {
     /// its own beside its fader; a curve over `vca` when a VCA has one.
     #[serde(default = "unity")]
     pub vca: f32,
-    /// **The bus it is fed by**, for a group or a return.
+    /// **The bus it is fed by**, for a bus track or a return.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<PlannedRoute>,
     /// **The bus its output goes to**; the master when none.

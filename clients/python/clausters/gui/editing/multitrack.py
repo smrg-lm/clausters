@@ -975,7 +975,7 @@ class MultitrackEditor(Marking, HostedEditor):
 
     def set_input(self, track, bus: "int | None") -> bool:
         """**What** ``track`` **is fed by**: the bus ``bus``, which makes it
-        a group or a return, or its regions with ``None``. One edit."""
+        a bus track or a return, or its regions with ``None``. One edit."""
         return self._mixer_verb("set_input", track, bus=None if bus is None else int(bus))
 
     def add_send(self, track, to: int, *, tap: "str | None" = None,
@@ -1081,46 +1081,46 @@ class MultitrackEditor(Marking, HostedEditor):
         if bool(on) != self.quick_link:
             self.verb("quick_link")
 
-    def _group_verb(self, verb: str, tracks=None, **numbers) -> bool:
+    def _link_verb(self, verb: str, tracks=None, **numbers) -> bool:
         args = {key: value for key, value in numbers.items() if value is not None}
         if tracks is not None:
             args["tracks"] = [int(t._id) for t in tracks]
         return self._region_verb(verb, None, **args)
 
-    def make_group(self, tracks=None, *, name: "str | None" = None, edit: "bool | None" = None,
-                   mix=None, relative: "bool | None" = None,
-                   height: "bool | None" = None, lanes: "bool | None" = None) -> bool:
-        """**A group of** ``tracks`` (those of the boxes held when none are
-        given), sharing the selection, its rows' height, its take lanes
-        shown and every mix attribute, relative, unless ``edit``,
-        ``height``, ``lanes``, ``mix`` (a list of ``"gain"``, ``"pan"``,
-        ``"mute"``, ``"solo"``, ``"sends"``, ``"inserts"``) or ``relative``
-        say otherwise. One edit."""
-        return self._group_verb("make_group", tracks, name=name, edit=edit, height=height,
-                                lanes=lanes, mix=None if mix is None else list(mix),
-                                relative=relative)
+    def make_link(self, tracks=None, *, name: "str | None" = None, edit: "bool | None" = None,
+                  mix=None, relative: "bool | None" = None,
+                  height: "bool | None" = None, lanes: "bool | None" = None) -> bool:
+        """**A link of** ``tracks`` (the tracks held when none are given),
+        sharing the selection, its rows' height, its take lanes shown and
+        every mix attribute, relative, unless ``edit``, ``height``,
+        ``lanes``, ``mix`` (a list of ``"gain"``, ``"pan"``, ``"mute"``,
+        ``"solo"``, ``"sends"``, ``"inserts"``) or ``relative`` say
+        otherwise. A link carries no signal. One edit."""
+        return self._link_verb("make_link", tracks, name=name, edit=edit, height=height,
+                               lanes=lanes, mix=None if mix is None else list(mix),
+                               relative=relative)
 
-    def set_group(self, group: int, *, tracks=None, name: "str | None" = None,
-                  edit: "bool | None" = None, mix=None, relative: "bool | None" = None,
-                  active: "bool | None" = None, height: "bool | None" = None,
-                  lanes: "bool | None" = None) -> bool:
-        """**Group** ``group`` (its id) **changed**, each value given: its
+    def set_link(self, link: int, *, tracks=None, name: "str | None" = None,
+                 edit: "bool | None" = None, mix=None, relative: "bool | None" = None,
+                 active: "bool | None" = None, height: "bool | None" = None,
+                 lanes: "bool | None" = None) -> bool:
+        """**Link** ``link`` (its id) **changed**, each value given: its
         members, its name, what it shares, whether it acts. One edit."""
-        return self._group_verb("set_group", tracks, group=int(group), name=name, edit=edit,
-                                height=height, lanes=lanes,
-                                mix=None if mix is None else list(mix),
-                                relative=relative, active=active)
+        return self._link_verb("set_link", tracks, link=int(link), name=name, edit=edit,
+                               height=height, lanes=lanes,
+                               mix=None if mix is None else list(mix),
+                               relative=relative, active=active)
 
-    def remove_group(self, group: int) -> bool:
-        """**Group** ``group`` **removed**; its tracks stay. One edit."""
-        return self._group_verb("remove_group", group=int(group))
+    def remove_link(self, link: int) -> bool:
+        """**Link** ``link`` **removed**; its tracks stay. One edit."""
+        return self._link_verb("remove_link", link=int(link))
 
     def make_vca(self, tracks=None, *, name: "str | None" = None) -> bool:
         """**A VCA over** ``tracks`` (those of the boxes held when none are
         given): a track of its own named ``name``, with no audio, whose
         fader, mute and curve scale theirs without moving their faders. One
         edit."""
-        return self._group_verb("make_vca", tracks, name=name)
+        return self._link_verb("make_vca", tracks, name=name)
 
     def place(self, sources, *, at: "float | None" = None, track=None) -> list:
         """**Sources of the multitrack placed on the tracks**, as dragging
@@ -1467,7 +1467,7 @@ class MultitrackEditor(Marking, HostedEditor):
         the other state when ``shown`` is not given. With no ``track``, the
         tracks of the boxes held, else every track that holds a lane it does
         not play, as Track > Take lanes > Show or hide the take lanes does. A
-        group that shares its lanes shown brings its members. The window's
+        link that shares its lanes shown brings its members. The window's
         state, so no edit; a track of one lane is refused."""
         return self._timeline_verb("show_lanes",
                                    track=None if track is None else int(track._id),

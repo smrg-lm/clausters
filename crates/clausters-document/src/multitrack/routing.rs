@@ -4,8 +4,8 @@
 //! One `Track` is every kind of track the field has, told apart by three
 //! relations ([`super::Track`]): its **feed** ([`Feed`]: its regions, or a
 //! bus), what it **contains** (its `children`, which carries no signal) and
-//! where its signal **goes** (its `output` and its `sends`). A group, a
-//! return, an effect track, an aux are one thing: a track whose feed is a
+//! where its signal **goes** (its `output` and its `sends`). A bus track,
+//! a return, an effect track, an aux are one thing: a track whose feed is a
 //! bus other tracks send to.
 //!
 //! - **A bus is the session's** ([`Bus`]): named, of a width, and named by
@@ -84,7 +84,7 @@ pub enum Feed {
     /// instrument that plays them.
     #[default]
     Regions,
-    /// **The bus with this id**: a group, a return, an effect track.
+    /// **The bus with this id**: a bus track, a return, an effect track.
     Bus(NodeId),
 }
 
@@ -482,8 +482,8 @@ pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
 ///
 /// The path of a soloed track is what it reaches (the tracks fed by the
 /// buses it writes, and on through theirs) and what reaches it (the tracks
-/// that write the bus it is fed by, and back through theirs): a group and a
-/// return stay heard, and so do the tracks summed into a soloed group,
+/// that write the bus it is fed by, and back through theirs): a bus track
+/// and a return stay heard, and so do the tracks summed into a soloed one,
 /// whichever way the routing goes.
 pub fn solo_muted(multitrack: &Multitrack) -> BTreeSet<NodeId> {
     // **a VCA soloed solos what it scales, and a folder what it holds**

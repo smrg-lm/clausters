@@ -942,7 +942,7 @@ fn read_markers(
     intents
 }
 
-/// **Which tracks share their height**, as flat `track group` pairs by id:
+/// **Which tracks share their height**, as flat `track link` pairs by id:
 /// each member of an active link set that shares it
 /// ([`EditLink::Height`]), with the set's id. A track in two such sets is
 /// named with the first.

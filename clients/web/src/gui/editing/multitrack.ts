@@ -1081,7 +1081,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         if (Boolean(on) !== (await this.quickLink())) await this.verb("quick_link");
     }
 
-    private groupVerb(verb: string, tracks: Iterable<Track> | undefined, numbers: Record<string, unknown> = {}): Promise<boolean> {
+    private linkVerb(verb: string, tracks: Iterable<Track> | undefined, numbers: Record<string, unknown> = {}): Promise<boolean> {
         const args: Record<string, unknown> = {};
         for (const [key, value] of Object.entries(numbers)) if (value !== undefined) args[key] = value;
         if (tracks !== undefined) args.tracks = [...tracks].map((t) => t.ident);
@@ -1089,13 +1089,13 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **A group of** `tracks` (those of the boxes held when none are given),
-     * sharing the selection, its rows' height, its take lanes shown and every
-     * mix attribute, relative, unless `edit`, `height`, `lanes`, `mix` (a list
-     * of `"gain"`, `"pan"`, `"mute"`, `"solo"`, `"sends"`, `"inserts"`) or
-     * `relative` say otherwise. One edit.
+     * **A link of** `tracks` (the tracks held when none are given), sharing
+     * the selection, its rows' height, its take lanes shown and every mix
+     * attribute, relative, unless `edit`, `height`, `lanes`, `mix` (a list of
+     * `"gain"`, `"pan"`, `"mute"`, `"solo"`, `"sends"`, `"inserts"`) or
+     * `relative` say otherwise. A link carries no signal. One edit.
      */
-    makeGroup(
+    makeLink(
         tracks?: Iterable<Track>,
         options: {
             name?: string;
@@ -1106,15 +1106,15 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
             lanes?: boolean;
         } = {},
     ): Promise<boolean> {
-        return this.groupVerb("make_group", tracks, options);
+        return this.linkVerb("make_link", tracks, options);
     }
 
     /**
-     * **Group** `group` (its id) **changed**, each value given: its members, its
+     * **Link** `link` (its id) **changed**, each value given: its members, its
      * name, what it shares, whether it acts. One edit.
      */
-    setGroup(
-        group: number,
+    setLink(
+        link: number,
         options: {
             tracks?: Iterable<Track>;
             name?: string;
@@ -1127,12 +1127,12 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         } = {},
     ): Promise<boolean> {
         const { tracks, ...values } = options;
-        return this.groupVerb("set_group", tracks, { group, ...values });
+        return this.linkVerb("set_link", tracks, { link, ...values });
     }
 
-    /** **Group** `group` **removed**; its tracks stay. One edit. */
-    removeGroup(group: number): Promise<boolean> {
-        return this.groupVerb("remove_group", undefined, { group });
+    /** **Link** `link` **removed**; its tracks stay. One edit. */
+    removeLink(link: number): Promise<boolean> {
+        return this.linkVerb("remove_link", undefined, { link });
     }
 
     /**
@@ -1141,7 +1141,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * scale theirs without moving their faders. One edit.
      */
     makeVca(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
-        return this.groupVerb("make_vca", tracks, options);
+        return this.linkVerb("make_vca", tracks, options);
     }
 
     /** **One verb of the routing**, as the mixer does it, over `track`. */
@@ -1166,8 +1166,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **What** `track` **is fed by**: the bus `bus`, which makes it a group or
-     * a return, or its regions with `null`. One edit.
+     * **What** `track` **is fed by**: the bus `bus`, which makes it a bus
+     * track or a return, or its regions with `null`. One edit.
      */
     setInput(track: Track, bus: number | null): Promise<boolean> {
         return this.mixerVerb("set_input", track, { bus });
@@ -1706,7 +1706,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * **Show** `track`'s **take lanes as rows under it, or hide them**; the
      * other state when `shown` is not given. With no `track`, the tracks of
      * the boxes held, else every track that holds a lane it does not play,
-     * as Track > Take lanes > Show or hide the take lanes does. A group that
+     * as Track > Take lanes > Show or hide the take lanes does. A link that
      * shares its lanes shown brings its members. The window's state, so no
      * edit; a track of one lane is refused.
      */

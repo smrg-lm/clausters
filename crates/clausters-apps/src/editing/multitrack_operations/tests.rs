@@ -3741,7 +3741,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert_eq!(band["flow"], "row");
     assert!(band.get("h").is_none(), "as tall as its pages");
     let tabs = find(band, &|n| n["view"] == "tabs").expect("the tabs");
-    assert_eq!(tabs["options"], json!(["Mixer", "Routing", "Groups"]));
+    assert_eq!(tabs["options"], json!(["Mixer", "Routing", "Links"]));
     assert_eq!(tabs["index"], 1, "the routing, as it was shown");
     let stack = find(band, &|n| n["flow"] == "stack").expect("the pages");
     assert_eq!(stack["index"], 1);
@@ -4041,16 +4041,16 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     );
 }
 
-/// **Groups and the VCA, by the hand and by a script**: a group of two
+/// **Links and the VCA, by the hand and by a script**: a link of two
 /// tracks carries a fader moved on a strip by its offset, its edit link
 /// holds the boxes over the same time, a toggle of its list stops a
 /// shared attribute, a VCA is a track of its own that moves no fader, and a
-/// quick link carries a mute without being stored, on through the group.
+/// quick link carries a mute without being stored, on through the link.
 #[test]
-fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
+fn links_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     use clausters_document::multitrack::MixLink;
     let mut f = Fixture::new();
-    let measured = f.open("groups", 1);
+    let measured = f.open("links", 1);
     f.land(measured.run, Ok(()));
     let ids = f.windowed(true);
     let items = json!([{"source": 1, "seconds": 0.1}]);
@@ -4071,11 +4071,11 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     let (a, b, c) = (tracks(&f)[0].id, tracks(&f)[1].id, tracks(&f)[2].id);
     f.gesture(39, 4, "mixer_panel", json!([]));
 
-    // a group of the first two, by a script; the second's fader at half
+    // a link of the first two, by a script; the second's fader at half
     f.gesture(
         39,
         5,
-        "make_group",
+        "make_link",
         json!([{"tracks": [a.0, b.0], "name": "Drums"}]),
     );
     let group = f.editor().multitrack().links[0].clone();
@@ -4179,7 +4179,7 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     assert_eq!(
         &muted[..3],
         [true, true, true],
-        "the quick link's carries it to the first, the group's to the second"
+        "the quick link's carries it to the first, the link's to the second"
     );
     assert_eq!(
         f.editor().multitrack().links.len(),
@@ -4187,18 +4187,18 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
         "the quick link is not stored"
     );
 
-    f.gesture(39, 16, "remove_group", json!([{"group": group.id.0}]));
+    f.gesture(39, 16, "remove_link", json!([{"link": group.id.0}]));
     assert_eq!(f.editor().multitrack().links.len(), 1);
 
-    // **one press on a button is one group**: the host reports a press
+    // **one press on a button is one link**: the host reports a press
     // five times (its value up and down, press, release, click)
     f.gesture(40, 17, "marked", json!([box_of(&f, 0).0.to_string()]));
-    f.click(ids["mx:group"], 18);
+    f.click(ids["mx:link"], 18);
     let links = f.editor().multitrack().links.clone();
-    assert_eq!(links.len(), 2, "one group");
+    assert_eq!(links.len(), 2, "one link");
     assert_eq!(
         links[1].name.as_deref(),
-        Some("Group 1"),
+        Some("Link 1"),
         "named by the first number free"
     );
     let before = tracks(&f).len();
@@ -4210,7 +4210,7 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     assert_eq!(f.editor().multitrack().links.len(), 2, "one removed");
     assert_eq!(tracks(&f).len(), before, "its track with it");
 
-    // **the tracks held by their headers are the group's**, before the
+    // **the tracks held by their headers are the link's**, before the
     // tracks of a box held
     f.gesture(
         40,
@@ -4218,7 +4218,7 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
         "tracks_marked",
         json!([b.0.to_string(), c.0.to_string()]),
     );
-    f.click(ids["mx:group"], 22);
+    f.click(ids["mx:link"], 22);
     let links = f.editor().multitrack().links.clone();
     assert_eq!(
         links.last().unwrap().members,
@@ -4226,7 +4226,7 @@ fn groups_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
         "the headers' tracks"
     );
     f.gesture(40, 23, "tracks_marked", json!([]));
-    f.click(ids["mx:group"], 24);
+    f.click(ids["mx:link"], 24);
     let links = f.editor().multitrack().links.clone();
     // the boxes held: the first's and, by the quick link, the third's
     assert_eq!(
@@ -5105,7 +5105,7 @@ fn a_track_s_take_lanes_are_shown_and_comped_from() {
     assert!(f.editor().lanes_shown().is_empty());
     assert_eq!(f.editor().picture(40)["lane_clips"], json!([]));
 
-    // a group that shares them: the second track gets a lane, and showing
+    // a link that shares them: the second track gets a lane, and showing
     // the first's shows both
     let mut tracks = mt(&f).tracks;
     let other = clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&mt(&f)));
@@ -5113,7 +5113,7 @@ fn a_track_s_take_lanes_are_shown_and_comped_from() {
         .take_lanes
         .push(clausters_document::multitrack::TakeLane::new(other));
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    f.gesture(39, 6, "make_group", json!([{"tracks": [a.0, b.0]}]));
+    f.gesture(39, 6, "make_link", json!([{"tracks": [a.0, b.0]}]));
     f.gesture(39, 7, "show_lanes", json!([{"track": a.0}]));
     assert_eq!(f.editor().lanes_shown(), vec![a, b]);
 

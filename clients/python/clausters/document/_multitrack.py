@@ -100,7 +100,7 @@ def _effects_of(written: "list | None") -> list:
 @dataclass
 class Bus:
     """**A bus of the session**: what tracks' outputs and sends write and a
-    track fed by it reads -- a group, a return. ``id`` names it wherever it
+    track fed by it reads -- a bus track, a return. ``id`` names it wherever it
     is read or written; ``channels`` is its width, and a track fed by it is
     as wide."""
 
@@ -157,8 +157,8 @@ class Send:
 
 @dataclass
 class LinkSet:
-    """**A link set**: tracks that share attributes -- an edit group, a mix
-    group or a VCA. ``members`` are track ids. ``edit`` shares the selection,
+    """**A link set**: tracks that share attributes -- an edit link, a mix
+    link or a VCA. ``members`` are track ids. ``edit`` shares the selection,
     so a box held on one member holds the boxes of the others over the same
     time, ``height`` their rows' height in a window and ``lanes`` their take
     lanes shown in a window; ``mix`` names what a
@@ -1468,7 +1468,7 @@ class Track(_Held):
 
     @property
     def feed(self) -> "int | None":
-        """**The bus it is fed by**, by id, for a group or a return; ``None``
+        """**The bus it is fed by**, by id, for a bus track or a return; ``None``
         for a track that plays its regions."""
         feed = self._field("feed")
         return int(feed["bus"]) if isinstance(feed, dict) and "bus" in feed else None
@@ -2089,8 +2089,8 @@ class Multitrack:
 
     @property
     def buses(self) -> "list[Bus]":
-        """**The session's buses**: what outputs and sends write and a group
-        reads. Setting the list is one edit."""
+        """**The session's buses**: what outputs and sends write and a bus
+        track reads. Setting the list is one edit."""
         return [Bus.read(b) for b in self._mt.call("state").get("buses", [])]
 
     @buses.setter
@@ -2100,7 +2100,7 @@ class Multitrack:
 
     @property
     def links(self) -> "list[LinkSet]":
-        """**The link sets**: edit groups, mix groups and VCAs. Setting the
+        """**The link sets**: edit links, mix links and VCAs. Setting the
         list is one edit."""
         return [LinkSet.read(s) for s in self._mt.call("state").get("links", [])]
 
@@ -2158,7 +2158,7 @@ class Multitrack:
                  relative: bool = True, vca=None, name: "str | None" = None,
                  height: bool = True, lanes: bool = True) -> LinkSet:
         """**A new link set over** ``tracks``, at the end of the
-        multitrack's: an edit group and a mix group sharing every attribute
+        multitrack's: an edit link and a mix link sharing every attribute
         by default, or a VCA's set with ``vca`` (the VCA's track). One edit.
         Answers it, with the id it took."""
         (id,) = self._mint(1)

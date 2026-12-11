@@ -278,7 +278,7 @@ track or box works on each channel apart.
 **View → Mixer** (`Alt+M`) shows a **strip** for each track under the
 tracks, the master's first, on the left. The panel under the tracks has
 a tab for each of its pages, **Mixer**, **Routing** when it is shown and
-**Groups**, one page at a time; it is seen at its whole height whatever
+**Links**, one page at a time; it is seen at its whole height whatever
 the window's size (the tracks above give way to it), keeps that height
 whichever tab is chosen, and scrolls sideways when the page is wider than
 the window. A strip is the track itself, never a copy:
@@ -340,8 +340,8 @@ what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to
 Master*), and the status line says what was just done to it by that name
 and its value: *Mute on*, *Level 0.5*, *Meter point: Pre fader*.
 
-**A solo keeps the path**: the soloed track is heard through the groups it
-reaches, and a group soloed is heard with the tracks that feed it.
+**A solo keeps the path**: the soloed track is heard through the bus tracks
+it reaches, and a bus track soloed is heard with the tracks that feed it.
 **Track → Exclusive solo** makes a solo let go of every other one. A track's
 own mute is kept under a solo.
 
@@ -351,10 +351,11 @@ each bus, each named over its column; a cell is lit where the track
 reaches that destination, by its output or a send. Turning a bus's cell on adds a
 send after the fader; turning it off takes the send away.
 
-**Groups.** A group is tracks that share what is done to one of them.
-**Track → Group the held tracks** makes one of the tracks held by their
-headers, or, with none, of the tracks of the boxes held; the Groups tab lists them as a table, a row
-per group under the names of what it may share, each switched on in its
+**Links.** A link is tracks that share what is done to one of them; it
+carries no signal, which is a bus track's. **Track → Link the held tracks**
+makes one of the tracks held by their headers, or, with none, of the tracks
+of the boxes held; the Links tab lists them as a table, a row per link
+under the names of what it may share, each switched on in its
 column:
 
 - **Edit**: a box held on one member holds the boxes of the others over the
@@ -371,14 +372,14 @@ column:
 - **Inserts**: a control of an effect set on a member sets the same
   control of the effect at the same place in the others' chains, where it
   is an effect of the same def, to the same value.
-- **On**: the group acts; off it keeps its tracks and shares nothing.
+- **On**: the link acts; off it keeps its tracks and shares nothing.
 
 **Track → VCA over the held tracks** adds a **VCA**: a track of its own,
 with no audio, whose fader, mute and curve scale the tracks it holds
 without moving their faders. A VCA can be held by another, and soloing it
 solos what it scales. Its row draws its curve, as any track's does, and
-**Remove** on its row takes its track away with it. A group made by hand
-is named `Group 1`, `Group 2`, ..., the first number no group is called
+**Remove** on its row takes its track away with it. A link made by hand
+is named `Link 1`, `Link 2`, ..., the first number no link is called
 by.
 
 **Track → Quick link** (`Alt+L`) links the tracks of the boxes held for as
@@ -509,7 +510,7 @@ each is one entry of the history.
   it does not play. *Show or hide the take lanes* draws the lanes the held
   tracks do not play as rows under them (every track's, with none held);
   a track that holds such lanes has an `L` toggle in its header that does
-  the same for it, and a group that shares its lanes shown shows them on
+  the same for it, and a link that shares its lanes shown shows them on
   every member. A lane's boxes are veiled: they are takes to choose from,
   not what plays. A drag over a lane promotes the span it sweeps into the
   comp, its ends caught by the lane's box edges, and a click on a box of a

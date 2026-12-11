@@ -442,7 +442,7 @@ await editor.openEffectEditor(verb, { owner: track });  // a plugin's own window
 ## Routing
 
 The session's **buses** are the multitrack's `buses`; a track's `feed` is
-the bus it plays (a group), its `output` the bus its output goes to (`None`,
+the bus it plays (a bus track), its `output` the bus its output goes to (`None`,
 the master), and its `sends` each a `Send` to a bus at a tap. The master has
 a `level` and a `pan` of its own. Each setting is one step of the history.
 
@@ -450,8 +450,8 @@ a `level` and a `pan` of its own. Each setting is one step of the history.
 from clausters.document import Send
 
 verb = multitrack.add_bus(2, "Reverb")
-group = multitrack.tracks.add("Reverb")
-group.feed = verb.id
+returns = multitrack.tracks.add("Reverb")
+returns.feed = verb.id
 track.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
 other.output = verb.id
 multitrack.master.level = 0.8
@@ -461,8 +461,8 @@ multitrack.master.level = 0.8
 import { Send } from "clausters/document";
 
 const verb = multitrack.addBus(2, "Reverb");
-const group = multitrack.tracks.add("Reverb");
-group.feed = verb.id;
+const returns = multitrack.tracks.add("Reverb");
+returns.feed = verb.id;
 track.sends = [new Send(verb.id, { tap: "pre_fader", level: 0.5 })];
 other.output = verb.id;
 multitrack.master.level = 0.8;
@@ -512,7 +512,7 @@ is its `route_children` with a bus as its `feed`.
 `folded` is not given; every folder when none is named), and `folded` lists
 the folders the window folds. A fold is the window's state and no edit.
 
-## Groups and the VCA
+## Links and the VCA
 
 A multitrack's `links` are its link sets, each a `LinkSet` of member
 tracks and what they share: `edit` (the selection), `height` (their
@@ -540,13 +540,13 @@ vca.level = 0.5;
 The window's verbs make them as the Track menu does:
 
 ```python
-editor.make_group([kick, snare], name="Drums")
+editor.make_link([kick, snare], name="Drums")
 editor.make_vca([kick, snare])
 editor.quick_link = True
 ```
 
 ```javascript
-await editor.makeGroup([kick, snare], { name: "Drums" });
+await editor.makeLink([kick, snare], { name: "Drums" });
 await editor.makeVca([kick, snare]);
 await editor.setQuickLink(true);
 ```

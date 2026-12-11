@@ -206,7 +206,7 @@ function readChain(written: unknown): Effect[] {
 
 /**
  * **A bus of the session**: what tracks' outputs and sends write and a track
- * fed by it reads -- a group, a return. `id` names it wherever it is read or
+ * fed by it reads -- a bus track, a return. `id` names it wherever it is read or
  * written; `channels` is its width, and a track fed by it is as wide.
  */
 export class Bus {
@@ -280,7 +280,7 @@ export class Send {
 }
 
 /**
- * **A link set**: tracks that share attributes -- an edit group, a mix group
+ * **A link set**: tracks that share attributes -- an edit link, a mix link
  * or a VCA. `members` are track ids. `edit` shares the selection, so a box
  * held on one member holds the boxes of the others over the same time,
  * `height` their rows' height in a window and `lanes` their take lanes shown
@@ -1746,7 +1746,7 @@ export class Track extends Held {
     }
 
     /**
-     * **The bus it is fed by**, by id, for a group or a return; `undefined`
+     * **The bus it is fed by**, by id, for a bus track or a return; `undefined`
      * for a track that plays its regions.
      */
     get feed(): number | undefined {
@@ -2410,8 +2410,8 @@ export class Multitrack implements CurveHolder {
     }
 
     /**
-     * **The session's buses**: what outputs and sends write and a group
-     * reads. Setting the list is one edit.
+     * **The session's buses**: what outputs and sends write and a bus
+     * track reads. Setting the list is one edit.
      */
     get buses(): Bus[] {
         return ((this.write().buses as Extra[] | undefined) ?? []).map((b) => Bus.read(b));
@@ -2422,7 +2422,7 @@ export class Multitrack implements CurveHolder {
     }
 
     /**
-     * **The link sets**: edit groups, mix groups and VCAs. Setting the list is
+     * **The link sets**: edit links, mix links and VCAs. Setting the list is
      * one edit.
      */
     /**
@@ -2497,7 +2497,7 @@ export class Multitrack implements CurveHolder {
 
     /**
      * **A new link set over** `tracks`, at the end of the multitrack's: an edit
-     * group and a mix group sharing every attribute by default, or a VCA's set
+     * link and a mix link sharing every attribute by default, or a VCA's set
      * with `vca` (the VCA's track). One edit. Answers it, with the id it took.
      */
     addLink(

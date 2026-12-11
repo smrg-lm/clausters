@@ -192,8 +192,8 @@ mod effects_panel;
 pub use effects_panel::{EFFECTS_VERBS, effects_names};
 mod mixer_panel;
 pub use mixer_panel::{MIXER_VERBS, mixer_names};
-mod link_groups;
-pub use link_groups::LINK_VERBS;
+mod links_panel;
+pub use links_panel::LINK_VERBS;
 mod renders;
 mod sources_panel;
 pub use renders::RENDER_VERBS;
@@ -642,7 +642,7 @@ pub struct MultitrackEditor {
     /// The page of tracks the mixer shows.
     mixer_page: usize,
     /// **The tab of the panel under the tracks in view**, by the name it
-    /// shows: the mixer, the routing or the groups.
+    /// shows: the mixer, the routing or the links.
     mixer_tab: &'static str,
     /// **Whether a solo is exclusive**: the window's mode, which a solo
     /// from the headers or the mixer keeps.
@@ -651,7 +651,7 @@ pub struct MultitrackEditor {
     /// not the document's, so a fold is no edit ([`mixer_panel`]'s `fold`).
     folded: std::collections::BTreeSet<clausters_document::NodeId>,
     /// **The window's quick link**: a set of every attribute over the
-    /// tracks held when it was turned on, never stored ([`link_groups`]).
+    /// tracks held when it was turned on, never stored ([`links_panel`]).
     quick: Option<clausters_document::multitrack::LinkSet>,
     /// **Whether a box moves by whole grid steps** from where it was, rather
     /// than onto a line: the window's own, like the snap switch.
@@ -1209,7 +1209,7 @@ impl MultitrackEditor {
                 mixer_panel::MIXER_PANEL_VERB => Some(self.mixer_panel),
                 mixer_panel::ROUTING_VERB => Some(self.routing_panel),
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
-                link_groups::QUICK_LINK_VERB => Some(self.quick.is_some()),
+                links_panel::QUICK_LINK_VERB => Some(self.quick.is_some()),
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb))
                     .or_else(|| {
@@ -2995,7 +2995,7 @@ impl MultitrackEditor {
         if self.window.map(i64::from) == Some(widget) && TIMELINE_VERBS.contains(&tag) {
             return self.timeline_verb(tag, values, out);
         }
-        // **The groups' verbs** (`link_groups`)
+        // **The links' verbs** (`links_panel`)
         if self.window.map(i64::from) == Some(widget) && LINK_VERBS.contains(&tag) {
             if !self.has_document() {
                 return (Some("no file is open".into()), Vec::new());

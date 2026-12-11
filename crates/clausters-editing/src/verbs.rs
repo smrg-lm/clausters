@@ -465,7 +465,7 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("routing_panel", &["Alt+R"], "Routing"),
     // a track soloed lets go of every other solo
     toggle("solo_exclusive", &[], "Exclusive solo"),
-    // the routing: buses, outputs, inputs, sends, groups and folders
+    // the routing: buses, outputs, inputs, sends and folders
     verb("add_bus", &[], "Add a bus"),
     verb("set_output", &[], "Set the output"),
     verb("set_input", &[], "Set the input"),
@@ -480,11 +480,11 @@ pub const MULTITRACK: &[Verb] = &[
     verb("solo_safe", &[], "Solo safe"),
     verb("set_meter_tap", &[], "Where the meter reads"),
     verb("set_master_width", &[], "The master's width"),
-    // link sets: groups sharing edits and mix, VCAs, and the window's
+    // link sets: links sharing edits and mix, VCAs, and the window's
     // quick link over the tracks held
-    verb("make_group", &[], "Group the held tracks"),
-    verb("set_group", &[], "Set a group"),
-    verb("remove_group", &[], "Remove a group"),
+    verb("make_link", &[], "Link the held tracks"),
+    verb("set_link", &[], "Set a link"),
+    verb("remove_link", &[], "Remove a link"),
     verb("make_vca", &[], "VCA over the held tracks"),
     toggle("quick_link", &["Alt+L"], "Quick link"),
     verb("analyze", &[], "Analyze statistics"),

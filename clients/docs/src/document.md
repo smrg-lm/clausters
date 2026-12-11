@@ -1636,7 +1636,7 @@ free to edit at once: its work has nothing on disk to restore.
 
 A **track** carries its own mix: `muted`, `soloed` and `level`, the fader as
 a linear gain. A muted track is silent, and while any track is soloed so is
-every track off the soloed ones' path: a soloed track keeps the groups it
+every track off the soloed ones' path: a soloed track keeps the bus tracks it
 reaches and the tracks that feed it heard, and a track marked `{{api solo_safe}}` is
 never silenced by a solo. The rule is the multitrack's, applied where it is
 played, and the document only marks the track; a track's own mute is kept
@@ -1776,14 +1776,14 @@ bypass fades the effect out so it does not click and pauses it; a removal
 frees it, and what a reverb was ringing stops there. The editor's effects
 panel is described in the editor's manual.
 
-## Routing: buses, outputs, sends and groups
+## Routing: buses, outputs, sends and folders
 
 The session's **buses** are `Multitrack.buses`, each a `Bus` with an id, a
 width and a name. A track's `output` is the bus its signal goes to (`None`,
 the master); its `sends` each carry it to a bus at its own `level`, `pan`
 and mute, from a **tap**: `"pre_effects"`, `"pre_fader"` (heard whatever
 its fader says) or `"post_fader"`. A track whose `feed` is a bus is a
-**group** (or a return): it plays what reaches that bus. A **folder** is
+**bus track** (or a return): it plays what reaches that bus, summed. A **folder** is
 a track whose `folder` is set or that has `children`: it holds them, to
 show, hide, mute, solo and select them together, and carries no signal of
 its own. With `{{api route_children}}` and a bus as its `feed` it **sums**
@@ -1794,9 +1794,9 @@ that does not sum has no strip and plays nothing.
 from clausters.document import Send
 
 verb = multitrack.add_bus(2, "Reverb")
-group = multitrack.tracks.add("Reverb")
-group.feed = verb.id
-group.effects = [Effect("verb")]
+returns = multitrack.tracks.add("Reverb")
+returns.feed = verb.id
+returns.effects = [Effect("verb")]
 lead.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
 multitrack.master.level = 0.8
 ```
@@ -1805,9 +1805,9 @@ multitrack.master.level = 0.8
 import { Send } from "clausters/document";
 
 const verb = multitrack.addBus(2, "Reverb");
-const group = multitrack.tracks.add("Reverb");
-group.feed = verb.id;
-group.effects = [new Effect("verb")];
+const returns = multitrack.tracks.add("Reverb");
+returns.feed = verb.id;
+returns.effects = [new Effect("verb")];
 lead.sends = [new Send(verb.id, { tap: "pre_fader", level: 0.5 })];
 multitrack.master.level = 0.8;
 ```
@@ -1821,9 +1821,9 @@ wider signal through the standard downmix. A send's id is its track's own,
 so a curve over its level names it by its owner, `send/<id>`, and the
 port `gain`. The editor's mixer is described in the editor's manual.
 
-## Groups and the VCA: link sets
+## Links and the VCA: link sets
 
-An edit group, a mix group and a VCA are one structure, a **link set**
+An edit link, a mix link and a VCA are one structure, a **link set**
 (`Multitrack.links`, each a `LinkSet`): member tracks and what they share.
 `edit` shares the selection, so a box held on one member holds the boxes
 of the others over the same time. `mix` names what a member moved moves on
@@ -1846,7 +1846,8 @@ const vca = multitrack.tracks.add("VCA");
 multitrack.addLink([kick, snare], { edit: false, mix: [], vca });
 ```
 
-A group changes no routing: it carries no signal.
+A link changes no routing: it carries no signal, and summing tracks is a
+bus track's.
 
 ## Where a recording lands
 

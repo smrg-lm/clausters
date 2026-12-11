@@ -179,9 +179,9 @@ The verdict is one of three:
 | `multitrack` | `solo_safe` | `MultitrackEditor.solo_safe` | `MultitrackEditor.soloSafe` | **api** — on the structure, `Track.solo_safe` |
 | `multitrack` | `set_meter_tap` | `MultitrackEditor.set_meter_tap` | `MultitrackEditor.setMeterTap` | **api** — `set_meter_tap(track, tap)`; on the structure, `Track.meter_tap` |
 | `multitrack` | `set_master_width` | `MultitrackEditor.set_master_width` | `MultitrackEditor.setMasterWidth` | **api** — `set_master_width(channels)`; on the structure, `Multitrack.channels` |
-| `multitrack` | `make_group` | `MultitrackEditor.make_group` | `MultitrackEditor.makeGroup` | **api** — `make_group(tracks, name=, edit=, mix=, relative=)`; on the structure, `Multitrack.links` and `Multitrack.add_link` (`addLink`) |
-| `multitrack` | `set_group` | `MultitrackEditor.set_group` | `MultitrackEditor.setGroup` | **api** — on the structure, a `LinkSet` of `Multitrack.links`; in the mixer, the toggles of its row |
-| `multitrack` | `remove_group` | `MultitrackEditor.remove_group` | `MultitrackEditor.removeGroup` | **api** — on the structure, `Multitrack.links` |
+| `multitrack` | `make_link` | `MultitrackEditor.make_link` | `MultitrackEditor.makeLink` | **api** — `make_link(tracks, name=, edit=, mix=, relative=)`; on the structure, `Multitrack.links` and `Multitrack.add_link` (`addLink`) |
+| `multitrack` | `set_link` | `MultitrackEditor.set_link` | `MultitrackEditor.setLink` | **api** — on the structure, a `LinkSet` of `Multitrack.links`; in the mixer, the toggles of its row |
+| `multitrack` | `remove_link` | `MultitrackEditor.remove_link` | `MultitrackEditor.removeLink` | **api** — on the structure, `Multitrack.links` |
 | `multitrack` | `make_vca` | `MultitrackEditor.make_vca` | `MultitrackEditor.makeVca` | **api** — on the structure, a track and `Multitrack.add_link(tracks, vca=)` |
 | `multitrack` | `quick_link` | `MultitrackEditor.quick_link` | `MultitrackEditor.quickLink` | **api** — a switch: `quick_link = True`; on the web `setQuickLink(true)`; the window's, never stored |
 | `multitrack` | `sources_panel` | `MultitrackEditor.sources_panel` | `MultitrackEditor.sourcesPanel` | **api** — a switch: `sources_panel = True`; on the web `setSourcesPanel(true)`; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |

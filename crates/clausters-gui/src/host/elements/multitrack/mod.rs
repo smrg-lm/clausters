@@ -241,8 +241,8 @@ pub struct Multitrack {
     /// owner to answer with `folded`.
     pub(super) folded: Option<Vec<String>>,
     /// **Which tracks share their height**, by name, with the group they
-    /// share it in -- the `heights` prop, flat `track group` pairs: a row
-    /// resized, by its edge or a wheel, resizes every track of its group.
+    /// share it in -- the `heights` prop, flat `track link` pairs: a row
+    /// resized, by its edge or a wheel, resizes every track of its link.
     pub(super) heights: HashMap<String, String>,
     /// **The take lanes each track holds and does not play** -- the `lanes`
     /// prop, flat `lane track label height` quadruples: drawn as rows under

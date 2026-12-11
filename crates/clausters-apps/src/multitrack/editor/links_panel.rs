@@ -1,11 +1,11 @@
-//! **The groups of the multitrack, in its mixer**: the list of its link sets
-//! (edit groups, mix groups and VCAs) with what each shares, the groups made
-//! from the boxes held, the window's quick link, and the verbs a script and
+//! **The links of the multitrack, in its mixer**: the list of its link sets
+//! (edit links, mix links and VCAs) with what each shares, the links made
+//! from the tracks held, the window's quick link, and the verbs a script and
 //! the Track menu call over them.
 //!
 //! A link set is the document's ([`clausters_document::multitrack::links`]),
 //! so making one, changing what it shares and removing it are each one edit
-//! (`SetLinks`), and what a mix group carries is carried by the edit that
+//! (`SetLinks`), and what a mix link carries is carried by the edit that
 //! moves a member (`SetTracks`), whoever made it. The **quick link** is the
 //! window's: a set of every attribute over the tracks of the boxes held when
 //! it was turned on, never stored, its mix carried by the window before an
@@ -17,11 +17,11 @@ use clausters_document::NodeId;
 use clausters_document::multitrack::links::{self, EditLink, LinkSet, MixLink};
 use clausters_document::multitrack::{Track, picture};
 
-/// The groups' verbs, by name.
+/// The links' verbs, by name.
 pub const LINK_VERBS: &[&str] = &[
-    "make_group",
-    "set_group",
-    "remove_group",
+    "make_link",
+    "set_link",
+    "remove_link",
     "make_vca",
     QUICK_LINK_VERB,
 ];
@@ -29,14 +29,14 @@ pub const LINK_VERBS: &[&str] = &[
 /// The verb that turns the window's quick link on and off.
 pub const QUICK_LINK_VERB: &str = "quick_link";
 
-/// The groups the list shows.
-pub const GROUPS: usize = 8;
+/// The links the list shows.
+pub const LINKS: usize = 8;
 
-const GROUP: &str = "mx:group";
+const LINK_HELD: &str = "mx:link";
 const VCA: &str = "mx:vca";
 const QUICK: &str = "mx:quick";
 
-/// What a group shares, by the name its toggle ends in, and its label.
+/// What a link shares, by the name its toggle ends in, and its label.
 const SHARED: [(&str, &str); 11] = [
     ("edit", "Edit"),
     ("height", "Height"),
@@ -51,17 +51,17 @@ const SHARED: [(&str, &str); 11] = [
     ("active", "On"),
 ];
 
-fn group_name(n: usize, part: &str) -> String {
+fn link_name(n: usize, part: &str) -> String {
     format!("mx:g{n}:{part}")
 }
 
-/// The widgets of the groups' list, by name.
+/// The widgets of the links' list, by name.
 pub(super) fn names() -> Vec<String> {
-    let mut names = vec![GROUP.to_string(), VCA.to_string(), QUICK.to_string()];
-    for n in 0..GROUPS {
-        names.push(group_name(n, "name"));
-        names.push(group_name(n, "remove"));
-        names.extend(SHARED.iter().map(|(part, _)| group_name(n, part)));
+    let mut names = vec![LINK_HELD.to_string(), VCA.to_string(), QUICK.to_string()];
+    for n in 0..LINKS {
+        names.push(link_name(n, "name"));
+        names.push(link_name(n, "remove"));
+        names.extend(SHARED.iter().map(|(part, _)| link_name(n, part)));
     }
     names
 }
@@ -98,13 +98,13 @@ fn edit_with(edit: &mut Vec<EditLink>, link: EditLink, on: bool) {
     edit.sort_by_key(|e| *e as u8);
 }
 
-/// **What a groups' verb is handed by a script**, beside its name.
+/// **What a links' verb is handed by a script**, beside its name.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 struct Args {
-    /// The group, by id.
+    /// The link, by id.
     #[serde(default)]
-    group: Option<u64>,
-    /// The tracks a new group or VCA holds, or a group's new members; the
+    link: Option<u64>,
+    /// The tracks a new link or VCA holds, or a link's new members; the
     /// tracks of the boxes held when none are named.
     #[serde(default)]
     tracks: Option<Vec<u64>>,
@@ -138,8 +138,8 @@ impl MultitrackEditor {
         self.quick.as_ref()
     }
 
-    /// What a group is called in the list.
-    fn group_label(
+    /// What a link is called in the list.
+    fn link_label(
         multitrack: &clausters_document::multitrack::Multitrack,
         set: &LinkSet,
     ) -> String {
@@ -149,9 +149,9 @@ impl MultitrackEditor {
             (None, Some(vca)) => multitrack
                 .track(vca)
                 .map_or_else(|| "VCA".to_string(), picture::label),
-            // a group of a file that named none: its rank in the list
+            // a link of a file that named none: its rank in the list
             (None, None) => format!(
-                "Group {}",
+                "Link {}",
                 multitrack
                     .links
                     .iter()
@@ -161,14 +161,14 @@ impl MultitrackEditor {
         }
     }
 
-    /// **The groups' widgets with what they show.**
-    pub(super) fn groups_shown(&self) -> Vec<Shown> {
+    /// **The links' widgets with what they show.**
+    pub(super) fn links_shown(&self) -> Vec<Shown> {
         let multitrack = self.multitrack().clone();
         let mut out: Vec<Shown> = vec![
             (
-                GROUP.into(),
+                LINK_HELD.into(),
                 "button",
-                props(&[("label", json!("Group the held tracks"))]),
+                props(&[("label", json!("Link the held tracks"))]),
             ),
             (
                 VCA.into(),
@@ -184,16 +184,16 @@ impl MultitrackEditor {
                 ]),
             ),
         ];
-        for (n, set) in multitrack.links.iter().take(GROUPS).enumerate() {
+        for (n, set) in multitrack.links.iter().take(LINKS).enumerate() {
             let members = set.members.len();
             out.push((
-                group_name(n, "name"),
+                link_name(n, "name"),
                 "label",
                 props(&[(
                     "text",
                     json!(format!(
                         "{} ({members})",
-                        Self::group_label(&multitrack, set)
+                        Self::link_label(&multitrack, set)
                     )),
                 )]),
             ));
@@ -208,13 +208,13 @@ impl MultitrackEditor {
                 };
                 // unlabelled: its column's heading names it
                 out.push((
-                    group_name(n, part),
+                    link_name(n, part),
                     "toggle",
                     props(&[("value", json!(u8::from(on)))]),
                 ));
             }
             out.push((
-                group_name(n, "remove"),
+                link_name(n, "remove"),
                 "button",
                 props(&[("label", json!("Remove"))]),
             ));
@@ -222,32 +222,32 @@ impl MultitrackEditor {
         out
     }
 
-    /// **The groups' part of the mixer**: what makes one, the quick link,
-    /// and a table of the groups, what each shares named over its column.
-    pub(super) fn groups_part(&self, widget: &dyn Fn(&str) -> Option<Value>) -> Vec<Value> {
+    /// **The links' part of the mixer**: what makes one, the quick link,
+    /// and a table of the links, what each shares named over its column.
+    pub(super) fn links_part(&self, widget: &dyn Fn(&str) -> Option<Value>) -> Vec<Value> {
         // **packed**: each button as wide as what it says, never an equal
         // share of the row that cuts the longer caption
         let row = |widgets: Vec<Option<Value>>| -> Value {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4, "hug": true,
                 "pack": true, "children": (widgets.into_iter().flatten().collect::<Vec<_>>())})
         };
-        let mut part = vec![row(vec![widget(GROUP), widget(VCA), widget(QUICK)])];
-        let count = self.multitrack().links.len().min(GROUPS);
+        let mut part = vec![row(vec![widget(LINK_HELD), widget(VCA), widget(QUICK)])];
+        let count = self.multitrack().links.len().min(LINKS);
         if count == 0 {
             part.push(json!({"type": "label", "muted": 1,
-                "text": "No groups: hold the tracks by their headers (Ctrl adds one), then group them"}));
+                "text": "No links: hold the tracks by their headers (Ctrl adds one), then link them"}));
             return part;
         }
-        // **a table**: what a group shares named once over its column, and
-        // each group a row of switches under those names
+        // **a table**: what a link shares named once over its column, and
+        // each link a row of switches under those names
         let head = |text: &str| json!({"type": "label", "text": text, "muted": 1});
-        let mut table = vec![head("Group")];
+        let mut table = vec![head("Link")];
         table.extend(SHARED.iter().map(|(_, label)| head(label)));
         table.push(head(""));
         for n in 0..count {
-            table.extend(widget(&group_name(n, "name")));
-            table.extend(SHARED.iter().filter_map(|(p, _)| widget(&group_name(n, p))));
-            table.extend(widget(&group_name(n, "remove")));
+            table.extend(widget(&link_name(n, "name")));
+            table.extend(SHARED.iter().filter_map(|(p, _)| widget(&link_name(n, p))));
+            table.extend(widget(&link_name(n, "remove")));
         }
         part.push(crate::panels::unstretched(
             json!({"type": "layout", "flow": "grid",
@@ -255,13 +255,13 @@ impl MultitrackEditor {
                 "children": table}),
         ));
         part.push(json!({"type": "label", "muted": 1,
-            "text": "A switch on: what is done to one track of the group is done to the others"}));
+            "text": "A switch on: what is done to one track of the link is done to the others"}));
         part
     }
 
-    /// **A widget of the groups' list spoke**: `None` for one that is not
+    /// **A widget of the links' list spoke**: `None` for one that is not
     /// the list's.
-    pub(super) fn groups_event(
+    pub(super) fn links_event(
         &mut self,
         name: &str,
         tag: &str,
@@ -270,8 +270,8 @@ impl MultitrackEditor {
     ) -> Option<(Option<String>, Vec<Correction>)> {
         let pressed = || crate::panels::clicked(tag);
         match name {
-            GROUP | VCA if !pressed() => return Some((None, Vec::new())),
-            GROUP => return Some(self.link_verb("make_group", &[], out)),
+            LINK_HELD | VCA if !pressed() => return Some((None, Vec::new())),
+            LINK_HELD => return Some(self.link_verb("make_link", &[], out)),
             VCA => return Some(self.link_verb("make_vca", &[], out)),
             QUICK => {
                 let on = value.is_none_or(|v| v != 0.0);
@@ -286,20 +286,20 @@ impl MultitrackEditor {
         let (n, part) = rest.split_once(':')?;
         let n: usize = n.parse().ok()?;
         let set = self.multitrack().links.get(n)?.clone();
-        let group = json!(set.id.0);
+        let link = json!(set.id.0);
         if part == "remove" {
             if !pressed() {
                 return Some((None, Vec::new()));
             }
-            return Some(self.link_verb("remove_group", &[json!({"group": group})], out));
+            return Some(self.link_verb("remove_link", &[json!({"link": link})], out));
         }
         let on = value? != 0.0;
         let args = match part {
-            "edit" => json!({"group": group, "edit": on}),
-            "height" => json!({"group": group, "height": on}),
-            "lanes" => json!({"group": group, "lanes": on}),
-            "relative" => json!({"group": group, "relative": on}),
-            "active" => json!({"group": group, "active": on}),
+            "edit" => json!({"link": link, "edit": on}),
+            "height" => json!({"link": link, "height": on}),
+            "lanes" => json!({"link": link, "lanes": on}),
+            "relative" => json!({"link": link, "relative": on}),
+            "active" => json!({"link": link, "active": on}),
             part => {
                 let attr = mix_of(part)?;
                 let mut mix: Vec<MixLink> =
@@ -308,14 +308,14 @@ impl MultitrackEditor {
                     mix.push(attr);
                 }
                 mix.sort_by_key(|m| MixLink::ALL.iter().position(|a| a == m));
-                json!({"group": group, "mix": mix})
+                json!({"link": link, "mix": mix})
             }
         };
-        Some(self.link_verb("set_group", &[args], out))
+        Some(self.link_verb("set_link", &[args], out))
     }
 
     /// **The tracks' edits a gesture or a verb states, with the quick
-    /// link's mix carried**: what the document does for a stored group, the
+    /// link's mix carried**: what the document does for a stored link, the
     /// window does for its own.
     pub(super) fn quick_mix(&self, payloads: &mut [Value]) {
         let Some(quick) = &self.quick else {
@@ -338,7 +338,7 @@ impl MultitrackEditor {
         }
     }
 
-    /// The tracks a groups' verb names, or those of the boxes held.
+    /// The tracks a links' verb names, or those of the boxes held.
     fn named_tracks(&self, tracks: Option<&Vec<u64>>) -> Vec<NodeId> {
         match tracks {
             Some(ids) => ids.iter().copied().map(NodeId).collect(),
@@ -346,7 +346,7 @@ impl MultitrackEditor {
         }
     }
 
-    /// **A groups' verb**, from the window or a script.
+    /// **A links' verb**, from the window or a script.
     pub(super) fn link_verb(
         &mut self,
         tag: &str,
@@ -377,11 +377,11 @@ impl MultitrackEditor {
             return (None, self.mixer_corrections());
         }
         let label = match tag {
-            "make_group" | "make_vca" => {
+            "make_link" | "make_vca" => {
                 let members = self.named_tracks(args.tracks.as_ref());
                 if members.is_empty() || !known(&members) {
                     return (
-                        Some("a group names its tracks: hold boxes on them".into()),
+                        Some("a link names its tracks: hold the tracks or boxes on them".into()),
                         Vec::new(),
                     );
                 }
@@ -390,14 +390,14 @@ impl MultitrackEditor {
                 } else {
                     LinkSet::linked(NodeId(fresh + 2), members)
                 };
-                // **a group is named as a track a hand adds is**: the
-                // first number no group is called by
+                // **a link is named as a track a hand adds is**: the
+                // first number no link is called by
                 set.name = args.name.clone().or_else(|| {
-                    (tag == "make_group").then(|| {
+                    (tag == "make_link").then(|| {
                         (1..)
-                            .map(|n| format!("Group {n}"))
+                            .map(|n| format!("Link {n}"))
                             .find(|n| !sets.iter().any(|s| s.name.as_deref() == Some(n)))
-                            .expect("a number no group is called by")
+                            .expect("a number no link is called by")
                     })
                 });
                 if let Some(edit) = args.edit {
@@ -433,17 +433,17 @@ impl MultitrackEditor {
                 if tag == "make_vca" {
                     "make a VCA"
                 } else {
-                    "make a group"
+                    "make a link"
                 }
             }
-            "set_group" | "remove_group" => {
+            "set_link" | "remove_link" => {
                 let Some(at) = args
-                    .group
+                    .link
                     .and_then(|g| sets.iter().position(|s| s.id == NodeId(g)))
                 else {
-                    return (Some("no such group".into()), Vec::new());
+                    return (Some("no such link".into()), Vec::new());
                 };
-                if tag == "remove_group" {
+                if tag == "remove_link" {
                     // **a VCA goes with its track**, which has no audio and
                     // is nothing without the set it scales
                     if let Some(vca) = sets.remove(at).vca {
@@ -452,7 +452,7 @@ impl MultitrackEditor {
                             set.members.retain(|m| *m != vca);
                         }
                     }
-                    "remove a group"
+                    "remove a link"
                 } else {
                     let set = &mut sets[at];
                     if let Some(name) = &args.name {
@@ -483,7 +483,7 @@ impl MultitrackEditor {
                     if let Some(active) = args.active {
                         set.active = active;
                     }
-                    "set a group"
+                    "set a link"
                 }
             }
             _ => return (None, Vec::new()),

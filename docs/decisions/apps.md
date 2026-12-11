@@ -2763,7 +2763,9 @@ separates them (`routing`'s feed, containment and output; `links`):
 - **A link shares** attributes between tracks and carries no signal: the
   edit and mix link sets, the VCA, the quick link. The window and the
   clients call it a link, as the structure is called, and never a group;
-  "group" is left for the server's node groups.
+  "group" is left for the server's node groups and for a region group
+  (regions selected and edited as one), which name structures of their
+  own.
 
 **Consequence.** A folder can be made empty, filled and emptied, and
 summed or not, by a hand and by a script; a track's mute and solo are

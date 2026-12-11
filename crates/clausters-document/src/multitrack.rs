@@ -1149,7 +1149,7 @@ pub struct Track {
     #[serde(default, skip_serializing_if = "Opaque::is_empty")]
     pub config: Opaque,
     /// **What it plays** ([`routing::Feed`]): its regions, or a bus other
-    /// tracks write -- a group, a return.
+    /// tracks write -- a bus track, a return.
     #[serde(default, skip_serializing_if = "Feed::is_regions")]
     pub feed: Feed,
     /// **Where its output goes**: the bus with this id, or the master
@@ -1484,10 +1484,10 @@ pub struct Multitrack {
     #[serde(default, skip_serializing_if = "Defaults::is_default")]
     pub defaults: Defaults,
     /// **The session's buses** ([`routing::Bus`]): what outputs and sends
-    /// write and a group reads.
+    /// write and a bus track reads.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub buses: Vec<Bus>,
-    /// **The link sets** ([`links::LinkSet`]): edit groups, mix groups and
+    /// **The link sets** ([`links::LinkSet`]): edit links, mix links and
     /// VCAs, tracks sharing attributes.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub links: Vec<LinkSet>,
