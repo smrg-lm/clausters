@@ -397,6 +397,52 @@
       "w": 90.0
      }
     ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      4,
+      "D4 quarter, measure 1"
+     ],
+     [
+      5,
+      "F4 quarter, measure 1"
+     ],
+     [
+      6,
+      "A4 quarter, measure 1"
+     ],
+     [
+      7,
+      "quarter rest, measure 1"
+     ],
+     [
+      8,
+      "F4 quarter, measure 1"
+     ],
+     [
+      10,
+      "D4 quarter, measure 1"
+     ],
+     [
+      11,
+      "B4 quarter, measure 1"
+     ],
+     [
+      12,
+      "barline"
+     ]
+    ],
     "step": 90.0,
     "systems": [
      [
@@ -821,6 +867,52 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      4,
+      "C4 quarter, measure 1"
+     ],
+     [
+      5,
+      "E4 quarter, measure 1"
+     ],
+     [
+      6,
+      "G4 quarter, measure 1"
+     ],
+     [
+      7,
+      "quarter rest, measure 1"
+     ],
+     [
+      8,
+      "F4 quarter, measure 1"
+     ],
+     [
+      10,
+      "D4 quarter, measure 1"
+     ],
+     [
+      11,
+      "B4 quarter, measure 1"
+     ],
+     [
+      12,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [
@@ -1375,6 +1467,60 @@
       "w": 90.0
      }
     ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      3,
+      "A4 dotted quarter, measure 1"
+     ],
+     [
+      4,
+      "A4 eighth, measure 1"
+     ],
+     [
+      5,
+      "quarter rest, measure 1"
+     ],
+     [
+      6,
+      "B4 dotted half, measure 1"
+     ],
+     [
+      7,
+      "tie"
+     ],
+     [
+      8,
+      "barline"
+     ],
+     [
+      9,
+      "measure 2"
+     ],
+     [
+      10,
+      "B4 dotted half, measure 1"
+     ],
+     [
+      11,
+      "C5 half, measure 2"
+     ],
+     [
+      12,
+      "barline"
+     ]
+    ],
     "step": 90.0,
     "systems": [
      [
@@ -1927,6 +2073,60 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      3,
+      "G4 dotted quarter, measure 1"
+     ],
+     [
+      4,
+      "A4 eighth, measure 1"
+     ],
+     [
+      5,
+      "quarter rest, measure 1"
+     ],
+     [
+      6,
+      "B4 dotted half, measure 1"
+     ],
+     [
+      7,
+      "tie"
+     ],
+     [
+      8,
+      "barline"
+     ],
+     [
+      9,
+      "measure 2"
+     ],
+     [
+      10,
+      "B4 dotted half, measure 1"
+     ],
+     [
+      11,
+      "C5 half, measure 2"
+     ],
+     [
+      12,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [
@@ -2553,6 +2753,64 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      3,
+      "D4 quarter, measure 1"
+     ],
+     [
+      4,
+      "D4 quarter, measure 1"
+     ],
+     [
+      5,
+      "E4 quarter, measure 1"
+     ],
+     [
+      6,
+      "F4 quarter, measure 1"
+     ],
+     [
+      7,
+      "barline"
+     ],
+     [
+      8,
+      "measure 2"
+     ],
+     [
+      9,
+      "G4 quarter, measure 2"
+     ],
+     [
+      10,
+      "A4 quarter, measure 2"
+     ],
+     [
+      11,
+      "B4 quarter, measure 2"
+     ],
+     [
+      12,
+      "C5 quarter, measure 2"
+     ],
+     [
+      13,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [
@@ -3195,6 +3453,64 @@
       "w": 90.0
      }
     ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      3,
+      "C4 quarter, measure 1"
+     ],
+     [
+      4,
+      "D4 quarter, measure 1"
+     ],
+     [
+      5,
+      "E4 quarter, measure 1"
+     ],
+     [
+      6,
+      "F4 quarter, measure 1"
+     ],
+     [
+      7,
+      "barline"
+     ],
+     [
+      8,
+      "measure 2"
+     ],
+     [
+      9,
+      "G4 quarter, measure 2"
+     ],
+     [
+      10,
+      "A4 quarter, measure 2"
+     ],
+     [
+      11,
+      "B4 quarter, measure 2"
+     ],
+     [
+      12,
+      "C5 quarter, measure 2"
+     ],
+     [
+      13,
+      "barline"
+     ]
+    ],
     "step": 90.0,
     "systems": [
      [
@@ -3820,6 +4136,64 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      3,
+      "D4 quarter, measure 1"
+     ],
+     [
+      4,
+      "D4 quarter, measure 1"
+     ],
+     [
+      5,
+      "E4 quarter, measure 1"
+     ],
+     [
+      6,
+      "F4 quarter, measure 1"
+     ],
+     [
+      7,
+      "barline"
+     ],
+     [
+      8,
+      "measure 2"
+     ],
+     [
+      9,
+      "G4 quarter, measure 2"
+     ],
+     [
+      10,
+      "A4 quarter, measure 2"
+     ],
+     [
+      11,
+      "B4 quarter, measure 2"
+     ],
+     [
+      12,
+      "C5 quarter, measure 2"
+     ],
+     [
+      13,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [
@@ -4465,6 +4839,64 @@
       "w": 90.0
      }
     ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      2,
+      "time signature"
+     ],
+     [
+      3,
+      "C4 quarter, measure 1"
+     ],
+     [
+      4,
+      "D4 quarter, measure 1"
+     ],
+     [
+      5,
+      "E4 quarter, measure 1"
+     ],
+     [
+      6,
+      "F4 quarter, measure 1"
+     ],
+     [
+      7,
+      "barline"
+     ],
+     [
+      8,
+      "measure 2"
+     ],
+     [
+      9,
+      "G4 quarter, measure 2"
+     ],
+     [
+      10,
+      "A4 quarter, measure 2"
+     ],
+     [
+      11,
+      "B4 quarter, measure 2"
+     ],
+     [
+      12,
+      "C5 quarter, measure 2"
+     ],
+     [
+      13,
+      "barline"
+     ]
+    ],
     "step": 90.0,
     "systems": [
      [
@@ -4952,6 +5384,48 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      3,
+      "time signature"
+     ],
+     [
+      4,
+      "G3 quarter, measure 1"
+     ],
+     [
+      5,
+      "G3 quarter, measure 1"
+     ],
+     [
+      6,
+      "A3 quarter, measure 1"
+     ],
+     [
+      7,
+      "barline"
+     ],
+     [
+      8,
+      "measure 2"
+     ],
+     [
+      9,
+      "Bb3 quarter, measure 2"
+     ],
+     [
+      11,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [
@@ -5441,6 +5915,48 @@
       "w": 90.0
      }
     ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      3,
+      "time signature"
+     ],
+     [
+      4,
+      "F3 quarter, measure 1"
+     ],
+     [
+      5,
+      "G3 quarter, measure 1"
+     ],
+     [
+      6,
+      "A3 quarter, measure 1"
+     ],
+     [
+      7,
+      "barline"
+     ],
+     [
+      8,
+      "measure 2"
+     ],
+     [
+      9,
+      "Bb3 quarter, measure 2"
+     ],
+     [
+      11,
+      "barline"
+     ]
+    ],
     "step": 90.0,
     "systems": [
      [
@@ -5882,6 +6398,48 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      4,
+      "time signature"
+     ],
+     [
+      5,
+      "D4 quarter, measure 1"
+     ],
+     [
+      6,
+      "D4 quarter, measure 1"
+     ],
+     [
+      7,
+      "Eb4 quarter, measure 1"
+     ],
+     [
+      8,
+      "F4 quarter, measure 1"
+     ],
+     [
+      9,
+      "dynamic"
+     ],
+     [
+      10,
+      "trill"
+     ],
+     [
+      11,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [
@@ -6339,6 +6897,48 @@
       ],
       "w": 90.0
      }
+    ],
+    "said": [
+     [
+      0,
+      "measure 1"
+     ],
+     [
+      1,
+      "clef"
+     ],
+     [
+      4,
+      "time signature"
+     ],
+     [
+      5,
+      "C4 quarter, measure 1"
+     ],
+     [
+      6,
+      "D4 quarter, measure 1"
+     ],
+     [
+      7,
+      "Eb4 quarter, measure 1"
+     ],
+     [
+      8,
+      "F4 quarter, measure 1"
+     ],
+     [
+      9,
+      "dynamic"
+     ],
+     [
+      10,
+      "trill"
+     ],
+     [
+      11,
+      "barline"
+     ]
     ],
     "step": 90.0,
     "systems": [

@@ -45,6 +45,12 @@ export interface Page {
     cursors: Record<string, number>[];
     /** One `{t, dur, pitch, id}` per note (ms and MIDI pitch). Client-side. */
     notes: { t: number; dur: number; pitch: number; id: string }[];
+    /**
+     * What each id is, in words, from the model that wrote the page (a note's
+     * pitch, value and measure); the status bar shows the one under the
+     * pointer. Absent for a page from elsewhere.
+     */
+    said?: Record<string, string>;
     [key: string]: unknown;
 }
 

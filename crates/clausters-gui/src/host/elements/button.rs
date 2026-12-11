@@ -210,6 +210,11 @@ fn from_props(props: &Map<String, Value>) -> Button {
 }
 
 impl Element for Button {
+    /// The button under the pointer says its name.
+    fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
+        Some((self.label.as_deref(), crate::host::widget::Held::Nothing))
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &[]
     }

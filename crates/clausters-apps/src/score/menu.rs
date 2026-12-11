@@ -529,6 +529,10 @@ mod tests {
         );
         for entry in &all {
             let verb = entry["verb"].as_str().expect("a verb");
+            // the look is the host's, which performs it and tells no editor
+            if crate::chrome::LOOK.contains(&verb) {
+                continue;
+            }
             match read(verb, entry["checked"].as_bool().map(i64::from)) {
                 Pick::Unknown => panic!("{verb} is a verb nothing reads"),
                 Pick::Act(action) => {
@@ -570,10 +574,10 @@ mod tests {
                 "new_file",
                 "open_file",
                 "open_recent",
+                "close",
                 "theme_light",
                 "theme_dark",
-                "theme_system",
-                "close"
+                "theme_system"
             ]
         );
     }

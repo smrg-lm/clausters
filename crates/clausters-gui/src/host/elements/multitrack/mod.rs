@@ -693,6 +693,12 @@ impl Element for Multitrack {
         !self.curves.is_empty() || !self.layers.is_empty()
     }
 
+    /// **The curve under the pointer, said**: its label and its value.
+    fn reading(&self, ctx: &Ctx) -> Option<String> {
+        let at = ctx.world.cursor?;
+        self.curve_readout(at, ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+    }
+
     /// **The takes its clips are windows onto**, by server buffer number, and
     /// the buses its meters read.
     ///

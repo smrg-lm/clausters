@@ -165,12 +165,6 @@ its plan; the plan is where its acceptance is read.
   every sample back. **The decision:** whether it is worth a command, and
   whether `plot` is one of its users, and which example shows it.
 
-- ⬜ **What is under the pointer is said in three places** *(`crates/clausters-gui/PLAN.md`,
-  Found by use)*. The roll says it on the status bar, the audio editor and
-  the multitrack in their views, the score nowhere. **The decision:** one
-  mechanism on the bar for every view, and whether a control under the
-  pointer is said there too.
-
 - ⬜ **The audio editor's Edit menu names one entry per kind of edit**
   *(`crates/clausters-apps/PLAN.md`, Future directions)*. Apply gain envelope
   does not scale to a second process, and several effects per file need

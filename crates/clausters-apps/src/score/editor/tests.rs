@@ -2419,9 +2419,8 @@ fn the_page_of_a_sequence_is_on_the_sequence_s_time() {
     // what an engraver says of a page with no tempo written: 120 quarters a
     // minute, so the second, third and fourth beats at 500, 1000 and 1500 ms
     let engraved = || Page {
-        draw: Default::default(),
         cursors: vec![at(0.0), at(500.0), at(1000.0), at(1500.0)],
-        notes: Vec::new(),
+        ..Page::default()
     };
     let times = |editor: &ScoreEditor| {
         let mut page = engraved();

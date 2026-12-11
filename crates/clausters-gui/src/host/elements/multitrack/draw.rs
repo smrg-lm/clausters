@@ -401,7 +401,6 @@ impl Multitrack {
         }
         self.paint_comping(d, ctx);
         self.paint_landing(d, ctx);
-        self.draw_readout(d, ctx);
     }
 
     /// **The span a hand sweeps over a take lane**, over the lane's row, in
@@ -429,30 +428,11 @@ impl Multitrack {
         mesh.border(span, m.divider_w, theme.selected_edge);
     }
 
-    /// **What the hover reads over a curve**: its label and its value, in the
-    /// bottom-right corner of the tracks -- a break-point's own value when the
-    /// pointer is on one. A row answers anywhere over its body, a clip
-    /// envelope on its line or its points, as a press does.
-    fn draw_readout(&self, d: &mut Draw, ctx: &Ctx) {
-        let Some(at) = ctx.world.cursor else {
-            return;
-        };
-        let Some(text) = self.curve_readout(at, ctx.rect, ctx.indent, ctx.metrics, ctx.time) else {
-            return;
-        };
-        let over = track::track_body(ctx.rect, false, ctx.indent, ctx.metrics);
-        let (_, m, theme) = d.parts();
-        let room = over.w - 2.0 * m.pad;
-        let w = font::width(&text, m.caption_scale).min(room);
-        let (x, y) = (
-            over.x + over.w - w - m.pad,
-            over.y + over.h - font::height(m.caption_scale) - 2.0,
-        );
-        let (scale, color) = (m.caption_scale, theme.ruler_text);
-        crate::host::graphics::plate_text(d, &text, x, y, room, scale, color);
-    }
-
-    /// The text [`Self::draw_readout`] draws, or `None` off every curve.
+    /// **What the hover reads over a curve**: its label and its value -- a
+    /// break-point's own value when the pointer is on one -- or `None` off
+    /// every curve. A row answers anywhere over its body, a clip envelope on
+    /// its line or its points, as a press does. The status bar says it
+    /// ([`Element::reading`](crate::host::widget::Element::reading)).
     pub(super) fn curve_readout(
         &self,
         at: (f64, f64),

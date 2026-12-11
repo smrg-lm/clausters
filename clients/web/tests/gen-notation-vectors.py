@@ -99,8 +99,8 @@ def normalized(page: dict) -> dict:
     ``elements`` is a list of those same ids rather than objects carrying one,
     so it is normalized by name: leaving it raw would compare two engravings'
     minted ids directly, which is the one thing this normalization exists to
-    avoid. ``kinds`` is keyed by them, so it becomes ``[index, kind]`` pairs in
-    index order."""
+    avoid. ``kinds`` and ``said`` are keyed by them, so each becomes
+    ``[index, value]`` pairs in index order."""
     ids: dict = {}
 
     def index(value):
@@ -113,7 +113,7 @@ def normalized(page: dict) -> dict:
             return {k: (index(v) if k == "id" and isinstance(v, str)
                         else [index(e) for e in v] if k == "elements"
                         else sorted([index(i), kind] for i, kind in v.items())
-                        if k == "kinds"
+                        if k in ("kinds", "said")
                         else walk(v))
                     for k, v in value.items()}
         if isinstance(value, list):

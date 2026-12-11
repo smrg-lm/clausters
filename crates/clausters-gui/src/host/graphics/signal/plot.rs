@@ -38,7 +38,6 @@ use crate::host::graphics::meters::{self, fraction};
 use crate::host::ruler::{self, TimeUnit};
 use crate::host::values::{Ruler, RulerDir};
 use clausters_gui_draw::draw::Draw;
-use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::with_alpha;
@@ -459,26 +458,35 @@ fn bin_at_column(
     ((hz * spec.fft_size as f64 / (spec.nyquist * 2.0)) as f32).clamp(0.0, (n_bins - 1) as f32)
 }
 
-/// Draws the hover readout into the overlay mesh: a hairline at the cursor, a
-/// marker dot on the trace under it, and the x/y values named in the body's
-/// bottom-right corner -- the exact sample (index/time and value) on the signal
-/// view, the bin (frequency per the scale, level in dB) on the spectrum view.
-pub fn draw_readout(d: &mut Draw, rect: Rect, p: &PlotParams, cursor: (f64, f64)) {
-    let (over, m, theme) = d.parts();
+/// **What the pointer reads over a plot**: the x/y values it names -- the
+/// exact sample (index/time and value) on the signal view, the bin (frequency
+/// per the scale, level in dB) on the spectrum view -- which the status bar
+/// says, and where the mark of it stands on the trace ([`draw_marker`]).
+/// `None` off the body.
+pub struct Readout {
+    pub text: String,
+    /// The row the mark's hairline runs down.
+    pub row: Rect,
+    /// The point on the trace the dot is drawn at.
+    pub at: (f32, f32),
+}
+
+/// The plot's [`Readout`] at `cursor`, or `None` off its body.
+pub fn readout(rect: Rect, p: &PlotParams, m: &Metrics, cursor: (f64, f64)) -> Option<Readout> {
     let g = geometry(rect, p, m);
     let (cx, cy) = cursor;
     if g.body.w <= 0.0 || g.body.h <= 0.0 || !g.body.contains(cx, cy) {
-        return;
+        return None;
     }
     let frac = ((cx - g.body.x as f64) / g.body.w.max(1.0) as f64).clamp(0.0, 1.0);
     let channel_i = channel_at(g.body, g.channels, cy);
     let row = channel_rect(g.body, g.channels, channel_i);
-    let text = match p.view {
+    Some(match p.view {
         PlotView::Signal => {
             let channels = p.channels.max(1);
             let n = frames_of(p);
             if n == 0 {
-                return;
+                return None;
             }
             let i = ((frac * (n - 1) as f64).round() as usize).min(n - 1);
             let ch = channel_under_cursor(p, &g, channel_i, i, cy);
@@ -486,7 +494,6 @@ pub fn draw_readout(d: &mut Draw, rect: Rect, p: &PlotParams, cursor: (f64, f64)
             let (lo, hi) = value_range(p);
             let x = row.x + row.w * (i as f64 / (n - 1).max(1) as f64) as f32;
             let y = row.y + row.h * (1.0 - fraction(v, lo, hi));
-            hairline_and_dot(&mut Draw::new(over, m, theme), row, x, y);
             let pos = match x_unit(p) {
                 TimeUnit::Seconds => {
                     let secs_per_px = (n - 1) as f64 / p.sample_rate / g.body.w.max(1.0) as f64;
@@ -495,16 +502,19 @@ pub fn draw_readout(d: &mut Draw, rect: Rect, p: &PlotParams, cursor: (f64, f64)
                 _ => ruler::readout_samples(i as f64),
             };
             let value = ruler::readout_value(v as f64, (hi - lo) as f64);
-            if channels > 1 {
+            let text = if channels > 1 {
                 format!("{pos}  CH{ch} {value}")
             } else {
                 format!("{pos}  {value}")
+            };
+            Readout {
+                text,
+                row,
+                at: (x, y),
             }
         }
         PlotView::Spectrum => {
-            let Some(spec) = p.spectrum else {
-                return;
-            };
+            let spec = p.spectrum?;
             let nyquist = spec.nyquist.max(1.0);
             let f_lo = ruler::axis_floor(p.freq_scale, f64::from(p.tuning), nyquist);
             let hz =
@@ -516,36 +526,31 @@ pub fn draw_readout(d: &mut Draw, rect: Rect, p: &PlotParams, cursor: (f64, f64)
             };
             let curve = match spec.curves.get(ch) {
                 Some(c) if !c.is_empty() => c,
-                _ => return,
+                _ => return None,
             };
             let bin = ((hz * spec.fft_size as f64 / (nyquist * 2.0)).round() as usize)
                 .min(curve.len() - 1);
             let db = curve[bin];
             let (dlo, dhi) = (p.db_floor, p.db_ceil.max(p.db_floor + 1.0));
             let y = row.y + row.h * (1.0 - fraction(db, dlo, dhi));
-            hairline_and_dot(&mut Draw::new(over, m, theme), row, cx as f32, y);
             let tag = if spec.curves.len() > 1 {
                 format!("CH{ch} ")
             } else {
                 String::new()
             };
-            format!("{} HZ  {tag}{db:.1} DB", hz.round() as i64)
+            Readout {
+                text: format!("{} HZ  {tag}{db:.1} DB", hz.round() as i64),
+                row,
+                at: (cx as f32, y),
+            }
         }
-    };
-    let w = font::width(&text, m.caption_scale);
-    let x = (g.body.x + g.body.w - w - m.pad).max(g.body.x);
-    let y = g.body.y + g.body.h - font::height(m.caption_scale) - 3.0;
-    // On a plate, for the same reason the timeline views' read-out is: the
-    // ground here is the trace, and a dense one swallows the line naming it.
-    crate::host::graphics::plate_text(
-        &mut Draw::new(over, m, theme),
-        &text,
-        x,
-        y.max(g.body.y),
-        w,
-        m.caption_scale,
-        with_alpha(theme.text, 0.9),
-    );
+    })
+}
+
+/// Draws the mark of a [`Readout`] into the overlay mesh: a hairline down
+/// its row at the pointer and a dot on the trace under it.
+pub fn draw_marker(d: &mut Draw, readout: &Readout) {
+    hairline_and_dot(d, readout.row, readout.at.0, readout.at.1);
 }
 
 /// The channel the readout names: the row's own channel when stacked; with
@@ -916,24 +921,15 @@ mod tests {
         let samples: Vec<f32> = (0..100).map(|i| i as f32).collect();
         let p = params(&samples, 1);
         let rect = Rect::new(0.0, 0.0, 400.0, 200.0);
-        let mut over = Mesh::new();
+        let m = Metrics::default();
         // Outside the widget: nothing.
-        draw_readout(
-            &mut Draw::new(&mut over, &Metrics::default(), &Theme::default()),
-            rect,
-            &p,
-            (1000.0, 1000.0),
-        );
-        assert!(over.is_empty());
-        // Inside the body: hairline + dot + text.
-        let g_probe = Rect::new(200.0, 100.0, 0.0, 0.0);
-        draw_readout(
-            &mut Draw::new(&mut over, &Metrics::default(), &Theme::default()),
-            rect,
-            &p,
-            (g_probe.x as f64, g_probe.y as f64),
-        );
-        assert!(!over.is_empty(), "hover inside the body draws the readout");
+        assert!(readout(rect, &p, &m, (1000.0, 1000.0)).is_none());
+        // Inside the body: the sample named, and its mark drawn.
+        let said = readout(rect, &p, &m, (200.0, 100.0)).expect("a reading in the body");
+        assert!(!said.text.is_empty());
+        let mut over = Mesh::new();
+        draw_marker(&mut Draw::new(&mut over, &m, &Theme::default()), &said);
+        assert!(!over.is_empty(), "the mark is drawn on the trace");
     }
 
     #[test]

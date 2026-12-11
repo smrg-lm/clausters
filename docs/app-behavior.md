@@ -307,6 +307,17 @@ code that keeps it lives.
 
 ## Views and layers
 
+- **What is under the pointer is said on the status bar, and only there.**
+  Every view says what the point under the pointer is through one
+  mechanism (`Element::reading`): the audio editor its time and value, the
+  roll a note, the multitrack a curve's value, the score an element as its
+  model says it. A control says its name and what it holds. No view writes
+  a reading over its own picture, so every application says it in the same
+  place; only a view that is a visualization set apart keeps one of its
+  own, and the mark on a picture (a plot's hairline) is the picture's.
+  *(Found 2026-12-11: four views wrote it on plates in four corners and
+  the score said nothing.)*
+
 - **Corrections address composed components.** A view's event and correction
   registry includes only widgets present in its current tree. Reserving a
   stable id for an optional component does not make it a correction target;

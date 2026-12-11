@@ -111,6 +111,16 @@ impl ScoreData {
                     .collect()
             })
             .unwrap_or_default();
+        // what each id is, said, by the model that wrote the page
+        data.said = props
+            .get("said")
+            .and_then(Value::as_object)
+            .map(|said| {
+                said.iter()
+                    .filter_map(|(id, text)| Some((id.clone(), text.as_str()?.to_string())))
+                    .collect()
+            })
+            .unwrap_or_default();
         data.systems = props
             .get("systems")
             .and_then(Value::as_array)

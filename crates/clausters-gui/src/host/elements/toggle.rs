@@ -95,6 +95,14 @@ impl Toggle {
 }
 
 impl Element for Toggle {
+    /// The switch under the pointer says its name and whether it is on.
+    fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
+        Some((
+            self.label.as_deref(),
+            crate::host::widget::Held::Switch(self.value),
+        ))
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &["value"]
     }

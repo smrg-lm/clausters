@@ -1293,3 +1293,52 @@ fn a_window_with_a_dialog_up_keeps_no_picture() {
         "the scrim and the dialog are in their own batch"
     );
 }
+
+/// **The control under the pointer says its name and what it holds** on the
+/// status bar, in the words a line of it says the control when a hand moves
+/// it: the tip before the label, a button by its name alone, and nothing
+/// off every control.
+#[test]
+fn the_control_under_the_pointer_is_said() {
+    let host = host_holding(
+        r#"{"type":"window","children":[
+            {"id":5,"type":"button","label":"Go","tip":"Start the pass"},
+            {"id":6,"type":"toggle","label":"M","tip":"Mute","value":1},
+            {"id":7,"type":"slider","label":"Level","value":0.25},
+            {"id":8,"type":"choice","label":"Wave","options":["Sine","Saw"],"index":1}]}"#,
+    );
+    let placed = host.layout_window(1, 800, 600).expect("laid out");
+    let middle = |id: i32| {
+        let r = placed
+            .iter()
+            .find(|p| p.widget.id == Some(id))
+            .expect("placed")
+            .rect;
+        ((r.x + r.w * 0.5) as f64, (r.y + r.h * 0.5) as f64)
+    };
+    let read = |cursor: (f64, f64)| {
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                cursor: Some(cursor),
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        picture(
+            host.window_def(1).expect("the window is defined"),
+            &inputs,
+            &host.theme,
+            &HashMap::new(),
+            &HashMap::new(),
+            (800, 600),
+        )
+        .reading
+    };
+    assert_eq!(read(middle(5)).as_deref(), Some("Start the pass"));
+    assert_eq!(read(middle(6)).as_deref(), Some("Mute on"));
+    assert_eq!(read(middle(7)).as_deref(), Some("Level 0.25"));
+    assert_eq!(read(middle(8)).as_deref(), Some("Wave: Saw"));
+    assert_eq!(read((790.0, 590.0)), None, "off every control");
+}

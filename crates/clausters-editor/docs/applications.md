@@ -35,10 +35,12 @@ The keys are a table you can change, in the `[gui.keys]` section of the
 configuration (see the server book's
 [configuration](https://clausters.readthedocs.io/en/latest/configuration.html)).
 
-In the notes editor the status line also says what is under the pointer:
-a note's pitch, velocity and channel. The audio editor shows the value under
-the pointer inside its view, and the multitrack a curve's value in the
-corner of its tracks.
+The status line also says what is under the pointer, in every application:
+the time and the value (or the frequency, over a spectrogram) in the audio
+editor, a note's pitch, velocity and channel in the notes editor, the value
+of a curve in the multitrack, and in the score editor what the element is --
+a note's pitch, its value and its measure. Over a button, a switch or a
+fader it says what the control is and what it holds.
 
 In the code editor there is one status line, at the foot of the editor's
 window, and it speaks for the pane you are working in: the session's state

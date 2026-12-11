@@ -12030,3 +12030,25 @@ module of its own.
   is the I-beam, and a press elsewhere still writes it. The caret and
   the selection are placed by `font::caret_x`, the function a press is
   read back through, where they were the width of what came before.
+
+- ✅ **What is under the pointer is said in three places, and not at all
+  in the score** *(2026-12-11, an eye pass over the one status bar;
+  fixed the same day)*. The bar's "Under the pointer" section was
+  `Element::reading`, and only the roll answered it. The audio editor drew
+  the time and value under the pointer on a plate in its view's corner,
+  the multitrack a curve's value on a plate in the corner of its tracks, a
+  curve standing alone in its field's corner, a plot in its body's, and the
+  score editor said nothing; the manual claimed the bar said a sample's
+  value and what a box is. **Decided:** what is under the pointer is said
+  on the bar and nowhere else, by one mechanism, unless a view is a special
+  visualization set apart (none of these was), and a control under the
+  pointer is said there too. **Fixed:** the time views' pass answers its
+  reading instead of drawing it (`draw_editor_overlay`); the multitrack,
+  the curve and the plot answer `Element::reading`, the plot keeping its
+  hairline and dot as the mark on its picture; the symbolic score's model
+  says each element of a page (`clausters_notation::said`: a note's pitch,
+  value and measure, a measure's number, a mark's kind), the page carries
+  it (`said`) and the score element looks the one under the pointer up; a
+  control says its name and what it holds through `Element::held`, in the
+  one wording `status::control_said`, which the lines of a moved control
+  now use too.

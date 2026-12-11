@@ -399,10 +399,11 @@ fn sweep_axis(
 }
 
 /// Draws the selection overlay and playhead of one timeline view -- both read
-/// off `chrome`, its navigation group's shared state -- plus its cursor readout
-/// when the pointer is inside the body. `channels` is the channel count of the
-/// stacked layout (1 when overlaid), so the vertical readout is computed within
-/// the channel's row under the cursor.
+/// off `chrome`, its navigation group's shared state -- and answers what is
+/// under the pointer when it is inside the body, which the status bar says
+/// ([`crate::host::status`], "Under the pointer"). `channels` is the channel
+/// count of the stacked layout (1 when overlaid), so the vertical reading is
+/// computed within the channel's row under the cursor.
 #[allow(clippy::too_many_arguments)] // one chrome pass, all inputs by value
 pub(super) fn draw_editor_overlay(
     mesh: &mut Mesh,
@@ -414,7 +415,7 @@ pub(super) fn draw_editor_overlay(
     inputs: &FrameInputs,
     vertical: Vertical,
     theme: &Theme,
-) {
+) -> Option<String> {
     let m = inputs.metrics;
     let nav = &chrome.nav;
     mesh.border(body, m.divider_w, theme.view_frame);
@@ -504,10 +505,11 @@ pub(super) fn draw_editor_overlay(
             theme.cursor,
         );
     }
-    // Cursor readout: time (per the ruler mode) plus value/frequency (per the
-    // vertical unit / frequency scale), in the body's bottom-right corner --
-    // pure math over the view mapping, within the channel's row under the cursor.
-    // In a pane the read-out is the body in hand's, as its gutter is.
+    // **What is under the pointer**: time (per the ruler mode) plus
+    // value/frequency (per the vertical unit / frequency scale) -- pure math
+    // over the view mapping, within the channel's row under the cursor, said
+    // on the status bar as every view's reading is. In a pane the reading is
+    // the body in hand's, as its gutter is.
     if let Some((cx, cy)) = inputs.world.cursor
         && body.contains(cx, cy)
         && item.rules_y
@@ -572,30 +574,18 @@ pub(super) fn draw_editor_overlay(
                 format!("{time}  {value}")
             }
         };
-        let w = font::width(&text, m.caption_scale);
-        let x = (body.x + body.w - w - m.pad).max(body.x);
-        let y = body.y + body.h - font::height(m.caption_scale) - 3.0;
-        // On a plate: the ground under it is the take or the spectrogram, and a
-        // read-out written straight onto either disappears into it exactly
-        // where the drawing is densest -- which is where a cursor usually is.
-        crate::host::graphics::plate_text(
-            &mut Draw::new(mesh, m, theme),
-            &text,
-            x,
-            y.max(body.y),
-            w,
-            m.caption_scale,
-            with_alpha(theme.text, 0.9),
-        );
+        return Some(text);
     }
+    None
 }
 
 /// Draws the timeline views (waveform/spectrogram): the field, time ruler and
 /// the vertical-ruler strip go into the base `mesh` (under the GPU view); the
-/// border, channel dividers, selection, playhead and cursor readout into `over`
-/// (drawn over it).
+/// border, channel dividers, selection and playhead into `over` (drawn over
+/// it).
 /// Answers the axes a take of no samples bounds ([`empty_axes`]), which the
-/// free-standing rulers over them rule at their start alone.
+/// free-standing rulers over them rule at their start alone, and what the
+/// view under the pointer reads there.
 pub(super) fn draw_timeline_meshes(
     mesh: &mut Mesh,
     over: &mut Mesh,
@@ -604,9 +594,13 @@ pub(super) fn draw_timeline_meshes(
     spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
     inputs: &FrameInputs,
     theme: &Theme,
-) -> std::collections::HashSet<crate::host::timeline::GroupKey> {
+) -> (
+    std::collections::HashSet<crate::host::timeline::GroupKey>,
+    Option<String>,
+) {
     let m = inputs.metrics;
     let empty = empty_axes(collected, waveforms, spectrograms);
+    let mut reading = None;
     // Timeline views (waveform/spectrogram): the field, time ruler and the
     // vertical-ruler strip go into the base mesh (under the GPU view); the
     // border, channel dividers, selection, playhead and cursor readout into the
@@ -967,7 +961,7 @@ pub(super) fn draw_timeline_meshes(
                 body,
             );
         }
-        draw_editor_overlay(
+        if let Some(said) = draw_editor_overlay(
             &mut *over,
             item,
             body,
@@ -980,9 +974,11 @@ pub(super) fn draw_timeline_meshes(
                 _ => Vertical::Value(look.domain),
             },
             th,
-        );
+        ) {
+            reading = Some(said);
+        }
     }
-    empty
+    (empty, reading)
 }
 
 /// **One layer that displays a take**, drawn by `draw` into the two meshes.
@@ -1279,7 +1275,15 @@ pub(super) fn draw_element_overlays(
         let under = inputs.world.cursor.is_some_and(|(x, y)| {
             p.rect.contains(x, y) && p.clip.is_none_or(|clip| clip.contains(x, y))
         });
-        if under && let Some(said) = el.reading(&ctx) {
+        // what it reads at the point, else the control it is, by its tip
+        // first ([`crate::host::status::control_said`])
+        let said = || {
+            el.reading(&ctx).or_else(|| {
+                let (label, held) = el.held()?;
+                crate::host::status::control_said(p.widget.tip.as_deref().or(label), held)
+            })
+        };
+        if under && let Some(said) = said() {
             reading = Some(said);
         }
     }

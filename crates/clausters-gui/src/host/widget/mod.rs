@@ -65,7 +65,7 @@ pub mod takes;
 mod tests;
 
 pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tree_axes};
-pub use element::{Claim, Element, Needs};
+pub use element::{Claim, Element, Held, Needs};
 pub use props::{
     Align, Anchor, Axis, DockEdge, EditorProps, Flow, GestureMap, GesturePlan, GestureStep, Group,
     Layout, Marker, MenuShown, Naming, Place, Range, Rate, Ruler, RulerDir, RulerY, ScrollView,

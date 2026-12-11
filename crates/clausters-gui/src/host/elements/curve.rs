@@ -535,38 +535,6 @@ impl Curve {
         ))
     }
 
-    /// Draws [`Self::readout`] in the field's top-right corner, right-aligned
-    /// inside the field and dropping its tail first where the field is
-    /// narrow, as a roll draws its own in its bottom-right one.
-    ///
-    /// **Hung as the roll's is sat**: the roll's sits two pixels over the
-    /// bottom edge and its ink hangs a [`font::descent`] below that; this one
-    /// hangs two pixels under the top edge with the [`font::ascent`] its ink
-    /// may reach above the body box cleared too, less the same descent, so the
-    /// gap between the ink and the edge is the roll's mirrored.
-    fn draw_readout(&self, d: &mut Draw, ctx: &Ctx, ax: &Axes) {
-        // On hover and while editing alike: a point being dragged is under the
-        // pointer that drags it, and a segment being bent under the one that
-        // bends it, so the readout follows the edit as it happens.
-        let Some(at) = ctx.world.cursor else {
-            return;
-        };
-        let rate = self.rate(ctx.world.sample_rate);
-        let Some(text) = self.readout(at, ax, rate, ctx.metrics) else {
-            return;
-        };
-        let m = ctx.metrics;
-        let room = ax.body.w - 2.0 * m.pad;
-        let w = font::width(&text, m.caption_scale).min(room);
-        let scale = m.caption_scale;
-        let (x, y) = (
-            ax.body.x + ax.body.w - w - m.pad,
-            ax.body.y + 2.0 + font::ascent(scale) - font::descent(scale),
-        );
-        let color = d.parts().2.ruler_text;
-        crate::host::graphics::plate_text(d, &text, x, y, room, m.caption_scale, color);
-    }
-
     /// The edit-back payload: the `"points"` tag plus the flat `t v shape curve`
     /// list -- the envelope's own units, which is what its owner applies.
     fn points_event(&self) -> Events {
@@ -681,17 +649,27 @@ impl Element for Curve {
         bpf::draw_marked(d, &ax, &self.points, lit, self.selected, &|i| {
             self.is_handle(i)
         });
-        if !self.body {
-            self.draw_readout(d, ctx, &ax);
-        } else if ctx.time.is_some_and(|t| t.rules_y) {
+        if self.body && ctx.time.is_some_and(|t| t.rules_y) {
             self.draw_gutter(d, ctx, &ax);
-            self.draw_readout(d, ctx, &ax);
         }
     }
 
     /// A curve standing on its own reads what is under the pointer.
     fn hover_readout(&self) -> bool {
         !self.body
+    }
+
+    /// **What is under the pointer, said** ([`Self::readout`]): on hover
+    /// and while editing alike, since a point being dragged is under the
+    /// pointer that drags it. A body says it where it rules the vertical,
+    /// the body in hand.
+    fn reading(&self, ctx: &Ctx) -> Option<String> {
+        if self.body && !ctx.time.is_some_and(|t| t.rules_y) {
+            return None;
+        }
+        let at = ctx.world.cursor?;
+        let ax = self.axes(ctx.rect, ctx.indent, ctx.metrics, ctx.time);
+        self.readout(at, &ax, self.rate(ctx.world.sample_rate), ctx.metrics)
     }
 
     fn info(&self) -> Vec<(String, Value)> {

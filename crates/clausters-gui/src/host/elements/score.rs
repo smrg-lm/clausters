@@ -180,6 +180,23 @@ impl Element for Score {
         &[]
     }
 
+    /// A page that says what its elements are reads the one under the
+    /// pointer, so a mouse move is a frame.
+    fn hover_readout(&self) -> bool {
+        !self.data.said.is_empty()
+    }
+
+    /// **The element under the pointer, said**: what the model that wrote
+    /// the page said of it ([`ScoreData::said`]), found by the hit test a
+    /// press uses.
+    fn reading(&self, ctx: &Ctx) -> Option<String> {
+        let (x, y) = ctx.world.cursor?;
+        let id = self
+            .data
+            .hit(ctx.rect, x as f32, y as f32, ctx.metrics.hit_slop)?;
+        self.data.said.get(id).cloned()
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         let data = &mut self.data;
         match key {
@@ -1059,6 +1076,53 @@ mod tests {
         let fit = score.data.fit(rect);
         let [x, y] = fit.apply(px, py);
         (x as f64, y as f64)
+    }
+
+    /// **The element under the pointer is said** as the model that wrote the
+    /// page said it, and blank paper says nothing; a page that says nothing
+    /// of its elements asks no frame of a mouse move.
+    #[test]
+    fn the_element_under_the_pointer_is_said() {
+        use crate::host::world::World;
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 500.0, 200.0);
+        let mut score = page(false);
+        assert!(!score.hover_readout(), "nothing to say, no frame");
+        score.data.said = [("n1".to_string(), "C4 quarter, measure 1".to_string())]
+            .into_iter()
+            .collect();
+        assert!(score.hover_readout());
+        let read = |cursor: (f64, f64)| {
+            let world = World {
+                cursor: Some(cursor),
+                ..World::default()
+            };
+            let ctx = Ctx {
+                world: &world,
+                metrics: &m,
+                rect,
+                indent: 0.0,
+                clip: None,
+                scale: 1.0,
+                time: None,
+                focused: false,
+                hovered: false,
+                clock: 0.0,
+                text_fit: 1.0,
+                header: None,
+            };
+            score.reading(&ctx)
+        };
+        assert_eq!(
+            read(at(&score, rect, 150.0, 250.0)).as_deref(),
+            Some("C4 quarter, measure 1")
+        );
+        assert_eq!(
+            read(at(&score, rect, 450.0, 250.0)),
+            None,
+            "n2 says nothing"
+        );
+        assert_eq!(read(at(&score, rect, 900.0, 900.0)), None, "blank paper");
     }
 
     /// A click names the element under it and clears on blank paper -- the

@@ -128,11 +128,11 @@ pub fn engrave_options(scale: i32, page_width: i32, extra: Option<&str>) -> Stri
 /// One engraving, in the three layers a client sends and plays.
 ///
 /// The drawing layers are flattened in, so the serialized object is exactly the
-/// display list plus `cursors` and `notes`: one JSON value carries the whole
-/// page. All three come out of a single engraving because they must -- the
-/// engraver mints fresh `xml:id`s on every load, so ids from two engravings do
-/// not line up.
-#[derive(Debug, Clone, Serialize)]
+/// display list plus `cursors`, `notes` and `said`: one JSON value carries the
+/// whole page. All of them come out of a single engraving because they must --
+/// the engraver mints fresh `xml:id`s on every load, so ids from two
+/// engravings do not line up. The default is the page of no document.
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct Page {
     /// What the host draws: `vb`, `glyphs`, `prims`, `step`.
     #[serde(flatten)]
@@ -142,6 +142,12 @@ pub struct Page {
     /// What sounds: one event per note, in milliseconds and MIDI pitch. The
     /// client's own layer -- a driver plays it, the host never sees it.
     pub notes: Vec<NoteEvent>,
+    /// **What each id on the page is, said** ([`crate::said`]): a note's
+    /// pitch, value and measure, a measure's number, a mark's kind -- what a
+    /// status bar shows for the element under the pointer. Empty for a
+    /// document not written from the model.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub said: BTreeMap<String, String>,
 }
 
 /// One sounding note: onset `t` and `dur` in milliseconds, MIDI `pitch`, and the
@@ -267,12 +273,15 @@ impl<E: Engraver> Score<E> {
         };
         let draw = DisplayList::stacked(pages, gap, frame);
         self.drawn = true;
-        let (timemap, notes) = self.timing_locked();
+        let ours = self.ours_locked();
+        let (timemap, notes) = self.timing_locked(ours);
         let cursors = cursor_track(&draw, &timemap);
+        let said = self.said_locked(&draw, ours);
         Page {
             draw,
             cursors,
             notes,
+            said,
         }
     }
 
@@ -598,13 +607,42 @@ impl<E: Engraver> Score<E> {
         // the number at the page's outer corner, as the page view puts it
         draw.number_page(page.max(1) as usize);
         self.drawn = true;
-        let (timemap, notes) = self.timing_locked();
+        let ours = self.ours_locked();
+        let (timemap, notes) = self.timing_locked(ours);
         let cursors = cursor_track(&draw, &timemap);
+        let said = self.said_locked(&draw, ours);
         Page {
             draw,
             cursors,
             notes,
+            said,
         }
+    }
+
+    /// **What each element `draw` names is, said** ([`Page::said`]), where
+    /// the document was written from the model (`ours`).
+    fn said_locked(&self, draw: &DisplayList, ours: bool) -> BTreeMap<String, String> {
+        let Some(sheet) = self.sheet.as_ref().filter(|_| ours) else {
+            return BTreeMap::new();
+        };
+        draw.kinds
+            .iter()
+            .filter_map(|(id, kind)| Some((id.clone(), crate::said(sheet, id, kind)?)))
+            .collect()
+    }
+
+    /// **Whether the document was written from the model**, so it names
+    /// its items as the model does; one from elsewhere is timed by the
+    /// engraver and has nothing the model can say of it.
+    fn ours_locked(&self) -> bool {
+        self.sheet.as_ref().is_some_and(|sheet| {
+            let mei = self.mei_locked();
+            sheet
+                .voices()
+                .flat_map(|v| v.items.iter())
+                .find(|item| item.sounds())
+                .is_some_and(|item| mei.contains(&format!("xml:id=\"n{}\"", item.id())))
+        })
     }
 
     /// **When each element is heard, and what sounds**: the timemap the cursor
@@ -616,17 +654,11 @@ impl<E: Engraver> Score<E> {
     /// played as, so the cursor is where the sound is and the notes are the
     /// sound. A document from elsewhere has no model, and is timed and played
     /// by the engraver.
-    fn timing_locked(&self) -> (Vec<TimemapEntry>, Vec<NoteEvent>) {
-        // only a document written from the model names its items as the
-        // model does; one from elsewhere is timed by the engraver
-        let ours = self.sheet.as_ref().is_some_and(|sheet| {
-            let mei = self.mei_locked();
-            sheet
-                .voices()
-                .flat_map(|v| v.items.iter())
-                .find(|item| item.sounds())
-                .is_some_and(|item| mei.contains(&format!("xml:id=\"n{}\"", item.id())))
-        });
+    ///
+    /// `ours` is whether the document was written from the model
+    /// ([`Self::ours_locked`]): only one that was names its items as the
+    /// model does, and one from elsewhere is timed by the engraver.
+    fn timing_locked(&self, ours: bool) -> (Vec<TimemapEntry>, Vec<NoteEvent>) {
         if let (true, Some(sheet)) = (ours, &self.sheet)
             && let Ok(played) = super::performance(sheet.clone(), &super::default_interpretation())
         {
@@ -819,6 +851,8 @@ mod tests {
         renders: RefCell<Vec<i32>>,
         refuse: RefCell<bool>,
         loads: RefCell<usize>,
+        /// What a page is drawn as: empty unless a test draws something.
+        svg: RefCell<String>,
     }
 
     impl Fake {
@@ -846,7 +880,7 @@ mod tests {
         }
         fn render_svg(&self, page: i32) -> String {
             self.renders.borrow_mut().push(page);
-            String::new()
+            self.svg.borrow().clone()
         }
         fn mei(&self) -> String {
             self.mei.borrow().clone()
@@ -879,6 +913,60 @@ mod tests {
         for not_one in ["n3", "m", "m0", "m3s0", "m3sx", "mx", ""] {
             assert_eq!(measure_id(not_one), None, "{not_one}");
         }
+    }
+
+    /// **A page says what each element on it is**, from the model, where
+    /// the document was written from it; a document from elsewhere says
+    /// nothing.
+    #[test]
+    fn a_page_says_what_its_elements_are() {
+        use crate::model::{Item, Marks, Pitch, Staff, Step, Voice};
+        let note = |id: u64| Item::Note {
+            id,
+            pitches: vec![Pitch {
+                step: Step::G,
+                alter: 0,
+                octave: 4,
+                forced: false,
+            }],
+            dur: clausters_core::math::ratio::Ratio::new(1, 4),
+            tie: false,
+            marks: Marks::default(),
+        };
+        let sheet = Sheet {
+            next_id: 3,
+            staves: vec![Staff {
+                clef: "G2".into(),
+                voices: vec![Voice {
+                    items: vec![note(1), note(2)],
+                }],
+                ..Staff::default()
+            }],
+            ..Sheet::default()
+        };
+        let mei = crate::sheet_to_mei(&sheet).expect("writes");
+        let fake = Fake::with(&mei);
+        *fake.svg.borrow_mut() =
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+          <defs><g id="E0A4-abc"><path d="M0 0 L1 1Z"/></g></defs>
+          <svg class="definition-scale" viewBox="0 0 1000 400">
+            <g id="n2" class="note"><use xlink:href="#E0A4-abc" transform="translate(500,200)"/></g>
+          </svg>
+        </svg>"##
+                .to_string();
+        let mut score = Score::open(&fake, &mei).expect("opens");
+        let page = score.display_list(1);
+        assert_eq!(
+            page.said.get("n2").map(String::as_str),
+            Some("G4 quarter, measure 1")
+        );
+        let foreign = Fake::with("<mei/>");
+        *foreign.svg.borrow_mut() = fake.svg.borrow().clone();
+        let mut score = Score::open(&foreign, "<mei/>").expect("opens");
+        assert!(
+            score.display_list(1).said.is_empty(),
+            "no model, nothing said"
+        );
     }
 
     #[test]

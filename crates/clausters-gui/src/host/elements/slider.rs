@@ -88,6 +88,14 @@ impl Slider {
 }
 
 impl Element for Slider {
+    /// The control under the pointer says its name and value.
+    fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
+        Some((
+            self.range.label.as_deref(),
+            crate::host::widget::Held::Number(f64::from(self.range.value)),
+        ))
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &["value"]
     }

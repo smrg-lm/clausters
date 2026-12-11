@@ -900,11 +900,7 @@ impl ScoreEditor {
     /// frame, or the one system of a continuous view.
     fn page(&mut self) -> Page {
         if !self.document {
-            return Page {
-                draw: Default::default(),
-                cursors: Vec::new(),
-                notes: Vec::new(),
-            };
+            return Page::default();
         }
         self.lay_out();
         let paged = self.view == View::Page;

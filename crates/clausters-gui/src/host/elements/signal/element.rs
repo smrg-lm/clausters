@@ -180,21 +180,20 @@ impl Element for SignalElement {
         }
     }
 
-    /// The hover readout of a **stored** view: a hairline and the value under
-    /// the pointer. It rides the overlay mesh for the same reason a timeline
-    /// view's chrome does -- it reads over the picture, not into it.
+    /// The mark of a **stored** view's reading: a hairline and a dot on the
+    /// trace under the pointer. It rides the overlay mesh for the same reason
+    /// a timeline view's chrome does -- it reads over the picture, not into
+    /// it.
     fn draw_over(&self, d: &mut Draw, ctx: &Ctx) {
-        if self.caps.navigable || !matches!(self.source, Source::Data(_)) {
-            return;
+        if let Some(said) = self.plot_readout(ctx) {
+            plot::draw_marker(d, &said);
         }
-        if let Some(cursor) = ctx.world.cursor {
-            plot::draw_readout(
-                d,
-                ctx.rect,
-                &self.plot_params(ctx.world.sample_rate),
-                cursor,
-            );
-        }
+    }
+
+    /// **What a stored view reads under the pointer**, which the status bar
+    /// says: the sample or the bin, named.
+    fn reading(&self, ctx: &Ctx) -> Option<String> {
+        self.plot_readout(ctx).map(|said| said.text)
     }
 
     /// **What a stack answers a query with**: the layers, in the form they were
@@ -716,6 +715,16 @@ impl SignalElement {
             target: self.loudness.target,
             ruler: self.loudness.ruler,
         })
+    }
+
+    /// The [`plot::Readout`] of a stored view under the pointer; `None` for
+    /// a navigable or live one, which the time views' pass reads instead.
+    fn plot_readout(&self, ctx: &Ctx) -> Option<plot::Readout> {
+        if self.caps.navigable || !matches!(self.source, Source::Data(_)) {
+            return None;
+        }
+        let params = self.plot_params(ctx.world.sample_rate);
+        plot::readout(ctx.rect, &params, ctx.metrics, ctx.world.cursor?)
     }
 
     fn plot_params(&self, sample_rate: f64) -> plot::PlotParams<'_> {

@@ -1724,6 +1724,17 @@ impl Claim {
     }
 }
 
+/// **What a control holds**, which the status bar says with its name
+/// while the pointer is over it: nothing (a button), a switch, a number or
+/// the option chosen ([`Element::held`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Held<'a> {
+    Nothing,
+    Switch(bool),
+    Number(f64),
+    Option(&'a str),
+}
+
 /// A leaf the renderer draws without knowing what it is.
 ///
 /// Object-safe and single-threaded on purpose (see the module docs).
@@ -2360,6 +2371,15 @@ pub trait Element: fmt::Debug {
     /// element (a roll's note, its pitch, velocity and channel), or `None`.
     /// Asked of the element the pointer is over each frame the band is drawn.
     fn reading(&self, _ctx: &Ctx) -> Option<String> {
+        None
+    }
+
+    /// **What a control holds, and its own label**, which the status band
+    /// says while the pointer is over it, in the words a line of it says the
+    /// control in when a hand moves it (the status bar's `control_said`), the
+    /// widget's tip naming it before the label. `None` for what is no
+    /// control; asked where [`Element::reading`] says nothing.
+    fn held(&self) -> Option<(Option<&str>, Held<'_>)> {
         None
     }
 

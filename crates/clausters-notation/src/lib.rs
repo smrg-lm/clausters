@@ -45,6 +45,7 @@ mod ops;
 mod outlines;
 mod pagetext;
 mod read;
+mod said;
 mod score;
 mod svg;
 
@@ -82,5 +83,6 @@ pub use pagetext::{
     field_of,
 };
 pub use read::{dropped, mei_to_sheet};
+pub use said::{pitch_name, said, value_name};
 pub use score::{Engraver, NoteEvent, Page, Score, engrave_options, item_id, measure_id};
 pub use svg::{DisplayList, Prim, svg_to_display_list};

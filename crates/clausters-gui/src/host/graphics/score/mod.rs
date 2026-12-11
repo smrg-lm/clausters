@@ -489,6 +489,11 @@ pub struct ScoreData {
     /// walk that engraved the page is what knows. What a kind admits is
     /// `clausters_notation::admits`, read through [`ScoreData::admits`].
     pub kinds: HashMap<String, String>,
+    /// **What each id is, said** -- a note's pitch, value and measure, a
+    /// mark's kind -- by the model that wrote the page
+    /// (`clausters_notation::said`): what the status bar shows for the
+    /// element under the pointer. Empty for a page from elsewhere.
+    pub said: HashMap<String, String>,
     /// **The part of the ink each primitive is drawn in**, by its place in
     /// `prims`: worked out the first time the ink is drawn, from the staves,
     /// which a page does not change.
@@ -549,6 +554,7 @@ impl Default for ScoreData {
             elements: std::collections::HashSet::new(),
             systems: Vec::new(),
             kinds: HashMap::new(),
+            said: HashMap::new(),
             parts: std::cell::OnceCell::new(),
         }
     }

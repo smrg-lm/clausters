@@ -1371,7 +1371,7 @@ pub(crate) fn picture(
     let collected = collect_widgets(base, &mut mesh, inputs, theme);
     draw_dividers(&mut mesh, &placed, 0..base.len(), inputs, theme);
 
-    let empty = draw_timeline_meshes(
+    let (empty, timeline_reading) = draw_timeline_meshes(
         &mut mesh,
         &mut over,
         &collected,
@@ -1383,7 +1383,8 @@ pub(crate) fn picture(
     draw_static_meshes(
         &mut mesh, &mut over, &collected, inputs, theme, tree, &empty,
     );
-    let reading = draw_element_overlays(&mut over, base, inputs, theme);
+    // an element's reading, else the time view's under the pointer
+    let reading = draw_element_overlays(&mut over, base, inputs, theme).or(timeline_reading);
     draw_bars(&mut over, base, inputs, theme);
     // **What moves, apart**: the window's live layers, kept by the placements
     // they were drawn in so the next tick can draw them alone.
@@ -1446,7 +1447,7 @@ pub(crate) fn picture(
         }
         let end = base.len() + dialog.len();
         draw_dividers(&mut under, &placed, base.len()..end, inputs, theme);
-        let empty = draw_timeline_meshes(
+        let (empty, _) = draw_timeline_meshes(
             &mut under,
             &mut above,
             &inside,

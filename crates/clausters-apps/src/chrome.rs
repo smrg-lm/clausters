@@ -212,6 +212,11 @@ pub fn word(scope: &[Verb], verb: &str) -> Value {
     json!({"label": verbs::label(scope, verb), "verb": verb})
 }
 
+/// **The look's verbs**: light, dark, the system's and the switch between
+/// the first two. The host performs them itself and no application hears
+/// them.
+pub const LOOK: [&str; 4] = ["theme_light", "theme_dark", "theme_system", "theme_toggle"];
+
 /// **The Theme submenu every window's View menu ends with**: light, dark or
 /// the system's, the host's choice in every window, which the host shows
 /// checked as the list opens.
@@ -219,10 +224,7 @@ pub fn word(scope: &[Verb], verb: &str) -> Value {
 pub fn theme_menu() -> Value {
     sub(
         "Theme",
-        ["theme_light", "theme_dark", "theme_system"]
-            .iter()
-            .map(|v| word(verbs::WINDOW, v))
-            .collect(),
+        LOOK[..3].iter().map(|v| word(verbs::WINDOW, v)).collect(),
     )
 }
 

@@ -201,6 +201,15 @@ impl Choice {
 }
 
 impl Element for Choice {
+    /// The choice under the pointer says its name and the option chosen.
+    fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
+        let chosen = self.options.get(self.index)?;
+        Some((
+            self.label.as_deref(),
+            crate::host::widget::Held::Option(chosen),
+        ))
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &["index"]
     }

@@ -83,10 +83,15 @@
 //! # What the element under the pointer says
 //!
 //! Beside them, and not as a line either: what the element the pointer is
-//! over says of the point under it (`Element::reading`, a roll's note with its
-//! pitch, velocity and channel), drawn at the band's right end while the
-//! pointer is there. It is read each frame the band is drawn and enters no
-//! history, since a hover is no act.
+//! over says of the point under it (`Element::reading`: a roll's note with its
+//! pitch, velocity and channel, a waveform's time and value, a curve's value,
+//! a score's element as its model says it), or, where it is a control, its
+//! name and what it holds (`Element::held`, said by [`control_said`] in the
+//! words a line says the control in), drawn at the band's right end while the
+//! pointer is there. **It is said here and nowhere else**: no view writes a
+//! reading over its own picture, so one mechanism says what is under the
+//! pointer in every application. It is read each frame the band is drawn and
+//! enters no history, since a hover is no act.
 //!
 //! It is per window and it does not travel. A status line is what this window
 //! just did, in the same sense a selection is what this window is holding, and
@@ -195,6 +200,7 @@ impl Line {
         };
         let label = said("tip").or_else(|| said("label"));
         let number = args.iter().find_map(number_arg);
+        let held = |held: Held| control_said(label, held);
         let text = match (kind, tag) {
             (_, "menu") => {
                 let verb = string_arg(args, 1)?;
@@ -205,16 +211,13 @@ impl Line {
                     .and_then(|e| e["label"].as_str())
                     .map_or_else(|| crate::host::keymap::describe(verb), str::to_string)
             }
-            ("button", "click") => label?.to_string(),
+            ("button", "click") => held(Held::Nothing)?,
             ("choice", "") => {
                 let options = props.get("options")?.as_array()?;
-                let chosen = options.get(number? as usize)?.as_str()?;
-                label.map_or_else(|| chosen.to_string(), |l| format!("{l}: {chosen}"))
+                held(Held::Option(options.get(number? as usize)?.as_str()?))?
             }
-            ("toggle", "") => format!("{} {}", label?, if number? != 0.0 { "on" } else { "off" }),
-            ("slider" | "knob" | "number", "") => {
-                format!("{} {}", label?, trim_zeros(&format!("{:.3}", number?)))
-            }
+            ("toggle", "") => held(Held::Switch(number? != 0.0))?,
+            ("slider" | "knob" | "number", "") => held(Held::Number(number?))?,
             _ => return None,
         };
         Some(Line {
@@ -267,6 +270,24 @@ impl Line {
             text,
         }
     }
+}
+
+/// **A control, said**: its name and what it holds -- `Mute on`, `Level
+/// 0.5`, `Mode: Sine`, `Play` -- the one wording a line of the bar says a
+/// control in, whether a hand moved it ([`Line::of_event`]) or the pointer
+/// is over it (`Element::held`). `name` is its tip, else its label: a
+/// strip's mute is drawn `M` and its fader with no label at all, and the
+/// tip is where the window says what each is. A control with no name says
+/// nothing, but a choice, which says the option chosen.
+pub fn control_said(name: Option<&str>, held: Held) -> Option<String> {
+    Some(match held {
+        Held::Nothing => name?.to_string(),
+        Held::Switch(on) => format!("{} {}", name?, if on { "on" } else { "off" }),
+        Held::Number(v) => format!("{} {}", name?, trim_zeros(&format!("{v:.3}"))),
+        Held::Option(chosen) => {
+            name.map_or_else(|| chosen.to_string(), |n| format!("{n}: {chosen}"))
+        }
+    })
 }
 
 /// The longest string argument a line shows as it is.
@@ -510,7 +531,7 @@ impl ServerStatus {
 /// What a figure a server with no clock cannot give reads as.
 const NO_CLOCK: &str = "no clock";
 
-pub use super::widget::{Section, Side, sections_of};
+pub use super::widget::{Held, Section, Side, sections_of};
 
 /// **The sections a reader has hidden**, by key: the host's, once for every
 /// window, kept among what it remembers.
