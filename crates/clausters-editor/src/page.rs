@@ -392,26 +392,6 @@ impl Platform for Page {
         self.js.run_in(root.map(named));
     }
 
-    /// The browser's `prefers-color-scheme`, now and at every change.
-    fn follow_color_scheme(&self) {
-        let Some(query) = web_sys::window()
-            .and_then(|w| w.match_media("(prefers-color-scheme: dark)").ok())
-            .flatten()
-        else {
-            return;
-        };
-        Page::deliver(&self.inner, Msg::SystemDark(query.matches()));
-        let inner = self.inner.clone();
-        let changed = Closure::<dyn Fn(web_sys::MediaQueryListEvent)>::new(
-            move |event: web_sys::MediaQueryListEvent| {
-                Page::deliver(&inner, Msg::SystemDark(event.matches()));
-            },
-        );
-        let _ = query.add_event_listener_with_callback("change", changed.as_ref().unchecked_ref());
-        // heard for as long as the page is
-        changed.forget();
-    }
-
     fn read_docs(&self) {
         let promise = self.js.read_docs();
         self.answer(promise, |read| {

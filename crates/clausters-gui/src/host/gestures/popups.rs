@@ -280,6 +280,14 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         // the window -- and only what none of them takes is reported. An
         // entry that holds a state (a check, one of a group) is the owner's,
         // reported with the state it flipped to.
+        // **the look's entries are the host's**, whichever menu lists them:
+        // performed, and never reported as an owner's group
+        Owner::Bar(_) | Owner::Button(_) | Owner::Context(_)
+            if verb.as_deref().is_some_and(crate::host::look::chooses) =>
+        {
+            let verb = verb.unwrap_or_default();
+            out.extend(super::Gestures::default().command(host, ctx, &verb));
+        }
         Owner::Bar(title) => {
             let full = menubar::path(title, &path);
             let window = menubar::owner_of(host.window_def(ctx.def_id), ctx.def_id);

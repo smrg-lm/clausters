@@ -20,12 +20,12 @@ use serde_json::{Value, json};
 use clausters_apps::closing;
 
 use crate::arrangement;
+use crate::config;
 use crate::docs::Book;
 use crate::filedialog::{self, Form};
 use crate::platform::{self, Language, MonoFamily, Offers, Platform, Purpose, Read};
 use crate::settings::{Settings, ThemePref, WORKSPACE_KEY, Workspace};
 use crate::wire::{self, Link, Said};
-use crate::{config, theme};
 use clausters_apps::forms::{PATH, buttons, caption, field, footer_of, help};
 use clausters_editing::verbs::OPEN_RECENT_PROJECT;
 
@@ -46,8 +46,6 @@ pub enum Msg {
     EnvsDone(Result<(), String>),
     /// The documentation, read.
     Docs(Result<Docs, String>),
-    /// The desktop's preference: dark or not.
-    SystemDark(bool),
     /// Time to ask the dock again whether every pane has arrived.
     Arrange,
     /// The system's monospaced families, found.
@@ -140,7 +138,6 @@ const APPS: [(i32, &str, &str, &str); 4] = [
 const PREFS_DIALOG: i32 = IDS + 20;
 const PREFS_REOPEN: i32 = IDS + 22;
 const PREFS_INDENT: i32 = IDS + 23;
-const PREFS_THEME: i32 = IDS + 24;
 const PREFS_DOCS_DIR: i32 = IDS + 25;
 const PREFS_DOCS_CHOOSE: i32 = IDS + 27;
 const PREFS_DOCS_BUNDLED: i32 = IDS + 28;
@@ -383,7 +380,6 @@ pub struct App {
     /// **The windows a session that ended left**, until the host says which
     /// of them are applications' ([`ORPHANS`]).
     orphans: Vec<i32>,
-    system_dark: bool,
     dock_calls: HashMap<i32, DockFor>,
     /// **Whether the host's applications hold work a quit would lose**, as
     /// the host last said it.
@@ -478,7 +474,6 @@ impl App {
             bar_own: true,
             apps: Vec::new(),
             orphans: Vec::new(),
-            system_dark: false,
             dock_calls: HashMap::new(),
             host_unsaved: false,
             declared: Vec::new(),
@@ -538,14 +533,13 @@ impl App {
         // the host asks the one question over its files and the host's
         // applications, and the end is the editor's
         self.link.dock(&json!({"verb": "own_quit"}));
-        self.apply_theme();
         if self.offers.fonts {
             self.platform.find_fonts();
         }
-        self.platform.follow_color_scheme();
         self.platform.read_docs();
         self.open_bar();
         self.migrate_recent();
+        self.migrate_theme();
         self.migrate_startup();
         self.open_footer();
         self.open_post();
@@ -689,12 +683,6 @@ impl App {
                 }
                 self.menus();
             }
-            Msg::SystemDark(dark) => {
-                self.system_dark = dark;
-                if self.settings.theme == ThemePref::System {
-                    self.apply_theme();
-                }
-            }
             Msg::Read { path, why, text } => self.on_read(path, why, text),
             Msg::Project { folder, found } => self.on_project(&folder, found),
             Msg::PlaceProject => self.place_project(),
@@ -812,11 +800,6 @@ impl App {
                 self.settings.save();
                 let indent = self.settings.indent_prop();
                 self.set_codes("indent", &indent);
-            }
-            PREFS_THEME => {
-                let verb = ["theme_light", "theme_dark", "theme_system"]
-                    [wire::int(args, 0).clamp(0, 2) as usize];
-                self.verb(BAR_WIN, verb, true);
             }
             PREFS_DOCS_CHOOSE if tag == "click" => self.choose_docs_folder(),
             PREFS_DOCS_BUNDLED if tag == "click" => self.set_docs_dir(None),
@@ -1157,16 +1140,6 @@ impl App {
             }
             "split_editor" => self.dock(json!({"verb": "layout"}), DockFor::Split),
             "move_tab" => self.dock(json!({"verb": "layout"}), DockFor::MoveTab),
-            "theme_light" | "theme_dark" | "theme_system" => {
-                self.settings.theme = match verb {
-                    "theme_light" => ThemePref::Light,
-                    "theme_dark" => ThemePref::Dark,
-                    _ => ThemePref::System,
-                };
-                self.settings.save();
-                self.apply_theme();
-                self.menus();
-            }
             font if font.starts_with("font:") => {
                 let name = &font["font:".len()..];
                 self.settings.font = (name != platform::BUNDLED).then(|| name.to_string());
@@ -2241,6 +2214,23 @@ impl App {
         }
     }
 
+    /// **The look the editor kept before the host kept it**, handed to the
+    /// host once as the reader's choice, and never kept here again
+    /// (`crate::host::look`): the settings are written at once without it,
+    /// so a later run does not hand an old choice over a newer one.
+    fn migrate_theme(&mut self) {
+        let Some(pref) = self.settings.theme.take() else {
+            return;
+        };
+        let verb = match pref {
+            ThemePref::Light => "theme_light",
+            ThemePref::Dark => "theme_dark",
+            ThemePref::System => "theme_system",
+        };
+        self.link.verb(BAR_WIN, verb);
+        self.settings.save();
+    }
+
     /// **The application's footer**: a window along the dock's bottom,
     /// across it, holding nothing but its status bar -- the dock's, which
     /// says what the pane with the keyboard says and, at its left end, the
@@ -2256,8 +2246,13 @@ impl App {
     /// **The session's section of the footer's bar**: a dot in its state's
     /// color and what it says.
     fn session_section(line: &str, dot: &str) -> Value {
-        json!([{"key": "session", "text": line, "dot": dot, "side": "left",
-            "tip": "Session"}])
+        json!([
+            {"key": "session", "text": line, "dot": dot, "side": "left",
+                "tip": "Session"},
+            // the look, from every page: the host's switch
+            {"key": "look", "icon": "sun-moon", "verb": "theme_toggle",
+                "tip": "Light or dark"},
+        ])
     }
 
     fn open_post(&mut self) {
@@ -2712,29 +2707,6 @@ impl App {
         );
     }
 
-    // -- the look
-
-    fn dark(&self) -> bool {
-        match self.settings.theme {
-            ThemePref::Dark => true,
-            ThemePref::Light => false,
-            ThemePref::System => self.system_dark,
-        }
-    }
-
-    fn apply_theme(&self) {
-        self.link.theme(&self.look());
-    }
-
-    /// The look in use: its table of roles.
-    fn look(&self) -> Value {
-        if self.dark() {
-            theme::dark()
-        } else {
-            theme::light()
-        }
-    }
-
     /// **Code drawn in the chosen family**: its two weights handed to the
     /// host, or the host's own face again for the bundled one -- and for a
     /// family no longer installed, which is how the current editor falls
@@ -2781,10 +2753,6 @@ impl App {
     /// **The menu every window of the editor carries**, as its state reads
     /// now.
     fn menu(&self) -> Value {
-        let theme = |verb: &str, label: &str, pref: ThemePref| {
-            json!({"label": label, "verb": verb, "group": "theme",
-                "checked": self.settings.theme == pref})
-        };
         let split = self.editor_split();
         let file = self.file_menu();
         let mut menu = json!([
@@ -2817,11 +2785,7 @@ impl App {
                 {"label": "Clear Post Window", "verb": "clear_post"},
             ]},
             {"label": "View", "menu": [
-                {"label": "Theme", "menu": [
-                    theme("theme_light", "Light", ThemePref::Light),
-                    theme("theme_dark", "Dark", ThemePref::Dark),
-                    theme("theme_system", "System", ThemePref::System),
-                ]},
+                clausters_apps::chrome::theme_menu(),
                 "-",
                 {"label": "Project", "verb": "show_project", "checked": self.project_panel(),
                     "enabled": self.project.is_some()},
@@ -2959,11 +2923,6 @@ impl App {
             .iter()
             .position(|i| *i == self.settings.indent)
             .unwrap_or(2);
-        let theme = match self.settings.theme {
-            ThemePref::Light => 0,
-            ThemePref::Dark => 1,
-            ThemePref::System => 2,
-        };
         let mut dialog = json!({
             "id": PREFS_DIALOG, "type": "layout", "modal": 1, "wide": 1, "hug": 1,
             "title": "Preferences", "flow": "col",
@@ -2971,12 +2930,6 @@ impl App {
                 {"id": PREFS_REOPEN, "type": "toggle",
                     "label": "Open the last session's files and project at startup",
                     "value": i32::from(self.settings.reopen_files)},
-                field(&[
-                    caption("Theme"),
-                    json!({"id": PREFS_THEME, "type": "choice",
-                        "options": ["Light", "Dark", "System"], "index": theme,
-                        "max_w": 176, "anchor": "left"}),
-                ]),
                 field(&[
                     caption("Indentation"),
                     json!({"id": PREFS_INDENT, "type": "choice",
@@ -3530,7 +3483,6 @@ mod tests {
         fn home(&self) -> PathBuf {
             PathBuf::from("/home")
         }
-        fn follow_color_scheme(&self) {}
         fn read_docs(&self) {}
         fn find_fonts(&self) {}
         fn font(&self, _: &Path) -> Vec<u8> {

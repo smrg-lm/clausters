@@ -70,6 +70,10 @@ The verdict is one of three:
 | `window` | `ruler_beats` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | **api** — `ruler = "beats"`; on the web `setRuler("beats")` |
 | `window` | `ruler_time` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | **api** — `ruler = "time"`; on the web `setRuler("time")` |
 | `window` | `ruler_samples` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | **api** — `ruler = "samples"`; on the web `setRuler("samples")` |
+| `window` | `theme_light` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_light")` makes it |
+| `window` | `theme_dark` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_dark")` makes it |
+| `window` | `theme_system` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_system")` makes it |
+| `window` | `theme_toggle` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_toggle")` makes it |
 | `window` | `keys` | — | — | **n/a** — the window's key sheet, a page of the window itself rather than an act on what it holds; `verb("keys")` shows it |
 | `window` | `opfs` | — | — | **n/a** — the files a page keeps, managed in a dialog of the host's own rather than an act on what the window holds; `verb("opfs")` shows it in a page, and a native host, whose files are the disk's, offers none |
 | `audio` | `new_file` | `AudioEditor.new_file` | `AudioEditor.newFile` | **api** — the window's `new_file`, restated only for its ellipsis: a new take asks its shape first, which is added to this editor as a file in focus |
@@ -368,9 +372,6 @@ The verdict is one of three:
 | `editor` | `show_docs` | — | — | **n/a** |
 | `editor` | `split_editor` | — | — | **n/a** |
 | `editor` | `move_tab` | — | — | **n/a** |
-| `editor` | `theme_light` | — | — | **n/a** |
-| `editor` | `theme_dark` | — | — | **n/a** |
-| `editor` | `theme_system` | — | — | **n/a** |
 | `editor` | `zoom_in` | — | — | **n/a** |
 | `editor` | `zoom_out` | — | — | **n/a** |
 | `editor` | `zoom_reset` | — | — | **n/a** |

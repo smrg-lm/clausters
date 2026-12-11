@@ -216,6 +216,10 @@ trash = "5.4"
 # safe Rust face. Only the port is target-gated off wasm -- the crate itself is
 # a dependency of every target, above, and a page's device is Web MIDI.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The desktop's light or dark preference and its changes, asked of the
+# settings portal (`host::gui`, the look the reader left to the system).
+ashpd = { version = "0.11.1", default-features = false, features = ["async-std"] }
+futures-util = "0.3"
 # **The engine an editing application holds** (`host::audio_editor`): the
 # audio editor this host owns plays on an engine in this process, on the
 # machine's output, spoken to with built commands. A page's is in its
@@ -294,6 +298,9 @@ web-sys = { version = "0.3", features = [
     "MidiInputMap",
     "MidiInput",
     "MidiMessageEvent",
+    # The browser's light or dark preference (`prefers-color-scheme`), which
+    # the look the reader left to the system follows.
+    "MediaQueryList",
 ] }
 
 

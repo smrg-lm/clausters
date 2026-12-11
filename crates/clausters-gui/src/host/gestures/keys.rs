@@ -317,6 +317,15 @@ impl Gestures {
         // is said on the status line with its reason, since a key or a verb
         // that silently does nothing teaches that it sometimes does not work
         // -- a paste of text another program copied over a take, above all.
+        // **The look is the host's**: chosen here for every window, from
+        // whichever window asked, and no owner hears it
+        if crate::host::look::chooses(name) {
+            return host
+                .choose_look(name)
+                .into_iter()
+                .map(GestureEffect::Redraw)
+                .collect();
+        }
         if !host.offers(ctx.def_id, name) {
             return Vec::new();
         }

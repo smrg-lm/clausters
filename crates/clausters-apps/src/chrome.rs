@@ -207,6 +207,20 @@ pub fn word(scope: &[Verb], verb: &str) -> Value {
     json!({"label": verbs::label(scope, verb), "verb": verb})
 }
 
+/// **The Theme submenu every window's View menu ends with**: light, dark or
+/// the system's, the host's choice in every window, which the host shows
+/// checked as the list opens.
+#[must_use]
+pub fn theme_menu() -> Value {
+    sub(
+        "Theme",
+        ["theme_light", "theme_dark", "theme_system"]
+            .iter()
+            .map(|v| word(verbs::WINDOW, v))
+            .collect(),
+    )
+}
+
 /// **The File menu** ([`File`]), as an entry of the bar.
 #[must_use]
 pub fn file_menu(file: &File<'_>) -> Value {
@@ -504,6 +518,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "view_spectrogram"),
         ]);
     }
+
+    view.extend([sep(), theme_menu()]);
 
     // **the one transport** ([`crate::transport`])
     let transport = crate::transport::entries(scope(app));

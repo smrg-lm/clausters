@@ -1,10 +1,8 @@
 //! **The desktop's platform**: the session a Python process, the files the
-//! disk's, the dialogs and the light or dark preference the desktop
-//! portal's, the fonts the system's, and the environments folders of the
-//! editor's data. Each answer that takes time runs on a thread of its own
+//! disk's, the dialogs, the fonts the system's, and the environments
+//! folders of the editor's data. Each answer that takes time runs on a thread of its own
 //! and reaches the application as a message.
 
-pub mod desktop;
 pub mod envs;
 pub mod fonts;
 pub mod paths;
@@ -186,10 +184,6 @@ impl Platform for Native {
 
     fn run_in(&self, root: Option<&Path>) {
         self.session.run_in(root.map(Path::to_path_buf));
-    }
-
-    fn follow_color_scheme(&self) {
-        desktop::follow_color_scheme(&self.tx);
     }
 
     fn read_docs(&self) {

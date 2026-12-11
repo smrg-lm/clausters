@@ -46,6 +46,11 @@ done lists the ones before it, over the status line. Right-clicking the
 status line lists what it can show, each with a check; what you uncheck is
 hidden in every application and stays hidden the next time.
 
+The look, light or dark, is the same in every application and chosen from
+any of them: View → Theme (Light, Dark, or the system's), or the button at
+the right end of the status line, which switches between light and dark. It
+is kept for the next time.
+
 What each says of itself there: the audio editor, the sample rate, bit depth
 and format of the file shown; the multitrack, the sample rate it works at and
 the bit depth of the files it writes; a file of code, the line and column of

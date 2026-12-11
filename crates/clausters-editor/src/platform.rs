@@ -206,11 +206,8 @@ pub trait Platform {
     /// does.
     fn run_in(&self, root: Option<&Path>);
 
-    // -- the look and the documentation
+    // -- the documentation
 
-    /// Follows the desktop's light or dark preference: what it is now and
-    /// every change, as `Msg::SystemDark`.
-    fn follow_color_scheme(&self);
     /// Reads every book and every document: `Msg::Docs`.
     fn read_docs(&self);
     /// Finds the system's monospaced families: `Msg::Fonts`.

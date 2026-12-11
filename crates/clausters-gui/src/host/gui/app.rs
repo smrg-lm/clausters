@@ -532,6 +532,11 @@ impl App {
                 self.apply(lp, ClientId::Local, effects);
             }
             UserEvent::LocalQuit => lp.exit(),
+            UserEvent::SystemDark(dark) => {
+                for def in self.host.set_system_dark(dark) {
+                    self.redraw(def);
+                }
+            }
         }
     }
 

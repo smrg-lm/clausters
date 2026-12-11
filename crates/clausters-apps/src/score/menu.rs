@@ -158,6 +158,8 @@ fn document_entries(state: &State<'_>) -> Value {
                     "layout",
                     state.view == View::Continuous,
                 ),
+                sep(),
+                crate::chrome::theme_menu(),
             ],
         ),
         // **the one transport** ([`crate::transport`]), its loop a check

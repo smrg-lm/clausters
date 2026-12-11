@@ -32,7 +32,7 @@ from pathlib import Path
 # clipboard-paste, trash; the file dialog's tools, folder-plus, pencil,
 # trash, upload, folder-up and download, and a tree's new file,
 # file-plus; its hidden files' switch, eye and
-# eye-off).
+# eye-off; the status bar's switch between light and dark, sun-moon).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
     "audio-waveform",
@@ -43,7 +43,7 @@ SUBSET = [
     "keyboard-music", "layers", "list-video", "magnet", "menu", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rotate-ccw", "scissors", "search", "skip-back",
-    "skip-forward", "square", "trash", "unfold-horizontal", "upload", "x",
+    "skip-forward", "square", "sun-moon", "trash", "unfold-horizontal", "upload", "x",
 ]
 
 TOKEN = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?")

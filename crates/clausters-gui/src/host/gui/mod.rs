@@ -106,6 +106,52 @@ pub enum UserEvent {
     /// **The application in the process is done**: the loop ends, and
     /// [`run_local`] returns on the thread that called it.
     LocalQuit,
+    /// **The desktop prefers dark** (or light, `false`): the look the
+    /// reader left to the system follows it ([`crate::host::look`]).
+    SystemDark(bool),
+}
+
+/// **Follows the desktop's light or dark preference**: what it is now, then
+/// every change, as [`UserEvent::SystemDark`], asked of the settings portal on
+/// a thread of its own. A desktop that states no preference is light, as a
+/// page reads it, and one with no settings portal says nothing, which leaves
+/// the look as it is. Only a host on a display asks: a headless one draws the
+/// look it was given, every run.
+fn follow_color_scheme(proxy: &Proxy) {
+    let proxy = proxy.clone();
+    let spawned = std::thread::Builder::new()
+        .name("color-scheme".into())
+        .spawn(move || {
+            use ashpd::desktop::settings::{ColorScheme, Settings};
+            use futures_util::StreamExt;
+            let dark = |scheme: ColorScheme| scheme == ColorScheme::PreferDark;
+            pollster::block_on(async {
+                let Ok(settings) = Settings::new().await else {
+                    return;
+                };
+                if let Ok(scheme) = settings.color_scheme().await
+                    && proxy
+                        .send_event(UserEvent::SystemDark(dark(scheme)))
+                        .is_err()
+                {
+                    return;
+                }
+                let Ok(mut changes) = settings.receive_color_scheme_changed().await else {
+                    return;
+                };
+                while let Some(scheme) = changes.next().await {
+                    if proxy
+                        .send_event(UserEvent::SystemDark(dark(scheme)))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            });
+        });
+    if let Err(e) = spawned {
+        warn!("the desktop's light or dark preference is not followed: {e}");
+    }
 }
 
 /// **What the host says to the application in its process**: called on the
@@ -219,6 +265,7 @@ pub fn run(
 
     let (proxy, events) = Proxy::shown(&event_loop);
     let mut host = host;
+    follow_color_scheme(&proxy);
     spawn_disk(&mut host, &proxy)?;
     set_app_wake(&mut host, &proxy);
     // a host on a display opens the applications' engine as it starts, so a
@@ -328,6 +375,7 @@ pub fn run_local(
         EventLoop::new().map_err(|e| format!("cannot create the window event loop ({e})"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let (proxy, events) = Proxy::shown(&event_loop);
+    follow_color_scheme(&proxy);
     spawn_disk(&mut host, &proxy)?;
     set_app_wake(&mut host, &proxy);
     host.boot_engine();

@@ -843,7 +843,6 @@ dependencies = [
 name = "clausters-editor"
 version = "0.11.0"
 dependencies = [
- "ashpd",
  "clap",
  "clausters-apps",
  "clausters-core",
@@ -852,10 +851,8 @@ dependencies = [
  "clausters-gui-draw",
  "clausters-verovio",
  "fontdb",
- "futures-util",
  "js-sys",
  "libc",
- "pollster",
  "serde",
  "serde_json",
  "shell-words",
@@ -885,6 +882,7 @@ name = "clausters-gui"
 version = "0.11.0"
 dependencies = [
  "arboard",
+ "ashpd",
  "bytemuck",
  "clap",
  "clausters",
@@ -899,6 +897,7 @@ dependencies = [
  "clausters-notation",
  "clausters-verovio",
  "console_error_panic_hook",
+ "futures-util",
  "js-sys",
  "libc",
  "lyon",

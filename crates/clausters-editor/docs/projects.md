@@ -107,7 +107,7 @@ configuration and data folders):
 | `~/.local/share/clausters/held/` | which program has each project open |
 | `~/.config/clausters-editor/config.json` | the session's environment, the documentation folder |
 | `~/.config/clausters-editor/startup.py` | the startup code, once it is edited ([The session](session.md)) |
-| `~/.config/clausters-editor/settings.json` | the theme, the size of the text, the indentation, the window's size and place, and the files open outside a project |
+| `~/.config/clausters-editor/settings.json` | the size of the text, the indentation, the window's size and place, and the files open outside a project |
 
 In a page the same records are kept at the root of the page's storage.
 

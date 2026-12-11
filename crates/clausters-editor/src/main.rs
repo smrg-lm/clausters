@@ -165,9 +165,11 @@ fn run(cli: Cli) -> Result<(), String> {
     let size = settings.window.unwrap_or((1280, 800));
     host.dock_opens = Some(("clausters-editor".into(), size));
     host.dock_at = settings.position;
-    // the look the editor opens in, so the first frame is not the host's
+    // the look the editor opens in, so the first frame is not the host's;
+    // the one the reader chose, which the host keeps, is laid over it as
+    // the host is handed its memory
     let table = match settings.theme {
-        ThemePref::Dark => theme::dark(),
+        Some(ThemePref::Dark) => theme::dark(),
         _ => theme::light(),
     };
     let pairs: Vec<(String, String)> = table
@@ -190,7 +192,7 @@ fn run(cli: Cli) -> Result<(), String> {
     if !cli.headless
         && let Some(path) = clausters_gui::host::remember::default_path()
     {
-        host.remembered = clausters_gui::host::remember::Remembered::at(path);
+        host.keep_memory(clausters_gui::host::remember::Remembered::at(path));
     }
     // what each project was left as, among the user's data: the
     // applications' windows open over the one it starts in open again where

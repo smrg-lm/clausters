@@ -45,13 +45,8 @@ clausters-gui = { path = "../clausters-gui" }
 clausters-verovio = { path = "../clausters-verovio", optional = true }
 clap = { workspace = true }
 shell-words = "1.1.1"
-# The desktop's light or dark preference and its changes, asked of the
-# settings portal.
-ashpd = { version = "0.11.1", default-features = false, features = ["async-std"] }
-pollster = "0.4.0"
 # The system's monospaced faces, for the code's font (View > Font).
 fontdb = "0.24.0"
-futures-util = "0.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
@@ -64,8 +59,6 @@ wasm-bindgen-futures = "0.4"
 js-sys = { workspace = true }
 web-sys = { version = "0.3", features = [
     "EventTarget",
-    "MediaQueryList",
-    "MediaQueryListEvent",
     "Storage",
     "Window",
 ] }

@@ -67,7 +67,7 @@ fn sectioned_host() -> Host {
                     r#"{"type":"window","status_items":[
                             {"key":"place","text":"Ln 4, Col 1","side":"left"},
                             {"key":"rate","text":"48 kHz","tip":"Sample rate"},
-                            {"key":"look","icon":"check","verb":"theme_toggle","tip":"Look"}],
+                            {"key":"restart","icon":"rotate-ccw","verb":"restart","tip":"Restart"}],
                         "children":[
                             {"id":9,"type":"toggle","label":"Mute","value":0}]}"#
                         .into(),
@@ -184,7 +184,7 @@ fn a_section_with_a_verb_performs_it() {
     let effects = g.press(&mut host, &ctx, px, py);
     assert_eq!(
         emitted_args(&effects, 1),
-        Some(vec![OscType::String("theme_toggle".into())])
+        Some(vec![OscType::String("restart".into())])
     );
     // a section that says something and names no verb does nothing
     let rate = part_rect(&host, Part::Section(1));
@@ -223,7 +223,7 @@ fn a_section_hidden_from_the_list_stays_hidden() {
         [
             ("Ln 4, Col 1", true),
             ("Sample rate", true),
-            ("Look", true),
+            ("Restart", true),
             ("Last action", true),
             ("Under the pointer", true)
         ]
@@ -436,7 +436,7 @@ fn a_section_s_tip_is_its_own() {
     let at = |r: Rect| ((r.x + r.w * 0.5) as f64, (r.y + r.h * 0.5) as f64);
     let (x, y) = at(look);
     let tip = host.status_tip(1, 800, 400, x, y).expect("on the bar");
-    assert_eq!(tip.map(|t| t.text), Some("Look".to_string()));
+    assert_eq!(tip.map(|t| t.text), Some("Restart".to_string()));
     let (x, y) = at(part_rect(&host, Part::History));
     assert_eq!(host.status_tip(1, 800, 400, x, y), Some(None));
     assert_eq!(
@@ -497,7 +497,7 @@ fn a_dock_s_footer_speaks_for_the_pane_with_the_keys() {
             (2, "py"),
             (1, "place"),
             (1, "rate"),
-            (1, "look"),
+            (1, "restart"),
             (2, "theme")
         ],
         "the footer's at the edges, the pane's beside them"
@@ -525,7 +525,7 @@ fn a_pane_s_section_on_the_footer_performs_on_the_pane() {
         .status_sections(2)
         .iter()
         .enumerate()
-        .find(|(_, (_, s))| s.key == "look")
+        .find(|(_, (_, s))| s.key == "restart")
         .map(|(i, (w, s))| (i, (*w, s.clone())))
         .unwrap();
     let look = host
@@ -543,7 +543,7 @@ fn a_pane_s_section_on_the_footer_performs_on_the_pane() {
     assert!(
         effects.iter().any(|e| matches!(
             e,
-            GestureEffect::Perform { window: 1, verb } if verb == "theme_toggle"
+            GestureEffect::Perform { window: 1, verb } if verb == "restart"
         )),
         "{effects:?}"
     );
@@ -574,4 +574,69 @@ fn a_code_view_says_its_line_and_column() {
         .map(|(_, s)| (s.key, s.text))
         .collect();
     assert_eq!(said, [("caret".to_string(), "Ln 1, Col 1".to_string())]);
+}
+
+/// **The look is the host's, from any window**: a verb of it chooses light
+/// or dark for every window, kept by the host and heard by no owner; the
+/// switch turns from what is drawn, and the system's choice follows what the
+/// platform says.
+#[test]
+fn the_look_is_chosen_from_any_window_and_kept() {
+    use crate::host::graphics::controls::dark;
+    let mut host = sectioned_host();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let started_dark = dark(&host.theme);
+    let effects = Gestures::default().command(&mut host, &ctx, "theme_toggle");
+    assert_ne!(dark(&host.theme), started_dark, "the switch turned it");
+    assert!(
+        !effects
+            .iter()
+            .any(|e| matches!(e, GestureEffect::Emit { .. })),
+        "no owner hears it"
+    );
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, GestureEffect::Redraw(1))),
+        "every window is drawn again"
+    );
+    Gestures::default().command(&mut host, &ctx, "theme_light");
+    assert!(!dark(&host.theme));
+    assert_eq!(
+        host.remembered.host("look"),
+        Some(serde_json::json!("light")),
+        "kept by the host"
+    );
+    // the system's follows the platform, once it says
+    Gestures::default().command(&mut host, &ctx, "theme_system");
+    assert!(!dark(&host.theme), "nothing said yet: the look stays");
+    assert_eq!(host.set_system_dark(true), vec![1]);
+    assert!(dark(&host.theme));
+}
+
+/// **A menu's choices of the look show the one in force**, written by the
+/// host as the list opens, and a pick of one is performed by the host
+/// rather than reported as an owner's group.
+#[test]
+fn a_theme_menu_shows_and_picks_the_host_s_choice() {
+    use crate::host::menu::EntryKind;
+    use crate::host::popup::{Anchor, Owner, Stack};
+    let mut host = sectioned_host();
+    let ctx = GestureCtx::new(1, 800, 400);
+    Gestures::default().command(&mut host, &ctx, "theme_dark");
+    let entries = crate::host::menu::parse(&serde_json::json!([
+        {"label": "Light", "verb": "theme_light"},
+        {"label": "Dark", "verb": "theme_dark"},
+        {"label": "System", "verb": "theme_system"}
+    ]));
+    let _ = host.open_popup(
+        1,
+        Stack::new(Owner::Context(9), entries, Anchor::At(10.0, 10.0), 1.0),
+    );
+    let on: Vec<bool> = host.popup(1).unwrap().levels[0]
+        .entries
+        .iter()
+        .map(|e| matches!(e.kind, EntryKind::Radio { on: true, .. }))
+        .collect();
+    assert_eq!(on, [false, true, false]);
 }

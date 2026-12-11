@@ -589,6 +589,21 @@ The host has two looks, dark (the default) and light, picked by the reserved
 `look` key, and every size role is generated at the density the reserved
 `scale` key sets.
 
+**Which look is in force is the reader's choice, and the host keeps it.**
+Four verbs choose it from any window, whichever application holds it:
+`theme_light`, `theme_dark`, `theme_system` and `theme_toggle` (the look not
+drawn now). The host performs them itself, as it performs its key sheet: no
+owner hears them, every window is drawn again in the look chosen, and the
+choice is kept among what the host remembers, laid on again when the host
+starts. A menu entry naming one of the three choices shows the one in force,
+written by the host as its list opens, so every application's View menu
+lists them (Theme) and says the same; a status bar's section names
+`theme_toggle` for its switch. **The system's** follows what the platform
+prefers -- the desktop's settings portal natively, `prefers-color-scheme` in
+a page -- as it changes; until the platform says, and in a headless host,
+it leaves the look as it is. A host where nobody has chosen draws the look
+its configuration names, as it always has.
+
 The color roles:
 
 | Family | Roles |

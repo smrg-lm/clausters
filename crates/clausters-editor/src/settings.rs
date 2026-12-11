@@ -1,5 +1,5 @@
 //! **The preferences and what the editor remembers between runs**: the
-//! theme, the size of the text, the indentation, the post window's scroll,
+//! size of the text, the indentation, the post window's scroll,
 //! how a block is evaluated, the files left open, the
 //! dock's arrangement, the window's size and place, and the code's font --
 //! `settings.json`, kept by [`store`](crate::store).
@@ -25,7 +25,11 @@ pub enum ThemePref {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    pub theme: ThemePref,
+    /// **The look, as the editor kept it before the host kept it**
+    /// (`clausters_gui::host::look`): read, handed to the host once and
+    /// never written again.
+    #[serde(skip_serializing)]
+    pub theme: Option<ThemePref>,
     /// The text's size, in pixels of the code's face.
     pub size: f32,
     /// The post window follows each new output.
@@ -63,7 +67,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: ThemePref::System,
+            theme: None,
             size: DEFAULT_SIZE,
             autoscroll: true,
             eval_paragraph: false,

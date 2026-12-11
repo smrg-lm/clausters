@@ -58,6 +58,10 @@ impl Host {
         if name == Verb::Opfs.name() && clausters_core::platform::files::STORAGE_IS_THE_DISK {
             return false;
         }
+        // the look is the host's, in every window, whatever its owner reads
+        if crate::host::look::chooses(name) {
+            return true;
+        }
         self.window_def(def).is_none_or(|tree| {
             tree.actions.is_empty()
                 || verbs::find(verbs::WINDOW, name).is_none()

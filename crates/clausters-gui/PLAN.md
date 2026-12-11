@@ -1636,7 +1636,15 @@ The milestones:
   structure's own reading (the take's header, the session's format),
   published by the application's composition in `crates/clausters-apps`
   so both clients and the standalone host show the same.
-- ⬜ **G73 - The look from every application.** The look's preference
+- ✅ **G73 - The look from every application.** *(Done 2026-12-11:
+  `host::look` (the choice, its four verbs in the window's table, the
+  menus' choices shown as the list opens), kept among what the host
+  remembers and laid on as a shell hands it its memory
+  (`Host::keep_memory`); the desktop's settings portal followed by the
+  native shell and `prefers-color-scheme` by the page's, both moved out of
+  the code editor, which hands its old choice over once and lost its
+  Theme preference to View > Theme; every application's View menu ends
+  in Theme (`chrome::theme_menu`); the footer's `sun-moon` button.)* The look's preference
   moved to the host, its four verbs, an entry in every application's
   View menu and the bar's button; the code editor's preference read from
   the host.

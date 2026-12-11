@@ -15,6 +15,7 @@ mod diag;
 mod disk;
 mod files;
 mod kept;
+mod look;
 mod panel;
 mod popup;
 mod status;

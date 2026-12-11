@@ -111,6 +111,7 @@ pub mod structures;
 // primitive, one face, and the two role tables (no paint site names an RGBA, no
 // layout site names a number).
 pub mod keymap;
+pub mod look;
 
 // Geometry and navigation: where a widget lands, and the axes several of them
 // share.
@@ -671,6 +672,10 @@ pub struct Host {
     /// host remembers the first time a bar asks and kept here after
     /// ([`status::Hidden`]).
     status_hidden: std::cell::OnceCell<status::Hidden>,
+    /// **The look the reader chose**, and what the platform prefers
+    /// ([`look`]): read from what the host remembers as it is handed its
+    /// memory ([`Host::keep_memory`]).
+    look: look::Look,
     /// **The panes whose bar is their dock's footer's** ([`status`]): they
     /// carve no band, and the footer says what they would have. Set by the
     /// front that docks them.
@@ -973,6 +978,7 @@ impl Host {
             handed_kept: HashMap::new(),
             status: Default::default(),
             status_hidden: Default::default(),
+            look: Default::default(),
             status_away: Default::default(),
             status_voice: HashMap::new(),
             readings: Default::default(),

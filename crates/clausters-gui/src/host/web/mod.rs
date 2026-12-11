@@ -185,6 +185,10 @@ enum WebEvent {
     PageShown,
     /// The page's window gained the platform's focus, or lost it.
     Activated(bool),
+    /// **The browser prefers dark** (or light, `false`,
+    /// `prefers-color-scheme`): the look the reader left to the system
+    /// follows it ([`crate::host::look`]).
+    SystemDark(bool),
     /// The page hands the dock its canvas: every window becomes a pane
     /// of it.
     Dock(web_sys::HtmlCanvasElement),
@@ -438,6 +442,9 @@ struct WebApp {
     /// a window that asked for it (`activation`) that it came back.
     _focus: Option<Listener>,
     _blur: Option<Listener>,
+    /// What tells the host the browser's light or dark preference as it
+    /// changes.
+    _scheme: Option<Listener>,
     /// How long the last tick was, for whatever advances in time.
     tick_clock: live::TickClock,
     /// Whether the first streamed `/bus_stream.reply` snapshot was logged (one line as
@@ -478,6 +485,10 @@ impl WebApp {
         // is, until a page hands another over (`/gui_font`).
         #[cfg(feature = "font-atlas")]
         host.load_default_face();
+        // the look the reader left to the system is the browser's preference
+        if let Some(query) = scheme_query() {
+            host.set_system_dark(query.matches());
+        }
         // A list of segments over files is read from the page's storage.
         host.set_disk_link(Box::new(disk::WebDisk::new(id)));
         // Its named GuiDefs are kept in the page's storage, as a native
@@ -492,9 +503,9 @@ impl WebApp {
         host.keep_recent(Box::new(recent::PageKeep::open()));
         // and what its windows were left as, as a native host keeps it beside
         // its configuration
-        host.remembered = crate::host::remember::Remembered::kept_by(Box::new(
+        host.keep_memory(crate::host::remember::Remembered::kept_by(Box::new(
             remember::PageRecord::open(crate::host::remember::FILE),
-        ));
+        )));
         // and what each project was left as, as a native host keeps it in its
         // data directory
         host.projects = crate::host::remember::Projects::kept_by(Box::new(
@@ -560,6 +571,7 @@ impl WebApp {
                     let _ = proxy.send_event(HostEvent::To(id, WebEvent::Activated(false)));
                 }
             }),
+            _scheme: color_scheme(id),
             tick_clock: Default::default(),
             stream_seen: false,
             fetches: BufferFetches::default(),
@@ -1232,6 +1244,11 @@ impl WebApp {
                 self.activated(!page_hidden());
             }
             WebEvent::Activated(active) => self.activated(active),
+            WebEvent::SystemDark(dark) => {
+                for def in self.host.set_system_dark(dark) {
+                    crate::host::front::Front::redraw(self, def);
+                }
+            }
             WebEvent::ReadBack => self.read_back_now(),
             WebEvent::HostEffects => {
                 let effects = self.host.take_effects();
@@ -1365,6 +1382,29 @@ fn page_hidden() -> bool {
     web_sys::window()
         .and_then(|w| w.document())
         .is_some_and(|d| d.hidden())
+}
+
+/// The browser's `prefers-color-scheme` query, where the page has one.
+fn scheme_query() -> Option<web_sys::MediaQueryList> {
+    web_sys::window()?
+        .match_media("(prefers-color-scheme: dark)")
+        .ok()
+        .flatten()
+}
+
+/// **Follows the browser's light or dark preference**
+/// (`prefers-color-scheme`) as it changes, as [`WebEvent::SystemDark`] --
+/// what a native host asks of the desktop. What it is when the host starts
+/// is read there ([`scheme_query`]).
+fn color_scheme(id: HostId) -> Option<Listener> {
+    let query = scheme_query()?;
+    let changed = query.clone();
+    Listener::on(query.into(), "change", move || {
+        if let Some(proxy) = web_proxy() {
+            let dark = changed.matches();
+            let _ = proxy.send_event(HostEvent::To(id, WebEvent::SystemDark(dark)));
+        }
+    })
 }
 
 /// A listener on the document or the window, removed when it is dropped.

@@ -300,6 +300,12 @@ pub const WINDOW: &[Verb] = &[
     // the files a page keeps, managed in the host's own dialog: a window's
     // files are the disk's, so only a page offers it
     verb("opfs", &[], "OPFS"),
+    // **the look**, the host's in every window: light, dark or the
+    // system's, and the switch between light and dark
+    choice("theme", "theme_light", &[], "Light"),
+    choice("theme", "theme_dark", &[], "Dark"),
+    choice("theme", "theme_system", &[], "System"),
+    verb("theme_toggle", &[], "Light or dark"),
     // what the window's time ruler counts in, the window's own
     choice("ruler", "ruler_beats", &[], "Bars and beats"),
     choice("ruler", "ruler_time", &[], "Minutes and seconds"),
@@ -680,9 +686,6 @@ pub const EDITOR: &[Verb] = &[
     toggle("show_docs", &[], "Documentation"),
     toggle("split_editor", &[], "Split editor"),
     verb("move_tab", &[], "Move tab to other editor"),
-    choice("theme", "theme_light", &[], "Light"),
-    choice("theme", "theme_dark", &[], "Dark"),
-    choice("theme", "theme_system", &[], "System"),
     verb("zoom_in", &["Ctrl++", "Ctrl+="], "Increase size"),
     verb("zoom_out", &["Ctrl+-"], "Decrease size"),
     verb("zoom_reset", &["Ctrl+0"], "Default size"),
