@@ -1404,6 +1404,36 @@ fn a_save_over_a_file_another_program_changed_asks_first() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// **A roll whose file it read is written over it**, and writing it asks
+/// the sequence's format with the sequence not yet held: the lock is not
+/// reentrant, and a second save over the same file stopped the host.
+#[test]
+fn a_roll_writes_over_the_file_it_read() {
+    use crate::file::FileWindow;
+    let dir = std::env::temp_dir().join(format!("clausters-roll-again-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("held.clseq");
+    let at = path.to_str().unwrap().to_string();
+    std::fs::write(
+        &path,
+        crate::notes::file::write(&EventSequence::default()).unwrap(),
+    )
+    .unwrap();
+    let sequence = shared();
+    let (mut e, _) = holder(sequence.clone());
+    call_json(&mut e, &json!({"verb": "sync", "path": at}).to_string());
+    assert!(
+        e.disk().and_then(|d| d.bytes()).is_some(),
+        "the file was read"
+    );
+    let (contents, _) = e.write_file(&at).unwrap();
+    assert_eq!(
+        contents,
+        crate::notes::file::write(&sequence.lock().unwrap()).unwrap()
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// **A file another program changed is read again or asked about** when the
 /// window comes back: with nothing unsaved it is opened again; with a change
 /// the file does not hold the window asks, and Read again opens it.

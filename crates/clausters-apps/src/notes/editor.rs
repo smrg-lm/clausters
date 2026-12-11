@@ -2097,14 +2097,15 @@ impl crate::file::FileWindow for NotesEditor {
     /// The file of the sequence's format ([`super::file::write`]), and the
     /// sequence itself, which the window compares itself with.
     fn write_file(&self, path: &str) -> Result<(Vec<u8>, Vec<u8>), String> {
+        // read before the sequence is held: `written_as` holds it too, and
+        // the lock is not reentrant
+        let over = crate::kinds::saved_over(path, self.written_as());
         let held = self.held();
         // **a file of the format it was read from is written over it**, kept
         // whole but for what changed, wherever it is saved
         let original = self.disk.as_ref().and_then(|d| d.bytes());
         let contents = match original {
-            Some(original) if crate::kinds::saved_over(path, self.written_as()) => {
-                super::file::write_over(original, &held)?.contents
-            }
+            Some(original) if over => super::file::write_over(original, &held)?.contents,
             _ => super::file::write(&held)?,
         };
         let revision = serde_json::to_vec(&*held).map_err(|e| e.to_string())?;
