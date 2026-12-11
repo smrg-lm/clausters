@@ -136,6 +136,10 @@ impl HeldEngine for Readers {
         f64::from(self.engine().sample_rate())
     }
 
+    fn outputs(&self) -> Option<usize> {
+        Some(self.engine().channels())
+    }
+
     fn take(
         &mut self,
         member: MemberId,

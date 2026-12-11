@@ -3772,20 +3772,6 @@ finished work, where a pending item reads as done.
   an X11 child that selects no key events lets them through to its
   parent) to the engine, and the engine to the window's owner as its key
   table would read them.
-- ⬜ **A master wider than the device is heard only as far as the
-  device goes** *(2026-12-10, found closing "The master's width is not
-  chosen in the window")*. The master writes its channels to the engine's
-  outputs from the first, and the application's engine opens the
-  machine's device at its default width, so a 5.1 master on a stereo
-  device sounds its left and right and loses its centre, its LFE and its
-  surrounds; a render writes all six. **The question:** whether the
-  master's way out downmixes to the engine's outputs (the standard table
-  the tracks' way into the master already uses, which makes the device's
-  width a part of the multitrack's graph and of `mixer::defs_for`, a
-  binding of the core's ABI), or the engine is opened again as wide as
-  the master (an engine every open application and every client of the
-  engine share, rebooted for one window), or both, the device's width
-  chosen where the application chooses its device.
 - ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
   user)*. The audio editor's handler has the menus' verbs (cut, copy,
   paste, delete, mix, reverse, the gain curve) and none of the gestures

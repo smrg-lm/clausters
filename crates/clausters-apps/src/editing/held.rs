@@ -41,6 +41,12 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn medium(&mut self) -> Box<dyn Medium + Send>;
     /// The engine's sample rate.
     fn rate(&self) -> f64;
+    /// **How many outputs it plays through**: its device's width, which a
+    /// master wider than it is folded down to. `None` on an engine that
+    /// cannot say, which plays every channel of the master as it is.
+    fn outputs(&self) -> Option<usize> {
+        None
+    }
     /// **The take of member `member`'s `take.reader` is `take` now**: read
     /// from here on, faded into where a reader plays it. Answers the buffers
     /// its channels' readers play, one per channel, allocated from `ids` the

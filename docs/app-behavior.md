@@ -338,6 +338,13 @@ code that keeps it lives.
   included. *(Found 2026-12-07: a reversed box's captions were drawn as
   mirror writing.)*
 
+- **A master wider than the device is heard whole through it.** Its
+  channels are folded down to the device's outputs by the standard table
+  the tracks' way into a narrower master uses, and only what is heard is
+  folded: the master, its meters and a render keep every channel. Check it
+  with a 5.1 master on a stereo device: the centre and the surrounds are
+  heard, and a render writes six channels.
+
 - **A plugin is saved in the state it plays in.** What a plugin keeps
   besides its controls is read from the node that plays it at each save and
   each render, and is no edit: it moves no version, adds no entry and

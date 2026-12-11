@@ -173,6 +173,13 @@ impl<M: Medium> MultitrackPlayback<M> {
         }
     }
 
+    /// **How many outputs it plays through**: a device's width, which a
+    /// master wider than it is folded down to ([`Instance::set_outputs`]);
+    /// `None`, every channel of the master.
+    pub fn set_outputs(&mut self, outputs: Option<usize>) {
+        self.instance.set_outputs(outputs);
+    }
+
     /// **What each def an effect may name is**: how many channels it reads
     /// and what its controls are called, as the def store says. An effect
     /// over a def this does not name is not played ([`Self::unplayed`]).

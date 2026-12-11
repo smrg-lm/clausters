@@ -89,9 +89,12 @@ impl Tracks {
 
     pub(super) fn new(editing: &mut Editing) -> Option<Tracks> {
         let engine = editing.engine.as_mut()?;
+        let mut playback = MultitrackPlayback::in_medium(engine.medium());
+        // **a master wider than the device is folded down to it**
+        playback.set_outputs(engine.outputs());
         Some(Tracks {
             rate: engine.rate(),
-            playback: MultitrackPlayback::in_medium(engine.medium()),
+            playback,
             taken: HashMap::new(),
             revision: 0,
             storing: false,

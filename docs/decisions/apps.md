@@ -2701,3 +2701,35 @@ project opens, and render what is heard.
 **Consequence.** What a hand sets in a plugin's own editor is saved with
 the multitrack, heard in its renders and there again when it opens; a save
 of a multitrack with plugins waits for each of them to answer.
+
+
+## A master wider than the device is folded down to it, and only what is heard (2026-12-11)
+
+**Context.** The master writes its channels to the engine's outputs from
+the first, and the application's engine opens the machine's device at its
+default width, so a 5.1 master on a stereo device sounded its left and
+right and lost the rest. Two answers were open: fold the master down to the
+device, or open the engine as wide as the master. The field's editors fold:
+an output bus wider than the output path it is mapped to is folded down to
+it by the mixing preferences' coefficients, without changing the session's
+routing, and the mix itself keeps its width.
+
+**Decision.**
+
+- **The playback is told how many outputs it plays through**
+  (`MultitrackPlayback::set_outputs`, from `HeldEngine::outputs`, the
+  device's width), and a master wider than that writes a bus of its own,
+  which a route by the standard downmix table (`mixer::route_def`, the one
+  a track's way into a narrower master uses) reads after the multitrack and
+  writes to the outputs. Where each channel of the master goes is a port of
+  its graph (`mixer::dest_port`), so `defs_for` and its bindings are
+  unchanged.
+- **Only what is heard is folded.** The master, its meters, its loudness
+  and a render keep every channel: a render states no outputs and writes
+  them all. The engine is not opened again for one window, since every open
+  application and every client shares it.
+
+**Consequence.** A surround mix is heard whole on a stereo device, as a
+downmix, and written whole. Choosing the device's width where the
+application chooses its device is a separate matter, and needs nothing of
+this.

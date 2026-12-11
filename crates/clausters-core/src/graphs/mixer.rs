@@ -468,6 +468,14 @@ pub fn multitrack_name(channels: usize) -> String {
     format!("{PREFIX}.multitrack.{channels}")
 }
 
+/// **The port of the multitrack's graph that says where its channel
+/// `channel` goes**: the hardware output of that number unless the port is
+/// set, and a bus of a fold-down when the master is wider than the outputs
+/// it plays through ([`route_def`]).
+pub fn dest_port(channel: usize) -> String {
+    format!("dest{channel}")
+}
+
 /// Refuses a width this module has no wiring for, saying which it has: what
 /// has an image -- a master, a clip, a send -- is 1 or 2 channels.
 fn check(channels: usize, what: &str) -> Result<(), String> {
@@ -1960,6 +1968,14 @@ pub fn multitrack_graph(channels: usize) -> Result<Value, String> {
         "surface": surface_of(3, channels),
         "defaults": { GAIN: 1.0, WIDTH: 1.0 }
     });
+    // **where each channel of the master goes**: its way out's buses
+    let surface = multitrack["surface"].as_object_mut().expect("a surface");
+    for channel in 0..channels {
+        surface.insert(
+            dest_port(channel),
+            json!([{"member": 1, "control": format!("out{channel}")}]),
+        );
+    }
     // **the loudness of what the master plays**, a pair's
     if channels <= MAX_CHANNELS {
         let members = multitrack["members"].as_array_mut().expect("members");
@@ -2137,6 +2153,19 @@ mod tests {
         assert!(multitrack_graph(6).is_ok());
         assert_eq!(way_out(2, 6), route_name(2, 6));
         assert!(defs_for(&[(2, 2)], 4).is_ok(), "a quad master");
+        // **where each of the master's channels goes is a port of its graph**
+        let graph = multitrack_graph(6).unwrap();
+        for channel in 0..6 {
+            assert_eq!(
+                graph["surface"][dest_port(channel)],
+                json!([{"member": 1, "control": format!("out{channel}")}])
+            );
+        }
+        assert_eq!(
+            graph["members"][1]["def"],
+            json!(out_name(6)),
+            "its way out"
+        );
         assert!(multitrack_graph(MAX_TRACK_CHANNELS + 1).is_err());
     }
 

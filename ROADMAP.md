@@ -256,9 +256,8 @@ its plan; the plan is where its acceptance is read.
   "The loudness of a master past stereo, and its integrated reading".
 
   Not in the sequence, each waiting on something named: the apps plan's
-  Found by use "A master wider than the device is heard only as far as
-  the device goes", and "An undo pressed in a plugin's own editor is the
-  plugin's", on their questions; and the server plan's Future direction "A UGen
+  Found by use "An undo pressed in a plugin's own editor is the
+  plugin's", on its question; and the server plan's Future direction "A UGen
   over the stretch tiers", on a use.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one

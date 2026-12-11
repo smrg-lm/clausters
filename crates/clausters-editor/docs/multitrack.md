@@ -310,7 +310,10 @@ pan or a send's level puts it back at its default: unity, or the centre.
   *3.0*, *Quad*, *5.0*, *5.1*, *7 channels* or *7.1*. Every track's output
   is mixed into it (a stereo track into 5.1 by its pan, a 5.1 track into
   stereo by the standard downmix), and a render of the multitrack writes
-  that many channels. One edit, which Ctrl+Z takes back.
+  that many channels. A master wider than the device you listen through is
+  folded down to it by the same table, so a 5.1 mix is heard whole on two
+  speakers; the render still writes all of its channels. One edit, which
+  Ctrl+Z takes back.
 - **LUFS**, beside the master's fader: the **loudness** of what it plays,
   as ITU-R BS.1770 and EBU R 128 measure it, the momentary reading (the
   last 400 ms) and the short-term one (the last 3 s) side by side, low

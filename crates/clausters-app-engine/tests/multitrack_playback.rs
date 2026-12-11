@@ -1107,6 +1107,57 @@ fn a_master_of_four_channels_plays_a_stereo_and_a_mono_track() {
     assert!((frame[3] - 0.5).abs() < 0.01, "on each: {frame:?}");
 }
 
+/// **A master wider than the outputs is heard through them** *(2026-12-11)*:
+/// a mono track on a six-channel master is on all six, of which two
+/// outputs play their own two as they are, and every one by the standard
+/// table once the playback is told it plays through two.
+#[test]
+fn a_master_wider_than_the_outputs_is_folded_down_to_them() {
+    let heard = |outputs: Option<usize>| {
+        let (mut s, long) = routed_session(2, 1, 0.5);
+        let sources = HashMap::from([(
+            SourceId(1),
+            SourceInfo {
+                buffer: TAKE,
+                channels: 1,
+                duration: Some(long),
+            },
+        )]);
+        let multitrack = Multitrack {
+            channels: 6,
+            tracks: vec![source_track(10, 1, long)],
+            ..Multitrack::default()
+        };
+        let shape = ServerShape {
+            outputs: 2,
+            ..ServerShape::DEFAULT
+        };
+        let mut ids = IdSpaces::new(shape, IdShare::WHOLE);
+        let mut playback = MultitrackPlayback::new(Endpoint::default());
+        playback.set_outputs(outputs);
+        let steps = playback
+            .sync(&multitrack, SR, &sources, 1.0, &mut ids)
+            .unwrap();
+        run(&mut s, steps);
+        run(&mut s, playback.play(false, View::default()));
+        let out = s.run_to_vec((48 * BLOCK) as u64).expect("the render ran");
+        out.as_chunks::<2>().0.last().copied().expect("a frame")
+    };
+    let unfolded = heard(None);
+    assert!(
+        unfolded.iter().all(|v| (v - 0.5).abs() < 0.01),
+        "the first two of six, as they are: {unfolded:?}"
+    );
+    let mut table = [0.0f32; 2];
+    clausters_core::dsp::channel_matrix::ChannelMatrix::downmix(6, 2).apply(&[0.5; 6], &mut table);
+    assert!(table[0] > 0.6, "the table adds the rest: {table:?}");
+    let folded = heard(Some(2));
+    assert!(
+        folded.iter().zip(table).all(|(v, t)| (v - t).abs() < 0.01),
+        "all six by the standard table: {folded:?} against {table:?}"
+    );
+}
+
 /// One control bus's value, over the wire.
 fn bus_value(s: &mut NrtSession, index: i32) -> f32 {
     send(s, "/bus_get", vec![OscType::Int(index)]);

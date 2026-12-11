@@ -478,6 +478,9 @@ fn meter_bus_handle(id: u64) -> Handle {
 /// The master's loudness meter, and the bus it writes its two readings on.
 const LOUDNESS: &str = "loudness";
 const LOUDNESS_BUS: &str = "loudnessbus";
+/// The fold-down of a master wider than its outputs, and the bus it reads.
+const FOLD: &str = "fold";
+const FOLD_BUS: &str = "foldbus";
 
 fn meter_handle(id: u64, n: usize) -> Handle {
     format!("meter:{id}:{n}")
@@ -666,6 +669,15 @@ pub struct Instance {
     /// Whether the master's loudness meter is up.
     #[serde(default)]
     loudness: bool,
+    /// **How many outputs the multitrack plays through**, where its holder
+    /// knows ([`Self::set_outputs`]): a device's width. `None` is every
+    /// channel the master has, which is what a render writes.
+    #[serde(default)]
+    outputs: Option<usize>,
+    /// **The fold-down sounding**, as the master's width and the outputs'
+    /// ([`Self::fold`]).
+    #[serde(default)]
+    fold: Option<(usize, usize)>,
 }
 
 /// The master's meters, as a track's are keyed: by an id no track has.
@@ -745,6 +757,13 @@ impl Instance {
     /// Nothing is sounding yet.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// **How many outputs the multitrack plays through**: a device's width,
+    /// which a master wider than it is folded down to from the next
+    /// reconcile; `None` plays every channel of the master as it is.
+    pub fn set_outputs(&mut self, outputs: Option<usize>) {
+        self.outputs = outputs.filter(|outputs| *outputs > 0);
     }
 
     /// Whether anything of a multitrack is believed to be sounding.
@@ -924,6 +943,7 @@ impl Instance {
         self.alloc_buses(plan, &mut ops);
         self.tracks(&plan.tracks, plan.channels.max(1), &mut ops);
         self.master(plan, gain, &mut ops);
+        self.fold(plan.channels, &mut ops);
         self.reap_curves(plan, &mut ops);
         self.free_buses(plan, &mut ops);
         ops
@@ -1041,6 +1061,80 @@ impl Instance {
         }
         self.chain(MULTITRACK, &plan.master_effects, &effects, ops);
         self.chain_curves(MULTITRACK, &effects, ops);
+    }
+
+    /// **A master wider than its outputs, folded down to them**: the field's
+    /// fold-down of an output bus onto a narrower output path, by the
+    /// standard table the tracks' way into a narrower master already uses
+    /// (`mixer::route_def`). The master's way out writes a bus of its own
+    /// (its `dest` ports), and a route after the multitrack, in the
+    /// transport's group so a stop does not freeze it, reads the bus and
+    /// writes the outputs. Nothing of the multitrack changes: a render, which
+    /// states no outputs, writes every channel.
+    fn fold(&mut self, master: usize, ops: &mut Vec<Op>) {
+        let want = self
+            .outputs
+            .filter(|outputs| master > *outputs)
+            .map(|outputs| (master, outputs));
+        if self.fold == want {
+            return;
+        }
+        if let Some((was, _)) = self.fold.take() {
+            ops.push(Op::Free {
+                handle: FOLD.into(),
+                forget: Vec::new(),
+            });
+            ops.push(Op::FreeBus {
+                handle: FOLD_BUS.into(),
+            });
+            if want.is_none() {
+                // the master's channels to the outputs of their numbers again
+                ops.push(Op::Set {
+                    handle: MULTITRACK.into(),
+                    ports: (0..was)
+                        .map(|c| (mixer::dest_port(c), Port::Number(c as f64)))
+                        .collect(),
+                });
+            }
+        }
+        let Some((master, outputs)) = want else {
+            return;
+        };
+        let def = mixer::route_name(master, outputs);
+        if !self.sent.contains(&def) {
+            let Ok(spec) = mixer::route_def(master, outputs) else {
+                return;
+            };
+            self.sent.insert(def.clone());
+            ops.push(Op::Def {
+                family: "synth".into(),
+                spec,
+            });
+            ops.push(Op::Barrier);
+        }
+        let on = |c: usize| Port::Bus {
+            bus: FOLD_BUS.into(),
+            offset: c,
+        };
+        ops.push(Op::AudioBus {
+            handle: FOLD_BUS.into(),
+            channels: master,
+        });
+        ops.push(Op::Set {
+            handle: MULTITRACK.into(),
+            ports: (0..master).map(|c| (mixer::dest_port(c), on(c))).collect(),
+        });
+        let ports = (0..master)
+            .map(|c| (format!("in{c}"), on(c)))
+            .chain((0..outputs).map(|c| (format!("out{c}"), Port::Number(c as f64))))
+            .collect();
+        ops.push(Op::Synth {
+            handle: FOLD.into(),
+            def,
+            target: TRANSPORT.into(),
+            ports,
+        });
+        self.fold = want;
     }
 
     /// **Where one track's signal goes**: the copy it reads a bus through,
@@ -1443,6 +1537,12 @@ impl Instance {
             });
         }
         self.master_ports.clear();
+        if self.fold.take().is_some() {
+            under.push(FOLD.into());
+            ops.push(Op::FreeBus {
+                handle: FOLD_BUS.into(),
+            });
+        }
 
         for (id, curve) in std::mem::take(&mut self.curves) {
             ops.push(Op::FreeBuffer {
@@ -3154,6 +3254,97 @@ mod tests {
             "and its tracks made again over it"
         );
         assert!(instance.reconcile(&plan, 0.5, PLAYS_ON).is_empty());
+    }
+
+    /// **A master wider than its outputs is folded down to them** *(2026-12-11)*:
+    /// its way out writes a bus of its own and a route by the standard
+    /// table, after the multitrack in the transport's group, writes the
+    /// outputs; outputs as wide as the master put its channels back on the
+    /// outputs of their numbers, and a teardown takes the fold with it.
+    #[test]
+    fn a_master_wider_than_its_outputs_is_folded_down_to_them() {
+        let mut multitrack = multitrack();
+        multitrack.channels = 6;
+        let plan = planned(&multitrack);
+        let mut instance = Instance::new();
+        instance.set_outputs(Some(2));
+        let ops = instance.reconcile(&plan, 0.5, PLAYS_ON);
+        let route = mixer::route_name(6, 2);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Def { spec, .. } if spec["name"] == route)),
+            "the route's def sent"
+        );
+        assert!(ops.iter().any(
+            |op| matches!(op, Op::AudioBus { handle, channels } if handle == FOLD_BUS && *channels == 6)
+        ));
+        let graph = ops
+            .iter()
+            .position(|op| matches!(op, Op::Graph { handle, .. } if handle == MULTITRACK))
+            .expect("the multitrack");
+        let Some(Op::Set { ports, .. }) = ops
+            .iter()
+            .find(|op| matches!(op, Op::Set { handle, ports } if handle == MULTITRACK && ports.contains_key("dest5")))
+        else {
+            panic!("the master's way out moved: {ops:?}")
+        };
+        assert_eq!(
+            ports["dest5"],
+            Port::Bus {
+                bus: FOLD_BUS.into(),
+                offset: 5
+            }
+        );
+        let fold = ops
+            .iter()
+            .position(|op| {
+                matches!(op, Op::Synth { handle, def, target, .. }
+                                      if handle == FOLD && *def == route && target == TRANSPORT)
+            })
+            .expect("the fold");
+        assert!(
+            graph < fold,
+            "after the multitrack, at the tail of its group"
+        );
+        let Op::Synth { ports, .. } = &ops[fold] else {
+            unreachable!()
+        };
+        assert_eq!(ports["out1"], Port::Number(1.0));
+        assert!(!ports.contains_key("out2"), "two outputs");
+        assert!(
+            instance.reconcile(&plan, 0.5, PLAYS_ON).is_empty(),
+            "settled"
+        );
+
+        // outputs as wide as the master: no fold, its channels where they were
+        instance.set_outputs(Some(6));
+        let ops = instance.reconcile(&plan, 0.5, PLAYS_ON);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Free { handle, .. } if handle == FOLD))
+        );
+        assert!(ops.iter().any(|op| matches!(op, Op::Set { handle, ports }
+                if handle == MULTITRACK && ports.get("dest5") == Some(&Port::Number(5.0)))));
+        // and a render, which states none, never folds
+        let mut rendered = Instance::new();
+        assert!(
+            !rendered
+                .reconcile(&plan, 0.5, PLAYS_ON)
+                .iter()
+                .any(|op| matches!(op, Op::Synth { handle, .. } if handle == FOLD))
+        );
+        instance.set_outputs(Some(2));
+        instance.reconcile(&plan, 0.5, PLAYS_ON);
+        let torn = instance.teardown();
+        assert!(
+            torn.iter()
+                .any(|op| matches!(op, Op::Free { handle, forget }
+                if handle == TRANSPORT && forget.iter().any(|f| f == FOLD)))
+        );
+        assert!(
+            torn.iter()
+                .any(|op| matches!(op, Op::FreeBus { handle } if handle == FOLD_BUS))
+        );
     }
 
     /// **A strip metered before its fader** has its two meters in that

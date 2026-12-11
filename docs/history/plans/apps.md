@@ -6150,3 +6150,28 @@ default and absolutely with a modifier, as the field does.
   sends and its effects; a plugin's own editor is one more view and
   writer. A def's own interface (a bundle's GuiDef) as a view was left
   out by the user: no way to declare one for a def exists yet.
+
+- ✅ **A master wider than the device is heard only as far as the
+  device goes** *(2026-12-10, found closing "The master's width is not
+  chosen in the window")*. The master writes its channels to the engine's
+  outputs from the first, and the application's engine opens the
+  machine's device at its default width, so a 5.1 master on a stereo
+  device sounds its left and right and loses its centre, its LFE and its
+  surrounds; a render writes all six. It asked whether the
+  master's way out downmixes to the engine's outputs (the standard table
+  the tracks' way into the master already uses, which makes the device's
+  width a part of the multitrack's graph and of `mixer::defs_for`, a
+  binding of the core's ABI), or the engine is opened again as wide as
+  the master (an engine every open application and every client of the
+  engine share, rebooted for one window), or both, the device's width
+  chosen where the application chooses its device.
+  **Fixed 2026-12-11, by folding down** (the field's answer: an output bus
+  wider than its output path is folded down to it, the session's routing
+  and the mix's width untouched). The playback is told the device's width
+  (`MultitrackPlayback::set_outputs`, `HeldEngine::outputs`), and a master
+  wider than it writes a bus of its own through its graph's `dest` ports,
+  which a route by the standard table reads after the multitrack and
+  writes to the outputs (`Instance::fold`). The master, its meters and a
+  render keep every channel; the engine is not opened again. `defs_for`
+  is unchanged. `docs/decisions/apps.md`, "A master wider than the device
+  is folded down to it, and only what is heard".
