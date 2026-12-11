@@ -226,6 +226,9 @@ pub(super) struct App {
     pub(super) next_query: Instant,
     /// When the bound widgets are next read back ([`crate::host::readback`]).
     pub(super) next_read_back: Instant,
+    /// When the server is next asked how it is, for a status bar that says
+    /// it ([`crate::host::status::SERVER_MS`]).
+    pub(super) next_server_status: Instant,
     /// Next check of the write frontiers -- the recording tick, on the frame
     /// cadence and separate from the animated one because it redraws only
     /// when the samples actually grew.
@@ -306,6 +309,7 @@ impl App {
             frontiers: HashMap::new(),
             next_query: Instant::now(),
             next_read_back: Instant::now(),
+            next_server_status: Instant::now(),
             next_follow: Instant::now(),
             standalone: false,
             #[cfg(feature = "midi")]
@@ -806,6 +810,20 @@ impl App {
                 self.next_read_back = now + period;
             }
             next_wake = Some(next_wake.map_or(self.next_read_back, |t| t.min(self.next_read_back)));
+        }
+
+        // **The server, asked how it is** while a shown bar says it, and
+        // never while none does
+        if self.host.says_server(&shown) {
+            if now >= self.next_server_status {
+                if let Some(server) = self.host.server() {
+                    let _ = server.send(crate::host::status::server_status_ask());
+                }
+                let period = Duration::from_millis(crate::host::status::SERVER_MS.into());
+                self.next_server_status = now + period;
+            }
+            next_wake =
+                Some(next_wake.map_or(self.next_server_status, |t| t.min(self.next_server_status)));
         }
 
         // Node-tree polling, driven from the client leg (the `/node_set` poll).

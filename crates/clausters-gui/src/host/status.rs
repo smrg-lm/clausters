@@ -382,7 +382,59 @@ pub const SHOW: &str = "status_show:";
 
 /// The host's own sections a reader may hide, with what the list of
 /// sections calls each.
-pub const OWN: &[(&str, &str)] = &[(HISTORY, "Last action"), (READING, "Under the pointer")];
+pub const OWN: &[(&str, &str)] = &[
+    (HISTORY, "Last action"),
+    (READING, "Under the pointer"),
+    (SERVER, "Server"),
+];
+
+/// The reserved key of **the server's state**: its rate, its load and its
+/// synths, read from its `/server_status` reply while a bar shows it.
+pub const SERVER: &str = "server";
+
+/// How often the server is asked how it is, while a shown bar says it, in
+/// milliseconds.
+pub const SERVER_MS: u32 = 1000;
+
+/// What the server is asked how it is with.
+pub fn server_status_ask() -> clausters_core::wire::osc::OscMessage {
+    clausters_core::wire::osc::OscMessage {
+        addr: "/server_status".into(),
+        args: Vec::new(),
+    }
+}
+
+/// **What a bar says of the server**, from its `/server_status.reply`
+/// (`ugens synths groups defs avgCPU peakCPU nominal_sr actual_sr
+/// late_blocks starved`): its rate, its average load where it has a clock,
+/// and how many synths run. `None` for a reply too short to read.
+pub fn server_section(args: &[OscType]) -> Option<Section> {
+    let int = |i: usize| match args.get(i)? {
+        OscType::Int(n) => Some(i64::from(*n)),
+        OscType::Long(n) => Some(*n),
+        _ => None,
+    };
+    let synths = int(1)?;
+    let rate = args.get(6).and_then(number_arg)?;
+    let load = args.get(4).and_then(number_arg);
+    let mut text = format!("{} kHz", trim_zeros(&format!("{:.1}", rate / 1000.0)));
+    if let Some(load) = load {
+        text.push_str(&format!(" | {}% CPU", load.round() as i64));
+    }
+    text.push_str(&format!(
+        " | {synths} synth{}",
+        if synths == 1 { "" } else { "s" }
+    ));
+    let busy = load.is_some_and(|l| l >= 80.0);
+    Some(Section {
+        key: SERVER.into(),
+        text,
+        dot: Some(if busy { "warning" } else { "success" }.into()),
+        tip: Some("Server".into()),
+        side: Side::Right,
+        ..Default::default()
+    })
+}
 
 pub use super::widget::{Section, Side, sections_of};
 
@@ -656,6 +708,40 @@ mod tests {
         // ...and it does not collapse onto what the hand did.
         s.say(line("clip"));
         assert_eq!(s.len(), 2);
+    }
+
+    /// **The server's section says its rate, its load and its synths**, a
+    /// load of a server with no clock left out, and a busy one marked.
+    #[test]
+    fn the_server_says_its_rate_its_load_and_its_synths() {
+        let reply = |load: OscType| {
+            vec![
+                OscType::Int(40),
+                OscType::Int(3),
+                OscType::Int(2),
+                OscType::Int(9),
+                load.clone(),
+                load,
+                OscType::Double(48000.0),
+                OscType::Double(48000.0),
+                OscType::Int(0),
+                OscType::Long(0),
+            ]
+        };
+        let s = server_section(&reply(OscType::Float(2.6))).unwrap();
+        assert_eq!(s.text, "48 kHz | 3% CPU | 3 synths");
+        assert_eq!(s.dot.as_deref(), Some("success"));
+        let s = server_section(&reply(OscType::Nil)).unwrap();
+        assert_eq!(s.text, "48 kHz | 3 synths", "no clock, no load");
+        let s = server_section(&reply(OscType::Float(91.0))).unwrap();
+        assert_eq!(s.dot.as_deref(), Some("warning"));
+        let mut one = reply(OscType::Float(0.0));
+        one[1] = OscType::Int(1);
+        one[6] = OscType::Double(44100.0);
+        assert_eq!(
+            server_section(&one).unwrap().text,
+            "44.1 kHz | 0% CPU | 1 synth"
+        );
     }
 
     #[test]

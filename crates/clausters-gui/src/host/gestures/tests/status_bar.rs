@@ -225,7 +225,8 @@ fn a_section_hidden_from_the_list_stays_hidden() {
             ("Sample rate", true),
             ("Restart", true),
             ("Last action", true),
-            ("Under the pointer", true)
+            ("Under the pointer", true),
+            ("Server", true)
         ]
     );
     // pick "Sample rate", the second row, as a hand would
@@ -639,4 +640,27 @@ fn a_theme_menu_shows_and_picks_the_host_s_choice() {
         .map(|e| matches!(e.kind, EntryKind::Radio { on: true, .. }))
         .collect();
     assert_eq!(on, [false, true, false]);
+}
+
+/// **What the server says moves the bars that say it**, once per change:
+/// the same reply again draws nothing, and a host with no server asks it
+/// nothing.
+#[test]
+fn the_server_s_reply_moves_the_bars_once() {
+    let mut host = sectioned_host();
+    let reply = vec![
+        OscType::Int(40),
+        OscType::Int(3),
+        OscType::Int(2),
+        OscType::Int(9),
+        OscType::Float(2.0),
+        OscType::Float(4.0),
+        OscType::Double(48000.0),
+        OscType::Double(48000.0),
+        OscType::Int(0),
+        OscType::Long(0),
+    ];
+    assert_eq!(host.heard_server(&reply), vec![1], "the bar says it now");
+    assert!(host.heard_server(&reply).is_empty(), "nothing moved");
+    assert!(!host.says_server(&[1]), "no server, nothing asked");
 }

@@ -555,6 +555,12 @@ unchecked is hidden on every bar of every window whose section has that `key`,
 kept by the host among what it remembers (beside the windows' sizes, in
 `windows.json`), and no owner is told.
 
+**The server's state** is one of the host's own sections (`server`), at the
+bar's right end on a host with a server: its sample rate, its average load
+where it has a clock and how many synths run, with a dot that warns past 80 %
+of the block budget -- read from its `/server_status` reply, which the host
+asks once a second while a bar on screen says it, and never while none does.
+
 **In a dock, the bar is the dock's.** A window along the dock's bottom edge
 (`dock_edge` `bottom`) that carries a bar is the dock's **footer**, and its bar
 speaks for the pane with the keyboard: it shows that pane's last thing done,

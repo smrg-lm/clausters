@@ -54,7 +54,8 @@ is kept for the next time.
 What each says of itself there: the audio editor, the sample rate, bit depth
 and format of the file shown; the multitrack, the sample rate it works at and
 the bit depth of the files it writes; a file of code, the line and column of
-the caret.
+the caret. At the right end, the server: its sample rate, how much of its time
+it is using and how many synths it runs.
 
 ## The transport
 

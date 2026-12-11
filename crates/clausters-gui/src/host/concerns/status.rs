@@ -128,7 +128,36 @@ impl Host {
             out.extend(of(voice, Side::Right));
         }
         out.extend(of(def_id, Side::Right));
+        // **the server, at the far end**: the host's, said once per bar
+        if let Some(server) = self.server_said.clone().filter(|_| self.server().is_some()) {
+            out.push((def_id, server));
+        }
         out
+    }
+
+    /// **Whether a bar of `shown` says the server**: one carved and shown,
+    /// on a host with a server, whose reader did not hide it. The fronts
+    /// ask the server how it is ([`SERVER_MS`]) only while one does.
+    pub(crate) fn says_server(&self, windows: &[i32]) -> bool {
+        self.server().is_some()
+            && !self.status_hidden().contains(SERVER)
+            && windows
+                .iter()
+                .any(|&def| !self.status_away(def) && self.window_def(def).is_some_and(shown))
+    }
+
+    /// **The server said how it is** (its `/server_status.reply`): what the
+    /// bars say of it, and the windows to draw again where that moved.
+    pub(crate) fn heard_server(&mut self, args: &[clausters_core::wire::osc::OscType]) -> Vec<i32> {
+        let said = server_section(args);
+        if said == self.server_said {
+            return Vec::new();
+        }
+        self.server_said = said;
+        self.window_def_ids()
+            .into_iter()
+            .filter(|&def| !self.status_away(def) && self.window_def(def).is_some_and(shown))
+            .collect()
     }
 
     /// **What window `window`'s element says of itself on the bar**

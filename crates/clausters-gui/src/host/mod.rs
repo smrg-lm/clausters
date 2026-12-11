@@ -676,6 +676,10 @@ pub struct Host {
     /// ([`look`]): read from what the host remembers as it is handed its
     /// memory ([`Host::keep_memory`]).
     look: look::Look,
+    /// **What a bar says of the server**, from its last `/server_status`
+    /// reply ([`status::server_section`]); none before one came, or once
+    /// the host has no server.
+    server_said: Option<status::Section>,
     /// **The panes whose bar is their dock's footer's** ([`status`]): they
     /// carve no band, and the footer says what they would have. Set by the
     /// front that docks them.
@@ -979,6 +983,7 @@ impl Host {
             status: Default::default(),
             status_hidden: Default::default(),
             look: Default::default(),
+            server_said: None,
             status_away: Default::default(),
             status_voice: HashMap::new(),
             readings: Default::default(),

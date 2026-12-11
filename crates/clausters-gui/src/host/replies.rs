@@ -109,6 +109,14 @@ pub(crate) trait Front {
             }
             return true;
         }
+        // **how the server is**, which a status bar says
+        if msg.addr == "/server_status.reply" {
+            for def_id in self.host_mut().heard_server(&msg.args) {
+                if self.window_open(def_id) {
+                    self.redraw_window(def_id);
+                }
+            }
+        }
         self.host_mut().on_server_reply(from, msg);
         // **What a download brought**, counted on the windows waiting on it
         // (`/gui_activity`).

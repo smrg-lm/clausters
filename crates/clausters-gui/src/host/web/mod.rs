@@ -435,6 +435,9 @@ struct WebApp {
     /// The read-back interval, running while a server is attached and a
     /// canvas is open ([`crate::host::readback`]).
     read_back: Option<Interval>,
+    /// The read-back's beats since the server was last asked how it is,
+    /// for a status bar that says it ([`crate::host::status::SERVER_MS`]).
+    server_beats: u32,
     /// The document's `visibilitychange` listener: a tab put in the
     /// background hides every canvas in it, as scrolling one away does.
     _visibility: Option<Listener>,
@@ -556,6 +559,7 @@ impl WebApp {
             server_rate: 0.0,
             tick: None,
             read_back: None,
+            server_beats: 0,
             _visibility: Listener::on_document("visibilitychange", move || {
                 if let Some(proxy) = web_proxy() {
                     let _ = proxy.send_event(HostEvent::To(id, WebEvent::PageShown));
@@ -927,6 +931,15 @@ impl WebApp {
         let open = self.visible_defs();
         for msg in self.host.read_back_asks(&open) {
             let _ = server.send(msg);
+        }
+        // **the server, asked how it is** while a shown bar says it, on the
+        // read-back's beat at the period a native host asks at
+        if self.host.says_server(&open) {
+            let every = crate::host::status::SERVER_MS / crate::host::readback::READ_BACK_MS;
+            if self.server_beats == 0 {
+                let _ = server.send(crate::host::status::server_status_ask());
+            }
+            self.server_beats = (self.server_beats + 1) % every.max(1);
         }
         for def in &open {
             if self.host.reads_back(&[*def]) {
