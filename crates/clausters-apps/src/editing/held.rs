@@ -102,6 +102,19 @@ pub trait HeldEngine: std::fmt::Debug + Send {
         let _ = node;
         Err("this engine hosts no plugin, so it opens no plugin's editor".into())
     }
+    /// **The state plugin node `node` is in now**, opaque, as its plugin
+    /// saves it: what a save of the document keeps of it. `node` may be a
+    /// group the plugin is in. Refused on an engine that hosts no plugins.
+    fn plugin_state(&mut self, _node: i32) -> Result<Vec<u8>, String> {
+        Err("this engine hosts no plugins".into())
+    }
+    /// **Plugin node `node` put in `state`**, as its plugin loads it: what
+    /// the document kept of it, given back to the node that plays it.
+    /// Answers whether a plugin was there to take it: never on an engine
+    /// that hosts no plugins.
+    fn load_plugin_state(&mut self, _node: i32, _state: &[u8]) -> bool {
+        false
+    }
     /// **What plugins' own editors moved since it was last asked**, in the
     /// order they moved it, and why an editor asked for did not open. None
     /// on an engine that hosts no plugins.

@@ -32,6 +32,8 @@ impl Editing {
         ids: &mut IdSpaces,
         ran: &mut Ran,
     ) -> Result<Value, String> {
+        // **a plugin renders in the state it plays in**
+        self.capture_plugin_states(member, tracks);
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return Err("the member is not a multitrack".into());
         };

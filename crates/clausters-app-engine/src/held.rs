@@ -252,18 +252,8 @@ impl HeldEngine for Readers {
         name: &str,
         reference: &clausters_core::graphs::plugin_catalog::PluginReference,
     ) {
-        use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, encode};
-        let Ok(json) = serde_json::to_string(reference) else {
-            return;
-        };
-        let message = OscMessage {
-            addr: "/def_send".into(),
-            args: vec![
-                OscType::String("plugin".into()),
-                OscType::String(name.into()),
-                OscType::String(json),
-            ],
-        };
+        use clausters_core::wire::osc::{OscPacket, encode};
+        let message = reference.def_send(name);
         if let Ok(bytes) = encode(&OscPacket::Message(message)) {
             self.engine().serve_local(&bytes, crate::OWN_TAG);
         }
@@ -272,6 +262,14 @@ impl HeldEngine for Readers {
     fn open_plugin_editor(&mut self, node: i32) -> Result<(), String> {
         self.engine().open_plugin_editor(node);
         Ok(())
+    }
+
+    fn plugin_state(&mut self, node: i32) -> Result<Vec<u8>, String> {
+        self.engine().plugin_state(node)
+    }
+
+    fn load_plugin_state(&mut self, node: i32, state: &[u8]) -> bool {
+        self.engine().load_plugin_state(node, state)
     }
 
     fn plugin_edits(&mut self) -> (Vec<clausters_apps::editing::held::PluginEdit>, Vec<String>) {

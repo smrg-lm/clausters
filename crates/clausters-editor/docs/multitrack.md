@@ -252,8 +252,12 @@ at its top among the master, the tracks and the box held.
   effect chosen is one: what you move there is the effect's value, as in
   the panel, and a drag is one step of the history. A curve drives it there
   too, and holding a control of that window takes over as the panel's
-  does. Undo while that window has the keyboard is the plugin's own: give
-  the keyboard back to the multitrack's window to undo there.
+  does. What the plugin keeps besides its controls (a preset it loaded,
+  a setting with no control) is read from it when the multitrack is saved
+  or rendered: the file keeps it, a render plays it, and the plugin is in
+  it again when the multitrack is opened. Undo while that window has the
+  keyboard is the plugin's own: give the keyboard back to the multitrack's
+  window to undo there.
 - **The effect** chosen shows its controls, each as its def describes it: a
   slider over its range, a switch, a list, or a number with arrows. Moving
   one sets the effect's value, which is saved with the multitrack. A slider

@@ -231,12 +231,13 @@ pub fn prepare(
             held.shapes,
             &held.sources,
         );
+        let (job, defs, sends) = with_plugin_states(job, &held.defs, &held.sends);
         let step = clausters_editing::render::render(
-            job,
+            &job,
             held.rate,
             takes,
-            held.defs.clone(),
-            held.sends.clone(),
+            defs,
+            sends,
             &clausters_editing::render::Output {
                 path: path.clone(),
                 peaks: peaks.clone(),
@@ -386,6 +387,58 @@ impl Rendering {
     }
 }
 
+/// **`job` with its plugins in the state their effects keep**, and the defs
+/// and the `/def_send`s it renders with. An offline render makes a plugin's
+/// def in the state its reference states, never in a live node's, so each
+/// effect over a plugin whose own state is kept (`Effect::state`, read
+/// before the render) plays a def of its own, made from its reference in
+/// that state: one def per state, however many effects share it.
+fn with_plugin_states(
+    job: &render::Job,
+    defs: &HashMap<String, EffectDef>,
+    sends: &[OscMessage],
+) -> (render::Job, HashMap<String, EffectDef>, Vec<OscMessage>) {
+    let (mut job, mut defs, mut sends) = (job.clone(), defs.clone(), sends.to_vec());
+    let mut made: Vec<(String, Vec<u8>, String)> = Vec::new();
+    let multitrack = &mut job.multitrack;
+    let chains = std::iter::once(&mut multitrack.master.effects).chain(
+        multitrack.tracks.iter_mut().flat_map(|t| {
+            std::iter::once(&mut t.effects).chain(
+                t.take_lanes
+                    .iter_mut()
+                    .flat_map(|l| l.regions.iter_mut().map(|r| &mut r.effects)),
+            )
+        }),
+    );
+    for effect in chains.flatten() {
+        let (Some(reference), Some(state)) = (&effect.plugin, &effect.state) else {
+            continue;
+        };
+        let Ok(state) = serde_json::from_value::<Vec<u8>>(state.clone()) else {
+            continue;
+        };
+        let name = match made
+            .iter()
+            .find(|(def, s, _)| *def == effect.def && *s == state)
+        {
+            Some((_, _, name)) => name.clone(),
+            None => {
+                let name = format!("{}.state{}", effect.def, made.len() + 1);
+                let mut stated = reference.clone();
+                stated.state.clone_from(&state);
+                sends.push(stated.def_send(&name));
+                if let Some(def) = defs.get(&effect.def).cloned() {
+                    defs.insert(name.clone(), def);
+                }
+                made.push((effect.def.clone(), state, name.clone()));
+                name
+            }
+        };
+        effect.def = name;
+    }
+    (job, defs, sends)
+}
+
 /// **Whether `multitrack` reads a region whose pitch is not its speed**,
 /// which a tier reads.
 fn stretches(multitrack: &Multitrack) -> bool {
@@ -455,6 +508,71 @@ mod tests {
         };
         multitrack.defaults.real_time_stretch = real_time;
         multitrack
+    }
+
+    /// **A plugin renders in the state its effect keeps**: an effect over a
+    /// plugin with a state of its own plays a def made from its reference
+    /// in that state, one def per state however many effects share it; an
+    /// effect with no state keeps its def.
+    #[test]
+    fn a_plugin_renders_in_the_state_its_effect_keeps() {
+        use clausters_core::graphs::plugin_catalog::PluginReference;
+        use clausters_core::wire::osc::OscType;
+        let reference: PluginReference = serde_json::from_value(serde_json::json!({
+            "format": "clap", "path": "/plugins/pverb.clap", "id": "org.example.pverb",
+            "inputs": [{"id": 0, "channels": 1}], "outputs": [{"id": 0, "channels": 1}]}))
+        .unwrap();
+        let plugin = |id: u64, state: Option<serde_json::Value>| Effect {
+            plugin: Some(reference.clone()),
+            state,
+            ..Effect::new(id, "pverb")
+        };
+        let mut multitrack = kept(RealTimeStretch::Vocoder);
+        multitrack.tracks[0].effects = vec![
+            plugin(1, Some(serde_json::json!([9, 9]))),
+            plugin(2, Some(serde_json::json!([9, 9]))),
+            plugin(3, None),
+        ];
+        multitrack.master.effects = vec![plugin(1, Some(serde_json::json!([5])))];
+        let job = render::Job {
+            multitrack,
+            from: 0.0,
+            to: 1.0,
+            channels: 1,
+            name: "job".into(),
+            replaces: render::Replaces::Nothing,
+        };
+        let defs = HashMap::from([(
+            "pverb".to_string(),
+            EffectDef {
+                inputs: 1,
+                controls: Vec::new(),
+            },
+        )]);
+        let (job, defs, sends) = with_plugin_states(&job, &defs, &[]);
+        let names: Vec<&str> = job.multitrack.tracks[0]
+            .effects
+            .iter()
+            .map(|e| e.def.as_str())
+            .collect();
+        assert_eq!(names, ["pverb.state2", "pverb.state2", "pverb"]);
+        assert_eq!(job.multitrack.master.effects[0].def, "pverb.state1");
+        assert_eq!(sends.len(), 2, "one def per state");
+        let stated = |name: &str| {
+            let message = sends
+                .iter()
+                .find(|m| m.args.get(1) == Some(&OscType::String(name.into())))
+                .expect("sent");
+            let Some(OscType::String(json)) = message.args.get(2) else {
+                panic!("{message:?}")
+            };
+            serde_json::from_str::<PluginReference>(json).unwrap().state
+        };
+        assert_eq!(
+            (stated("pverb.state1"), stated("pverb.state2")),
+            (vec![5], vec![9, 9])
+        );
+        assert!(defs.contains_key("pverb.state1") && defs.contains_key("pverb.state2"));
     }
 
     /// **A render that stretched says with which algorithm, and which of

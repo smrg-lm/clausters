@@ -1464,16 +1464,6 @@ tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
 
-- ⬜ **A plugin's state is not saved with its effect** *(2026-12-10, the
-  half of "An effect names a plugin by its def alone" left open)*. An
-  effect keeps its plugin's reference, whose `state` is the state the def
-  is made in, but nothing reads a playing plugin's state back
-  (`/plugin_saveState`) into `Effect::state` or the reference, so what a
-  hand set inside the plugin's own editor is lost when the multitrack is
-  saved. **Open:** when it is read -- at each save, which asks every
-  plugin node for its state before the file is written (an asynchronous
-  read of a hosted process per node), or when the plugin's editor closes
-  -- and which of the two fields keeps it.
 
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
   none inside** *(found 2026-09-29, with the user, designing

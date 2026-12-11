@@ -153,7 +153,23 @@ struct Told {
     edits: Vec<EditHeard>,
     /// Why an editor did not open.
     refusals: Vec<String>,
+    /// **The state capture asked and not answered yet**: its plugin's node,
+    /// the fragments of its image as they come, and its end, `/done` or
+    /// `/fail` (one capture at a time, as the protocol asks).
+    saving: Option<Saving>,
 }
+
+/// One plugin's state being captured (`/plugin_saveState`).
+#[derive(Debug)]
+struct Saving {
+    node: i32,
+    fragments: Vec<Option<Vec<u8>>>,
+    ended: Option<Result<(), String>>,
+}
+
+/// **How long a plugin is given to answer with its state**: a capture
+/// runs on its host's main thread, between two of its own events.
+const STATE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// **The engine an application holds**: the server that serves it, whose
 /// translator builds the application's commands and whose loop takes back
@@ -518,17 +534,89 @@ impl AppEngine {
         // an effect in a graph's slot is a group with the plugin among its
         // members: the editor is the plugin's
         let node = self.plugin_within(node).unwrap_or(node);
-        if self.told.is_none() {
-            let told = Arc::new(Mutex::new(Told::default()));
-            let into = Arc::clone(&told);
-            self.server.set_local_sink(
-                OWN_TAG,
-                Box::new(move |bytes: &[u8]| keep_told(bytes, &into)),
-            );
-            self.told = Some(told);
-            self.serve_own("/server_notify", vec![OscType::Int(1)]);
-        }
+        self.listen();
         self.serve_own("/plugin_openEditor", vec![OscType::Int(node)]);
+    }
+
+    /// **What the application's own tag is told, from now on** ([`OWN_TAG`]):
+    /// the sink that keeps it, set once, and the notifications asked for.
+    fn listen(&mut self) -> Arc<Mutex<Told>> {
+        use clausters_core::wire::osc::OscType;
+        if let Some(told) = &self.told {
+            return Arc::clone(told);
+        }
+        let told = Arc::new(Mutex::new(Told::default()));
+        let into = Arc::clone(&told);
+        self.server.set_local_sink(
+            OWN_TAG,
+            Box::new(move |bytes: &[u8]| keep_told(bytes, &into)),
+        );
+        self.told = Some(Arc::clone(&told));
+        self.serve_own("/server_notify", vec![OscType::Int(1)]);
+        told
+    }
+
+    /// **The state plugin node `node` is in now**, opaque, as its plugin
+    /// saves it (`/plugin_saveState`): what its controls do not say, which
+    /// a save of the document that holds it keeps. `node` may be a group
+    /// the plugin is in (an effect's slot). Waits for the plugin's answer,
+    /// serving the engine meanwhile, at most [`STATE_WAIT`].
+    pub fn plugin_state(&mut self, node: i32) -> Result<Vec<u8>, String> {
+        use clausters_core::wire::osc::OscType;
+        let node = self
+            .plugin_within(node)
+            .ok_or("no plugin sounds at that node")?;
+        let told = self.listen();
+        told.lock().unwrap_or_else(|e| e.into_inner()).saving = Some(Saving {
+            node,
+            fragments: Vec::new(),
+            ended: None,
+        });
+        self.serve_own("/plugin_saveState", vec![OscType::Int(node)]);
+        let since = web_time::Instant::now();
+        loop {
+            let ended = {
+                let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
+                if told.saving.as_ref().is_some_and(|s| s.ended.is_some()) {
+                    told.saving.take()
+                } else {
+                    None
+                }
+            };
+            if let Some(saving) = ended {
+                saving.ended.expect("ended")?;
+                return saving
+                    .fragments
+                    .into_iter()
+                    .collect::<Option<Vec<_>>>()
+                    .map(|parts| parts.concat())
+                    .ok_or_else(|| "the plugin's state came with a fragment missing".into());
+            }
+            if since.elapsed() > STATE_WAIT {
+                told.lock().unwrap_or_else(|e| e.into_inner()).saving = None;
+                return Err("the plugin did not answer with its state".into());
+            }
+            if !self.serve() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+    }
+
+    /// **Plugin node `node` put in `state`**, as its plugin loads it
+    /// (`/plugin_loadState`): what a document keeps of it, given back to the
+    /// node it is played by. `node` may be a group the plugin is in. A
+    /// refusal is told as an editor's is. Answers whether a plugin was there
+    /// to take it.
+    pub fn load_plugin_state(&mut self, node: i32, state: &[u8]) -> bool {
+        use clausters_core::wire::osc::OscType;
+        let Some(node) = self.plugin_within(node) else {
+            return false;
+        };
+        self.serve_own(
+            "/plugin_loadState",
+            vec![OscType::Int(node), OscType::Blob(state.to_vec())],
+        );
+        true
     }
 
     /// **What plugins' own editors moved since it was last asked**, and why
@@ -1585,12 +1673,52 @@ fn keep_told(bytes: &[u8], told: &Mutex<Told>) {
             let param = i64::from(param as i32 as u32);
             told.edits.push((node as i32, param, action.clone(), value));
         }
+        "/plugin_saveState.reply" => {
+            let args = &message.args;
+            let (Some(node), Some(at), Some(of), Some(OscType::Blob(bytes))) = (
+                number(args.first()),
+                number(args.get(1)),
+                number(args.get(2)),
+                args.get(3),
+            ) else {
+                return;
+            };
+            let Some(saving) = told.saving.as_mut().filter(|s| s.node == node as i32) else {
+                return;
+            };
+            let (at, of) = (at as usize, of as usize);
+            if saving.fragments.is_empty() {
+                saving.fragments = vec![None; of];
+            }
+            let agrees = saving.fragments.len() == of;
+            match saving.fragments.get_mut(at) {
+                Some(slot @ None) if agrees => *slot = Some(bytes.clone()),
+                _ => {
+                    saving.ended =
+                        Some(Err("the plugin's state came in pieces that disagree".into()));
+                }
+            }
+        }
+        "/done" => {
+            let saved = matches!(message.args.first(), Some(OscType::String(s)) if s == "/plugin_saveState");
+            if saved
+                && let Some(saving) = told.saving.as_mut()
+                && number(message.args.get(1)) == Some(f64::from(saving.node))
+                && saving.ended.is_none()
+            {
+                saving.ended = Some(Ok(()));
+            }
+        }
         "/fail" => {
             let text = |i: usize| match message.args.get(i) {
                 Some(OscType::String(s)) => s.clone(),
                 _ => String::new(),
             };
-            if text(0).starts_with("/plugin_") {
+            if text(0) == "/plugin_saveState" {
+                if let Some(saving) = told.saving.as_mut() {
+                    saving.ended = Some(Err(text(1)));
+                }
+            } else if text(0).starts_with("/plugin_") {
                 told.refusals.push(text(1));
             }
         }

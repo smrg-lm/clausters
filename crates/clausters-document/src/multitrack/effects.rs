@@ -53,7 +53,11 @@ pub struct Effect {
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub bypass: bool,
     /// **A plugin's own state**, opaque, as the server saves and loads it
-    /// (`/plugin_saveState`): what its controls do not say.
+    /// (`/plugin_saveState`): what its controls do not say. Its bytes, as
+    /// the reference's `state` writes them. The application reads it from
+    /// the node that plays the effect at each save and each render, and
+    /// gives it back to a node it makes (`/plugin_loadState`); a render
+    /// plays it through a def made from the reference in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<Value>,
     /// **What makes a plugin's def again**, where its def is a hosted

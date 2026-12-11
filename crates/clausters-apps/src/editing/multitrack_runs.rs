@@ -47,6 +47,10 @@ pub(super) struct Tracks {
     /// **A save this turn handed to storage**: the turn's end is that
     /// storage's, when it lands, not the turn's own.
     storing: bool,
+    /// **The node each effect was last seen sounding as**: a plugin's
+    /// state is given back to a node the first time it is seen, and only
+    /// then (`Editing::restore_plugin_states`).
+    plugin_nodes: HashMap<(clausters_document::multitrack::ChainOwner, u64), i32>,
 }
 
 impl Tracks {
@@ -91,6 +95,7 @@ impl Tracks {
             taken: HashMap::new(),
             revision: 0,
             storing: false,
+            plugin_nodes: HashMap::new(),
         })
     }
 }
@@ -388,9 +393,12 @@ impl Editing {
     fn save_document(
         &mut self,
         member: MemberId,
+        tracks: &Tracks,
         save: super::multitrack_operations::SaveTo,
         ran: &mut Ran,
     ) -> Result<Value, String> {
+        // **what each plugin is in now is what the file keeps of it**
+        self.capture_plugin_states(member, tracks);
         let Some(super::Seat {
             member: Member::Multitrack(editor),
             ..
@@ -506,6 +514,7 @@ impl Editing {
                 }),
             ActionKind::Save { path } => match self.save_document(
                 member,
+                tracks,
                 super::multitrack_operations::SaveTo {
                     path: path.clone(),
                     then: None,
@@ -1247,7 +1256,7 @@ impl Editing {
                 save_as: outcome.save_as.is_some(),
                 asked: true,
             };
-            match self.save_document(member, save, ran) {
+            match self.save_document(member, tracks, save, ran) {
                 Ok(_) => tracks.storing = true,
                 Err(why) => ran.effects.push(effect("say", json!({"reason":why}))),
             }
@@ -1409,6 +1418,7 @@ impl Editing {
             .playback
             .sync_fed(&multitrack, tracks.rate, &feeds, 1.0, ids);
         let unplayed: Vec<(String, u64)> = tracks.playback.unplayed().to_vec();
+        restore_plugin_states(engine.as_mut(), tracks, &multitrack);
         // **The boxes of notes**: what they play, on the transport's lane
         if let Some(Member::Multitrack(editor)) = self.member(member) {
             let placed = editor.placed_notes();
@@ -1620,6 +1630,75 @@ impl Editing {
 /// **The defs the chains of `multitrack` name**, each once.
 /// **The plugin defs a multitrack's effects name with what makes them
 /// again**, by def name, the first reference of each.
+/// **A plugin's state given back to the node that plays it**, the first
+/// time that node is seen: what the document kept of it (`Effect::state`,
+/// written at a save) put in a node made when the multitrack opened, or
+/// made again. A node seen before keeps its own state, which is newer than
+/// the document's until the next save reads it.
+fn restore_plugin_states(
+    engine: &mut dyn super::held::HeldEngine,
+    tracks: &mut Tracks,
+    multitrack: &clausters_document::multitrack::Multitrack,
+) {
+    let sounding = tracks.playback.effect_nodes();
+    tracks
+        .plugin_nodes
+        .retain(|key, _| sounding.iter().any(|(o, id, _)| (*o, *id) == *key));
+    for (owner, id, node) in sounding {
+        if tracks.plugin_nodes.insert((owner, id), node) == Some(node) {
+            continue;
+        }
+        let state = multitrack
+            .chain(owner)
+            .and_then(|chain| chain.iter().find(|e| e.id == id))
+            .and_then(|effect| effect.state.clone())
+            .and_then(|state| serde_json::from_value::<Vec<u8>>(state).ok());
+        // a node no plugin has answered for yet is looked at again
+        if let Some(state) = state
+            && !engine.load_plugin_state(node, &state)
+        {
+            tracks.plugin_nodes.remove(&(owner, id));
+        }
+    }
+}
+
+impl Editing {
+    /// **The state each plugin of member `member`'s multitrack is in now**,
+    /// read from the node that plays it into its effect (`Effect::state`):
+    /// what a save keeps and a render plays. Not an edit, and no entry of
+    /// the history: a plugin's state moves inside its own editor, where no
+    /// hand of the multitrack's reaches, and is read when it is needed. An
+    /// effect that is not a plugin, or that does not sound, keeps what it
+    /// had.
+    pub(super) fn capture_plugin_states(&mut self, member: MemberId, tracks: &Tracks) {
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        let read: Vec<_> = tracks
+            .playback
+            .effect_nodes()
+            .into_iter()
+            .filter_map(|(owner, id, node)| Some((owner, id, engine.plugin_state(node).ok()?)))
+            .collect();
+        if read.is_empty() {
+            return;
+        }
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return;
+        };
+        let shared = editor.shared();
+        let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+        for (owner, id, state) in read {
+            if let Some(effect) = multitrack
+                .chain_mut(owner)
+                .and_then(|chain| chain.iter_mut().find(|e| e.id == id))
+            {
+                effect.state = Some(Value::from(state));
+            }
+        }
+    }
+}
+
 fn plugin_references(
     multitrack: &clausters_document::multitrack::Multitrack,
 ) -> BTreeMap<String, clausters_core::graphs::plugin_catalog::PluginReference> {

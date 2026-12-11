@@ -2062,3 +2062,29 @@ one before made.
   file's rate, written into the source table at the save. A recording onto
   the timeline, which does not exist yet, writes the stamp when it does.
   `docs/decisions/apps.md`, "A file's time stamp counts from midnight".
+
+- ✅ **A plugin's state is not saved with its effect** *(2026-12-10, the
+  half of "An effect names a plugin by its def alone" left open)*. An
+  effect keeps its plugin's reference, whose `state` is the state the def
+  is made in, but nothing reads a playing plugin's state back
+  (`/plugin_saveState`) into `Effect::state` or the reference, so what a
+  hand set inside the plugin's own editor is lost when the multitrack is
+  saved. It asked when it is read -- at each save, or when the plugin's
+  editor closes -- and which of the two fields keeps it.
+  **Fixed 2026-12-11, as the field does it: read at each save.** The
+  field's editors ask every plugin for its state when the project is
+  written and give it back when the project opens, and render with it.
+  So the effect keeps it (`Effect::state`, an instance's; the reference's
+  stays its def's), read from each node that plays an effect before a save
+  and before a render (`Editing::capture_plugin_states`, through
+  `HeldEngine::plugin_state`, which the application's engine answers by a
+  `/plugin_saveState` it waits for, two seconds at most). The read is no
+  edit: it moves no version and leaves nothing unsaved. A node is given
+  the effect's state the first time it is seen (`restore_plugin_states`,
+  `HeldEngine::load_plugin_state`), and never again, so a node keeps what
+  its editor set until the next save reads it. A render, whose offline
+  plugins start in their def's state, plays each state through a def made
+  from the reference in it (`rendering::with_plugin_states`, one per
+  state). The `/def_send plugin` a reference makes is written once
+  (`PluginReference::def_send`). `docs/decisions/apps.md`, "A plugin's
+  state is read at a save and a render, and given to a node once".

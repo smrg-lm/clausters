@@ -338,6 +338,14 @@ code that keeps it lives.
   included. *(Found 2026-12-07: a reversed box's captions were drawn as
   mirror writing.)*
 
+- **A plugin is saved in the state it plays in.** What a plugin keeps
+  besides its controls is read from the node that plays it at each save and
+  each render, and is no edit: it moves no version, adds no entry and
+  leaves nothing unsaved. A node made when the multitrack opens is given
+  the state the file kept, once; a node seen before keeps its own. Check it
+  by changing a setting inside a plugin's editor, saving, closing and
+  opening the multitrack again, and rendering it.
+
 - **A join sounds as its boxes did.** A box read backwards, at another
   speed or around a loop is rendered first, as it plays, and the join is
   one entry of the history once the render is written; the halves of a

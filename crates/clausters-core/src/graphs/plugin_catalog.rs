@@ -974,6 +974,21 @@ pub struct PluginReference {
 }
 
 impl PluginReference {
+    /// **The `/def_send plugin` that makes def `name` from this reference**,
+    /// in the state it states.
+    #[must_use]
+    pub fn def_send(&self, name: &str) -> crate::wire::osc::OscMessage {
+        use crate::wire::osc::{OscMessage, OscType};
+        OscMessage {
+            addr: "/def_send".into(),
+            args: vec![
+                OscType::String("plugin".into()),
+                OscType::String(name.into()),
+                OscType::String(serde_json::to_string(self).unwrap_or_default()),
+            ],
+        }
+    }
+
     /// **Whether this reference fits `info`**: the same format, and every
     /// native audio port routed exactly once with its channel count -- the
     /// rule the server checks when it loads a def, and a client before it

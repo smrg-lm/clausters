@@ -2666,3 +2666,38 @@ that does is free to do, with the stamp minus it as the position.
 
 **Consequence.** Spot to the original time works on every Broadcast Wave
 imported; a file with no `bext` chunk has no stamp, as before.
+
+
+## A plugin's state is read at a save and a render, and given to a node once (2026-12-11)
+
+**Context.** A hosted plugin keeps what its controls do not say (a preset
+it loaded, a setting with no parameter) inside itself, where only its own
+editor moves it and no notification says it moved. The server reads it
+(`/plugin_saveState`, asynchronous, from the plugin's host process) and
+loads it (`/plugin_loadState`), and an offline render makes every plugin
+in the state its def's reference states. The field's editors ask each
+plugin for its state when the project is written, give it back when the
+project opens, and render what is heard.
+
+**Decision.**
+
+- **The state is read before each save and each render**, from every node
+  that plays an effect, into the effect (`Effect::state`, the instance's;
+  the reference's `state` stays its def's). The application's engine waits
+  for the answer, two seconds at most; a plugin that does not answer, or a
+  capture refused while a load is pending, leaves the effect what it had.
+- **A read is no edit.** It moves no version, adds no entry of the history
+  and leaves nothing unsaved: the state moved inside the plugin, where no
+  hand of the multitrack's was, and is only read when it is needed.
+- **A node is given the effect's state the first time it is seen**, and
+  never again: a node made when the multitrack opens plays the state the
+  file kept, and a node seen before keeps its own, which is newer than the
+  document's until the next save reads it. An undo that brings back an
+  effect's older state therefore does not reach a plugin that is playing.
+- **A render plays each state through a def of its own**, made from the
+  effect's reference in that state, one def per state, since an offline
+  plugin cannot load a state after it is made.
+
+**Consequence.** What a hand sets in a plugin's own editor is saved with
+the multitrack, heard in its renders and there again when it opens; a save
+of a multitrack with plugins waits for each of them to answer.

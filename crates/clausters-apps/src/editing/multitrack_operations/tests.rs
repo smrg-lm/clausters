@@ -17,6 +17,12 @@ thread_local! {
     /// The nodes whose plugin's editor was asked for.
     static EDITORS_OPENED: std::cell::RefCell<Vec<i32>> =
         const { std::cell::RefCell::new(Vec::new()) };
+    /// The state every plugin node answers with, when one does.
+    static PLUGIN_STATE: std::cell::RefCell<Option<Vec<u8>>> =
+        const { std::cell::RefCell::new(None) };
+    /// The states given back to plugin nodes, by node.
+    static STATES_LOADED: std::cell::RefCell<Vec<(i32, Vec<u8>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 #[derive(Debug)]
@@ -63,6 +69,15 @@ impl HeldEngine for Engine {
     }
     fn plugin_edits(&mut self) -> (Vec<crate::editing::held::PluginEdit>, Vec<String>) {
         (PLUGIN_EDITS.take(), Vec::new())
+    }
+    fn plugin_state(&mut self, _: i32) -> Result<Vec<u8>, String> {
+        PLUGIN_STATE
+            .with_borrow(Clone::clone)
+            .ok_or_else(|| "no plugin".into())
+    }
+    fn load_plugin_state(&mut self, node: i32, state: &[u8]) -> bool {
+        STATES_LOADED.with_borrow_mut(|loaded| loaded.push((node, state.to_vec())));
+        true
     }
     fn settle_freed(&mut self) {}
     fn control(&self, _: usize) -> f32 {
@@ -3632,6 +3647,62 @@ fn a_plugins_own_editor_moves_its_effects_parameter() {
     PLUGIN_EDITS.set(vec![moved("end", 0.0)]);
     carry(&mut f);
     assert_eq!(value(&f), before);
+}
+
+/// **A plugin's state is saved with its effect, and given back to it when
+/// the multitrack opens** *(2026-12-11)*: a save reads the state each
+/// plugin is in and the file keeps it in the effect, which leaves nothing
+/// unsaved and no entry of the history; opened again, the node the effect
+/// sounds as is given that state, once.
+#[test]
+fn a_plugin_s_state_is_saved_and_given_back_when_the_multitrack_opens() {
+    use clausters_document::multitrack::ChainOwner;
+    let mut f = Fixture::new();
+    let measured = f.open("plugin state", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    f.gesture(
+        39,
+        2,
+        "insert_effect",
+        json!([{"owner": {"track": track.0}, "def": "verb"}]),
+    );
+    let entries = f.editing.version;
+    PLUGIN_STATE.set(Some(vec![3, 1, 4]));
+    let path = f.folder.join("with state.json");
+    let save = f.import(json!({"verb":"save", "path": path}));
+    let storage = save.render.expect("written");
+    let [Step::Store { contents, .. }] = &storage.steps[..] else {
+        panic!("a storage step")
+    };
+    let captured: MultitrackFile = serde_json::from_slice(contents).unwrap();
+    let effect = &captured.multitrack.chain(ChainOwner::Track(track)).unwrap()[0];
+    assert_eq!(effect.state, Some(json!([3, 1, 4])), "kept in the effect");
+    f.land(storage.run, Ok(()));
+    assert!(
+        !f.editor().unsaved_at(f.editing.version),
+        "a state read is no edit"
+    );
+    assert_eq!(f.editing.version, entries, "nor an entry of the history");
+
+    // opened again: the node is given the state, once
+    PLUGIN_STATE.set(None);
+    std::fs::write(&path, contents).unwrap();
+    STATES_LOADED.take();
+    let opened = f.import(json!({"verb":"open", "path": path}));
+    let mut measure = opened.render;
+    while let Some(next) = measure {
+        measure = f.land(next.run, Ok(())).render;
+    }
+    let loaded = STATES_LOADED.take();
+    assert_eq!(loaded.len(), 1, "{loaded:?}");
+    assert_eq!(loaded[0].1, [3, 1, 4]);
+    f.gesture(40, 3, "marked", json!([]));
+    f.import(json!({"verb":"undo"}));
+    assert!(STATES_LOADED.take().is_empty(), "a node seen keeps its own");
 }
 
 /// **The mixer and the routing, by the hand and by a script**: a group made

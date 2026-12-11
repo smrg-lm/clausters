@@ -707,24 +707,35 @@ impl<M: Medium> MultitrackPlayback<M> {
             .collect()
     }
 
-    /// **The effect node `node` is**, by the chain that holds it and its id
-    /// there: what a plugin's own editor names when it moves a parameter.
-    pub fn effect_at(&self, node: i32) -> Option<(ChainOwner, u64)> {
+    /// **Every effect that sounds**, by the chain that holds it and its id
+    /// there, and the node it is: what a plugin's state is read from and
+    /// given back to.
+    pub fn effect_nodes(&self) -> Vec<(ChainOwner, u64, i32)> {
         self.instance
             .effect_handles()
             .into_iter()
-            .find(|(_, _, handle)| self.applier.node(handle) == Some(node))
+            .filter_map(|(owner, effect, handle)| {
+                Some((owner, effect, self.applier.node(&handle)?))
+            })
+            .collect()
+    }
+
+    /// **The effect node `node` is**, by the chain that holds it and its id
+    /// there: what a plugin's own editor names when it moves a parameter.
+    pub fn effect_at(&self, node: i32) -> Option<(ChainOwner, u64)> {
+        self.effect_nodes()
+            .into_iter()
+            .find(|(_, _, at)| *at == node)
             .map(|(owner, effect, _)| (owner, effect))
     }
 
     /// **The node effect `effect` of `owner`'s chain is**, while it sounds:
     /// what a plugin's own editor is opened on.
     pub fn effect_node(&self, owner: ChainOwner, effect: u64) -> Option<i32> {
-        self.instance
-            .effect_handles()
+        self.effect_nodes()
             .into_iter()
             .find(|(o, id, _)| *o == owner && *id == effect)
-            .and_then(|(_, _, handle)| self.applier.node(&handle))
+            .map(|(_, _, node)| node)
     }
 
     /// **The bus each sounding curve writes**, as `(curve id, bus)`: what
