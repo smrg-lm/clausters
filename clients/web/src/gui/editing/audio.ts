@@ -685,7 +685,7 @@ export class AudioEditor extends HostedEditor {
 
     /** Set gain quads as one undoable edit. Times must increase. */
     setEnvelope(points: Iterable<number>): Promise<boolean> {
-        return this.envelopeAct("setautomation", { points: [...points].map(Number) });
+        return this.editAct("setautomation", { points: [...points].map(Number) });
     }
 
     /** Show and select the gain curve over the take. */
@@ -695,7 +695,7 @@ export class AudioEditor extends HostedEditor {
 
     /** Render gain into a new take and reset the curve to unity, in one undo step. */
     applyEnvelope(): Promise<boolean> {
-        return this.envelopeAct("apply_envelope");
+        return this.editAct("apply_envelope");
     }
 
     /**
@@ -707,12 +707,60 @@ export class AudioEditor extends HostedEditor {
      * with a `RangeError` naming a def the engine does not hold.
      */
     process(processes?: Iterable<Effect | string>): Promise<boolean> {
-        if (processes === undefined) return this.envelopeAct("process");
+        if (processes === undefined) return this.editAct("process");
         const listed = [...processes].map((p) => (p instanceof Effect ? p : new Effect(String(p))));
-        return this.envelopeAct("process", { processes: writeChain(listed) });
+        return this.editAct("process", { processes: writeChain(listed) });
     }
 
-    private async envelopeAct(verb: string, args: Record<string, unknown> = {}): Promise<boolean> {
+    // ---- what a hand does to the take ----
+
+    /**
+     * **A stroke through `points`**, each a `[frame, value]` pair in the order
+     * drawn, on `channel`: what Alt and a drag draw on the take. Between two
+     * points the samples are the straight line from one to the next, as a
+     * hand's stroke writes them, and the stroke is rendered into a file the
+     * list then names over the frames it covers. One undo step. Rejects with a
+     * `RangeError` for a stroke outside the take.
+     */
+    draw(points: Iterable<readonly [number, number]>, channel = 0): Promise<boolean> {
+        const drawn = [...points].map(([frame, value]) => [Math.round(Number(frame)), Number(value)]);
+        return this.editAct("draw", { channel: Math.trunc(channel), points: drawn });
+    }
+
+    /**
+     * **Sample `frame` of `channel` set to `value`**: what Ctrl and a drag do
+     * to a sample, a stroke of one. One undo step.
+     */
+    moveSample(frame: number, value: number, channel = 0): Promise<boolean> {
+        return this.editAct("sample", { channel: Math.trunc(channel), frame: Math.round(Number(frame)), value: Number(value) });
+    }
+
+    /**
+     * **A span of a file put in at frame `at`**, as a paste of it puts one
+     * in: `segment` is a {@link Segment} over a {@link SoundFile} that is
+     * written somewhere (its `start` a frame of the file, its `duration`
+     * seconds), and what was at `at` and after it comes later. The take reads
+     * the file where it is and no sample is carried; samples a script made go
+     * in through a file it wrote. One undo step. Rejects with a `RangeError`
+     * for a span past the end of its file, or a file with no path.
+     */
+    insert(segment: Segment<SoundFile>, at: number): Promise<boolean> {
+        const file = segment.source;
+        if (!(file instanceof SoundFile) || file.path === null) {
+            return Promise.reject(new RangeError("a part reads a file: write the samples to one first"));
+        }
+        const part = {
+            path: this.sent(file.path),
+            start: Math.round(Number(segment.start)),
+            frames: Math.round(Number(segment.duration) * file.sampleRate),
+            source_channels: file.channels,
+            source_frames: file.frames,
+            source_rate: file.sampleRate,
+        };
+        return this.editAct("insert", { part, at: Math.round(Number(at)) });
+    }
+
+    private async editAct(verb: string, args: Record<string, unknown> = {}): Promise<boolean> {
         const result = ((await this.act("act", { call: { verb, ...args } })) ?? {}) as Record<string, any>;
         if (result.reason) throw new RangeError(String(result.reason));
         return result.changed === true;

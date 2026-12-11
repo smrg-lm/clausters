@@ -571,7 +571,7 @@ class AudioEditor(HostedEditor):
 
     def set_envelope(self, points) -> bool:
         """Set gain quads as one undoable edit. Times must increase."""
-        return self._envelope("setautomation", points=[float(p) for p in points])
+        return self._edit("setautomation", points=[float(p) for p in points])
 
     def show_envelope(self) -> None:
         """Show and select the gain curve over the take."""
@@ -580,7 +580,7 @@ class AudioEditor(HostedEditor):
     def apply_envelope(self) -> bool:
         """Render gain into a new take and reset the curve to unity, in one
         undo step."""
-        return self._envelope("apply_envelope")
+        return self._edit("apply_envelope")
 
     def process(self, processes=None) -> bool:
         """**``processes`` rendered over the selection**, or the whole take
@@ -591,14 +591,53 @@ class AudioEditor(HostedEditor):
         rendered. One undo step. Raises `ValueError` naming a def the engine
         does not hold."""
         if processes is None:
-            return self._envelope("process")
+            return self._edit("process")
         from ...document import Effect
         from ...document._multitrack import _chain
 
         listed = [p if isinstance(p, Effect) else Effect(def_name=str(p)) for p in processes]
-        return self._envelope("process", processes=_chain(listed))
+        return self._edit("process", processes=_chain(listed))
 
-    def _envelope(self, verb: str, **args) -> bool:
+    # ---- what a hand does to the take ----
+
+    def draw(self, points, channel: int = 0) -> bool:
+        """**A stroke through ``points``**, each a ``(frame, value)`` pair in
+        the order drawn, on ``channel``: what Alt and a drag draw on the take.
+        Between two points the samples are the straight line from one to the
+        next, as a hand's stroke writes them, and the stroke is rendered into
+        a file the list then names over the frames it covers. One undo step.
+        Raises `ValueError` for a stroke outside the take."""
+        drawn = [[int(round(float(frame))), float(value)] for frame, value in points]
+        return self._edit("draw", channel=int(channel), points=drawn)
+
+    def move_sample(self, frame: int, value: float, channel: int = 0) -> bool:
+        """**Sample ``frame`` of ``channel`` set to ``value``**: what Ctrl and a
+        drag do to a sample, a stroke of one. One undo step."""
+        return self._edit("sample", channel=int(channel), frame=int(round(float(frame))),
+                          value=float(value))
+
+    def insert(self, segment, at: int) -> bool:
+        """**A span of a file put in at frame ``at``**, as a paste of it puts
+        one in: ``segment`` is a `clausters.segments.Segment` over a
+        `clausters.SoundFile` that is written somewhere (its ``start`` a frame
+        of the file, its ``duration`` seconds), and what was at ``at`` and
+        after it comes later. The take reads the file where it is and no
+        sample is carried; samples a script made go in through a file it
+        wrote. One undo step. Raises `ValueError` for a span past the end of
+        its file, or a file with no path."""
+        from ...soundfile import SoundFile
+
+        file = segment.source
+        if not isinstance(file, SoundFile) or file.path is None:
+            raise ValueError("a part reads a file: write the samples to one first")
+        rate = float(file.sample_rate)
+        part = {"path": self._sent(file.path), "start": int(round(float(segment.start))),
+                "frames": int(round(float(segment.duration) * rate)),
+                "source_channels": int(file.channels), "source_frames": int(file.frames),
+                "source_rate": rate}
+        return self._edit("insert", part=part, at=int(round(float(at))))
+
+    def _edit(self, verb: str, **args) -> bool:
         result = self._do("act", call={"verb": verb, **args}) or {}
         if result.get("reason"):
             raise ValueError(result["reason"])

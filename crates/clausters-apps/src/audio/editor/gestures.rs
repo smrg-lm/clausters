@@ -716,4 +716,78 @@ impl AudioEditor {
             _ => {}
         }
     }
+
+    /// **What a script asks of the take that a hand does with a gesture**,
+    /// as the event the take's own picture reports for that gesture, so the
+    /// two are one edit, prepared and landed by one path
+    /// ([`Self::command_for`]'s): `draw` through `points` (each a frame and
+    /// a value, in the order drawn, rendered as a hand's stroke is by
+    /// [`samples::stroke`]); `sample`, one frame set to a value; `insert`, a
+    /// span of a file (`part`, as the list names one) put in at frame `at`,
+    /// as a paste of a copy of it. Each carries no samples a script made: a
+    /// stroke is its points, and samples computed elsewhere come in as a
+    /// file. `None` for a request that is none of these.
+    pub(crate) fn script_gesture(
+        &self,
+        request: &Value,
+        against: i64,
+    ) -> Option<Result<Event, String>> {
+        let verb = request.get("verb").and_then(Value::as_str)?;
+        if !matches!(verb, "draw" | "sample" | "insert") {
+            return None;
+        }
+        let Some(widget) = self.window_state.widget else {
+            return Some(Err("the take is in no window".into()));
+        };
+        let channel = request.get("channel").map_or(0.0, number).round().max(0.0);
+        let frame = |v: &Value| number(v).round().max(0.0) as u64;
+        let values = match verb {
+            "draw" => {
+                let points: Vec<(u64, f32)> = request
+                    .get("points")
+                    .and_then(Value::as_array)
+                    .map(|points| {
+                        points
+                            .iter()
+                            .filter_map(|p| Some((frame(p.get(0)?), number(p.get(1)?) as f32)))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let Some((start, run)) = samples::stroke(&points) else {
+                    return Some(Err("a stroke is drawn through points".into()));
+                };
+                vec![json!(channel), json!(start), json!(run), Value::Null]
+            }
+            "sample" => {
+                let at = frame(request.get("frame").unwrap_or(&Value::Null));
+                let value = request.get("value").map_or(0.0, number);
+                vec![json!(channel), json!(at), json!(value), Value::Null]
+            }
+            _ => {
+                let part: SegmentPart = match serde_json::from_value(
+                    request.get("part").cloned().unwrap_or_default(),
+                ) {
+                    Ok(part) => part,
+                    Err(e) => return Some(Err(format!("a part names its file and its span: {e}"))),
+                };
+                if part.start + part.frames > part.source_frames {
+                    return Some(Err(format!("the span runs past the end of {}", part.path)));
+                }
+                let channels = part
+                    .channels
+                    .as_ref()
+                    .map_or(part.source_channels, |c| c.len() as u32);
+                let copy = Clipboard::segments(channels, part.source_rate, vec![part]);
+                let at = frame(request.get("at").unwrap_or(&Value::Null));
+                vec![json!(at), json!(0), json!(copy.to_json())]
+            }
+        };
+        let tag = if verb == "insert" { "paste" } else { verb };
+        let mut args = vec![json!(widget), json!(0), json!(against), json!(tag)];
+        args.extend(values);
+        Some(Ok(Event {
+            addr: "/gui_event".into(),
+            args,
+        }))
+    }
 }

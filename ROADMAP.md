@@ -102,10 +102,6 @@ Each is small, owned by its plan, and blocked by nothing.
 A fix that lands leaves no line here, because its plan's checkbox and the commit
 already carry it.
 
-- ⬜ **A script cannot do to a take what a hand does**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. The audio editor's
-  stroke, moved sample and parts list become members of the handler, with
-  no samples over the wire where a file or a range names them.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.

@@ -231,6 +231,27 @@ test("the envelope is one action", async () => {
     assert.deepEqual(host.last(), { do: { verb: "act", call: { verb: "setautomation", points: [0, 1, 1, 0] } } });
 });
 
+test("what a hand does to the take is one action each", async () => {
+    const [editor, host] = await opened({ act: { changed: true } });
+    assert.equal(await editor.draw([[10, 0.5], [14.2, -0.5]]), true);
+    assert.deepEqual(host.last().do.call, { verb: "draw", channel: 0, points: [[10, 0.5], [14, -0.5]] });
+    assert.equal(await editor.moveSample(40, 0.25, 1), true);
+    assert.deepEqual(host.last().do.call, { verb: "sample", channel: 1, frame: 40, value: 0.25 });
+    const other = new SoundFile("/takes/other.wav", 96_000, 2, SR, "wav", "float");
+    assert.equal(await editor.insert(new Segment(other, 4_800, 0.5), 100), true);
+    assert.deepEqual(host.last().do.call, {
+        verb: "insert",
+        part: { path: "/takes/other.wav", start: 4_800, frames: 24_000, source_channels: 2, source_frames: 96_000, source_rate: SR },
+        at: 100,
+    });
+    await assert.rejects(editor.insert(new Segment(SoundFile.empty(1, 100, SR), 0, 0.001), 0), /write the samples/);
+});
+
+test("a stroke refused is raised", async () => {
+    const [editor] = await opened({ act: { reason: "the stroke is outside the take" } });
+    await assert.rejects(editor.draw([[0, 0.5]], 3), /outside/);
+});
+
 test("closing asks the application and the window goes when it says", async () => {
     const [editor, host] = await opened();
     await editor.close();

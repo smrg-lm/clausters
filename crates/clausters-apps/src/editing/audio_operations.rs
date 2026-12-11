@@ -258,8 +258,17 @@ impl Editing {
         member: MemberId,
         request: &Value,
     ) -> Option<Turned> {
-        if !matches!(self.member(member), Some(Member::Audio(_))) {
+        let Member::Audio(editor) = self.member(member)? else {
             return None;
+        };
+        // **a gesture a script asks for** is the hand's own event
+        match editor.script_gesture(request, self.version) {
+            Some(Ok(event)) => {
+                let command = editor.command_for(&event)?;
+                return Some(self.prepare_audio_turn(member, command, 0));
+            }
+            Some(Err(reason)) => return Some(self.refused_audio_turn(member, reason)),
+            None => {}
         }
         let command = match request["verb"].as_str()? {
             "setautomation" => Command::GainEnvelope(
@@ -344,8 +353,25 @@ impl Editing {
     }
 
     fn prepare_audio_turn(&mut self, member: MemberId, command: Command, seq: i64) -> Turned {
+        let prepared = self.prepare_audio(member, command, seq);
+        self.audio_turn(member, prepared, seq)
+    }
+
+    /// **A request refused before anything was prepared**, answered as a
+    /// refused operation is.
+    fn refused_audio_turn(&mut self, member: MemberId, reason: String) -> Turned {
+        self.audio_turn(member, Err(reason), 0)
+    }
+
+    /// What an operation prepared, or refused, comes to as a turn.
+    fn audio_turn(
+        &mut self,
+        member: MemberId,
+        prepared: Result<Ticket, String>,
+        seq: i64,
+    ) -> Turned {
         let version = self.version;
-        let outcome = match self.prepare_audio(member, command, seq) {
+        let outcome = match prepared {
             Ok(ticket) => {
                 if let Some((batch, work)) = self.audio_runtime.operations.next(ticket) {
                     let changed = self

@@ -1461,3 +1461,111 @@ fn a_refused_edit_s_correction_reaches_the_window() {
             .is_some_and(|c| !c.is_empty())
     );
 }
+
+/// The list of parts of the file in focus, as a script reads it.
+fn parts(editing: &mut Editing, member: MemberId) -> Vec<Value> {
+    let read: Value = serde_json::from_str(&call_json(
+        editing,
+        &json!({"verb": "member", "member": member, "call": {"verb": "segments"}}).to_string(),
+    ))
+    .unwrap();
+    read["parts"].as_array().cloned().unwrap_or_default()
+}
+
+/// **What a hand does to a take, a script asks for by the same edit**: a
+/// stroke through points is a render of the frames it covers, spliced in
+/// as a hand's is; a sample moved is a stroke of one; a span of a file goes
+/// in at a frame as a paste of it does; and each is one undo step.
+#[test]
+fn a_script_draws_moves_a_sample_and_inserts_a_part_as_a_hand_does() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let member = opened(&mut client, &mut editing, false);
+    let act = |call: Value| json!({"verb": "act", "call": call, "window": false});
+
+    // a channel the take does not have is refused, and says why
+    let outside = client.run(
+        &mut editing,
+        member,
+        act(json!({"verb": "draw", "channel": 1, "points": [[10, 0.5], [14, -0.5]]})),
+    );
+    assert!(
+        outside.to_string().contains("outside the take"),
+        "{outside}"
+    );
+    let drawn = client.run(
+        &mut editing,
+        member,
+        act(json!({"verb": "draw", "points": [[10, 0.5], [14, -0.5]]})),
+    );
+    assert!(drawn["error"].is_null(), "{drawn}");
+    let list = parts(&mut editing, member);
+    assert_eq!(list.len(), 3, "the stroke spliced in: {list:?}");
+    assert_eq!(
+        (list[1]["start"].clone(), list[1]["frames"].clone()),
+        (json!(0), json!(5))
+    );
+    assert_eq!(
+        binding(&mut editing, member)["frames"],
+        100,
+        "a stroke writes over"
+    );
+
+    let moved = client.run(
+        &mut editing,
+        member,
+        act(json!({"verb": "sample", "frame": 40, "value": 0.25})),
+    );
+    assert!(moved["error"].is_null(), "{moved}");
+    let list = parts(&mut editing, member);
+    assert_eq!(list.len(), 5, "one frame spliced in: {list:?}");
+    assert_eq!(list[3]["frames"], 1);
+
+    let part = json!({"path": "/in/other.wav", "start": 20, "frames": 30,
+        "source_channels": 1, "source_frames": 200, "source_rate": 48000.0});
+    let inserted = client.run(
+        &mut editing,
+        member,
+        act(json!({"verb": "insert", "part": part, "at": 0})),
+    );
+    assert!(inserted["error"].is_null(), "{inserted}");
+    let list = parts(&mut editing, member);
+    assert_eq!(list[0]["path"], "/in/other.wav");
+    assert_eq!(
+        (list[0]["start"].clone(), list[0]["frames"].clone()),
+        (json!(20), json!(30))
+    );
+    assert_eq!(
+        binding(&mut editing, member)["frames"],
+        130,
+        "an insert lengthens the take"
+    );
+
+    // a span past the file's end is refused, and nothing moves
+    let past = json!({"path": "/in/other.wav", "start": 190, "frames": 30,
+        "source_channels": 1, "source_frames": 200, "source_rate": 48000.0});
+    let refused = client.run(
+        &mut editing,
+        member,
+        act(json!({"verb": "insert", "part": past, "at": 0})),
+    );
+    assert!(refused.to_string().contains("past the end"), "{refused}");
+    assert_eq!(binding(&mut editing, member)["frames"], 130);
+
+    // each is one step back
+    for frames in [100, 100, 100] {
+        let version = editing.version();
+        client.run(
+            &mut editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event",
+            "window": true, "args": [900, 0, version, "undo"]}),
+        );
+        assert_eq!(binding(&mut editing, member)["frames"], frames);
+    }
+    assert_eq!(
+        parts(&mut editing, member).len(),
+        1,
+        "back to the file whole"
+    );
+}

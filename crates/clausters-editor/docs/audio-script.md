@@ -115,8 +115,37 @@ needs the same number of channels, and a mix the same sample rate too.
 `selected` reads the selection as a `Segment` over the file (its `start` a
 frame), and `select(segment)` sets it.
 
-**Two gestures have no member yet**: a freehand stroke (`Alt` and a drag) and
-a sample moved (`Ctrl` and a drag) are only the hand's.
+## Drawing, and putting a file in
+
+What a hand draws, a script draws too, and each is the same edit and one
+step of the history. `draw` is a freehand stroke (`Alt` and a drag) through
+points, each a frame and a value in the order drawn: between two points the
+samples are the straight line from one to the next, as the hand's stroke
+writes them. `move_sample` is a sample moved (`Ctrl` and a drag). `insert`
+puts a span of a file in at a frame, as a paste of it would: a `Segment` over
+a `SoundFile` (its `start` a frame of the file, its `duration` seconds), and
+what was there comes later. No sample crosses: samples a script computes go
+in through a file it writes.
+
+```python
+from clausters.segments import Segment
+from clausters.soundfile import SoundFile
+
+editor.draw([(4800, 0.0), (5000, 0.8), (5200, 0.0)])   # on the first channel
+editor.move_sample(9600, -0.5, channel=1)
+other = SoundFile.open("/takes/other.wav")
+editor.insert(Segment(other, 0, 1.5), 48000)            # its first 1.5 s, at 1 s
+```
+
+```javascript
+import { Segment } from "clausters/segments";
+import { SoundFile } from "clausters";
+
+await editor.draw([[4800, 0.0], [5000, 0.8], [5200, 0.0]]);   // on the first channel
+await editor.moveSample(9600, -0.5, 1);
+const other = await SoundFile.open("/takes/other.wav");
+await editor.insert(new Segment(other, 0, 1.5), 48000);        // its first 1.5 s, at 1 s
+```
 
 ## The gain curve
 
@@ -246,6 +275,7 @@ Beside the members every application shares
 | `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
+| `draw(points, channel)`, `move_sample(frame, value, channel)`, `insert(segment, at)` | `draw`, `moveSample`, `insert` | what a hand draws, and a span of a file put in |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
 | `show_processes()`, `hide_processes()`, `process(processes)` | `showProcesses()`, ... | the processes' panel and Apply processes |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `ruler` | `viewWave()`, ... | the View menu |

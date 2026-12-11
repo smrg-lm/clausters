@@ -243,6 +243,29 @@ def test_the_envelope_is_one_action():
         "verb": "setautomation", "points": [0.0, 1.0, 1.0, 0.0]}}}
 
 
+def test_what_a_hand_does_to_the_take_is_one_action_each():
+    editor, host = opened(act={"changed": True})
+    assert editor.draw([(10, 0.5), (14.2, -0.5)]) is True
+    assert host.calls[-1][2]["do"]["call"] == {
+        "verb": "draw", "channel": 0, "points": [[10, 0.5], [14, -0.5]]}
+    assert editor.move_sample(40, 0.25, channel=1) is True
+    assert host.calls[-1][2]["do"]["call"] == {
+        "verb": "sample", "channel": 1, "frame": 40, "value": 0.25}
+    other = SoundFile("/takes/other.wav", 96_000, 2, SR, "wav", "float")
+    assert editor.insert(Segment(other, 4_800, 0.5), 100) is True
+    assert host.calls[-1][2]["do"]["call"] == {"verb": "insert", "at": 100, "part": {
+        "path": "/takes/other.wav", "start": 4_800, "frames": 24_000,
+        "source_channels": 2, "source_frames": 96_000, "source_rate": SR}}
+    with pytest.raises(ValueError, match="write the samples"):
+        editor.insert(Segment(SoundFile.empty(1, 100, SR), 0, 0.001), 0)
+
+
+def test_a_stroke_refused_is_raised():
+    editor, _ = opened(act={"reason": "the stroke is outside the take"})
+    with pytest.raises(ValueError, match="outside"):
+        editor.draw([(0, 0.5)], channel=3)
+
+
 def test_closing_asks_the_application_and_the_window_goes_when_it_says():
     editor, host = opened()
     editor.close()
@@ -260,3 +283,33 @@ def test_an_editor_not_opened_says_so():
     assert editor.closed and editor.window is None
     with pytest.raises(RuntimeError, match="open"):
         _ = editor.file
+
+
+def test_a_script_does_to_a_take_what_a_hand_does(gui_host, tmp_path):
+    """Against a real host: a stroke, a sample moved and a span of a file put
+    in, each the hand's own edit, read back as samples and undone a step
+    each."""
+    from array import array
+
+    from conftest import opened as opened_in
+
+    take = SoundFile.write(str(tmp_path / "take.wav"), array("f", [0.0] * 1000), 1, SR,
+                           sample_format="float")
+    other = SoundFile.write(str(tmp_path / "other.wav"), array("f", [0.75] * 200), 1, SR,
+                            sample_format="float")
+    editor = opened_in(gui_host, AudioEditor(take))
+    assert editor.draw([(10, 0.5), (14, -0.5)])
+    assert editor.move_sample(40, 0.25)
+    assert editor.insert(Segment(other, 20, 30 / SR), 0)
+    assert editor.parts[0]["path"] == other.path and editor.parts[0]["start"] == 20
+    held = editor.read()[0].read()
+    assert len(held) == 1030
+    assert list(held[:30]) == [0.75] * 30
+    assert [round(x, 3) for x in held[40:45]] == [0.5, 0.25, 0.0, -0.25, -0.5]
+    assert held[70] == 0.25
+    with pytest.raises(ValueError, match="outside the take"):
+        editor.draw([(0, 0.5)], channel=3)
+    for _ in range(3):
+        assert editor.undo()
+    assert len(editor.parts) == 1
+    editor.close()

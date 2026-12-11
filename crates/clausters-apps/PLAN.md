@@ -3779,20 +3779,3 @@ finished work, where a pending item reads as done.
   to the server but the audio plane's events, which edits travel by (a key
   kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
   by hand, with a display and real plugins.
-- ⬜ **A script cannot do to a take what a hand does** *(2026-12-07, the
-  user)*. The audio editor's handler has the menus' verbs (cut, copy,
-  paste, delete, mix, reverse, the gain curve) and none of the gestures
-  that put samples in: the freehand stroke (`Alt` and a drag, the `draw`
-  edit of `audio::editor::gestures`) and a sample moved (`Ctrl` and a drag,
-  `sample`). Nor does it edit its list of parts: `parts` reads it, and a
-  span of a file placed at a frame has no member, where the multitrack has
-  `regions.add` and the roll `events.add`. Today the only way to a stroke is
-  the handler's `drag`, in pixels, which is a test's tool. **What is
-  wanted:** every action of the hand is a member of the handler, in both
-  clients, and the gesture and the member ask the application for the same
-  edit. **An action carries no samples where it can avoid it**: a stroke is
-  the points the hand drew, rendered by the application as the gesture's
-  are; a moved sample is a frame and a value; a span is named by its file
-  and its range, as a part of the list already names one; samples a script
-  computes reach the application through a file it reads, not over the
-  wire.

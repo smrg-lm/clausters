@@ -100,6 +100,52 @@ pub fn write(
     })
 }
 
+/// **Writes the straight ramp from `from` to `to`** -- each a frame and a
+/// value -- into `run`, whose first frame is `start`; a frame of the ramp the
+/// run does not cover is left out.
+///
+/// **What a stroke is between two of its points.** A pointer reports where
+/// it is, not where it went, so a fast stroke arrives as a few widely spaced
+/// positions; writing only those would leave the samples combed with holes,
+/// and the ramp between each two is what makes the stroke a stroke. The
+/// hand's stroke is drawn by it as the pointer moves, and a script's by
+/// [`stroke`], so the two write the same samples for the same points.
+pub fn ramp(run: &mut [f32], start: u64, from: (u64, f32), to: (u64, f32)) {
+    let (lo, hi) = (from.0.min(to.0), from.0.max(to.0));
+    // in frames, which a float cannot tell apart past 2^24 of them
+    let span = to.0 as f64 - from.0 as f64;
+    for frame in lo..=hi {
+        let t = if span == 0.0 {
+            1.0
+        } else {
+            ((frame as f64 - from.0 as f64) / span) as f32
+        };
+        if let Some(slot) = frame
+            .checked_sub(start)
+            .and_then(|i| usize::try_from(i).ok())
+            .and_then(|i| run.get_mut(i))
+        {
+            *slot = from.1 + (to.1 - from.1) * t;
+        }
+    }
+}
+
+/// **The run a stroke drawn through `points` writes**, each a frame and a
+/// value in the order they were drawn: its first frame, and a value for
+/// every frame from the lowest point to the highest, the [`ramp`] between
+/// each point and the next -- what a hand's stroke through the same points
+/// writes. `None` for no point.
+pub fn stroke(points: &[(u64, f32)]) -> Option<(u64, Vec<f32>)> {
+    let lo = points.iter().map(|p| p.0).min()?;
+    let hi = points.iter().map(|p| p.0).max()?;
+    let mut run = vec![0.0; usize::try_from(hi - lo + 1).ok()?];
+    ramp(&mut run, lo, points[0], points[0]);
+    for pair in points.windows(2) {
+        ramp(&mut run, lo, pair[0], pair[1]);
+    }
+    Some((lo, run))
+}
+
 /// The gesture as the write it is, with the run it replaced as its inverse --
 /// [`write()`] behind the JSON reading a client's report arrives as.
 pub fn intake(tag: &str, values: &[Value]) -> Intake {
@@ -189,6 +235,20 @@ mod tests {
         let one = intake("sample", &[json!(1), json!(9), json!(0.5), json!(-0.5)]);
         assert_eq!(one.payloads[0]["values"], json!([0.5]));
         assert_eq!(one.payloads[0]["channel"], json!(1));
+    }
+
+    /// A stroke is the ramp between each point and the next, over every
+    /// frame from the lowest to the highest, a later stretch over an earlier
+    /// one where it doubles back.
+    #[test]
+    fn a_stroke_ramps_between_its_points() {
+        assert_eq!(stroke(&[]), None);
+        assert_eq!(stroke(&[(5, 0.5)]), Some((5, vec![0.5])));
+        let (start, run) = stroke(&[(2, 0.0), (6, 1.0), (4, 0.0)]).unwrap();
+        assert_eq!(start, 2);
+        assert_eq!(run, vec![0.0, 0.25, 0.0, 0.5, 1.0]);
+        let (start, run) = stroke(&[(3, 1.0), (1, -1.0)]).unwrap();
+        assert_eq!((start, run), (1, vec![-1.0, 0.0, 1.0]));
     }
 
     /// A stroke that wrote nothing is not an entry in the pile.

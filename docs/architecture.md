@@ -174,6 +174,7 @@ third column is empty is a concept with one implementation.
 | A persisted FaustDef's record | `faust::record` (the source, read and written by every build), and `faust::cache` for the compiled bitcode beside it, which only the LLVM backend has | |
 | A Faust def compiled in a page, and linked into the engine that plays it | the compiler is the NRT worker's (`clients/web/src/engine/nrt-worker.ts`, asked by the worklet or through `faust-compiler.ts`), the link `engine/faust-link.ts`, and the functions a def imports `faust::math`; an engine that runs on several threads links a def in each (`faust::shared`) | |
 | The engine the applications play on | `clausters_app_engine::AppEngine`: on a device (`open_at`) or processed by whoever holds its other half (`detached`: a page's worklet, a test), with the same limits, buses and taps | |
+| The samples a stroke writes between its points | `clausters_editing::samples::ramp` (the host's stroke as the pointer moves, `host::gestures::nav::extend_stroke`) and `samples::stroke` (a script's, through the points it names) | |
 | A prop read as a flag | `clausters_editing::intake::truthy` | |
 | A wire value read as a number or a text | `clausters_editing::intake` (`number`, `text`) | |
 | What was used recently | `host::recent` | |

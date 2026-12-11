@@ -60,7 +60,8 @@ own engine, whose output fades in and out with the transport.
 to draw. **Ctrl+Z** and **Ctrl+Shift+Z** walk the history. Every one of
 these is also in the **menu bar** -- File, Edit, View, Transport, Help, each
 entry with its key -- and the transport and the clipboard are **tools** under
-it, which act on the take as the keys do. ``hear()`` plays the take as the
+it, which act on the take as the keys do. ``draw()`` and ``insert()`` do
+from the script what a stroke and a paste do. ``hear()`` plays the take as the
 edits have left it, through the editor's transport, and ``parts()``
 prints what it is made of. ``editor.save()`` -- or Ctrl+S in the window --
 writes the edit back into the file it was opened from, and
@@ -105,6 +106,7 @@ import pathlib
 import sys
 
 from clausters import Session, SoundFile, open_app
+from clausters.segments import Segment
 
 SECONDS = 2.0
 
@@ -208,6 +210,29 @@ def parts():
     """Print the spans of files the take is made of, in the order they play."""
     for part in editor.parts:
         print(f"{part['path']}: frames {part['start']}..{part['start'] + part['frames']}")
+
+
+# %% [markdown]
+# ## Drawn from here
+#
+# What a hand draws, a script draws by the same edit: ``draw()`` puts a
+# stroke through three points over the take at half a second -- a straight
+# line between each two, as Alt+drag writes it -- and moves one sample, as
+# Ctrl+drag does; ``insert()`` puts the take's first quarter second back in at
+# one second, as a paste of it would, read from the file where it is. Each is
+# one step of the history, and ``parts()`` shows what each left.
+
+# %%
+def draw():
+    """A stroke through three points, and one sample moved."""
+    at = int(0.5 * rate)
+    editor.draw([(at, 0.0), (at + int(0.02 * rate), 0.6), (at + int(0.04 * rate), 0.0)])
+    editor.move_sample(at + int(0.1 * rate), -0.6)
+
+
+def insert():
+    """The take's first quarter second, put in at one second."""
+    editor.insert(Segment(take, 0, 0.25), int(1.0 * rate))
 
 
 # %% [markdown]

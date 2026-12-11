@@ -112,12 +112,8 @@ pub(super) fn set_pending(
 }
 
 /// Extends the stroke the element is holding to cover `[from, to]`, writing a
-/// straight ramp between the two values.
-///
-/// **The samples between two motion events are what this is for.** A pointer
-/// reports where it is, not where it went, so a fast stroke arrives as a few
-/// widely spaced positions; writing only those would leave the contents combed
-/// with holes. Filling them by interpolation is what makes the stroke a stroke.
+/// straight ramp between the two values
+/// ([`clausters_editing::samples::ramp`]).
 ///
 /// The run stays contiguous and may grow either way -- a stroke that doubles
 /// back keeps one run rather than two, which is what makes it one intent.
@@ -156,23 +152,14 @@ pub(super) fn extend_stroke(
         held.values.push(read(frame));
         held.previous.push(read(frame));
     }
-    // The ramp itself, over the span this motion covered.
-    // in frames, which a float cannot tell apart past 2^24 of them
-    let span = to.0 as f64 - from.0 as f64;
-    for frame in lo..=hi {
-        let t = if span == 0.0 {
-            1.0
-        } else {
-            ((frame as f64 - from.0 as f64) / span) as f32
-        };
-        let v = from.1 + (to.1 - from.1) * t;
-        if let Some(slot) = frame
-            .checked_sub(held.start)
-            .and_then(|i| held.values.get_mut(i))
-        {
-            *slot = v;
-        }
-    }
+    // The ramp itself, over the span this motion covered: the rule a
+    // script's stroke is written by too
+    clausters_editing::samples::ramp(
+        &mut held.values,
+        held.start as u64,
+        (from.0 as u64, from.1),
+        (to.0 as u64, to.1),
+    );
     set_pending(host, def_id, id, Some(held));
 }
 

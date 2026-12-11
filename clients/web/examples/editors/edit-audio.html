@@ -82,6 +82,8 @@ own engine, whose output fades in and out with the transport.
 history. Every one of these is also in the <b>menu bar</b> -- File, Edit,
 View, Transport, Help, each entry with its key -- and the transport and the
 clipboard are <b>tools</b> under it, which act on the take as the keys do.
+The <b>draw</b> and <b>insert</b> buttons do from the script what a stroke
+and a paste do.
 <code>editor.save()</code> -- or Ctrl+S in the window -- writes the
 edit back into the file it was opened from, and
 <code>editor.save({ path })</code> writes it as another file instead. File
@@ -121,6 +123,8 @@ behind the dialog; in its name field it undoes the typing.
         <button id="apply-envelope" disabled>apply envelope</button>
         <button id="play" disabled>play the take</button>
         <button id="parts" disabled>what it is made of</button>
+        <button id="draw" disabled>draw</button>
+        <button id="insert" disabled>insert</button>
         <button id="many-channels" disabled>many channels</button>
         <button id="new-file" disabled>new file</button>
         <button id="open-files" disabled>open two files</button>
@@ -155,6 +159,7 @@ behind the dialog; in its name field it undoes the typing.
     -->
     <script type="module">
       import { Session, SoundFile, gui } from "../../dist/index.js";
+      import { Segment } from "../../dist/segments.js";
       import { opfs } from "../../dist/page.js";
 
       const $ = (id) => document.getElementById(id);
@@ -220,6 +225,21 @@ behind the dialog; in its name field it undoes the typing.
             log(`${part.path}: frames ${part.start}..${part.start + part.frames}`);
           }
         };
+
+        // Drawn from here: what a hand draws, a script draws by the same
+        // edit. A stroke through three points over the take at half a second
+        // -- a straight line between each two, as Alt+drag writes it -- and
+        // one sample moved, as Ctrl+drag does; then the take's first quarter
+        // second put back in at one second, as a paste of it would, read from
+        // the file where it is. Each is one step of the history.
+        $("draw").disabled = false;
+        $("draw").onclick = async () => {
+          const at = Math.trunc(0.5 * rate);
+          await editor.draw([[at, 0.0], [at + Math.trunc(0.02 * rate), 0.6], [at + Math.trunc(0.04 * rate), 0.0]]);
+          await editor.moveSample(at + Math.trunc(0.1 * rate), -0.6);
+        };
+        $("insert").disabled = false;
+        $("insert").onclick = () => editor.insert(new Segment(take, 0, 0.25), Math.trunc(1.0 * rate));
 
         // Many channels: eight tones, a row each. View -> Fold channel folds
         // one to a strip with its name, View -> Solo channel shows one alone,

@@ -6212,3 +6212,35 @@ default and absolutely with a modifier, as the field does.
   dynamic), as a hand picks it. `select(items)` in both clients sends
   them; the tests, the page and the examples that spelled `n{id}`
   themselves pass the item.
+
+- ✅ **A script cannot do to a take what a hand does** *(2026-12-07, the
+  user)*. The audio editor's handler has the menus' verbs (cut, copy,
+  paste, delete, mix, reverse, the gain curve) and none of the gestures
+  that put samples in: the freehand stroke (`Alt` and a drag, the `draw`
+  edit of `audio::editor::gestures`) and a sample moved (`Ctrl` and a drag,
+  `sample`). Nor does it edit its list of parts: `parts` reads it, and a
+  span of a file placed at a frame has no member, where the multitrack has
+  `regions.add` and the roll `events.add`. Today the only way to a stroke is
+  the handler's `drag`, in pixels, which is a test's tool. **What is
+  wanted:** every action of the hand is a member of the handler, in both
+  clients, and the gesture and the member ask the application for the same
+  edit. **An action carries no samples where it can avoid it**: a stroke is
+  the points the hand drew, rendered by the application as the gesture's
+  are; a moved sample is a frame and a value; a span is named by its file
+  and its range, as a part of the list already names one; samples a script
+  computes reach the application through a file it reads, not over the
+  wire.
+  **Fixed 2026-12-11.** `draw(points, channel)`, `move_sample(frame,
+  value, channel)` and `insert(segment, at)` on `AudioEditor` in both
+  clients. Each asks the application, through its `act` door, for the
+  gesture's own event addressed to the take's picture
+  (`AudioEditor::script_gesture`), so it is prepared and landed by the
+  operation the hand's is (`command_for`): a stroke and a sample are the
+  `draw` and `sample` edits, an insert is a paste of a copy of segments
+  naming the file and its span, read where it is. A stroke is its points:
+  the samples between two are the ramp the host's stroke writes, moved
+  out of the host into `clausters_editing::samples::ramp` so both draw by
+  one rule (`samples::stroke` over a list of points). The insert's file
+  is a `SoundFile` the script holds, whose header the client already
+  read, as a copy on the clipboard carries it; samples a script computes
+  go in through a file it writes.
