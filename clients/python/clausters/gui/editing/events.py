@@ -210,6 +210,19 @@ class NotesEditor(Marking, SequenceHandler):
         letting go of the one it was opened over as `new_file` does."""
         self._do("close_file")
 
+    def save(self, path: "str | None" = None) -> str:
+        """**Write the window's sequence to its file** -- ``path``, which is
+        then the window's, or the one it was opened from or last saved to --
+        and answer the path. The File menu's Save, as a method: the
+        application writes it, so the window's unsaved mark goes and its Save
+        goes on naming this file. With no ``path``, a window with no file
+        raises, and so does a file another program changed since it was read:
+        naming the path, this one included, writes it.
+        (`clausters.seq.EventSequence.save` writes the script's sequence, not
+        the window's.)"""
+        args = {} if path is None else {"path": self._sent(path)}
+        return (self._do("save", **args) or {}).get("destination")
+
     # ---- playing it ----
 
     @property

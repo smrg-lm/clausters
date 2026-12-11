@@ -73,6 +73,7 @@ class FakeHost {
             return false;
         }
         if (doing.verb === "playing") return true;
+        if (doing.verb === "save") return { destination: doing.path ?? "/held.clseq" };
         return null;
     }
 
@@ -245,6 +246,17 @@ test("the transport, the grid and the verbs are calls to the application", async
     await editor.close();
     assert.equal(await editor.split(), false, "no window, no verb");
     assert.equal(await editor.playing(), false);
+});
+
+test("the window's Save is a call to the application, answered with the file it wrote", async () => {
+    const host = new FakeHost();
+    const editor = new NotesEditor(take());
+    await editor.open(host.asHost());
+    assert.equal(await editor.save("/line.clseq"), "/line.clseq");
+    assert.equal(await editor.save(), "/held.clseq");
+    const saves = host.calls.filter((c) => c.do?.verb === "save").map((c) => c.do);
+    assert.deepEqual(saves, [{ verb: "save", path: "/line.clseq" }, { verb: "save" }]);
+    await editor.close();
 });
 
 test("a voice from a pattern is left as it was written", async () => {

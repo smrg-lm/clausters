@@ -244,7 +244,8 @@ with notes.history("a line"):   # one step for the whole block
     for beat in range(4):
         notes.events.add(4.0 + beat, {"midinote": 60 + beat, "dur": 1.0})
 roll.undo()
-notes.save("line.json")         # a sequence for the server is JSON, one written for MIDI a MIDI file
+roll.save("line.clseq")         # the window's File > Save: a sequence for the server, a MIDI file for MIDI
+notes.save("copy.json")         # the script's sequence, written; the window keeps its own file
 ```
 
 ```javascript
@@ -254,12 +255,15 @@ notes.history.entry("a line", () => {   // one step for the whole block
   }
 });
 await roll.undo();
-await notes.save("line.json");  // a sequence for the server is JSON, one written for MIDI a MIDI file
+await roll.save("line.clseq");  // the window's File > Save: a sequence for the server, a MIDI file for MIDI
+await notes.save("copy.json");  // the script's sequence, written; the window keeps its own file
 ```
 
-`new_file()`, `open_file(path)` and `close_file()` are the File menu's:
-`open_file` reads a Standard MIDI File, a MIDI 2.0 Clip File, a sequence's own
-file or MEI.
+`new_file()`, `open_file(path)`, `close_file()` and `save(path)` are the File
+menu's: `open_file` reads a Standard MIDI File, a MIDI 2.0 Clip File, a
+sequence's own file or MEI, and `save` writes the window's file, or the one
+named, which is then the window's. A sequence's own `save` writes the
+sequence to a file and leaves the window as it was.
 
 ## The handler's members
 
@@ -280,7 +284,7 @@ Beside the members every application shares
 | `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
 | `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)` | the conversions, as copies |
 | `events_panel`, `display_panel`, `display`, `set_display(...)` | the panels and the display settings |
-| `new_file()`, `open_file(path)`, `close_file()` | the File menu |
+| `new_file()`, `open_file(path)`, `close_file()`, `save(path)` | the File menu |
 
 JavaScript calls `x()` to read a property and `setX(v)` to set it.
 

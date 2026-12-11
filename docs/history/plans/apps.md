@@ -6175,3 +6175,21 @@ default and absolutely with a modifier, as the field does.
   render keep every channel; the engine is not opened again. `defs_for`
   is unchanged. `docs/decisions/apps.md`, "A master wider than the device
   is folded down to it, and only what is heard".
+
+- ✅ **The notes editor's handler cannot save** *(2026-12-07, the user)*.
+  The roll's window has File > Save and Save As (`notes::editor`'s
+  `FILE_VERBS`, written by `crate::file::save`), and the handler of both
+  clients has `new_file`, `open_file` and `close_file` but no `save`: a
+  script writes the sequence itself (`EventSequence.save`), which is not the
+  window's save: the window's unsaved mark stays, and its Save goes on
+  naming the file it had.
+  **What is wanted:** `save(path=None)` on `NotesEditor` in both clients,
+  asking the window's own verbs as the multitrack's and the score editor's
+  `save` do, and the manual's page using it.
+  **Fixed 2026-12-11.** `NotesEditor.save(path=None)` in both clients
+  asks the roll's own Save, which the application already answered for a
+  script (`roll_runs`); the manual's page and `docs/verbs.md` name it.
+  Writing it found that a roll's second save over the same file blocked
+  the host's application thread: `write_file` held the sequence and asked
+  its format, which holds it again. That is fixed in the roll's
+  `write_file`, its own commit.

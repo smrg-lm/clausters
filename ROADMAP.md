@@ -106,9 +106,6 @@ already carry it.
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. The audio editor's
   stroke, moved sample and parts list become members of the handler, with
   no samples over the wire where a file or a range names them.
-- ⬜ **The notes editor's handler cannot save**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. `save` on the handler
-  of both clients, asking the window's own Save.
 - ⬜ **The score editor selects by one id and answers with another**
   *(`crates/clausters-apps/PLAN.md`, Found by use)*. `select` takes the
   model's item ids that `selected` answers.

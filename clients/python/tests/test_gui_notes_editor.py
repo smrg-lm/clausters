@@ -263,3 +263,18 @@ def test_a_pedal_written_on_a_file_s_notes_takes_ids_nothing_else_has(gui_host):
     ids += [curve["id"] for event in data["events"] for curve in event.get("automation", [])]
     assert len(ids) == len(set(ids)), f"an id named two things: {sorted(ids)}"
     editor.close()
+
+
+def test_the_window_saves_its_own_file(gui_host, tmp_path):
+    take = _take()
+    editor = opened(gui_host, NotesEditor(take))
+    with pytest.raises(RuntimeError):
+        editor.save()  # a window with no file is named one first
+    path = str(tmp_path / "line.clseq")  # a sequence for the server
+    assert editor.save(path) == path
+    assert [e.midinote() for _, e in EventSequence.open(path)] == [60.0, 64.0]
+    # the window's file is the one it saved to
+    take.events[0]["midinote"] = 67
+    assert editor.save() == path
+    assert [e.midinote() for _, e in EventSequence.open(path)] == [67.0, 64.0]
+    editor.close()
