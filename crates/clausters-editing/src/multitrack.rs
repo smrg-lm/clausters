@@ -3015,7 +3015,7 @@ mod tests {
     /// una automatizacion de gain para cualquier pista y que se pueda ocultar
     /// con toggle")*.
     ///
-    /// The same shape a double click on a header has: the verb makes the thing
+    /// The same shape a double click under the last header has: the verb makes the thing
     /// rather than opening a question about it. A track with no curve reports
     /// its automation as not shown, so asking to see it is asking for one --
     /// and the second press hides what the first made rather than making a

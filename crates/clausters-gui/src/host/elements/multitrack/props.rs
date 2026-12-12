@@ -950,7 +950,7 @@ impl Multitrack {
             // **Where each track's level is read from.** Set like every other
             // list here, and it has to be: the buses are allocated when a track
             // reaches the server, so a track made *after* the window opened --
-            // a double click on the header -- names buses this element was
+            // a double click under the last header -- names buses this element was
             // never built with. Read only at construction, its strip never
             // appeared, and since the strip's width is what the header lays the
             // name out against, the name spread over the space the meters

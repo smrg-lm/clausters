@@ -655,7 +655,7 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
         if track.automation.iter().any(|a| a.visible) != strip.curves {
             // **Asking to see what is not there makes it.** A track with no
             // automation has nothing to show, and the toggle is how one is
-            // added -- the same way a double click on a header adds a track
+            // added -- the same way a double click under the last header adds a track
             // rather than opening a dialogue about one. It is the *gain*
             // curve, flat at unity across the multitrack, because that is the one
             // every track has a port for and the one a hand reaches for first.

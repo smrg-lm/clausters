@@ -1700,10 +1700,10 @@ fn a_box_that_loops_may_be_pulled_past_its_source_and_one_that_does_not_may_not(
 /// **The header is a surface, and the track is what it addresses.** A click
 /// on the space beside its three controls selects that track -- the second
 /// coordinate a paste needs, since the position cursor only says *when* --
-/// a double click there makes one, and Delete takes the selected one away
+/// a double click there makes none, and Delete takes the selected one away
 /// with everything on it.
 #[test]
-fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
+fn the_header_selects_a_track_and_delete_takes_it_away() {
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
     let len = 1000.0;
@@ -1781,8 +1781,9 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
         "a click carries nothing"
     );
 
-    // A double click on a header asks for a track, and it lands after the
-    // one the hand was pointing at.
+    // **A double click on a header makes no track**: tracks are made on the
+    // empty band under the last header, never from a track's own row. It is
+    // a click like the others, and holds the track.
     let twice = Input {
         clicks: 2,
         ..input(&m, rect, len)
@@ -1790,14 +1791,16 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
     let Claim::Take(take) = mt.press(beside(0), &twice) else {
         panic!("the header takes it");
     };
-    let msgs = take.events.into_messages();
-    let args = msgs.first().expect("the rows as they now stand");
-    assert_eq!(args[0], OscType::String("tracks".into()));
-    assert_eq!(args.len(), 1 + 3 * 9, "three rows, nine fields each");
-    assert_eq!(mt.tracks.len(), 3);
-    assert_eq!(mt.tracks[1].name, "track 1", "a word, never an id");
-    assert_eq!(mt.track, Some(1), "and the hand holds what it asked for");
-    assert_eq!(mt.held_tracks, ["track 1"]);
+    assert!(
+        take.events
+            .into_messages()
+            .iter()
+            .all(|msg| msg[0] != OscType::String("tracks".into())),
+        "no rows reported"
+    );
+    mt.release(beside(0), true, &inp);
+    assert_eq!(mt.tracks.len(), 2, "and nothing was added");
+    assert_eq!(mt.track, Some(0), "the track pointed at is held");
 
     // Delete with a track in hand is the track's, and the boxes on it go
     // with it -- one payload, because the rows report is the multitrack's tracks
@@ -1817,7 +1820,7 @@ fn the_header_selects_a_track_makes_one_and_delete_takes_it_away() {
         .expect("a track in hand is what Delete acts on");
     let msgs = events.into_messages();
     assert_eq!(msgs[0][0], OscType::String("tracks".into()));
-    assert_eq!(mt.tracks.len(), 2);
+    assert_eq!(mt.tracks.len(), 1);
     assert!(
         !mt.clips.iter().any(|c| c.track == "noise"),
         "and the boxes on it went with it"

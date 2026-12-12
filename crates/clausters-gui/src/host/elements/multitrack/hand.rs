@@ -347,12 +347,12 @@ impl Multitrack {
                 Claim::take()
             }
             // **The space beside the controls is the track itself.** A click
-            // selects it -- the second coordinate a paste needs -- and a double
-            // click makes one, the gesture a desktop already spends on "open
-            // this" spent here on "make one", which is what a stack has no
-            // other way to ask for. The new track goes **after** the one that
-            // was pointed at, which is where a hand asking for one from this
-            // row means it.
+            // selects it -- the second coordinate a paste needs. A double
+            // click is a click like any other here: tracks are made on the
+            // empty band of the header column under the last one, the panel
+            // that holds the tracks, and never from a track's own header
+            // *(asked by the user 2026-12-12: a double click on a header made
+            // a track under it)*.
             //
             // **And it holds the track** *(asked by the user 2026-12-10: the
             // tracks of a group were chosen by holding a box on each)*: a
@@ -361,9 +361,6 @@ impl Multitrack {
             // it. A folder is held with every track it holds. What the
             // owner's verbs over tracks act on, told to it.
             track::HeaderPart::Body => {
-                if input.clicks >= 2 {
-                    return self.add_track(track + 1);
-                }
                 let name = self.tracks[track].name.clone();
                 // **a folder holds the tracks it holds with it**
                 let mut group = vec![name.clone()];
@@ -570,9 +567,10 @@ impl Multitrack {
             ) {
                 return Claim::take();
             }
-            // **The band under the last header**, where there is no track to
-            // point at -- so nothing else could be meant by a double click
-            // there than *make one*, and it goes at the end. A single click
+            // **The band under the last header** is the panel that holds the
+            // tracks, where there is no track to point at -- so nothing else
+            // could be meant by a double click there than *make one*, and it
+            // goes at the end. It is the only place a double click makes one. A single click
             // lets go of the track the hand had, the way a click on bare stack
             // lets go of the boxes.
             if input.clicks >= 2 {
@@ -1165,7 +1163,7 @@ impl Multitrack {
                 // **A block that does not fit is refused, not flattened**: a
                 // block of four tracks piled on the last one is the one thing a
                 // paste promises not to do, and making tracks is a verb of its
-                // own (a double click on a header), not a paste's.
+                // own (a double click under the last header), not a paste's.
                 if onto + depth >= self.tracks.len() {
                     let need = onto + depth + 1;
                     return Some(Events::refused(
