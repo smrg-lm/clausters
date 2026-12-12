@@ -1239,6 +1239,15 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **`track` called `name`** (a track, a group or a folder alike); an empty
+     * name gives it its kind's default, `Track N`, `Group N` or `Folder N` --
+     * a header's name typed over after a double click. One edit.
+     */
+    renameTrack(track: Track, name: string): Promise<boolean> {
+        return this.mixerVerb("rename_track", undefined, { track: track.ident, name: String(name) });
+    }
+
+    /**
      * **A new track beside** `beside`, at its level: right above it, or with
      * `below` right below it and everything it holds, in the group that holds
      * it -- a track's menu's *New Track*. One edit.

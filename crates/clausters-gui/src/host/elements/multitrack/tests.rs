@@ -1825,8 +1825,8 @@ fn the_header_selects_a_track_and_delete_takes_it_away() {
     );
 
     // **A double click on a header makes no track**: tracks are made on the
-    // empty band under the last header, never from a track's own row. It is
-    // a click like the others, and holds the track.
+    // empty band under the last header, never from a track's own row. It
+    // holds the track, as a click does, and opens its name.
     let twice = Input {
         clicks: 2,
         ..input(&m, rect, len)
@@ -1844,6 +1844,8 @@ fn the_header_selects_a_track_and_delete_takes_it_away() {
     mt.release(beside(0), true, &inp);
     assert_eq!(mt.tracks.len(), 2, "and nothing was added");
     assert_eq!(mt.track, Some(0), "the track pointed at is held");
+    assert!(mt.takes_text(), "its name is open");
+    let _ = mt.blur();
 
     // Delete with a track in hand is the track's, and the boxes on it go
     // with it -- one payload, because the rows report is the multitrack's tracks
@@ -4469,4 +4471,70 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
     );
     let _ = mt.press(at, &inp);
     assert_eq!(mt.track, Some(0));
+}
+
+/// **A double click on a header names its track**: a field over the name,
+/// the name selected whole; what is typed replaces it, Enter asks the owner
+/// for it and draws it at once, Escape gives it up, and a press elsewhere
+/// gives it as Enter does. A name left as it was asks nothing.
+#[test]
+fn a_double_click_on_a_header_names_its_track() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = multitrack();
+    let inp = Input {
+        indent: 200.0,
+        ..input(&m, rect, 1000.0)
+    };
+    let row = mt.track_rects(rect, &m)[0];
+    let on = (150.0, f64::from(row.y + row.h * 0.5));
+    let mut clipboard = crate::host::clipboard::Clip::default();
+    let mut typed = |mt: &mut Multitrack, key: Key| {
+        mt.key(
+            &key,
+            &mut KeyInput {
+                mods: Mods::default(),
+                clipboard: &mut clipboard,
+                cursor: None,
+                now_ms: 0.0,
+            },
+        )
+    };
+    let twice = Input { clicks: 2, ..inp };
+    let _ = mt.press(on, &twice);
+    assert!(mt.takes_text() && mt.takes_escape(), "a field is open");
+    let field = mt.naming_rect(rect, 200.0, &m).expect("over the name");
+    assert!(
+        field.x >= rect.x + track::nest_column_w(&m),
+        "right of the band"
+    );
+    for c in "Bass".chars() {
+        typed(&mut mt, Key::Char(c));
+    }
+    let said = typed(&mut mt, Key::Enter).expect("given").into_messages();
+    assert_eq!(
+        said,
+        vec![vec![
+            OscType::String("rename_track".into()),
+            OscType::String(mt.tracks[0].name.clone()),
+            OscType::String("Bass".into()),
+        ]]
+    );
+    assert_eq!(mt.tracks[0].shown(), "Bass", "drawn at once");
+    assert!(!mt.takes_text());
+
+    // Escape gives it up
+    let _ = mt.press(on, &twice);
+    typed(&mut mt, Key::Char('x'));
+    let left = typed(&mut mt, Key::Escape).expect("taken");
+    assert!(left.into_messages().is_empty());
+    assert_eq!(mt.tracks[0].shown(), "Bass");
+
+    // a press elsewhere gives it; one left as it was asks nothing
+    let _ = mt.press(on, &twice);
+    let Claim::Take(take) = mt.press((450.0, on.1), &inp) else {
+        panic!("the press gives the name")
+    };
+    assert!(take.events.into_messages().is_empty(), "unchanged");
+    assert!(!mt.takes_text());
 }

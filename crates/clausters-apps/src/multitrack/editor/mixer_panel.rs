@@ -45,6 +45,11 @@ pub const FOLD_VERB: &str = "fold";
 /// Track menu's own *Add track* is the multitrack's, after the track held.
 pub const ADD_TRACK_VERB: &str = "add_track";
 
+/// **The verb that names a track** (`track`, `name`): a header's name typed
+/// over. An empty name gives it its kind's default, `Track N`, `Group N` or
+/// `Folder N`.
+pub const RENAME_TRACK_VERB: &str = "rename_track";
+
 /// **The verb that makes a group**: a track that holds the tracks named
 /// (`tracks`) or held, or none, and sums them through a bus of its own.
 pub const MAKE_GROUP_VERB: &str = "make_group";
@@ -81,6 +86,7 @@ pub const MIXER_VERBS: &[&str] = &[
     "remove_send",
     NEW_BUS_VERB,
     ADD_TRACK_VERB,
+    RENAME_TRACK_VERB,
     MAKE_GROUP_VERB,
     MAKE_FOLDER_VERB,
     SET_FOLDER_VERB,
@@ -1457,12 +1463,7 @@ impl MultitrackEditor {
             return (Some("no such track".into()), Vec::new());
         }
         let kind = if sum { "Group" } else { "Folder" };
-        let name = name.unwrap_or_else(|| {
-            (1..)
-                .map(|n| format!("{kind} {n}"))
-                .find(|n| !tracks.iter().any(|t| t.name.as_deref() == Some(n)))
-                .expect("a number no track is called by")
-        });
+        let name = name.unwrap_or_else(|| picture::fresh_name(kind, tracks.iter()));
         let mut folder = Track::new(NodeId(fresh), NodeId(fresh + 1));
         folder.name = Some(name);
         folder.folder = true;
@@ -1509,6 +1510,37 @@ impl MultitrackEditor {
         self.mixed(payloads, label, out)
     }
 
+    /// **Track `id` called `name`**, or its kind's default name where
+    /// `name` is empty ([`picture::fresh_name`]). One edit; a name it has
+    /// already is no edit.
+    fn rename_track(
+        &mut self,
+        id: NodeId,
+        name: &str,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let mut tracks = self.multitrack().tracks.clone();
+        let Some(at) = tracks.iter().position(|t| t.id == id) else {
+            return (Some("no such track".into()), Vec::new());
+        };
+        let name = match name.trim() {
+            "" => {
+                let kind = picture::kind_name(&tracks[at]);
+                let others = tracks.iter().filter(|t| t.id != id);
+                picture::fresh_name(kind, others)
+            }
+            typed => typed.to_string(),
+        };
+        if tracks[at].name.as_deref() == Some(&name) {
+            return (None, Vec::new());
+        }
+        tracks[at].name = Some(name);
+        let Ok(payload) = serde_json::to_value(MultitrackIntent::SetTracks { tracks }) else {
+            return (None, Vec::new());
+        };
+        self.mixed(vec![payload], "rename a track", out)
+    }
+
     /// **A track made beside `beside`**, above it or below it and what it
     /// holds, in the folder that holds it ([`routing::place_beside`]). One
     /// edit.
@@ -1525,7 +1557,8 @@ impl MultitrackEditor {
                 clausters_document::multitrack::ids::fresh(&multitrack),
             )
         };
-        let track = Track::new(NodeId(fresh), NodeId(fresh + 1));
+        let mut track = Track::new(NodeId(fresh), NodeId(fresh + 1));
+        track.name = Some(picture::fresh_name("Track", tracks.iter()));
         if let Err(why) = routing::place_beside(&mut tracks, track, beside, below) {
             return (Some(why), Vec::new());
         }
@@ -1712,6 +1745,12 @@ impl MultitrackEditor {
                     .beside
                     .map(|b| (NodeId(b), args.below.unwrap_or(false)));
                 return self.make_folder(&members, args.name, sum, beside, out);
+            }
+            RENAME_TRACK_VERB => {
+                let Some(track) = args.track else {
+                    return (Some("no such track".into()), Vec::new());
+                };
+                return self.rename_track(NodeId(track), args.name.as_deref().unwrap_or(""), out);
             }
             ADD_TRACK_VERB => {
                 let Some(beside) = args.beside else {

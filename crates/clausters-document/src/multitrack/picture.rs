@@ -134,23 +134,34 @@ pub struct Box {
 /// [`Track::level`].
 pub const LEVEL: &str = "level";
 
-/// **What a track is called on its row**: its name, or `track N` by its id
+/// **What a track is called on its row**: its name, or `Track N` by its id
 /// for one that has none.
 pub fn label(track: &Track) -> String {
     track
         .name
         .clone()
-        .unwrap_or_else(|| format!("track {}", track.id.0))
+        .unwrap_or_else(|| format!("Track {}", track.id.0))
 }
 
-/// **A name for a track a hand adds**: `track N`, the first number no row
-/// of `tracks` is called by, so the tracks added one after another are
-/// numbered one after another.
-fn fresh_track_name<'a>(tracks: impl Iterator<Item = &'a Track> + Clone) -> String {
+/// **The name a track is given when it is made or left unnamed**: `Track
+/// N`, `Group N` or `Folder N` by `kind`, the first number no row of
+/// `tracks` is called by, so the ones made one after another are numbered
+/// one after another.
+pub fn fresh_name<'a>(kind: &str, tracks: impl Iterator<Item = &'a Track> + Clone) -> String {
     (1..)
-        .map(|n| format!("track {n}"))
+        .map(|n| format!("{kind} {n}"))
         .find(|name| tracks.clone().all(|track| label(track) != *name))
         .expect("a number no track is called by")
+}
+
+/// **What kind of track `track` is called by**: a group, a folder or a
+/// track ([`fresh_name`]).
+pub fn kind_name(track: &Track) -> &'static str {
+    match (track.is_folder(), track.sums()) {
+        (true, true) => "Group",
+        (true, false) => "Folder",
+        _ => "Track",
+    }
 }
 
 /// The rows a multitrack draws as, top to bottom.
@@ -639,7 +650,8 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
                 next += 2;
                 // named as it is made, never by its id: the ids of a track
                 // and its take lane are minted together
-                made.name = Some(fresh_track_name(
+                made.name = Some(fresh_name(
+                    "Track",
                     multitrack.tracks.iter().chain(tracks.iter()),
                 ));
                 made
@@ -2180,14 +2192,14 @@ mod tests {
         assert!(out.is_empty(), "the picture's own label is not a change");
         assert_eq!(
             rows(&multitrack)[0].label,
-            "track 1",
+            "Track 1",
             "which is what it draws"
         );
         assert!(multitrack.tracks[0].name.is_none(), "and not what it holds");
     }
 
     /// **Tracks a hand adds are numbered one after another**, past the
-    /// rows already called `track N`, and never by the ids they are minted
+    /// rows already called `Track N`, and never by the ids they are minted
     /// under (a track and its take lane take two).
     #[test]
     fn tracks_added_one_after_another_are_numbered_so() {
@@ -2215,16 +2227,16 @@ mod tests {
                 crate::multitrack::handle::apply(&mut multitrack, &intent, true);
             }
         }
-        assert_eq!(names(&multitrack), ["track 1", "track 2", "track 3"]);
+        assert_eq!(names(&multitrack), ["Track 1", "Track 2", "Track 3"]);
         // one that has no name keeps its row's number taken
         let mut multitrack = self::multitrack();
         let report = [strip("1"), strip("new")];
         let [MultitrackIntent::SetTracks { tracks }] = &read_rows(&multitrack, &report)[..] else {
             panic!("one edit of the tracks");
         };
-        assert_eq!(tracks[1].name.as_deref(), Some("track 2"));
+        assert_eq!(tracks[1].name.as_deref(), Some("Track 2"));
         multitrack.tracks = tracks.clone();
-        assert_eq!(names(&multitrack), ["track 1", "track 2"]);
+        assert_eq!(names(&multitrack), ["Track 1", "Track 2"]);
     }
 
     /// A name that is no automation's id is dropped rather than minted: a

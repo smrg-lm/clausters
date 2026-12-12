@@ -262,6 +262,8 @@ impl Multitrack {
         self.paint_summaries(d, ctx);
         // **the nesting band**, over the headers it takes its width from
         self.paint_nest(d, ctx);
+        // **a name being typed**, over the header it names
+        self.paint_naming(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             let clip = self.drawn_box(n);

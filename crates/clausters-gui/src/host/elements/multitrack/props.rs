@@ -93,6 +93,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         hidden: parse_hidden(props),
         loops: parse_names(props, "loops"),
         frozen: props.get("frozen").map(names_of),
+        naming: None,
         boxless: parse_names(props, "boxless"),
         automated: props
             .get("automated")

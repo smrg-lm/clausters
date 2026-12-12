@@ -209,10 +209,15 @@ step of the undo history.
   held removes the tracks held, with everything on them.
 - A drag from that space carries the track up or down the stack, and lands
   it where it is let go, one step of the history.
-- A double click there is a click like the others: tracks are added from the
-  empty space under the last header, where a double click adds one at the
-  end. Track → Add track adds one after the held track, or at the end with
-  none held.
+- A double click there holds the track and opens its name in a field over
+  it, selected whole: what is typed replaces it, `Enter` or a click
+  elsewhere gives it, and `Escape` leaves it as it was. A name left empty
+  gives the track its default, `Track N`, `Group N` or `Folder N`, which is
+  also what a track, a group or a folder is called when it is made. Tracks
+  are added from the empty space under the last header, where a double
+  click adds one at the end, or from a track's menu, above or below it.
+  Track → Add track adds one after the held track, or at the end with none
+  held.
 - View → Reset track heights and View → Compact tracks set every track to its
   default height, or all small enough to fit the window.
 - The secondary button opens the menu of what it is over, and only that.

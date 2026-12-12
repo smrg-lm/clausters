@@ -3181,6 +3181,19 @@ impl MultitrackEditor {
             let args = json!({"tracks": [], "beside": beside, "below": below});
             return self.mixer_verb(tag, &[args], out);
         }
+        // **A header's name typed over**: `rename_track <track> <name>`
+        if tag == mixer_panel::RENAME_TRACK_VERB && self.widget.map(i64::from) == Some(widget) {
+            let Some(track) = values
+                .first()
+                .map(crate::turn::text)
+                .and_then(|t| t.parse::<u64>().ok())
+            else {
+                return (Some("no such track".into()), Vec::new());
+            };
+            let name = values.get(1).map(crate::turn::text).unwrap_or_default();
+            let args = json!({"track": track, "name": name});
+            return self.mixer_verb(tag, &[args], out);
+        }
         // **A folder's sum turned on or off, from the header's menu**
         if tag == mixer_panel::FOLDER_SUM_VERB && self.widget.map(i64::from) == Some(widget) {
             let named = values.first().map(crate::turn::text).unwrap_or_default();

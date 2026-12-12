@@ -34,8 +34,8 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, SlotFill,
-    SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
+    Carry, Claim, Ctx, Element, Events, Input, Key, KeyInput, Loaded, Needs, OnAxis, Samples,
+    SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
 use crate::host::widget::size::Natural;
@@ -57,6 +57,7 @@ mod context;
 mod draw;
 mod drop;
 mod hand;
+mod naming;
 mod nest;
 mod props;
 mod rows;
@@ -227,6 +228,9 @@ pub struct Multitrack {
     /// `"freeze" <track>` or `"unfreeze" <track>`, since freezing is the
     /// owner's render and not a fact this widget can state.
     pub(super) frozen: Option<Vec<String>>,
+    /// **A track's name being typed over its header** ([`naming`]): the
+    /// window's, until it is given or given up.
+    naming: Option<naming::Naming>,
     /// **Which tracks play no regions**, by name -- the `boxless` prop, a
     /// name set as `loops` is: a bus track, a folder, a VCA. A box does not
     /// land on their rows: a drag stops short of them and a carry over one
@@ -453,6 +457,7 @@ impl Default for Multitrack {
             holding: None,
             loops: Vec::new(),
             frozen: None,
+            naming: None,
             boxless: Vec::new(),
             folders: HashMap::new(),
             folder_sums: HashMap::new(),
@@ -679,13 +684,46 @@ impl Element for Multitrack {
     fn accepts_focus(&self) -> bool {
         true
     }
+    /// Only while a track's name is typed ([`naming`]).
+    fn takes_text(&self) -> bool {
+        self.naming.is_some()
+    }
+    /// Escape gives up the name being typed, and nothing of the window.
+    fn takes_escape(&self) -> bool {
+        self.naming.is_some()
+    }
+    /// The hand went elsewhere: the name typed is given.
+    fn blur(&mut self) -> Events {
+        self.finish_naming()
+    }
+    fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
+        match key {
+            Key::Enter if self.naming.is_some() => Some(self.finish_naming()),
+            Key::Escape if self.naming.is_some() => Some(self.cancel_naming()),
+            _ => self.naming.as_mut()?.field.key(key, input),
+        }
+    }
+    fn selected_text(&self) -> Option<String> {
+        self.naming.as_ref()?.field.selected_text()
+    }
+    fn paste_at(&mut self, at: (f64, f64), input: &Input, text: &str) -> Option<Events> {
+        let on = self.on_naming(at, true, input)?;
+        self.naming.as_mut()?.field.paste_at(at, &on, text)
+    }
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
+        // a name being typed takes the window's cut, copy and paste as text
+        if let Some(naming) = self.naming.as_mut() {
+            return naming.field.verb(verb, input);
+        }
         self.verbed(verb, input)
     }
     fn fit_rows(&mut self) -> bool {
         self.fit_heights()
     }
-    fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
+    fn command(&mut self, name: &str, input: &mut KeyInput) -> Option<Events> {
+        if let Some(naming) = self.naming.as_mut() {
+            return naming.field.command(name, input);
+        }
         self.commanded(name)
     }
     fn context_menu(

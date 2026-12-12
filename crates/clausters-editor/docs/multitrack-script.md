@@ -507,7 +507,9 @@ named, or over the tracks held, or an empty one with none held: it sums
 them through a bus of its own. `make_folder(tracks, name=)` (`makeFolder`)
 makes a folder the same way, a group that does not sum. With `beside=` (a
 track) and no tracks, either is made empty beside that track, and
-`add_track(beside, below=)` (`addTrack`) makes a track there: above it, or
+`rename_track(track, name)` (`renameTrack`) names a track, a group or a
+folder, an empty name giving its kind's default. `add_track(beside, below=)`
+(`addTrack`) makes a track there: above it, or
 with `below` below it and what it holds, in the group that holds it, as a
 track's menu does. `set_folder(tracks,
 folder)` (`setFolder`) puts tracks in a group or a folder, after the tracks

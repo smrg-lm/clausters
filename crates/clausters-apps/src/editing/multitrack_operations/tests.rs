@@ -5312,3 +5312,47 @@ fn a_row_is_made_beside_a_track_at_its_level() {
     f.import(json!({"verb": "undo"}));
     assert_eq!(tracks(&f)[5].id, c);
 }
+
+/// **A track is named by its header or a script**, one edit, and a name
+/// left empty gives it its kind's default; a track, a group or a folder
+/// made is named so from the start.
+#[test]
+fn a_track_is_renamed_and_an_empty_name_gives_its_default() {
+    let mut f = Fixture::new();
+    let measured = f.open("rename", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
+    let a = tracks(&f)[0].id;
+    f.gesture(40, 2, "add_track", json!([a.0.to_string(), 1]));
+    let made = tracks(&f)[1].clone();
+    assert!(
+        made.name
+            .as_deref()
+            .is_some_and(|n| n.starts_with("Track "))
+    );
+    f.gesture(
+        40,
+        3,
+        "rename_track",
+        json!([made.id.0.to_string(), "Bass"]),
+    );
+    assert_eq!(tracks(&f)[1].name.as_deref(), Some("Bass"));
+    f.gesture(
+        39,
+        4,
+        "rename_track",
+        json!([{"track": made.id.0, "name": ""}]),
+    );
+    let named = tracks(&f)[1].name.clone().expect("a default");
+    assert!(named.starts_with("Track "), "{named}");
+    f.gesture(39, 5, "make_folder", json!([{"tracks": [made.id.0]}]));
+    let folder = tracks(&f)[1].clone();
+    assert_eq!(folder.name.as_deref(), Some("Folder 1"));
+    f.gesture(40, 6, "rename_track", json!([folder.id.0.to_string(), " "]));
+    assert_eq!(tracks(&f)[1].name.as_deref(), Some("Folder 1"), "no edit");
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(tracks(&f).len(), 2, "the folder undone");
+}
