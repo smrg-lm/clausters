@@ -69,7 +69,7 @@ pub(crate) use axes::{AXES, flatten as flatten_axes, flatten_tree as flatten_tre
 pub use element::{Claim, Element, Held, Needs};
 pub use props::{
     Align, Anchor, Axis, DockEdge, EditorProps, Flow, GestureMap, GesturePlan, GestureStep, Group,
-    Layout, Marker, MenuShown, Naming, Place, Range, Rate, Ruler, RulerDir, RulerY, ScrollView,
+    Layout, Marker, MenuShown, Place, Range, Rate, Ruler, RulerDir, RulerY, ScrollView,
     SourceWindow, Span, YMeasure, markers_json,
 };
 pub use section::{Section, Side, sections_of};
@@ -780,18 +780,13 @@ impl Widget {
     }
 
     /// **The name typed in place in this tree**, while one is open: the
-    /// widget whose it is, whether it is a marker's (the ruler's, on the
-    /// widget's axis) rather than its element's, and the field
+    /// element whose it is and the field
     /// ([`InPlaceField`](in_place::InPlaceField)). One at most,
     /// since a name is given as anything else is pressed.
-    pub(crate) fn in_place(&self) -> Option<(i32, bool, &dyn in_place::InPlaceField)> {
+    pub(crate) fn in_place(&self) -> Option<(i32, &dyn in_place::InPlaceField)> {
         self.descendants().find_map(|w| {
-            let id = w.id?;
-            if let Some(field) = w.kind.as_element().and_then(|el| el.in_place()) {
-                return Some((id, false, field));
-            }
-            let naming = w.kind.editor()?.naming.as_ref()?;
-            Some((id, true, &*naming.field))
+            let field = w.kind.as_element()?.in_place()?;
+            Some((w.id?, field))
         })
     }
 

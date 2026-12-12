@@ -402,7 +402,7 @@ fn marker_lane(
 /// **The tab of the marker under `(x, y)`**, in a ruler's markers' lane: its
 /// name, in its colour, over its tag, shown as soon as the pointer is on it
 /// where the tag cuts it ([`crate::host::markers::tab`]). `None` off every
-/// marker, and over one whose name is being typed, which is on its tab.
+/// marker.
 pub(super) fn marker_tab(
     host: &Host,
     ctx: &GestureCtx,
@@ -423,9 +423,6 @@ pub(super) fn marker_tab(
     let i = marker_under(host, ctx.def_id, id, strip, (x, y))?;
     let (lane, editor) = marker_lane(host, ctx.def_id, id, strip)?;
     let m = host.metrics_for(ctx.def_id);
-    if editor.naming.as_ref().is_some_and(|n| n.index == i) {
-        return None;
-    }
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
     let (text, hue, anchor) =

@@ -1526,7 +1526,6 @@ pub(crate) fn picture(
         Some(dock) => (&mut float[FLOAT_LAYERS - 1], dock),
         None => (&mut top, area),
     };
-    draw_marker_names(popups_into, &placed, popup_area, theme);
     draw_own_popups(popups_into, &placed, popup_area, inputs, theme);
     if let Some(popups) = inputs.popups {
         draw_popups(

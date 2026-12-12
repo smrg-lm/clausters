@@ -542,32 +542,15 @@ impl Gestures {
                             cx,
                         )
                         .max(0.0);
-                        // **Numbered, and named before it is told.** The label
-                        // is what a client is handed with the time, so the new
-                        // marker opens its name (`naming`) with the count in
-                        // it, selected: typing replaces it, Enter keeps it,
-                        // and the owner hears of the marker once it has one.
-                        let label = (markers.len() + 1).to_string();
+                        // **with no text**: the ruler numbers it, and its
+                        // owner is told at once; a double click on it asks
+                        // the owner to edit it
                         markers.push(super::super::widget::Marker {
                             time,
-                            label: label.clone(),
+                            label: String::new(),
                             color: None,
                         });
                         markers.sort_by(|a, b| a.time.total_cmp(&b.time));
-                        let index = markers
-                            .iter()
-                            .position(|m| m.time == time && m.label == label)
-                            .unwrap_or(0);
-                        if let Some(editor) = host
-                            .window_def_mut(def_id)
-                            .and_then(|t| t.find_mut(id))
-                            .and_then(|w| w.kind.editor_mut())
-                        {
-                            editor.markers = Some(markers);
-                        }
-                        super::in_place::open_marker(host, def_id, id, index, true);
-                        out.push(GestureEffect::Redraw(def_id));
-                        return true;
                     }
                 }
                 super::nav::set_markers(host, out, def_id, id, markers);

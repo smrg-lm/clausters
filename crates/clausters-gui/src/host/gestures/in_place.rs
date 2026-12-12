@@ -1,8 +1,7 @@
 //! **A name typed in place, driven**: the one place the host gives the keys,
 //! the verbs and the pointer to a name typed over a label
 //! ([`crate::host::elements::in_place::InPlace`]), whoever drew the
-//! label -- an element (a track's header, an entry of a file list) or the
-//! ruler (a marker).
+//! label: an element (a track's header, an entry of a file list).
 //!
 //! While one is open in a window **every key is the name's**: Enter and Tab
 //! give it, Escape gives it up, and anything else edits it as a single-line
@@ -16,47 +15,33 @@
 //! given: the element is told it was given, given up or edited
 //! ([`Element::in_place_given`](crate::host::widget::element::Element::in_place_given))
 //! and answers what to report.
-//!
-//! **A marker's name** is the ruler's, so the host is its owner: a Ctrl+click
-//! puts a marker down numbered and opens its name, a double click on one
-//! opens its name, and given, the markers are reported; given up, a new one
-//! goes, unreported, and one renamed keeps the name it had.
 
 use super::super::Host;
 use super::super::clipboard::Clip;
-use super::super::elements::in_place::{self, InPlace};
+use super::super::elements::in_place;
 use super::super::pointer::Pointer;
+use super::super::widget::WidgetKind;
 use super::super::widget::element::{Input, Key, KeyInput, Mods};
 use super::super::widget::in_place::{InPlaceField, Typed};
-use super::super::widget::{Naming, WidgetKind};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
 
-/// **Whose name is typed in a window**: the widget, and whether it is a
-/// marker's (the ruler's) rather than its element's.
+/// **Whose name is typed in a window**: the widget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Owner {
     id: i32,
-    marker: bool,
 }
 
 /// The name typed in window `def`, if one is open.
 fn owner(host: &Host, def: i32) -> Option<Owner> {
-    let (id, marker, _) = host.window_def(def)?.in_place()?;
-    Some(Owner { id, marker })
+    let (id, _) = host.window_def(def)?.in_place()?;
+    Some(Owner { id })
 }
 
 /// The field of `owner`'s name, to edit.
 fn field(host: &mut Host, def: i32, owner: Owner) -> Option<&mut dyn InPlaceField> {
     let kind = &mut host.window_def_mut(def)?.find_mut(owner.id)?.kind;
-    if owner.marker {
-        kind.editor_mut()?
-            .naming
-            .as_mut()
-            .map(|n| &mut *n.field as &mut dyn InPlaceField)
-    } else {
-        kind.as_element_mut()?.in_place_mut()
-    }
+    kind.as_element_mut()?.in_place_mut()
 }
 
 /// The keyboard as a field reads it, with `clipboard` the host's.
@@ -73,8 +58,7 @@ fn key_input<'a>(ctx: &GestureCtx, clipboard: &'a mut Clip) -> KeyInput<'a> {
     }
 }
 
-/// **What the owner makes of `typed`**, reported: an element answers it, a
-/// marker's name is given or given up here.
+/// **What the owner makes of `typed`**, reported: the element answers it.
 fn answer(
     host: &mut Host,
     out: &mut Vec<GestureEffect>,
@@ -82,23 +66,15 @@ fn answer(
     owner: Owner,
     typed: Typed,
 ) {
-    if owner.marker {
-        match typed {
-            Typed::Given => commit(host, out, ctx.def_id),
-            Typed::Left => cancel(host, out, ctx.def_id),
-            Typed::Edited | Typed::Taken => {}
-        }
-    } else {
-        let events = host
-            .window_def_mut(ctx.def_id)
-            .and_then(|t| t.find_mut(owner.id))
-            .and_then(|w| match &mut w.kind {
-                WidgetKind::Custom(el) => Some(in_place::answer(&mut **el, typed)),
-                _ => None,
-            });
-        if let Some(events) = events {
-            super::element::report(host, out, ctx, owner.id, events);
-        }
+    let events = host
+        .window_def_mut(ctx.def_id)
+        .and_then(|t| t.find_mut(owner.id))
+        .and_then(|w| match &mut w.kind {
+            WidgetKind::Custom(el) => Some(in_place::answer(&mut **el, typed)),
+            _ => None,
+        });
+    if let Some(events) = events {
+        super::element::report(host, out, ctx, owner.id, events);
     }
     out.push(GestureEffect::Redraw(ctx.def_id));
 }
@@ -106,11 +82,6 @@ fn answer(
 /// **The name given as the hand leaves it**: a press elsewhere, or the focus
 /// going.
 fn give_leaving(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, owner: Owner) {
-    if owner.marker {
-        commit(host, out, ctx.def_id);
-        out.push(GestureEffect::Redraw(ctx.def_id));
-        return;
-    }
     let events = host
         .window_def_mut(ctx.def_id)
         .and_then(|t| t.find_mut(owner.id))
@@ -213,8 +184,8 @@ pub(super) fn press(
         out.push(GestureEffect::Redraw(ctx.def_id));
         return Some(Pressed::Field);
     }
-    let on_owner = !owner.marker
-        && super::popups::at_widget(host, ctx, owner.id).is_some_and(|at| at.rect.contains(cx, cy));
+    let on_owner =
+        super::popups::at_widget(host, ctx, owner.id).is_some_and(|at| at.rect.contains(cx, cy));
     give_leaving(host, out, ctx, owner);
     Some(if on_owner {
         Pressed::Given
@@ -232,7 +203,7 @@ pub(super) fn drag(host: &mut Host, ctx: &GestureCtx, (cx, cy): (f64, f64)) {
 
 /// The I-beam over the field, where a name is open.
 pub(super) fn pointer(host: &Host, ctx: &GestureCtx, at: (f64, f64)) -> Option<Pointer> {
-    let (_, _, field) = host.window_def(ctx.def_id)?.in_place()?;
+    let (_, field) = host.window_def(ctx.def_id)?.in_place()?;
     field.contains(at).then_some(Pointer::Text)
 }
 
@@ -253,7 +224,7 @@ pub(super) fn paste_at(
 
 /// What is selected in the name open in window `def`, as text.
 pub(super) fn selected_text(host: &Host, def: i32) -> Option<String> {
-    host.window_def(def)?.in_place()?.2.selected_text()
+    host.window_def(def)?.in_place()?.1.selected_text()
 }
 
 /// **The focus left widget `id` of window `def`**: a name open over it is
@@ -265,7 +236,7 @@ pub(super) fn focus_left(
     def: i32,
     id: i32,
 ) {
-    let Some(owner) = owner(host, def).filter(|o| o.id == id && !o.marker) else {
+    let Some(owner) = owner(host, def).filter(|o| o.id == id) else {
         return;
     };
     let events = host
@@ -276,96 +247,4 @@ pub(super) fn focus_left(
         super::element::report(host, out, ctx, owner.id, events);
     }
     out.push(GestureEffect::Redraw(def));
-}
-
-/// **Opens the name of marker `index`** of widget `id`, its label selected
-/// whole so the first key replaces it. `added` is a marker the gesture just
-/// put down, which an Escape takes away.
-pub(super) fn open_marker(
-    host: &mut Host,
-    def_id: i32,
-    id: i32,
-    index: usize,
-    added: bool,
-) -> bool {
-    // the size a tab's text is, since the name is typed on the marker's tab
-    let size = crate::host::popup::tip_size(host.metrics_for(def_id));
-    let Some(editor) = host
-        .window_def_mut(def_id)
-        .and_then(|t| t.find_mut(id))
-        .and_then(|w| w.kind.editor_mut())
-    else {
-        return false;
-    };
-    let Some(marker) = editor.marks().get(index) else {
-        return false;
-    };
-    editor.naming = Some(Naming {
-        index,
-        field: Box::new(InPlace::whole(&marker.label, size)),
-        added,
-        drawn: Default::default(),
-    });
-    true
-}
-
-/// **Gives the marker being named in window `def_id` its name**, and reports
-/// the markers. A name left empty says nothing: a new marker goes, unreported,
-/// and one being renamed keeps the name it had.
-pub(super) fn commit(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
-    let Some((id, naming, mut markers)) = take(host, def_id) else {
-        return;
-    };
-    let name = naming.field.typed();
-    out.push(GestureEffect::Redraw(def_id));
-    if name.is_empty() {
-        if naming.added {
-            markers.remove(naming.index);
-            write(host, def_id, id, markers);
-        }
-        return;
-    }
-    if !naming.added && markers[naming.index].label == name {
-        return;
-    }
-    markers[naming.index].label = name.to_string();
-    super::nav::set_markers(host, out, def_id, id, markers);
-}
-
-/// **Leaves the name unwritten**: a new marker goes, unreported, and one
-/// being renamed keeps the name it had.
-fn cancel(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
-    let Some((id, naming, mut markers)) = take(host, def_id) else {
-        return;
-    };
-    if naming.added {
-        markers.remove(naming.index);
-        write(host, def_id, id, markers);
-    }
-    out.push(GestureEffect::Redraw(def_id));
-}
-
-/// The marker's name open in window `def_id`, closed: the widget, the name as
-/// it was typed and the markers it was over -- `None` where none was open, or
-/// where the marker it named is no longer there.
-fn take(host: &mut Host, def_id: i32) -> Option<(i32, Naming, Vec<crate::host::widget::Marker>)> {
-    let owner = owner(host, def_id).filter(|o| o.marker)?;
-    let editor = host
-        .window_def_mut(def_id)
-        .and_then(|t| t.find_mut(owner.id))
-        .and_then(|w| w.kind.editor_mut())?;
-    let naming = editor.naming.take()?;
-    (naming.index < editor.marks().len()).then(|| (owner.id, naming, editor.marks().to_vec()))
-}
-
-/// The widget's markers, written without being reported: what its owner
-/// never heard of is taken back the same way.
-fn write(host: &mut Host, def_id: i32, id: i32, markers: Vec<crate::host::widget::Marker>) {
-    if let Some(editor) = host
-        .window_def_mut(def_id)
-        .and_then(|t| t.find_mut(id))
-        .and_then(|w| w.kind.editor_mut())
-    {
-        editor.markers = Some(markers);
-    }
 }

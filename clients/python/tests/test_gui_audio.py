@@ -245,9 +245,10 @@ def test_the_envelope_is_one_action():
 
 def test_the_markers_are_one_action():
     editor, host = opened(act={"changed": True})
-    assert editor.set_markers([(0.5, "verse"), (0.1, None)]) is True
+    assert editor.set_markers([(0.5, "verse", "#ff0000"), (0.1, None)]) is True
     assert host.calls[-1][2] == {"do": {"verb": "act", "call": {
-        "verb": "setmarkers", "markers": [[0.5, "verse"], [0.1, None]]}}}
+        "verb": "setmarkers",
+        "markers": [[0.5, "verse", "#ff0000"], [0.1, None, None]]}}}
 
 
 def test_what_a_hand_does_to_the_take_is_one_action_each():

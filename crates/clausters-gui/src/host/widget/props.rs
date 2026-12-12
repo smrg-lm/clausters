@@ -235,21 +235,20 @@ fn normalized_window(start: f64, len: f64, headroom: f64) -> (f64, f64) {
 /// letter: three fields and nothing else, because that is what a marker is.
 ///
 /// It is the ruler's, not a view's: a marker names a moment in the *multitrack*, so
-/// every view of that axis shows the same ones and none of them owns them. It
-/// draws no line down the picture (that is what a playhead and a selection band
-/// are for) -- an arrow into the ruler's ticks, and a click on it puts the
-/// transport at exactly the `time` it was placed at, not at the pixel the hand
-/// landed on.
+/// every view of that axis shows the same ones and none of them owns them, each
+/// a numbered tag on the ruler with its line down the views (`host::markers`),
+/// and a click on it puts the transport at exactly the `time` it was placed at,
+/// not at the pixel the hand landed on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Marker {
     /// Where it is, in timeline sample units -- the *exact* position, kept
     /// whatever the zoom.
     pub time: f64,
-    /// What it says. A marker added by hand starts **numbered** (`"1"`, `"2"`,
-    /// ...), selected in the name the hand types over it ([`Naming`]).
+    /// What it says, written after its tag: optional, and empty for a
+    /// marker a hand adds.
     pub label: String,
-    /// Its own colour (`"#rrggbb"`/`"#rrggbbaa"`), or the theme's `flag` when
-    /// it names none.
+    /// Its own colour (`"#rrggbb"`/`"#rrggbbaa"`), or the series palette's by
+    /// its place on the axis when it names none.
     pub color: Option<String>,
 }
 
@@ -557,58 +556,6 @@ pub struct EditorProps {
     /// states none: a ruler given them, even an empty list, keeps a lane for
     /// them, so a span added or taken away moves nothing else on the strip.
     pub spans: Option<Vec<Span>>,
-    /// **The marker whose name is being typed**, while it is: view state, never
-    /// parsed from or sent over the wire, like a text field's caret. A hand
-    /// that adds a marker names it here before the owner hears of it, and a
-    /// double click on one renames it ([`Naming`]).
-    pub naming: Option<Naming>,
-}
-
-/// **A marker's name as it is being typed** on the ruler, in place of its
-/// label: which marker, the name typed in place
-/// ([`InPlaceField`](super::in_place::InPlaceField)), and whether the
-/// marker was just added -- the one an Escape takes away again, since its
-/// owner never heard of it.
-#[derive(Debug, Clone)]
-pub struct Naming {
-    /// The marker, as an index into [`EditorProps::markers`].
-    pub index: usize,
-    /// The name, typed in place.
-    pub field: Box<dyn super::in_place::InPlaceField>,
-    /// Whether the marker was added by the gesture that opened the name.
-    pub added: bool,
-    /// **Where its tab stands**, as the ruler last drew the marker, and in
-    /// the colour it was drawn in: what the popup layer types the name on,
-    /// over everything, as the marker's tab is drawn while the pointer is on
-    /// it. `None` while the marker is off the axis. Shared by the copies of
-    /// the name, since the frame draws a ruler from a copy of its props
-    /// ([`Naming::tab`], [`Naming::set_tab`]).
-    pub drawn: std::sync::Arc<std::sync::Mutex<Option<NamingTab>>>,
-}
-
-/// Where a marker's tab stands, and its colour ([`Naming::drawn`]).
-pub type NamingTab = (
-    clausters_gui_draw::rect::Rect,
-    clausters_gui_draw::theme::Color,
-);
-
-impl Naming {
-    /// Where its tab stands, as the ruler last drew the marker.
-    #[must_use]
-    pub fn tab(&self) -> Option<NamingTab> {
-        *self
-            .drawn
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    /// Keeps where its tab stands, as the ruler draws the marker.
-    pub fn set_tab(&self, tab: Option<NamingTab>) {
-        *self
-            .drawn
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = tab;
-    }
 }
 
 impl EditorProps {
@@ -710,7 +657,6 @@ impl EditorProps {
             autofit: props.get("autofit").and_then(truthy).unwrap_or(true),
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
-            naming: None,
         }
     }
 
@@ -915,10 +861,7 @@ impl EditorProps {
             "sel_max" => set_f64(&mut self.sel_max, v),
             "markers" => match parse_markers(v) {
                 Some(markers) => {
-                    // the owner's markers are the ones there are: a name
-                    // being typed was over the ones they replace
                     self.markers = Some(markers);
-                    self.naming = None;
                     true
                 }
                 None => false,
@@ -1277,11 +1220,12 @@ pub enum GestureStep {
     Draw,
     /// Put the transport's cursor under the pointer (a timeline locate).
     Locate,
-    /// **Add a marker under the pointer, or remove the one already there** --
-    /// the ruler's edit, and the only one it has. A new marker is *numbered*
-    /// (`"1"`, `"2"`, ...), which is what makes the gesture usable with no text
-    /// entry in front of it; renaming and recolouring are the owner's, through
-    /// the `markers` prop.
+    /// **Add a marker under the pointer, or remove the one already there**:
+    /// the ruler's edit, reported at once. A new marker has no text: the
+    /// ruler numbers its markers itself, which is what makes the gesture
+    /// usable with no text entry in front of it. Its time, its colour and
+    /// its text are edited by the owner, which a double click on one asks
+    /// for (`"marker_edit"`), through the `markers` prop.
     ///
     /// It **declines where there is no ruler to put one on**, so a plan naming
     /// it over a plain body falls through to whatever it names next.

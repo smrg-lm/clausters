@@ -69,21 +69,29 @@ impl Axis<clausters_document::timebase::Beat> for crate::notes::Axis {
 /// application writes into its document.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Change<T = Second> {
-    /// The marker `marker` is at `at`, called `name` (`None` for no name):
-    /// one put down, with a fresh id, or one renamed.
+    /// The marker `marker` is at `at`, called `name` (`None` for no name),
+    /// in `color` (`None` for the one its place gives it): one put down,
+    /// with a fresh id, or one renamed or recoloured.
     Set {
         marker: NodeId,
         at: T,
         name: Option<String>,
+        color: Option<String>,
     },
     /// The marker `marker` is gone.
     Remove { marker: NodeId },
 }
 
-/// What a marker is labelled with on the strip: its name, or its place in
-/// the list counted from one where it has none.
-fn on_strip<T>(marker: &Marker<T>, n: usize) -> String {
-    marker.name.clone().unwrap_or_else(|| (n + 1).to_string())
+/// What a marker is labelled with on the strip: its name, or nothing where
+/// it has none (the strip numbers its markers itself).
+fn on_strip<T>(marker: &Marker<T>) -> String {
+    marker.name.clone().unwrap_or_default()
+}
+
+/// What a marker's colour is on the strip: its own, or nothing for the one
+/// its place gives it.
+fn color_on_strip<T>(marker: &Marker<T>) -> String {
+    marker.color.clone().unwrap_or_default()
 }
 
 /// The markers in the order of their frames on the strip, with them.
@@ -94,13 +102,13 @@ fn sorted<'a, T: Copy>(markers: &'a [Marker<T>], axis: &impl Axis<T>) -> Vec<(f6
 }
 
 /// **`markers` as the ruler draws them**: flat `time label color` triples,
-/// the time in the strip's samples (`axis`) and the label the marker's name
-/// (its place in the list when it has none), in the order of their times.
+/// the time in the strip's samples (`axis`), the label the marker's name
+/// (empty where it has none) and its colour (empty for the one its place
+/// gives it), in the order of their times.
 pub fn ruler<T: Copy>(markers: &[Marker<T>], axis: &impl Axis<T>) -> Vec<Value> {
     sorted(markers, axis)
         .iter()
-        .enumerate()
-        .flat_map(|(n, (frame, m))| [json!(frame), json!(on_strip(m, n)), json!("")])
+        .flat_map(|(frame, m)| [json!(frame), json!(on_strip(m)), json!(color_on_strip(m))])
         .collect()
 }
 
@@ -116,31 +124,32 @@ pub fn read<T: Copy>(
     axis: &impl Axis<T>,
     fresh: u64,
 ) -> Vec<Change<T>> {
-    let told: Vec<(f64, String)> = values
+    let told: Vec<(f64, String, String)> = values
         .as_chunks::<3>()
         .0
         .iter()
-        .map(|c| (number(&c[0]), text(&c[1])))
+        .map(|c| (number(&c[0]), text(&c[1]), text(&c[2])))
         .collect();
     let same = |a: f64, b: f64| a.round() == b.round();
     let mut changes = Vec::new();
     let mut matched = vec![false; told.len()];
-    for (n, (frame, marker)) in sorted(markers, axis).into_iter().enumerate() {
+    for (frame, marker) in sorted(markers, axis) {
         let Some(i) = (0..told.len()).find(|i| !matched[*i] && same(told[*i].0, frame)) else {
             changes.push(Change::Remove { marker: marker.id });
             continue;
         };
         matched[i] = true;
-        if told[i].1 != on_strip(marker, n) {
+        if told[i].1 != on_strip(marker) || told[i].2 != color_on_strip(marker) {
             changes.push(Change::Set {
                 marker: marker.id,
                 at: marker.at,
                 name: Some(told[i].1.clone()).filter(|t| !t.is_empty()),
+                color: Some(told[i].2.clone()).filter(|c| !c.is_empty()),
             });
         }
     }
     let mut fresh = fresh;
-    for (i, (frame, label)) in told.iter().enumerate() {
+    for (i, (frame, label, color)) in told.iter().enumerate() {
         if matched[i] {
             continue;
         }
@@ -148,6 +157,7 @@ pub fn read<T: Copy>(
             marker: NodeId(fresh),
             at: axis.at(*frame),
             name: Some(label.clone()).filter(|t| !t.is_empty()),
+            color: Some(color.clone()).filter(|c| !c.is_empty()),
         });
         fresh += 1;
     }
@@ -170,14 +180,21 @@ pub fn label<T>(changes: &[Change<T>]) -> Option<&'static str> {
 pub fn apply<T>(markers: &mut Vec<Marker<T>>, changes: Vec<Change<T>>) {
     for change in changes {
         match change {
-            Change::Set { marker, at, name } => match markers.iter_mut().find(|m| m.id == marker) {
+            Change::Set {
+                marker,
+                at,
+                name,
+                color,
+            } => match markers.iter_mut().find(|m| m.id == marker) {
                 Some(held) => {
                     held.at = at;
                     held.name = name;
+                    held.color = color;
                 }
                 None => {
                     let mut placed = Marker::new(marker, at);
                     placed.name = name;
+                    placed.color = color;
                     markers.push(placed);
                 }
             },
@@ -201,26 +218,29 @@ mod tests {
     }
 
     /// **Stated in the order of their times**, in the axis' samples, a
-    /// marker with no name labelled by its place.
+    /// marker with no name labelled with nothing (the strip numbers it), and
+    /// each with its colour, nothing for the one its place gives it.
     #[test]
-    fn markers_are_stated_in_time_order_labelled_by_name_or_place() {
-        let markers = [marker(1, 2.0, Some("verse")), marker(2, 1.0, None)];
+    fn markers_are_stated_in_time_order_with_their_names_and_colours() {
+        let mut verse = marker(1, 2.0, Some("verse"));
+        verse.color = Some("#ff0000".into());
+        let markers = [verse, marker(2, 1.0, None)];
         assert_eq!(
             ruler(&markers, &Seconds(RATE)),
             vec![
                 json!(RATE),
-                json!("1"),
+                json!(""),
                 json!(""),
                 json!(2.0 * RATE),
                 json!("verse"),
-                json!("")
+                json!("#ff0000")
             ]
         );
     }
 
     /// **Read back, each act is one change**: a marker put down takes a
-    /// fresh id, one renamed keeps its own, one missing is removed, and the
-    /// list as it was stated is no change at all.
+    /// fresh id, one renamed or recoloured keeps its own, one missing is
+    /// removed, and the list as it was stated is no change at all.
     #[test]
     fn a_hand_on_the_ruler_reads_as_one_change() {
         let markers = [marker(1, 1.0, Some("intro")), marker(2, 2.0, None)];
@@ -230,23 +250,26 @@ mod tests {
             "as it was"
         );
         let mut added = stated.clone();
-        added.extend([json!(3.0 * RATE), json!("3"), json!("")]);
+        added.extend([json!(3.0 * RATE), json!(""), json!("")]);
         assert_eq!(
             read(&markers, &added, &Seconds(RATE), 9),
             [Change::Set {
                 marker: NodeId(9),
                 at: Second(3.0),
-                name: Some("3".into())
+                name: None,
+                color: None,
             }]
         );
         let mut renamed = stated.clone();
         renamed[4] = json!("chorus");
+        renamed[5] = json!("#00ff00");
         assert_eq!(
             read(&markers, &renamed, &Seconds(RATE), 9),
             [Change::Set {
                 marker: NodeId(2),
                 at: Second(2.0),
-                name: Some("chorus".into())
+                name: Some("chorus".into()),
+                color: Some("#00ff00".into()),
             }]
         );
         assert_eq!(

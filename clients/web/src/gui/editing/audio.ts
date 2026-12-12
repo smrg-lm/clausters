@@ -675,21 +675,28 @@ export class AudioEditor extends HostedEditor {
     // ---- the markers ----
 
     /**
-     * **The instants the take names**: `[seconds, name]` pairs in the order of
-     * their times, `name` `null` for one with none -- the ones its time ruler
-     * shows, which a hand puts down with Ctrl+click there and a save writes
-     * into its file as cue points. A cut takes the ones inside it and pulls
-     * the rest in; a paste pushes them out.
+     * **The instants the take names**: `[seconds, name, color]` triples in
+     * the order of their times, `name` `null` for one with none and `color`
+     * (`"#rrggbb"`) `null` for one its place on the ruler colours. They are
+     * the ones its time ruler shows, which a hand puts down with Ctrl+click
+     * there and edits with a double click on one, and a save writes into its
+     * file as cue points, which keep no colour. A cut takes the ones inside
+     * it and pulls the rest in; a paste pushes them out.
      */
-    async markers(): Promise<[number, string | null][]> {
-        const said = (await this.coreCall("markers")).markers as [number, string | null][];
-        return said.map(([at, name]) => [Number(at), name ?? null]);
+    async markers(): Promise<[number, string | null, string | null][]> {
+        const said = (await this.coreCall("markers")).markers as [number, string | null, string | null][];
+        return said.map(([at, name, color]) => [Number(at), name ?? null, color ?? null]);
     }
 
-    /** Set the take's markers, `[seconds, name]` pairs in any order, as one
-     *  undoable edit. Resolves whether they changed. */
-    setMarkers(markers: Iterable<readonly [number, string | null]>): Promise<boolean> {
-        const said = [...markers].map(([at, name]) => [Number(at), name === null ? null : String(name)]);
+    /** Set the take's markers, `[seconds, name, color]` triples or
+     *  `[seconds, name]` pairs in any order, as one undoable edit. Resolves
+     *  whether they changed. */
+    setMarkers(markers: Iterable<readonly [number, string | null, (string | null)?]>): Promise<boolean> {
+        const said = [...markers].map(([at, name, color]) => [
+            Number(at),
+            name === null ? null : String(name),
+            color === undefined || color === null ? null : String(color),
+        ]);
         return this.editAct("setmarkers", { markers: said });
     }
 

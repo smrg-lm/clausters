@@ -61,9 +61,10 @@ The ruler shows the sequence's **markers** in a lane of their own over its
 ticks: each a numbered tag of its own colour pointing at its time, a line
 from it down the roll, and its name, if it has one, after the tag. A name
 cut short by the next marker shows whole on a tab while the pointer is on
-it; zoomed out, the tags overlap and keep their size. `Ctrl`+click on the ruler adds a marker there (type its
-name on the tab that opens, Enter) or removes the one under the pointer, and
-a double click on one renames it, each one step of the history.
+it; zoomed out, the tags overlap and keep their size. `Ctrl`+click on the
+ruler adds a marker there, with no text, or removes the one under the
+pointer, and a double click on one opens the **Marker** dialog, where its time (seconds, or minutes:seconds), its colour (Automatic takes the one its place gives it) and its text are edited: each is one step of
+the history.
 A marker stands on a beat, so it keeps its place in the music when the tempo
 changes.
 

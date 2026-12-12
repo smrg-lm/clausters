@@ -286,8 +286,10 @@ A curve over a track, or over one region, is a list of `(second, value)`
 points and the control it moves: its **port**, one of `gain`, `pan`, `width`
 and `mute`. A port's name alone makes the curve the context menu makes, flat
 at where the control stands; a curve is found by its port. A mute's curve only
-steps. Markers are named points of the timeline, and the tempo map says where
-the beats fall.
+steps. Markers are named points of the timeline, each with a colour of its
+own when one is given (`"#rrggbb"`; its `color`, `None` or `undefined` for
+the one its place on the ruler gives it), and the tempo map says where the
+beats fall.
 
 ```python
 from clausters.document import Meter, Tempo
@@ -298,7 +300,7 @@ swell = again.automation.add({"port": "gain"}, [(0.0, 0.2), (0.5, 1.0)])
 sweep = drums.automation.add("pan", [(0.0, -1.0), (8.0, 1.0)])
 width = drums.automation.add("width")  # flat where the width stands
 assert drums.automation.find("pan") is sweep
-multitrack.markers.add(8.0, "chorus")
+multitrack.markers.add(8.0, "chorus", "#0090ff")
 multitrack.set_tempo(Tempo(at=0.0, tempo=1.6))       # 96 beats a minute
 multitrack.set_meter(Meter(at=0.0, beats=3, unit=4))
 ```
@@ -312,7 +314,7 @@ const swell = again.automation.add({ port: "gain" }, { points: [[0.0, 0.2], [0.5
 const sweep = drums.automation.add("pan", { points: [[0.0, -1.0], [8.0, 1.0]] });
 const width = drums.automation.add("width");  // flat where the width stands
 console.assert(drums.automation.find("pan") === sweep);
-multitrack.markers.add(8.0, "chorus");
+multitrack.markers.add(8.0, "chorus", "#0090ff");
 multitrack.setTempo(new Tempo({ at: 0.0, tempo: 1.6 }));    // 96 beats a minute
 multitrack.setMeter(new Meter({ at: 0.0, beats: 3, unit: 4 }));
 ```

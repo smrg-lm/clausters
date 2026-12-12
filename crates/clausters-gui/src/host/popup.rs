@@ -1612,14 +1612,23 @@ pub struct TipPlace {
     pub key: Option<Rect>,
 }
 
-/// **Where a card of `size` that is the tip of `anchor` goes**: centered
-/// over it, a little off it, and under it where the work area has no room
-/// over it, held inside the area across, its arrow pointing at the middle of
-/// the anchor: a tooltip's place ([`place_tip`]), and a marker's name typed
-/// on its tab.
-pub fn place_card(anchor: Rect, size: (f32, f32), work: Rect, m: &Metrics) -> TipPlace {
-    let (w, h) = (size.0.min(work.w), size.1.min(work.h));
-    let a = anchor;
+/// **Where a tooltip goes**: centered over what it is the tip of, a little
+/// off it, and under it where the work area has no room over it, held
+/// inside the area across, its arrow pointing at the middle of the anchor.
+/// Its text is the smallest of the type scale; its key, after it, a key
+/// cap ([`Metrics::kbd_h`]).
+pub fn place_tip(tip: &Tip, text_size: f32, work: Rect, m: &Metrics) -> TipPlace {
+    let text_w = font::width(&tip.text, text_size);
+    let kbd_w = tip
+        .key
+        .as_deref()
+        .map(|k| font::width_in(font::Family::UiMedium, k, text_size) + 2.0 * m.kbd_x);
+    let w =
+        m.tip_x + text_w + kbd_w.map_or(m.tip_x, |k| m.tip_key_gap + k.max(m.kbd_h) + m.tip_end);
+    let inner = m.line_xs.max(if kbd_w.is_some() { m.kbd_h } else { 0.0 });
+    let h = inner + 2.0 * m.tip_y;
+    let (w, h) = (w.min(work.w), h.min(work.h));
+    let a = tip.anchor;
     let mid = a.x + a.w * 0.5;
     let above = a.y - m.tip_offset - h >= work.y || a.y + a.h + m.tip_offset + h > work.y + work.h;
     let y = if above {
@@ -1639,32 +1648,6 @@ pub fn place_card(anchor: Rect, size: (f32, f32), work: Rect, m: &Metrics) -> Ti
     } else {
         (ax, rect.y - m.tip_arrow)
     };
-    TipPlace {
-        rect,
-        arrow,
-        above,
-        key: None,
-    }
-}
-
-/// **Where a tooltip goes**: centered over what it is the tip of, a little
-/// off it, and under it where the work area has no room over it, held
-/// inside the area across, its arrow pointing at the middle of the anchor.
-/// Its text is the smallest of the type scale; its key, after it, a key
-/// cap ([`Metrics::kbd_h`]).
-pub fn place_tip(tip: &Tip, text_size: f32, work: Rect, m: &Metrics) -> TipPlace {
-    let text_w = font::width(&tip.text, text_size);
-    let kbd_w = tip
-        .key
-        .as_deref()
-        .map(|k| font::width_in(font::Family::UiMedium, k, text_size) + 2.0 * m.kbd_x);
-    let w =
-        m.tip_x + text_w + kbd_w.map_or(m.tip_x, |k| m.tip_key_gap + k.max(m.kbd_h) + m.tip_end);
-    let inner = m.line_xs.max(if kbd_w.is_some() { m.kbd_h } else { 0.0 });
-    let h = inner + 2.0 * m.tip_y;
-    let TipPlace {
-        rect, arrow, above, ..
-    } = place_card(tip.anchor, (w, h), work, m);
     let key = kbd_w.map(|k| {
         let k = k.max(m.kbd_h);
         Rect::new(

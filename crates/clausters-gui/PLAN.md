@@ -267,6 +267,7 @@ by their headings:
 - G75 — The marker: one element on every ruler, and one that reads
 - G76: The ruler's lanes: a marker reads `|name` in a lane of its own
 - G77: A marker is a numbered tag, and its line runs down the views
+- G78: A marker's form: its time, its colour and its text
 
 ## K track — the widget API: a widget becomes an object
 

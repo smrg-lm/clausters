@@ -812,7 +812,17 @@ fn read_markers(
     )
     .into_iter()
     .map(|change| match change {
-        Change::Set { marker, at, name } => MultitrackIntent::SetMarker { marker, at, name },
+        Change::Set {
+            marker,
+            at,
+            name,
+            color,
+        } => MultitrackIntent::SetMarker {
+            marker,
+            at,
+            name,
+            color,
+        },
         Change::Remove { marker } => MultitrackIntent::RemoveMarker { marker },
     })
     .collect()

@@ -5952,6 +5952,27 @@ neither go nor shrink, and overlap at their size.)*
   ruler's navigation group (`frame::draw::draw_marker_lines`), so every
   view the ruler rules shows it.
 
+## G78: A marker's form: its time, its colour and its text
+
+*(Opened and closed 2026-12-12 by the user, in the same note as `G77`: a
+double click on a marker edits its attributes, the time it stands at, its
+colour and its optional text.)*
+
+- ✅ **G78 - A double click on a marker opens its form.** *(Done
+  2026-12-12.)* A marker's colour is the document's now
+  (`clausters_document::marker::Marker::color`, carried by the
+  multitrack's `SetMarker`, a sequence's `EventsIntent::Markers` and a
+  take's markers; a script reads `[time, name, color]` and sets pairs or
+  triples, `marker::Said`). A double click on a marker no longer types its
+  name in place: the ruler emits `"marker_edit" index` and its owner opens
+  `clausters_apps::marker_form`, one form variant of each application
+  whose ruler holds markers (the audio, notes and multitrack editors),
+  whose OK is one edit. A Ctrl+click adds a marker with no text, reported
+  at once, its tag reading its number. The in-place name of a marker went
+  with its tab (`gestures::in_place`'s marker branch,
+  `EditorProps::naming`, `frame::draw::draw_marker_names`). Both clients'
+  `Marker` gained `color`, and `add` takes one.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

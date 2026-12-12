@@ -345,10 +345,13 @@ def test_two_markers_may_share_an_instant_because_people_do_that():
     multitrack = Multitrack()
     multitrack.markers.add(16.0, "B")
     multitrack.markers.add(16.0, "chorus")
-    a = multitrack.markers.add(0.0, "A")
+    a = multitrack.markers.add(0.0, "A", "#ff0000")
     assert [m.name for m in multitrack.markers] == ["A", "B", "chorus"]
     a.at = 20.0
     assert [m.name for m in multitrack.markers][-1] == "A"
+    assert a.color == "#ff0000", "a move keeps its colour"
+    a.color = None
+    assert a.color is None and a.name == "A"
     a.remove()
     assert len(multitrack.markers) == 2 and not a.held
 

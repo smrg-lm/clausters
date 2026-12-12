@@ -429,11 +429,21 @@ impl Gestures {
                 editor.marks().get(i).map(|m| (i, m.time))
             });
             match marker {
-                // **A double click on a marker opens its name**: the first
-                // click already went to its moment.
+                // **A double click on a marker asks its owner to edit it**:
+                // its time, its colour and its text are the owner's, so the
+                // ruler says which marker, as an index into the markers it
+                // was given; the first click already went to its moment.
                 Some((i, _)) if self.clicks() >= 2 => {
-                    super::in_place::open_marker(host, ctx.def_id, c.id, i, false);
-                    out.push(GestureEffect::Redraw(ctx.def_id));
+                    super::effects::emit(
+                        host,
+                        &mut out,
+                        ctx.def_id,
+                        c.id,
+                        vec![
+                            OscType::String("marker_edit".into()),
+                            OscType::Int(i as i32),
+                        ],
+                    );
                 }
                 Some((_, time)) => super::nav::locate_at(host, &mut out, ctx, c.id, time),
                 None => locate_timeline(host, &mut out, ctx, c.id, c.body, cx),

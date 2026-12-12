@@ -251,18 +251,24 @@ export class EventSequence {
     }
 
     /**
-     * **The instants the sequence names**: `[beat, name]` pairs in beat
-     * order, `name` `null` for one with none -- its MIDI file's markers, and
-     * the ones the roll's ruler shows. Setting a list of such pairs, in any
-     * order, is one edit.
+     * **The instants the sequence names**: `[beat, name, color]` triples in
+     * beat order, `name` `null` for one with none and `color` (`"#rrggbb"`)
+     * `null` for one its place on the ruler colours. They are its MIDI
+     * file's markers, which keep no colour, and the ones the roll's ruler
+     * shows. Setting a list of such triples, or of `[beat, name]` pairs, in
+     * any order, is one edit.
      */
-    get markers(): [number, string | null][] {
-        const said = this.call("markers") as { markers: [number, string | null][] };
-        return said.markers.map(([at, name]) => [Number(at), name ?? null]);
+    get markers(): [number, string | null, string | null][] {
+        const said = this.call("markers") as { markers: [number, string | null, string | null][] };
+        return said.markers.map(([at, name, color]) => [Number(at), name ?? null, color ?? null]);
     }
 
-    set markers(value: Iterable<readonly [number, string | null]>) {
-        const said = [...value].map(([at, name]) => [Number(at), name === null ? null : String(name)]);
+    set markers(value: Iterable<readonly [number, string | null, (string | null)?]>) {
+        const said = [...value].map(([at, name, color]) => [
+            Number(at),
+            name === null ? null : String(name),
+            color === undefined || color === null ? null : String(color),
+        ]);
         this.edit({ intent: "markers", markers: said }, "set the markers");
     }
 

@@ -273,15 +273,12 @@ fn emitted(effects: &[GestureEffect], id: i32) -> Vec<Vec<OscType>> {
         .collect()
 }
 
-/// The markers of widget `id` in window 1, and the name being typed there.
-fn markers_of(host: &Host, id: i32) -> (Vec<String>, Option<String>) {
+/// The labels of the markers of widget `id` in window 1.
+fn markers_of(host: &Host, id: i32) -> Vec<String> {
     let editor = host
         .window_def(1)
         .and_then(|t| t.find(id))
         .and_then(|w| w.kind.editor())
         .expect("a view with a ruler");
-    (
-        editor.marks().iter().map(|m| m.label.clone()).collect(),
-        editor.naming.as_ref().map(|n| n.field.value().to_string()),
-    )
+    editor.marks().iter().map(|m| m.label.clone()).collect()
 }

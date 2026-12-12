@@ -1747,8 +1747,11 @@ fn the_take_s_markers_are_on_its_ruler_and_follow_its_time() {
     );
     let said =
         |editor: &mut AudioEditor| call(editor, json!({"verb": "markers"}))["markers"].clone();
-    // a marker put down is named by its number, as the ruler shows it
-    assert_eq!(said(&mut editor), json!([[0.3, "hit"], [0.8, "2"]]));
+    // each read as its time, its text and its colour, none here
+    assert_eq!(
+        said(&mut editor),
+        json!([[0.3, "hit", null], [0.8, "2", null]])
+    );
     // a cut before both pulls them in; one over a marker takes it
     event(&mut editor, json!([12, 3, 2, "cut", 10.0, 10.0]));
     assert_eq!(editor.cue_points(), [(20, "hit".into()), (70, "2".into())]);
@@ -1764,13 +1767,16 @@ fn the_take_s_markers_are_on_its_ruler_and_follow_its_time() {
         steps[marked + 1]["replace"]["from"],
         "the render, before it is put in place"
     );
-    // a script sets them whole, in any order, one edit
+    // a script sets them whole, in any order, one edit, a colour or none
     let set = call(
         &mut editor,
-        json!({"verb": "setmarkers", "markers": [[0.5, "b"], [0.1, null]]}),
+        json!({"verb": "setmarkers", "markers": [[0.5, "b", "#ff0000"], [0.1, null]]}),
     );
     assert!(set.get("error").is_none(), "{set}");
-    assert_eq!(said(&mut editor), json!([[0.1, null], [0.5, "b"]]));
+    assert_eq!(
+        said(&mut editor),
+        json!([[0.1, null, null], [0.5, "b", "#ff0000"]])
+    );
 }
 
 /// **A file's cue points open as the take's markers.**
@@ -1789,7 +1795,14 @@ fn a_file_s_cue_points_open_as_the_take_s_markers() {
             .to_string(),
     )
     .unwrap();
-    assert_eq!(editor.markers_said(), [(0.25, Some("intro".into()))]);
+    assert_eq!(
+        editor.markers_said(),
+        [clausters_document::marker::Said(
+            0.25,
+            Some("intro".into()),
+            None
+        )]
+    );
     assert!(
         editor
             .file
@@ -1801,4 +1814,42 @@ fn a_file_s_cue_points_open_as_the_take_s_markers() {
         "nothing a save would lose"
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// **A double click on a marker opens its form, and its OK edits it**: the
+/// form opens on the marker's time, colour and text, and OK moves, names
+/// and recolours it in one edit of the take.
+#[test]
+fn a_marker_is_edited_in_its_form() {
+    let mut editor = new_json(
+        &json!({"path":"/in/take3.wav","workspace":"/work", "frames": 100, "channels": 1, "rate": 100})
+            .to_string(),
+    )
+    .unwrap();
+    let names = call(&mut editor, json!({"verb": "dialogs"}))["dialogs"].clone();
+    let ids: BTreeMap<String, i64> = names
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.as_str().unwrap().to_string(), 400 + i as i64))
+        .collect();
+    call(
+        &mut editor,
+        json!({"verb": "window", "widget": 12, "ruler": 13, "dialogs": ids}),
+    );
+    call(&mut editor, json!({"verb": "sync", "window": 900}));
+    event(&mut editor, json!([13, 1, 0, "markers", 30.0, "", ""]));
+    let shown = event(&mut editor, json!([13, 2, 0, "marker_edit", 0]));
+    let text = shown["answer"]["corrections"].to_string();
+    assert!(text.contains(r#""value":"0.300""#), "on its time: {text}");
+    event(&mut editor, json!([ids["marker:time"], 3, 0, "0.5"]));
+    event(&mut editor, json!([ids["marker:color"], 4, 0, "1"]));
+    event(&mut editor, json!([ids["marker:text"], 5, 0, "hit"]));
+    let out = event(&mut editor, json!([ids["marker:ok"], 6, 0, "click"]));
+    assert_eq!(out["record"]["label"], "edit a marker");
+    assert_eq!(
+        call(&mut editor, json!({"verb": "markers"}))["markers"],
+        json!([[0.5, "hit", "#e5484d"]])
+    );
 }

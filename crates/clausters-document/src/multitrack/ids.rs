@@ -611,12 +611,14 @@ mod tests {
             marker: NodeId(1),
             at: Second(2.0),
             name: None,
+            color: None,
         };
         assert!(!apply_one(&mut multitrack, marker), "1 is the track");
         let moved = MultitrackIntent::SetMarker {
             marker: NodeId(5),
             at: Second(2.0),
             name: None,
+            color: None,
         };
         assert!(apply_one(&mut multitrack, moved), "its own id moves it");
         assert!(unique(&multitrack));

@@ -730,11 +730,83 @@ impl NotesEditor {
             clausters_editing::markers::apply(&mut markers, changes);
             (markers, label)
         };
-        let markers = markers.into_iter().map(|m| (m.at, m.name)).collect();
+        let markers = markers
+            .iter()
+            .map(clausters_document::marker::Said::of)
+            .collect();
         (
             self.record(EventsIntent::Markers { markers }, label, out),
             roll,
         )
+    }
+
+    /// The sequence's markers in the order of the ruler's list (their
+    /// beats'), each with its time in seconds on the roll's axis.
+    fn markers_in_order(
+        &self,
+    ) -> Vec<(
+        clausters_document::marker::Marker<clausters_document::Beat>,
+        f64,
+    )> {
+        use clausters_editing::markers::Axis as _;
+        let held = self.held();
+        let axis = Axis::of(&held, self.rate);
+        let rate = self.rate.max(1.0);
+        let mut markers: Vec<_> = held
+            .markers
+            .iter()
+            .map(|m| (m.clone(), axis.frame(m.at) / rate))
+            .collect();
+        markers.sort_by(|a, b| a.0.at.0.total_cmp(&b.0.at.0));
+        markers
+    }
+
+    /// **The ruler asked to edit marker `values[0]`**, an index into the
+    /// list it was given: its form, opened on its time, colour and text
+    /// ([`crate::marker_form`]).
+    fn marker_edit(&mut self, values: &[Value]) -> (Option<String>, Vec<Correction>) {
+        let index = values.first().and_then(Value::as_u64).map(|i| i as usize);
+        let markers = self.markers_in_order();
+        let Some((index, (held, seconds))) = index.and_then(|i| Some((i, markers.get(i)?))) else {
+            return (Some("no marker is there".into()), Vec::new());
+        };
+        let values = crate::marker_form::values(
+            index,
+            *seconds,
+            held.name.as_deref(),
+            held.color.as_deref(),
+        );
+        let shown = self.dialogs.open(dialogs::Form::Marker, values);
+        (None, forms::corrections(shown))
+    }
+
+    /// **The marker form's `OK`**: the marker it names moved, renamed and
+    /// recoloured as it says, one edit of the sequence's markers; or why
+    /// not.
+    fn marker_edited(&mut self, open: &dialogs::Open, out: &mut Outcome) -> Option<String> {
+        use clausters_editing::markers::Axis as _;
+        let edited = match crate::marker_form::read(|name| open.value(name)) {
+            Ok(edited) => edited,
+            Err(why) => return Some(why),
+        };
+        let mut markers: Vec<_> = self
+            .markers_in_order()
+            .into_iter()
+            .map(|(m, _)| m)
+            .collect();
+        let beat = {
+            let held = self.held();
+            Axis::of(&held, self.rate).at(edited.seconds * self.rate.max(1.0))
+        };
+        let marker = markers.get_mut(edited.index)?;
+        marker.at = beat;
+        marker.name = edited.text;
+        marker.color = edited.color;
+        let markers = markers
+            .iter()
+            .map(clausters_document::marker::Said::of)
+            .collect();
+        self.record(EventsIntent::Markers { markers }, "edit a marker", out)
     }
 
     /// **A verb of the roll's view and its writing** (see [`MODE_VERBS`]):
@@ -946,6 +1018,7 @@ impl NotesEditor {
                     }
                     None
                 }
+                Form::Marker => self.marker_edited(&open, out),
             },
             _ => return (None, Vec::new()),
         };
@@ -1471,6 +1544,11 @@ impl NotesEditor {
             // the sequence's markers whole, one edit
             let (why, roll) = self.markers_said(values, out);
             return (why, self.resync_widget(roll));
+        }
+        if tag == "marker_edit"
+            && self.dialogs.ids.get(RULER).map(|id| i64::from(*id)) == Some(widget)
+        {
+            return self.marker_edit(values);
         }
         if tag == "locate" {
             // A click on the ruler: the reader put the position cursor there,

@@ -65,15 +65,7 @@ pub(crate) fn draw_time_ruler(
         ruler::Shared::default(),
     );
     if let Some(lane) = split.lane(ruler::lanes::Lane::Markers) {
-        crate::host::markers::draw(
-            d,
-            lane,
-            split.ticks,
-            nav,
-            editor.marks(),
-            editor.dir,
-            editor.naming.as_ref(),
-        );
+        crate::host::markers::draw(d, lane, split.ticks, nav, editor.marks(), editor.dir);
     }
 }
 
@@ -1425,7 +1417,16 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         }
         None => (theme.text, theme.background),
     };
-    tip_card(over, &place, fill, m);
+    over.set_clip(None);
+    over.round_rect(rect, m.radius_md, fill);
+    let (ax, ay) = place.arrow;
+    let base = if place.above {
+        rect.y + rect.h - m.divider_w
+    } else {
+        rect.y + m.divider_w
+    };
+    let half = m.tip_arrow + m.divider_w;
+    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
     let glyph = font::height(size);
     let end = place
         .key
@@ -1453,67 +1454,6 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         );
     }
     rect
-}
-
-/// **A tooltip's card where it is placed**: rounded, in `fill`, with its
-/// arrow toward what it is the tip of.
-fn tip_card(over: &mut Mesh, place: &popup::TipPlace, fill: [f32; 4], m: &Metrics) {
-    let rect = place.rect;
-    over.set_clip(None);
-    over.round_rect(rect, m.radius_md, fill);
-    let (ax, ay) = place.arrow;
-    let base = if place.above {
-        rect.y + rect.h - m.divider_w
-    } else {
-        rect.y + m.divider_w
-    };
-    let half = m.tip_arrow + m.divider_w;
-    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
-}
-
-/// **A marker's name as it is typed, on its tab**: the card a marker's tab
-/// is while the pointer is on it ([`draw_tip`]), of its colour, over its flag
-/// where the ruler last drew it (`Naming::tab`), placed by the same rule
-/// inside `work`, with the name typed on it in the ink that reads there. A
-/// few characters wide at least, so an empty name still shows where it goes.
-pub(super) fn draw_marker_names(
-    over: &mut Mesh,
-    placed: &[layout::Placed],
-    work: Rect,
-    theme: &Theme,
-) {
-    for p in placed {
-        let Some(naming) = p.widget.kind.editor().and_then(|e| e.naming.as_ref()) else {
-            continue;
-        };
-        let Some((anchor, fill)) = naming.tab() else {
-            continue;
-        };
-        // a flag scrolled out of what shows the ruler has no tab
-        let shown = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
-        if anchor.intersect(shown).w <= 0.0 {
-            continue;
-        }
-        let m = &p.metrics;
-        let th = p.widget.theme.as_deref().unwrap_or(theme);
-        let size = popup::tip_size(m);
-        let text = font::width(naming.field.value(), size).max(font::width("/address", size));
-        let h = m.line_xs + 2.0 * m.tip_y;
-        let w = 2.0 * m.tip_x + text + size;
-        let place = popup::place_card(anchor, (w, h), work, m);
-        over.set_ink(Ink::default());
-        tip_card(over, &place, fill, m);
-        let field = Rect::new(
-            place.rect.x + m.tip_x * 0.5,
-            place.rect.y,
-            (place.rect.w - m.tip_x).max(0.0),
-            place.rect.h,
-        );
-        naming
-            .field
-            .draw_on(&mut Draw::new(over, m, th), field, 1.0, fill);
-    }
-    over.set_clip(None);
 }
 
 /// Draws **what elements show in the popup layer of their own accord**

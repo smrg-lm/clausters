@@ -19,9 +19,9 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   the tracks, and its name, if it has one, after the tag (a name cut short
   by the next marker shows whole on a tab while the pointer is on it;
   zoomed out, the tags overlap and keep their size), and its **sections**, each a named box in a lane along its top:
-  `Ctrl`+click on the ruler adds a marker there (type its name on the tab
-  that opens, Enter) or removes the one under the pointer, and a double
-  click on one renames it, each one edit of the multitrack.
+  `Ctrl`+click on the ruler adds a marker there, with no text, or removes
+  the one under the pointer, and a double click on one opens the **Marker** dialog, where its time (seconds, or minutes:seconds), its colour (Automatic takes the one its place gives it) and its text are edited:
+  each is one edit of the multitrack.
 - **The header** has the track's name, its **mute** and **solo** switches,
   three dials for its **volume**, **pan** and **width**, and an **A** that
   shows or hides the track's automation rows under it. A dial turns with a

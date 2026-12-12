@@ -41,6 +41,9 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
+    /// **A marker's time, colour and text** ([`crate::marker_form`]),
+    /// asked by a double click on it.
+    Marker,
 }
 
 /// What the close form asks.
@@ -80,6 +83,7 @@ impl Spec for Form {
             Form::Close => "close",
             Form::Over => "over",
             Form::Changed => "changed",
+            Form::Marker => crate::marker_form::PREFIX,
         }
     }
 
@@ -91,6 +95,7 @@ impl Spec for Form {
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
+            Form::Marker => crate::marker_form::TITLE,
         }
     }
 
@@ -101,6 +106,7 @@ impl Spec for Form {
                 ("division", "Shortest value"),
                 ("writing", "Polyphony"),
             ],
+            Form::Marker => crate::marker_form::FIELDS.to_vec(),
             Form::Open | Form::SaveAs(_) | Form::Close | Form::Over | Form::Changed => Vec::new(),
         }
     }
@@ -109,6 +115,7 @@ impl Spec for Form {
         match (self, name) {
             (Form::Notation, "division") => Some(&DIVISION_NAMES),
             (Form::Notation, "writing") => Some(&WRITING_NAMES),
+            (Form::Marker, "color") => Some(&crate::marker_form::COLOR_NAMES),
             _ => None,
         }
     }
@@ -129,7 +136,7 @@ impl Spec for Form {
         match self {
             Form::Open => Some(forms::FileRequest::open(super::file::OPENS, false)),
             Form::SaveAs(format) => Some(forms::FileRequest::save(super::file::written(format))),
-            Form::Notation | Form::Close | Form::Over | Form::Changed => None,
+            Form::Notation | Form::Close | Form::Over | Form::Changed | Form::Marker => None,
         }
     }
 
@@ -137,7 +144,7 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs(_) => "Save",
-            Form::Notation | Form::Close | Form::Over | Form::Changed => "OK",
+            Form::Notation | Form::Close | Form::Over | Form::Changed | Form::Marker => "OK",
         }
     }
 }
@@ -145,13 +152,14 @@ impl Spec for Form {
 /// The forms the window holds, in the order of their pages.
 /// The Save as form stands for every format's: its page is one, and the
 /// form up says which format it writes.
-const FORMS: [Form; 6] = [
+const FORMS: [Form; 7] = [
     Form::Notation,
     Form::Open,
     Form::SaveAs(Format::Events),
     Form::Close,
     Form::Over,
     Form::Changed,
+    Form::Marker,
 ];
 
 /// **Every widget of the dialog, by name**, for a caller to number.

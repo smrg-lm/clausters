@@ -22,6 +22,10 @@ pub struct Marker<T = Second> {
     pub name: Option<String>,
     /// Where it sits.
     pub at: T,
+    /// The colour it is drawn in, as `#rrggbb`; `None` for the one its
+    /// place on the axis gives it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// Fields a newer writer wrote, kept as they were.
     #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Map<String, Value>,
@@ -34,6 +38,7 @@ impl<T> Marker<T> {
             id,
             name: None,
             at,
+            color: None,
             extra: Map::new(),
         }
     }
@@ -43,6 +48,49 @@ impl<T> Marker<T> {
     pub fn named(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
+    }
+}
+
+/// **A marker as a script states it and reads it**: its instant, its name
+/// (none for no name) and its colour (`#rrggbb`, none for the one its place
+/// gives it). Written as a list of the three; read from the three, or from
+/// the instant and the name alone, as a script wrote it before markers had
+/// a colour.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SaidWire<T>")]
+#[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
+pub struct Said<T>(pub T, pub Option<String>, pub Option<String>);
+
+/// What a [`Said`] is read from: the three, or the first two.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SaidWire<T> {
+    Three(T, Option<String>, Option<String>),
+    Two(T, Option<String>),
+}
+
+impl<T> From<SaidWire<T>> for Said<T> {
+    fn from(wire: SaidWire<T>) -> Self {
+        match wire {
+            SaidWire::Three(at, name, color) => Said(at, name, color),
+            SaidWire::Two(at, name) => Said(at, name, None),
+        }
+    }
+}
+
+impl<T: Copy> Said<T> {
+    /// What a script reads of `marker`.
+    pub fn of(marker: &Marker<T>) -> Self {
+        Said(marker.at, marker.name.clone(), marker.color.clone())
+    }
+
+    /// The marker it states, called `id`: a name or a colour left empty is
+    /// none.
+    pub fn marker(self, id: NodeId) -> Marker<T> {
+        let mut marker = Marker::new(id, self.0);
+        marker.name = self.1.filter(|n| !n.is_empty());
+        marker.color = self.2.filter(|c| !c.is_empty());
+        marker
     }
 }
 

@@ -162,15 +162,19 @@ class EventSequence:
 
     @property
     def markers(self) -> list:
-        """**The instants the sequence names**: ``(beat, name)`` pairs in beat
-        order, ``name`` ``None`` for one with none -- its MIDI file's markers,
-        and the ones the roll's ruler shows. Setting a list of such pairs, in
-        any order, is one edit."""
-        return [(float(at), name) for at, name in self._seq.call("markers")["markers"]]
+        """**The instants the sequence names**: ``(beat, name, color)``
+        triples in beat order, ``name`` ``None`` for one with none and
+        ``color`` (``"#rrggbb"``) ``None`` for one its place on the ruler
+        colours. They are its MIDI file's markers, which keep no colour, and
+        the ones the roll's ruler shows. Setting a list of such triples, or
+        of ``(beat, name)`` pairs, in any order, is one edit."""
+        return [(float(at), name, color)
+                for at, name, color in self._seq.call("markers")["markers"]]
 
     @markers.setter
     def markers(self, value) -> None:
-        said = [[float(at), None if name is None else str(name)] for at, name in value]
+        said = [[float(m[0]), None if m[1] is None else str(m[1]),
+                 None if len(m) < 3 or m[2] is None else str(m[2])] for m in value]
         self._edit({"intent": "markers", "markers": said}, "set the markers")
 
     @property

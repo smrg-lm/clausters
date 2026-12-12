@@ -303,11 +303,12 @@ pub enum EventsIntent {
         /// Which of its curves.
         curve: NodeId,
     },
-    /// **The markers, whole**: each a beat and its name (none for no name),
-    /// in any order. They are numbered in the order of their beats.
+    /// **The markers, whole**: each a beat, its name (none for no name) and
+    /// its colour (none for the one its place gives it), in any order. They
+    /// are numbered in the order of their beats.
     Markers {
         /// The markers.
-        markers: Vec<(Beat, Option<String>)>,
+        markers: Vec<crate::marker::Said<Beat>>,
     },
     /// The MIDI specification the sequence is written for, or none. Refused
     /// when a curve it holds has no spelling in that spec. MIDI has no join,
@@ -541,12 +542,11 @@ impl EventSequence {
         Ok(sequence)
     }
 
-    /// **Its markers as a script reads them**: each its beat and its name,
-    /// in the order of their beats -- what [`EventsIntent::Markers`] takes.
-    pub fn markers_said(&self) -> Vec<(Beat, Option<String>)> {
-        let mut said: Vec<_> = (self.markers.iter())
-            .map(|m| (m.at, m.name.clone()))
-            .collect();
+    /// **Its markers as a script reads them**: each its beat, its name and
+    /// its colour, in the order of their beats. It is what
+    /// [`EventsIntent::Markers`] takes.
+    pub fn markers_said(&self) -> Vec<crate::marker::Said<Beat>> {
+        let mut said: Vec<_> = self.markers.iter().map(crate::marker::Said::of).collect();
         said.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
         said
     }
@@ -943,7 +943,7 @@ impl EventSequence {
             EventsIntent::Markers { mut markers } => {
                 if markers
                     .iter()
-                    .any(|(at, _)| !at.0.is_finite() || at.0 < 0.0)
+                    .any(|said| !said.0.0.is_finite() || said.0.0 < 0.0)
                 {
                     return Err("a marker is on a beat of the sequence, from 0 on".into());
                 }
@@ -951,11 +951,7 @@ impl EventSequence {
                 self.markers = markers
                     .into_iter()
                     .enumerate()
-                    .map(|(i, (at, name))| {
-                        let mut marker = crate::marker::Marker::new(NodeId(i as u64 + 1), at);
-                        marker.name = name.filter(|n| !n.is_empty());
-                        marker
-                    })
+                    .map(|(i, said)| said.marker(NodeId(i as u64 + 1)))
                     .collect();
             }
             EventsIntent::SetParts { parts } => {
@@ -1302,8 +1298,9 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 /// - `"state"`: the sequence, whole.
 /// - `"len"`: `{"len": n}`.
 /// - `"duration"`: `{"duration": beats}`, where the last event stops sounding.
-/// - `"markers"`: `{"markers": [[beat, name]]}`, the markers in the order of
-///   their beats, `name` null for one with none.
+/// - `"markers"`: `{"markers": [[beat, name, color]]}`, the markers in the
+///   order of their beats, `name` null for one with none and `color` null
+///   for one its place on the ruler colours.
 /// - `"midi"` with `ppq`: `{"events": [[tick, [bytes]]], "tempo": [[tick,
 ///   micros]], "markers": [[tick, text]]}` -- what a file writer takes
 ///   ([`EventSequence::to_midi`], [`EventSequence::midi_markers`]).

@@ -4,6 +4,8 @@
 //! written into its file as cue points.
 
 use super::*;
+use crate::audio::dialogs::{Form, Open};
+use crate::forms;
 use clausters_document::marker::{self, Marker};
 use clausters_document::timebase::Second;
 use clausters_editing::markers::{self as marks, Seconds};
@@ -46,14 +48,59 @@ impl AudioEditor {
             .collect()
     }
 
-    /// **The markers, as a script reads them**: each its time in seconds and
-    /// its name, in the order of their times.
-    pub(super) fn markers_said(&self) -> Vec<(f64, Option<String>)> {
+    /// **The markers, as a script reads them**: each its time in seconds,
+    /// its name and its colour, in the order of their times.
+    pub(super) fn markers_said(&self) -> Vec<marker::Said<f64>> {
         let mut said: Vec<_> = (self.file.contents.markers.iter())
-            .map(|m| (m.at.0, m.name.clone()))
+            .map(|m| marker::Said(m.at.0, m.name.clone(), m.color.clone()))
             .collect();
         said.sort_by(|a, b| a.0.total_cmp(&b.0));
         said
+    }
+
+    /// The take's markers in the order of the ruler's list: their times'.
+    fn markers_in_order(&self) -> Vec<Marker> {
+        let mut markers = self.file.contents.markers.clone();
+        markers.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+        markers
+    }
+
+    /// **The ruler asked to edit marker `values[0]`**, an index into the
+    /// list it was given: its form, opened on its time, colour and text
+    /// ([`crate::marker_form`]).
+    pub(super) fn marker_edit(&mut self, values: &[Value]) -> (Option<String>, Vec<Correction>) {
+        let index = values.first().and_then(Value::as_u64).map(|i| i as usize);
+        let markers = self.markers_in_order();
+        let Some((index, held)) = index.and_then(|i| Some((i, markers.get(i)?))) else {
+            return (Some("no marker is there".into()), self.marker_corrections());
+        };
+        if !self.has_dialogs() {
+            return (Some("this window has no dialogs".into()), Vec::new());
+        }
+        let values = crate::marker_form::values(
+            index,
+            held.at.0,
+            held.name.as_deref(),
+            held.color.as_deref(),
+        );
+        let shown = self.window_state.dialogs.open(Form::Marker, values);
+        (None, forms::corrections(shown))
+    }
+
+    /// **The marker form's `OK`**: the marker it names moved, renamed and
+    /// recoloured as it says, one edit; or why not.
+    pub(super) fn marker_edited(&mut self, open: &Open, out: &mut Outcome) -> Option<String> {
+        let edited = match crate::marker_form::read(|name| open.value(name)) {
+            Ok(edited) => edited,
+            Err(why) => return Some(why),
+        };
+        let mut markers = self.markers_in_order();
+        let held = markers.get_mut(edited.index)?;
+        held.at = Second(edited.seconds);
+        held.name = edited.text;
+        held.color = edited.color;
+        self.set_markers(markers, "edit a marker", out);
+        None
     }
 
     /// **The markers set whole**, one edit, under `label`: kept in the order
@@ -64,6 +111,7 @@ impl AudioEditor {
         for m in &mut markers {
             m.at = Second(m.at.0.clamp(0.0, length));
             m.name = m.name.take().filter(|n| !n.is_empty());
+            m.color = m.color.take().filter(|c| !c.is_empty());
         }
         markers.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
         for (i, m) in markers.iter_mut().enumerate() {
@@ -98,27 +146,26 @@ impl AudioEditor {
     }
 
     /// **The markers a script sets**, `request["markers"]` as `[[seconds,
-    /// name], ...]`, a name `null` for none: one edit.
+    /// name, colour], ...]`, a name or a colour `null` for none (the colour
+    /// may be left out): one edit.
     pub(super) fn markers_set(
         &mut self,
         request: &Value,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
-        let Some(said) = request.get("markers").and_then(Value::as_array) else {
-            return (Some("markers are [seconds, name] pairs".into()), Vec::new());
+        let said = request.get("markers").cloned().unwrap_or(Value::Null);
+        let Ok(said) = serde_json::from_value::<Vec<marker::Said<f64>>>(said) else {
+            return (
+                Some("markers are [seconds, name] or [seconds, name, colour]".into()),
+                self.marker_corrections(),
+            );
         };
-        let mut markers = Vec::with_capacity(said.len());
-        for pair in said {
-            let (Some(at), name) = (pair.get(0).and_then(Value::as_f64), pair.get(1)) else {
-                return (
-                    Some("a marker is a time in seconds and a name".into()),
-                    self.marker_corrections(),
-                );
-            };
-            let mut placed = Marker::new(clausters_document::NodeId(0), Second(at));
-            placed.name = name.and_then(Value::as_str).map(str::to_string);
-            markers.push(placed);
-        }
+        let markers = said
+            .into_iter()
+            .map(|marker::Said(at, name, color)| {
+                marker::Said(Second(at), name, color).marker(clausters_document::NodeId(0))
+            })
+            .collect();
         self.set_markers(markers, "set the markers", out);
         (None, self.marker_corrections())
     }

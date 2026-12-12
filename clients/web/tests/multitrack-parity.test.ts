@@ -451,10 +451,14 @@ test("two markers may share an instant because people do that", () => {
     const multitrack = new Multitrack();
     multitrack.markers.add(16, "B");
     multitrack.markers.add(16, "chorus");
-    const a = multitrack.markers.add(0, "A");
+    const a = multitrack.markers.add(0, "A", "#ff0000");
     assert.deepEqual([...multitrack.markers].map((m) => m.name), ["A", "B", "chorus"]);
     a.at = 20;
     assert.equal([...multitrack.markers].at(-1)?.name, "A");
+    assert.equal(a.color, "#ff0000", "a move keeps its colour");
+    a.color = undefined;
+    assert.equal(a.color, undefined);
+    assert.equal(a.name, "A");
     a.remove();
     assert.equal(multitrack.markers.length, 2);
     assert.equal(a.held, false);

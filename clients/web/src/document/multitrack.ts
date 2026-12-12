@@ -2115,7 +2115,7 @@ export class Marker extends Held {
     }
 
     set at(value: number) {
-        this.#set(value, this.name);
+        this.#set(value, this.name, this.color);
     }
 
     /** What it is called. */
@@ -2124,12 +2124,25 @@ export class Marker extends Held {
     }
 
     set name(value: string | undefined) {
-        this.#set(this.at, value);
+        this.#set(this.at, value, this.color);
     }
 
-    #set(at: number, name: string | undefined): void {
+    /**
+     * Its colour, as `"#rrggbb"`; `undefined` for the one its place on the
+     * ruler gives it.
+     */
+    get color(): string | undefined {
+        return this.found(true).color as string | undefined;
+    }
+
+    set color(value: string | undefined) {
+        this.#set(this.at, this.name, value);
+    }
+
+    #set(at: number, name: string | undefined, color: string | undefined): void {
         const intent: Extra = { intent: "setmarker", marker: this.ident, at };
         if (name !== undefined) intent.name = String(name);
+        if (color !== undefined) intent.color = String(color);
         this.owner.editIntent(intent, "set a marker");
     }
 
@@ -2178,11 +2191,15 @@ export class Markers {
         return this.#owner.viewOf(Marker, id);
     }
 
-    /** **Places a marker** at `at` seconds, and answers it. */
-    add(at: number, name?: string): Marker {
+    /**
+     * **Places a marker** at `at` seconds, named `name` and coloured `color`
+     * (`"#rrggbb"`) when given, and answers it.
+     */
+    add(at: number, name?: string, color?: string): Marker {
         const [id] = this.#owner.mint(1);
         const intent: Extra = { intent: "setmarker", marker: id, at };
         if (name !== undefined) intent.name = String(name);
+        if (color !== undefined) intent.color = String(color);
         this.#owner.editIntent(intent, "add a marker");
         return this.#owner.viewOf(Marker, id!);
     }

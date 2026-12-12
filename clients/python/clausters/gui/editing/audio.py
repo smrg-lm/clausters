@@ -564,17 +564,23 @@ class AudioEditor(HostedEditor):
 
     @property
     def markers(self) -> list:
-        """**The instants the take names**: ``(seconds, name)`` pairs in the
-        order of their times, ``name`` ``None`` for one with none -- the ones
-        its time ruler shows, which a hand puts down with Ctrl+click there
-        and a save writes into its file as cue points. A cut takes the ones
-        inside it and pulls the rest in; a paste pushes them out."""
-        return [(float(at), name) for at, name in self._call("markers")["markers"]]
+        """**The instants the take names**: ``(seconds, name, color)``
+        triples in the order of their times, ``name`` ``None`` for one with
+        none and ``color`` (``"#rrggbb"``) ``None`` for one its place on the
+        ruler colours. They are the ones its time ruler shows, which a hand
+        puts down with Ctrl+click there and edits with a double click on one,
+        and a save writes into its file as cue points, which keep no colour.
+        A cut takes the ones inside it and pulls the rest in; a paste pushes
+        them out."""
+        return [(float(at), name, color)
+                for at, name, color in self._call("markers")["markers"]]
 
     def set_markers(self, markers) -> bool:
-        """Set the take's markers, ``(seconds, name)`` pairs in any order,
-        as one undoable edit. Answers whether they changed."""
-        said = [[float(at), None if name is None else str(name)] for at, name in markers]
+        """Set the take's markers, ``(seconds, name, color)`` triples or
+        ``(seconds, name)`` pairs in any order, as one undoable edit. Answers
+        whether they changed."""
+        said = [[float(m[0]), None if m[1] is None else str(m[1]),
+                 None if len(m) < 3 or m[2] is None else str(m[2])] for m in markers]
         return self._edit("setmarkers", markers=said)
 
     # ---- the gain envelope ----

@@ -588,6 +588,7 @@ fn a_marker_is_placed_moved_renamed_and_removed() {
                 marker: NodeId(30),
                 at: Second(8.0),
                 name: Some("chorus".into()),
+                color: None,
             }
         )
         .applied
@@ -599,6 +600,7 @@ fn a_marker_is_placed_moved_renamed_and_removed() {
             marker: NodeId(30),
             at: Second(12.0),
             name: Some("verse".into()),
+            color: None,
         },
     );
     assert_eq!(multitrack.markers[0].at, Second(12.0));
@@ -879,6 +881,7 @@ fn vocabulary() -> Vec<MultitrackIntent> {
             marker: NodeId(30),
             at: Second(8.0),
             name: Some("chorus".into()),
+            color: None,
         },
         MultitrackIntent::RemoveMarker { marker: NodeId(30) },
         MultitrackIntent::SetRange {
@@ -1127,6 +1130,7 @@ mod through_a_history {
                 marker: NodeId(30),
                 at: Second(8.0),
                 name: Some("chorus".into()),
+                color: None,
             }),
             "add a marker",
         );

@@ -185,10 +185,11 @@ test("a sequence goes to a MIDI file and back", () => {
 
 test("a sequence names instants its MIDI file keeps", () => {
     const seq = new EventSequence([[0.0, new Event({ midinote: 60, sustain: 1.0 })]]);
-    seq.markers = [[2.0, "verse"], [0.5, null]];
-    assert.deepEqual(seq.markers, [[0.5, null], [2.0, "verse"]]);
+    seq.markers = [[2.0, "verse", "#ff0000"], [0.5, null]];
+    assert.deepEqual(seq.markers, [[0.5, null, null], [2.0, "verse", "#ff0000"]]);
+    // a MIDI file keeps no colour
     const back = EventSequence.fromSmf(seq.toSmf(96));
-    assert.deepEqual(back.markers, [[0.5, null], [2.0, "verse"]]);
+    assert.deepEqual(back.markers, [[0.5, null, null], [2.0, "verse", null]]);
     assert.throws(() => { seq.markers = [[-1.0, "before"]]; }, /from 0 on/);
 });
 

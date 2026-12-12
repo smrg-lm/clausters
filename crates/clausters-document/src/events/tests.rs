@@ -1129,7 +1129,10 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
             at: Beat(3.5),
         },
         EventsIntent::Markers {
-            markers: vec![(Beat(1.0), Some("intro".into())), (Beat(0.5), None)],
+            markers: vec![
+                crate::marker::Said(Beat(1.0), Some("intro".into()), Some("#ff0000".into())),
+                crate::marker::Said(Beat(0.5), None, None),
+            ],
         },
     ];
     // a performance derived from a page needs the notation layer
@@ -1631,7 +1634,7 @@ fn a_sequences_markers_are_set_whole_and_cross_midi() {
             .unwrap()
     };
     sequence
-        .edit(set(json!([[2.0, "verse"], [0.5, null]])))
+        .edit(set(json!([[2.0, "verse", "#ff0000"], [0.5, null]])))
         .unwrap();
     assert_eq!(
         sequence
@@ -1644,7 +1647,11 @@ fn a_sequences_markers_are_set_whole_and_cross_midi() {
     assert!(sequence.edit(set(json!([[-1.0, "x"]]))).is_err());
     let said: Value =
         serde_json::from_str(&call_json(&mut sequence, r#"{"verb": "markers"}"#)).unwrap();
-    assert_eq!(said["markers"], json!([[0.5, null], [2.0, "verse"]]));
+    // each read with its colour, none where it names none
+    assert_eq!(
+        said["markers"],
+        json!([[0.5, null, null], [2.0, "verse", "#ff0000"]])
+    );
     let midi: Value =
         serde_json::from_str(&call_json(&mut sequence, r#"{"verb": "midi", "ppq": 96}"#)).unwrap();
     assert_eq!(midi["markers"], json!([[48, ""], [192, "verse"]]));
@@ -1652,5 +1659,8 @@ fn a_sequences_markers_are_set_whole_and_cross_midi() {
     let request = json!({"verb": "loadmidi", "ppq": 96, "events": [], "tempo": [],
         "markers": [[96, "intro"]]});
     call_json(&mut read, &request.to_string());
-    assert_eq!(read.markers_said(), [(Beat(1.0), Some("intro".into()))]);
+    assert_eq!(
+        read.markers_said(),
+        [crate::marker::Said(Beat(1.0), Some("intro".into()), None)]
+    );
 }

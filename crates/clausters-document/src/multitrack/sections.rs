@@ -195,6 +195,7 @@ pub fn copy(
             marker: copied.id,
             at: copied.at,
             name: copied.name,
+            color: copied.color,
         });
     }
     let mut sections = after.sections.clone();
@@ -350,7 +351,7 @@ pub fn flatten(multitrack: &Multitrack) -> Result<Vec<MultitrackIntent>, String>
                 .markers
                 .iter()
                 .filter(|m| m.at >= section.span.start && m.at < section.span.end)
-                .map(|m| (m.at + by, m.name.clone())),
+                .map(|m| (m.at + by, m.name.clone(), m.color.clone())),
         );
         spans.push((
             Span::new(at, at + section.span.length()),
@@ -367,11 +368,12 @@ pub fn flatten(multitrack: &Multitrack) -> Result<Vec<MultitrackIntent>, String>
     };
     let mut out = area::stated(multitrack, &empty);
     out.extend(pasted_all);
-    for (at, name) in markers {
+    for (at, name, color) in markers {
         out.push(MultitrackIntent::SetMarker {
             marker: next(),
             at,
             name,
+            color,
         });
     }
     let sections = spans

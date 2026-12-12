@@ -280,8 +280,8 @@ pub enum MultitrackIntent {
         /// Whether it is shown.
         visible: bool,
     },
-    /// A marker is at this instant with this name -- placed if it was not there,
-    /// moved or renamed if it was.
+    /// A marker is at this instant with this name and this colour: placed
+    /// if it was not there, moved, renamed or recoloured if it was.
     SetMarker {
         /// Its identity.
         marker: NodeId,
@@ -290,6 +290,10 @@ pub enum MultitrackIntent {
         /// What it is now called.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         name: Option<String>,
+        /// The colour it is now drawn in, as `#rrggbb`; none for the one its
+        /// place gives it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
     },
     /// A marker is gone.
     ///
@@ -659,9 +663,19 @@ fn edit(
             automation,
             visible,
         } => show_automation(multitrack, *automation, *visible),
-        MultitrackIntent::SetMarker { marker, at, name } => {
-            set_marker(multitrack, *marker, *at, name.as_deref(), rules)
-        }
+        MultitrackIntent::SetMarker {
+            marker,
+            at,
+            name,
+            color,
+        } => set_marker(
+            multitrack,
+            *marker,
+            *at,
+            name.as_deref(),
+            color.as_deref(),
+            rules,
+        ),
         MultitrackIntent::RemoveMarker { marker } => remove_marker(multitrack, *marker),
         MultitrackIntent::SetRange { range, span } => set_range(multitrack, *range, *span),
         MultitrackIntent::SetTempoMap { tempo } => set_tempo_map(multitrack, tempo),
@@ -768,6 +782,7 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
                     marker: *marker,
                     at: held.at,
                     name: held.name.clone(),
+                    color: held.color.clone(),
                 },
                 None => MultitrackIntent::RemoveMarker { marker: *marker },
             })
@@ -1325,6 +1340,7 @@ fn set_marker(
     marker: NodeId,
     at: Second,
     name: Option<&str>,
+    color: Option<&str>,
     rules: &Rules,
 ) -> Outcome<MultitrackIntent> {
     let at = snap(rules, at);
@@ -1332,16 +1348,19 @@ fn set_marker(
         marker,
         at,
         name: name.map(str::to_string),
+        color: color.map(str::to_string),
     };
     if let Some(held) = multitrack.markers.iter().find(|m| m.id == marker)
         && held.at == at
         && held.name.as_deref() == name
+        && held.color.as_deref() == color
     {
         return Outcome::unchanged(stated);
     }
     multitrack.markers.retain(|m| m.id != marker);
     let mut placed = Marker::new(marker, at);
     placed.name = name.map(str::to_string);
+    placed.color = color.map(str::to_string);
     multitrack.add_marker(placed);
     if snapped(rules) {
         Outcome::transformed(stated, "snapped to the grid")

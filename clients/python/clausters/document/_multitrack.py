@@ -1809,7 +1809,7 @@ class Marker(_Held):
 
     @at.setter
     def at(self, value: float) -> None:
-        self._set(float(value), self.name)
+        self._set(float(value), self.name, self.color)
 
     @property
     def name(self) -> "str | None":
@@ -1818,12 +1818,24 @@ class Marker(_Held):
 
     @name.setter
     def name(self, value: "str | None") -> None:
-        self._set(self.at, value)
+        self._set(self.at, value, self.color)
 
-    def _set(self, at: float, name) -> None:
+    @property
+    def color(self) -> "str | None":
+        """Its colour, as ``"#rrggbb"``; ``None`` for the one its place on
+        the ruler gives it."""
+        return self._found().get("color")
+
+    @color.setter
+    def color(self, value: "str | None") -> None:
+        self._set(self.at, self.name, value)
+
+    def _set(self, at: float, name, color) -> None:
         intent = {"intent": "setmarker", "marker": self._id, "at": float(at)}
         if name is not None:
             intent["name"] = str(name)
+        if color is not None:
+            intent["color"] = str(color)
         self._multitrack._edit(intent, "set a marker")
 
     def remove(self) -> None:
@@ -1875,12 +1887,16 @@ class Markers:
             return [self._multitrack._view(Marker, n) for n in ids[i]]
         return self._multitrack._view(Marker, ids[i])
 
-    def add(self, at: float, name: "str | None" = None) -> Marker:
-        """**Place a marker** at ``at`` seconds, and answer it."""
+    def add(self, at: float, name: "str | None" = None,
+            color: "str | None" = None) -> Marker:
+        """**Place a marker** at ``at`` seconds, named ``name`` and coloured
+        ``color`` (``"#rrggbb"``) when given, and answer it."""
         (id,) = self._multitrack._mint(1)
         intent = {"intent": "setmarker", "marker": id, "at": float(at)}
         if name is not None:
             intent["name"] = str(name)
+        if color is not None:
+            intent["color"] = str(color)
         self._multitrack._edit(intent, "add a marker")
         return self._multitrack._view(Marker, id)
 

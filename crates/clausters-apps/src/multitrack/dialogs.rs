@@ -55,6 +55,9 @@ pub enum Form {
     SaveTemplate,
     /// The template a new track is made from.
     OpenTemplate,
+    /// **A marker's time, colour and text** ([`crate::marker_form`]),
+    /// asked by a double click on it.
+    Marker,
 }
 
 /// The record inputs' field.
@@ -173,6 +176,7 @@ impl Spec for Form {
             Form::RenderFolder => "render_folder",
             Form::RecordInputs => "record_inputs",
             Form::SaveTemplate | Form::OpenTemplate => "template",
+            Form::Marker => crate::marker_form::PREFIX,
         }
     }
 
@@ -192,11 +196,13 @@ impl Spec for Form {
             Form::RecordInputs => "Record inputs",
             Form::SaveTemplate => "Save the track as a template",
             Form::OpenTemplate => "New track from a template",
+            Form::Marker => crate::marker_form::TITLE,
         }
     }
 
     fn fields(self) -> Vec<(&'static str, &'static str)> {
         match self {
+            Form::Marker => crate::marker_form::FIELDS.to_vec(),
             Form::AudioOptions => vec![(FILES, "The files are"), (PLACE, "They go")],
             Form::MidiOptions => vec![(TRACKS, "Its tracks"), (TEMPO, "The ruler follows")],
             Form::Repeat => vec![(TIMES, "Times"), (COPIES, "The copies are")],
@@ -239,7 +245,8 @@ impl Spec for Form {
             | Form::Repeat
             | Form::Strip
             | Form::Render
-            | Form::RecordInputs => return None,
+            | Form::RecordInputs
+            | Form::Marker => return None,
         })
     }
 
@@ -256,6 +263,7 @@ impl Spec for Form {
             (Form::Render, ORIGINALS) => Some(ORIGINALS_KEPT),
             (Form::Render, FORMAT) => Some(FORMAT_WORDS),
             (Form::Render, TIER) => Some(TIERS),
+            (Form::Marker, "color") => Some(&crate::marker_form::COLOR_NAMES),
             _ => None,
         }
     }
@@ -274,7 +282,7 @@ impl Spec for Form {
             Form::SaveAs => "Save",
             Form::ImportAudio | Form::ImportMidi => "Choose",
             Form::AudioOptions | Form::MidiOptions => "Import",
-            Form::Over | Form::Changed => "OK",
+            Form::Over | Form::Changed | Form::Marker => "OK",
             Form::Repeat => "Repeat",
             Form::Strip => "Strip",
             Form::Render => "Render",
@@ -295,7 +303,7 @@ pub const MIDI: &[crate::forms::FileType] =
 pub use crate::kinds::MULTITRACKS;
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 16] = [
+const FORMS: [Form; 17] = [
     Form::SaveAs,
     Form::Open,
     Form::ImportAudio,
@@ -312,6 +320,7 @@ const FORMS: [Form; 16] = [
     Form::RecordInputs,
     Form::SaveTemplate,
     Form::OpenTemplate,
+    Form::Marker,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.

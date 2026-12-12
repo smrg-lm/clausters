@@ -170,22 +170,24 @@ await editor.applyEnvelope();   // one step of the history
 
 ## Markers
 
-The take's markers are `(seconds, name)` pairs, `name` `None` (`null`) for
-one with none, in the order of their times. Setting them is one step of the
-history, and is allowed while the file plays:
+The take's markers are `(seconds, name, color)` triples in the order of
+their times, `name` `None` (`null`) for one with none and `color` a
+`"#rrggbb"`, or `None` for the one its place on the ruler gives it. Setting
+them, as triples or as `(seconds, name)` pairs, is one step of the history,
+and is allowed while the file plays:
 
 ```python
 print(editor.markers)
-editor.set_markers([(0.5, "attack"), (2.0, None)])   # True when they changed
+editor.set_markers([(0.5, "attack", "#e5484d"), (2.0, None)])   # True when they changed
 ```
 
 ```javascript
 console.log(await editor.markers());
-await editor.setMarkers([[0.5, "attack"], [2.0, null]]);   // true when they changed
+await editor.setMarkers([[0.5, "attack", "#e5484d"], [2.0, null]]);   // true when they changed
 ```
 
-A save writes them into the file as its cue points, and a file opened brings
-its cue points as markers.
+A save writes them into the file as its cue points, which keep no colour,
+and a file opened brings its cue points as markers.
 
 ## Processes
 

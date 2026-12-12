@@ -913,6 +913,7 @@ pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> 
                 marker: marker.id,
                 at: marker.at,
                 name: marker.name.clone(),
+                color: marker.color.clone(),
             });
         }
     }

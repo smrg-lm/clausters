@@ -898,16 +898,14 @@ export interface TimelineOptions extends WidgetOptions {
      * lane, so the first one added moves nothing; one given none has no lane
      * and takes no marker by hand. A label cut at the next tag shows whole on
      * a tab of the marker's colour as the pointer reaches it.
-     * **Ctrl+click** on the ruler adds one, numbered, with its name open on
-     * that tab (type over the number; Enter or a click elsewhere gives it the
-     * name, Escape takes the marker away), or removes the one under the
-     * pointer; a **double click** on one opens its name to rename it, and a
-     * **click** puts the transport at the exact time it was placed at rather
-     * than at the pixel the hand landed on. What is clicked is the tag, or its
-     * text, in the markers' lane.
-     * An edit flows back as a flat `"markers"` event (`time label
-     * color ...`): the time and the text are what the owner is handed, and what
-     * it keeps against its own document.
+     * **Ctrl+click** on the ruler adds one with no text, its number alone on
+     * its tag, or removes the one under the pointer, and the list flows back
+     * at once as a flat `"markers"` event (`time label color ...`), what the
+     * owner keeps against its own document. A **double click** on one emits
+     * `"marker_edit" index` (its place in `markers`), which asks the owner to
+     * edit it, and a **click** puts the transport at the exact time it was
+     * placed at rather than at the pixel the hand landed on. What is clicked
+     * is the tag, or its text, in the markers' lane.
      */
     markers?: MarkerSpec;
     /** Labels clock time, and places a spectral frequency axis. */

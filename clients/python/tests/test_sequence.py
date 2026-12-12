@@ -162,10 +162,11 @@ def test_a_sequence_goes_to_a_midi_file_and_back():
 
 def test_a_sequence_names_instants_its_midi_file_keeps():
     seq = EventSequence([(0.0, Event(midinote=60, sustain=1.0))])
-    seq.markers = [(2.0, "verse"), (0.5, None)]
-    assert seq.markers == [(0.5, None), (2.0, "verse")]
+    seq.markers = [(2.0, "verse", "#ff0000"), (0.5, None)]
+    assert seq.markers == [(0.5, None, None), (2.0, "verse", "#ff0000")]
+    # a MIDI file keeps no colour
     back = EventSequence.from_smf(seq.to_smf(ppq=96))
-    assert back.markers == [(0.5, None), (2.0, "verse")]
+    assert back.markers == [(0.5, None, None), (2.0, "verse", None)]
     with pytest.raises(ValueError, match="from 0 on"):
         seq.markers = [(-1.0, "before")]
 

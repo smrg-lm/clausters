@@ -71,17 +71,19 @@ console.log(notes.duration(), "beats");
 `events.at(beat)` answers the events that start exactly there.
 
 The sequence's markers, the ones its ruler shows and its MIDI file keeps, are
-`(beat, name)` pairs in beat order, `name` `None` (`null`) for one with none.
-Setting a list of them, in any order, is one edit:
+`(beat, name, color)` triples in beat order, `name` `None` (`null`) for one
+with none and `color` a `"#rrggbb"`, or `None` for the one its place on the
+ruler gives it (a MIDI file keeps no colour). Setting a list of them, or of
+`(beat, name)` pairs, in any order, is one edit:
 
 ```python
 print(notes.markers)
-notes.markers = [(0.0, "intro"), (16.0, "verse")]
+notes.markers = [(0.0, "intro", "#30a46c"), (16.0, "verse")]
 ```
 
 ```javascript
 console.log(notes.markers);
-notes.markers = [[0.0, "intro"], [16.0, "verse"]];
+notes.markers = [[0.0, "intro", "#30a46c"], [16.0, "verse"]];
 ```
 
 ## Notes
