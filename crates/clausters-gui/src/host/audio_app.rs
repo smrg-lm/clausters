@@ -518,6 +518,19 @@ struct App {
     /// **The members whose hand's run waits on a render**, so its landing
     /// is told as the hand's edit it is.
     handed: std::collections::HashSet<MemberId>,
+    /// **A script's word held behind a render** ([`ToApp::After`]): the
+    /// member rendering and the word, sent back in its order once the member
+    /// renders nothing, so a script's next step finds the work done.
+    behind: Vec<Behind>,
+}
+
+/// **A script's word held behind a render** ([`App::behind`]).
+struct Behind {
+    member: MemberId,
+    def_id: i32,
+    call: Value,
+    to: ClientId,
+    seq: i32,
 }
 
 /// **What wakes the host's loop** when the application has said something:
@@ -667,6 +680,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         project: project.root,
         told: 0,
         handed: std::collections::HashSet::new(),
+        behind: Vec::new(),
         unsaved: Vec::new(),
     };
     loop {
@@ -894,20 +908,28 @@ impl App {
                     held.push((to, seq));
                 }
             }
+            // **a step of a script is answered when what it started has
+            // ended**: behind a render of the window's, until it lands
             ToApp::After {
                 def_id,
                 call,
                 to,
                 seq,
-            } => self.out.send(
-                self.editing.said(),
-                FromApp::After {
+            } => match self
+                .windows
+                .get(&def_id)
+                .map(|w| w.member)
+                .filter(|member| self.app.rendering(*member))
+            {
+                Some(member) => self.behind.push(Behind {
+                    member,
                     def_id,
                     call,
                     to,
                     seq,
-                },
-            ),
+                }),
+                None => self.after(def_id, call, to, seq),
+            },
             ToApp::Save { window, file } => self.quit_saves = Some((window, file, false)),
             ToApp::Close { def_id } => {
                 if let Some(member) = self.windows.get(&def_id).map(|w| w.member) {
@@ -1633,6 +1655,31 @@ impl App {
         ran
     }
 
+    /// [`ToApp::After`] sent back to the host.
+    fn after(&self, def_id: i32, call: Value, to: ClientId, seq: i32) {
+        self.out.send(
+            self.editing.said(),
+            FromApp::After {
+                def_id,
+                call,
+                to,
+                seq,
+            },
+        );
+    }
+
+    /// **The words held behind renders that ended**, sent back in their
+    /// order; with `gone`, a window's whatever it waits on, since it went.
+    fn release_behind(&mut self, gone: Option<i32>) {
+        let (ready, held): (Vec<Behind>, Vec<Behind>) = std::mem::take(&mut self.behind)
+            .into_iter()
+            .partition(|b| gone == Some(b.def_id) || !self.app.rendering(b.member));
+        self.behind = held;
+        for b in ready {
+            self.after(b.def_id, b.call, b.to, b.seq);
+        }
+    }
+
     /// The openers of window `def_id` answered, its file open or not.
     fn opened(&mut self, def_id: i32) {
         let Some((_, held)) = self.opening.remove(&def_id) else {
@@ -1925,6 +1972,7 @@ impl App {
             }
             hands |= hand;
         }
+        self.release_behind(None);
         // **a hand's edit that rendered is told as it lands**; what a
         // client's action or an open moved is its asker's to know
         if hands {
@@ -2321,6 +2369,7 @@ impl App {
         }
         // its openers answered: what they find is a window that closed
         self.opened(def_id);
+        self.release_behind(Some(def_id));
         let editing = &self.editing;
         self.outlived
             .retain(|workspace| editing.reads_under(workspace.path()));

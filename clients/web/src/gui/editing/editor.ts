@@ -48,12 +48,6 @@ import { Echo } from "./echo.ts";
 import { log } from "./trace.ts";
 import type { View } from "./view.ts";
 
-/**
- * How long a step may take to be answered: an application's edit of a long
- * take is the slow one, and it is answered once it is in.
- */
-const TAKEN_TIMEOUT = 10.0;
-
 let notAnEditHeld: readonly string[] = [];
 
 /**
@@ -1139,12 +1133,14 @@ export class Editor<S = unknown> implements Adopting {
      * Waits for the window to have taken the steps sent before: a query of
      * it, answered after them -- the host takes a script's steps on a window
      * one at a time, and on a window an application holds each once the
-     * application has answered the one before (`docs/gui-protocol.md`,
-     * `/gui_verb`), and what a step sent back has been heard by then.
+     * application has answered the one before and the work it started has
+     * landed (`docs/gui-protocol.md`, `/gui_verb`), and what a step sent back
+     * has been heard by then. No limit: an application's render takes as
+     * long as the take is.
      */
     private async stepTaken(): Promise<void> {
         if (this.host === null || this.windowId === null) return;
-        await this.host.query(this.windowId, TAKEN_TIMEOUT);
+        await this.host.query(this.windowId, null);
     }
 
     /**
@@ -1155,14 +1151,16 @@ export class Editor<S = unknown> implements Adopting {
      * editor's comes back to it as the window's event would; what it edits
      * arrives as a gesture's edit does, through the event loop.
      *
-     * Resolves, once the window has taken it, to whether it was asked:
-     * `false` with no window open, since a window's verb acts on what the
-     * window holds.
+     * Resolves to `true` once the verb is done, renders and all
+     * ({@link GuiHost.verb}), and to `false` with no window open, since a
+     * window's verb acts on what the window holds. Rejects with a
+     * `RangeError` carrying the reason when the window refused it (not
+     * available now, a name it has no verb for, its owner's reason), which
+     * is what its status bar says.
      */
     async verb(name: string): Promise<boolean> {
         if (this.host === null || this.windowId === null) return false;
-        this.host.verb(this.windowId, name);
-        await this.stepTaken();
+        await this.host.verb(this.windowId, name);
         return true;
     }
 

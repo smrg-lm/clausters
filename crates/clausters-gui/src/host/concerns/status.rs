@@ -25,6 +25,9 @@ impl Host {
         if line.widget.is_some_and(|id| self.file_dialog_hears(id)) {
             return;
         }
+        if let Some(reason) = line.refusal() {
+            self.heard(def_id, reason);
+        }
         self.status
             .borrow_mut()
             .entry(def_id)

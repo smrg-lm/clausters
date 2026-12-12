@@ -480,8 +480,13 @@ pub enum HostEffect {
     RedrawLive(i32),
     /// `/gui_verb` asked for `verb` on the window rooted at `window`: the
     /// front performs it through the gesture machine with that window's
-    /// context, as a tool would, and carries out what it does.
-    Perform { window: i32, verb: String },
+    /// context, as a tool would, and carries out what it does; `from` is
+    /// answered [`GUI_PERFORMED`](protocol::GUI_PERFORMED) once it is done.
+    Perform {
+        window: i32,
+        verb: String,
+        from: ClientId,
+    },
     /// `/gui_server` named the audio server the host is a client of, at
     /// `addr`, with the segment `shm` to map: the front opens the leg and
     /// reads its replies, and maps the segment where it can.
@@ -669,6 +674,11 @@ pub struct Host {
     /// they are fed by the same two events: an edit going out, and the
     /// acknowledgement coming back.
     status: std::cell::RefCell<HashMap<i32, status::Status>>,
+    /// **The verb a script asked of each window, while it is out**: who
+    /// asked, and the first refusal the window said meanwhile, which is the
+    /// verb's answer ([`protocol::GUI_PERFORMED`]). Behind a `RefCell`
+    /// beside [`status`](Self::status), since a line said is what fills it.
+    hearing: std::cell::RefCell<HashMap<i32, wire::Hearing>>,
     /// **The sections of a status bar the reader hid**, read from what the
     /// host remembers the first time a bar asks and kept here after
     /// ([`status::Hidden`]).
@@ -982,6 +992,7 @@ impl Host {
             told_kept: HashMap::new(),
             handed_kept: HashMap::new(),
             status: Default::default(),
+            hearing: Default::default(),
             status_hidden: Default::default(),
             look: Default::default(),
             server_said: None,

@@ -16,7 +16,12 @@
 //! - **a question** (`/gui_query`, the editor's `selected`) goes round the
 //!   application's thread the same way and is answered when it is back;
 //!
-//! and the next step is released when that word comes back. A window no
+//! and the next step is released when that word comes back. **The word
+//! waits for the work the step started**: the application holds it while a
+//! render of the window's is under way and sends it once that lands, so a
+//! cut after a reverse finds the reverse done instead of the file's pending
+//! work. A verb's asker is answered then, with the refusal the window said
+//! meanwhile ([`GUI_PERFORMED`](super::GUI_PERFORMED)). A window no
 //! application holds is a client's, whose owner answers on the wire, and its
 //! steps are performed when they arrive, as always.
 
@@ -129,8 +134,10 @@ impl super::Host {
         }
     }
 
-    /// Nothing waits here.
-    pub fn performed(&mut self, _window: i32) {}
+    /// Nothing waits here: a verb performed is answered now.
+    pub fn performed(&mut self, window: i32) {
+        self.verb_answered(window);
+    }
 }
 
 #[cfg(test)]

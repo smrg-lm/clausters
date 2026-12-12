@@ -233,7 +233,12 @@ fn perform(
             ),
             // A verb needs no picture: performed with a context of no size,
             // and what it edits told to the client that asked.
-            HostEffect::Perform { window, verb } => {
+            HostEffect::Perform {
+                window,
+                verb,
+                from: asker,
+            } => {
+                host.hear(window, &verb, asker);
                 let ctx = GestureCtx::new(window, 1, 1);
                 let effects = Gestures::default().command(host, &ctx, &verb);
                 for effect in effects {

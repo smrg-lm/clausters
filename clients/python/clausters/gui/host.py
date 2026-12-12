@@ -836,19 +836,45 @@ class GuiHost:
         """
         self._send("/gui_motion", 1 if on else 0)
 
-    def verb(self, id, verb: str):
+    def verb(self, id, verb: str, timeout: "float | None" = None) -> None:
         """``/gui_verb <id> <verb>`` -- perform ``verb`` on window ``id`` (an id
-        or a handle) as its key, its menu entry or its tool would.
+        or a handle) as its key, its menu entry or its tool would, and return
+        once it is done.
 
         The window's verbs are an API, and this is its door: the verb is
         offered to the focused element, the window's ``main`` view and the
         window, and one none of them performs goes to the window's owner as
-        the window would tell it. A name an application's window has no verb
-        for is refused on its status bar instead. What it edits reaches the
-        owner as the same ``/gui_event`` a gesture sends. An editor calls it
-        as ``editor.verb(name)``.
+        the window would tell it. What it edits reaches the owner as the same
+        ``/gui_event`` a gesture sends. An editor calls it as
+        ``editor.verb(name)``.
+
+        **It returns once the host answers ``/gui_performed``**: on a window
+        an application holds, once the application has answered the verb and
+        the work it started (a render) has landed, so the next line of a
+        script finds it done; on a window a client owns, once the host has
+        performed it, the events it sent delivered. ``timeout`` bounds the
+        wait, which has no limit by default, since a render takes as long as
+        the take is.
+
+        Raises `ValueError` with the reason when the window refused the verb
+        -- not available now, a name it has no verb for, its owner's own
+        reason -- which is what its status bar says;
+        `clausters.errors.ReplyTimeout` past ``timeout``. Called from the
+        event loop's own thread it would wait for what that thread has to
+        deliver, so it raises `RuntimeError` instead.
         """
-        self._send("/gui_verb", int(getattr(id, "id", id)), str(verb))
+        if self._loop is not None and self._loop.is_current():
+            raise RuntimeError(
+                "verb() from the event loop's own thread would wait for what "
+                "this thread is the one to deliver -- call it from the script")
+        window = int(getattr(id, "id", id))
+        self._send("/gui_verb", window, str(verb))
+        while True:
+            _, args = self._answer("/gui_performed", timeout)
+            if args and int(args[0]) == window:
+                break
+        if len(args) > 2:
+            raise ValueError(str(args[2]))
 
     def pointer(self, id, kind: str, x: float, y: float, mods: str = ""):
         """``/gui_pointer <id> <kind> <x> <y> [mods]`` -- a hand played to
@@ -1581,7 +1607,7 @@ class GuiHost:
         flows back to this script as ``/gui_event`` again."""
         self._send("/gui_bind", id)
 
-    def query(self, id: int, timeout: float = 1.0):
+    def query(self, id: int, timeout: "float | None" = 1.0):
         """``/gui_query <id>`` -> the ``/gui_info`` reply as a `WidgetInfo`.
 
         What the widget **is now**: the props it was defined with, with every
@@ -1595,9 +1621,11 @@ class GuiHost:
         JSON **string** its own ``set`` accepts, so what you read is what you
         could write.
 
-        Raises `clausters.errors.ReplyTimeout` when the host does not answer,
-        as every other query here does -- a host that is up answers off its own
-        event loop. An empty ``type`` (``""``) means the host has no such
+        Raises `clausters.errors.ReplyTimeout` when the host does not answer
+        within ``timeout`` seconds, as every other query here does -- a host
+        that is up answers off its own event loop. ``None`` waits with no
+        limit, as a query behind a script's step on an application's window
+        does: that step's render takes as long as the take is. An empty ``type`` (``""``) means the host has no such
         widget: it still answers, the way the server replies even on a miss.
         """
         self._send("/gui_query", id)
@@ -1967,8 +1995,8 @@ class _HostSource:
 
     #: The addresses that answer a question somebody asked, rather than
     #: reporting something that happened.
-    REPLIES = ("/gui_info", "/gui_captured", "/gui_activity.reply", "/gui_app_reply",
-               "/gui_dock_reply")
+    REPLIES = ("/gui_info", "/gui_captured", "/gui_performed", "/gui_activity.reply",
+               "/gui_app_reply", "/gui_dock_reply")
 
     def __init__(self, host):
         self.host = host

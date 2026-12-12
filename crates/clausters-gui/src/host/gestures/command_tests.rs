@@ -441,10 +441,18 @@ fn a_verb_a_client_asks_for_is_the_one_a_tool_performs() {
             from,
         )
     };
-    // a window that is not there is no one to ask
-    assert!(asked(&mut host, 99, "select_all").is_empty());
+    // a window that is not there is no one to ask, and the asker is told
+    let missing = asked(&mut host, 99, "select_all");
+    let [HostEffect::Reply(reply)] = &missing[..] else {
+        panic!("the asker is answered: {missing:?}");
+    };
+    assert_eq!(reply.addr, crate::host::GUI_PERFORMED);
+    assert_eq!(
+        reply.args.get(2),
+        Some(&OscType::String("no such window".into()))
+    );
     let effects = asked(&mut host, 1, "select_all");
-    let [HostEffect::Perform { window, verb }] = &effects[..] else {
+    let [HostEffect::Perform { window, verb, .. }] = &effects[..] else {
         panic!("the front is asked to perform it: {effects:?}");
     };
     assert_eq!((*window, verb.as_str()), (1, "select_all"));

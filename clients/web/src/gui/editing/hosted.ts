@@ -28,12 +28,6 @@ import { sentPath } from "../../base/files.ts";
 import type { GuiHost, Stage, WindowActivity, WindowProfile } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
 
-/**
- * How long a step may take to be answered: an application's edit of a long
- * take is the slow one, and it is answered once it is in.
- */
-const TAKEN_TIMEOUT = 10.0;
-
 /** One leg of a page's block: the change, and the edit that puts it back. */
 export interface Leg {
     forward: unknown;
@@ -577,23 +571,26 @@ export abstract class HostedEditor {
      * Waits for the window to have taken the steps sent before: a query of
      * it, answered after them -- the host takes a script's steps on a window
      * one at a time, and on a window an application holds each once the
-     * application has answered the one before (`docs/gui-protocol.md`,
-     * `/gui_verb`), and what a step sent back has been heard by then.
+     * application has answered the one before and the work it started has
+     * landed (`docs/gui-protocol.md`, `/gui_verb`), and what a step sent back
+     * has been heard by then. No limit: an application's render takes as
+     * long as the take is.
      */
     private async stepTaken(): Promise<void> {
         if (this.closed) return;
-        await (this.hostOf as GuiHost).query(this.opened().id, TAKEN_TIMEOUT);
+        await (this.hostOf as GuiHost).query(this.opened().id, null);
     }
 
     /**
      * **Perform the window's verb `name`**, as its key, its menu entry or its
-     * tool would (`docs/verbs.md`). Resolves, once the window has taken it,
-     * to whether it was asked: `false` with no window open.
+     * tool would (`docs/verbs.md`). Resolves to `true` once the verb is done,
+     * renders and all ({@link GuiHost.verb}), and to `false` with no window
+     * open; rejects with a `RangeError` carrying the reason when the window
+     * refused it, which is what its status bar says.
      */
     async verb(name: string): Promise<boolean> {
         if (this.closed) return false;
-        (this.hostOf as GuiHost).verb(this.opened(), String(name));
-        await this.stepTaken();
+        await (this.hostOf as GuiHost).verb(this.opened(), String(name));
         return true;
     }
 

@@ -9,23 +9,22 @@ says which window (``_window``) on which host (``_host``).
 
 from typing import Any
 
-#: How long a step may take to be answered: an application's edit of a long
-#: take is the slow one, and it is answered once it is in.
-_TAKEN_TIMEOUT = 10.0
 
 
 class WindowVerbs:
     """**A window's verbs, as members**: each one call to the host about the
     window ``_window`` names, ``False`` or a `RuntimeError` with none open.
 
-    **A step answers once the window has taken it**: a verb, a hand or a key
-    returns when what it edits is in, so the next line of a script reads the
-    result (a selection by pitch after a split finds both halves). The host
-    takes a script's steps on a window one at a time, and on a window an
-    application holds each once the application has answered the one before
-    (``docs/gui-protocol.md``, ``/gui_verb``), so a query of the window after
-    the step is answered after it; and the event loop has delivered whatever
-    the step sent back by then."""
+    **A step answers once the window has done it**: a verb, a hand or a key
+    returns when what it edits is in, renders and all, so the next line of a
+    script reads the result (a selection by pitch after a split finds both
+    halves, a cut after a reverse cuts the reversed take). The host takes a
+    script's steps on a window one at a time, and on a window an application
+    holds each once the application has answered the one before and the
+    work it started has landed (``docs/gui-protocol.md``, ``/gui_verb``): a
+    verb is answered so, and a hand or a key is followed by a query of the
+    window, answered after it; the event loop has delivered whatever the
+    step sent back by then."""
 
     #: What the composing class says: the host, and the window on it.
     _host: Any
@@ -40,7 +39,8 @@ class WindowVerbs:
         of it, answered after them. A host whose loop is not running delivers
         nothing until it is pumped, so there is nothing to wait for there."""
         if getattr(self._host, "looping", False):
-            self._host.query(self._window, timeout=_TAKEN_TIMEOUT)
+            # no limit: an application's render takes as long as the take is
+            self._host.query(self._window, timeout=None)
 
     def verb(self, name: str) -> bool:
         """**Perform the window's verb ``name``**, as its key, its menu entry
@@ -50,14 +50,16 @@ class WindowVerbs:
         this editor's comes back to it as the window's event would; what it
         edits arrives as a gesture's edit does, through the event loop.
 
-        Answers whether it was asked, once the window has taken it: ``False``
-        with no window open, since a window's verb acts on what the window
-        holds.
+        Answers ``True`` once the verb is done, renders and all
+        (`clausters.gui.host.GuiHost.verb`), and ``False`` with no window
+        open, since a window's verb acts on what the window holds. Raises
+        `ValueError` with the reason when the window refused it (not
+        available now, a name it has no verb for, its owner's reason), which
+        is what its status bar says.
         """
         if not self._has_window():
             return False
         self._host.verb(self._window, str(name))
-        self._taken()
         return True
 
     def pointer(self, kind: str, x: float, y: float, mods: str = "") -> bool:

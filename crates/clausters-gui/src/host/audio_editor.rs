@@ -1391,7 +1391,8 @@ impl Host {
     /// asks to hear back behind it; the next step waits for that word.
     pub fn performed(&mut self, window: i32) {
         if !self.scripted.busy(window) {
-            return;
+            // a client's window: a verb is done once the host performed it
+            return self.verb_answered(window);
         }
         let asked = self.audio_host().ask(ToApp::After {
             def_id: window,
@@ -1406,6 +1407,7 @@ impl Host {
 
     /// The step out on `window` is answered: the next is released.
     fn script_answered(&mut self, window: i32) {
+        self.verb_answered(window);
         self.scripted.done(window);
         let mut fx = Vec::new();
         self.release_script(window, &mut fx);
@@ -1836,6 +1838,8 @@ impl Host {
     /// said (the multitrack's, as the document's JSON).
     fn forget_audio(&mut self, def_id: i32) {
         self.window_sources.remove(&def_id);
+        // a verb that closed its window is done
+        self.verb_answered(def_id);
         self.scripted.forget(def_id);
         let Some(window) = self
             .audio

@@ -266,11 +266,24 @@ def test_font_hands_a_typeface_over_with_no_id():
 
 def test_verb_names_a_window_and_a_verb():
     """``/gui_verb`` performs a verb on a window: the window by its id, or
-    by the handle `open` returned."""
-    host = GuiHost(interface=_Recorder())
+    by the handle `open` returned, and returns once ``/gui_performed``
+    answers it."""
+    host = GuiHost(interface=_Answering({
+        "/gui_verb": [("/gui_performed", lambda sent: sent[1:3])],
+    }))
     host.verb(7, "split")
     host.verb(type("Handle", (), {"id": 8})(), "select_all")
     assert host._osc.sent == [("/gui_verb", 7, "split"), ("/gui_verb", 8, "select_all")]
+
+
+def test_a_verb_the_window_refused_raises_its_reason():
+    """A ``/gui_performed`` with a reason is a verb the window refused: the
+    reason its status bar says is the `ValueError`'s."""
+    host = GuiHost(interface=_Answering({
+        "/gui_verb": [("/gui_performed", (7, "cut", "the file has pending work"))],
+    }))
+    with pytest.raises(ValueError, match="the file has pending work"):
+        host.verb(7, "cut")
 
 
 class _Answering(_Recorder):
@@ -287,6 +300,7 @@ class _Answering(_Recorder):
         from clausters.base import _osclib
 
         for addr, reply in self.answers.get(args[0], []):
+            reply = reply(args) if callable(reply) else reply
             self.inbox.append(_osclib.message(addr, *reply))
 
     def recv(self, timeout=0.0):

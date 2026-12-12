@@ -1336,10 +1336,12 @@ await editor.verb("view_all");     // R, through the door every member is over
 ```
 
 What a verb edits comes back as the edit a hand made — recorded, drawn,
-undone with Ctrl+Z — and the call {{alt returns || resolves}} once the window has taken it, so the
+undone with Ctrl+Z — and the call {{alt returns || resolves}} once the window has done it, renders and all, so the
 next line reads what it edited: a selection by pitch after a split finds
-both halves. The same holds for a hand and a key below. A verb needs a
-window: with none open, `verb` answers {{alt `False`. || `false`.}} `docs/verbs.md` in the repository lists
+both halves, and a cut after a reverse cuts the reversed take. The same
+holds for a hand and a key below. A verb the window refuses (not available
+now, a name it has no verb for) {{alt raises a `ValueError` || rejects with a `RangeError`}} with the reason its status
+bar shows. A verb needs a window: with none open, `verb` answers {{alt `False`. || `false`.}} `docs/verbs.md` in the repository lists
 every verb with the member that asks for it.
 
 **A window's picture** is asked for the same way: `editor.capture(path)`

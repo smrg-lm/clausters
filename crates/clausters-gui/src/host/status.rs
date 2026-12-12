@@ -233,7 +233,16 @@ impl Line {
             kind: Kind::Refused,
             widget,
             verb: "refused".to_string(),
-            text: format!("refused: {reason}"),
+            text: format!("{REFUSED}{reason}"),
+        }
+    }
+
+    /// The reason a refusal gives ([`Self::of_reason`]), or none for a line
+    /// that refuses nothing.
+    pub fn refusal(&self) -> Option<&str> {
+        match self.kind {
+            Kind::Refused => Some(self.text.strip_prefix(REFUSED).unwrap_or(&self.text)),
+            _ => None,
         }
     }
 
@@ -289,6 +298,9 @@ pub fn control_said(name: Option<&str>, held: Held) -> Option<String> {
         }
     })
 }
+
+/// What a refusal's line says before its reason.
+const REFUSED: &str = "refused: ";
 
 /// The longest string argument a line shows as it is.
 const SHOWN_CHARS: usize = 32;

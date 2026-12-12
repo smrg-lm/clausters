@@ -4812,3 +4812,87 @@ fn a_script_s_undo_is_told_to_the_windows() {
     host.close_audio(def_id);
     let _ = std::fs::remove_file(&path);
 }
+
+/// **A script's verb on an application's window, played as a front plays
+/// it** (`/gui_verb`): the front performs what the host hands it, and the
+/// answer the asker is sent is read back.
+fn verb_of_script(host: &mut Host, client: ClientId, window: i32, verb: &str) -> Vec<OscType> {
+    use crate::host::gestures::{GestureCtx, GestureEffect, Gestures};
+    let msg = OscMessage {
+        addr: GUI_VERB.into(),
+        args: vec![OscType::Int(window), OscType::String(verb.into())],
+    };
+    let mut effects = host.handle_packet(OscPacket::Message(msg), client);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        for effect in std::mem::take(&mut effects) {
+            match effect {
+                HostEffect::Perform { window, verb, from } => {
+                    host.hear(window, &verb, from);
+                    let ctx = GestureCtx::new(window, 1, 1);
+                    for done in Gestures::default().command(host, &ctx, &verb) {
+                        if let GestureEffect::Emit {
+                            def_id,
+                            widget_id,
+                            seq,
+                            args,
+                        } = done
+                        {
+                            let message = host.event_message(widget_id, seq, args);
+                            host.deliver(def_id, &message);
+                        }
+                    }
+                    host.performed(window);
+                }
+                HostEffect::Send { to, msg } if to == client && msg.addr == GUI_PERFORMED => {
+                    return msg.args;
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{verb} was never answered"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        effects = host.take_effects();
+    }
+}
+
+/// **A script's verb is answered once its render has landed, and with the
+/// reason when the window refuses it** (`/gui_performed`): a reverse asked
+/// right after another finds the first's render done instead of the file's
+/// pending work, and a redo with nothing undone says why it did nothing.
+#[test]
+fn a_script_s_verb_waits_for_its_render_and_says_a_refusal() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let path = take("script-verb", 2_000_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_992)));
+    let all = verb_of_script(&mut host, client, def_id, "select_all");
+    assert_eq!(all.len(), 2, "{all:?}");
+    let first = verb_of_script(&mut host, client, def_id, "reverse");
+    assert_eq!(first.len(), 2, "done, with no reason: {first:?}");
+    let pending = ask(&mut host, def_id, json!({"query": "actions"}))["save"]["pending"].clone();
+    assert_eq!(pending, false, "answered once the render landed");
+    let second = verb_of_script(&mut host, client, def_id, "reverse");
+    assert_eq!(second.len(), 2, "not refused for pending work: {second:?}");
+    assert_eq!(
+        ask(&mut host, def_id, json!({"query": "history"}))["canUndo"],
+        true
+    );
+    let redo = verb_of_script(&mut host, client, def_id, "redo");
+    assert!(
+        matches!(redo.get(2), Some(OscType::String(why)) if why.contains("nothing to redo")),
+        "a refusal is said: {redo:?}"
+    );
+    let unknown = verb_of_script(&mut host, client, def_id, "no_such_verb");
+    assert!(
+        matches!(unknown.get(2), Some(OscType::String(why)) if why.contains("no such verb")),
+        "{unknown:?}"
+    );
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}

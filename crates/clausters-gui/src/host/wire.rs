@@ -366,13 +366,52 @@ impl Host {
             return diag::warn!("{from}: {GUI_VERB} needs a window id and a verb");
         };
         if self.window_def(window).is_none() {
-            return diag::warn!("{from}: {GUI_VERB} {window} {verb}: no such window");
+            diag::warn!("{from}: {GUI_VERB} {window} {verb}: no such window");
+            let msg = performed(window, verb, Some("no such window"));
+            return effects.push(HostEffect::Reply(msg));
         }
         let effect = HostEffect::Perform {
             window,
             verb: verb.to_string(),
+            from,
         };
         self.hand(window, effect, effects);
+    }
+
+    /// **The front is about to perform `verb` on `window` for `from`**: what
+    /// the window refuses from now until the verb is answered
+    /// ([`Self::verb_answered`]) is the verb's answer.
+    pub fn hear(&self, window: i32, verb: &str, from: ClientId) {
+        self.hearing.borrow_mut().insert(
+            window,
+            Hearing {
+                verb: verb.to_string(),
+                from,
+                reason: None,
+            },
+        );
+    }
+
+    /// **A refusal the window said**, kept as the answer of the verb out on
+    /// it, if one is and it has none yet: the first is the cause, and what
+    /// follows from it is not.
+    pub(super) fn heard(&self, window: i32, reason: &str) {
+        if let Some(hearing) = self.hearing.borrow_mut().get_mut(&window) {
+            hearing.reason.get_or_insert_with(|| reason.to_string());
+        }
+    }
+
+    /// **The verb out on `window` is done**: its asker answered
+    /// [`GUI_PERFORMED`], with the refusal the window said meanwhile.
+    pub(super) fn verb_answered(&mut self, window: i32) {
+        let Some(hearing) = self.hearing.borrow_mut().remove(&window) else {
+            return;
+        };
+        let msg = performed(window, &hearing.verb, hearing.reason.as_deref());
+        self.pending_effects.push(HostEffect::Send {
+            to: hearing.from,
+            msg,
+        });
     }
 
     /// **A verb, a hand or keys a script played on `window`**: queued
@@ -744,6 +783,27 @@ impl Host {
             .map(|w| w.info())
             .unwrap_or_default();
         live.into_iter().collect()
+    }
+}
+
+/// **A verb a script asked of a window, while it is out** ([`Host::hear`]).
+#[derive(Debug)]
+pub(super) struct Hearing {
+    verb: String,
+    from: ClientId,
+    reason: Option<String>,
+}
+
+/// The [`GUI_PERFORMED`] answer: the window, the verb, and the reason when
+/// the window refused it.
+pub fn performed(window: i32, verb: &str, refused: Option<&str>) -> OscMessage {
+    let mut args = vec![OscType::Int(window), OscType::String(verb.to_string())];
+    if let Some(reason) = refused {
+        args.push(OscType::String(reason.to_string()));
+    }
+    OscMessage {
+        addr: GUI_PERFORMED.to_string(),
+        args,
     }
 }
 

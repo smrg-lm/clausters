@@ -747,6 +747,15 @@ code that keeps it lives.
   script's next call (a process, a save) acts on the file instead of being
   refused for work pending on it. An audio editor opened over a mixdown
   and processed on the next line is how this was found.
+- **A script's step is answered once the work it started has landed, and
+  a refused one says why.** A verb, a hand or a key a script plays on an
+  application's window returns when what it asked for is in, renders and
+  all, so the next line finds the file free: a cut after a reverse cuts the
+  reversed take. A verb the window refuses (not available now, no such
+  verb, its owner's reason) raises that reason, the one its status bar
+  shows, instead of answering as if it were done. A cut on the line after
+  a reverse was refused for the reverse's pending render while the script
+  was told it had cut, which is how this was found.
 - **An edit's policy is an argument of the verb, never a field of the
   edit.** What a delete closes up, what an overlap does, whether automation
   follows and what a paste does to what is under it are passed to the verb

@@ -83,8 +83,11 @@ await editor.copy();
 editor.onChange = async () => console.log("changed:", await editor.version());
 ```
 
-**A verb the window cannot do now is refused**, as its key would be, and the
-status line says why. Each verb's name, its default key and the member of each
+**A verb returns once it is done**, renders and all: the next line of the
+script finds its result, and a cut after a reverse cuts the reversed take.
+**A verb the window cannot do now is refused**, as its key would be: the
+status line says why, and the script is told the same reason, as a
+`ValueError` in Python and a `RangeError` in JavaScript. Each verb's name, its default key and the member of each
 client that asks for it are listed in the repository's
 [verb table](https://github.com/smrg-lm/clausters/blob/main/docs/verbs.md); each
 application's chapter lists its own.

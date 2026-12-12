@@ -1071,18 +1071,38 @@ export class GuiHost {
 
     /**
      * `/gui_verb <id> <verb>` -- perform `verb` on window `id` (an id or a
-     * handle) as its key, its menu entry or its tool would.
+     * handle) as its key, its menu entry or its tool would, and resolve once
+     * it is done.
      *
      * The window's verbs are an API, and this is its door: the verb is offered
      * to the focused element, the window's `main` view and the window, and one
      * none of them performs goes to the window's owner as the window would
-     * tell it. A name an application's window has no verb for is refused on
-     * its status bar instead. What it edits reaches the owner as the same
-     * `/gui_event` a gesture sends. An editor calls it as `editor.verb(name)`.
+     * tell it. What it edits reaches the owner as the same `/gui_event` a
+     * gesture sends. An editor calls it as `editor.verb(name)`.
+     *
+     * **It resolves once the host answers `/gui_performed`**: on a window an
+     * application holds, once the application has answered the verb and the
+     * work it started (a render) has landed, so the next line of a script
+     * finds it done; on a window a client owns, once the host has performed
+     * it, the events it sent delivered. `timeout`, in seconds, bounds the
+     * wait, which has no limit by default (`null`), since a render takes as
+     * long as the take is.
+     *
+     * Rejects with a `RangeError` carrying the reason when the window refused
+     * the verb -- not available now, a name it has no verb for, its owner's
+     * own reason -- which is what its status bar says; with a `ReplyTimeout`
+     * past `timeout`.
      */
-    verb(id: number | { id: number }, verb: string): void {
+    async verb(id: number | { id: number }, verb: string, timeout: number | null = null): Promise<void> {
         const target = typeof id === "number" ? id : id.id;
+        const reply = this.awaitReply(
+            (msg) => msg.addr === "/gui_performed" && Number(msg.args[0]) === target,
+            timeout,
+            `/gui_performed for window ${target}`,
+        );
         this.send("/gui_verb", ["i", target], verb);
+        const args = (await reply).args;
+        if (args.length > 2) throw new RangeError(String(args[2]));
     }
 
     /**
@@ -2050,9 +2070,11 @@ export class GuiHost {
      *
      * The default wait is the Python client's second: a host that is up
      * answers a query off its own event loop, and one that is not will not
-     * answer in five either.
+     * answer in five either. `null` waits with no limit, as a query behind a
+     * script's step on an application's window does: that step's render
+     * takes as long as the take is.
      */
-    async query(id: number, timeout = 1.0): Promise<WidgetInfo> {
+    async query(id: number, timeout: number | null = 1.0): Promise<WidgetInfo> {
         const reply = this.awaitReply(
             (msg) => msg.addr === "/gui_info" && Number(msg.args[0]) === id,
             timeout,

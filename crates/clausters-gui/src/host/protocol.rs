@@ -160,6 +160,11 @@ pub const GUI_CLOCK: &str = "/gui_headClock";
 /// added to the table is reachable from here without touching the protocol.
 /// What the verb edits reaches the owner as the same `/gui_event` the window
 /// would send, so the answer arrives the way a gesture's does.
+///
+/// **The asker is answered [`GUI_PERFORMED`] once the verb is done**: on a
+/// window an application holds, once the application has answered it and
+/// the work it started (a render) has landed; on a client's window, once
+/// the host has performed it and sent what it sends the owner.
 pub const GUI_VERB: &str = "/gui_verb";
 /// `/gui_capture <window> <path>` -- write the window's picture to `path` as
 /// a PNG, and answer [`GUI_CAPTURED`] once the file is whole.
@@ -223,6 +228,12 @@ pub const GUI_CLIPBOARD: &str = "/gui_clipboard";
 /// `/gui_captured <window> <path> [reason]` -- the answer to a
 /// [`GUI_CAPTURE`]: the file is whole, or, with a reason, it was not written.
 pub const GUI_CAPTURED: &str = "/gui_captured";
+/// `/gui_performed <window> <verb> [reason]` -- the answer to a
+/// [`GUI_VERB`]: the verb is done, or, with a reason, the window refused it
+/// -- the first refusal the window said while the verb was out (not
+/// available now, no such verb, the owner's own reason, a render that
+/// failed), which is what its status bar shows.
+pub const GUI_PERFORMED: &str = "/gui_performed";
 pub const GUI_INFO: &str = "/gui_info";
 pub const GUI_EVENT: &str = "/gui_event";
 pub const GUI_CLOSED: &str = "/gui_closed";

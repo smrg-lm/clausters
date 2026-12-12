@@ -448,13 +448,24 @@ test("GuiHost: a verb a script asks for reaches the window's owner as the window
         });
         // `make_coffee` is no verb the host performs, so it is the owner's: the
         // same `/gui_event` its key would send, here to the script that asked.
-        gui.verb(1, "make_coffee");
+        await gui.verb(1, "make_coffee", 5.0);
         for (let i = 0; i < 50 && told.length === 0; i++) await sleep(20);
         off();
         assert.ok(
             told.some((args) => args.includes("make_coffee")),
             `the owner is told: ${JSON.stringify(told)}`,
         );
+    });
+});
+
+test("GuiHost: a verb the host refuses rejects with its reason", {
+    skip: !hasHost,
+}, async () => {
+    // The Python twin is `test_gui_host.py::
+    // test_a_verb_the_window_refused_raises_its_reason`.
+    await withHost(async (gui) => {
+        await assert.rejects(gui.verb(99, "select_all", 5.0), (error: unknown) =>
+            error instanceof RangeError && error.message.includes("no such window"));
     });
 });
 

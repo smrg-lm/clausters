@@ -391,7 +391,12 @@ pub(crate) trait Front {
                 HostEffect::RedrawLive(id) => self.redraw_live(id),
                 // a script's step, said done once it is performed, so the
                 // next waits for what it asked of an application
-                HostEffect::Perform { window, verb } => {
+                HostEffect::Perform {
+                    window,
+                    verb,
+                    from: asker,
+                } => {
+                    self.host_mut().hear(window, &verb, asker);
                     self.perform_verb(window, &verb);
                     self.host_mut().performed(window);
                 }
