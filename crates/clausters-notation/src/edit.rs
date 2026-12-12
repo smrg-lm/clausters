@@ -935,14 +935,19 @@ fn measure_index(measure: usize) -> Result<usize, String> {
 /// difference between this and [`super::Op::Transpose`], which moves by a named
 /// *interval* and keeps the alteration the arithmetic implies.
 ///
-/// A chord moves whole. Naming one note of a chord is something the wire can
-/// already do (`n7-p1`) and this cannot yet act on; it is written down rather
-/// than guessed at.
+/// A chord moves whole, or one pitch of it where `pitch` names its place
+/// among the item's pitches (from 0) -- what the page names `n7-p1`, the
+/// first ([`super::pitch_index`]).
 ///
 /// # Errors
 /// When no item has that id, or it is a rest -- a rest has no pitch to move, and
 /// silently doing nothing would read as a gesture that failed to register.
-pub fn move_steps(mut sheet: Sheet, id: u64, steps: i32) -> Result<Sheet, String> {
+pub fn move_steps(
+    mut sheet: Sheet,
+    id: u64,
+    steps: i32,
+    pitch: Option<usize>,
+) -> Result<Sheet, String> {
     sheet.assign_ids();
     let key = sheet.key.clone();
     let Some((si, vi, ii)) = sheet.locate(id) else {
@@ -954,7 +959,20 @@ pub fn move_steps(mut sheet: Sheet, id: u64, steps: i32) -> Result<Sheet, String
             "item {id} is a rest, and a rest has no pitch to move along the staff"
         ));
     };
-    for pitch in pitches.iter_mut() {
+    if let Some(k) = pitch
+        && k >= pitches.len()
+    {
+        return Err(format!(
+            "item {id} has {} pitches, and no pitch {}",
+            pitches.len(),
+            k + 1
+        ));
+    }
+    let only = pitch;
+    for (k, pitch) in pitches.iter_mut().enumerate() {
+        if only.is_some_and(|only| only != k) {
+            continue;
+        }
         let index = pitch.step.index() + steps;
         let step = Step::ALL[index.rem_euclid(7) as usize];
         *pitch = Pitch {

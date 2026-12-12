@@ -279,6 +279,10 @@ pub enum Op {
         id: u64,
         /// How many places on the staff, up when positive.
         steps: i32,
+        /// One pitch of a chord, by its place among the item's pitches
+        /// (from 0); none moves every pitch.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pitch: Option<usize>,
     },
     /// Lay the score out on a page: the paper as it is turned, the margins
     /// and the staff size.
@@ -576,7 +580,7 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
         Op::SetPitches { id, pitches } => edit::set_pitches(sheet, *id, pitches.clone()),
         Op::Tie { id, tied } => edit::tie(sheet, *id, *tied),
         Op::SetMarks { id, marks } => edit::set_marks(sheet, *id, marks.clone()),
-        Op::MoveSteps { id, steps } => edit::move_steps(sheet, *id, *steps),
+        Op::MoveSteps { id, steps, pitch } => edit::move_steps(sheet, *id, *steps, *pitch),
         Op::SetHeader { header } => edit::set_header(sheet, header.clone()),
         Op::SetPage { page } => edit::set_page(sheet, *page),
         Op::SetBarline { measure, kind } => edit::set_barline(sheet, *measure, kind),
@@ -764,7 +768,7 @@ pub fn catalog() -> &'static [OpSpec] {
         OpSpec {
             op: "move_steps",
             required: &["id", "steps"],
-            optional: &[],
+            optional: &["pitch"],
         },
         OpSpec {
             op: "set_header",
@@ -946,10 +950,26 @@ mod tests {
             tied(&apply(sheet.clone(), &Op::Delete { id: 4 }).unwrap()),
             [1]
         );
-        let moved = apply(sheet.clone(), &Op::MoveSteps { id: 4, steps: 1 }).unwrap();
+        let moved = apply(
+            sheet.clone(),
+            &Op::MoveSteps {
+                id: 4,
+                steps: 1,
+                pitch: None,
+            },
+        )
+        .unwrap();
         assert_eq!(tied(&moved), [1]);
         // and the first of one
-        let moved = apply(sheet.clone(), &Op::MoveSteps { id: 1, steps: 1 }).unwrap();
+        let moved = apply(
+            sheet.clone(),
+            &Op::MoveSteps {
+                id: 1,
+                steps: 1,
+                pitch: None,
+            },
+        )
+        .unwrap();
         assert_eq!(tied(&moved), [3]);
         // a courtesy accidental is the same pitch still
         let forced = Pitch { forced: true, ..c };

@@ -74,19 +74,33 @@ impl ScoreData {
             })
             .collect();
         let longest = horizontals.iter().fold(0.0f32, |m, (len, ..)| m.max(*len));
+        // **a staff line is what the engraver says is one**, where the page
+        // says what its ids are; a page that does not is measured
+        let kinds = &self.kinds;
+        let named = horizontals
+            .iter()
+            .any(|(.., id)| id.is_some_and(|id| kinds.get(id).is_some_and(|k| k == "staff")));
+        let is_staff = |len: f32, id: Option<&str>| {
+            if named {
+                id.is_some_and(|id| kinds.get(id).is_some_and(|k| k == "staff"))
+            } else {
+                len >= 0.5 * longest && longest > 0.0
+            }
+        };
         // **The ids of the lines that survived**, which is the staff's own
         // drawing and nothing else on the page: the same filter, so the set and
         // the staves cannot disagree about what a staff line is.
-        self.staff_ids = horizontals
+        let staff_ids: std::collections::HashSet<String> = horizontals
             .iter()
-            .filter(|(len, ..)| *len >= 0.5 * longest && longest > 0.0)
+            .filter(|(len, _, _, id)| is_staff(*len, *id))
             .filter_map(|(_, _, _, id)| id.map(str::to_string))
             .collect();
         let mut lines: Vec<(f32, f32)> = horizontals
-            .into_iter()
-            .filter(|(len, ..)| *len >= 0.5 * longest && longest > 0.0)
-            .map(|(_, y, width, _)| (y, width))
+            .iter()
+            .filter(|(len, _, _, id)| is_staff(*len, *id))
+            .map(|(_, y, width, _)| (*y, *width))
             .collect();
+        self.staff_ids = staff_ids;
         lines.sort_by(|a, b| a.0.total_cmp(&b.0));
         lines.dedup_by(|a, b| (a.0 - b.0).abs() < 0.5);
         self.staves.clear();

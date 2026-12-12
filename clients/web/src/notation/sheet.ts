@@ -900,10 +900,12 @@ export function header(fields: HeaderFields = {}): HeaderFields {
  * and {@link transpose}, which moves by a named *interval* and keeps the
  * alteration the arithmetic implies.
  *
- * A chord moves whole. Refused on a rest, which has no pitch to move.
+ * A chord moves whole, or only its pitch `pitch` -- its place among the
+ * item's pitches, from 0 -- where one is named. Refused on a rest, which has
+ * no pitch to move.
  */
-export function moveSteps(sheet: Sheet, id: number, steps: number): Sheet {
-    return apply(sheet, { op: "move_steps", id, steps });
+export function moveSteps(sheet: Sheet, id: number, steps: number, pitch?: number): Sheet {
+    return apply(sheet, pitch === undefined ? { op: "move_steps", id, steps } : { op: "move_steps", id, steps, pitch });
 }
 
 /**

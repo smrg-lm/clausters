@@ -412,6 +412,16 @@ impl ScoreData {
             .iter()
             .filter(|sel| Some(sel.as_str()) != typed)
         {
+            // **a measure selected on its staff is the measure's paper**, top
+            // line to bottom line across it, and not its five lines
+            if let Some((_, b)) = self.staff_boxes.iter().find(|(id, _)| id == sel) {
+                let b = b.grown(0.5 * self.step).transformed(fit);
+                mesh.rect(
+                    Rect::new(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0),
+                    clausters_gui_draw::theme::with_alpha(color, 0.30),
+                );
+                continue;
+            }
             let fit = self.prim_fit(fit, Some(sel));
             for h in self.boxes_of(sel) {
                 // a hair of page-unit padding so a hairline stem still shows a band

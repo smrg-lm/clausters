@@ -436,7 +436,10 @@ class ScoreEditor(SequenceHandler):
         return self.verb(f"voice_{int(voice)}")
 
     def delete(self) -> bool:
-        """Remove the selected items; what follows them moves earlier."""
+        """Leave silence where the selected notes are: what follows keeps its
+        place, a note of a chord selected alone leaves the chord, and what is
+        written beside the notes (a slur, a dynamic) is taken away. Time is
+        taken out with `remove_measures`."""
         return self._act({"action": "delete"})
 
     def voice(self, to: "int | None" = None) -> bool:

@@ -671,7 +671,7 @@ def header(*, title: str = "", subtitle: str = "", composer: str = "",
     return out
 
 
-def move_steps(sheet: dict, id: int, steps: int) -> dict:
+def move_steps(sheet: dict, id: int, steps: int, pitch: int | None = None) -> dict:
     """Move an item along the staff by ``steps`` **diatonic** places, up when
     positive -- what dragging a note on the page is.
 
@@ -681,9 +681,14 @@ def move_steps(sheet: dict, id: int, steps: int) -> dict:
     this and `transpose`, which moves by a named *interval* and keeps the
     alteration the arithmetic implies.
 
-    A chord moves whole. Refused on a rest, which has no pitch to move.
+    A chord moves whole, or only its pitch ``pitch`` -- its place among the
+    item's pitches, from 0 -- where one is named. Refused on a rest, which has
+    no pitch to move.
     """
-    return apply(sheet, {"op": "move_steps", "id": id, "steps": steps})
+    op: dict = {"op": "move_steps", "id": id, "steps": steps}
+    if pitch is not None:
+        op["pitch"] = int(pitch)
+    return apply(sheet, op)
 
 
 def set_header(sheet: dict, header: dict) -> dict:

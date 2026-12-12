@@ -52,7 +52,9 @@ pub enum Action {
     Tie,
     /// Turn the selected notes into rests of the same length.
     Silence,
-    /// Remove the selected items; what follows them moves earlier.
+    /// Leave silence where the selected notes are: what follows keeps its
+    /// place, a pitch of a chord selected alone leaves the chord, and a rest
+    /// stays as it is.
     Delete,
     /// Move the selection to the other voice of its staff, or to voice `to`
     /// (from zero) when one is named; rests are left where it was.
@@ -331,9 +333,58 @@ pub fn in_time(sheet: &Sheet, selection: &[u64]) -> Vec<u64> {
     found.into_iter().map(|f| f.3).collect()
 }
 
+/// **The measures a selection names by their staff**: a measure pressed on
+/// its staff, empty or not, is selected as itself, and the verbs asked of
+/// measures read these where no item says which -- an empty measure has
+/// none. The first and the last count from 1; the staves, from 0, are those
+/// the measures were pressed on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Measures {
+    pub first: usize,
+    pub last: usize,
+    pub staves: Vec<usize>,
+}
+
+/// **What a selection says beside its items**: the measures it names by
+/// their staff, and the pitches of a chord it holds without the rest of the
+/// chord -- a notehead pressed on its own.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Scope {
+    pub measures: Option<Measures>,
+    /// `(item, pitch)`: the pitch by its place among the item's pitches,
+    /// from 0. An item named whole has none here.
+    pub pitches: Vec<(u64, usize)>,
+}
+
+impl Scope {
+    /// The pitches of `item` the selection holds alone, or none when it
+    /// holds the item whole.
+    fn pitches_of(&self, item: u64) -> Vec<usize> {
+        self.pitches
+            .iter()
+            .filter(|(id, _)| *id == item)
+            .map(|(_, k)| *k)
+            .collect()
+    }
+}
+
 /// **The operations `action` comes to** over `selection` in `sheet`, in the
 /// order they are applied -- or why there are none.
 pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>, String> {
+    ops_over(sheet, selection, &Scope::default(), action)
+}
+
+/// **[`ops`], with what the selection says beside its items** ([`Scope`]):
+/// the measures it names, so an empty measure is one a verb of measures can
+/// be asked of, and the pitches of a chord it holds alone, which the verbs
+/// of pitch (a move, an accidental, a delete) act on instead of the chord.
+pub fn ops_over(
+    sheet: &Sheet,
+    selection: &[u64],
+    scope: &Scope,
+    action: &Action,
+) -> Result<Vec<Op>, String> {
+    let measures = scope.measures.as_ref();
     if let Action::Op { op } = action {
         return Ok(vec![(**op).clone()]);
     }
@@ -429,6 +480,7 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
             .iter()
             .filter_map(|&id| locate(sheet, id).map(|l| l.staff))
             .collect();
+        on.extend(measures.iter().flat_map(|m| m.staves.iter().copied()));
         on.sort_unstable();
         on.dedup();
         if on.is_empty() { vec![0] } else { on }
@@ -470,14 +522,18 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
         }
         return Ok(vec![Op::SetGroups { groups }]);
     }
-    if ids.is_empty() {
+    if ids.is_empty() && measures.is_none() {
         return Err("select a note first".into());
     }
-    // the measures the selection covers, 1-based, for the verbs asked of them
+    // the measures the selection covers, 1-based, for the verbs asked of
+    // them: those its items are in and those it names by their staff
     let measure_of = |id: u64| locate(sheet, id).map(|l| sheet.grid.position(l.onset).0 + 1);
+    let of_items = ids.iter().filter_map(|&id| measure_of(id));
+    let named = measures.iter().flat_map(|m| [m.first, m.last]);
+    let all: Vec<usize> = of_items.chain(named).collect();
     let (first, last) = (
-        ids.first().copied().and_then(measure_of).unwrap_or(1),
-        ids.last().copied().and_then(measure_of).unwrap_or(1),
+        all.iter().copied().min().unwrap_or(1),
+        all.iter().copied().max().unwrap_or(1),
     );
     match action {
         Action::Measures { edit, count } => {
@@ -576,15 +632,21 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
                 .collect());
         }
         Action::Clef { clef } => {
-            let at = locate(sheet, ids[0]).ok_or("select a note first")?;
+            // at the first item, or at the start of the first measure named
+            let (staff, at) = match ids.first().and_then(|&id| locate(sheet, id)) {
+                Some(at) => (at.staff, at.onset),
+                None => (staves[0], sheet.grid.measure_start(first - 1)),
+            };
             return Ok(vec![Op::SetClef {
-                staff: at.staff,
-                at: at.onset,
+                staff,
+                at,
                 clef: clef.clone(),
             }]);
         }
         Action::Control { kind, text, bpm } => {
-            let on = ids[0];
+            let on = *ids
+                .first()
+                .ok_or("a direction is written at a note: select one")?;
             return Ok(if text.trim().is_empty() && bpm.is_none() {
                 vec![Op::RemoveControl {
                     kind: kind.clone(),
@@ -600,6 +662,10 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
             });
         }
         _ => {}
+    }
+    // what is left is asked of items: a measure named alone has none
+    if ids.is_empty() {
+        return Err("select a note first".into());
     }
     let notes: Vec<u64> = ids
         .iter()
@@ -634,9 +700,22 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
     Ok(match action {
         Action::Move { steps } => {
             need_notes("a move")?;
+            // a pitch of a chord selected alone moves alone
             notes
                 .iter()
-                .map(|&id| Op::MoveSteps { id, steps: *steps })
+                .flat_map(|&id| {
+                    let alone = scope.pitches_of(id);
+                    let pitches: Vec<Option<usize>> = if alone.is_empty() {
+                        vec![None]
+                    } else {
+                        alone.into_iter().map(Some).collect()
+                    };
+                    pitches.into_iter().map(move |pitch| Op::MoveSteps {
+                        id,
+                        steps: *steps,
+                        pitch,
+                    })
+                })
                 .collect()
         }
         Action::Scale { factor } => {
@@ -710,7 +789,32 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
             need_notes("silencing")?;
             notes.iter().map(|&id| Op::Silence { id }).collect()
         }
-        Action::Delete => ids.iter().map(|&id| Op::Delete { id }).collect(),
+        // **a deleted note leaves its silence**, as on paper: what follows
+        // keeps its place in the bar. A pitch of a chord selected alone
+        // leaves the chord, and a rest is already silence. Time is taken out
+        // with the measures (`measures`, `remove`).
+        Action::Delete => notes
+            .iter()
+            .map(|&id| {
+                let alone = scope.pitches_of(id);
+                let pitches = locate(sheet, id)
+                    .map(|l| l.item.pitches())
+                    .unwrap_or_default();
+                if alone.is_empty() || alone.len() >= pitches.len() {
+                    Op::Silence { id }
+                } else {
+                    Op::SetPitches {
+                        id,
+                        pitches: pitches
+                            .iter()
+                            .enumerate()
+                            .filter(|(k, _)| !alone.contains(k))
+                            .map(|(_, p)| *p)
+                            .collect(),
+                    }
+                }
+            })
+            .collect(),
         Action::Voice { to } => {
             let first = locate(sheet, ids[0]).map(|l| l.voice).unwrap_or(0);
             let voice = to.unwrap_or(if first == 0 { 1 } else { 0 });
@@ -751,14 +855,23 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
             notes
                 .iter()
                 .filter_map(|&id| {
+                    // a pitch of a chord selected alone takes it alone
+                    let alone = scope.pitches_of(id);
                     let pitches = locate(sheet, id)?
                         .item
                         .pitches()
                         .iter()
-                        .map(|p| Pitch {
-                            alter: *alter,
-                            forced: true,
-                            ..*p
+                        .enumerate()
+                        .map(|(k, p)| {
+                            if alone.is_empty() || alone.contains(&k) {
+                                Pitch {
+                                    alter: *alter,
+                                    forced: true,
+                                    ..*p
+                                }
+                            } else {
+                                *p
+                            }
                         })
                         .collect();
                     Some(Op::SetPitches { id, pitches })

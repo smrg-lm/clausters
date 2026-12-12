@@ -297,6 +297,18 @@ impl ScoreData {
             self.by_id.entry(h.id.clone()).or_default().push(i as u32);
         }
         self.index_staves();
+        // each staff line id's rectangle, its lines' union: the measure of a
+        // staff, as a press between its lines finds it
+        self.staff_boxes.clear();
+        for h in &self.hits {
+            if !self.staff_ids.contains(&h.id) {
+                continue;
+            }
+            match self.staff_boxes.iter_mut().find(|(id, _)| *id == h.id) {
+                Some((_, b)) => *b = b.union(h.bounds),
+                None => self.staff_boxes.push((h.id.clone(), h.bounds)),
+            }
+        }
         self.rows = vec![Vec::new(); self.staves.len()];
         for (i, h) in self.hits.iter().enumerate() {
             let (x, y) = h.bounds.middle();
@@ -324,7 +336,9 @@ impl ScoreData {
     /// paper.
     ///
     /// **What is drawn under the point answers first**, and only when nothing
-    /// is does what lies within the slop (see the module's docs). In either
+    /// is does what lies within the slop (see the module's docs); a press that
+    /// reaches nothing either way and lands on a staff names the staff of the
+    /// measure it fell in ([`ScoreData::staff_boxes`]). In either
     /// pass **a sounding element wins over anything drawn across it**, and only
     /// then does the smallest box decide: area is a bad proxy for "innermost"
     /// on an engraved page, since a staff line is a hairline the width of the
@@ -360,7 +374,22 @@ impl ScoreData {
             .or_else(|| smallest(under.iter().copied()))
             .map(|h| h.id.as_str())
         };
-        pick(0.0).or_else(|| if reach > 0.0 { pick(reach) } else { None })
+        pick(0.0)
+            .or_else(|| if reach > 0.0 { pick(reach) } else { None })
+            .or_else(|| self.staff_under(px, py))
+    }
+
+    /// **The staff of a measure a press lands on, between its lines**: what
+    /// the page names when the press found no element, so a measure is
+    /// selected by pressing anywhere on its staff -- an empty one too -- and
+    /// not only on a line. Half a space past the outer lines counts, as a
+    /// press on the line itself does.
+    fn staff_under(&self, x: f32, y: f32) -> Option<&str> {
+        let margin = self.step;
+        self.staff_boxes
+            .iter()
+            .find(|(_, b)| x >= b.x0 && x <= b.x1 && y >= b.y0 - margin && y <= b.y1 + margin)
+            .map(|(id, _)| id.as_str())
     }
 }
 

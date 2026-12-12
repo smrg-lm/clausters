@@ -28,11 +28,11 @@ Plaine & Easie.
 
 | Gesture | What it does |
 |---|---|
-| Click on a note | selects it |
+| Click on a note | selects it; on a notehead of a chord, that note alone, and on the chord's stem, the chord |
 | Drag a note | moves it up or down its staff |
-| Click on a staff, off the notes | selects the measure |
+| Click on a staff, off the notes | selects the measure, an empty one too, on that staff |
 | `Ctrl` and a click | adds a note to the selection, or takes it out |
-| `Shift` and a click | extends the selection to there, across the staves between |
+| `Shift` and a click | extends the selection to there, across the staves between; from a measure to another, every measure between |
 | Click on a slur, a dynamic, a hairpin, an ornament or a tempo mark | selects it |
 | Double click on a text of the page | types over it, where it is drawn, as a text field: a click in it places the caret, a double click selects a word, `Shift` and a click or a drag select, `Ctrl+Z` undoes the typing, `Enter`, `Tab` or a click elsewhere writes it and `Escape` leaves it as it was |
 
@@ -42,7 +42,7 @@ selected, another dynamic from the palette replaces it.
 
 | Key | What it does |
 |---|---|
-| `Delete`, `Backspace` | removes what is selected |
+| `Delete`, `Backspace` | leaves silence where the selected notes were, nothing after them moving; takes a selected note out of its chord, and a selected slur, dynamic or mark away |
 | `Up`, `Down` | moves the selected notes a step |
 | `Ctrl+Up`, `Ctrl+Down` | an octave |
 | `Left`, `Right` | selects the item before or after |

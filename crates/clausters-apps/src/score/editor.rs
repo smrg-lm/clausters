@@ -17,7 +17,7 @@ use clausters_document::history::Editable;
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_notation::{
     AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, field_of,
-    item_id, layout_options, measure_id, pitch_near, sheet_to_mei,
+    item_id, layout_options, measure_id, pitch_index, pitch_near, sheet_to_mei,
 };
 use clausters_notation::{Interpretation, default_interpretation, performance};
 
@@ -660,16 +660,25 @@ impl ScoreEditor {
     /// end of the one that ends last, once or over and over; one item picked
     /// is where the pass starts, and it goes on to the end.
     fn pass(&self) -> Value {
+        let measures = self.measures();
         let span = {
             let held = self.held();
             held.sheet().and_then(|sheet| {
                 let ids = verbs::in_time(sheet, &self.items());
-                let first = verbs::locate(sheet, *ids.first()?)?;
-                // the one that ends last, which need not start last
-                let last = ids
+                let located: Vec<_> = ids
                     .iter()
                     .filter_map(|id| verbs::locate(sheet, *id))
-                    .max_by_key(|at| at.onset + at.item.dur())?;
+                    .collect();
+                // where the items start and where the one that ends last
+                // ends, which need not start last; and the measures named,
+                // whole, an empty one too
+                let starts = located.iter().map(|at| at.onset);
+                let ends = located.iter().map(|at| at.onset + at.item.dur());
+                let bars = measures
+                    .as_ref()
+                    .map(|m| sheet.grid.span(m.first - 1, m.last - 1));
+                let start = starts.chain(bars.map(|b| b.0)).min()?;
+                let end = ends.chain(bars.map(|b| b.1)).max()?;
                 // where it is first heard: a repeat is played out before it
                 let beats = |whole: Ratio| {
                     let written = whole.to_f64() * RENDER_BEAT_UNIT as f64;
@@ -678,11 +687,7 @@ impl ScoreEditor {
                         .copied()
                         .unwrap_or(written)
                 };
-                Some((
-                    beats(first.onset),
-                    beats(last.onset + last.item.dur()),
-                    ids.len(),
-                ))
+                Some((beats(start), beats(end), ids.len()))
             })
         };
         match span {
@@ -963,9 +968,10 @@ impl ScoreEditor {
         out
     }
 
-    /// **What a press on `element` selects**: the items of a measure, when it
-    /// fell on a staff's own lines; the item the element is part of; or the
-    /// element itself, where it is no item's (a slur, a clef).
+    /// **What a press on `element` selects**: the measure and its items, when
+    /// it fell on a staff (on its lines or between them); the item the
+    /// element is part of; or the element itself, where it is no item's (a
+    /// slur, a clef).
     fn picked(&self, element: &str) -> Vec<String> {
         if let Some((measure, staff)) = measure_id(element) {
             let held = self.held();
@@ -974,7 +980,25 @@ impl ScoreEditor {
                 .map(|sheet| verbs::measure_items(sheet, measure, staff))
                 .unwrap_or_default();
             drop(held);
-            return self.elements_of(&items);
+            // **the measure is selected as itself**, with what is in it: an
+            // empty one is still a measure a verb can be asked of
+            let mut picked = vec![element.to_string()];
+            picked.extend(self.elements_of(&items));
+            return picked;
+        }
+        // **a notehead of a chord is that note**, in every part the chord
+        // is drawn in; the chord's stem, or a note, is the item whole
+        if let (Some(item), Some(k)) = (item_id(element), pitch_index(element)) {
+            let mut parts: Vec<String> = self
+                .drawn
+                .iter()
+                .filter(|id| item_id(id) == Some(item) && pitch_index(id) == Some(k))
+                .cloned()
+                .collect();
+            if parts.is_empty() {
+                parts.push(element.to_string());
+            }
+            return parts;
         }
         match item_id(element) {
             Some(item) => self.elements_of(&[item]),
@@ -1009,6 +1033,28 @@ impl ScoreEditor {
                     }
                 }
             }
+            "extend" if measure && !self.measures_named().is_empty() => {
+                // **a range of measures**: from the first measure selected to
+                // the one pressed, across the staves between them
+                let named = self.measures_named();
+                let (m0, s0) = named[0];
+                let (m1, s1) = measure_id(element).unwrap_or((m0, s0));
+                let staves = |s: Option<usize>| s.unwrap_or(1);
+                let (a, b) = (staves(s0).min(staves(s1)), staves(s0).max(staves(s1)));
+                let mut range = Vec::new();
+                for m in m0.min(m1)..=m0.max(m1) {
+                    for st in a..=b {
+                        range.extend(self.picked(&format!("m{m}s{st}")));
+                    }
+                }
+                // the anchor stays first, so a second Shift+click extends
+                // from the same measure
+                let anchor = format!("m{m0}s{}", staves(s0));
+                range.retain(|id| *id != anchor);
+                range.insert(0, anchor);
+                self.stretch = true;
+                self.selection = range;
+            }
             "extend" => {
                 let anchor = self.items().first().copied();
                 let target = picked.iter().rev().find_map(|id| item_id(id));
@@ -1037,6 +1083,63 @@ impl ScoreEditor {
                 self.selection = picked;
             }
         }
+    }
+
+    /// **The measures selected as themselves**, each `(measure, staff)` from
+    /// 1 as the page names them, in the order they were picked.
+    fn measures_named(&self) -> Vec<(usize, Option<usize>)> {
+        self.selection
+            .iter()
+            .filter_map(|id| measure_id(id))
+            .collect()
+    }
+
+    /// **The measures the selection names**, as the verbs asked of measures
+    /// read them: the first and the last, and the staves they were pressed
+    /// on. `None` when no measure is selected as itself.
+    fn measures(&self) -> Option<verbs::Measures> {
+        let named = self.measures_named();
+        let first = named.iter().map(|(m, _)| *m).min()?;
+        let last = named.iter().map(|(m, _)| *m).max()?;
+        let mut staves: Vec<usize> = named.iter().filter_map(|(_, s)| s.map(|s| s - 1)).collect();
+        staves.sort_unstable();
+        staves.dedup();
+        Some(verbs::Measures {
+            first,
+            last,
+            staves,
+        })
+    }
+
+    /// **The pitches of a chord the selection holds alone**, `(item, pitch)`
+    /// with the pitch by its place among the item's pitches, from 0: those
+    /// pressed on their noteheads, where the selection does not also name the
+    /// item whole (its stem, a note) or every pitch of it.
+    fn chord_pitches(&self) -> Vec<(u64, usize)> {
+        let mut out: Vec<(u64, usize)> = Vec::new();
+        for item in self.items() {
+            let named = self.selection.iter().filter(|id| item_id(id) == Some(item));
+            let mut alone: Vec<usize> = Vec::new();
+            let mut whole = false;
+            for id in named {
+                match pitch_index(id) {
+                    Some(k) => alone.push(k),
+                    None => whole = true,
+                }
+            }
+            alone.sort_unstable();
+            alone.dedup();
+            let count = {
+                let held = self.held();
+                held.sheet()
+                    .and_then(|sheet| verbs::locate(sheet, item).map(|l| l.item.pitches().len()))
+                    .unwrap_or(0)
+            };
+            if !whole && !alone.is_empty() && alone.len() < count {
+                out.extend(alone.into_iter().map(|k| (item, k)));
+            }
+        }
+        out
     }
 
     /// The selected items, as the model names them, each once.
@@ -1107,6 +1210,14 @@ impl ScoreEditor {
                     return format!("{} elements selected -- Delete takes them away", many.len());
                 }
             }
+        }
+        if let (true, Some(m)) = (items.is_empty(), self.measures()) {
+            let bars = if m.first == m.last {
+                format!("measure {}", m.first)
+            } else {
+                format!("measures {} to {}", m.first, m.last)
+            };
+            return format!("{bars}, empty -- a verb of the Measures menu acts on it");
         }
         match items.as_slice() {
             [] if self.selection.is_empty() => HINT.into(),
@@ -1180,13 +1291,40 @@ impl ScoreEditor {
         // what else was selected stays while the page still draws it: a slur
         // taken away is no longer selected
         let items = self.items();
+        let alone = self.chord_pitches();
         let others: Vec<String> = self
             .selection
             .iter()
             .filter(|id| item_id(id).is_none() && self.drawn.contains(*id))
             .cloned()
             .collect();
-        self.selection = self.elements_of(&items);
+        // a pitch of a chord selected alone stays so, in the parts it is
+        // drawn in now
+        let mut selection: Vec<String> = Vec::new();
+        for item in items {
+            let pitches: Vec<usize> = alone
+                .iter()
+                .filter(|(id, _)| *id == item)
+                .map(|(_, k)| *k)
+                .collect();
+            if pitches.is_empty() {
+                selection.extend(self.elements_of(&[item]));
+                continue;
+            }
+            for k in pitches {
+                let before = selection.len();
+                selection.extend(
+                    self.drawn
+                        .iter()
+                        .filter(|id| item_id(id) == Some(item) && pitch_index(id) == Some(k))
+                        .cloned(),
+                );
+                if selection.len() == before {
+                    selection.push(format!("n{item}-p{}", k + 1));
+                }
+            }
+        }
+        self.selection = selection;
         self.selection.extend(others);
         let mut out: Vec<Correction> = correction(&page, ids, self.scale())
             .into_iter()
@@ -1325,6 +1463,10 @@ impl ScoreEditor {
                 // written beside the notes selected, reads the notes it is
                 // attached to.
                 let items = self.items();
+                let scope = verbs::Scope {
+                    measures: self.measures(),
+                    pitches: self.chord_pitches(),
+                };
                 let attached = selection::attached(&self.selection);
                 let planned = {
                     let held = self.held();
@@ -1344,12 +1486,25 @@ impl ScoreEditor {
                         Some(sheet) if items.is_empty() && !attached.is_empty() => {
                             verbs::ops(sheet, &selection::anchors(&attached), &action)
                         }
-                        Some(sheet) => verbs::ops(sheet, &items, &action),
+                        Some(sheet) => verbs::ops_over(sheet, &items, &scope, &action),
                     }
                 };
-                planned
+                let reason = planned
                     .and_then(|ops| self.edit(&ops, &action.label(), out))
-                    .err()
+                    .err();
+                // a pitch deleted from a chord leaves the chord selected,
+                // whose places have moved up
+                if reason.is_none() && action == Action::Delete && !scope.pitches.is_empty() {
+                    self.selection.retain(|id| pitch_index(id).is_none());
+                    for (item, _) in &scope.pitches {
+                        let whole = format!("n{item}");
+                        if !self.selection.contains(&whole) {
+                            self.selection.push(whole);
+                        }
+                    }
+                    out.selected = Some(self.selection.clone());
+                }
+                reason
             }
         }
     }
@@ -2104,7 +2259,17 @@ impl ScoreEditor {
             let id = self
                 .entered
                 .or_else(|| entry::item_at(&sheet, place).map(Item::id))?;
-            let reason = self.edit(&[Op::MoveSteps { id, steps }], "move", out).err();
+            let reason = self
+                .edit(
+                    &[Op::MoveSteps {
+                        id,
+                        steps,
+                        pitch: None,
+                    }],
+                    "move",
+                    out,
+                )
+                .err();
             return Some((reason, self.corrections()));
         }
         if let Some(n) = verb.strip_prefix("voice_") {

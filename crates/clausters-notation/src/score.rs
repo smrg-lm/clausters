@@ -482,7 +482,11 @@ impl<E: Engraver> Score<E> {
         match item_id(element_id) {
             // The ordinary path: the page named an item of the model, and the
             // move is the model's own verb.
-            Some(id) => self.apply(&Op::MoveSteps { id, steps }),
+            Some(id) => self.apply(&Op::MoveSteps {
+                id,
+                steps,
+                pitch: pitch_index(element_id),
+            }),
             // A document with no model behind it, or an element this layer did
             // not write. The engraver's editor is what is left, and it is why
             // the escape hatch stays.
@@ -812,6 +816,20 @@ pub fn item_id(element_id: &str) -> Option<u64> {
         .ok()
 }
 
+/// **Which pitch of a chord the engraved element `element_id` is**, by its
+/// place among the item's pitches (from 0): `n7-p2` is the second pitch of
+/// item 7, `n7-2-p2` the same pitch in the second part of a chord split
+/// across a barline. `None` for an element that names the item whole (`n7`,
+/// a note or a chord's stem) or no item at all.
+///
+/// The emitter's spelling read back where it is written, as [`item_id`] is.
+pub fn pitch_index(element_id: &str) -> Option<usize> {
+    item_id(element_id)?;
+    let last = element_id.rsplit('-').next()?;
+    let k: usize = last.strip_prefix('p')?.parse().ok()?;
+    k.checked_sub(1)
+}
+
 /// **Which measure, and which staff of it, the engraved element `element_id`
 /// is**, 1-based as a reader counts them -- `m3s2` is measure 3 of staff 2, and
 /// `m3` the measure across every staff (`None` for the staff) -- or `None`
@@ -1124,7 +1142,11 @@ mod model_tests {
         let fake = Fake::with(&mei_of(2));
         let mut score = Score::open(&fake, &mei_of(2)).unwrap();
         let before = score.mei();
-        assert!(!score.apply(&Op::MoveSteps { id: 99, steps: 1 }));
+        assert!(!score.apply(&Op::MoveSteps {
+            id: 99,
+            steps: 1,
+            pitch: None
+        }));
         assert_eq!(score.mei(), before);
     }
 
@@ -1145,13 +1167,35 @@ mod model_tests {
         assert_eq!(item_id("n7-2"), Some(7));
         assert_eq!(item_id("n7-p1"), Some(7));
         assert_eq!(item_id("m1ocu09p"), None);
+        // and which pitch of the chord, where it names one
+        assert_eq!(pitch_index("n7-p1"), Some(0));
+        assert_eq!(pitch_index("n7-2-p3"), Some(2));
+        assert_eq!(pitch_index("n7"), None);
+        assert_eq!(pitch_index("n7-2"), None);
+        assert_eq!(pitch_index("m1ocu09p"), None);
+    }
+
+    /// **One pitch of a chord moves alone**, where the move names it; the
+    /// others stay, and a pitch the chord does not have is refused.
+    #[test]
+    fn one_pitch_of_a_chord_moves_alone() {
+        let sheet = voice_to_sheet(&[Slot::note(vec![60, 64, 67], 8)], "4/4", "G2", "C");
+        let id = sheet.staves[0].voices[0].items[0].id();
+        let moved = crate::move_steps(sheet.clone(), id, 1, Some(1)).unwrap();
+        let steps: Vec<crate::Step> = moved.staves[0].voices[0].items[0]
+            .pitches()
+            .iter()
+            .map(|p| p.step)
+            .collect();
+        assert_eq!(steps, [crate::Step::C, crate::Step::F, crate::Step::G]);
+        assert!(crate::move_steps(sheet, id, 1, Some(3)).is_err());
     }
 
     #[test]
     fn a_rest_says_it_has_no_pitch_rather_than_moving_nothing() {
         let sheet = voice_to_sheet(&[Slot::rest(8)], "4/4", "G2", "C");
         let id = sheet.staves[0].voices[0].items[0].id();
-        let err = crate::move_steps(sheet, id, 1).unwrap_err();
+        let err = crate::move_steps(sheet, id, 1, None).unwrap_err();
         assert!(err.contains("rest"), "{err}");
     }
 
@@ -1161,7 +1205,7 @@ mod model_tests {
         // reading in a key means, and what nobody should have to say.
         let sheet = voice_to_sheet(&[Slot::note(vec![69], 8)], "4/4", "G2", "Eb");
         let id = sheet.staves[0].voices[0].items[0].id();
-        let moved = crate::move_steps(sheet, id, 1).unwrap();
+        let moved = crate::move_steps(sheet, id, 1, None).unwrap();
         let Item::Note { pitches, .. } = &moved.staves[0].voices[0].items[0] else {
             panic!("a note");
         };

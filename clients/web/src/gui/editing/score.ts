@@ -517,7 +517,12 @@ export class ScoreEditor extends SequenceHandler {
         return this.verb(`voice_${voice}`);
     }
 
-    /** Remove the selected items; what follows them moves earlier. */
+    /**
+     * Leave silence where the selected notes are: what follows keeps its
+     * place, a note of a chord selected alone leaves the chord, and what is
+     * written beside the notes (a slur, a dynamic) is taken away. Time is taken
+     * out with `removeMeasures`.
+     */
     delete(): Promise<boolean> {
         return this.#act({ action: "delete" });
     }

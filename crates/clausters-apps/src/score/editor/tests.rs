@@ -367,7 +367,8 @@ fn a_verb_acts_on_what_is_selected_by_what_it_is() {
     assert_eq!(dynamic(&editor, 2), None);
     assert_eq!(shape(&editor).len(), 4);
 
-    // a note and a line picked together: both go
+    // a note and a line picked together: the line goes, and the note
+    // leaves its silence, nothing after it moving
     editor.event(&gesture("element", &[json!("n4")]), 1);
     editor.event(
         &gesture("element", &[json!("a-crescendo-1-3"), json!("toggle")]),
@@ -375,7 +376,16 @@ fn a_verb_acts_on_what_is_selected_by_what_it_is() {
     );
     assert!(editor.act(&json!({"action": "delete"}), 1).changed);
     assert!(spanners(&editor).is_empty());
-    assert_eq!(shape(&editor).len(), 3);
+    let quarter = Ratio::new(1, 4);
+    assert_eq!(
+        shape(&editor),
+        [
+            (quarter, true),
+            (quarter, true),
+            (quarter, true),
+            (quarter, false)
+        ]
+    );
 }
 
 /// The keys act on the selection where the window is not writing notes:
@@ -406,9 +416,18 @@ fn the_keys_act_on_the_selection_outside_note_entry() {
     assert_eq!(steps(&editor), [Step::E, Step::F, Step::E, Step::E]);
     editor.event(&stamped(key("step_down"), 2), 2);
     assert_eq!(steps(&editor), [Step::E; 4]);
-    // Delete takes the selection away, and Escape lets one go
+    // Delete leaves silence where the selection was, and Escape lets one go
     editor.event(&stamped(key("delete"), 3), 3);
-    assert_eq!(shape(&editor).len(), 3);
+    let quarter = Ratio::new(1, 4);
+    assert_eq!(
+        shape(&editor),
+        [
+            (quarter, true),
+            (quarter, false),
+            (quarter, true),
+            (quarter, true)
+        ]
+    );
     editor.event(&stamped(gesture("element", &[json!("n1")]), 4), 4);
     assert_eq!(editor.items(), vec![1]);
     editor.event(&stamped(key("deselect"), 4), 4);
@@ -756,6 +775,110 @@ fn a_press_on_a_staff_selects_its_measure_where_entry_is_off() {
     // a staff's own lines are named by measure and staff
     editor.event(&gesture("element", &[json!("m1s1")]), 1);
     assert_eq!(editor.items(), vec![1, 2, 3, 4]);
+}
+
+/// **A notehead of a chord is that note**: pressed alone, a move, an
+/// accidental and a delete act on that pitch and the chord keeps the rest;
+/// the chord's stem names the chord whole.
+#[test]
+fn a_notehead_of_a_chord_is_selected_and_edited_alone() {
+    let pitch = |step| Pitch {
+        step,
+        alter: 0,
+        octave: 4,
+        forced: false,
+    };
+    let chord = Item::Note {
+        id: 2,
+        pitches: vec![pitch(Step::C), pitch(Step::E), pitch(Step::G)],
+        dur: Ratio::new(1, 4),
+        tie: false,
+        marks: Marks::default(),
+    };
+    let shared = holding(vec![note(1), chord, note(3), note(4)]);
+    let mut editor = ScoreEditor::new(shared, 1);
+    editor.window(IDS, Chrome::default());
+    let steps = |editor: &ScoreEditor| -> Vec<(Step, i32)> {
+        let held = editor.held();
+        held.sheet().unwrap().staves[0].voices[0].items[1]
+            .pitches()
+            .iter()
+            .map(|p| (p.step, p.alter))
+            .collect()
+    };
+    editor.event(&gesture("element", &[json!("n2-p2")]), 1);
+    assert_eq!(editor.items(), vec![2]);
+    assert!(
+        editor
+            .act(&json!({"action": "move", "steps": 1}), 1)
+            .changed
+    );
+    assert_eq!(steps(&editor), [(Step::C, 0), (Step::F, 0), (Step::G, 0)]);
+    assert!(
+        editor
+            .act(&json!({"action": "accidental", "alter": 1}), 1)
+            .changed
+    );
+    assert_eq!(steps(&editor), [(Step::C, 0), (Step::F, 1), (Step::G, 0)]);
+    assert!(editor.act(&json!({"action": "delete"}), 1).changed);
+    assert_eq!(steps(&editor), [(Step::C, 0), (Step::G, 0)]);
+    // which leaves the chord selected whole: a move moves every pitch, as
+    // one on its stem does
+    assert!(
+        editor
+            .act(&json!({"action": "move", "steps": 1}), 1)
+            .changed
+    );
+    assert_eq!(steps(&editor), [(Step::D, 0), (Step::A, 0)]);
+}
+
+/// **A measure with nothing in it is selected as itself**: pressed on its
+/// staff, the selection is the measure, the status line says it is empty,
+/// and a verb asked of measures acts on it.
+#[test]
+fn an_empty_measure_is_selected_and_a_measure_verb_acts_on_it() {
+    // two staves: the upper two bars long, the lower one, so the lower
+    // staff's second measure holds no item
+    let sheet = Sheet {
+        next_id: 13,
+        staves: vec![
+            Staff {
+                clef: "G2".into(),
+                voices: vec![Voice {
+                    items: (1..=8).map(note).collect(),
+                }],
+                ..Staff::default()
+            },
+            Staff {
+                clef: "F4".into(),
+                voices: vec![Voice {
+                    items: (9..=12).map(note).collect(),
+                }],
+                ..Staff::default()
+            },
+        ],
+        ..Sheet::default()
+    };
+    let mei = sheet_to_mei(&sheet).expect("writes");
+    let engraver = AnyEngraver::new(Kept {
+        mei: Mutex::new(String::new()),
+        options: OPTIONS.with(Arc::clone),
+    });
+    let shared = Arc::new(Mutex::new(Score::open(engraver, &mei).expect("opens")));
+    let mut editor = ScoreEditor::new(shared, 1);
+    editor.window(IDS, Chrome::default());
+    editor.event(&gesture("element", &[json!("m2s2")]), 1);
+    assert!(editor.items().is_empty());
+    assert!(
+        editor.describe().starts_with("measure 2, empty"),
+        "{}",
+        editor.describe()
+    );
+    let out = editor.act(&json!({"action": "barline", "kind": "dbl"}), 1);
+    assert!(out.changed, "{:?}", out.refused);
+    // a verb asked of items is refused, with nothing to act on
+    let out = editor.act(&json!({"action": "articulation", "name": "stacc"}), 1);
+    assert!(out.refused.is_some());
 }
 
 #[test]

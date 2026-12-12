@@ -739,17 +739,51 @@ fn a_stroke_is_hit_by_its_distance_from_the_line() {
     assert_eq!(data.hit(ONE, 300.0, 205.0, 6.0), Some("h1"), "beside it");
 }
 
-/// **The staff's own lines take no slop.** Between them is the paper a note
-/// is written on, so a press a hair off a line, in a space, is not the staff.
+/// **The staff's own lines take no slop, and its paper is the measure.** A
+/// press a hair off a line, beside a note, is the note's: the slop that
+/// reaches the note is tried before the staff. A press on the staff's paper,
+/// near nothing, names the staff of the measure it fell in, so a measure is
+/// pressed anywhere on its staff and not only on a line; off the staff it
+/// names nothing.
 #[test]
-fn the_staff_lines_take_no_slop() {
+fn the_staff_lines_take_no_slop_and_their_paper_is_the_measure() {
     let data = one_mark(
-        r#"{"k": "line", "pts": [[0, 200], [1000, 200]], "w": 2, "id": "staff"}"#,
+        r#"{"k": "line", "pts": [[0, 200], [1000, 200]], "w": 2, "id": "staff"},
+           {"k": "line", "pts": [[0, 300], [1000, 300]], "w": 2, "id": "staff"},
+           {"k": "line", "pts": [[500, 210], [520, 210]], "w": 4, "id": "n1"}"#,
         "",
     );
-    assert!(data.staff_ids.contains("staff"));
-    assert_eq!(data.hit(ONE, 500.0, 200.0, 6.0), Some("staff"));
-    assert_eq!(data.hit(ONE, 500.0, 205.0, 6.0), None);
+    assert!(data.staff_ids.contains("staff") && !data.staff_ids.contains("n1"));
+    assert_eq!(data.hit(ONE, 100.0, 200.0, 6.0), Some("staff"), "on a line");
+    assert_eq!(
+        data.hit(ONE, 510.0, 204.0, 6.0),
+        Some("n1"),
+        "beside a note"
+    );
+    assert_eq!(data.hit(ONE, 100.0, 250.0, 6.0), Some("staff"), "its paper");
+    let off = 300.0 + data.step + 5.0;
+    assert_eq!(data.hit(ONE, 100.0, off, 6.0), None, "off the staff");
+}
+
+/// **A staff line is what the page says is one**: a measure narrower than
+/// half the widest still has staff lines, where the page names its ids
+/// `staff` -- the engraver draws a staff measure by measure, and an empty
+/// measure is a narrow one.
+#[test]
+fn a_narrow_measure_has_staff_lines_where_the_page_says_so() {
+    let props: Map<String, Value> = serde_json::from_str(
+        r#"{"vb": [1000, 400], "glyphs": {}, "prims": [
+            {"k": "line", "pts": [[0, 200], [800, 200]], "w": 2, "id": "m1s1"},
+            {"k": "line", "pts": [[0, 240], [800, 240]], "w": 2, "id": "m1s1"},
+            {"k": "line", "pts": [[800, 200], [900, 200]], "w": 2, "id": "m2s1"},
+            {"k": "line", "pts": [[800, 240], [900, 240]], "w": 2, "id": "m2s1"}],
+            "kinds": {"m1s1": "staff", "m2s1": "staff"}}"#,
+    )
+    .unwrap();
+    let data = ScoreData::parse(&props);
+    assert!(data.staff_ids.contains("m2s1"), "{:?}", data.staff_ids);
+    assert_eq!(data.hit(ONE, 850.0, 220.0, 6.0), Some("m2s1"));
+    assert_eq!(data.hit(ONE, 400.0, 220.0, 6.0), Some("m1s1"));
 }
 
 /// **The grid finds what it indexed, across its cells.** A press far from a

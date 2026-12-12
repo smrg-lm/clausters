@@ -131,6 +131,16 @@ impl Bounds {
         (self.x1 - self.x0) * (self.y1 - self.y0)
     }
 
+    /// The smallest box holding both.
+    fn union(self, o: Bounds) -> Bounds {
+        Bounds {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
+    }
+
     fn grown(self, m: f32) -> Bounds {
         Bounds {
             x0: self.x0 - m,
@@ -430,11 +440,17 @@ pub struct ScoreData {
     /// slur, a hairpin, a dynamic and a beam are elements of the score and are
     /// selected by pointing at them, whether or not they sound.
     ///
-    /// Derived here rather than declared, because it is the same geometric rule
-    /// the staves themselves come from -- a line long relative to the page's
-    /// other horizontal strokes -- and a second source for one fact is a second
-    /// answer to it.
+    /// **A staff line is what the engraver says is one**: a horizontal line
+    /// whose id the page names a `staff` ([`ScoreData::kinds`]). The engraver
+    /// draws a staff's lines measure by measure, so a measure narrower than
+    /// half the widest -- an empty one, one whole note -- has lines that a rule
+    /// of length did not count. A page that names no kinds falls back to that
+    /// rule: a line long relative to the page's other horizontal strokes.
     pub staff_ids: std::collections::HashSet<String>,
+    /// **Each staff line id's extent**: the rectangle its lines span, top
+    /// line to bottom line across the measure -- what a press on the staff's
+    /// paper, between the lines, names when it lands on no element.
+    pub staff_boxes: Vec<(String, Bounds)>,
     /// The engraved staves, top to bottom -- derived with the hit index, and
     /// what tells a dragged pitch when it has left the staff.
     pub staves: Vec<Staff>,
@@ -542,6 +558,7 @@ impl Default for ScoreData {
             by_id: HashMap::new(),
             rows: Vec::new(),
             staff_ids: std::collections::HashSet::new(),
+            staff_boxes: Vec::new(),
             staves: Vec::new(),
             selected: Vec::new(),
             step: STEP,
