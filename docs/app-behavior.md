@@ -700,7 +700,12 @@ code that keeps it lives.
   Over the headers Ctrl and the wheel zoom the row under the pointer, and
   Shift and the wheel every row at once, by one factor, held where a row
   would pass its floor or its ceiling so the rows keep their proportions
-  (`Multitrack::scale_rows`).
+  (`Multitrack::scale_rows`); over the content neither is the rows'.
+- **Shift turns the wheel sideways over a time axis**: over any view with
+  one (a multitrack's tracks, a roll, a take) the plain wheel zooms the
+  time and Shift scrolls it, as Shift scrolls a plane sideways
+  (`Gestures::wheel`). *(Asked 2026-12-12: Shift and the wheel over the
+  tracks scrolled the stack, and Ctrl resized a row there.)*
 
 ## State, history and verbs
 

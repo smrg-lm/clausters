@@ -35,7 +35,8 @@ overlap) and drawn (the colours, the range of levels, smooth or not). The settin
 window's, whatever file is shown.
 
 Each view keeps its own vertical: the wheel over the value ruler zooms the
-amplitude or the frequency, and a drag there moves it. The time axis is shared.
+amplitude or the frequency, and a drag there moves it. The time axis is shared:
+the wheel over the take zooms it, and with `Shift` scrolls it.
 
 ## Selecting and editing
 

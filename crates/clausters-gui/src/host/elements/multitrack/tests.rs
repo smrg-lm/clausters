@@ -842,8 +842,8 @@ fn a_track_s_height_is_resolved_at_the_window_s_scale() {
 ///
 /// The plain wheel over the boxes is left to the time axis, which is what it
 /// is over every timeline view here -- so this element declines it, and the
-/// machine behind it goes on to the axis; over the headers it scrolls, and
-/// with Shift there it zooms every row.
+/// machine behind it goes on to the axis, Shift and Ctrl too; over the
+/// headers it scrolls, Ctrl zooms the row under it and Shift every row.
 #[test]
 fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     let m = Metrics::default();
@@ -882,34 +882,45 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     assert!(mt.scroll > 0.0, "the headers scrolled: {}", mt.scroll);
     mt.scroll = 0.0;
 
-    // Shift over the tracks scrolls, and only as far as there is stack below.
-    let shift = Mods {
-        shift: true,
-        ..Mods::default()
-    };
-    assert!(mt.wheel(on_box, (0.0, -1.0), &plain(shift)).is_some());
-    assert!(mt.scroll > 0.0, "it moved down: {}", mt.scroll);
+    // The headers scroll only as far as there is stack below.
+    let none = Mods::default();
     let over = mt.stack(&Metrics::default()).content_height() - rect.h;
     for _ in 0..50 {
-        mt.wheel(on_box, (0.0, -1.0), &plain(shift));
+        mt.wheel(on_track, (0.0, -1.0), &plain(none));
     }
     assert_eq!(mt.scroll, over, "and stops at the last row");
     assert!(
-        mt.wheel(on_box, (0.0, -1.0), &plain(shift)).is_some(),
+        mt.wheel(on_track, (0.0, -1.0), &plain(none)).is_some(),
         "and is still taken there: a stack at its end does nothing, rather \
          than letting the multitrack zoom under the hand"
     );
     assert_eq!(mt.scroll, over, "and nothing moved");
     for _ in 0..60 {
-        mt.wheel(on_box, (0.0, 1.0), &plain(shift));
+        mt.wheel(on_track, (0.0, 1.0), &plain(none));
     }
     assert_eq!(mt.scroll, 0.0, "and back at the top, never above it");
 
-    // Ctrl zooms the row the pointer is on, a track and a curve alike.
+    // **Over the tracks the wheel is the time axis's**, with a modifier
+    // too: Shift scrolls the time and Ctrl is no row's, so both are declined
+    let shift = Mods {
+        shift: true,
+        ..Mods::default()
+    };
     let ctrl = Mods {
         ctrl: true,
         ..Mods::default()
     };
+    let heights: Vec<f32> = mt.tracks.iter().map(|t| t.height).collect();
+    assert!(mt.wheel(on_box, (0.0, -1.0), &plain(shift)).is_none());
+    assert!(mt.wheel(on_box, (0.0, 1.0), &plain(ctrl)).is_none());
+    assert_eq!(mt.scroll, 0.0);
+    assert_eq!(
+        mt.tracks.iter().map(|t| t.height).collect::<Vec<_>>(),
+        heights
+    );
+
+    // Ctrl on the headers zooms the row the pointer is on, a track and a
+    // curve alike.
     let was = mt.tracks[0].height;
     assert!(mt.wheel(on_track, (0.0, 1.0), &plain(ctrl)).is_some());
     assert!(mt.tracks[0].height > was, "the track grew");

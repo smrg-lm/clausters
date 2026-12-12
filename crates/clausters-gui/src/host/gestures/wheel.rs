@@ -265,6 +265,13 @@ impl Gestures {
                     };
                     zoom_timeline_y(host, &mut out, def_id, tid, factor, anchor);
                 }
+                // **Shift turns the wheel sideways**: the time scrolls, a
+                // tenth of the window a notch, up toward the start -- as a
+                // plane's Shift does, on every view with a time axis
+                None if ctx.shift => {
+                    let start = axis.nav.start;
+                    pan_timeline(host, &mut out, def_id, tid, start, steps * 0.1);
+                }
                 None => zoom_timeline(host, &mut out, def_id, tid, axis.body, cx, factor),
             }
             return out;

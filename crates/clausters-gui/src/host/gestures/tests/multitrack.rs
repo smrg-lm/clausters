@@ -313,3 +313,34 @@ fn files_carried_in_from_outside_land_on_the_tracks() {
     let effects = g.carry_off(&mut host, &ctx);
     assert!(!g.carrying() && emitted_args(&effects, 70).is_none());
 }
+
+/// **Shift turns the wheel over the tracks sideways**: the time scrolls,
+/// its length kept, where the plain wheel zooms it.
+#[test]
+fn shift_and_the_wheel_over_the_tracks_scroll_the_time() {
+    let mut host = host_from(
+        r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
+            {"id":70,"type":"multitrack","link":"a","ruler":"samples",
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,48000,0,"",-1, "b","one",96000,48000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut ctx = GestureCtx::new(1, 800, 400);
+    let rect = placed_rect(&host, &ctx, 70);
+    let key = host.timeline_key(70).unwrap();
+    let nav = |host: &Host| host.timelines().state(key).unwrap().nav;
+    let (x, y) = ((rect.x + rect.w * 0.6) as f64, rect.y as f64 + 40.0);
+    let mut g = Gestures::default();
+    // zoomed in first, so there is time to either side
+    for _ in 0..6 {
+        g.wheel(&mut host, &ctx, x, y, 1.0);
+    }
+    let zoomed = nav(&host);
+    assert!(zoomed.len > 0.0);
+    ctx.shift = true;
+    g.wheel(&mut host, &ctx, x, y, -1.0);
+    let moved = nav(&host);
+    assert!(moved.start > zoomed.start, "later: {zoomed:?} -> {moved:?}");
+    assert!((moved.len - zoomed.len).abs() < 1e-6, "the length kept");
+}

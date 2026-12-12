@@ -52,6 +52,7 @@ With any tool:
   notation mode).
 - `Shift` and a drag on the ruler selects a time range; a drag on the grid
   never does.
+- The wheel over the grid zooms the time, and with `Shift` scrolls it.
 
 A note made is selected. With **Snap to grid** on (`G`) a note drawn or moved
 lands on the grid.

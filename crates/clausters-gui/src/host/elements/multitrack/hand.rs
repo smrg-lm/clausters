@@ -945,23 +945,17 @@ impl Multitrack {
 }
 
 impl Multitrack {
-    /// **The stack's own vertical gestures**: scroll it, and zoom one row.
+    /// **The stack's own vertical gestures, over its headers**: the plain
+    /// wheel scrolls the stack, `Ctrl` zooms the row under the cursor (a
+    /// track or an automation row alike, each on its own; the one gesture a
+    /// curve row has for its height) and `Shift` every row at once, in
+    /// proportion. The scroll is clamped to what there is to see -- a stack
+    /// that fits does not move, and one that does not cannot be pushed past
+    /// its last row.
     ///
-    /// The plain wheel stays the **time axis'**, which is what it is over every
-    /// timeline view here and what a hand reaching for a wheel over a
-    /// multitrack means most of the time. The two this adds are the ones the
-    /// stack has and the axis does not:
-    ///
-    /// - `Shift` **scrolls the stack**, so a track that fell off the bottom is
-    ///   reachable. The scroll is clamped to what there is to see -- a stack
-    ///   that fits does not move at all, and one that does not cannot be pushed
-    ///   past its last row, which is the difference between a scroll and a
-    ///   surface that can be lost.
-    /// - `Ctrl` **zooms the row under the cursor**, a track or an automation row
-    ///   alike and each on its own. The bottom-edge drag already zooms a track
-    ///   and is the better gesture for one; this is the one that reaches a
-    ///   curve row, which has no edge to pull, and it is how one row is read
-    ///   closely while the rest stay where they are.
+    /// Over the tracks the wheel is declined: it is the **time axis'**, as
+    /// over every timeline view, plain zooming the time and `Shift`
+    /// scrolling it.
     ///
     /// **A facility, and it says so.** These are here because the example needs
     /// to reach a stack taller than its window, and which modifiers they are is
@@ -979,6 +973,17 @@ impl Multitrack {
         }
         // Up zooms in, which is the direction every other zoom here takes.
         let factor = 1.1f32.powf(steps as f32);
+        // **The rows' wheel is the headers'** *(asked by the user
+        // 2026-12-10 and 2026-12-12)*: the headers are a vertical strip, the
+        // one place a hand looks for the tracks' scroll and their heights.
+        // There the plain wheel scrolls the tracks, Ctrl zooms the row under
+        // the pointer and Shift every row at once. Over the tracks the wheel
+        // is the time axis's, which the machine behind this answers: plain it
+        // zooms the time, Shift scrolls it.
+        let headers = at.0 < f64::from(input.rect.x + input.indent);
+        if !headers {
+            return None;
+        }
         if input.mods.ctrl {
             let row = self.row_kind(input, at.1)?;
             match row {
@@ -997,30 +1002,16 @@ impl Multitrack {
             }
             return Some(Events::none());
         }
-        // **The plain wheel over the headers scrolls the tracks** *(asked by
-        // the user 2026-12-10)*: the headers are a vertical strip, the one
-        // place a hand looks for the tracks' scroll, and a track pushed under
-        // a panel below is reached there. Over the boxes the plain wheel
-        // keeps zooming the time, which is the timeline's.
-        let headers = at.0 < f64::from(input.rect.x + input.indent);
-        // **Shift over the headers zooms every row at once** *(asked by the
-        // user 2026-12-12)*, each by the same factor, as Ctrl zooms the one
-        // under the pointer: the plain wheel already scrolls there.
-        if headers && input.mods.shift {
+        if input.mods.shift {
             self.scale_rows(factor);
             self.scroll = self.clamped_scroll(input.rect, input.metrics, self.scroll);
             return Some(Events::none());
         }
-        if input.mods.shift || (headers && !input.mods.alt) {
-            // **Taken whether it moves or not** *(found 2026-09-12 by the user:
-            // "cuando llega al limite pasa a hacer zoom temporal")*. Passing an
-            // unusable wheel on is the right rule for a *surface* under the
-            // pointer, which is why the scroll plane behind this one keeps it --
-            // and it is the wrong one for a **modifier**, which is an address
-            // rather than a place. Shift said *the stack*, so a stack already
-            // at its end answers by doing nothing: reaching the last track and
-            // having the multitrack zoom under the hand is the gesture turning into
-            // a different gesture at the moment the hand leans on it.
+        if !input.mods.alt {
+            // **Taken whether it moves or not** *(found 2026-09-12 by the
+            // user)*: the headers said *the stack*, so a stack already at its
+            // end answers by doing nothing, rather than the gesture turning
+            // into another one at the moment the hand leans on it.
             self.scroll = self.clamped_scroll(
                 input.rect,
                 input.metrics,

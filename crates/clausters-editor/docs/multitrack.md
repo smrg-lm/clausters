@@ -225,10 +225,10 @@ step of the undo history.
   Track**, a **New Group** or a **New Folder** (over the tracks held, or
   empty), and sets the rows' heights.
 
-**The wheel** over the tracks zooms the time, and over the headers it scrolls
-the tracks up and down. With `Shift` over the headers it makes every row
-taller or shorter at once, in proportion, and over the tracks it scrolls
-them; with `Ctrl` it makes the row under the pointer taller or shorter.
+**The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
+time sideways. Over the headers it scrolls the tracks up and down; with
+`Ctrl` there it makes the row under the pointer taller or shorter, and with
+`Shift` every row at once, in proportion.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
 or mute), drawn in a row under it, or over one control of a box, drawn inside
