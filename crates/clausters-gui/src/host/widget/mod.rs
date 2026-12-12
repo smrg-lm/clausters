@@ -51,6 +51,7 @@ use super::guidef::GuiNode;
 mod apply;
 mod axes;
 pub mod element;
+pub mod in_place;
 pub mod kept;
 pub mod own;
 pub(crate) mod parse;
@@ -776,6 +777,22 @@ impl Widget {
     /// contains.
     pub fn descendants(&self) -> Descendants<'_> {
         Descendants { stack: vec![self] }
+    }
+
+    /// **The name typed in place in this tree**, while one is open: the
+    /// widget whose it is, whether it is a marker's (the ruler's, on the
+    /// widget's axis) rather than its element's, and the field
+    /// ([`InPlaceField`](in_place::InPlaceField)). One at most,
+    /// since a name is given as anything else is pressed.
+    pub(crate) fn in_place(&self) -> Option<(i32, bool, &dyn in_place::InPlaceField)> {
+        self.descendants().find_map(|w| {
+            let id = w.id?;
+            if let Some(field) = w.kind.as_element().and_then(|el| el.in_place()) {
+                return Some((id, false, field));
+            }
+            let naming = w.kind.editor()?.naming.as_ref()?;
+            Some((id, true, &*naming.field))
+        })
     }
 
     /// The widget with id `id` anywhere in this tree.

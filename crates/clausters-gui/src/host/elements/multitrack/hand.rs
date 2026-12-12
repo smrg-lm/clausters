@@ -491,9 +491,6 @@ impl Multitrack {
     /// row; a curve over a box answers for its own points. The slack between
     /// boxes is the container's, which sweeps it.
     pub(super) fn pointer_at(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
-        if let (Some(naming), Some(on)) = (&self.naming, self.on_naming(at, false, input)) {
-            return naming.field.pointer(at, &on);
-        }
         if let Some((_, part)) = self.header_at(input, at) {
             return Some(match part {
                 track::HeaderPart::Edge => Pointer::RowResize,
@@ -534,17 +531,6 @@ impl Multitrack {
     /// marquee -- so a press that found neither goes back to the chain rather
     /// than being swallowed.
     pub(super) fn press_at(&mut self, at: (f64, f64), input: &Input) -> Claim {
-        // **a name being typed**: a press on it places the caret, and one
-        // anywhere else gives the name
-        if self.naming.is_some() {
-            if let Some(on) = self.on_naming(at, false, input) {
-                if let Some(naming) = self.naming.as_mut() {
-                    let _ = naming.field.press(at, &on);
-                }
-                return Claim::take();
-            }
-            return Claim::events(self.finish_naming());
-        }
         self.grab = None;
         self.fading = None;
         self.sizing = None;
@@ -730,13 +716,6 @@ impl Multitrack {
     /// and is not one: it is a control, its value *is* what the hand is doing,
     /// and it reports as it goes exactly as every other control does.
     pub(super) fn dragged(&mut self, at: (f64, f64), input: &Input) -> Events {
-        // a selection swept in the name being typed
-        if let Some(on) = self.on_naming(at, true, input)
-            && let Some(naming) = self.naming.as_mut()
-        {
-            naming.field.drag(at, &on);
-            return Events::none();
-        }
         // A curve in hand follows it, and reports nothing on the way: what it
         // says for itself is one curve's points, and one gesture is one edit.
         if let Some((name, _)) = self.holding.clone()

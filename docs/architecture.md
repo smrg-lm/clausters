@@ -180,6 +180,7 @@ third column is empty is a concept with one implementation.
 | What was used recently | `host::recent` | |
 | The look in force, light, dark or the system's, and the reader's choice of it | `host::look`, followed from the desktop by the native shell and from `prefers-color-scheme` by the page's | |
 | What a status bar shows: its sections, the history and which a reader hid | `host::status`, a dock's one bar its footer's | |
+| A name typed in place over a label: its keys, the window's verbs and actions on it, the pointer on it, the focus leaving it | `host::elements::in_place::InPlace`, which an owner keeps and draws (a track's header, a file list's entry), seen below the elements as `host::widget::in_place::InPlaceField` and driven by `host::gestures::in_place`, which also owns a marker's name | the score's page text typed where it is drawn (`elements::score`, over `text::edit_key`), which draws as the page's text and not as a field |
 | An undo pile | `clausters_document::history` | `host::graphics::textedit::Steps`, a text's own while it is typed in (the field's and the code element's) |
 | A window following what is written | `Host::pan_timeline` (`host::concerns::timeline`), the paging and the edge scroll both | |
 | A scrolled view | `host::scroll` (an axis is a `Span`: its clamp, a notch, a reveal; `notch` reads the modifiers), the bar `controls::ScrollBar` | |

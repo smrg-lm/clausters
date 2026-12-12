@@ -282,6 +282,6 @@ fn markers_of(host: &Host, id: i32) -> (Vec<String>, Option<String>) {
         .expect("a view with a ruler");
     (
         editor.markers.iter().map(|m| m.label.clone()).collect(),
-        editor.naming.as_ref().map(|n| n.text.clone()),
+        editor.naming.as_ref().map(|n| n.field.value().to_string()),
     )
 }

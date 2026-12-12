@@ -1,24 +1,22 @@
 //! **A track's name, typed over its header.**
 //!
-//! A double click on a header opens a field where its name is drawn, the
-//! name selected whole so what is typed replaces it. Enter, or a press
-//! anywhere else, gives the name and asks the owner for it
-//! (`"rename_track" <track> <name>`); Escape gives it up. A name left empty
-//! asks for the track's default (`Track N`, `Group N`, `Folder N`), which is
-//! the owner's to mint. The field is the `text` element's, placed over the
-//! name, as a file chooser places it over an entry it renames.
+//! A double click on a header opens its name typed in place
+//! ([`InPlace`]), over the name, selected whole so what is typed replaces it.
+//! Given, it asks the owner for it (`"rename_track" <track> <name>`); given
+//! up, the track is called what it was. A name left empty asks for the
+//! track's default (`Track N`, `Group N`, `Folder N`), which is the owner's
+//! to mint. The keys, the verbs and the pointer on it are the host's
+//! (`gestures::in_place`), as every name typed in place is.
 
 use super::*;
-use crate::host::elements::text::Text;
+use crate::host::elements::in_place::InPlace;
 
 /// **A name being typed**, and the track it is for.
 #[derive(Debug, Clone)]
 pub(super) struct Naming {
     /// The track, by its name on the wire.
     pub track: String,
-    pub field: Text,
-    /// What the field held before anything was typed.
-    initial: String,
+    pub field: InPlace,
 }
 
 impl Multitrack {
@@ -27,15 +25,9 @@ impl Multitrack {
         let Some(row) = self.tracks.get(i) else {
             return;
         };
-        let shown = row.shown().to_string();
         self.naming = Some(Naming {
             track: row.name.clone(),
-            field: Text::line(
-                &shown,
-                shown.chars().count(),
-                clausters_gui_draw::font::DEFAULT_SIZE,
-            ),
-            initial: shown,
+            field: InPlace::whole(row.shown(), clausters_gui_draw::font::DEFAULT_SIZE),
         });
     }
 
@@ -49,29 +41,14 @@ impl Multitrack {
         (label.w > 0.0 && label.h > 0.0).then_some(label)
     }
 
-    /// `input`, placed on the field, when `at` is on it or `held` there.
-    pub(super) fn on_naming<'a>(
-        &self,
-        at: (f64, f64),
-        held: bool,
-        input: &Input<'a>,
-    ) -> Option<Input<'a>> {
-        let rect = self.naming_rect(input.rect, input.indent, input.metrics)?;
-        (held || rect.contains(at.0, at.1)).then_some(Input {
-            rect,
-            indent: 0.0,
-            ..*input
-        })
-    }
-
     /// **The name given**: asked of the owner, unless it is what the track
     /// was called, and drawn at once (the owner's answer settles it).
     pub(super) fn finish_naming(&mut self) -> Events {
         let Some(naming) = self.naming.take() else {
             return Events::none();
         };
-        let typed = naming.field.value.trim().to_string();
-        if typed == naming.initial {
+        let typed = naming.field.typed().to_string();
+        if naming.field.untouched() || typed == naming.field.initial().trim() {
             return Events::none();
         }
         if let Some(row) = self.tracks.iter_mut().find(|t| t.name == naming.track)
@@ -86,13 +63,7 @@ impl Multitrack {
         ])
     }
 
-    /// The name given up, the track called what it was.
-    pub(super) fn cancel_naming(&mut self) -> Events {
-        self.naming = None;
-        Events::none()
-    }
-
-    /// **Draws the field** over the name, on the ground of a field.
+    /// **Draws the field** over the name.
     pub(super) fn paint_naming(&self, d: &mut Draw, ctx: &Ctx) {
         let (Some(naming), Some(at)) = (
             &self.naming,
@@ -100,15 +71,6 @@ impl Multitrack {
         ) else {
             return;
         };
-        let ground = d.theme.background;
-        d.mesh.rect(at, ground);
-        naming.field.draw(
-            d,
-            &Ctx {
-                rect: at,
-                indent: 0.0,
-                ..*ctx
-            },
-        );
+        naming.field.draw(d, at, Some(ctx.rect), ctx.scale);
     }
 }

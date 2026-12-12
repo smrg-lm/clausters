@@ -52,6 +52,7 @@ mod control;
 pub(crate) mod curve;
 pub(crate) mod docs;
 mod files;
+pub(crate) mod in_place;
 pub(crate) mod keys;
 mod knob;
 mod label;
@@ -72,9 +73,8 @@ pub mod signal;
 mod slider;
 mod table;
 mod text;
-mod tree;
-pub(crate) use text::edit_key;
 mod toggle;
+mod tree;
 pub(crate) mod value_ruler;
 
 /// The constructor for a built-in element name, or `None` when no built-in

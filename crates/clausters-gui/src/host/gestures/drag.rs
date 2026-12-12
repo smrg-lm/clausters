@@ -113,6 +113,10 @@ impl Gestures {
                 out.push(GestureEffect::Redraw(def_id));
             }
             Drag::Carry { .. } => self.carry_step(host, ctx, (cx, cy), false, &mut out),
+            Drag::InPlace => {
+                super::in_place::drag(host, ctx, (cx, cy));
+                out.push(GestureEffect::Redraw(def_id));
+            }
             Drag::Element { at, .. } => {
                 let events = element::with(host, ctx, at, |el, input| el.drag((cx, cy), input));
                 if let Some(mut events) = events {
@@ -430,7 +434,7 @@ impl Gestures {
                 // **A double click on a marker opens its name**: the first
                 // click already went to its moment.
                 Some((i, _)) if self.clicks() >= 2 => {
-                    super::naming::open(host, ctx.def_id, c.id, i, false);
+                    super::in_place::open_marker(host, ctx.def_id, c.id, i, false);
                     out.push(GestureEffect::Redraw(ctx.def_id));
                 }
                 Some((_, time)) => super::nav::locate_at(host, &mut out, ctx, c.id, time),

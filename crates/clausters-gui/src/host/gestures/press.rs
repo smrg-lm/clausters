@@ -135,9 +135,18 @@ impl Gestures {
         // reaching an element.
         self.count_press(ctx, cx, cy);
         self.click = None;
-        // **A press anywhere gives the name being typed**, as a field loses
-        // its edit to a click elsewhere; the press then goes on.
-        super::naming::commit(host, &mut out, ctx.def_id);
+        // **A name typed in place takes a press on it**, a caret and a drag
+        // that selects; a press anywhere else gives the name, as a field
+        // loses its edit to a click elsewhere, and then goes on -- unless it
+        // was on the element whose name it is, which only gives it
+        match super::in_place::press(host, &mut out, ctx, (cx, cy), self.clicks()) {
+            Some(super::in_place::Pressed::Field) => {
+                self.drag = Some(Drag::InPlace);
+                return out;
+            }
+            Some(super::in_place::Pressed::Given) => return out,
+            Some(super::in_place::Pressed::Elsewhere) | None => {}
+        }
         // **A press on a hover card selects in it**, and the card stays.
         if self.card_press(host, ctx, cx, cy, &mut out) {
             return out;
@@ -554,7 +563,7 @@ impl Gestures {
                         {
                             editor.markers = markers;
                         }
-                        super::naming::open(host, def_id, id, index, true);
+                        super::in_place::open_marker(host, def_id, id, index, true);
                         out.push(GestureEffect::Redraw(def_id));
                         return true;
                     }
@@ -814,10 +823,11 @@ pub(super) fn note_primary(host: &mut Host, ctx: &GestureCtx) {
     if def != ctx.def_id {
         return;
     }
-    let selected = host
-        .widget_kind(def, id)
-        .and_then(|k| k.as_element())
-        .and_then(|el| el.selected_text());
+    let selected = super::in_place::selected_text(host, def).or_else(|| {
+        host.widget_kind(def, id)
+            .and_then(|k| k.as_element())
+            .and_then(|el| el.selected_text())
+    });
     if let Some(text) = selected {
         host.clipboard.set_primary(&text);
     }
@@ -860,6 +870,11 @@ impl Gestures {
         let Some(text) = host.clipboard.primary() else {
             return out;
         };
+        // a name typed in place takes it where it lands on the field
+        if let Some(typed) = super::in_place::paste_at(host, ctx, (cx, cy), &text) {
+            out.extend(typed);
+            return out;
+        }
         let at = element::At::widget(id, rect, scale, indent);
         let Some(events) = element::with(host, ctx, at, |el, input| {
             el.paste_at((cx, cy), input, &text)

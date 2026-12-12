@@ -82,6 +82,8 @@ pub(super) fn set(
         return; // already there, or already nowhere
     }
     if let Some((def, id)) = from {
+        // a name typed in place over it is given as the focus goes
+        super::in_place::focus_left(host, out, ctx, def, id);
         host.clear_focus();
         // what the element was in the middle of is settled as the focus goes
         let left = host

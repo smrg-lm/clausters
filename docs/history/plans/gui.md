@@ -12052,3 +12052,22 @@ module of its own.
   control says its name and what it holds through `Element::held`, in the
   one wording `status::control_said`, which the lines of a moved control
   now use too.
+
+- ✅ **A name typed in place was written three times** *(2026-12-12, the
+  user, on a track's name field that did not act like a text field;
+  fixed the same day)*. A marker's name was the host's own (a string and a
+  caret over `edit_key`, no history), a file list's entry and a track's
+  header each held a `Text` and forwarded to it by hand the press, the
+  drag, the keys, the verbs, the actions, the paste and the focus. The
+  track's copy forgot parts of that: the old name drew under the field,
+  the window's undo, copy and paste were read from the multitrack behind
+  it, a chord the field did not take acted on the multitrack, and each key
+  was reported to the owner. **Fixed:** one `elements::in_place::InPlace`
+  (the `text` element's line, with its history) that the owner keeps,
+  draws where the label stands and is told was given, given up or edited
+  (`Element::in_place`, `in_place_given`, `in_place_left`,
+  `in_place_edited`); everything else is the host's, once, in
+  `gestures::in_place`, which also owns a marker's name. The owners forward
+  nothing, so none can forget a part; a marker's name gained a field's
+  history and chords. The score's page text is the one copy left (its
+  entry in Found by use).

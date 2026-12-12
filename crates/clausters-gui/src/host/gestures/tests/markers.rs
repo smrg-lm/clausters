@@ -4,9 +4,10 @@ use super::*;
 
 /// **A marker is named before its owner hears of it.** A Ctrl+click on the
 /// ruler puts one down numbered, with its number selected in a name typed
-/// where its label stands: the keys type over it, Enter gives it the name and
-/// only then are the markers reported. Escape takes a new one away again,
-/// unreported; and a double click on a marker opens its name to rename it.
+/// where its label stands: the keys type over it, as a text field's (its undo,
+/// its select all and copy), Enter gives it the name and only then are the
+/// markers reported. Escape takes a new one away again, unreported; and a
+/// double click on a marker opens its name to rename it.
 #[test]
 fn a_marker_is_named_where_it_is_put() {
     let mut host = host_from(
@@ -69,6 +70,15 @@ fn a_marker_is_named_where_it_is_put() {
         g.release(&mut host, &clock, at.0, at.1);
     }
     assert_eq!(markers_of(&host, 60).1.as_deref(), Some("/cue"));
+    // **it is a text field's**: Ctrl+Z takes back what was typed, Ctrl+A
+    // and Ctrl+C copy the name, and none of it reaches the view behind
+    type_in(&g, &mut host, "/stop");
+    let undone = key(&g, &mut host, &ctrl, Key::Char('z')).unwrap();
+    assert!(!has_emit_tag(&undone, 60, "markers"));
+    assert_eq!(markers_of(&host, 60).1.as_deref(), Some("/cue"), "undone");
+    key(&g, &mut host, &ctrl, Key::Char('a'));
+    key(&g, &mut host, &ctrl, Key::Char('c'));
+    assert_eq!(host.clipboard.text(), "/cue", "copied from the name");
     type_in(&g, &mut host, "/go");
     // a press elsewhere gives the name, as a field loses its edit
     let effects = g.press(&mut host, &ctx, away.0, away.1);

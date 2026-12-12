@@ -562,17 +562,16 @@ pub struct EditorProps {
 }
 
 /// **A marker's name as it is being typed** on the ruler, in place of its
-/// label: which marker, the text so far and its caret, and whether the marker
-/// was just added -- the one an Escape takes away again, since its owner never
-/// heard of it.
-#[derive(Debug, Clone, PartialEq)]
+/// label: which marker, the name typed in place
+/// ([`InPlaceField`](super::in_place::InPlaceField)), and whether the
+/// marker was just added -- the one an Escape takes away again, since its
+/// owner never heard of it.
+#[derive(Debug, Clone)]
 pub struct Naming {
     /// The marker, as an index into [`EditorProps::markers`].
     pub index: usize,
-    /// The name so far.
-    pub text: String,
-    /// The insertion point and the selection in it.
-    pub caret: crate::host::graphics::textedit::Caret,
+    /// The name, typed in place.
+    pub field: Box<dyn super::in_place::InPlaceField>,
     /// Whether the marker was added by the gesture that opened the name.
     pub added: bool,
 }

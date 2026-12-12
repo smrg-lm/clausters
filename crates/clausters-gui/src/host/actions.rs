@@ -50,6 +50,14 @@ pub(crate) fn resolve(
     name: &str,
     clip: &Clip,
 ) -> Option<ActionState> {
+    // **a name typed in place answers as the text it is**, wherever the
+    // focus is: its own undo, its own selection, the clipboard
+    if let Some((widget, _, field)) = tree.in_place()
+        && let Some(verb) = verbs::find(verbs::WINDOW, name)
+        && let Some(state) = field.action_state(&verb, ActionTarget::Text { widget }, clip)
+    {
+        return Some(state);
+    }
     if let Some(widget) = focused
         && let Some(el) = tree.find(widget).and_then(|w| w.kind.as_element())
         && let Some(verb) = verbs::find(verbs::WINDOW, name)

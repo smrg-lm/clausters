@@ -105,6 +105,13 @@ already carry it.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
+- ⬜ **The score's page text, typed where it is drawn, is a second name
+  typed in place** *(`crates/clausters-gui/PLAN.md`, Found by use)*. The
+  last copy of what `elements::in_place` is, waiting on that field being
+  drawable by its owner.
+- ⬜ **A marker is hard to read** *(`crates/clausters-gui/PLAN.md`, Found by
+  use)*. **Related:** "A marker is an element of its own", the same plan's
+  Future directions, which is where its drawing would then live.
 
 ## 2. Tests and reviews pending
 
@@ -327,6 +334,7 @@ Named, not enumerated: each is written where it belongs and is read there.
   a generic editor that carries the node's own verbs; a buffer position
   wider than a signal, which `Phasor` into `BufRd` and `BufWr` still needs),
   the GUI's (subpixel antialiasing of text where the desktop asks for it;
+  a marker as an element of its own;
   a steady goniometer; a Tauri wrapper, only a possibility; the page's clipboard
   reaching the browser's; a selected staff edited by its line count; a paste
   that could make tracks), the web client's (type-safe GuiDef/def schemas, a

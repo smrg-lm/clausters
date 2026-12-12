@@ -2259,6 +2259,43 @@ pub trait Element: fmt::Debug {
         Events::none()
     }
 
+    /// **The name typed in place over this element**, while one is open
+    /// ([`InPlace`]): a field over a label the element draws, which the
+    /// element opens, draws where the label stands (and does not draw the
+    /// label under it), and closes when it is given or given up. Everything
+    /// else -- the keys, the window's verbs and actions, the pointer, the
+    /// focus going -- is the host's to drive, so the element forwards
+    /// nothing. `None` by default, and while none is open.
+    ///
+    /// [`InPlace`]: super::in_place::InPlaceField
+    fn in_place(&self) -> Option<&dyn super::in_place::InPlaceField> {
+        None
+    }
+
+    /// The name typed in place, to edit ([`Element::in_place`]).
+    fn in_place_mut(&mut self) -> Option<&mut dyn super::in_place::InPlaceField> {
+        None
+    }
+
+    /// **The name typed in place, given**: Enter or Tab, or with `leaving` a
+    /// press elsewhere or the focus going. The element closes it, or keeps
+    /// it open where it refuses the name, and answers what to report.
+    fn in_place_given(&mut self, _leaving: bool) -> Events {
+        Events::none()
+    }
+
+    /// **The name typed in place, given up** (Escape): the element closes
+    /// it, the label as it was.
+    fn in_place_left(&mut self) -> Events {
+        Events::none()
+    }
+
+    /// **The name typed in place, edited**: what to report of it, which is
+    /// nothing until it is given -- a refusal said of it taken back, at most.
+    fn in_place_edited(&mut self) -> Events {
+        Events::none()
+    }
+
     /// Whether a move of the focus onto or off this element is **reported**
     /// (`/gui_event <id> "focus" <1|0>`). `true` by default.
     ///

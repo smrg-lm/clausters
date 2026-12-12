@@ -64,9 +64,9 @@ impl Gestures {
         if let Some(out) = self.popup_key(host, ctx, &key) {
             return Some(out);
         }
-        // **A marker's name being typed takes every key** until it is given
-        // or left (`naming`), as a field does.
-        if let Some(out) = super::naming::key(host, ctx, &key, clipboard) {
+        // **A name typed in place takes every key** until it is given or
+        // left ([`super::in_place`]), whoever drew the label under it.
+        if let Some(out) = super::in_place::key(host, ctx, &key, clipboard) {
             return Some(out);
         }
         // **Tab is the ring's**, unless the focused element keeps it (code,
@@ -348,6 +348,12 @@ impl Gestures {
                 .unwrap_or_else(|| format!("{name} is not available now"));
             host.say(ctx.def_id, Line::of_reason(None, &format!("{name}: {why}")));
             return vec![GestureEffect::Redraw(ctx.def_id)];
+        }
+        // **A name typed in place takes the text's verbs**, before anything
+        // behind it: its undo, its cut, copy and paste, its select all
+        let mut typed = Vec::new();
+        if super::in_place::verb(host, &mut typed, ctx, name, clipboard) {
+            return typed;
         }
         // **Nothing behind a dialog is reached**, by a verb as by the pointer:
         // while one is up only the element focused inside it performs one --

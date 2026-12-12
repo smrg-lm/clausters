@@ -113,10 +113,6 @@ impl WidgetKind {
         self.as_element().is_some_and(Element::accepts_focus)
     }
 
-    /// Whether this widget, focused, is taking **typed text**
-    /// ([`Element::takes_text`]) -- what the browser shell reads to decide
-    /// where the keyboard goes, since composition needs an editable element
-    /// and a canvas is not one.
     /// Whether this widget is a **dialog**: a `layout` carrying `modal`.
     pub fn is_modal(&self) -> bool {
         matches!(self, WidgetKind::Panel { group, .. } if group.modal)
@@ -134,8 +130,13 @@ impl WidgetKind {
         self.as_element().is_none_or(Element::reports_focus)
     }
 
+    /// Whether this widget, focused, is taking **typed text**
+    /// ([`Element::takes_text`], or a name typed in place over it) -- what
+    /// the browser shell reads to decide where the keyboard goes, since
+    /// composition needs an editable element and a canvas is not one.
     pub fn takes_text(&self) -> bool {
-        self.as_element().is_some_and(Element::takes_text)
+        self.as_element()
+            .is_some_and(|el| el.takes_text() || el.in_place().is_some())
     }
 
     /// Whether this widget navigates a **measured x axis of its own** -- a

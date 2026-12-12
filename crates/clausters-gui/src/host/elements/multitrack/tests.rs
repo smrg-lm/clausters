@@ -2,7 +2,7 @@
 
 use super::props::from_props;
 use super::*;
-use crate::host::widget::element::{Mods, TimeSpace};
+use crate::host::widget::element::{Key, Mods, TimeSpace};
 
 /// A widget placed on a navigation group whose window is the whole multitrack,
 /// with a header gutter wide enough to have a body beside it.
@@ -1844,8 +1844,8 @@ fn the_header_selects_a_track_and_delete_takes_it_away() {
     mt.release(beside(0), true, &inp);
     assert_eq!(mt.tracks.len(), 2, "and nothing was added");
     assert_eq!(mt.track, Some(0), "the track pointed at is held");
-    assert!(mt.takes_text(), "its name is open");
-    let _ = mt.blur();
+    assert!(mt.in_place().is_some(), "its name is open");
+    let _ = mt.in_place_given(true);
 
     // Delete with a track in hand is the track's, and the boxes on it go
     // with it -- one payload, because the rows report is the multitrack's tracks
@@ -4475,8 +4475,8 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
 
 /// **A double click on a header names its track**: a field over the name,
 /// the name selected whole; what is typed replaces it, Enter asks the owner
-/// for it and draws it at once, Escape gives it up, and a press elsewhere
-/// gives it as Enter does. A name left as it was asks nothing.
+/// for it and draws it at once, Escape gives it up, and leaving gives it as
+/// Enter does. A name left as it was asks nothing.
 #[test]
 fn a_double_click_on_a_header_names_its_track() {
     let m = Metrics::default();
@@ -4490,7 +4490,8 @@ fn a_double_click_on_a_header_names_its_track() {
     let on = (150.0, f64::from(row.y + row.h * 0.5));
     let mut clipboard = crate::host::clipboard::Clip::default();
     let mut typed = |mt: &mut Multitrack, key: Key| {
-        mt.key(
+        crate::host::elements::in_place::key(
+            mt,
             &key,
             &mut KeyInput {
                 mods: Mods::default(),
@@ -4502,7 +4503,7 @@ fn a_double_click_on_a_header_names_its_track() {
     };
     let twice = Input { clicks: 2, ..inp };
     let _ = mt.press(on, &twice);
-    assert!(mt.takes_text() && mt.takes_escape(), "a field is open");
+    assert!(mt.in_place().is_some(), "a field is open");
     let field = mt.naming_rect(rect, 200.0, &m).expect("over the name");
     assert!(
         field.x >= rect.x + track::nest_column_w(&m),
@@ -4521,7 +4522,7 @@ fn a_double_click_on_a_header_names_its_track() {
         ]]
     );
     assert_eq!(mt.tracks[0].shown(), "Bass", "drawn at once");
-    assert!(!mt.takes_text());
+    assert!(mt.in_place().is_none());
 
     // Escape gives it up
     let _ = mt.press(on, &twice);
@@ -4530,11 +4531,12 @@ fn a_double_click_on_a_header_names_its_track() {
     assert!(left.into_messages().is_empty());
     assert_eq!(mt.tracks[0].shown(), "Bass");
 
-    // a press elsewhere gives it; one left as it was asks nothing
+    // leaving gives it (a press elsewhere, the focus going: the host's);
+    // one left as it was asks nothing
     let _ = mt.press(on, &twice);
-    let Claim::Take(take) = mt.press((450.0, on.1), &inp) else {
-        panic!("the press gives the name")
-    };
-    assert!(take.events.into_messages().is_empty(), "unchanged");
-    assert!(!mt.takes_text());
+    assert!(
+        mt.in_place_given(true).into_messages().is_empty(),
+        "unchanged"
+    );
+    assert!(mt.in_place().is_none());
 }

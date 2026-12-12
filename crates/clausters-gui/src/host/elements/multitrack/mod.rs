@@ -22,7 +22,6 @@
 //! application's, opened on its own.
 
 use clausters_core::wire::osc::OscType;
-use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
@@ -35,9 +34,10 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, Input, Key, KeyInput, Loaded, Needs, OnAxis, Samples,
-    SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
+    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, SlotFill,
+    SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
 };
+use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
 use crate::host::widget::size::Natural;
 use crate::host::widget::{EditorProps, GestureMap, Rate, RulerY, SourceWindow};
@@ -685,70 +685,29 @@ impl Element for Multitrack {
     fn accepts_focus(&self) -> bool {
         true
     }
-    /// Only while a track's name is typed ([`naming`]).
-    fn takes_text(&self) -> bool {
-        self.naming.is_some()
+    /// A track's name typed over its header ([`naming`]).
+    fn in_place(&self) -> Option<&dyn InPlaceField> {
+        self.naming.as_ref().map(|n| &n.field as &dyn InPlaceField)
     }
-    /// Escape gives up the name being typed, and nothing of the window.
-    fn takes_escape(&self) -> bool {
-        self.naming.is_some()
+    fn in_place_mut(&mut self) -> Option<&mut dyn InPlaceField> {
+        self.naming
+            .as_mut()
+            .map(|n| &mut n.field as &mut dyn InPlaceField)
     }
-    /// The hand went elsewhere: the name typed is given.
-    fn blur(&mut self) -> Events {
+    fn in_place_given(&mut self, _leaving: bool) -> Events {
         self.finish_naming()
     }
-    /// **A key while a name is typed is the name's**: Enter gives it,
-    /// Escape gives it up, and every other key edits it as a field's does
-    /// -- one the field does not take is swallowed rather than handed to
-    /// the window, which would act behind a name half typed.
-    fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        let naming = self.naming.as_mut()?;
-        match key {
-            Key::Enter => Some(self.finish_naming()),
-            Key::Escape => Some(self.cancel_naming()),
-            _ => {
-                naming.field.key(key, input);
-                Some(Events::none())
-            }
-        }
-    }
-    fn selected_text(&self) -> Option<String> {
-        self.naming.as_ref()?.field.selected_text()
-    }
-    fn paste_at(&mut self, at: (f64, f64), input: &Input, text: &str) -> Option<Events> {
-        let on = self.on_naming(at, true, input)?;
-        let did = self.naming.as_mut()?.field.paste_at(at, &on, text);
-        did.map(|_| Events::none())
-    }
-    /// **A name being typed answers the window's actions as text**: its
-    /// own undo, cut, copy, paste and select all, read from the field and
-    /// never from the multitrack behind it.
-    fn action_state(
-        &self,
-        verb: &ActionVerb,
-        target: ActionTarget,
-        clipboard: &crate::host::clipboard::Clip,
-    ) -> Option<ActionState> {
-        self.naming
-            .as_ref()?
-            .field
-            .action_state(verb, target, clipboard)
+    fn in_place_left(&mut self) -> Events {
+        self.naming = None;
+        Events::none()
     }
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
-        // a name being typed takes the window's cut, copy and paste as text,
-        // what it holds told to nobody until it is given
-        if let Some(naming) = self.naming.as_mut() {
-            return naming.field.verb(verb, input).map(|_| Events::none());
-        }
         self.verbed(verb, input)
     }
     fn fit_rows(&mut self) -> bool {
         self.fit_heights()
     }
-    fn command(&mut self, name: &str, input: &mut KeyInput) -> Option<Events> {
-        if let Some(naming) = self.naming.as_mut() {
-            return naming.field.command(name, input).map(|_| Events::none());
-        }
+    fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
         self.commanded(name)
     }
     fn context_menu(

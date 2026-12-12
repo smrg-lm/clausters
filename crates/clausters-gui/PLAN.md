@@ -1540,6 +1540,13 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
+- ⬜ **A marker is an element of its own** *(2026-12-12, the user)*.
+  Markers are the ruler's chrome on a timeline view (`EditorProps::markers`,
+  their gestures in `gestures::nav` and their name in `gestures::in_place`),
+  so only a view with that chrome has them. Any application with a ruler
+  may need them, so they become one reusable element: what a marker is, how
+  it is drawn, put down, moved, named and reported, written once and placed
+  on any ruler.
 - ⬜ **What is selected, one style across the looks** *(2026-12-03, the
   user, after the selection became a grey per look)*. `selected_fill` and
   `selected_edge` are one pair for a note, a box and a track's header, set
@@ -1629,3 +1636,23 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **The score's page text, typed where it is drawn, is a second name
+  typed in place** *(2026-12-12, found while joining the other three into
+  `elements::in_place`)*. A double click on a title or a name of an
+  engraved page types over it (`elements::score`, its `TextEditing`), with
+  a caret, a value and keys of its own over `text::edit_key`: no history,
+  so Ctrl+Z is not its own, and a chord it does not take goes on to the
+  window behind a text half typed -- the defects the track's name field
+  had. It was not moved onto `InPlace` because it draws as the page's text
+  (anchored, scaled with the page, its caret read back through
+  `TextLine`), not as a field. **What it takes:** `InPlace` drawn and read
+  by its owner -- the owner gives the caret's geometry for a press and
+  draws the text, the field keeps the editing, the history and the host's
+  dispatch -- and the score's copy deleted.
+- ⬜ **A marker is hard to read** *(2026-12-12, the user)*. Its arrow and
+  its color do not say which marker it is or set it apart from the
+  ruler's marks, and its name, on the tick row, is lost among the numbers.
+  **What it takes:** colors and an arrow that read, and the name on a tab
+  with a ground of its own above the arrow, shown as the pointer rests on
+  it.

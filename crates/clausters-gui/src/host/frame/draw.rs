@@ -243,19 +243,13 @@ fn draw_naming(d: &mut Draw, strip: Rect, nav: &View, markers: &[Marker], naming
     let m = d.m;
     let scale = m.caption_scale;
     let x = strip.x + strip.w * frac as f32 + marker_w(m) * 0.5 + m.divider_w;
-    let w = (font::width(&naming.text, scale).max(font::width("/address", scale)) + 3.0 * m.pad)
-        .min(strip.w);
+    let text = naming.field.value();
+    let w =
+        (font::width(text, scale).max(font::width("/address", scale)) + 3.0 * m.pad).min(strip.w);
     let x = x.min(strip.x + strip.w - w).max(strip.x);
-    let rect = Rect::new(x, strip.y, w, strip.h);
-    crate::host::graphics::controls::field(
-        d,
-        &naming.text,
-        None,
-        rect,
-        scale,
-        false,
-        Some(naming.caret),
-    );
+    naming
+        .field
+        .draw(d, Rect::new(x, strip.y, w, strip.h), Some(strip), 1.0);
 }
 
 /// **The marker a press at `x` landed on**, as an index into `markers` -- the

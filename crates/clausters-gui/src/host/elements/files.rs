@@ -84,6 +84,7 @@ use crate::host::menu::Entry;
 use crate::host::widget::element::{
     Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Verb, refusal,
 };
+use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::size::Natural;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
@@ -695,14 +696,6 @@ impl Files {
         ))
     }
 
-    /// `input`, the rows', placed on the field the name is typed in, when
-    /// `at` is on it or `held` there.
-    fn on_naming<'a>(&self, at: (f64, f64), held: bool, input: &Input<'a>) -> Option<Input<'a>> {
-        let (rect, list) = self.naming_rect(input.rect, input.scale, input.metrics)?;
-        (held || (rect.contains(at.0, at.1) && list.contains(at.0, at.1)))
-            .then_some(Input { rect, ..*input })
-    }
-
     /// The name given up, and the list as it was.
     fn stop_naming(&mut self) {
         self.keeping(|f| f.naming = None);
@@ -721,7 +714,7 @@ impl Files {
             return self.give_up();
         }
         if let Some(why) = self.chooser.refuses(&naming.folder, naming.typed()) {
-            naming.field.invalid = true;
+            naming.field.set_invalid(true);
             let refused = refusal(naming.tool().name(), &why);
             if leaving {
                 self.stop_naming();
@@ -746,25 +739,13 @@ impl Files {
         let Some(n) = self.naming.as_mut() else {
             return Events::none();
         };
-        if !std::mem::take(&mut n.field.invalid) {
+        if !n.field.set_invalid(false) {
             return Events::none();
         }
         Events::none().and_interface(vec![
             OscType::String("unrefused".into()),
             OscType::String(n.tool().name().into()),
         ])
-    }
-
-    /// What the field the name is typed in did, said of the chooser: what it
-    /// holds is nobody's value until it is given.
-    fn named(&mut self, did: Option<Events>) -> Option<Events> {
-        did.map(|e| {
-            if e == Events::none() {
-                e
-            } else {
-                self.unrefused()
-            }
-        })
     }
 
     /// **A press on column `column`'s header**: the entries ordered by it,
@@ -980,13 +961,7 @@ impl Element for Files {
         if let (Some(naming), Some((at, list))) =
             (&self.naming, self.naming_rect(rect, ctx.scale, ctx.metrics))
         {
-            let outer = d.mesh.clip();
-            d.mesh
-                .set_clip(Some(outer.map_or(list, |c| c.intersect(list))));
-            let ground = d.theme.background;
-            d.mesh.rect(at, ground);
-            naming.field.draw(d, &Ctx { rect: at, ..*ctx });
-            d.mesh.set_clip(outer);
+            naming.field.draw(d, at, Some(list), ctx.scale);
         }
         if let (Some(usage), true) = (self.chooser.usage(), rect.h < ctx.rect.h) {
             let size = self.rows.text_size * ctx.scale;
@@ -1047,13 +1022,8 @@ impl Element for Files {
         self.rows.bars(input)
     }
 
-    /// The arrow: a press picks a row, or sorts by a column. Over a name
-    /// being typed, the field's.
-    fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
-        let input = &self.placed(input);
-        if let (Some(naming), Some(on)) = (&self.naming, self.on_naming(at, false, input)) {
-            return naming.field.pointer(at, &on);
-        }
+    /// The arrow: a press picks a row, or sorts by a column.
+    fn pointer(&self, _at: (f64, f64), _input: &Input) -> Option<Pointer> {
         Some(Pointer::Default)
     }
 
@@ -1061,16 +1031,6 @@ impl Element for Files {
         let input = &self.placed(input);
         if self.rows.press_bar(at, input) {
             return Claim::take();
-        }
-        if let Some(on) = self.on_naming(at, false, input)
-            && let Some(naming) = self.naming.as_mut()
-        {
-            return naming.field.press(at, &on);
-        }
-        // a press elsewhere ends the name typed, and that is all it does:
-        // the rows move under it
-        if self.naming.is_some() {
-            return Claim::events(self.finish_naming(true));
         }
         match self.rows.hit(at, input) {
             Some(Hit::Row(i)) => {
@@ -1112,12 +1072,7 @@ impl Element for Files {
             let items = serde_json::json!([item.path()]);
             return Events::none().and_carry(Carry::new(FILES, items, proxy));
         }
-        if !self.rows.drag_bar(at, input)
-            && let Some(on) = self.on_naming(at, true, input)
-            && let Some(naming) = self.naming.as_mut()
-        {
-            naming.field.drag(at, &on);
-        }
+        self.rows.drag_bar(at, input);
         Events::none()
     }
 
@@ -1184,41 +1139,38 @@ impl Element for Files {
         true
     }
 
-    /// Only while a name is being typed: every other key walks the rows.
-    fn takes_text(&self) -> bool {
-        self.naming.is_some()
+    /// The name typed in the list ([`naming`]).
+    fn in_place(&self) -> Option<&dyn InPlaceField> {
+        self.naming.as_ref().map(|n| &n.field as &dyn InPlaceField)
     }
 
-    /// Escape gives up the name being typed, and not the dialog around it.
-    fn takes_escape(&self) -> bool {
-        self.naming.is_some()
+    fn in_place_mut(&mut self) -> Option<&mut dyn InPlaceField> {
+        self.naming
+            .as_mut()
+            .map(|n| &mut n.field as &mut dyn InPlaceField)
     }
 
-    /// The hand went elsewhere: the name typed is given.
-    fn blur(&mut self) -> Events {
-        self.finish_naming(true)
+    /// The change the name is for asked, or refused where it is typed;
+    /// `leaving`, nothing typed changes nothing and a refusal gives it up.
+    fn in_place_given(&mut self, leaving: bool) -> Events {
+        self.finish_naming(leaving)
     }
 
-    fn selected_text(&self) -> Option<String> {
-        self.naming.as_ref()?.field.selected_text()
+    fn in_place_left(&mut self) -> Events {
+        self.give_up()
     }
 
-    fn paste_at(&mut self, at: (f64, f64), input: &Input, text: &str) -> Option<Events> {
-        let input = &self.placed(input);
-        let on = self.on_naming(at, false, input)?;
-        let did = self.naming.as_mut()?.field.paste_at(at, &on, text);
-        self.named(did)
+    /// Typing again takes a refusal back.
+    fn in_place_edited(&mut self) -> Events {
+        self.unrefused()
     }
 
     fn action_state(
         &self,
         verb: &ActionVerb,
         target: ActionTarget,
-        clipboard: &crate::host::clipboard::Clip,
+        _clipboard: &crate::host::clipboard::Clip,
     ) -> Option<ActionState> {
-        if let Some(naming) = &self.naming {
-            return naming.field.action_state(verb, target, clipboard);
-        }
         let tool = Self::tool_of(verb.name).filter(|t| self.tools.contains(t))?;
         let mut state = ActionState::new(verb, target);
         if let Some(why) = self.idle(tool) {
@@ -1228,12 +1180,8 @@ impl Element for Files {
     }
 
     /// **The window's cut, copy, paste and delete are its tools** while it
-    /// holds the focus; a name being typed takes them as text.
-    fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
-        if let Some(naming) = self.naming.as_mut() {
-            let did = naming.field.verb(verb, input);
-            return self.named(did);
-        }
+    /// holds the focus.
+    fn verb(&mut self, verb: Verb, _input: &mut KeyInput) -> Option<Events> {
         let tool = Self::tool_of(verb.name()).filter(|t| self.tools.contains(t))?;
         if let Some(why) = self.idle(tool) {
             return Some(Events::refused(verb.name(), why));
@@ -1245,40 +1193,25 @@ impl Element for Files {
         Some(Events::none())
     }
 
-    /// A pick of its menu ([`Element::context_menu`]), or the field's the
-    /// name is typed in.
-    fn command(&mut self, name: &str, input: &mut KeyInput) -> Option<Events> {
-        if self.naming.is_none() {
-            if let Some(action) = name.strip_prefix(ACTION) {
-                let file = self.selected_file()?;
-                return Some(
-                    Events::none().and_interface(
-                        ["action", action, &file]
-                            .map(|s| OscType::String(s.into()))
-                            .into(),
-                    ),
-                );
-            }
-            return match Tool::read(name)? {
-                Tool::Delete => self.deleting(),
-                tool => self.use_tool(tool).then(Events::none),
-            };
+    /// A pick of its menu ([`Element::context_menu`]).
+    fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
+        if let Some(action) = name.strip_prefix(ACTION) {
+            let file = self.selected_file()?;
+            return Some(
+                Events::none().and_interface(
+                    ["action", action, &file]
+                        .map(|s| OscType::String(s.into()))
+                        .into(),
+                ),
+            );
         }
-        let did = self.naming.as_mut()?.field.command(name, input);
-        self.named(did)
+        match Tool::read(name)? {
+            Tool::Delete => self.deleting(),
+            tool => self.use_tool(tool).then(Events::none),
+        }
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        if let Some(naming) = self.naming.as_mut() {
-            return match key {
-                Key::Enter => Some(self.finish_naming(false)),
-                Key::Escape => Some(self.give_up()),
-                _ => {
-                    let did = naming.field.key(key, input);
-                    self.named(did)
-                }
-            };
-        }
         if *key == Key::F(2) && self.use_tool(Tool::Rename) {
             return Some(Events::none());
         }
@@ -2143,7 +2076,7 @@ mod tests {
             cursor: None,
             now_ms: 0.0,
         };
-        f.key(key, &mut input)
+        super::super::in_place::key(f, key, &mut input)
     }
 
     fn type_in(f: &mut Files, text: &str) {
@@ -2260,12 +2193,15 @@ mod tests {
         assert!(f.naming.is_none(), "nothing is selected");
         select(&mut f, 2);
         assert!(key_in(&mut f, &Key::F(2)).is_some());
-        assert!(f.takes_text() && f.takes_escape());
-        assert_eq!(f.selected_text().as_deref(), Some("kick"));
+        assert!(f.in_place().is_some(), "a name is open");
+        assert_eq!(
+            super::super::in_place::selected(&f).as_deref(),
+            Some("kick")
+        );
         assert_eq!(names(&f)[2], "", "the field draws the name");
         type_in(&mut f, "snare");
         assert_eq!(key_in(&mut f, &Key::Enter), Some(Events::none()));
-        assert!(!f.takes_escape());
+        assert!(f.in_place().is_none());
         let ask = f.wants_change().expect("asked");
         assert_eq!(
             ask.change,
@@ -2281,7 +2217,7 @@ mod tests {
         // a folder's whole name is selected
         select(&mut f, 1);
         key_in(&mut f, &Key::F(2));
-        assert_eq!(f.selected_text().as_deref(), Some("old"));
+        assert_eq!(super::super::in_place::selected(&f).as_deref(), Some("old"));
     }
 
     /// **A new folder has a row of its own**, its name one no entry has;
@@ -2292,7 +2228,10 @@ mod tests {
         select(&mut f, 2);
         assert!(f.set("tool", &Value::from("new_folder")));
         assert_eq!(names(&f), ["..", "", "old/", "kick.wav", "notes.txt"]);
-        assert_eq!(f.selected_text().as_deref(), Some("New folder"));
+        assert_eq!(
+            super::super::in_place::selected(&f).as_deref(),
+            Some("New folder")
+        );
         assert_eq!(f.selected_file().as_deref(), Some("/takes/kick.wav"));
         key_in(&mut f, &Key::Escape);
         assert_eq!(names(&f), ["..", "old/", "kick.wav", "notes.txt"]);
@@ -2309,7 +2248,10 @@ mod tests {
         after.entries[0].name = "New folder".into();
         answer(&mut f, Ok(after));
         f.set("tool", &Value::from("new_folder"));
-        assert_eq!(f.selected_text().as_deref(), Some("New folder 2"));
+        assert_eq!(
+            super::super::in_place::selected(&f).as_deref(),
+            Some("New folder 2")
+        );
     }
 
     /// **A name that cannot be given is refused where it is typed**, until
@@ -2324,7 +2266,6 @@ mod tests {
             said(key_in(&mut f, &Key::Enter)),
             ["refused rename A name has no slash in it."]
         );
-        assert!(f.naming.as_ref().unwrap().field.invalid);
         assert_eq!(said(key_in(&mut f, &Key::Backspace)), ["unrefused rename"]);
         assert_eq!(asked(&mut f), None);
         f.set("tool", &Value::from("rename"));
@@ -2335,7 +2276,11 @@ mod tests {
         assert_eq!(said(key_in(&mut f, &Key::Enter)), [""; 0]);
         assert!(f.naming.is_none() && asked(&mut f).is_none());
         key_in(&mut f, &Key::F(2));
-        f.naming.as_mut().unwrap().field.value = "notes.txt".into();
+        type_in(&mut f, "notes");
+        for key in [Key::End, Key::Backspace, Key::Backspace, Key::Backspace] {
+            key_in(&mut f, &key);
+        }
+        type_in(&mut f, "txt");
         assert_eq!(
             said(key_in(&mut f, &Key::Enter)),
             ["refused rename notes.txt: there is one already."]
@@ -2346,22 +2291,17 @@ mod tests {
     /// does; with nothing typed, nothing is changed.
     #[test]
     fn leaving_gives_a_name_that_was_typed() {
-        let m = Metrics::default();
         let mut f = with_tools(r#"["new_folder", "rename"]"#);
         f.set("tool", &Value::from("new_folder"));
-        f.blur();
+        f.in_place_given(true);
         assert_eq!(asked(&mut f), None);
         assert!(f.naming.is_none());
         f.set("tool", &Value::from("new_folder"));
-        // a press on the field is the field's: a caret, and not the end
-        let (name, _) = f.naming_rect(input(&m).rect, 1.0, &m).unwrap();
-        let at = (f64::from(name.x + 2.0), f64::from(name.y + name.h * 0.5));
-        assert_eq!(f.pointer(at, &input(&m)), Some(Pointer::Text));
-        f.press(at, &input(&m));
-        assert!(f.naming.is_some());
         key_in(&mut f, &Key::End);
         type_in(&mut f, " b");
-        f.press(on_row(&f, &m, 4), &input(&m));
+        // a press elsewhere on the list gives it, and that is all it does
+        // (the host's: `gestures::in_place`)
+        f.in_place_given(true);
         assert_eq!(
             asked(&mut f),
             Some(Change::MakeFolder("/takes/New folder b".into()))
@@ -2393,7 +2333,7 @@ mod tests {
         assert!(f.use_tool(Tool::NewFile));
         assert_eq!(f.naming.as_ref().unwrap().typed(), "");
         // nothing typed, nothing made
-        f.blur();
+        f.in_place_given(true);
         assert!(f.naming.is_none() && asked(&mut f).is_none());
         f.select_paths(&["/work/synths/bass.py".into()]);
         f.use_tool(Tool::NewFile);

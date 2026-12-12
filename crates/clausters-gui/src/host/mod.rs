@@ -1103,10 +1103,13 @@ impl Host {
     /// none of this -- winit composes for it -- so the answer lives here rather
     /// than in either shell.
     pub fn focus_takes_text(&self, def_id: i32) -> bool {
-        self.focused
-            .filter(|(def, _)| *def == def_id)
-            .and_then(|(_, id)| self.window_def(def_id)?.find(id))
-            .is_some_and(|w| w.kind.takes_text())
+        // a name typed in place takes the keys wherever the focus is
+        self.window_def(def_id).and_then(|t| t.in_place()).is_some()
+            || self
+                .focused
+                .filter(|(def, _)| *def == def_id)
+                .and_then(|(_, id)| self.window_def(def_id)?.find(id))
+                .is_some_and(|w| w.kind.takes_text())
     }
 
     /// Moves the focus to `widget_id` in window `def_id`, replacing whatever

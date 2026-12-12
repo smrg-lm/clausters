@@ -1,11 +1,12 @@
 //! **A name typed in the chooser's list**, where the entry is: over the name
 //! of the one renamed, and in a row of its own for a file or a folder to be
-//! made. The
-//! field is the `text` element's, placed in the row.
+//! made: a name typed in place ([`InPlace`]), whose keys, verbs and pointer
+//! are the host's.
 
-use super::super::text::Text;
+use super::super::in_place::InPlace;
 use super::Item;
 use crate::host::files::{Change, Tool, join, stem_len};
+use crate::host::widget::in_place::InPlaceField;
 
 /// What a new folder is called until something is typed.
 const NEW_FOLDER: &str = "New folder";
@@ -19,9 +20,7 @@ pub(super) struct Naming {
     dir: bool,
     /// The folder it is in, or is made in.
     pub folder: String,
-    pub field: Text,
-    /// What the field held before anything was typed.
-    initial: String,
+    pub field: InPlace,
 }
 
 impl Naming {
@@ -34,8 +33,7 @@ impl Naming {
             stem_len(&entry.name)
         };
         Naming {
-            field: Text::line(&entry.name, selected, size),
-            initial: entry.name.clone(),
+            field: InPlace::new(&entry.name, (0, selected), size),
             folder: entry.folder.clone(),
             dir: entry.dir,
             entry: Some(entry),
@@ -52,8 +50,7 @@ impl Naming {
             n += 1;
         }
         Naming {
-            field: Text::line(&name, name.chars().count(), size),
-            initial: name,
+            field: InPlace::whole(&name, size),
             folder,
             dir: true,
             entry: None,
@@ -64,8 +61,7 @@ impl Naming {
     /// an empty field.
     pub fn file(folder: String, size: f32) -> Naming {
         Naming {
-            field: Text::line("", 0, size),
-            initial: String::new(),
+            field: InPlace::new("", (0, 0), size),
             folder,
             dir: false,
             entry: None,
@@ -83,12 +79,12 @@ impl Naming {
 
     /// The name as typed, without the spaces around it.
     pub fn typed(&self) -> &str {
-        self.field.value.trim()
+        self.field.typed()
     }
 
     /// Whether what it holds is what it held before anything was typed.
     pub fn untouched(&self) -> bool {
-        self.field.value == self.initial
+        self.field.untouched()
     }
 
     /// Whether the entry keeps the name it has.

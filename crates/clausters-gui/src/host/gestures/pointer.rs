@@ -81,6 +81,10 @@ impl Gestures {
         if let Some(pointer) = card::pointer_on(host, ctx, x, y) {
             return pointer;
         }
+        // the I-beam over a name typed in place
+        if let Some(pointer) = super::in_place::pointer(host, ctx, (x, y)) {
+            return pointer;
+        }
         let found = match self.under(host, ctx, x, y) {
             // a list picks, a button is pressed, a dialog's scrim dismisses
             Under::Scrim | Under::Popup | Under::List(..) | Under::CallOff | Under::StatusBar => {

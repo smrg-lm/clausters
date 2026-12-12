@@ -44,6 +44,7 @@ use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box, label_strip, text_box};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
+use clausters_gui_draw::rect::Rect;
 
 /// **The room a single-line field keeps at least**: four figures, enough to
 /// see what is typed around the caret while the rest scrolls.
@@ -170,14 +171,14 @@ fn byte_at(s: &str, n: usize) -> usize {
 }
 
 impl Text {
-    /// **A line typed in place by another element**, as a chooser's entry is
-    /// renamed: it holds `value`, its first `selected` characters selected.
-    pub(super) fn line(value: &str, selected: usize, text_size: f32) -> Text {
+    /// **A line typed in place** ([`super::in_place::InPlace`]): it holds
+    /// `value`, the characters `selected` (`[start, end)`) selected.
+    pub(super) fn line(value: &str, selected: (usize, usize), text_size: f32) -> Text {
         let mut props = Map::new();
         props.insert("value".into(), Value::from(value));
         let mut text = from_props(&props);
         text.text_size = text_size;
-        text.select(&Value::from(vec![0, selected]));
+        text.select(&Value::from(vec![selected.0, selected.1]));
         text
     }
 
@@ -239,6 +240,26 @@ impl Text {
 
     fn events(&self) -> Events {
         Events::value(OscType::String(self.value.clone()))
+    }
+
+    /// **Draws the field in `rect`** at `scale`: the caret and the selection
+    /// only while it is `focused`, since unfocused the value is text like any
+    /// other.
+    pub(super) fn draw_in(&self, d: &mut Draw, rect: Rect, scale: f32, focused: bool) {
+        controls::field_with(
+            d,
+            &self.value,
+            self.label.as_deref(),
+            rect,
+            self.text_size * scale,
+            self.multiline,
+            focused.then_some(self.caret),
+            controls::FieldLook {
+                invalid: self.invalid,
+                placeholder: self.placeholder.as_deref(),
+                ..controls::FieldLook::default()
+            },
+        );
     }
 }
 
@@ -366,22 +387,7 @@ impl Element for Text {
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        controls::field_with(
-            d,
-            &self.value,
-            self.label.as_deref(),
-            ctx.rect,
-            self.text_size * ctx.scale,
-            self.multiline,
-            // The caret and the selection are drawn only while the field is
-            // focused: unfocused, the value is text like any other.
-            ctx.focused.then_some(self.caret),
-            controls::FieldLook {
-                invalid: self.invalid,
-                placeholder: self.placeholder.as_deref(),
-                ..controls::FieldLook::default()
-            },
-        );
+        self.draw_in(d, ctx.rect, ctx.scale, ctx.focused);
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {

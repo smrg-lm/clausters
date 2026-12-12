@@ -177,6 +177,9 @@ enum Drag {
     /// is the group's to pan and not the element's
     /// ([`Take::edge_scroll`](super::widget::element::Take::edge_scroll)).
     Element { at: element::At, edge: bool },
+    /// **A press on a name typed in place** ([`in_place`]): a drag selects
+    /// in it.
+    InPlace,
     /// **Something carried from one element to another** ([`carry`]): what
     /// it is, and the element that takes it where the pointer is now.
     Carry {
@@ -538,8 +541,8 @@ mod effects;
 mod element;
 mod focus;
 mod hover;
+mod in_place;
 mod keys;
-mod naming;
 mod nav;
 mod pointer;
 mod popups;
