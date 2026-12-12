@@ -106,12 +106,21 @@ impl Multitrack {
                 let name = &self.tracks[i].name;
                 let x = rect.x + self.depth(name) as f32 * w;
                 let own = at[i];
-                // under the number, while the folder's own row has room
+                // under the number, a header's toggle as wide as the column
+                // lets it be, while the folder's own row has room
+                let side = (w - m.pad * 0.5).min(m.box_side).max(0.0);
                 let fold = self
                     .folded
                     .as_ref()
                     .filter(|_| self.is_folder(name))
-                    .map(|_| Rect::new(x, own.y + m.pad + caption, w, caption))
+                    .map(|_| {
+                        Rect::new(
+                            x + ((w - side) * 0.5).round(),
+                            own.y + m.pad + caption + m.pad * 0.5,
+                            side,
+                            side,
+                        )
+                    })
                     .filter(|r| r.y + r.h <= own.y + own.h);
                 Some(Column {
                     track: i,
@@ -154,7 +163,7 @@ impl Multitrack {
                 font::text_centered(mesh, &column.label, label, m.caption_scale, theme.text);
             }
             // **`+` on a folded folder, `-` on an open one**: what a press
-            // does to the tracks it holds
+            // does to the tracks it holds, on the toggle a header draws
             if let Some(cell) = column
                 .fold
                 .filter(|c| c.y >= ctx.rect.y && c.y + c.h <= bottom)
@@ -164,7 +173,13 @@ impl Multitrack {
                     .as_ref()
                     .is_some_and(|f| f.contains(&self.tracks[column.track].name));
                 let sign = if folded { "+" } else { "-" };
-                font::text_centered(mesh, sign, cell, m.caption_scale, theme.text);
+                track::draw_toggle(
+                    &mut Draw::new(mesh, m, theme),
+                    cell,
+                    folded,
+                    sign,
+                    theme.selection,
+                );
             }
         }
     }

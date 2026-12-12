@@ -343,6 +343,33 @@ pub fn level_after(from: f32, dy: f64, cell: Rect) -> f32 {
     (from + super::controls::drag_fraction_delta(dy, cell.h)).clamp(0.0, 1.0)
 }
 
+/// **A track's toggle in `r`**: a square of the track's ground with its
+/// `letter`, lit in `lit` while it is `on`. The header's M, S, A and L and a
+/// folder's fold toggle in the nesting band are this one control.
+pub(crate) fn draw_toggle(
+    d: &mut Draw,
+    r: Rect,
+    on: bool,
+    letter: &str,
+    lit: clausters_gui_draw::theme::Color,
+) {
+    let (mesh, m, theme) = d.parts();
+    mesh.rect(r, theme.track);
+    if on {
+        let inset = r.h.min(r.w) * 0.22;
+        mesh.rect(
+            Rect::new(
+                r.x + inset,
+                r.y + inset,
+                r.w - 2.0 * inset,
+                r.h - 2.0 * inset,
+            ),
+            lit,
+        );
+    }
+    font::text_centered(mesh, letter, r, m.caption_scale, theme.text);
+}
+
 /// Draws a header's controls into `band` (the name is drawn by [`draw`], which
 /// owns the ellipsis against the band it actually got).
 fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
@@ -351,21 +378,9 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     draw_meter_strip(mesh, m, theme, parts.meters, &header.meters);
     let mut toggle =
         |rect: Option<Rect>, on: bool, letter: &str, lit: clausters_gui_draw::theme::Color| {
-            let Some(r) = rect else { return };
-            mesh.rect(r, theme.track);
-            if on {
-                let inset = r.h.min(r.w) * 0.22;
-                mesh.rect(
-                    Rect::new(
-                        r.x + inset,
-                        r.y + inset,
-                        r.w - 2.0 * inset,
-                        r.h - 2.0 * inset,
-                    ),
-                    lit,
-                );
+            if let Some(r) = rect {
+                draw_toggle(&mut Draw::new(mesh, m, theme), r, on, letter, lit);
             }
-            font::text_centered(mesh, letter, r, m.caption_scale, theme.text);
         };
     toggle(parts.mute, header.mute == Some(true), "M", theme.warn);
     toggle(parts.solo, header.solo == Some(true), "S", theme.hilite);
