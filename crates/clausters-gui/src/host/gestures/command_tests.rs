@@ -322,15 +322,24 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         .collect();
     assert_eq!(
         labels,
-        ["gain", "pan", "Add Width Curve", "Add Mute Curve"],
+        [
+            "New Track",
+            "New Group",
+            "New Folder",
+            "",
+            "gain",
+            "pan",
+            "Add Width Curve",
+            "Add Mute Curve"
+        ],
         "the track's own entries, and nothing that is not about it"
     );
-    assert!(stack.levels[0].entries[0].marked(), "gain is shown");
-    assert!(!stack.levels[0].entries[1].marked(), "pan is not");
+    assert!(stack.levels[0].entries[4].marked(), "gain is shown");
+    assert!(!stack.levels[0].entries[5].marked(), "pan is not");
     let rows = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap()[0]
         .rows
         .clone();
-    let effects = click(&mut g, &mut host, &ctx, mid(rows[1]));
+    let effects = click(&mut g, &mut host, &ctx, mid(rows[5]));
     assert!(host.popup(1).is_none());
     assert!(
         emitted(&effects).contains(&(
@@ -345,7 +354,7 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
     );
     // ...and the menu opened again says so
     g.context(&mut host, &ctx, at.0, at.1).expect("a menu");
-    assert!(host.popup(1).unwrap().levels[0].entries[1].marked());
+    assert!(host.popup(1).unwrap().levels[0].entries[5].marked());
 }
 
 /// **Over a clip, the clip's own curves** -- and a clip with none says so,

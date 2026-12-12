@@ -4,8 +4,9 @@
 //! What a menu offers here is what has no gesture of its own, and **only what
 //! belongs to what it was opened over** (`docs/app-behavior.md`, "A context
 //! menu is its item's"): over a box, which of its curves are shown, one at a
-//! time; over a track, its curves -- the `A` of a header shows or hides them
-//! all at once -- the group it is in and whether a group sums; over the
+//! time; over a track, a new track, group or folder above or below it, its
+//! curves -- the `A` of a header shows or hides them all at once -- the
+//! group it is in and whether a group sums; over the
 //! stack's empty space under the last track, the panel that holds the
 //! tracks, a new track, group or folder and how tall the rows are as a
 //! whole. A box is moved, trimmed and faded by the hand, and those are not
@@ -38,6 +39,10 @@ const FOLDER_SUM: &str = "folder_sum";
 /// not) over the tracks held, or empty: named as the Track menu names them.
 const MAKE_GROUP: &str = "make_group";
 const MAKE_FOLDER: &str = "make_folder";
+/// A track, a group or a folder made beside a track, at its level, by the
+/// owner: `beside:<verb>:<track>:<0|1>`, below with 1, reported as
+/// `<verb> <track> <0|1>`.
+const BESIDE: &str = "beside";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
@@ -77,16 +82,36 @@ impl Multitrack {
             ];
         };
         let owner = &self.tracks[i].name;
-        let mut out = Vec::new();
+        // **a new row above or below it**, at its level
+        let mut out: Vec<Entry> = [
+            ("New Track", "add_track"),
+            ("New Group", MAKE_GROUP),
+            ("New Folder", MAKE_FOLDER),
+        ]
+        .into_iter()
+        .map(|(label, verb)| {
+            Entry::opens(
+                label,
+                vec![
+                    Entry::action("Above", &format!("{BESIDE}:{verb}:{owner}:0")),
+                    Entry::action("Below", &format!("{BESIDE}:{verb}:{owner}:1")),
+                ],
+            )
+        })
+        .collect();
+        out.push(Entry::separator());
         if self.has_strip(owner) {
             out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
             out.extend(self.curve_offers(&self.curves, owner));
         }
         let groups = self.folder_entries(i);
-        if !out.is_empty() && !groups.is_empty() {
+        if self.has_strip(owner) && !groups.is_empty() {
             out.push(Entry::separator());
         }
         out.extend(groups);
+        if out.last().is_some_and(Entry::is_separator) {
+            out.pop();
+        }
         out
     }
 
@@ -245,6 +270,15 @@ impl Multitrack {
                     OscType::String(SET_FOLDER.into()),
                     OscType::String(track.to_string()),
                     OscType::String(folder.to_string()),
+                ]))
+            }
+            BESIDE => {
+                let (verb, rest) = rest.split_once(':')?;
+                let (track, below) = rest.rsplit_once(':')?;
+                Some(Events::message(vec![
+                    OscType::String(verb.into()),
+                    OscType::String(track.into()),
+                    OscType::Int(i32::from(below == "1")),
                 ]))
             }
             FOLDER_SUM => Some(Events::message(vec![

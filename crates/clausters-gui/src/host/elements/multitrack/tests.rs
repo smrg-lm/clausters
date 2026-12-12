@@ -4149,15 +4149,29 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     let menu = mt.context_at(beside(0), &inp);
     assert_eq!(verbs(&menu), ["folder_sum:f"], "a folder becomes a group");
     assert!(menu.iter().any(|e| e.label == "Convert to Group"));
-    // **a menu is its item's**: a track's offers no new track nor the
-    // rows' heights, which are the empty panel's under the last track
+    // **a menu is its item's**: a track's offers a new row above or below
+    // it, and not the rows' heights, which are the empty panel's
     let labels = |entries: &[crate::host::menu::Entry]| -> Vec<String> {
         entries.iter().map(|e| e.label.clone()).collect()
     };
-    assert!(
-        !labels(&menu)
-            .iter()
-            .any(|l| l.starts_with("New") || l.contains("Heights"))
+    assert!(!labels(&menu).iter().any(|l| l.contains("Heights")));
+    assert_eq!(labels(&menu)[..3], ["New Track", "New Group", "New Folder"]);
+    let beside: Vec<String> = menu[1]
+        .submenu()
+        .expect("above and below")
+        .iter()
+        .filter_map(|e| e.verb.clone())
+        .collect();
+    assert_eq!(beside, ["beside:make_group:f:0", "beside:make_group:f:1"]);
+    assert_eq!(
+        mt.commanded("beside:make_group:f:1")
+            .expect("taken")
+            .into_messages(),
+        vec![vec![
+            OscType::String("make_group".into()),
+            OscType::String("f".into()),
+            OscType::Int(1),
+        ]]
     );
     let under = (f64::from(rect.x) + 4.0, f64::from(at[2].y + at[2].h) + 10.0);
     assert_eq!(

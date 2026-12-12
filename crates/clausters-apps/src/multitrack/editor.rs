@@ -3157,6 +3157,26 @@ impl MultitrackEditor {
             let args = json!({"tracks": tracks, "folder": id(1)});
             return self.mixer_verb(tag, &[args], out);
         }
+        // **A track, a group or a folder made beside a track, from its
+        // header's menu**: `<verb> <track> <0|1>`, below when 1, empty
+        if matches!(
+            tag,
+            mixer_panel::ADD_TRACK_VERB
+                | mixer_panel::MAKE_GROUP_VERB
+                | mixer_panel::MAKE_FOLDER_VERB
+        ) && self.widget.map(i64::from) == Some(widget)
+        {
+            let Some(beside) = values
+                .first()
+                .map(crate::turn::text)
+                .and_then(|t| t.parse::<u64>().ok())
+            else {
+                return (Some("no such track".into()), Vec::new());
+            };
+            let below = values.get(1).is_some_and(|v| number(v) != 0.0);
+            let args = json!({"tracks": [], "beside": beside, "below": below});
+            return self.mixer_verb(tag, &[args], out);
+        }
         // **A folder's sum turned on or off, from the header's menu**
         if tag == mixer_panel::FOLDER_SUM_VERB && self.widget.map(i64::from) == Some(widget) {
             let named = values.first().map(crate::turn::text).unwrap_or_default();

@@ -220,10 +220,13 @@ step of the undo history.
   time, and adds a curve over each control it has none over (**Add Volume
   Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
   one per control of each of its effects, named by the effect and the
-  control, starting at the control's value); over a track it also puts the
-  track in a group or takes it out. Under the last track it makes a **New
-  Track**, a **New Group** or a **New Folder** (over the tracks held, or
-  empty), and sets the rows' heights.
+  control, starting at the control's value); over a track it also makes a
+  **New Track**, a **New Group** or a **New Folder** **Above** or **Below**
+  it, at its level (below a group, after what the group holds; below a
+  group's last track, still in the group), and puts the track in a group or
+  takes it out. Under the last track it makes a **New Track**, a **New
+  Group** or a **New Folder** (over the tracks held, or empty) at the end,
+  and sets the rows' heights.
 
 **The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
 time sideways. Over the headers it scrolls the tracks up and down; with

@@ -505,7 +505,11 @@ under the strip's meter does; on the structure it is the track's
 `make_group(tracks, name=)` (`makeGroup`) makes a group over the tracks
 named, or over the tracks held, or an empty one with none held: it sums
 them through a bus of its own. `make_folder(tracks, name=)` (`makeFolder`)
-makes a folder the same way, a group that does not sum. `set_folder(tracks,
+makes a folder the same way, a group that does not sum. With `beside=` (a
+track) and no tracks, either is made empty beside that track, and
+`add_track(beside, below=)` (`addTrack`) makes a track there: above it, or
+with `below` below it and what it holds, in the group that holds it, as a
+track's menu does. `set_folder(tracks,
 folder)` (`setFolder`) puts tracks in a group or a folder, after the tracks
 it holds, or takes each out of the one that holds it with none named.
 `folder_sum(folder, sum=)` (`folderSum`) makes a folder a group or a group a

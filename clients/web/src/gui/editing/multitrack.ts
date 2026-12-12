@@ -1214,21 +1214,40 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * empty group when none is held): a track above the first of them, in the
      * group that held it, that holds them and sums them through a bus of its
      * own, so the tracks it holds that name no output are heard through it.
-     * Named `Group N` when `name` is not given. One edit.
+     * With `beside` (and no tracks) an empty group is made beside that track,
+     * as {@link MultitrackEditor.addTrack} places a track. Named `Group N`
+     * when `name` is not given. One edit.
      */
-    makeGroup(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
-        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
-        return this.mixerVerb("make_group", undefined, { tracks: ids, ...options });
+    makeGroup(
+        tracks?: Iterable<Track>,
+        options: { name?: string; beside?: Track; below?: boolean } = {},
+    ): Promise<boolean> {
+        return this.mixerVerb("make_group", undefined, besideArgs(tracks, options));
     }
 
     /**
      * **A folder over** `tracks`, as {@link MultitrackEditor.makeGroup} makes a
      * group, that does not sum: it only holds them, and has no strip.
+     * `beside` and `below` place an empty one as they do there.
      * {@link MultitrackEditor.folderSum} turns it into a group. One edit.
      */
-    makeFolder(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
-        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
-        return this.mixerVerb("make_folder", undefined, { tracks: ids, ...options });
+    makeFolder(
+        tracks?: Iterable<Track>,
+        options: { name?: string; beside?: Track; below?: boolean } = {},
+    ): Promise<boolean> {
+        return this.mixerVerb("make_folder", undefined, besideArgs(tracks, options));
+    }
+
+    /**
+     * **A new track beside** `beside`, at its level: right above it, or with
+     * `below` right below it and everything it holds, in the group that holds
+     * it -- a track's menu's *New Track*. One edit.
+     */
+    addTrack(beside: Track, options: { below?: boolean } = {}): Promise<boolean> {
+        return this.mixerVerb("add_track", undefined, {
+            beside: beside.ident,
+            below: options.below ?? false,
+        });
     }
 
     /**
@@ -1737,6 +1756,19 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 }
 
 /** An object's id, or a number taken as one. */
+/** The arguments of a group or a folder made over `tracks`, or beside a track. */
+function besideArgs(
+    tracks: Iterable<Track> | undefined,
+    options: { name?: string; beside?: Track; below?: boolean },
+): Record<string, unknown> {
+    return {
+        tracks: tracks === undefined ? undefined : [...tracks].map((t) => t.ident),
+        name: options.name,
+        beside: options.beside?.ident,
+        below: options.beside === undefined ? undefined : (options.below ?? false),
+    };
+}
+
 function idOf(item: { id: number } | number): number {
     return typeof item === "number" ? item : item.id;
 }

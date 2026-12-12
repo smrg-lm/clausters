@@ -5241,3 +5241,55 @@ fn an_undone_insert_takes_its_row_from_the_effects_panel() {
     let redone = f.import(json!({"verb": "redo"}));
     assert!(redone.effects.iter().any(|e| e["kind"] == "publish"));
 }
+
+/// **A track's menu makes a track, a group or a folder beside it, at its
+/// level**: below a group's last track the new track stays in the group,
+/// below the group it goes after what the group holds, and a group or a
+/// folder made so is empty; one edit each, and a script names the same.
+#[test]
+fn a_row_is_made_beside_a_track_at_its_level() {
+    let mut f = Fixture::new();
+    let measured = f.open("beside", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    for seq in 1..=3 {
+        f.drop(
+            seq,
+            "sources",
+            items.clone(),
+            json!({"at": 0.0, "track": null}),
+        );
+    }
+    let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
+    let (a, b, c) = (tracks(&f)[0].id, tracks(&f)[1].id, tracks(&f)[2].id);
+    f.gesture(39, 4, "make_group", json!([{"tracks": [a.0, b.0]}]));
+    let group = tracks(&f)[0].id;
+    // below the group's last track, from its header's menu: in the group
+    f.gesture(40, 5, "add_track", json!([b.0.to_string(), 1]));
+    let made = tracks(&f)[3].clone();
+    assert_eq!(tracks(&f)[0].children, vec![a, b, made.id]);
+    assert!(!made.is_folder());
+    // below the group itself: after what it holds, at its level
+    f.gesture(40, 6, "make_folder", json!([group.0.to_string(), 1]));
+    let folder = tracks(&f)[4].clone();
+    assert!(folder.is_folder() && folder.children.is_empty() && !folder.sums());
+    assert_eq!(tracks(&f)[5].id, c);
+    assert!(
+        clausters_document::multitrack::routing::folder_of(&f.editor().multitrack(), folder.id)
+            .is_none()
+    );
+    // above a track, by a script: a group there, summing, empty
+    f.gesture(
+        39,
+        7,
+        "make_group",
+        json!([{"tracks": [], "beside": c.0, "below": false}]),
+    );
+    let made = tracks(&f)[5].clone();
+    assert!(made.sums() && made.children.is_empty());
+    assert_eq!(tracks(&f)[6].id, c);
+    // each one edit
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(tracks(&f)[5].id, c);
+}

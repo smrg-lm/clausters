@@ -1006,22 +1006,39 @@ class MultitrackEditor(Marking, HostedEditor):
         named). One edit."""
         return self._mixer_verb("new_bus", track, send=send, name=name)
 
-    def make_group(self, tracks=None, *, name: "str | None" = None) -> bool:
+    def add_track(self, beside, *, below: bool = False) -> bool:
+        """**A new track beside** ``beside`` (a `clausters.document.Track`),
+        at its level: right above it, or with ``below`` right below it and
+        everything it holds, in the group that holds it -- a track's menu's
+        *New Track*. One edit."""
+        return self._mixer_verb("add_track", beside=int(beside._id), below=bool(below))
+
+    def make_group(self, tracks=None, *, name: "str | None" = None,
+                   beside=None, below: bool = False) -> bool:
         """**A group over** ``tracks`` (the tracks held when none are given,
         and an empty group when none is held): a track above the first of
         them, in the group that held it, that holds them and sums them
         through a bus of its own, so the tracks it holds that name no output
-        are heard through it. Named ``Group N`` when ``name`` is not given.
-        One edit."""
+        are heard through it. With ``beside`` (and ``tracks=[]``) an empty
+        group is made beside that track, as `add_track` places a track.
+        Named ``Group N`` when ``name`` is not given. One edit."""
         ids = None if tracks is None else [int(t._id) for t in tracks]
-        return self._mixer_verb("make_group", tracks=ids, name=name)
+        return self._mixer_verb(
+            "make_group", tracks=ids, name=name,
+            beside=None if beside is None else int(beside._id),
+            below=bool(below) if beside is not None else None)
 
-    def make_folder(self, tracks=None, *, name: "str | None" = None) -> bool:
+    def make_folder(self, tracks=None, *, name: "str | None" = None,
+                    beside=None, below: bool = False) -> bool:
         """**A folder over** ``tracks``, as `make_group` makes a group, that
-        does not sum: it only holds them, and has no strip. `folder_sum`
-        turns it into a group. One edit."""
+        does not sum: it only holds them, and has no strip. ``beside`` and
+        ``below`` place an empty one as they do there. `folder_sum` turns it
+        into a group. One edit."""
         ids = None if tracks is None else [int(t._id) for t in tracks]
-        return self._mixer_verb("make_folder", tracks=ids, name=name)
+        return self._mixer_verb(
+            "make_folder", tracks=ids, name=name,
+            beside=None if beside is None else int(beside._id),
+            below=bool(below) if beside is not None else None)
 
     def set_folder(self, tracks=None, folder=None) -> bool:
         """**Put** ``tracks`` **in** ``folder``, a group or a folder (the

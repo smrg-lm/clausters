@@ -236,6 +236,40 @@ pub fn descendants(multitrack: &Multitrack, folder: NodeId) -> Vec<NodeId> {
         .collect()
 }
 
+/// **`track` put beside `beside`, at its level**: right above it, or right
+/// below it and everything it holds, in the folder that holds it (none at
+/// the top of the stack). Where a new row made from a track's own menu
+/// goes, so a track made below a folder's last track stays in that folder
+/// and one made below a folder goes after what it holds.
+pub fn place_beside(
+    tracks: &mut Vec<Track>,
+    track: Track,
+    beside: NodeId,
+    below: bool,
+) -> Result<(), String> {
+    let now = view_of(tracks);
+    let Some(mut at) = tracks.iter().position(|t| t.id == beside) else {
+        return Err("no such track".into());
+    };
+    if below {
+        let held = descendants(&now, beside);
+        at = tracks
+            .iter()
+            .rposition(|t| t.id == beside || held.contains(&t.id))
+            .map_or(at + 1, |last| last + 1);
+    }
+    let id = track.id;
+    let holder = folder_of(&now, beside).map(|f| f.id);
+    tracks.insert(at, track);
+    if let Some(holder) = holder
+        && let Some(folder) = tracks.iter_mut().find(|t| t.id == holder)
+    {
+        folder.children.push(id);
+    }
+    tree_order(tracks);
+    Ok(())
+}
+
 /// **The tracks in the order a stack draws them**: each folder followed by
 /// what it holds, at any depth, and otherwise in the order they were in.
 /// Each folder's [`Track::children`] are written in that order too, so the
@@ -996,6 +1030,65 @@ mod tests {
         assert_eq!(ids(&tracks), vec![8, 3, 9, 1, 2]);
         assert_eq!(tracks[0].children, vec![NodeId(3)], "8 holds only 3");
         assert!(folder_of(&view_of(&tracks), NodeId(9)).is_none());
+    }
+
+    /// **A row made beside a track is at its level**: above it, or below it
+    /// and what it holds, in the folder that holds it.
+    #[test]
+    fn a_row_made_beside_a_track_is_at_its_level() {
+        let before = foldered();
+        // below the folder's last track: still in the folder
+        let mut tracks = before.tracks.clone();
+        place_beside(
+            &mut tracks,
+            Track::new(NodeId(5), NodeId(50)),
+            NodeId(2),
+            true,
+        )
+        .unwrap();
+        assert_eq!(ids(&tracks), vec![9, 1, 2, 5, 3]);
+        assert_eq!(tracks[0].children, vec![NodeId(1), NodeId(2), NodeId(5)]);
+        // above its first track: in it, first
+        let mut tracks = before.tracks.clone();
+        place_beside(
+            &mut tracks,
+            Track::new(NodeId(5), NodeId(50)),
+            NodeId(1),
+            false,
+        )
+        .unwrap();
+        assert_eq!(ids(&tracks), vec![9, 5, 1, 2, 3]);
+        assert_eq!(tracks[0].children, vec![NodeId(5), NodeId(1), NodeId(2)]);
+        // below the folder: after what it holds, at its level
+        let mut tracks = before.tracks.clone();
+        place_beside(
+            &mut tracks,
+            Track::new(NodeId(5), NodeId(50)),
+            NodeId(9),
+            true,
+        )
+        .unwrap();
+        assert_eq!(ids(&tracks), vec![9, 1, 2, 5, 3]);
+        assert_eq!(tracks[0].children, vec![NodeId(1), NodeId(2)]);
+        // above the folder: before it
+        let mut tracks = before.tracks.clone();
+        place_beside(
+            &mut tracks,
+            Track::new(NodeId(5), NodeId(50)),
+            NodeId(9),
+            false,
+        )
+        .unwrap();
+        assert_eq!(ids(&tracks), vec![5, 9, 1, 2, 3]);
+        assert!(
+            place_beside(
+                &mut tracks,
+                Track::new(NodeId(6), NodeId(60)),
+                NodeId(77),
+                true
+            )
+            .is_err()
+        );
     }
 
     /// **A track that plays no regions takes no box**: a box moved, set or

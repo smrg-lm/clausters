@@ -355,6 +355,10 @@ code that keeps it lives.
   lands the same way (`routing::contain_by_place`). *(Found 2026-12-12: a
   group dropped under the stack went into the last group, out of sight
   when that group was folded.)*
+  A row made from a track's menu (*New Track*, *New Group*, *New Folder*,
+  *Above* or *Below*) is instead at that track's level: above it, or below
+  it and what it holds, in the group that holds it
+  (`routing::place_beside`), since the menu names the track it is beside.
 - **What the owner works out from a gesture is told with its answer.** A
   gesture the document takes as drawn is acknowledged and the view keeps
   its picture, but what the edit derives and no hand drew is sent back in

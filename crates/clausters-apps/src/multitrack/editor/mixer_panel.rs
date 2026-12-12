@@ -40,6 +40,11 @@ pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
 /// where all are folded.
 pub const FOLD_VERB: &str = "fold";
 
+/// **The verb that makes a track beside another**, at its level
+/// (`beside`, `below`): a track's menu's *New Track Above* and *Below*. The
+/// Track menu's own *Add track* is the multitrack's, after the track held.
+pub const ADD_TRACK_VERB: &str = "add_track";
+
 /// **The verb that makes a group**: a track that holds the tracks named
 /// (`tracks`) or held, or none, and sums them through a bus of its own.
 pub const MAKE_GROUP_VERB: &str = "make_group";
@@ -75,6 +80,7 @@ pub const MIXER_VERBS: &[&str] = &[
     "set_send",
     "remove_send",
     NEW_BUS_VERB,
+    ADD_TRACK_VERB,
     MAKE_GROUP_VERB,
     MAKE_FOLDER_VERB,
     SET_FOLDER_VERB,
@@ -243,6 +249,14 @@ struct Args {
     /// A folder folded; the other state when none is given.
     #[serde(default)]
     folded: Option<bool>,
+    /// The track a new track, group or folder is made beside, at its level
+    /// ([`routing::place_beside`]); with none, where the verb puts it
+    /// otherwise.
+    #[serde(default)]
+    beside: Option<u64>,
+    /// Below `beside` (and what it holds) rather than above it.
+    #[serde(default)]
+    below: Option<bool>,
 }
 
 /// One widget of the mixer: its name, its type and its props.
@@ -1428,6 +1442,7 @@ impl MultitrackEditor {
         members: &[NodeId],
         name: Option<String>,
         sum: bool,
+        beside: Option<(NodeId, bool)>,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let (mut tracks, mut buses, fresh) = {
@@ -1453,19 +1468,29 @@ impl MultitrackEditor {
         folder.folder = true;
         let id = folder.id;
         let first = tracks.iter().position(|t| members.contains(&t.id));
-        let holder = first.and_then(|at| {
-            let member = tracks[at].id;
-            tracks
-                .iter()
-                .find(|t| t.children.contains(&member))
-                .map(|t| t.id)
-        });
-        tracks.insert(first.unwrap_or(tracks.len()), folder);
-        // the folder that held the first member holds the new one
-        if let Some(holder) = holder
-            && let Some(held) = tracks.iter_mut().find(|t| t.id == holder)
-        {
-            held.children.push(id);
+        match (beside, first) {
+            // **beside a track, at its level**, made from that track's menu
+            (Some((beside, below)), _) => {
+                if let Err(why) = routing::place_beside(&mut tracks, folder, beside, below) {
+                    return (Some(why), Vec::new());
+                }
+            }
+            _ => {
+                let holder = first.and_then(|at| {
+                    let member = tracks[at].id;
+                    tracks
+                        .iter()
+                        .find(|t| t.children.contains(&member))
+                        .map(|t| t.id)
+                });
+                tracks.insert(first.unwrap_or(tracks.len()), folder);
+                // the folder that held the first member holds the new one
+                if let Some(holder) = holder
+                    && let Some(held) = tracks.iter_mut().find(|t| t.id == holder)
+                {
+                    held.children.push(id);
+                }
+            }
         }
         if let Err(why) = routing::put_in_folder(&mut tracks, members, Some(id)) {
             return (Some(why), Vec::new());
@@ -1482,6 +1507,32 @@ impl MultitrackEditor {
         .collect();
         let label = if sum { "make a group" } else { "make a folder" };
         self.mixed(payloads, label, out)
+    }
+
+    /// **A track made beside `beside`**, above it or below it and what it
+    /// holds, in the folder that holds it ([`routing::place_beside`]). One
+    /// edit.
+    fn add_track(
+        &mut self,
+        beside: NodeId,
+        below: bool,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let (mut tracks, fresh) = {
+            let multitrack = self.multitrack();
+            (
+                multitrack.tracks.clone(),
+                clausters_document::multitrack::ids::fresh(&multitrack),
+            )
+        };
+        let track = Track::new(NodeId(fresh), NodeId(fresh + 1));
+        if let Err(why) = routing::place_beside(&mut tracks, track, beside, below) {
+            return (Some(why), Vec::new());
+        }
+        let Ok(payload) = serde_json::to_value(MultitrackIntent::SetTracks { tracks }) else {
+            return (None, Vec::new());
+        };
+        self.mixed(vec![payload], "add a track", out)
     }
 
     /// **`members` put in `folder`**, or taken out of the folder that holds
@@ -1657,7 +1708,16 @@ impl MultitrackEditor {
                     None => self.held_tracks(),
                 };
                 let sum = tag == MAKE_GROUP_VERB;
-                return self.make_folder(&members, args.name, sum, out);
+                let beside = args
+                    .beside
+                    .map(|b| (NodeId(b), args.below.unwrap_or(false)));
+                return self.make_folder(&members, args.name, sum, beside, out);
+            }
+            ADD_TRACK_VERB => {
+                let Some(beside) = args.beside else {
+                    return (Some("a track is made beside a track".into()), Vec::new());
+                };
+                return self.add_track(NodeId(beside), args.below.unwrap_or(false), out);
             }
             SET_FOLDER_VERB => {
                 let members: Vec<NodeId> = match &args.tracks {
