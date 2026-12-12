@@ -1177,6 +1177,8 @@ fn a_tip_slides_in_from_what_it_is_the_tip_of() {
             key: None,
             // at the top of the window: the tip goes under it
             anchor: Rect::new(100.0, 0.0, 60.0, 20.0),
+            fill: None,
+            at_once: false,
         }),
         ..Popups::default()
     };

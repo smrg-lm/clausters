@@ -262,6 +262,10 @@ pub(super) fn tip_at(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Optio
     if let Some(on_bar) = host.status_tip(ctx.def_id, ctx.fb_w, ctx.fb_h, x, y) {
         return on_bar;
     }
+    // **a marker's tab**, of its colour, while the pointer is on its arrow
+    if let Some(tab) = super::nav::marker_tab(host, ctx, x, y) {
+        return Some(tab);
+    }
     let point = hit(host, ctx, x, y)
         .filter(|found| matches!(found.kind, WidgetKind::Custom(_)))
         .and_then(|found| {
@@ -273,6 +277,8 @@ pub(super) fn tip_at(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Optio
                     text: t.text,
                     key: None,
                     anchor: t.anchor,
+                    fill: None,
+                    at_once: false,
                 })
         });
     point.or_else(|| host.tip_at(ctx.def_id, ctx.fb_w, ctx.fb_h, x, y))

@@ -376,7 +376,56 @@ pub(super) fn marker_under(
 ) -> Option<usize> {
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
-    crate::host::frame::marker_at(strip, &nav, markers, cx, host.metrics_for(def_id))
+    crate::host::markers::at(strip, &nav, markers, cx, host.metrics_for(def_id))
+}
+
+/// **The tab of the marker under `(x, y)`**, on a ruler strip: its name, in
+/// its colour, over its arrow, shown as soon as the pointer is on it
+/// ([`crate::host::markers::tab`]). `None` off every marker, and over one
+/// whose name is being typed, which is drawn where it is.
+pub(super) fn marker_tab(
+    host: &Host,
+    ctx: &GestureCtx,
+    x: f64,
+    y: f64,
+) -> Option<crate::host::popup::Tip> {
+    let found = crate::host::interact::hit(host, ctx.def_id, ctx.fb_w, ctx.fb_h, x, y, &|_, _| 1)?;
+    let (id, strip) = found
+        .chain
+        .iter()
+        .rev()
+        .find_map(|f| match (f.id, f.coords) {
+            (Some(id), crate::host::interact::Coords::Time(axis)) if f.ruler => {
+                Some((id, crate::host::frame::ruler_strip(f.rect, axis.body)))
+            }
+            _ => None,
+        })?;
+    if !strip.contains(x, y) {
+        return None;
+    }
+    let editor = host.widget_kind(ctx.def_id, id)?.editor()?;
+    let m = host.metrics_for(ctx.def_id);
+    // the ticks' part of the strip, where the arrows stand, as it is drawn
+    let strip = match editor.spans {
+        Some(_) => crate::host::frame::span_lane(m, strip, editor.dir).1,
+        None => strip,
+    };
+    let i = marker_under(host, ctx.def_id, id, strip, &editor.markers, x)?;
+    if editor.naming.as_ref().is_some_and(|n| n.index == i) {
+        return None;
+    }
+    let (start, len, _) = group_view(host, id)?;
+    let nav = crate::viewport::View { start, len };
+    let (text, hue, anchor) =
+        crate::host::markers::tab(strip, &nav, &editor.markers, i, editor.dir, m)?;
+    Some(crate::host::popup::Tip {
+        widget: id,
+        text,
+        key: None,
+        anchor,
+        fill: Some(hue),
+        at_once: true,
+    })
 }
 
 /// Writes the widget's markers and reports them: the flat `time label color`

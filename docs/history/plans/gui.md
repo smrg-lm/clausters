@@ -5854,6 +5854,36 @@ The milestones:
   section, and never while none does (a settled window ticks nothing it
   is not showing).
 
+## G75 — The marker: one element on every ruler, and one that reads
+
+*(Opened and closed 2026-12-12 by the user, on two notes: the markers were
+very confusing to read, their name better on a tab with a ground of its
+own above them, shown as the pointer rests on one; and a marker should be
+a reusable element, since any application with a ruler may need them.)*
+
+- ✅ **G75 - A marker is one component of the host, and it reads.**
+  *(Done 2026-12-12.)* Markers were already the ruler's chrome on every
+  timeline view (`EditorProps::markers`), but what they are was spread over
+  the frame (the drawing, the arrow's width, the hit test), the gestures
+  and the name. **`host::markers`** holds it now, once: where a marker
+  stands, its arrow, its colour, what a press finds of it and its tab; the
+  frame draws a ruler's markers through it and the gestures hit them
+  through it, and its name typed in place stays `gestures::in_place`'s.
+  **How it reads:** the arrow stands in the ticks' row, as tall as a tick
+  and two characters wide, so it covers none of the numbers it once sat
+  over; it is filled in the marker's colour, or with none of its own in
+  the theme's series palette by its place on the axis, so neighbours
+  differ, and edged in the ruler's ground. Its name is no longer drawn on
+  the tick row, where it read as one more number: it is a **tab** of the
+  marker's colour over the arrow, shown as soon as the pointer is on the
+  arrow -- the host's tooltip, which grew a colour of its own
+  (`Tip::fill`, a `markers::Hue` the theme resolves when it draws) and a
+  way to show at once (`Tip::at_once`), rather than a second card. Where
+  the ruler is at the top of the window there is no room over the arrow,
+  and the tab stands under it by the tooltip's one placing rule. The
+  applications' half, the markers stated on the shared ruler and read back
+  through one module, is `X75` (`docs/history/plans/apps.md`).
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,
@@ -12071,3 +12101,11 @@ module of its own.
   nothing, so none can forget a part; a marker's name gained a field's
   history and chords. The score's page text is the one copy left (its
   entry in Found by use).
+
+- ✅ **A marker is hard to read** *(2026-12-12, the user; fixed the same
+  day by `G75`)*. Its arrow sat over the tick numbers, every marker was
+  the theme's one flag colour, and its name stood on the tick row among
+  the numbers, so a marker read as one more mark. The arrow now stands in
+  the ticks' row, edged and in a colour of its own or of the series
+  palette by its place, and its name is a tab of its colour over the arrow,
+  shown as the pointer reaches it.

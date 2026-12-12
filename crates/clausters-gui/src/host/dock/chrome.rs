@@ -71,6 +71,8 @@ impl Dock {
                 text,
                 key: None,
                 anchor: tab,
+                fill: None,
+                at_once: false,
             };
             let work = Rect::new(0.0, 0.0, self.size.0 as f32, self.size.1 as f32);
             let (mesh, m, theme) = d.parts();

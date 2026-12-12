@@ -86,3 +86,49 @@ fn a_marker_is_named_where_it_is_put() {
     assert!(has_emit_tag(&effects, 60, "markers"));
     assert_eq!(markers_of(&host, 60), (vec!["/go".to_string()], None));
 }
+
+/// **A marker's name is a tab of its colour, shown as the pointer reaches
+/// its arrow**: at once, with no rest, over the arrow; off the arrow there
+/// is none, and the tick row carries no name.
+#[test]
+fn a_markers_name_shows_on_a_tab_as_the_pointer_reaches_it() {
+    let mut host = host_from(
+        r##"{"type":"window","margin":0,"layout":"col","children":[
+            {"id":60,"type":"field","link":9,"h":20,
+             "markers":[1000, "intro", "", 30000, "", "#ff0000"]},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,48000,0,"",-1]}]}"##,
+    );
+    host.sync_track_totals();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let strip = placed_rect(&host, &ctx, 60);
+    let mid = (
+        f64::from(strip.x + strip.w * 0.6),
+        f64::from(strip.y + strip.h * 0.5),
+    );
+    let found = interact::hit(&host, 1, 800, 400, mid.0, mid.1, &|_, _| 1).unwrap();
+    let (_, axis) = interact::time_of(&found.chain).unwrap();
+    let x_of = |t: f64| {
+        f64::from(axis.body.x) + f64::from(axis.body.w) * (t - axis.nav.start) / axis.nav.len
+    };
+    let y = f64::from(strip.y + strip.h * 0.8);
+    let tip = |host: &Host| host.popups(1).and_then(|p| p.tip.clone());
+
+    g.hover(&mut host, &ctx, Some((x_of(1000.0), y)));
+    let shown = tip(&host).expect("a tab, at once");
+    assert_eq!(shown.text, "intro");
+    assert_eq!(shown.fill, Some(crate::host::markers::Hue::Series(0)));
+    assert!(
+        shown.anchor.x <= x_of(1000.0) as f32
+            && x_of(1000.0) as f32 <= shown.anchor.x + shown.anchor.w
+    );
+
+    // off the arrow, no tab; a marker with no name has none either
+    g.hover(&mut host, &ctx, Some((x_of(15000.0), y)));
+    assert!(tip(&host).is_none(), "off every arrow");
+    g.hover(&mut host, &ctx, Some((x_of(30000.0), y)));
+    assert!(tip(&host).is_none(), "a marker with no name");
+}

@@ -123,8 +123,8 @@ impl Gestures {
             (Some(tip), Some(shown)) if (tip.widget, &tip.text) == (shown.0, &shown.1) => {}
             // From one tipped widget onto another while a tip is up, or just
             // after one went: the next one shows at once, which is how a row
-            // of tools is read.
-            (Some(tip), shown) if shown.is_some() || skipping => {
+            // of tools is read. A tab shows at once anyway.
+            (Some(tip), shown) if shown.is_some() || skipping || tip.at_once => {
                 self.rest = None;
                 changed |= host.set_tip(def_id, Some(tip));
             }

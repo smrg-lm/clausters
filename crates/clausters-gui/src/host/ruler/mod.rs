@@ -25,7 +25,7 @@ mod scale;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use draw::{Look, Shared, TICK_LABEL_TOP};
+pub(crate) use draw::{Look, Shared, TICK_H};
 pub(crate) use scale::{
     Scale, Tick, TimeUnit, axis_floor, bars_in, display_to_hz, fmt_decimal, hz_to_display,
     note_readout, readout_amp, readout_beats, readout_samples, readout_time, readout_value,

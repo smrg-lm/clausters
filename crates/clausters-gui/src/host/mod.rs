@@ -116,6 +116,7 @@ pub mod look;
 // Geometry and navigation: where a widget lands, and the axes several of them
 // share.
 pub mod layout;
+pub mod markers;
 pub mod ruler;
 pub mod scroll;
 pub mod timeline;

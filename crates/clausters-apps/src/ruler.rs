@@ -15,9 +15,10 @@
 //! over one object may count differently.
 //!
 //! What an application adds is its own: a multitrack's tempo map and bars, a
-//! roll's page bars, a take's rate alone. Each states it on a [`TimeRuler`],
-//! the one shape, which this module turns into the strip and the props of
-//! the views under it.
+//! roll's page bars, a take's rate alone, and the markers it names
+//! ([`TimeRuler::mark`]). Each states it on a [`TimeRuler`], the one shape,
+//! which this module turns into the strip and the props of the views under
+//! it.
 //!
 //! **A value ruler is the same ruler on the other axis** ([`ValueRuler`]): a
 //! free-standing `field` beside one view, ruling its vertical in the view's
@@ -158,6 +159,19 @@ pub struct TimeRuler {
 }
 
 impl TimeRuler {
+    /// **The markers it shows**: an application's named instants, stated on
+    /// the strip the one way every application states them
+    /// (`clausters_editing::markers::ruler`), and read back from the
+    /// strip's `"markers"` report through `clausters_editing::markers::read`.
+    /// The host draws, hits and names them by one component, whichever
+    /// application's ruler they are on.
+    pub fn mark(&mut self, markers: &[clausters_document::multitrack::Marker]) {
+        self.axis.insert(
+            "markers".into(),
+            Value::Array(clausters_editing::markers::ruler(markers, self.rate)),
+        );
+    }
+
     /// **The strip**, as the window's first child.
     #[must_use]
     pub fn widget(&self) -> Value {

@@ -2111,6 +2111,27 @@ time range is the ruler's, and is over the whole stack".
     a press takes the one of the track whose band it is in, the folder's
     rule, so one hit test serves both.
 
+## X75 — Markers on every time ruler
+
+*(Opened and closed 2026-12-12 by the user, who asked that a marker be a
+reusable element, since any application with a ruler may need them; the
+host's half is `G75`, `docs/history/plans/gui.md`.)*
+
+- ✅ **X75 - An application states its markers on its ruler, and reads
+  them back, one way.** *(Done 2026-12-12.)* The multitrack's projection
+  of its markers onto the ruler and the reading of the ruler's `"markers"`
+  report into edits were written inside `clausters_editing::multitrack`,
+  over the `Multitrack`. They are `clausters_editing::markers` now, over a
+  list of markers and an axis rate: `ruler` states them as the strip's
+  `time label color` triples, in the order of their times, and `read`
+  turns what a hand left on the strip into `Change`s (one put down with a
+  fresh id, one renamed, one removed), which the multitrack maps onto its
+  own `SetMarker` and `RemoveMarker`. The shared ruler states them
+  (`ruler::TimeRuler::mark`), so any application with a time ruler gives
+  it its markers in one call and reads the strip's report in another; the
+  audio and notes editors, which hold none yet, are entries of the plan's
+  Future directions.
+
 ## Future directions: the entries that were done
 
 - ✅ **The roll and the score editor as applications of their own** *(the

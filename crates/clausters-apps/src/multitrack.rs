@@ -356,24 +356,22 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
     // `/gui_set` ever swept it.
     axis.insert("playhead_at".into(), json!(0.0));
     axis.insert("cursor".into(), json!(w.cursor_units()));
-    // **what the multitrack names on its timeline**: its markers and its
-    // sections, drawn by the strip that rules it
-    axis.insert(
-        "markers".into(),
-        Value::Array(projection::markers(w.multitrack, w.look)),
-    );
+    // **what the multitrack names on its timeline**: its sections, and its
+    // markers, drawn by the strip that rules it
     axis.insert(
         "spans".into(),
         Value::Array(projection::spans(w.multitrack, w.look)),
     );
-    crate::ruler::TimeRuler {
+    let mut ruler = crate::ruler::TimeRuler {
         id: w.ruler,
         unit: w.unit,
         link: w.group(),
         rate: w.look.rate,
         side: crate::ruler::Side::Top,
         axis,
-    }
+    };
+    ruler.mark(&w.multitrack.markers);
+    ruler
 }
 
 /// The free-standing strip that rules the multitrack from above.

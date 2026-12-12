@@ -16,7 +16,7 @@ use crate::host::graphics::signal::layers::{Domain, Paint};
 use crate::host::menubar;
 use crate::host::motion;
 use crate::host::popup;
-use crate::host::widget::{Marker, Naming, RulerDir};
+use crate::host::widget::RulerDir;
 use clausters_gui_draw::metrics::Elevation;
 
 /// A position line on a time axis, shared by panes and standalone views.
@@ -68,7 +68,7 @@ pub(crate) fn draw_time_ruler(
         (nav.start, nav.len),
         ruler::Shared::default(),
     );
-    draw_markers(
+    crate::host::markers::draw(
         d,
         strip,
         nav,
@@ -76,9 +76,6 @@ pub(crate) fn draw_time_ruler(
         editor.dir,
         editor.naming.as_ref(),
     );
-    if let Some(naming) = &editor.naming {
-        draw_naming(d, strip, nav, &editor.markers, naming);
-    }
 }
 
 /// **The lane a ruler's spans are drawn in, and what is left for its
@@ -149,147 +146,6 @@ pub(crate) fn draw_spans(
 /// that puts a marker on it, so what is clicked is what was drawn.
 pub(crate) fn ruler_strip(rect: Rect, body: Rect) -> Rect {
     Rect::new(body.x, body.y + body.h, body.w, (rect.h - body.h).max(0.0))
-}
-
-/// **How wide a marker's arrow is** -- the mark a press aims at, which
-/// [`marker_at`] reaches with the usual slop around it.
-///
-/// It is **the ruler's own text cell**, not a number: a marker stands among the
-/// tick labels, so it is read against them, and a fixed pixel width came out
-/// tiny beside the numbers at one density and clumsy at another. Two character
-/// cell and a half wide is the arrow reading as a mark on that row rather than
-/// as a speck under it, and still narrower than the strip is tall at every
-/// density the metrics are generated at -- an arrow as wide as the strip is
-/// high stops pointing at the numbers and starts covering them.
-pub(crate) fn marker_w(m: &Metrics) -> f32 {
-    1.5 * font::advance(m.caption_scale)
-}
-
-/// The markers on this strip: an **arrow pointing into the ticks** at the
-/// exact time each one names, its label beside it. It points the way the ticks
-/// grow ([`RulerDir`]), so it stands among them rather than opposite them.
-///
-/// It points at the ruler and stops there. A marker draws no line down the
-/// picture -- a playhead and a selection band are the two things that do, and a
-/// third would make three vertical lines mean three different things at a
-/// glance. What a marker is *for* is the click: the transport goes to the
-/// moment it was placed at, not to the pixel the hand landed on.
-fn draw_markers(
-    d: &mut Draw,
-    strip: Rect,
-    nav: &View,
-    markers: &[Marker],
-    dir: RulerDir,
-    naming: Option<&Naming>,
-) {
-    if markers.is_empty() || strip.h <= 2.0 {
-        return;
-    }
-    // the marker whose name is being typed draws a field there instead
-    let named = naming.and_then(|n| markers.get(n.index));
-    let (mesh, metrics, theme) = d.parts();
-    // **The ruler's own caption**, the size its numbers are drawn at: a marker
-    // is read against them, so it is measured against them. `micro_scale` --
-    // the size a roll's OSC flags use in a lane of their own -- put the label
-    // a full step under the numbers it sits beside, which is what read as
-    // "very small" rather than as small on purpose.
-    let scale = metrics.caption_scale;
-    let width = marker_w(metrics);
-    for marker in markers {
-        let frac = (marker.time - nav.start) / nav.len.max(1e-9);
-        if !(0.0..=1.0).contains(&frac) {
-            continue;
-        }
-        let color = marker.color(theme);
-        let x = strip.x + strip.w * frac as f32;
-        // The apex touches the tick row and the base stops where a tick's own
-        // does, so the arrow reads as pointing *at* the ruler and stands as
-        // tall as the marks it points among.
-        let h = (strip.h * 0.6).min(width);
-        let half = width * 0.5;
-        let (apex, base) = if dir == RulerDir::Up {
-            (strip.y, strip.y + h)
-        } else {
-            (strip.y + strip.h, strip.y + strip.h - h)
-        };
-        mesh.tri([x, apex], [x - half, base], [x + half, base], color);
-        if !marker.label.is_empty() && !named.is_some_and(|n| std::ptr::eq(n, marker)) {
-            let w = font::width(&marker.label, scale);
-            let lx = (x + half + metrics.divider_w).min((strip.x + strip.w - w).max(strip.x));
-            // The tick labels' own row, so the marker's name and the numbers
-            // read as one line instead of two.
-            let ly = if dir == RulerDir::Up {
-                strip.y + crate::host::ruler::TICK_LABEL_TOP
-            } else {
-                strip.y + strip.h - crate::host::ruler::TICK_LABEL_TOP - font::height(scale)
-            };
-            font::text(mesh, &marker.label, lx, ly, scale, color);
-        }
-    }
-}
-
-/// **The name being typed for a marker**, drawn as a field where its label
-/// stands -- beside its arrow, on the ruler's strip -- with the caret and the
-/// selection a text entry draws: at least a few characters wide, so an empty
-/// name still shows where it will go, and held inside the strip.
-fn draw_naming(d: &mut Draw, strip: Rect, nav: &View, markers: &[Marker], naming: &Naming) {
-    let Some(marker) = markers.get(naming.index) else {
-        return;
-    };
-    let frac = (marker.time - nav.start) / nav.len.max(1e-9);
-    if !(0.0..=1.0).contains(&frac) || strip.h <= 2.0 {
-        return;
-    }
-    let m = d.m;
-    let scale = m.caption_scale;
-    let x = strip.x + strip.w * frac as f32 + marker_w(m) * 0.5 + m.divider_w;
-    let text = naming.field.value();
-    let w =
-        (font::width(text, scale).max(font::width("/address", scale)) + 3.0 * m.pad).min(strip.w);
-    let x = x.min(strip.x + strip.w - w).max(strip.x);
-    naming
-        .field
-        .draw(d, Rect::new(x, strip.y, w, strip.h), Some(strip), 1.0);
-}
-
-/// **The marker a press at `x` landed on**, as an index into `markers` -- the
-/// nearest whose arrow the point is within reach of. The gesture reads it from
-/// the geometry the drawing used, so what can be clicked is what is drawn.
-///
-/// **The arrow is the target, and the label is not.** A marker's name is text
-/// on the tick row, as long as whatever it says, and making it clickable would
-/// give a marker called `intro` ten times the reach of one called `2` -- the
-/// hand would be aiming at a word rather than at a moment. The arrow is the
-/// mark, so the arrow is what is aimed at.
-///
-/// Which is why the reach is the arrow **plus `hit_slop`**, the same allowance
-/// every other small target gets. The arrow is a character cell and a half
-/// wide because that is how it is *read* among the numbers; a hand that lands
-/// two pixels off it has not aimed at anything else, and without the slop the
-/// press falls through to the plain locate underneath and the head lands near
-/// the marker instead of on it -- a miss that only shows up once you zoom in
-/// and see the two apart.
-pub(crate) fn marker_at(
-    strip: Rect,
-    nav: &View,
-    markers: &[Marker],
-    x: f64,
-    m: &Metrics,
-) -> Option<usize> {
-    let width = marker_w(m);
-    let mut best: Option<(usize, f32)> = None;
-    for (i, marker) in markers.iter().enumerate() {
-        let frac = (marker.time - nav.start) / nav.len.max(1e-9);
-        if !(0.0..=1.0).contains(&frac) {
-            continue;
-        }
-        let mx = strip.x + strip.w * frac as f32;
-        let d = (mx - x as f32).abs();
-        if d <= width * 0.5 + m.hit_slop && best.is_none_or(|(_, b)| d < b) {
-            best = Some((i, d));
-        }
-    }
-    best.map(|(i, _)| i)
 }
 
 /// The pixel domain a free-standing `timeruler` labels: its own rect, indented
@@ -1472,6 +1328,8 @@ fn draw_carried(over: &mut Mesh, carried: &popup::Carried, work: Rect, m: &Metri
 /// inside `work`: a pane's, and a dock's tab's. The specification's: the
 /// text's own color as its fill and the ground's as its text, rounded, an
 /// arrow toward what it is the tip of, and the key as a key cap at its end.
+/// A tab of something drawn in a colour of its own (a marker) is in that
+/// colour, its text in the one that reads on it.
 pub(crate) fn draw_tip(
     over: &mut Mesh,
     tip: &popup::Tip,
@@ -1491,8 +1349,17 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
     let size = popup::tip_size(m);
     let place = popup::place_tip(tip, size, work, m);
     let rect = place.rect;
+    // a tab is in the colour of what it is the tab of, its text the one that
+    // reads on it; a tooltip is the text's colour, its text the ground's
+    let (fill, ink) = match tip.fill {
+        Some(hue) => {
+            let fill = hue.on(theme);
+            (fill, theme.text_on(fill))
+        }
+        None => (theme.text, theme.background),
+    };
     over.set_clip(None);
-    over.round_rect(rect, m.radius_md, theme.text);
+    over.round_rect(rect, m.radius_md, fill);
     let (ax, ay) = place.arrow;
     let base = if place.above {
         rect.y + rect.h - m.divider_w
@@ -1500,7 +1367,7 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         rect.y + m.divider_w
     };
     let half = m.tip_arrow + m.divider_w;
-    over.tri([ax - half, base], [ax + half, base], [ax, ay], theme.text);
+    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
     let glyph = font::height(size);
     let end = place
         .key
@@ -1512,7 +1379,7 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         rect.y + (rect.h - glyph) * 0.5,
         (end - rect.x - m.tip_x).max(0.0),
         size,
-        theme.background,
+        ink,
     );
     if let (Some(k), Some(key)) = (place.key, tip.key.as_deref()) {
         over.round_rect(k, m.radius_sm, with_alpha(theme.background, 0.2));

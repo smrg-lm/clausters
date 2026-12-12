@@ -36,14 +36,11 @@ pub(crate) use underlay::Copier;
 
 use crate::host::diag;
 use clausters_core::analysis::spectra;
+use dialog_layer::{DialogLayer, FloatDialog};
 use draw::*;
 pub(crate) use draw::{
-    draw_spans, draw_stack, draw_time_ruler, draw_tip, marker_at, ruler_strip, ruler_strip_body,
-    span_lane,
+    draw_spans, draw_stack, draw_time_ruler, draw_tip, ruler_strip, ruler_strip_body, span_lane,
 };
-// The arrow's width is the drawing's own business; a gesture asks `marker_at`
-// what was hit. The test that pins the reach to it is the one exception.
-use dialog_layer::{DialogLayer, FloatDialog};
 use items::*;
 pub(crate) use owed::*;
 pub(crate) use slots::*;

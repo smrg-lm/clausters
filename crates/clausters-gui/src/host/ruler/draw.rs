@@ -31,12 +31,10 @@ pub(crate) struct Look {
     pub plated: bool,
 }
 
-/// **How far down the strip a tick's label sits**, and how tall the tick
-/// itself is -- named because a marker's arrow and its text stand on this same
-/// row, and two literals in two files is how they come to disagree the first
-/// time either moves.
+/// **How tall a tick is**, and how far down the strip its label sits: a
+/// marker's arrow stands in the ticks' row and never reaches the labels.
 pub(crate) const TICK_H: f32 = 6.0;
-pub(crate) const TICK_LABEL_TOP: f32 = 7.0;
+const TICK_LABEL_TOP: f32 = 7.0;
 
 /// How long a labelled tick is across a **vertical** strip (a minor one is
 /// half of it). Longer than [`TICK_H`] because the labels beside it are read

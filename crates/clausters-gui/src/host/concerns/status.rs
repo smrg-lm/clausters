@@ -343,6 +343,8 @@ impl Host {
                 text,
                 key,
                 anchor: *rect,
+                fill: None,
+                at_once: false,
             })
         });
         Some(tip)

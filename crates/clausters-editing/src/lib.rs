@@ -40,6 +40,7 @@ pub mod event_curves;
 pub mod events;
 pub mod instance;
 pub mod intake;
+pub mod markers;
 pub mod multitrack;
 pub mod note_curves;
 pub mod notes;

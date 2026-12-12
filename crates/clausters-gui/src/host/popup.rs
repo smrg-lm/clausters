@@ -420,6 +420,13 @@ pub struct Tip {
     pub key: Option<String>,
     /// What it is the tip of: the widget's rectangle, as far as it shows.
     pub anchor: Rect,
+    /// **Its own colour**, where it is the tab of something drawn in one (a
+    /// marker): the card in that colour and its text in the one that reads
+    /// on it. `None` is the tooltip's own, the text's colour.
+    pub fill: Option<super::markers::Hue>,
+    /// **Shown as soon as the pointer is on it**, as a tab is, rather than
+    /// once the pointer has rested.
+    pub at_once: bool,
 }
 
 pub use super::widget::own::{Note, Own, OwnList};
@@ -1971,6 +1978,8 @@ mod tests {
             text: "Evaluate".into(),
             key: None,
             anchor: Rect::new(180.0, 200.0, 32.0, 32.0),
+            fill: None,
+            at_once: false,
         };
         let p = place_tip(&tip, size, work(), &m);
         let mid = 196.0;

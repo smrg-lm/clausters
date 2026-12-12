@@ -264,6 +264,7 @@ by their headings:
 - G65-G66: Drag and drop, what each surface takes
 - G67-G69: Kept state, what a window is left as
 - G70-G74 — One status bar
+- G75 — The marker: one element on every ruler, and one that reads
 
 ## K track — the widget API: a widget becomes an object
 
@@ -1540,13 +1541,6 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **A marker is an element of its own** *(2026-12-12, the user)*.
-  Markers are the ruler's chrome on a timeline view (`EditorProps::markers`,
-  their gestures in `gestures::nav` and their name in `gestures::in_place`),
-  so only a view with that chrome has them. Any application with a ruler
-  may need them, so they become one reusable element: what a marker is, how
-  it is drawn, put down, moved, named and reported, written once and placed
-  on any ruler.
 - ⬜ **What is selected, one style across the looks** *(2026-12-03, the
   user, after the selection became a grey per look)*. `selected_fill` and
   `selected_edge` are one pair for a note, a box and a track's header, set
@@ -1650,9 +1644,3 @@ finished work, where a pending item reads as done.
   by its owner -- the owner gives the caret's geometry for a press and
   draws the text, the field keeps the editing, the history and the host's
   dispatch -- and the score's copy deleted.
-- ⬜ **A marker is hard to read** *(2026-12-12, the user)*. Its arrow and
-  its color do not say which marker it is or set it apart from the
-  ruler's marks, and its name, on the tick row, is lost among the numbers.
-  **What it takes:** colors and an arrow that read, and the name on a tab
-  with a ground of its own above the arrow, shown as the pointer rests on
-  it.

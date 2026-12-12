@@ -184,6 +184,8 @@ impl Host {
                     text,
                     key,
                     anchor: p.clip.map_or(p.rect, |c| c.intersect(p.rect)),
+                    fill: None,
+                    at_once: false,
                 })
             })
     }
