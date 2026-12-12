@@ -407,6 +407,11 @@ pub(super) enum FromApp {
     /// **Multitrack window `def_id`'s multitrack moved by a hand**, to the
     /// context's `version`: its opener is told ([`super::GUI_APP_CHANGED`]).
     Changed { def_id: i32, version: i64 },
+    /// **The context moved by an ask no hand made** -- a client's call, a
+    /// script's step of the history -- to `version`: the host's windows draw
+    /// it from now on, so a gesture made after it names it and is not taken
+    /// for one the change overtook.
+    Moved { version: i64 },
     /// [`ToApp::After`], back in its order: the host answers it now.
     After {
         def_id: i32,
@@ -701,15 +706,20 @@ impl App {
 
     /// **One ask, and whether what it moved is told**: a hand's gesture
     /// is told to the windows' clients; what a client's call or the host's
-    /// own ask moved is known to whoever asked.
+    /// own ask moved is known to whoever asked, and to the host's windows,
+    /// which never saw it: their next gesture names the version it left,
+    /// whatever answer the ask gave or did not give (a script's undo has no
+    /// stamp and nothing of its own to correct, so it answers nothing).
     fn handle(&mut self, ask: ToApp) {
         let hand = matches!(ask, ToApp::Event { .. });
         let before = self.editing.version();
         self.handle_ask(ask);
+        let version = self.editing.version();
         if hand {
             self.tell();
-        } else if self.editing.version() != before {
-            self.told = self.editing.version();
+        } else if version != before {
+            self.told = version;
+            self.out.send(Vec::new(), FromApp::Moved { version });
         }
     }
 

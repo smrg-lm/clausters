@@ -109,10 +109,6 @@ already carry it.
   typed in place** *(`crates/clausters-gui/PLAN.md`, Found by use)*. The
   last copy of what `elements::in_place` is, waiting on that field being
   drawable by its owner.
-- ⬜ **A gesture after a script's undo is refused as overtaken**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. A script's step of
-  the history never tells the host the version it leaves, so the next
-  gesture of every window is refused once.
 
 ## 2. Tests and reviews pending
 

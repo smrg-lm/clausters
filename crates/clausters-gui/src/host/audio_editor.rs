@@ -1061,6 +1061,7 @@ impl Host {
                     }
                 }
                 FromApp::Changed { def_id, version } => self.changed_audio(def_id, version),
+                FromApp::Moved { version } => self.outbox.borrow_mut().moved(version),
                 FromApp::Open { app, path } => {
                     if let Err(why) = self.open_app_at(&app, &path) {
                         diag::warn!("{path} did not open in the {app} application: {why}");

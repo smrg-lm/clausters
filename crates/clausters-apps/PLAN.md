@@ -3803,23 +3803,3 @@ finished work, where a pending item reads as done.
   to the server but the audio plane's events, which edits travel by (a key
   kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
   by hand, with a display and real plugins.
-
-- ⬜ **A gesture after a script's undo is refused as overtaken**
-  *(2026-12-12, found checking the audio and notes editors' markers in a
-  headless host)*. A script that edits through a verb and then steps the
-  history (`editor.set_markers(...)` or `editor.set_envelope(...)`, then
-  `editor.undo()`) leaves the host one version behind the owner: the
-  next gesture of any of its windows -- `editor.cut()` on a selection,
-  or a Ctrl+click on a roll opened afterwards -- names the old version,
-  the conversation's floor has risen past it, and the edit is refused
-  with "the data changed since this edit" while `cut()` still answers
-  `True`; the one after it goes through. The ack the host settles shows
-  it: the scripted edit's answer reaches it (its version), the step's
-  never does, though `Editing::step` builds a correction for every
-  member at the new version. A hand's undo in the window is not
-  affected. **The question:** which path drops the step's answer when
-  the step is a script's (the audio session's step tasks, or the
-  application thread's `handle`, which tells a client but not the
-  host's own windows of a version a non-hand ask moved), so that every
-  window the host draws is told the version a step leaves, whoever asked
-  for the step.

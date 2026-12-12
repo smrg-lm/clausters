@@ -734,6 +734,14 @@ code that keeps it lives.
   adds a strip, a send or a group composes the window again. A fader a
   script moved drawn where it was is how this was found, by a check of the
   mixer.
+- **Whatever a script moves, every window is told the version it left**:
+  an edit, a step of the history, in any application, whether its answer
+  says anything or not, and a window opened after it draws the same
+  version. So a gesture made after a script's undo is applied and never
+  refused as overtaken; only one already in flight when the script moved
+  the document is. A script's undo, which answers nothing of its own,
+  left the host one version behind, and a cut after it was refused once,
+  which is how this was found.
 - **A script's open is answered once the file is open**, not when the
   window appears: what the open reads into the engine is read, so the
   script's next call (a process, a save) acts on the file instead of being

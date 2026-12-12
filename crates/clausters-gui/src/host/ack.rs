@@ -105,6 +105,22 @@ impl Outbox {
         settled
     }
 
+    /// **The owner's document moved by a route no gesture took**, to
+    /// `doc_version`: adopted as the version an outgoing edit names, and
+    /// nothing retired, since no stamp of this host's was answered. What a
+    /// script's edit leaves when it answers nothing.
+    pub fn moved(&mut self, doc_version: i64) {
+        match &mut self.last {
+            Some(last) => last.doc_version = doc_version,
+            None => {
+                self.last = Some(Acked {
+                    doc_version,
+                    ..Acked::default()
+                });
+            }
+        }
+    }
+
     /// The edits still in flight, oldest first.
     pub fn pending(&self) -> &[Pending] {
         &self.pending
@@ -230,6 +246,29 @@ mod tests {
             ..Acked::default()
         });
         assert_eq!(outbox.version(), 12);
+    }
+
+    #[test]
+    fn a_version_moved_by_no_gesture_is_adopted_and_retires_nothing() {
+        // A script's step of the history answers no stamp, and the next edit
+        // must still name the version it left.
+        let mut outbox = Outbox::default();
+        outbox.moved(3);
+        assert_eq!(outbox.version(), 3, "told before any acknowledgement");
+        let seq = outbox.stamp(1, 10);
+        outbox.moved(5);
+        assert_eq!(outbox.version(), 5);
+        assert_eq!(outbox.pending().len(), 1, "nothing of this host's answered");
+        assert_eq!(
+            outbox
+                .ack(Acked {
+                    seq,
+                    doc_version: 6,
+                    ..Acked::default()
+                })
+                .len(),
+            1
+        );
     }
 
     #[test]

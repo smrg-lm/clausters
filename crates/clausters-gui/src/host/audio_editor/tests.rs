@@ -4760,3 +4760,55 @@ fn a_cursor_placed_while_another_file_plays_is_where_its_pass_leaves_the_transpo
     let _ = std::fs::remove_file(&a);
     let _ = std::fs::remove_file(&b);
 }
+
+/// **A script's step of the history is told to the windows**: an undo a
+/// script asks for carries no stamp and has nothing of its own to correct,
+/// so it answers nothing, and still the host names the version it left --
+/// in the window it stepped and in one opened after it -- so the next
+/// gesture of either is applied, not refused as overtaken.
+#[test]
+fn a_script_s_undo_is_told_to_the_windows() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let path = take("script-undo", 24_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let set = ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "act", "call": {"verb": "setmarkers", "markers": [[0.1, "a"]]}}}),
+    );
+    assert_eq!(set["changed"], true, "{set}");
+    let version =
+        |host: &mut Host| ask(host, def_id, json!({"query": "history"}))["version"].clone();
+    let before = version(&mut host);
+    let stamp = host.outbox.borrow().version();
+    ask(
+        &mut host,
+        def_id,
+        json!({"do": {"verb": "event", "addr": "/gui_event",
+            "args": [def_id, 0, stamp, "undo"]}}),
+    );
+    host.take_effects();
+    let at = version(&mut host);
+    assert_ne!(at, before, "the undo moved the context");
+    assert_eq!(
+        json!(host.outbox.borrow().version()),
+        at,
+        "the window is told"
+    );
+    // a window opened after it names it too
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_991)));
+    opened_app(
+        &mut host,
+        client,
+        1,
+        "notes",
+        json!({"sequence": two_notes(), "title": "keys"}),
+    );
+    host.take_effects();
+    let now = version(&mut host);
+    assert_eq!(json!(host.outbox.borrow().version()), now);
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
