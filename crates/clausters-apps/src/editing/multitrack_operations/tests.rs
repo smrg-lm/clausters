@@ -4027,8 +4027,13 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
         ]
     };
     let rows: Vec<Value> = [folder.id, b, a, c].into_iter().flat_map(row).collect();
-    f.gesture(40, 10, "tracks", Value::Array(rows));
+    let answered = f.gesture(40, 10, "tracks", Value::Array(rows));
     assert_eq!(tracks(&f)[0].children, vec![b, a, c]);
+    // **and the window is told what it holds now**, which the hand did not
+    // draw: the containment the drag made, so the group's row shows the
+    // track as it lands rather than at the next answer that sends it
+    let told = json!(answered.effects).to_string();
+    assert!(told.contains("\"folders\":["), "{told}");
     // and one moved past the folder's tracks comes out
     let rows: Vec<Value> = [folder.id, a, c, b].into_iter().flat_map(row).collect();
     f.gesture(40, 11, "tracks", Value::Array(rows));

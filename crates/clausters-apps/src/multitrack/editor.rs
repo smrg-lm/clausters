@@ -3378,9 +3378,15 @@ impl MultitrackEditor {
         // `tracks`: a track's level, pan, width, mute and solo, which the
         // headers' dials and switches draw, moved by the mixer's strip as by
         // the header itself -- one control in two places; `reads`: the bus
-        // each dial over a curve reads, which a curve made or gone moves
+        // each dial over a curve reads, which a curve made or gone moves;
+        // `folders`, `folder_sums` and `boxless`: what holds which track and
+        // which plays no regions, which a header dragged into a group or out
+        // of one changes by where it lands (`routing::contain_by_place`)
         [
             "tracks",
+            "folders",
+            "folder_sums",
+            "boxless",
             "reads",
             "layers",
             "points",

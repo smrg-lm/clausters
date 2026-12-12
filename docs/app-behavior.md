@@ -347,6 +347,15 @@ code that keeps it lives.
   state when they finish; a recreated binding receives a fresh state push,
   rather than the old gesture receipt. Undo/redo keeps this rule when files or view layouts change.
 
+- **What the owner works out from a gesture is told with its answer.** A
+  gesture the document takes as drawn is acknowledged and the view keeps
+  its picture, but what the edit derives and no hand drew is sent back in
+  the same answer: on a multitrack the strips, the curves, and what holds
+  which track (`folders`, `folder_sums`, `boxless`), which a header dragged
+  into a group or out of one changes by where it lands
+  (`MultitrackEditor::derived`). *(Found 2026-12-12: a track dragged into a
+  group showed on the group's row only after another action.)*
+
 - **A widget is corrected with its own props, and only its own.** When a
   history step draws every widget of a window again, each one is answered
   with what it draws: the multitrack with the multitrack, its ruler with its
