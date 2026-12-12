@@ -599,14 +599,24 @@ class OscShmInterface(OscInterface):
             self._lock.close()
             raise RuntimeError(
                 f"another client holds the ring of {path}: a segment's ring has "
-                f"one client, so use the session that holds it") from None
+                f"one client, so use the session that holds it, or play on another "
+                f"server: `Session.live(host, port)` reaches one running, and "
+                f"`Server(port=...).boot()` starts one") from None
         #: the `clausters.ipc.ShmClient` mapping it: the counter a sample
         #: clock reads, and the ring this interface sends on.
         self.server = ipc.ShmClient(path)
 
-    def _push(self, packet: bytes):
+    def check_open(self):
+        """Raise `OSError` once this interface is closed: a closed ring sends
+        nothing more, and opening it again is a new session's."""
         if self.server is None:
-            raise OSError("this interface is closed")
+            raise OSError(
+                f"this handle's ring to {self.path} was closed (`Server.close` or "
+                "`Session.close`), so it sends nothing more; the engine runs on, "
+                "and a new session on it (`Session.live`) reaches it again")
+
+    def _push(self, packet: bytes):
+        self.check_open()
         if not self.server.send(packet):
             from ..errors import CommandRingFull
 

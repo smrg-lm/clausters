@@ -78,3 +78,24 @@ def test_an_editors_session_asks_its_host_for_the_engine(gui_host, engine, monke
     finally:
         session.close()
     assert gui_host.engine() == engine, "the editor's host stays"
+
+
+def test_a_session_cannot_stop_the_hosts_engine(gui_host, engine):
+    # the engine runs as long as its host: a quit is refused with the reason,
+    # and the engine and the handle go on as they were
+    session = Session.live(engine=gui_host)
+    try:
+        server = session.server
+        with pytest.raises(CommandError, match="an application holds this engine"):
+            server.quit()
+        assert server.status() is not None
+        assert server.boot() is server, "an engine is up: nothing to start"
+        # a handle closed on it says so, rather than a boot that seems to work
+        server.close()
+        with pytest.raises(OSError, match="was closed"):
+            server.boot()
+        with pytest.raises(OSError, match="was closed"):
+            server.status()
+    finally:
+        session.close()
+    assert gui_host.engine() == engine

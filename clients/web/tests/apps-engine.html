@@ -14,7 +14,8 @@
       makes a session on it, as the native client's
       `Session.live(engine=host)` does. Checked: the session is answered by
       that engine, its synth plays there, a roll the host opens plays on the
-      same engine (the session counts the notes it sounds), and closing the
+      same engine (the session counts the notes it sounds), a quit there is
+      refused with the reason, and closing the
       session leaves the host it was given.
       Verdict beaconed as a fetch, read from the access log.
     -->
@@ -69,10 +70,24 @@
         log(`an application played on the same engine: ${before} -> ${after} synths`);
         await roll.stop?.();
 
+        // the engine runs as long as its host: a quit is refused with the
+        // reason, and the engine goes on answering
+        let refused = null;
+        try {
+          await session.server.quit();
+        } catch (error) {
+          refused = String(error?.message ?? error);
+        }
+        if (refused === null || !refused.includes("an application holds this engine")) {
+          throw new Error(`a quit on the engine was not refused with the reason (${refused})`);
+        }
+        await session.server.status();
+        log("a quit on the engine was refused, and the engine still answers");
+
         session.close();
         verdict("PASS: a session made on a host's applications' engine was answered by it, " +
-          "its synth played there, a roll's notes sounded on the same engine, and the host " +
-          "outlived the session");
+          "its synth played there, a roll's notes sounded on the same engine, a quit there was " +
+          "refused, and the host outlived the session");
       } catch (error) {
         verdict(`FAIL: ${error?.message ?? error}`);
       }

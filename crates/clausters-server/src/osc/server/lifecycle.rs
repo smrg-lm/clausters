@@ -72,7 +72,9 @@ impl OscServer {
     /// The application builds its commands with [`Self::translator_mut`],
     /// sends them through [`Self::handle_mut`], tells the server what they
     /// moved of a transport ([`Self::observe_sent`]), and takes what the
-    /// engine handed back for it ([`Self::take_handed`]).
+    /// engine handed back for it ([`Self::take_handed`]). It runs as long
+    /// as the application does: a client's `/server_quit` is answered with a
+    /// `/fail` and ends nothing.
     pub fn embedded(info: ServerInfo, handle: EngineHandle, unix_epoch: f64) -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         let nrt = NrtRunner::spawn(None, Arc::clone(handle.meters()));

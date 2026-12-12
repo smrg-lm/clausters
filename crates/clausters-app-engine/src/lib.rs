@@ -681,11 +681,11 @@ impl AppEngine {
     /// ring served, and what the engine handed back collected for the
     /// application's next [`Self::pump`]. Answers whether anything arrived.
     /// A `/server_quit` a client sends does not end an engine an application
-    /// holds.
+    /// holds: it is answered with a `/fail` saying so.
     pub fn serve(&mut self) -> bool {
         self.follow_wall();
         let before = self.server.ring_packets();
-        let _quit = self.server.step();
+        let _never = self.server.step();
         self.server.ring_packets() != before
     }
 
@@ -1737,6 +1737,46 @@ fn keep_told(bytes: &[u8], told: &Mutex<Told>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A client cannot stop the engine an application holds**: its
+    /// `/server_quit` is answered with a `/fail` that says why, and the
+    /// engine goes on answering.
+    #[test]
+    fn a_client_s_quit_fails_on_an_engine_an_application_holds() {
+        use clausters_core::wire::osc::{OscMessage, OscPacket, OscType, decode_packet, encode};
+        let (mut app, _engine) = AppEngine::detached(48_000.0, 2);
+        let replies = Arc::new(Mutex::new(Vec::<OscMessage>::new()));
+        let kept = Arc::clone(&replies);
+        app.set_local_sink(
+            7,
+            Box::new(move |bytes| {
+                if let Ok(OscPacket::Message(m)) = decode_packet(bytes) {
+                    kept.lock().unwrap().push(m);
+                }
+            }),
+        );
+        let ask = |addr: &str| {
+            encode(&OscPacket::Message(OscMessage {
+                addr: addr.into(),
+                args: vec![],
+            }))
+            .unwrap()
+        };
+        app.serve_local(&ask("/server_quit"), 7);
+        app.serve_local(&ask("/server_status"), 7);
+        let replies = replies.lock().unwrap();
+        let fail = &replies[0];
+        assert_eq!(fail.addr, "/fail");
+        assert!(
+            matches!(&fail.args[..], [OscType::String(cmd), OscType::String(why)]
+                if cmd == "/server_quit" && why.contains("an application holds this engine")),
+            "{fail:?}"
+        );
+        assert!(
+            replies.iter().any(|m| m.addr == "/server_status.reply"),
+            "the engine stopped answering: {replies:?}"
+        );
+    }
 
     /// **A lane's change waits behind a cue as a command does**: a lane
     /// made after a cue is not made before the cue is over, and is made in

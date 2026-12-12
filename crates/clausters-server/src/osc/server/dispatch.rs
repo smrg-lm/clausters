@@ -102,7 +102,13 @@ impl OscServer {
         tracing::trace!(target: crate::logging::OSC_TARGET, "{} {:?}", msg.addr, msg.args);
         // The one command that answers by ending the loop, so it cannot be a
         // table row like the others.
+        // An engine an application holds runs as long as the application
+        // does, so a client asking it to stop is told it will not.
         if msg.addr == "/server_quit" {
+            if self.handed.is_some() {
+                self.fail(from, "/server_quit", HELD_QUIT);
+                return Flow::Continue;
+            }
             self.done(from, "/server_quit");
             return Flow::Quit;
         }
@@ -281,6 +287,11 @@ impl OscServer {
 /// reply much later) takes it from here rather than being told it a second
 /// time by its caller: the table is where the name is written once.
 type Command = fn(&mut OscServer, &'static str, &OscMessage, ClientId) -> Answer;
+
+/// What a client asking an engine an application holds to stop is told
+/// (`/fail /server_quit`): the engine goes when the program holding it does.
+pub(super) const HELD_QUIT: &str =
+    "an application holds this engine, so it runs until the program holding it quits";
 
 /// **The command set, as data.** Sorted by address, because the lookup is a
 /// binary search and because a sorted list is one a human can scan.

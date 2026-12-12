@@ -852,7 +852,8 @@ def test_quit_drops_the_connection_so_the_next_boot_is_reachable():
             type(self).disconnects += 1
 
     iface = _Carrier()
-    srv = Server(interface=iface)
+    # a fake answers nothing, which a quit waits for and takes as stopping
+    srv = Server(interface=iface, timeout=0.05)
     srv.quit()
     assert iface.sent[-1][0] == "/server_quit"
     assert _Carrier.disconnects == 1, "the handle says so; no socket can tell it"
@@ -864,7 +865,7 @@ def test_a_carrier_without_the_verb_is_not_broken_by_it():
     # this module never heard of) is handed nothing it must implement.
     iface = _FakeInterface()
     assert not hasattr(iface, "disconnect")
-    Server(interface=iface).quit()
+    Server(interface=iface, timeout=0.05).quit()
     assert iface.sent[-1][0] == "/server_quit"
 
 

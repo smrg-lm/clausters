@@ -692,7 +692,7 @@ impl OscServer {
     /// as the ring's are served: decoded through the one door, its replies
     /// handed to the sink set for the tag. A packet that does not decode is
     /// said in the log and dropped; a `/server_quit` does not end a server a
-    /// program holds.
+    /// program holds ([`Self::embedded`]), which answers it with a `/fail`.
     pub fn serve_local(&mut self, bytes: &[u8], tag: u32) {
         match crate::osc::decode_packet(bytes) {
             Ok(packet) => {

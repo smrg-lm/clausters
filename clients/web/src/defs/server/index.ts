@@ -1826,10 +1826,23 @@ export class Server {
      * {@link Server.close} is the other end **for a server this page does not
      * own**: it lets the handle go and leaves the server standing. On one this
      * handle booted, `close` stops it too.
+     *
+     * **The server's answer is waited for**: one that will not stop -- the
+     * engine a GUI host's applications play on, which runs as long as its
+     * host -- answers `/fail`, and this rejects with a `CommandError`
+     * carrying its reason, leaving the server and this handle as they were.
+     * No answer within the timeout is taken as stopping.
      */
     async quit(): Promise<void> {
+        if (!this.scoring) {
+            try {
+                await this.request("/server_quit", [], { expect: ["/done"], cmd: "/server_quit" });
+            } catch (error) {
+                if (!(error instanceof ReplyTimeout)) throw error;
+            }
+        }
         NotesPlayback.forgetAll(this);
-        this.sendMsg("/server_quit");
+        if (this.scoring) this.sendMsg("/server_quit");
         await this.connection.quit?.();
         this.booted = false;
         // The carrier went with it: its other end has stopped, and a page

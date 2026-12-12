@@ -325,7 +325,12 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         Returns: ``self``, so ``Server(...).boot()`` reads as one expression.
         """
         if not self._own_carrier:
-            return self                  # an offline or in-process carrier
+            # an offline or in-process carrier: nothing to start, but a handle
+            # closed on one says so rather than seeming to be up again
+            check = getattr(self.interface, "check_open", None)
+            if check is not None:
+                check()
+            return self
         from ...launch import ServerProcess
 
         # The address this handle was built with is the address it keeps, and the
@@ -387,7 +392,12 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         from ...launch import server_is_up
 
         if not self._own_carrier:
-            return self                  # an offline or in-process carrier
+            # an offline or in-process carrier: nothing to start, but a handle
+            # closed on one says so rather than seeming to be up again
+            check = getattr(self.interface, "check_open", None)
+            if check is not None:
+                check()
+            return self
         if not server_is_up(self.target.host, self.target.port, timeout=timeout):
             raise ServerError(
                 f"no server answers at {self.target.host}:{self.target.port} -- "
@@ -1133,6 +1143,13 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
     def quit(self):
         """Stop the server (``/server_quit``).
 
+        **The server's answer is waited for**: one that will not stop -- the
+        engine a GUI host's applications play on (`on_engine`), which runs as
+        long as its host -- answers ``/fail``, and this raises
+        `clausters.errors.CommandError` with its reason, leaving the server
+        and this handle as they were. No answer within the timeout is taken as
+        stopping.
+
         The wire command, so it is the server that stops rather than this end
         of it -- `close` is the other half, releasing the interface and any
         process this handle booted.
@@ -1154,8 +1171,18 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         """
         from ...seq.playback import NotesPlayback
 
+        if getattr(self.interface, "time_mode", "unix") == "score":
+            self.send_msg("/server_quit")
+        else:
+            # The answer is waited for: a server that will not stop says so
+            # with `/fail`, raised here as a `CommandError`, where a quit sent
+            # and forgotten would have read as one that worked. No answer is
+            # taken as stopping.
+            try:
+                self.request("/server_quit", expect=("/done",))
+            except ReplyTimeout:
+                pass
         NotesPlayback.forget_all(self)
-        self.send_msg("/server_quit")
         if self._process is not None:
             # A process this handle launched: wait for it to be gone before
             # returning, so a `boot` on the next line finds its port free

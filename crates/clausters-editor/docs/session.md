@@ -70,6 +70,20 @@ It is only the default. A script that names a server
 (`Session.live(host, port)`, or one it boots) plays there instead, and the
 applications keep playing on the editor's engine.
 
+**The engine lives as long as the editor.** Restarting the session starts a
+new interpreter and leaves the engine as it was, and a script cannot stop
+it: `server.quit()` raises an error saying an application holds the
+engine, and nothing stops. What a script plays there is silenced with
+`Ctrl+.` (below). A session closed with `session.close()` or
+`server.close()` lets go of the engine, and a new `Session.live()` reaches
+it again.
+
+**One session plays on the engine at a time.** The startup code's session
+holds it, so a second `Session.live()` beside it is refused, with an error
+that says so. Another server is always at hand: `Server(port=57111).boot()`
+starts one of its own, and `Session.live(host, port)` reaches one already
+running.
+
 ## Interrupting
 
 An infinite loop is stopped with `Ctrl+.`:
