@@ -422,6 +422,15 @@ stack, the tracks under them moving up; a second press brings them back.
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
 
+**A folder's row shows what it holds**, folded or open: each run of the
+boxes of its tracks that overlap or meet in time is drawn there as a
+part, with each box a bar in its track's band. A press on a part holds
+every box in it, and a drag moves them in time together, each on its own
+track; a click leaves them held, so **Edit → Split**, **Delete** or a copy
+acts on them all, and `Alt` adds them to what is held or takes them out.
+A sweep across the folder's row holds the boxes its parts have over the
+span swept. A folded folder is edited this way without opening it.
+
 **A box goes on a track that plays it.** A bus track, a folder and a VCA
 have no take of their own, so a box dragged over one of them stays on the
 last track that plays boxes, files or sources dropped on one land nowhere,

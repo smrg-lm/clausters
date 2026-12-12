@@ -241,8 +241,7 @@ its plan; the plan is where its acceptance is read.
   Future directions and Found by use)*. The multitrack's milestones are
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
-  taken next: the apps plan's Future direction "A folder's row shows
-  what it holds, and edits it", then **the timeline's drawing**, what `X66` left for later, the
+  taken next: **the timeline's drawing**, what `X66` left for later, the
   apps plan's Future directions "The chain of sections played live" and
   "The loudness of a master past stereo, and its integrated reading".
 

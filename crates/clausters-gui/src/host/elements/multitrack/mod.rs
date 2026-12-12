@@ -57,6 +57,7 @@ mod context;
 mod draw;
 mod drop;
 mod hand;
+mod parts;
 mod props;
 mod rows;
 mod verbs;

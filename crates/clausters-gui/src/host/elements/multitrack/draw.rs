@@ -256,6 +256,8 @@ impl Multitrack {
         // **Each box is kept**, its frame and its body: a box whose key is
         // the one it was drawn under is copied, so a drag draws the box under
         // the hand again and no other.
+        // **A folder's row shows the parts of what it holds** (`parts`)
+        self.paint_parts(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             let clip = self.drawn_box(n);

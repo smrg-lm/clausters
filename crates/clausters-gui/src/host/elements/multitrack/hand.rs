@@ -41,6 +41,10 @@ pub(super) struct Grab {
     /// pointer. On a group the axis is read live instead, because there it is
     /// the group's and pans under the drag on purpose ([`Take::edge_scroll`]).
     pub(super) axis: View,
+    /// **The press was on a folder's part** ([`super::parts`]): the boxes it
+    /// holds move in time only, since they are on the rows of the tracks the
+    /// folder holds, and a click leaves every one of them held.
+    pub(super) folder: bool,
 }
 
 /// The row a hand is resizing, and what it was when the press landed.
@@ -515,6 +519,13 @@ impl Multitrack {
         if matches!(self.row_kind(input, at.1), Some(stack::Row::Lane(_))) {
             return Some(Pointer::Text);
         }
+        if self.part_at(input, at).is_some() {
+            return Some(if input.mods.alt {
+                Pointer::Default
+            } else {
+                Pointer::Grab
+            });
+        }
         let (_, part) = self.clip_at(input, at)?;
         // Alt adds the box to the selection, or takes it out: a click
         if input.mods.alt {
@@ -594,6 +605,10 @@ impl Multitrack {
                 ..Take::default()
             });
         }
+        // **A press on a folder's part takes every box in it**
+        if let Some(claim) = self.press_part(at, input) {
+            return claim;
+        }
         let Some((clip, part)) = self.clip_at(input, at) else {
             return Claim::Decline;
         };
@@ -643,6 +658,7 @@ impl Multitrack {
             axis: self.view(input.time),
             stretch: (part != Part::Body && input.mods.ctrl)
                 .then(|| self.rate_of(&self.clips[clip].name)),
+            folder: false,
         });
         Claim::Take(Take {
             // Held past the edge of the axis, the machine keeps ticking and
@@ -665,7 +681,11 @@ impl Multitrack {
         // an end still means the sweep passed through those tracks.
         let r0 = self.track_toward(input.rect, input.metrics, from.1) as f32;
         let r1 = self.track_toward(input.rect, input.metrics, to.1) as f32;
-        self.selected = boxes::in_rect(self, t0, t1, r0, r1);
+        let taken = boxes::in_rect(self, t0, t1, r0, r1);
+        // **a folder's row crossed takes what its parts hold** over the span
+        let through = self.folders_swept(t0.min(t1), t0.max(t1), r0, r1, &taken);
+        self.selected = taken;
+        self.selected.extend(through);
         self.held_tracks.clear();
         Swept {
             changed: before != self.selected.len() || !self.selected.is_empty(),
@@ -788,8 +808,12 @@ impl Multitrack {
                     }
                     _ => boxes::snap(now - grab.grabbed_at, self.snap),
                 };
-                let dr =
-                    self.track_toward(input.rect, input.metrics, at.1) as f32 - grab.track as f32;
+                // a folder's part moves in time alone
+                let dr = if grab.folder {
+                    0.0
+                } else {
+                    self.track_toward(input.rect, input.metrics, at.1) as f32 - grab.track as f32
+                };
                 // **and stops short of a row that takes no box**
                 let dr = self.landable(dr);
                 // **The grabbed box's own two edges look for a neighbour.** The
@@ -904,7 +928,10 @@ impl Multitrack {
             // Nothing leaves: a selection is the hand's, not the document's. A
             // time range goes, as any click lets go of it; the axis is the
             // machine's, so it is asked to.
-            self.selected = vec![grab.clip];
+            // A click on a folder's part keeps the part's boxes held.
+            if !grab.folder {
+                self.selected = vec![grab.clip];
+            }
             self.held_tracks.clear();
             return Events::none().and_let_go_range();
         }

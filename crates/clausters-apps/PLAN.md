@@ -3470,16 +3470,6 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **A folder's row shows what it holds, and edits it** *(2026-12-11,
-  landing `X68`)*. The field's editors draw on a folder's row an overview
-  of the boxes of the tracks it holds, and an edit made there (a move, a
-  split, a delete over a span) is made on every one of them; a folded
-  folder is then still read and edited. Here a folder's row is empty. It
-  needs the row to draw boxes it does not own, and an edit of them to be
-  the tracks' own edits, which is what an edit link already does
-  (`links::linked_regions`), so containment would act as a link set for
-  edits, as the design's "folder selection" says.
-
 - ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
   removing the gain envelope's preview)*. An effect that runs in real time
   can be heard on the take as it plays and then rendered into it, with

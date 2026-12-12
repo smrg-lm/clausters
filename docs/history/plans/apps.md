@@ -2944,6 +2944,29 @@ each with one name.
   `"promote"`, which is the `promote` verb. A time range swept over lane
   rows names its track's content, as the track's row does.
 
+- ✅ **A folder's row shows what it holds, and edits it** *(2026-12-11,
+  landing `X68`)*. The field's editors draw on a folder's row an overview
+  of the boxes of the tracks it holds, and an edit made there (a move, a
+  split, a delete over a span) is made on every one of them; a folded
+  folder is then still read and edited. Here a folder's row is empty. It
+  needs the row to draw boxes it does not own, and an edit of them to be
+  the tracks' own edits, which is what an edit link already does
+  (`links::linked_regions`), so containment would act as a link set for
+  edits, as the design's "folder selection" says.
+  *Done 2026-12-11:* in the host, as the hand's: a folder's row draws its
+  **parts** (`multitrack::parts`), each run of the boxes of the tracks it
+  holds that overlap or touch, framed over its span with each box a bar
+  in its track's band, folded or not. A press on a part holds every box
+  in it and a drag moves them in time on their own tracks (the block
+  move a held selection already makes, with no shift across the stack),
+  so what leaves is the `"clips"` report and the edit is the tracks'
+  own; a click leaves them held, which is what makes a split, a delete
+  or a copy act on them all, and a sweep across the row takes the boxes
+  its parts hold over the span. No region of a folder exists and no
+  link set is made: the folder's containment, already on the wire
+  (`folders`), is what the hold reads, and the owner widens it by the
+  edit links and region groups as it widens any hold.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

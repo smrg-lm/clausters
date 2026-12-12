@@ -4075,3 +4075,122 @@ fn a_box_lands_only_on_a_track_that_plays_regions() {
     assert!(mt.set("boxless", &Value::from("")));
     assert!(mt.carried_over(&files, over, &input(&m, rect, len)));
 }
+
+/// **A folder's row shows the parts of what it holds, and edits them**:
+/// the boxes of its tracks, in runs that overlap or touch, are its parts;
+/// a press on one holds every box in it and a drag moves them in time
+/// together, on their own tracks; a click leaves them held; a folded
+/// folder is still read and edited, and a sweep across its row takes
+/// what its parts hold over the span.
+#[test]
+fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 440.0);
+    let len = 1000.0;
+    let folder = || {
+        from_props(&props(
+            r#"{"tracks": ["f", "", 100, 0, 0, 1, 1, 0, 1,
+                           "a", "", 100, 0, 0, 1, 1, 0, 1,
+                           "b", "", 100, 0, 0, 1, 1, 0, 1,
+                           "c", "", 100, 0, 0, 1, 1, 0, 1],
+                "clips": ["x", "a", 0, 200, 0, "", 0,
+                          "y", "b", 100, 200, 0, "", 0,
+                          "z", "a", 600, 100, 0, "", 0,
+                          "w", "c", 0, 100, 0, "", 0],
+                "folders": ["a", "f", "b", "f"],
+                "folder_sums": ["f", 0],
+                "folded": ""}"#,
+        ))
+    };
+    let names = |mt: &Multitrack| -> Vec<String> {
+        let mut held: Vec<String> = mt
+            .selected
+            .iter()
+            .map(|&i| mt.clips[i].name.clone())
+            .collect();
+        held.sort();
+        held
+    };
+    let mut mt = folder();
+    let parts = mt.folder_parts();
+    assert_eq!(parts.len(), 2, "two runs of boxes");
+    assert_eq!((parts[0].start, parts[0].end), (0.0, 300.0));
+    assert_eq!(parts[0].clips, vec![0, 1]);
+    assert_eq!(parts[1].clips, vec![2]);
+
+    // a drag of the first part moves its two boxes in time, on their tracks
+    let on = xy(&mt, &m, rect, 150.0, len, 0);
+    let later = xy(&mt, &m, rect, 250.0, len, 3);
+    mt.press(on, &input(&m, rect, len));
+    assert_eq!(names(&mt), ["x", "y"]);
+    mt.drag(later, &input(&m, rect, len));
+    let msgs = mt
+        .release(later, true, &input(&m, rect, len))
+        .into_messages();
+    assert_eq!(msgs[0][0], OscType::String("clips".into()));
+    assert_eq!(mt.clips[0].place.offset, 100.0);
+    assert_eq!(mt.clips[1].place.offset, 200.0);
+    assert_eq!(
+        (mt.clips[0].track.as_str(), mt.clips[1].track.as_str()),
+        ("a", "b")
+    );
+    assert_eq!(
+        mt.clips[3].place.offset, 0.0,
+        "a track no folder holds is left"
+    );
+
+    // a click on a part leaves every box in it held
+    let second = xy(&mt, &m, rect, 650.0, len, 0);
+    mt.press(on, &input(&m, rect, len));
+    mt.release(on, true, &input(&m, rect, len));
+    assert_eq!(names(&mt), ["x", "y"]);
+
+    // folded, its row still shows and moves what it holds
+    assert!(mt.set("folded", &Value::from("f")));
+    mt.press(second, &input(&m, rect, len));
+    let earlier = xy(&mt, &m, rect, 550.0, len, 0);
+    mt.drag(earlier, &input(&m, rect, len));
+    mt.release(earlier, true, &input(&m, rect, len));
+    assert_eq!(mt.clips[2].place.offset, 500.0);
+
+    // a sweep along the folder's row takes what its parts hold over the span
+    let from = xy(&mt, &m, rect, 50.0, len, 0);
+    let to = xy(&mt, &m, rect, 520.0, len, 0);
+    mt.select_in(from, to, &input(&m, rect, len));
+    assert_eq!(names(&mt), ["x", "y", "z"]);
+
+    // drawn: a part is framed as held when every box in it is
+    use clausters_gui_draw::draw::Draw;
+    use clausters_gui_draw::paint::Mesh;
+    use clausters_gui_draw::theme::Theme;
+    let world = crate::host::world::World::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &m,
+        rect,
+        indent: 100.0,
+        scale: 1.0,
+        time: Some(TimeSpace::of(View { start: 0.0, len }, len)),
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    let theme = Theme::default();
+    let held_edge = |mt: &Multitrack| {
+        let mut mesh = Mesh::new();
+        mt.paint_parts(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+        let edges = mesh
+            .colors_by_y()
+            .filter(|(_, c)| *c == theme.selected_edge)
+            .count();
+        (edges, mesh.colors_by_y().count())
+    };
+    let (edges, drawn) = held_edge(&mt);
+    assert!(edges > 0 && drawn > 0);
+    mt.selected.clear();
+    let (edges, drawn) = held_edge(&mt);
+    assert!(edges == 0 && drawn > 0, "drawn, and not held");
+}
