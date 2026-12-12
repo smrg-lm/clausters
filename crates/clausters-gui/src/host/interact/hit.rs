@@ -291,7 +291,7 @@ fn chain_of(
 /// changes nothing for it. The ruler a *view* reserves out of its own height --
 /// a lane's `ruler` prop, a roll's, a signal's -- is not a widget at all: the
 /// press lands on the lane or on the element, and their table is the body's, so
-/// without this a drag on the strip sweeps clips or notes and Alt never reaches
+/// without this a drag on the strip sweeps clips or notes and Shift never reaches
 /// the time range. Two selections told apart by *where* the gesture began need
 /// the where to be asked, and a [`GestureMap`] is asked by modifier alone.
 ///

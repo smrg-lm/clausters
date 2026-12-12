@@ -465,7 +465,7 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("routing_panel", &["Alt+R"], "Routing"),
     // a track soloed lets go of every other solo
     toggle("solo_exclusive", &[], "Exclusive solo"),
-    // the routing: buses, outputs, inputs, sends and folders
+    // the routing: buses, outputs, inputs, sends, groups and folders
     verb("add_bus", &[], "Add a bus"),
     verb("set_output", &[], "Set the output"),
     verb("set_input", &[], "Set the input"),
@@ -473,9 +473,10 @@ pub const MULTITRACK: &[Verb] = &[
     verb("set_send", &[], "Set a send"),
     verb("remove_send", &[], "Remove a send"),
     verb("new_bus", &[], "New bus from a send"),
+    verb("make_group", &[], "New group"),
     verb("make_folder", &[], "New folder"),
-    verb("set_folder", &[], "Take out of the folder"),
-    verb("folder_sum", &[], "Sum the folder"),
+    verb("set_folder", &[], "Take out of the group"),
+    verb("folder_sum", &[], "Convert between group and folder"),
     verb("fold", &[], "Fold or unfold the folders"),
     verb("solo_safe", &[], "Solo safe"),
     verb("set_meter_tap", &[], "Where the meter reads"),

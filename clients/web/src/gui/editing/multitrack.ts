@@ -316,20 +316,20 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **Delete the time range a sweep left**, over the rows it crossed,
-     * closing the gap per track, or over every track while the ripple is
-     * `"all"`. The window's `delete_time`.
+     * **Delete the time range swept on the ruler**, over every track,
+     * closing the gap on each, and on the curves and the markers too while
+     * the ripple is `"all"`. The window's `delete_time`.
      */
     deleteTime(): Promise<boolean> {
         return this.verb("delete_time");
     }
 
-    /** **Insert as much time as the range a sweep left**, at its start, over the rows it crossed: the window's `insert_time`. */
+    /** **Insert as much time as the range swept on the ruler**, at its start, over every track: the window's `insert_time`. */
     insertTime(): Promise<boolean> {
         return this.verb("insert_time");
     }
 
-    /** **Crop to the range a sweep left**, over the rows it crossed: the window's `crop`. */
+    /** **Crop to the range swept on the ruler**, over every track: the window's `crop`. */
     crop(): Promise<boolean> {
         return this.verb("crop");
     }
@@ -1210,21 +1210,32 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **A folder over** `tracks` (the tracks held when none are given, and an
-     * empty folder when none is held): a track above the first of them, in
-     * the folder that held it, that holds them. With `sum` it sums them, as
-     * {@link MultitrackEditor.folderSum} does. One edit.
+     * **A group over** `tracks` (the tracks held when none are given, and an
+     * empty group when none is held): a track above the first of them, in the
+     * group that held it, that holds them and sums them through a bus of its
+     * own, so the tracks it holds that name no output are heard through it.
+     * Named `Group N` when `name` is not given. One edit.
      */
-    makeFolder(tracks?: Iterable<Track>, options: { name?: string; sum?: boolean } = {}): Promise<boolean> {
+    makeGroup(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
+        const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
+        return this.mixerVerb("make_group", undefined, { tracks: ids, ...options });
+    }
+
+    /**
+     * **A folder over** `tracks`, as {@link MultitrackEditor.makeGroup} makes a
+     * group, that does not sum: it only holds them, and has no strip.
+     * {@link MultitrackEditor.folderSum} turns it into a group. One edit.
+     */
+    makeFolder(tracks?: Iterable<Track>, options: { name?: string } = {}): Promise<boolean> {
         const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
         return this.mixerVerb("make_folder", undefined, { tracks: ids, ...options });
     }
 
     /**
-     * **Put** `tracks` **in** `folder` (the tracks held when none are given),
-     * after the tracks it holds, or take each out of the folder that holds it
-     * with no `folder`, as Track > Take out of the folder does. A track whose
-     * folder is among them goes with it. One edit.
+     * **Put** `tracks` **in** `folder`, a group or a folder (the tracks held
+     * when none are given), after the tracks it holds, or take each out of the
+     * one that holds it with no `folder`, as Track > Take out of the group
+     * does. A track whose group is among them goes with it. One edit.
      */
     setFolder(tracks?: Iterable<Track>, folder?: Track): Promise<boolean> {
         const ids = tracks === undefined ? undefined : [...tracks].map((t) => t.ident);
@@ -1232,11 +1243,11 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **Turn** `folder`'s **sum on or off** (the first folder held when none
-     * is given; the other state when `sum` is not given): on, a bus of its
-     * own feeds it and the tracks it holds that name no output go to it; off,
-     * it only holds them and has no strip, and its bus goes when nothing else
-     * uses it. One edit.
+     * **Turn a folder into a group, or a group into a folder**: its sum on or
+     * off (the first group or folder held when none is given; the other state
+     * when `sum` is not given). On, a bus of its own feeds it and the tracks
+     * it holds that name no output go to it; off, it only holds them and has
+     * no strip, and its bus goes when nothing else uses it. One edit.
      */
     folderSum(folder?: Track, sum?: boolean): Promise<boolean> {
         return this.mixerVerb("folder_sum", folder, { sum });

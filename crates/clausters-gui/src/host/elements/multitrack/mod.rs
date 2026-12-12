@@ -57,9 +57,9 @@ mod context;
 mod draw;
 mod drop;
 mod hand;
-mod parts;
 mod props;
 mod rows;
+mod summary;
 mod verbs;
 mod views;
 
@@ -655,9 +655,6 @@ impl Element for Multitrack {
     fn select_in(&mut self, from: (f64, f64), to: (f64, f64), input: &Input) -> Swept {
         self.swept(from, to, input)
     }
-    fn range_band(&self, from: (f64, f64), to: (f64, f64), input: &Input) -> Option<(f64, f64)> {
-        self.rows_crossed(from, to, input)
-    }
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         self.dragged(at, input)
     }
@@ -782,22 +779,23 @@ impl Element for Multitrack {
 
     /// **The plan a hand on the stack runs.** The element first -- that is a
     /// clip and a header control -- then a marquee over what it declined, which
-    /// is the bare stack. Shift pans the shared axis, as it does everywhere.
+    /// is the bare stack. Shift pans the shared axis where no box takes it.
     ///
     /// A **click** (a sweep that never left the slop) is a rectangle of no
     /// size: it lets go of everything, and the machine puts the transport's
     /// cursor where it pointed, which is what makes one cursor the window's.
     fn gesture_map(&self) -> Option<GestureMap> {
-        use crate::host::widget::GestureStep::{Element as El, Marquee, Pan, Range};
-        // **Alt sweeps a time range**, the audio editor's selection, anywhere
-        // on the view -- the plain drag is the marquee over the contents, so
-        // the span needs a modifier of its own -- and an Alt click that never
-        // moves is still the element's toggle of what it lands on.
+        use crate::host::widget::GestureStep::{Element as El, Marquee, Pan};
+        // **A time range is the ruler's** (Shift and a drag there), never
+        // the body's: the body's drags are the contents' and the marquee
+        // over them. Shift and Ctrl reach what is under the press first --
+        // the range of a selection and a toggle of one -- and Shift pans
+        // where nothing takes it.
         Some(GestureMap::of_plans(
             &[El, Marquee],
-            &[Pan],
+            &[El, Pan],
             &[El, Marquee],
-            &[Range],
+            &[El, Marquee],
         ))
     }
 

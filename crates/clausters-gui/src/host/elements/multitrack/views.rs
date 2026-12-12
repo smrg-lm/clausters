@@ -148,110 +148,130 @@ impl Multitrack {
     pub(super) fn view_slots(&self, ctx: &Ctx) -> Vec<(SlotKey, SlotFrame)> {
         let mut out = Vec::new();
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            let clip = self.drawn_box(n);
-            let Some(view) = self.views.get(&clip.name) else {
-                continue;
-            };
-            let Some(frames) = take_frames(&view.body) else {
-                continue;
-            };
-            let window = SourceWindow {
-                start: clip.place.start,
-                rate: self.rate_of(&clip.name),
-                looping: self.wraps(&clip.name),
-                ..SourceWindow::default()
-            };
-            let x = |t: f64| cr.x + ((t - local.start) / local.len) as f32 * cr.w;
-            // **A box read backwards is drawn mirrored**: each run shows the
-            // span of the take it reads, its first frame at the run's right
-            let rate = window.signed_rate();
-            // **A box turned down draws its samples turned down**: its level,
-            // the top of its fade envelope, scales the view's value domain,
-            // as the audio editor's vertical zoom does.
-            let level = self
-                .fade_edges(&clip.name)
-                .map_or(1.0, |(_, _, top)| top.max(LEVEL_FLOOR));
-            // **A box draws its channels as its matrix routes them**: its
-            // rows are the matrix's, each drawing the take's channel it
-            // reads; a matrix that mixes is drawn as recorded and named
-            let route = self.routes.get(&clip.name).cloned().flatten();
-            let rows = route
-                .as_ref()
-                .map_or_else(|| view.body.channels(), Vec::len);
-            for (from, to, source) in
-                window.runs(local.start, local.start + local.len, clip.place.dur, frames)
-            {
-                let rect = Rect::new(x(from), cr.y, x(to) - x(from), cr.h);
-                if rect.w <= 0.0 {
-                    continue;
-                }
-                let inside = Ctx {
-                    world: ctx.world,
-                    metrics: ctx.metrics,
-                    rect,
-                    indent: 0.0,
-                    clip: ctx.clip,
-                    scale: ctx.scale,
-                    time: None,
-                    focused: false,
-                    hovered: false,
-                    clock: ctx.clock,
-                    text_fit: 1.0,
-                    header: None,
-                };
-                for (_, frame) in view.body.slots(&inside) {
-                    if let SlotFrame::Signal {
-                        layers,
-                        axis,
-                        domain,
-                        y,
-                        overlay,
-                        lanes,
-                        loudness,
-                        look,
-                        ..
-                    } = frame
-                    {
-                        // The box's rows, as its waveform lays them: the
-                        // view's folds at a floor of one control and no
-                        // scroll; a picture that cannot be overlaid shares
-                        // the box evenly when they do not fit.
-                        let lanes = if overlay {
-                            lanes
-                        } else {
-                            lanes.placed(rows, cr.h, ctx.metrics.control_h).unwrap_or(
-                                crate::host::bands::Lanes {
-                                    min: 0.0,
-                                    scroll: 0.0,
-                                    ..lanes
-                                },
-                            )
-                        };
-                        out.push((
-                            view.key,
-                            SlotFrame::Signal {
-                                body: rect,
-                                layers,
-                                axis,
-                                domain: (domain.0 / level, domain.1 / level),
-                                y,
-                                overlay,
-                                lanes,
-                                loudness,
-                                look,
-                                placed: Some(View {
-                                    start: source.min(source + (to - from) * rate),
-                                    len: (to - from) * rate.abs(),
-                                }),
-                                mirrored: rate < 0.0,
-                                route: route.clone(),
-                            },
-                        ));
-                    }
-                }
+            self.box_slots(n, cr, local, ctx, &mut out);
+        }
+        // **a group's row draws the samples of the boxes it sums**, each
+        // box's own view again, over the row ([`super::summary`])
+        for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+            if s.sums {
+                self.box_slots(s.clip, s.rect, s.local, ctx, &mut out);
             }
         }
         out
+    }
+
+    /// **Box `n`'s view, drawn in `cr`** over `local`, its window onto its
+    /// own time: the slots of each run of its take it reads.
+    fn box_slots(
+        &self,
+        n: usize,
+        cr: Rect,
+        local: View,
+        ctx: &Ctx,
+        out: &mut Vec<(SlotKey, SlotFrame)>,
+    ) {
+        let clip = self.drawn_box(n);
+        let Some(view) = self.views.get(&clip.name) else {
+            return;
+        };
+        let Some(frames) = take_frames(&view.body) else {
+            return;
+        };
+        let window = SourceWindow {
+            start: clip.place.start,
+            rate: self.rate_of(&clip.name),
+            looping: self.wraps(&clip.name),
+            ..SourceWindow::default()
+        };
+        let x = |t: f64| cr.x + ((t - local.start) / local.len) as f32 * cr.w;
+        // **A box read backwards is drawn mirrored**: each run shows the
+        // span of the take it reads, its first frame at the run's right
+        let rate = window.signed_rate();
+        // **A box turned down draws its samples turned down**: its level,
+        // the top of its fade envelope, scales the view's value domain,
+        // as the audio editor's vertical zoom does.
+        let level = self
+            .fade_edges(&clip.name)
+            .map_or(1.0, |(_, _, top)| top.max(LEVEL_FLOOR));
+        // **A box draws its channels as its matrix routes them**: its
+        // rows are the matrix's, each drawing the take's channel it
+        // reads; a matrix that mixes is drawn as recorded and named
+        let route = self.routes.get(&clip.name).cloned().flatten();
+        let rows = route
+            .as_ref()
+            .map_or_else(|| view.body.channels(), Vec::len);
+        for (from, to, source) in
+            window.runs(local.start, local.start + local.len, clip.place.dur, frames)
+        {
+            let rect = Rect::new(x(from), cr.y, x(to) - x(from), cr.h);
+            if rect.w <= 0.0 {
+                continue;
+            }
+            let inside = Ctx {
+                world: ctx.world,
+                metrics: ctx.metrics,
+                rect,
+                indent: 0.0,
+                clip: ctx.clip,
+                scale: ctx.scale,
+                time: None,
+                focused: false,
+                hovered: false,
+                clock: ctx.clock,
+                text_fit: 1.0,
+                header: None,
+            };
+            for (_, frame) in view.body.slots(&inside) {
+                if let SlotFrame::Signal {
+                    layers,
+                    axis,
+                    domain,
+                    y,
+                    overlay,
+                    lanes,
+                    loudness,
+                    look,
+                    ..
+                } = frame
+                {
+                    // The box's rows, as its waveform lays them: the
+                    // view's folds at a floor of one control and no
+                    // scroll; a picture that cannot be overlaid shares
+                    // the box evenly when they do not fit.
+                    let lanes = if overlay {
+                        lanes
+                    } else {
+                        lanes.placed(rows, cr.h, ctx.metrics.control_h).unwrap_or(
+                            crate::host::bands::Lanes {
+                                min: 0.0,
+                                scroll: 0.0,
+                                ..lanes
+                            },
+                        )
+                    };
+                    out.push((
+                        view.key,
+                        SlotFrame::Signal {
+                            body: rect,
+                            layers,
+                            axis,
+                            domain: (domain.0 / level, domain.1 / level),
+                            y,
+                            overlay,
+                            lanes,
+                            loudness,
+                            look,
+                            placed: Some(View {
+                                start: source.min(source + (to - from) * rate),
+                                len: (to - from) * rate.abs(),
+                            }),
+                            mirrored: rate < 0.0,
+                            route: route.clone(),
+                        },
+                    ));
+                }
+            }
+        }
     }
 
     /// **What the views have for their slots**, each under its own key.

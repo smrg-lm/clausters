@@ -3,7 +3,8 @@
 use super::*;
 
 /// **A click lets go of a time range, wherever it lands on the stack**: on the
-/// slack, on the ruler and on a box alike, and only Alt sweeps one.
+/// slack, on the ruler and on a box alike, and only Shift on the ruler sweeps
+/// one.
 #[test]
 fn a_click_on_a_multitrack_lets_go_of_its_time_range() {
     let mut host = host_from(
@@ -37,11 +38,11 @@ fn a_click_on_a_multitrack_lets_go_of_its_time_range() {
     let key = host.timeline_key(70).unwrap();
     let mut g = Gestures::default();
     for (x, y) in [(empty, midy), (empty, on_ruler), (on_clip, on_lane)] {
-        ctx.alt = true;
-        g.press(&mut host, &ctx, empty, midy);
-        g.drag_to(&mut host, &ctx, empty + 90.0, midy);
-        g.release(&mut host, &ctx, empty + 90.0, midy);
-        ctx.alt = false;
+        ctx.shift = true;
+        g.press(&mut host, &ctx, empty, on_ruler);
+        g.drag_to(&mut host, &ctx, empty + 90.0, on_ruler);
+        g.release(&mut host, &ctx, empty + 90.0, on_ruler);
+        ctx.shift = false;
         assert!(host.timelines().state(key).unwrap().sel_len > 0.0, "swept");
         g.press(&mut host, &ctx, x, y);
         let effects = g.release(&mut host, &ctx, x, y);
@@ -54,10 +55,11 @@ fn a_click_on_a_multitrack_lets_go_of_its_time_range() {
     }
 }
 
-/// **A time range swept with Alt says the rows it crossed**, the area's
-/// lanes: one track's row, or the two, as the hand went down the stack.
+/// **A time range is the ruler's, over every lane**: Shift and a drag on
+/// the ruler sweeps one and names no rows, so it is over every track there
+/// is and every one to come; on the tracks neither Shift nor Alt sweeps one.
 #[test]
-fn an_alt_sweep_names_the_rows_it_crossed() {
+fn a_time_range_is_swept_on_the_ruler_over_every_track() {
     let mut host = host_from(
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
@@ -68,30 +70,37 @@ fn an_alt_sweep_names_the_rows_it_crossed() {
     host.sync_track_totals();
     let mut ctx = GestureCtx::new(1, 800, 400);
     let rect = placed_rect(&host, &ctx, 70);
+    let key = host.timeline_key(70).unwrap();
     let x = (rect.x + rect.w * 0.6) as f64;
-    let (top, lower) = (rect.y as f64 + 40.0, rect.y as f64 + 170.0);
+    let (top, ruler) = (rect.y as f64 + 40.0, (rect.y + rect.h) as f64 - 2.0);
     let mut g = Gestures::default();
-    let mut sweep = |g: &mut Gestures, host: &mut Host, to_y: f64| {
-        ctx.alt = true;
-        g.press(host, &ctx, x, top);
-        g.drag_to(host, &ctx, x + 90.0, to_y);
-        let effects = g.release(host, &ctx, x + 90.0, to_y);
-        ctx.alt = false;
-        emitted(&effects, 70)
-            .into_iter()
-            .rev()
-            .find(|args| args.first() == Some(&OscType::String("selection".into())))
-            .expect("a selection")
-    };
-    let one = sweep(&mut g, &mut host, top);
-    assert_eq!(
-        (&one[3], &one[4]),
-        (&OscType::Double(0.0), &OscType::Double(1.0))
-    );
-    let both = sweep(&mut g, &mut host, lower);
-    assert_eq!(
-        (&both[3], &both[4]),
-        (&OscType::Double(0.0), &OscType::Double(2.0))
+    // on the tracks: Alt sweeps the boxes, Shift pans; no range either way
+    for alt in [true, false] {
+        ctx.alt = alt;
+        ctx.shift = !alt;
+        g.press(&mut host, &ctx, x, top);
+        g.drag_to(&mut host, &ctx, x + 90.0, top + 130.0);
+        g.release(&mut host, &ctx, x + 90.0, top + 130.0);
+        assert_eq!(
+            host.timelines().state(key).unwrap().sel_len,
+            0.0,
+            "alt {alt}"
+        );
+    }
+    ctx.alt = false;
+    ctx.shift = true;
+    g.press(&mut host, &ctx, x, ruler);
+    g.drag_to(&mut host, &ctx, x + 90.0, ruler);
+    let effects = g.release(&mut host, &ctx, x + 90.0, ruler);
+    assert!(host.timelines().state(key).unwrap().sel_len > 0.0, "swept");
+    let said = emitted(&effects, 70)
+        .into_iter()
+        .rev()
+        .find(|args| args.first() == Some(&OscType::String("selection".into())))
+        .expect("a selection");
+    assert!(
+        said.len() < 4 || matches!(said[3], OscType::Bool(_)),
+        "no rows named: {said:?}"
     );
 }
 

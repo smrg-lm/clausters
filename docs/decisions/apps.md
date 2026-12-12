@@ -2773,3 +2773,42 @@ reached by its folder's through the routing's rule, never copied onto its
 own toggles. The mixer's *Groups* tab and its verbs take the name *Links*.
 The milestones are the apps plan's "Folders and links: the multitrack's
 containment and grouping, defined".
+
+## A group sums, a folder only holds (2026-12-12)
+
+**Context.** The decision above named the container that may sum a
+folder, its sum a switch off by default, and kept "group" for node groups
+and region groups. Using it, the user found the summing container is the
+one wanted by default, and that "group" is the word for it once a link
+set no longer takes it: the field's editors call a track that sums the
+tracks it holds a group (or a folder whose parent send is on), and a
+nested one a submix. The routing panel also showed every track going to
+the master after its group summed it, since it read the output a track
+names and not where it is heard.
+
+**Decision.** The container is one structure, `Track::folder` with its
+`route_children`, named by its state:
+
+- **A group** holds tracks and sums them through a bus of its own. It is
+  what is made by default (Track > New group, `make_group`), and groups
+  nest: a group inside a group is a submix summed into it.
+- **A folder** is a group that does not sum: it only holds its tracks and
+  has no strip (`make_folder`).
+- **One becomes the other** (`folder_sum`, *Convert to Folder* and
+  *Convert to Group*), the tracks staying where they are. The verbs that
+  address either keep the structure's word (`set_folder`, `folder_sum`).
+- **Where a track is heard is what the routing shows**
+  (`routing::output_of`): a track a group sums shows the group's bus as
+  its output, lit in the grid; it is sent to the master by leaving the
+  group, and the grid refuses a press that would say otherwise. A track's
+  sends to other buses are its own, in a group or not.
+
+"Group" now names three structures, each said whole where the context does
+not settle it: a server's node group, a region group (regions edited as
+one), and a group of tracks.
+
+**Consequence.** A track that a group sums cannot be sent to the master
+while staying in it: the document's `output: None` means the parent, and
+the master has no bus id to name. Turning a track's parent send off is a
+design of its own, written in the apps plan's "Future directions" ("A
+track's send to its parent, turned off").

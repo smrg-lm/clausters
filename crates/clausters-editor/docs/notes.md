@@ -37,17 +37,21 @@ keys `1` to `5`, the toolbar or Edit → Tool:
 |---|---|---|---|---|---|
 | Click on a note | selects it alone | as the pointer | removes it | cuts it where clicked | as the pointer |
 | Drag a note | moves it, with the selection; by an edge, changes the length | as the pointer | erases every note crossed | | stretches the selection in time |
-| Drag on empty grid | selects a time range and the notes in it | draws a note, the drag its length | erases every note crossed | as the pointer | as the pointer |
+| Drag on empty grid | selects the notes in the rectangle | draws a note, the drag its length | erases every note crossed | as the pointer | as the pointer |
 | Double click on empty grid | makes a note one grid step long | as a click | | | |
 
 With any tool:
 
-- `Ctrl` on empty grid makes a note, and on a note removes it; dragging on
+- `Ctrl` and a click adds a note to the selection or takes it out, and
+  `Shift` and a click selects every note in the rectangle of time and pitch
+  from the selection to it: the keys the multitrack's boxes are selected
+  with.
+- `Alt` on empty grid makes a note, and on a note removes it; dragging on
   erases every note crossed.
-- `Alt` and a click, or `Shift` and a click, add a note to the selection or
-  take it out.
 - `Shift` and a vertical drag on a note changes its velocity (its dynamic, in
   notation mode).
+- `Shift` and a drag on the ruler selects a time range; a drag on the grid
+  never does.
 
 A note made is selected. With **Snap to grid** on (`G`) a note drawn or moved
 lands on the grid.

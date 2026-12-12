@@ -707,7 +707,7 @@ export class HostedTransport extends MultitrackTransport {
         this.hosted = editor;
     }
 
-    /** The time range the space bar plays, `[start, end]` in beats, which an Alt+drag on a roll sweeps; `null` with none. */
+    /** The time range the space bar plays, `[start, end]` in beats, which a Shift+drag on a roll's ruler sweeps; `null` with none. */
     async span(): Promise<[number, number] | null> {
         const written = (await this.hosted.coreCall("range")).range;
         return Array.isArray(written) ? [Number(written[0]), Number(written[1])] : null;

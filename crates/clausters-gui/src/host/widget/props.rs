@@ -1155,9 +1155,9 @@ pub enum GestureStep {
     /// [`Select`](GestureStep::Select), with nothing drawn in it asked what
     /// fell inside, since the objects there are the other selection. A press
     /// that never moves is a **click on what is under it**, handed to the
-    /// element as the same press would have been -- so Alt, which a roll and a
-    /// multitrack give this step, still toggles the note or the box it lands
-    /// on -- and a place where the element declines is an ordinary click.
+    /// element as the same press would have been, and a place where the
+    /// element declines is an ordinary click. A ruler gives it Shift, so a
+    /// roll's and a multitrack's range is swept on their ruler alone.
     Range,
     /// Sweep a **marquee**: the objects a rectangle covered -- a lane's clips, a
     /// patcher's boxes -- and nothing else. The rectangle is the gesture's own
@@ -1353,14 +1353,17 @@ impl GestureMap {
             // ruler the second.
             //
             // So the plain drag **scrolls** the axis, as it does over any view,
-            // Alt sweeps the range, and `locate` is the **click** -- the
-            // precedent a lane already set, a sweep that never left the slop
-            // being where the hand pointed and nothing else.
+            // Shift sweeps the range and nothing else -- the one place a range
+            // is swept on a stack or a roll, and over the whole of it, the
+            // lanes to come included -- and
+            // `locate` is the **click**, the precedent a lane already set, a
+            // sweep that never left the slop being where the hand pointed and
+            // nothing else.
             //
             // On a signal the range is not a second thing: the frames and the
             // span are one selection there (the datum is the frame), so the
             // ruler is another hand onto the selection the view already has.
-            WidgetKind::TimeRuler { .. } => (&[Pan], &[Pan], &[Marker], &[Select]),
+            WidgetKind::TimeRuler { .. } => (&[Pan], &[Range], &[Marker], &[Pan]),
             WidgetKind::Pane { .. } => (
                 &[Element, Select],
                 &[Pan],

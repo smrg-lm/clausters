@@ -242,8 +242,10 @@ its plan; the plan is where its acceptance is read.
   done (its two tracks closed, "The multitrack whole: what the field's
   editors agree on" and "The multitrack editor, whole"). What is left is
   taken next: **the timeline's drawing**, what `X66` left for later, the
-  apps plan's Future directions "The chain of sections played live" and
-  "The loudness of a master past stereo, and its integrated reading".
+  apps plan's Future directions "The chain of sections played live",
+  "The loudness of a master past stereo, and its integrated reading", "A
+  group's sum and its minimap, views of one track" and "A track's send to
+  its parent, turned off".
 
   Not in the sequence, each waiting on something named: the apps plan's
   Found by use "An undo pressed in a plugin's own editor is the

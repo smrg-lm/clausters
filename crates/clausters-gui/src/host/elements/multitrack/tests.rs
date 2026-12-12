@@ -1898,8 +1898,8 @@ fn what_comes_back_is_what_a_set_would_take() {
     assert_eq!(args.len(), 1 + 7 * 2, "the tag, then a septuple per clip");
 }
 /// **A marquee catches the clips it covered, of every track it crossed** -- a
-/// selection the stack's sweep made is not one track's. Its band is the rows
-/// it crossed, down the stack: the lanes a time range's area is over.
+/// selection the stack's sweep made is not one track's. It names no band:
+/// a time range is over every lane, and is the ruler's to sweep.
 #[test]
 fn a_sweep_catches_what_it_covered_across_the_stack() {
     let m = Metrics::default();
@@ -1912,7 +1912,7 @@ fn a_sweep_catches_what_it_covered_across_the_stack() {
     let swept = mt.select_in(from, to, &input(&m, rect, len));
     assert_eq!(mt.selected.len(), 2, "one from each track");
     assert!(swept.changed);
-    assert_eq!(swept.band, Some((0.0, 2.0)), "the two rows it crossed");
+    assert_eq!(swept.band, None, "no rows: a range is over every lane");
 
     // A sweep over one track's time only catches that track's.
     let a = xy(&mt, &m, rect, 100.0, len, 0);
@@ -3964,8 +3964,9 @@ fn zoom_to_fit_fits_the_tracks_to_the_height_drawn() {
 
 /// **A folder that does not sum has no strip**: its header is its mute, its
 /// solo and its fold; a press on it holds it with every track it holds; and
-/// its menu, as every track's, offers the folders a track can go in, the one
-/// it can come out of and a folder's sum, each reported to the owner.
+/// its menu, as every track's, offers the groups a track can go in, the one
+/// it can come out of and a folder turned into a group, each reported to the
+/// owner; the empty panel under the last track offers new ones.
 #[test]
 fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     let m = Metrics::default();
@@ -4017,7 +4018,30 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     let menu = mt.context_at(beside(1), &inp);
     assert_eq!(verbs(&menu), ["set_folder:noise:"], "out of its own");
     let menu = mt.context_at(beside(0), &inp);
-    assert_eq!(verbs(&menu), ["folder_sum:f"], "a folder sums");
+    assert_eq!(verbs(&menu), ["folder_sum:f"], "a folder becomes a group");
+    assert!(menu.iter().any(|e| e.label == "Convert to Group"));
+    // **a menu is its item's**: a track's offers no new track nor the
+    // rows' heights, which are the empty panel's under the last track
+    let labels = |entries: &[crate::host::menu::Entry]| -> Vec<String> {
+        entries.iter().map(|e| e.label.clone()).collect()
+    };
+    assert!(
+        !labels(&menu)
+            .iter()
+            .any(|l| l.starts_with("New") || l.contains("Heights"))
+    );
+    let under = (f64::from(rect.x) + 4.0, f64::from(at[2].y + at[2].h) + 10.0);
+    assert_eq!(
+        labels(&mt.context_at(under, &inp)),
+        [
+            "New Track",
+            "New Group",
+            "New Folder",
+            "",
+            "Reset Track Heights",
+            "Compact Tracks"
+        ]
+    );
     assert_eq!(
         mt.commanded("set_folder:tone:f")
             .expect("taken")
@@ -4079,12 +4103,12 @@ fn a_box_lands_only_on_a_track_that_plays_regions() {
     assert!(mt.carried_over(&files, over, &input(&m, rect, len)));
 }
 
-/// **A folder's row shows the parts of what it holds, and edits them**:
-/// the boxes of its tracks, in runs that overlap or touch, are its parts;
-/// a press on one holds every box in it and a drag moves them in time
-/// together, on their own tracks; a click leaves them held; a folded
-/// folder is still read and edited, and a sweep across its row takes
-/// what its parts hold over the span.
+/// **A folder's row shows its tracks' boxes, and each is that box**: a
+/// strip in its track's band, at its own time; a press holds that box
+/// alone and a drag moves it in time on its own track; Ctrl adds another,
+/// Shift takes the range; a folded folder is still read and edited, a
+/// sweep across its row takes the boxes it crosses, and a group's row
+/// draws the boxes as their samples, veiled.
 #[test]
 fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     let m = Metrics::default();
@@ -4115,54 +4139,72 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
         held
     };
     let mut mt = folder();
-    let parts = mt.folder_parts();
-    assert_eq!(parts.len(), 2, "two runs of boxes");
-    assert_eq!((parts[0].start, parts[0].end), (0.0, 300.0));
-    assert_eq!(parts[0].clips, vec![0, 1]);
-    assert_eq!(parts[1].clips, vec![2]);
+    let inp = input(&m, rect, len);
+    let shown: Vec<usize> = mt
+        .summaries(rect, inp.indent, &m, inp.time)
+        .iter()
+        .map(|s| s.clip)
+        .collect();
+    assert_eq!(shown, vec![0, 1, 2], "every box of its tracks, none other");
 
-    // a drag of the first part moves its two boxes in time, on their tracks
-    let on = xy(&mt, &m, rect, 150.0, len, 0);
-    let later = xy(&mt, &m, rect, 250.0, len, 3);
-    mt.press(on, &input(&m, rect, len));
-    assert_eq!(names(&mt), ["x", "y"]);
-    mt.drag(later, &input(&m, rect, len));
-    let msgs = mt
-        .release(later, true, &input(&m, rect, len))
-        .into_messages();
+    // the folder's row: its first band is a's, its second b's
+    let at = mt.track_rects(rect, &m);
+    let body = track::track_body(rect, false, 100.0, &m);
+    let band = |t: f64, n: usize| {
+        let x = f64::from(body.x) + t / len * f64::from(body.w);
+        let inner_h = at[0].h - 4.0;
+        (
+            x,
+            f64::from(at[0].y + 2.0 + inner_h / 4.0 + inner_h / 2.0 * n as f32),
+        )
+    };
+    // a press on x's strip takes x alone, and a drag moves it in time
+    let on_x = band(50.0, 0);
+    assert!(matches!(mt.press(on_x, &inp), Claim::Take(_)));
+    let later = (on_x.0 + 60.0, f64::from(at[3].y + 10.0));
+    mt.drag(later, &inp);
+    let msgs = mt.release(later, true, &inp).into_messages();
     assert_eq!(msgs[0][0], OscType::String("clips".into()));
-    assert_eq!(mt.clips[0].place.offset, 100.0);
-    assert_eq!(mt.clips[1].place.offset, 200.0);
-    assert_eq!(
-        (mt.clips[0].track.as_str(), mt.clips[1].track.as_str()),
-        ("a", "b")
-    );
-    assert_eq!(
-        mt.clips[3].place.offset, 0.0,
-        "a track no folder holds is left"
-    );
-
-    // a click on a part leaves every box in it held
-    let second = xy(&mt, &m, rect, 650.0, len, 0);
-    mt.press(on, &input(&m, rect, len));
-    mt.release(on, true, &input(&m, rect, len));
-    assert_eq!(names(&mt), ["x", "y"]);
+    assert!(mt.clips[0].place.offset > 0.0, "moved in time");
+    assert_eq!(mt.clips[0].track, "a", "on its own track");
+    assert_eq!(mt.clips[1].place.offset, 100.0, "y stayed");
+    // over y's span, in b's band: y; a click selects it alone
+    let on_y = band(250.0, 1);
+    mt.press(on_y, &inp);
+    mt.release(on_y, true, &inp);
+    assert_eq!(names(&mt), ["y"]);
+    // Ctrl adds z, as on a box
+    let ctrl = Input {
+        mods: Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+        ..inp
+    };
+    let on_z = band(650.0, 0);
+    mt.press(on_z, &ctrl);
+    mt.release(on_z, true, &ctrl);
+    assert_eq!(names(&mt), ["y", "z"]);
 
     // folded, its row still shows and moves what it holds
     assert!(mt.set("folded", &Value::from("f")));
-    mt.press(second, &input(&m, rect, len));
-    let earlier = xy(&mt, &m, rect, 550.0, len, 0);
-    mt.drag(earlier, &input(&m, rect, len));
-    mt.release(earlier, true, &input(&m, rect, len));
-    assert_eq!(mt.clips[2].place.offset, 500.0);
+    mt.selected.clear();
+    let on_z = band(650.0, 0);
+    let earlier = (on_z.0 - 30.0, on_z.1);
+    mt.press(on_z, &inp);
+    mt.drag(earlier, &inp);
+    mt.release(earlier, true, &inp);
+    assert!(mt.clips[2].place.offset < 600.0);
+    assert!(mt.set("folded", &Value::from("")));
 
-    // a sweep along the folder's row takes what its parts hold over the span
-    let from = xy(&mt, &m, rect, 50.0, len, 0);
-    let to = xy(&mt, &m, rect, 520.0, len, 0);
-    mt.select_in(from, to, &input(&m, rect, len));
-    assert_eq!(names(&mt), ["x", "y", "z"]);
+    // a sweep along the folder's row takes the boxes it crosses
+    let from = xy(&mt, &m, rect, 150.0, len, 0);
+    let to = xy(&mt, &m, rect, 400.0, len, 0);
+    mt.select_in(from, to, &inp);
+    assert_eq!(names(&mt), ["x", "y"]);
 
-    // drawn: a part is framed as held when every box in it is
+    // drawn: a strip held says so, and a group draws none (its boxes are
+    // their samples, in the views' slots)
     use clausters_gui_draw::draw::Draw;
     use clausters_gui_draw::paint::Mesh;
     use clausters_gui_draw::theme::Theme;
@@ -4184,7 +4226,7 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     let theme = Theme::default();
     let held_edge = |mt: &Multitrack| {
         let mut mesh = Mesh::new();
-        mt.paint_parts(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+        mt.paint_summaries(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
         let edges = mesh
             .colors_by_y()
             .filter(|(_, c)| *c == theme.selected_edge)
@@ -4196,4 +4238,12 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     mt.selected.clear();
     let (edges, drawn) = held_edge(&mt);
     assert!(edges == 0 && drawn > 0, "drawn, and not held");
+    assert!(mt.set("folder_sums", &serde_json::json!(["f", 1])));
+    assert_eq!(held_edge(&mt).1, 0, "a group draws no strips");
+    assert!(
+        mt.summaries(rect, 100.0, &m, ctx.time)
+            .iter()
+            .all(|s| s.sums),
+        "its boxes are drawn as their samples"
+    );
 }

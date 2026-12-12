@@ -1350,10 +1350,12 @@ impl Element for Files {
         }
     }
 
-    /// **What is done to the entry under the pointer**, which it selects, and
-    /// says so: its owner's actions on a file of their kinds, then the tools
-    /// it is enabled. In a list it has none but those, and one with neither
-    /// has no menu.
+    /// **What is done to what is under the pointer**, and nothing else
+    /// (`docs/app-behavior.md`, "A context menu is its item's"): over an
+    /// entry, which it selects and says so, its owner's actions on a file
+    /// of their kinds and the tools that act on an entry; over no entry,
+    /// the tools that act on the folder shown (a new file or folder, an
+    /// upload, a paste). A list with none of them has no menu.
     fn context_menu(&mut self, at: (f64, f64), input: &Input) -> Option<(Vec<Entry>, Events)> {
         let input = &self.placed(input);
         if self.naming.is_some() || (self.actions.is_empty() && self.tools.is_empty()) {
@@ -1379,10 +1381,17 @@ impl Element for Files {
             })
             .filter_map(FileAction::entry)
             .collect();
-        if !menu.is_empty() && !self.tools.is_empty() {
+        if !menu.is_empty() && self.tools.iter().any(|t| t.on_entry()) {
             menu.push(Entry::separator());
         }
-        menu.extend(self.tools.iter().map(|&tool| {
+        let on_entry = !self.rows.selected.is_empty();
+        let tools: Vec<_> = self
+            .tools
+            .iter()
+            .copied()
+            .filter(|tool| tool.on_entry() == on_entry)
+            .collect();
+        menu.extend(tools.into_iter().map(|tool| {
             let entry = Entry::action(tool.label(), tool.name());
             if self.idle(tool).is_none() {
                 entry
@@ -1683,7 +1692,7 @@ mod tests {
 
     /// **The secondary button selects the entry under it and offers what is
     /// done to it**: its owner's actions on the files of their kinds, and the
-    /// tools enabled.
+    /// tools that act on an entry; over no entry, the folder's tools.
     #[test]
     fn the_menu_over_an_entry_is_of_that_entry() {
         let m = Metrics::default();
@@ -1699,7 +1708,7 @@ mod tests {
             menu.iter().filter_map(|e| e.verb.clone()).collect()
         };
         let take = on_row(&f, &m, 1);
-        assert_eq!(verbs(&mut f, take), ["action:hear", "new_folder", "rename"]);
+        assert_eq!(verbs(&mut f, take), ["action:hear", "rename"]);
         assert_eq!(f.selected_file().as_deref(), Some("/work/audio/take.wav"));
         let mut clipboard = crate::host::clipboard::Clip::default();
         let mut keys = KeyInput {
@@ -1712,7 +1721,10 @@ mod tests {
         let said = ["action", "hear", "/work/audio/take.wav"].map(|s| OscType::String(s.into()));
         assert_eq!(picked, Events::none().and_interface(said.into()));
         let folder = on_row(&f, &m, 0);
-        assert_eq!(verbs(&mut f, folder), ["new_folder", "rename"]);
+        assert_eq!(verbs(&mut f, folder), ["rename"]);
+        // over no entry, what is done to the folder shown, and nothing else
+        let below = (20.0, 290.0);
+        assert_eq!(verbs(&mut f, below), ["new_folder"]);
     }
 
     /// **An action may be a submenu of actions**, each reported as an

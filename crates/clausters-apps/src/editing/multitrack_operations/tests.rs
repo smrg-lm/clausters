@@ -3878,17 +3878,43 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let refused = f.gesture(39, 25, "set_master_width", json!([{"channels": 9}]));
     assert!(json!(refused.effects).to_string().contains("channels wide"));
 
-    // a folder over the two, summing them
-    f.gesture(
-        39,
-        14,
-        "make_folder",
-        json!([{"tracks": [a.0, b.0], "sum": true}]),
-    );
+    // a group over the two, summing them
+    f.gesture(39, 14, "make_group", json!([{"tracks": [a.0, b.0]}]));
     let folder = tracks(&f)[0].clone();
     assert_eq!(folder.children, vec![a, b]);
     assert!(folder.sums());
     assert_eq!(f.editor().multitrack().buses.len(), 2);
+
+    // **the routing says where a track is heard**: a track the group sums
+    // goes to the group's bus, its output and its cell say so, and the
+    // master is reached by taking it out of the group, never by a cell
+    f.gesture(39, 26, "routing_panel", json!([]));
+    let window = f.editor().clone().window(40, 41);
+    let output = find(&window, &|n| n["id"] == ids["mx:1:output"]).expect("an output");
+    assert_eq!(
+        output["options"][output["index"].as_u64().unwrap() as usize],
+        format!("Out: {}", folder.name.clone().unwrap())
+    );
+    let master = find(&window, &|n| n["id"] == ids["mx:r1:0"]).expect("a cell");
+    assert_eq!(master["value"], json!(0), "not the master");
+    let group = find(&window, &|n| n["id"] == ids["mx:r1:2"]).expect("a cell");
+    assert_eq!(
+        (group["value"].clone(), group["label"].clone()),
+        (json!(1), json!("Out"))
+    );
+    let refused = f.gesture(ids["mx:r1:0"], 27, "1", json!([1]));
+    assert!(
+        json!(refused.effects)
+            .to_string()
+            .contains("take it out of the group")
+    );
+    let refused = f.gesture(ids["mx:r1:2"], 28, "0", json!([0]));
+    assert!(
+        json!(refused.effects)
+            .to_string()
+            .contains("take it out of the group")
+    );
+    f.gesture(39, 29, "routing_panel", json!([]));
 
     // folded by a script and unfolded by its header's toggle: the window's
     // state, so no edit, and the multitrack is told which

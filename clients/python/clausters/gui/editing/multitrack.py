@@ -334,18 +334,18 @@ class MultitrackEditor(Marking, HostedEditor):
     # ---- the area, and the policies every verb is passed ----
 
     def delete_time(self) -> bool:
-        """**Delete the time range a sweep left**, over the rows it crossed,
-        closing the gap per track, or over every track while the ripple is
-        ``"all"``. The window's ``delete_time`` (`verb`)."""
+        """**Delete the time range swept on the ruler**, over every track,
+        closing the gap on each, and on the curves and the markers too while
+        the ripple is ``"all"``. The window's ``delete_time`` (`verb`)."""
         return self.verb("delete_time")
 
     def insert_time(self) -> bool:
-        """**Insert as much time as the range a sweep left**, at its start,
-        over the rows it crossed: the window's ``insert_time`` (`verb`)."""
+        """**Insert as much time as the range swept on the ruler**, at its
+        start, over every track: the window's ``insert_time`` (`verb`)."""
         return self.verb("insert_time")
 
     def crop(self) -> bool:
-        """**Crop to the range a sweep left**, over the rows it crossed: the
+        """**Crop to the range swept on the ruler**, over every track: the
         window's ``crop`` (`verb`)."""
         return self.verb("crop")
 
@@ -1006,30 +1006,40 @@ class MultitrackEditor(Marking, HostedEditor):
         named). One edit."""
         return self._mixer_verb("new_bus", track, send=send, name=name)
 
-    def make_folder(self, tracks=None, *, name: "str | None" = None,
-                    sum: "bool | None" = None) -> bool:
-        """**A folder over** ``tracks`` (the tracks held when none are given,
-        and an empty folder when none is held): a track above the first of
-        them, in the folder that held it, that holds them. With ``sum`` it
-        sums them, as `folder_sum` does. One edit."""
+    def make_group(self, tracks=None, *, name: "str | None" = None) -> bool:
+        """**A group over** ``tracks`` (the tracks held when none are given,
+        and an empty group when none is held): a track above the first of
+        them, in the group that held it, that holds them and sums them
+        through a bus of its own, so the tracks it holds that name no output
+        are heard through it. Named ``Group N`` when ``name`` is not given.
+        One edit."""
         ids = None if tracks is None else [int(t._id) for t in tracks]
-        return self._mixer_verb("make_folder", tracks=ids, name=name, sum=sum)
+        return self._mixer_verb("make_group", tracks=ids, name=name)
+
+    def make_folder(self, tracks=None, *, name: "str | None" = None) -> bool:
+        """**A folder over** ``tracks``, as `make_group` makes a group, that
+        does not sum: it only holds them, and has no strip. `folder_sum`
+        turns it into a group. One edit."""
+        ids = None if tracks is None else [int(t._id) for t in tracks]
+        return self._mixer_verb("make_folder", tracks=ids, name=name)
 
     def set_folder(self, tracks=None, folder=None) -> bool:
-        """**Put** ``tracks`` **in** ``folder`` (the tracks held when none are
-        given), after the tracks it holds, or take each out of the folder
-        that holds it with no ``folder``, as Track > Take out of the folder
-        does. A track whose folder is among them goes with it. One edit."""
+        """**Put** ``tracks`` **in** ``folder``, a group or a folder (the
+        tracks held when none are given), after the tracks it holds, or take
+        each out of the one that holds it with no ``folder``, as Track > Take
+        out of the group does. A track whose group is among them goes with
+        it. One edit."""
         ids = None if tracks is None else [int(t._id) for t in tracks]
         return self._mixer_verb(
             "set_folder", tracks=ids, folder=None if folder is None else int(folder._id))
 
     def folder_sum(self, folder=None, sum: "bool | None" = None) -> bool:
-        """**Turn** ``folder``'s **sum on or off** (the first folder held when
-        none is given; the other state when ``sum`` is not given): on, a bus
-        of its own feeds it and the tracks it holds that name no output go
-        to it; off, it only holds them and has no strip, and its bus goes
-        when nothing else uses it. One edit."""
+        """**Turn a folder into a group, or a group into a folder**: its sum
+        on or off (the first group or folder held when none is given; the
+        other state when ``sum`` is not given). On, a bus of its own feeds
+        it and the tracks it holds that name no output go to it; off, it only
+        holds them and has no strip, and its bus goes when nothing else uses
+        it. One edit."""
         return self._mixer_verb("folder_sum", folder, sum=sum)
 
     def set_master_width(self, channels: int) -> bool:

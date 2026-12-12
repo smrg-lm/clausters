@@ -307,6 +307,27 @@ code that keeps it lives.
 
 ## Views and layers
 
+- **A context menu is its item's.** The secondary button opens the menu of
+  what it is over, and every entry acts on that and nothing else: over a box,
+  the box's; over a track, the track's; over the stack's empty space under
+  the last track, the panel's (a new track, group or folder, the rows'
+  heights); over a file, what is done to it; over a file list's empty
+  space, what is done to the folder shown. What acts on something else is
+  in the menu bar, or in that thing's own menu, and a menu with nothing of
+  its item's does not open (`Multitrack::context_at`, `Files::context_menu`).
+  *(Decided 2026-12-12: a box's and a track's menus offered a new track and
+  the heights of every row.)*
+- **What is selected is selected by the same keys everywhere.** A click
+  selects what it lands on alone; **Ctrl** and a click adds it or takes it
+  out; **Shift** and a click takes the range to it: in a list the rows
+  between, and on a two-dimensional view every item in the rectangle from
+  the selection to it (`boxes::range_to`), a multitrack's boxes across
+  tracks and a roll's notes across pitches, as a score's notes across the
+  staves between. A box
+  shown on a group's or a folder's row is that box and is selected the same
+  way. *(Decided 2026-12-12: a box and a note were added by Alt, and a
+  roll's Ctrl made and erased notes.)*
+
 - **What is under the pointer is said on the status bar, and only there.**
   Every view says what the point under the pointer is through one
   mechanism (`Element::reading`): the audio editor its time and value, the
@@ -1422,8 +1443,17 @@ code that keeps it lives.
   beats, minutes and seconds or samples, recorded nowhere; bars and beats
   are the multitrack's and the roll's default, seconds the audio editor's,
   where bars and beats are refused since a take has no tempo. A press on the
-  strip is the window's: a click places the position cursor and Alt and a
+  strip is the window's: a click places the position cursor and Shift and a
   drag sweeps a time range.
+- **A time range is the ruler's, and is over the whole stack.** On a
+  multitrack and a roll it is swept only on the ruler, with Shift (the
+  ruler's table, `GestureMap::of_kind`); a drag on the tracks or the grid
+  selects what it covers and never sweeps one. On a multitrack it names no
+  rows: it is over every track, those added while it lasts included, and
+  is drawn down the whole stack (`MultitrackEditor::area`). The audio
+  editor, whose view holds samples and nothing placed, keeps its plain drag
+  on the take for the range. *(Decided 2026-12-12: a range swept with Alt
+  on the tracks covered the rows it crossed.)*
 - **A value ruler is the same ruler on the other axis, and stands where the
   window reads it.** The audio editor stands its take's and its
   spectrogram's value rulers on the right of the views, beside the meter,
@@ -1446,13 +1476,15 @@ code that keeps it lives.
   |---|---|---|---|---|---|
   | Click on a note | selects it alone | as the pointer | takes it away | cuts it where clicked, the selection with it when it is in it | as the pointer |
   | Drag a note | moves it, or the selection it is in; by an edge, resizes them | as the pointer | erases every note crossed | | scales the selection (or the note) in time from its first onset, by how far its end moves |
-  | Click or drag on empty grid | sweeps a time range and the notes in it | makes a note there, the drag its length | erases every note crossed | sweeps, as the pointer | sweeps, as the pointer |
+  | Click or drag on empty grid | sweeps the notes in the rectangle | makes a note there, the drag its length | erases every note crossed | sweeps, as the pointer | sweeps, as the pointer |
   | Double click on empty grid | makes a note there, as long as the grid's step | as a click | | | |
 
-  With any tool: **Ctrl** on empty grid makes a note and on a note erases,
-  the drag going on erasing; **Alt** and a click, or **Shift** and a click
-  that moves no velocity, add a note to the selection or take it out;
-  **Shift** and a vertical drag is the velocity. A note made is selected.
+  With any tool: **Ctrl** and a click adds a note to the selection or takes
+  it out, and **Shift** and a click that moves no velocity selects the
+  rectangle from the selection to it (the selection's rule, below);
+  **Alt** on empty grid makes a note and on a note erases, the drag going on
+  erasing; **Shift** and a vertical drag is the velocity. A note made is
+  selected.
   Over a clip's body in the multitrack, empty grid is the clip's, so no tool
   makes a note there.
 
@@ -1465,13 +1497,13 @@ code that keeps it lives.
 
   | Verb or gesture | MIDI mode | Notation mode | Monophonic | Refused | Tests |
   |---|---|---|---|---|---|
-  | Draw: the pencil's press or the pointer's double click on empty grid, or Ctrl there with any tool; the drag sets the length | a note as long as drawn, its `dur` and `sustain` | onset on the reading's grid, length a written value, in the voice edited, its pitch spelled by the key, its sound derived | the notes it covers in its line are shortened or taken away | in notation, an overlap in a voice of a part that writes voices, but as a chord | `ctrl_adds_and_removes_a_note`, `a_new_note_and_a_new_velocity`, `a_note_in_notation_mode_lands_on_the_grid_and_a_written_value`, `notes_of_one_voice_overlap_only_as_a_chord_unless_written_with_ties`, `a_monophonic_gesture_shortens_what_it_covers_in_its_line` |
+  | Draw: the pencil's press or the pointer's double click on empty grid, or Alt there with any tool; the drag sets the length | a note as long as drawn, its `dur` and `sustain` | onset on the reading's grid, length a written value, in the voice edited, its pitch spelled by the key, its sound derived | the notes it covers in its line are shortened or taken away | in notation, an overlap in a voice of a part that writes voices, but as a chord | `alt_adds_and_removes_a_note`, `a_new_note_and_a_new_velocity`, `a_note_in_notation_mode_lands_on_the_grid_and_a_written_value`, `notes_of_one_voice_overlap_only_as_a_chord_unless_written_with_ties`, `a_monophonic_gesture_shortens_what_it_covers_in_its_line` |
   | Move: drag a body, a selected one moving the selection | its time and its pitch, the pitch family kept coherent | onset on the grid, the pitch spelled again | as Draw | as Draw | `a_moved_note_writes_its_key_with_coherence`, `a_block_moves_together_and_an_unselected_note_alone`, `a_note_in_notation_mode_is_written_and_its_sound_derived` |
   | Resize: drag an edge, a selected one's resizing the selection | what it sounds | the written value | as Draw | as Draw | `a_length_is_written_as_its_value`, `an_edge_of_a_selected_note_resizes_the_selection` |
   | Level: Shift and a vertical drag | the velocity | the dynamic nearest it | | | `a_new_note_and_a_new_velocity`, `a_note_in_notation_mode_lands_on_the_grid_and_a_written_value` |
-  | Select: a click, Alt or Shift and a click, a marquee, Ctrl+A | every note of the channel edited; another channel is drawn faint and not taken | the voice edited; another voice is drawn faint and not taken | | | `a_note_of_another_voice_is_drawn_faint_and_not_taken` |
+  | Select: a click, Ctrl or Shift and a click, a marquee, Ctrl+A | every note of the channel edited; another channel is drawn faint and not taken | the voice edited; another voice is drawn faint and not taken | | | `a_note_of_another_voice_is_drawn_faint_and_not_taken` |
   | Select by pitch, channel, voice or staff | every note of the channel edited sharing it with a selected one | among the voice edited | | nothing selected | `a_selection_by_data_marks_every_note_that_shares_it`, `a_selection_by_pitch_is_the_window_s_and_records_nothing` |
-  | Delete, cut (Delete, Ctrl+X); erase (the eraser, or Ctrl on a note, and the drag on) | the notes go, and the joins naming them | the same, and the slurs of their lines follow | | | `removing_a_note_leaves_its_neighbours_theirs`, `a_ctrl_drag_from_a_note_erases_what_it_crosses`, `a_note_moved_before_the_one_it_went_on_from_is_joined_no_more` |
+  | Delete, cut (Delete, Ctrl+X); erase (the eraser, or Alt on a note, and the drag on) | the notes go, and the joins naming them | the same, and the slurs of their lines follow | | | `removing_a_note_leaves_its_neighbours_theirs`, `an_alt_drag_from_a_note_erases_what_it_crosses`, `a_note_moved_before_the_one_it_went_on_from_is_joined_no_more` |
   | Paste (Ctrl+V) | at the cursor, as new notes | as new notes in the voice edited | as Draw | as Draw | `the_block_keys_quantize_delete_and_travel_through_the_clipboard` |
   | Split (E, or the scissors at the click) | each selected note across the cursor cut in two, with its keys and curves on both halves | the same, cut on its written length, both values written again | | the cursor inside no selected note | `a_split_note_keeps_its_keys_and_its_curves_on_both_halves`, `a_written_note_is_split_on_its_value_and_both_halves_are_written_again`, `a_split_is_the_documents_in_either_mode`, `a_roll_that_speaks_joins_asks_its_owner_to_split_the_selection` |
   | Join (J) | notes of one pitch that touch become one, with their curves; any other selection of a line goes on, each note into the next, with no new attack; in a MIDI format, notes of one pitch become one | the same, notes of one pitch that touch a tie, the line's slurs written again from its joins | | no line holds two of them one after the other; in a MIDI format, notes of different pitches | `joins_are_drawn_and_edited_by_the_notes_named`, `notes_of_one_pitch_that_touch_join_as_one_note_with_their_curves`, `a_roll_that_speaks_joins_asks_its_owner_to_join_the_selection`, `a_join_from_the_roll_in_midi_holds_one_pitch_on` |

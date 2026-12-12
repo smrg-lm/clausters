@@ -2,11 +2,11 @@
 
 use super::*;
 
-/// **Alt sweeps a time range over a roll, anywhere, and takes no notes**; an
-/// Alt click that never moves is the roll's toggle of the note under it, not a
-/// place for the cursor.
+/// **No time range is swept on a roll's notes**, whatever the key: a range
+/// is the ruler's. A Ctrl click on a note is the roll's toggle of it, not a
+/// place for the cursor -- the key a multitrack's boxes are toggled with.
 #[test]
-fn alt_sweeps_a_range_over_a_roll_and_an_alt_click_toggles_a_note() {
+fn a_roll_s_notes_sweep_no_range_and_a_ctrl_click_toggles_a_note() {
     let mut host = host_from(
         r#"{"type":"window","margin":0,"children":[
             {"id":90,"type":"notes","min":48.0,"max":72.0,
@@ -15,26 +15,29 @@ fn alt_sweeps_a_range_over_a_roll_and_an_alt_click_toggles_a_note() {
     host.set_timeline_total(90, 10000);
     let mut g = Gestures::default();
     let mut ctx = GestureCtx::new(1, 800, 400);
-    ctx.alt = true;
     let grid = {
         let h = interact::hit(&host, 1, 800, 400, 400.0, 100.0, &|_, _| 1).unwrap();
         interact::time_of(&h.chain).unwrap().1.body
     };
     let key = host.timeline_key(90).unwrap();
-    // A sweep that starts on the first note: a span, and the note untouched.
     let y60 = {
         let (lo, hi) = (48.0, 72.0);
         crate::host::graphics::pianoroll::pitch_to_y(60.0, lo, hi, grid) as f64
     };
     let x0 = grid.x as f64 + 2.0;
     let x1 = grid.x as f64 + grid.w as f64 * 0.3;
-    let effects = g.press(&mut host, &ctx, x0, y60);
-    assert!(has_emit_tag(&effects, 90, "selection"));
-    g.drag_to(&mut host, &ctx, x1, y60);
-    g.release(&mut host, &ctx, x1, y60);
-    assert!(host.timelines().state(key).unwrap().sel_len > 0.0, "a span");
-    assert!(selected_notes(&host, 90).is_empty(), "and no note taken");
-    // An Alt click on the note: toggled into the roll's selection.
+    let empty = grid.y as f64 + 4.0;
+    for (alt, shift) in [(false, true), (false, false)] {
+        ctx.alt = alt;
+        ctx.shift = shift;
+        g.press(&mut host, &ctx, x1, empty);
+        g.drag_to(&mut host, &ctx, x1 + 60.0, empty + 30.0);
+        g.release(&mut host, &ctx, x1 + 60.0, empty + 30.0);
+        assert_eq!(host.timelines().state(key).unwrap().sel_len, 0.0);
+    }
+    ctx.alt = false;
+    ctx.shift = false;
+    ctx.ctrl = true;
     let effects = g.press(&mut host, &ctx, x0, y60);
     let released = g.release(&mut host, &ctx, x0, y60);
     assert_eq!(

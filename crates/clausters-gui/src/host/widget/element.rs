@@ -2133,7 +2133,7 @@ pub trait Element: fmt::Debug {
 
     /// **Whether it takes `carry` with the pointer at `at`**, asked at every
     /// move while something is carried over it ([`Carry`]). It keeps where
-    /// it would put it, to draw that place itself -- a folder's row, the box
+    /// it would put it, to draw that place itself -- a track's row, the box
     /// where a source would land -- until [`carry_gone`](Element::carry_gone).
     /// `false`, the default, leaves the pointer refusing.
     fn carry_over(&mut self, _carry: &Carry, _at: (f64, f64), _input: &Input) -> bool {

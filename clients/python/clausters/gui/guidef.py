@@ -3563,7 +3563,7 @@ def timeruler(*, h: float = 20.0, autofit: bool | None = None, cursor: float | N
     span the group keeps, drawn as a band, looped by the transport: what gets
     played) -- and they are told apart by where the gesture began, not by a mode:
     the body sweeps the first, the ruler the second. So a **drag scrolls** the
-    axis, **Alt+drag sweeps the range**, the wheel zooms, and a **click places
+    axis, **Shift+drag sweeps the range**, the wheel zooms, and a **click places
     the position cursor** (emitting ``"locate"``) -- a drag that never left the
     slop is where the hand pointed. **The ruler is the only place it is
     placed**, which is what makes it the reader's mark rather than a side

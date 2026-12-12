@@ -546,10 +546,6 @@ pub struct MultitrackEditor {
     /// The time range a sweep left, `[start, end)` in seconds, while there is
     /// one: what the space bar plays.
     range: Option<(f64, f64)>,
-    /// **The rows the sweep crossed**, `[first, end)` down the stack: with
-    /// the range, the area a verb with no box held acts on. `None` is every
-    /// lane of every track.
-    rows: Option<(usize, usize)>,
     /// **The policies the window passes to every verb**
     /// ([`clausters_document::multitrack::area::Policies`]): the window's
     /// own, like its grid. Its overlap is `None`, the multitrack's default
@@ -933,7 +929,6 @@ impl MultitrackEditor {
             size: (0, 0),
             cursor: None,
             range: None,
-            rows: None,
             policies: Default::default(),
             window: None,
             widget: None,
@@ -2371,7 +2366,6 @@ impl MultitrackEditor {
 
     pub(super) fn set_range(&mut self, span: Option<(f64, f64)>) {
         self.range = span;
-        self.rows = None;
     }
 
     /// **The policies the window passes**, its overlap read as the verbs
@@ -2382,20 +2376,14 @@ impl MultitrackEditor {
         policies
     }
 
-    /// **The area a verb with no box held acts on**: the time range a sweep
-    /// left over the rows it crossed, or every lane of every track where it
-    /// named none. `None` with no range.
+    /// **The area a verb with no box held acts on**: the time range swept
+    /// on the ruler, over every lane of every track. `None` with no range.
     pub fn area(&self) -> Option<clausters_document::multitrack::area::Area> {
+        use clausters_document::multitrack::{Span, area::Area};
+        use clausters_document::timebase::Second;
         let (start, end) = self.range.filter(|(a, b)| b > a)?;
-        // read before the multitrack is held, since each reads it too
-        let (folded, lanes) = (self.folded(), self.lanes_shown());
-        Some(projection::area(
-            &self.multitrack(),
-            (start, end),
-            self.rows,
-            &folded,
-            &lanes,
-        ))
+        let span = Span::new(Second(start), Second(end));
+        Some(Area::range(&self.multitrack(), span, &[]))
     }
 
     /// The time range a sweep left, `[start, end]` in seconds.
@@ -3513,17 +3501,8 @@ impl MultitrackEditor {
             }
             "selection" => {
                 let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
-                let mut selection = json!({ "start": at(0), "len": at(1) });
+                let selection = json!({ "start": at(0), "len": at(1) });
                 self.range = (at(1) > 0.0).then(|| (at(0), at(0) + at(1)));
-                self.rows = None;
-                if values.len() >= 4 && !values[2].is_boolean() {
-                    // The sweep restricted the value axis too, carried as it
-                    // came: here, the rows of the stack it crossed.
-                    selection["value"] =
-                        json!({ "min": number(&values[2]), "max": number(&values[3]) });
-                    let (lo, hi) = (number(&values[2]), number(&values[3]));
-                    self.rows = (hi > lo).then_some((lo.max(0.0) as usize, hi.max(0.0) as usize));
-                }
                 out.selection = Some(selection);
                 // **A selection let go puts the cursor at its start**, and the
                 // music with it, whether it plays or not; a loop in progress

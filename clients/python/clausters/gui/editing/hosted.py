@@ -546,7 +546,7 @@ class HostedTransport(MultitrackTransport):
     @property
     def span(self) -> "tuple | None":
         """The time range the space bar plays, ``(start, end)`` in beats, which
-        an Alt+drag on a roll sweeps; ``None`` with none. Set it to draw one."""
+        a Shift+drag on a roll's ruler sweeps; ``None`` with none. Set it to draw one."""
         written = self._editor._call("range").get("range")
         return None if written is None else (float(written[0]), float(written[1]))
 

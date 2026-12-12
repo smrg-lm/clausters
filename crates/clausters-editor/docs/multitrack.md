@@ -58,7 +58,8 @@ still shows it is held.
 | Gesture | What it does |
 |---|---|
 | Click on a box | selects it alone, and places the position cursor |
-| `Alt` and a click on a box | adds it to the selection, or takes it out |
+| `Ctrl` and a click on a box | adds it to the selection, or takes it out |
+| `Shift` and a click on a box | selects every box in the rectangle from the selection to it, across tracks, as a drag over them would |
 | Drag a box | moves it, with the rest of the selection, along the time and across tracks |
 | Drag the edge of a box | trims it: its start or its end, without moving what it plays |
 | `Ctrl` and a drag on the edge of a box | stretches it: what it plays fills its new length, at its pitch |
@@ -70,8 +71,8 @@ still shows it is held.
 
 The edges of a box carry no mark: the pointer's shape over one says what a
 press there does, and changes as a modifier is held -- a two-way arrow for a
-trim, an unfolding one for a stretch with `Ctrl`, the plain arrow with `Alt`,
-which selects. While the edge is held the pointer keeps the shape of what
+trim, an unfolding one for a stretch with `Ctrl`; over a box's body, the
+plain arrow with `Ctrl` or `Shift`, which select. While the edge is held the pointer keeps the shape of what
 the drag is doing.
 
 A box moved or trimmed with **Snap to grid** on (`G`, View → Snap to grid)
@@ -112,13 +113,13 @@ The Edit menu acts on the selected boxes:
 
 ## Time ranges and areas
 
-`Alt` and a drag sweeps a **time range** over the rows it crosses, a track's
-boxes and its curves alike: that is the **area** the Edit menu's time verbs
-act on when no box is selected. Swept over every row, it is the whole
-multitrack's.
+`Shift` and a drag on the ruler sweeps a **time range**. It is over every
+track, its boxes and its curves alike, and over every track added while it
+lasts: that is the **area** the Edit menu's time verbs act on when no box is
+selected. A drag on the tracks never sweeps one: it selects boxes.
 
-- **Delete time** takes the area out and closes the gap: on its own rows, or
-  on every track, its curves and the markers with **Ripple all tracks**.
+- **Delete time** takes the area out and closes the gap on every track, and
+  on the curves and the markers too with **Ripple all tracks**.
 - **Insert time** opens as much time as the area is long at its start.
 - **Crop to selection** keeps only what is inside it.
 - **Delete** (with no box selected) takes out what is in it; with **No
@@ -214,12 +215,15 @@ step of the undo history.
   none held.
 - View → Reset track heights and View → Compact tracks set every track to its
   default height, or all small enough to fit the window.
-- The secondary button over the tracks shows or hides each curve of a box or
-  a track, one at a time, adds a curve over each control the box or the track
-  has none over (**Add Volume Curve**, **Add Pan Curve**, **Add Width Curve**,
-  **Add Mute Curve**, and one per control of each of its effects, named by
-  the effect and the control, starting at the control's value), and adds a
-  track.
+- The secondary button opens the menu of what it is over, and only that.
+  Over a box, or a track, it shows or hides each of its curves, one at a
+  time, and adds a curve over each control it has none over (**Add Volume
+  Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
+  one per control of each of its effects, named by the effect and the
+  control, starting at the control's value); over a track it also puts the
+  track in a group or takes it out. Under the last track it makes a **New
+  Track**, a **New Group** or a **New Folder** (over the tracks held, or
+  empty), and sets the rows' heights.
 
 **The wheel** over the tracks zooms the time, and over the headers it scrolls
 the tracks up and down. With `Shift` it scrolls them anywhere, and with `Ctrl`
@@ -390,32 +394,37 @@ long as it is on, sharing everything, and is never saved.
 **Track → Add a bus** adds a bus of the session: a track fed by it is a
 **bus track**, where the tracks that reach the bus are summed and processed.
 
-**Folders.** A folder holds tracks, to show, hide, mute, solo and select
-them together. **Track → New folder** makes one over the tracks held by
-their headers (or the tracks of the boxes held), above the first of them,
-and an empty one after every track when nothing is held. A track goes into
-a folder and out of it:
+**Groups and folders.** A **group** holds tracks and sums them: a bus of its
+own feeds it, the tracks it holds that name no output of their own are heard
+through it, and it is a bus track with its strip, its effects and its fader.
+A **folder** is a group that does not sum: it only holds its tracks, has no
+strip in the mixer, and its header has no dials, meter or automation. Both
+show, hide, mute, solo and select what they hold together, and a group or a
+folder can hold others, so groups inside a group are submixes summed into
+it. **Track → New group** and **Track → New folder** make one over the
+tracks held by their headers (or the tracks of the boxes held), above the
+first of them, and an empty one after every track when nothing is held. A
+track goes into one and out of it:
 
-- **by dragging its header**: dropped under a folder's header, or among the
-  tracks a folder holds, it goes in; dropped among tracks no folder holds,
-  it comes out. A folder dragged carries the tracks it holds.
-- **by its menu** (the secondary button over its header): **Put in Folder**
-  lists the folders it can go in, and **Take Out of** names the one it is
-  in.
-- **Track → Take out of the folder** takes the tracks held out of theirs.
+- **by dragging its header**: dropped under a group's header, or among the
+  tracks a group holds, it goes in; dropped among tracks no group holds, it
+  comes out. A group dragged carries the tracks it holds.
+- **by its menu** (the secondary button over its header): **Put in Group**
+  lists the groups and folders it can go in, and **Take Out of** names the
+  one it is in.
+- **Track → Take out of the group** takes the tracks held out of theirs.
 
-A press on a folder's header holds it with every track it holds. Its mute
+A press on a group's header holds it with every track it holds. Its mute
 and its solo reach every track it holds, at any depth, and leave each
 track's own toggles as they were.
 
-**A folder sums or only holds.** As it is made it only holds its tracks: it
-has no strip in the mixer, and its header has no dials, meter or
-automation. **Track → Sum the folder**, or **Sum the Folder** in its menu,
-turns its sum on: a bus of its own feeds it, the tracks it holds that name
-no output of their own go to it, and it is a bus track with its strip, its
-effects and its fader. Turned off, it only holds them again, and its bus
-goes when nothing else uses it. A track that names an output keeps it, in
-a folder that sums or not.
+**A group becomes a folder, and a folder a group**: **Convert to Folder**
+and **Convert to Group** in its menu, or **Track → Convert between group and
+folder**. Converted to a folder, it only holds its tracks again, and its bus
+goes when nothing else uses it. A track that names an output keeps it, in a
+group or a folder, and sends to other buses as any track does; a track a
+group sums is sent to the master by taking it out of the group, and the
+mixer's routing says so rather than taking the press.
 
 A folder's header has a fold toggle, `-` while it is open: a press folds
 it, `+`, and the tracks it holds (and those their folders hold) leave the
@@ -424,14 +433,13 @@ stack, the tracks under them moving up; a second press brings them back.
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
 
-**A folder's row shows what it holds**, folded or open: each run of the
-boxes of its tracks that overlap or meet in time is drawn there as a
-part, with each box a bar in its track's band. A press on a part holds
-every box in it, and a drag moves them in time together, each on its own
-track; a click leaves them held, so **Edit → Split**, **Delete** or a copy
-acts on them all, and `Alt` adds them to what is held or takes them out.
-A sweep across the folder's row holds the boxes its parts have over the
-span swept. A folded folder is edited this way without opening it.
+**A group's row and a folder's row show the boxes of what they hold**,
+folded or open, each at its own time: a group's row is its **sum**, the
+boxes' samples overlaid and veiled, what goes into it; a folder's row is
+its **minimap**, a strip for each box in its track's band. Each one there is that box: a click holds it, a drag moves
+it in time on its own track, `Ctrl` and `Shift` select as on a box, a sweep
+across the row holds the boxes it crosses, and its menu is the box's. A
+folded group is edited this way without opening it.
 
 **A box goes on a track that plays it.** A bus track, a folder and a VCA
 have no take of their own, so a box dragged over one of them stays on the

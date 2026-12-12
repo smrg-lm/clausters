@@ -479,7 +479,7 @@ editor.new_bus(track, name="Reverb")
 editor.add_send(other, bus, tap="pre_fader", level=0.7)
 editor.set_output(other, bus)
 editor.solo_exclusive = True
-editor.make_folder([track, other])
+editor.make_group([track, other])
 editor.fold()
 ```
 
@@ -489,7 +489,7 @@ await editor.newBus(track, { name: "Reverb" });
 await editor.addSend(other, bus, { tap: "pre_fader", level: 0.7 });
 await editor.setOutput(other, bus);
 await editor.setSoloExclusive(true);
-await editor.makeFolder([track, other]);
+await editor.makeGroup([track, other]);
 await editor.fold();
 ```
 
@@ -502,14 +502,16 @@ reads it, `"post_fader"`, `"pre_fader"` or `"pre_effects"`, as the choice
 under the strip's meter does; on the structure it is the track's
 `meter_tap` (`meterTap`).
 
-`make_folder(tracks, name=, sum=)` (`makeFolder`) makes a folder over the
-tracks named, or over the tracks held, or an empty one with none held; with
-`sum` it sums them. `set_folder(tracks, folder)` (`setFolder`) puts tracks in
-a folder, after the tracks it holds, or takes each out of its folder with no
-folder named. `folder_sum(folder, sum=)` (`folderSum`) turns a folder's sum
-on or off (the other state when `sum` is not given). On the structure a
-folder is a track whose `folder` is set or that has `children`, and its sum
-is its `route_children` with a bus as its `feed`.
+`make_group(tracks, name=)` (`makeGroup`) makes a group over the tracks
+named, or over the tracks held, or an empty one with none held: it sums
+them through a bus of its own. `make_folder(tracks, name=)` (`makeFolder`)
+makes a folder the same way, a group that does not sum. `set_folder(tracks,
+folder)` (`setFolder`) puts tracks in a group or a folder, after the tracks
+it holds, or takes each out of the one that holds it with none named.
+`folder_sum(folder, sum=)` (`folderSum`) makes a folder a group or a group a
+folder: its sum on or off, the other state when `sum` is not given. On the
+structure both are a track whose `folder` is set or that has `children`, and
+a group's sum is its `route_children` with a bus as its `feed`.
 
 `fold(folder, folded)` folds a folder or unfolds it (the other state when
 `folded` is not given; every folder when none is named), and `folded` lists

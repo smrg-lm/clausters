@@ -256,8 +256,8 @@ impl Multitrack {
         // **Each box is kept**, its frame and its body: a box whose key is
         // the one it was drawn under is copied, so a drag draws the box under
         // the hand again and no other.
-        // **A folder's row shows the parts of what it holds** (`parts`)
-        self.paint_parts(d, ctx);
+        // **A folder's row shows its tracks' boxes as strips** (`summary`)
+        self.paint_summaries(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             let clip = self.drawn_box(n);
@@ -342,6 +342,8 @@ impl Multitrack {
             // does (a trim, a stretch with Ctrl), so nothing is drawn over the
             // take to say it.
         }
+        // **a group's row veils the samples it sums**
+        self.paint_summaries_over(d, ctx);
         // **The light views, over the base ones.** A curve is drawn last of
         // the contents, whether it is a row of its own or a layer inside a box:
         // it is the one thing here a hand may edit, and it has to be on top of
@@ -357,22 +359,12 @@ impl Multitrack {
         // and the playhead. A track widget gets these drawn for it by the frame;
         // an element draws its own, from the same facts (`Ctx::time`).
         if let Some(time) = ctx.time {
+            // **Over the whole stack**, down past the last track: a time
+            // range is over every lane there is and every one to come
             let over = track::track_body(ctx.rect, false, ctx.indent, ctx.metrics);
-            // **Over the rows the sweep crossed**, the area's lanes, and
-            // over the whole stack where it names none
-            let rows = self
-                .area_band(ctx.rect, ctx.metrics)
-                .map_or(over, |(y, h)| {
-                    Rect::new(
-                        over.x,
-                        y.max(over.y),
-                        over.w,
-                        (y + h).min(over.y + over.h) - y.max(over.y),
-                    )
-                });
             crate::host::graphics::selection::draw_span(
                 d,
-                rows,
+                over,
                 &nav,
                 time.sel,
                 1,

@@ -355,8 +355,8 @@ enum Drag {
 
 /// **What a plain press on the grid does**: the roll's editing tool, the
 /// window's choice (`tool`). Every tool keeps the modifiers' gestures --
-/// Ctrl adds or erases, Alt toggles a note in the selection, Shift and a
-/// vertical drag is the velocity.
+/// Ctrl toggles a note in the selection and Shift takes the range to it, Alt
+/// adds or erases, Shift and a vertical drag is the velocity.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Tool {
     /// The pointer: a click selects a note and a drag moves it or, by an
@@ -1203,16 +1203,17 @@ impl Element for Notes {
     /// asked for by name (`{"drag": "select"}`), which is the rule a lane
     /// already states.
     fn gesture_map(&self) -> Option<GestureMap> {
-        use crate::host::widget::GestureStep::{Element as El, Marquee, Pan, Range};
-        // **Alt sweeps a time range**, the audio editor's selection, anywhere
-        // on the view -- the plain drag is the marquee over the contents, so
-        // the span needs a modifier of its own -- and an Alt click that never
-        // moves is still the element's toggle of what it lands on.
+        use crate::host::widget::GestureStep::{Element as El, Marquee, Pan};
+        // **A time range is the ruler's** (Shift and a drag there), never
+        // the body's: the body's drags are the contents' and the marquee
+        // over them. Shift and Ctrl reach what is under the press first --
+        // the range of a selection and a toggle of one -- and Shift pans
+        // where nothing takes it.
         Some(GestureMap::of_plans(
             &[El, Marquee],
-            &[Pan],
+            &[El, Pan],
             &[El, Marquee],
-            &[Range],
+            &[El, Marquee],
         ))
     }
 
@@ -1318,11 +1319,12 @@ impl Element for Notes {
         if input.mods.shift {
             return note.map(|_| Pointer::NsResize);
         }
-        if input.mods.alt {
+        // Ctrl adds a note to the selection or takes it out
+        if input.mods.ctrl {
             return note.map(|_| Pointer::Default);
         }
-        // Ctrl takes a note away, or makes one on empty grid
-        if input.mods.ctrl {
+        // Alt takes a note away, or makes one on empty grid
+        if input.mods.alt {
             return match note {
                 Some(_) => Some(Pointer::Erase),
                 None => own.then_some(Pointer::Draw),
@@ -1560,14 +1562,16 @@ impl Element for Notes {
         // as it went.
         match self.drag.take() {
             None => Events::none(),
-            // **Shift and a click that moved no velocity** adds the note to
-            // the selection, or takes it out
+            // **Shift and a click that moved no velocity** takes the range
+            // to the note: every note in the rectangle of time and pitch the
+            // selection and it span
             Some(Drag::Level { orig, grabbed, .. })
                 if orig
                     .iter()
                     .all(|(i, v)| self.notes.get(*i).is_some_and(|n| n.velocity == *v)) =>
             {
-                notes::toggle_selected(&mut self.selected, grabbed);
+                let held = self.selected.clone();
+                self.selected = boxes::range_to(&self.notes, &held, grabbed);
                 Events::none()
             }
             Some(_) => self.notes_event(),
@@ -1942,9 +1946,11 @@ impl Notes {
         }
     }
 
-    /// A press on the note grid: Alt toggles a note in or out of the selection,
-    /// Ctrl adds or removes one, a note moves or resizes (a **selected** note
-    /// moves the whole selection), and empty grid sweeps the marquee.
+    /// A press on the note grid: Ctrl toggles a note in or out of the
+    /// selection and Shift takes the range to it (or drags its velocity),
+    /// the keys a multitrack's boxes are selected with; Alt removes a note or
+    /// adds one; a note moves or resizes (a **selected** note moves the whole
+    /// selection), and empty grid sweeps the marquee.
     fn press_grid(&mut self, h: &Hit, at: (f64, f64), input: &Input, is_body: bool) -> Claim {
         // **Shift and a vertical drag is the velocity**, drawn inside the note
         // it belongs to rather than in a lane of its own: the grabbed note's,
@@ -1969,26 +1975,25 @@ impl Notes {
             });
             return Claim::take();
         }
-        if input.mods.alt {
+        if input.mods.ctrl {
             let Some(nh) = h.note else {
                 return Claim::Decline;
             };
             notes::toggle_selected(&mut self.selected, nh.index);
             return Claim::take();
         }
-        if input.mods.ctrl {
+        if input.mods.alt {
             match h.note {
-                // Ctrl on a note removes it; the selection's indices shift down
-                // past it.
-                // Ctrl on a note removes it, and the drag goes on erasing what
-                // it crosses: one edit, at the release.
+                // Alt on a note removes it -- the selection's indices shift
+                // down past it -- and the drag goes on erasing what it
+                // crosses: one edit, at the release.
                 Some(nh) => {
                     notes::remove_note(&mut self.notes, nh.index);
                     self.selected = notes::selection_after_removal(&self.selected, nh.index);
                     self.drag = Some(Drag::Erase);
                     return Claim::take().edge_scrolling();
                 }
-                // Ctrl on empty grid adds one there, then drags its end to set
+                // Alt on empty grid adds one there, then drags its end to set
                 // the length until release.
                 None if !is_body => return self.press_new_note(h, at),
                 None => return Claim::Decline,

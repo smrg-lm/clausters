@@ -587,6 +587,35 @@ pub fn in_rect<P: Placements + ?Sized>(
         .collect()
 }
 
+/// **A Shift click's selection**: every box inside the rectangle the
+/// boxes `selected` and the box `clicked` span, in time and across rows --
+/// the rectangle a sweep from the first of them to the last would have
+/// drawn, as a range is taken in a two-dimensional list. With nothing
+/// selected it is the clicked box alone.
+pub fn range_to<P: Placements + ?Sized>(p: &P, selected: &[usize], clicked: usize) -> Vec<usize> {
+    let ends = selected
+        .iter()
+        .chain(std::iter::once(&clicked))
+        .filter(|&&i| i < p.len());
+    let (mut t0, mut t1) = (f64::INFINITY, f64::NEG_INFINITY);
+    let (mut r0, mut r1) = (f32::INFINITY, f32::NEG_INFINITY);
+    for &i in ends {
+        let b = p.placement(i);
+        t0 = t0.min(b.offset);
+        t1 = t1.max(b.offset + b.dur.max(0.0));
+        r0 = r0.min(p.row(i));
+        r1 = r1.max(p.row(i));
+    }
+    if t0 > t1 {
+        return Vec::new();
+    }
+    let mut out = in_rect(p, t0, t1, r0, r1);
+    if !out.contains(&clicked) {
+        out.push(clicked);
+    }
+    out
+}
+
 /// **A row, snapped to `step`**: the nearest multiple of it, or the row as it
 /// is when `step` is 0 -- a lane's tracks and a roll's semitones are whole
 /// rows, and a roll in hertz has none, since its axis is continuous.

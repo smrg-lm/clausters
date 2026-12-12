@@ -168,8 +168,8 @@ export class NotesEditor extends SequenceHandler {
     /**
      * **The transport the window plays on** ({@link HostedTransport}), as the
      * object a page plays, its verbs about this window's pass and in the
-     * sequence's beats -- the span is the band an Alt+drag sweeps on the roll,
-     * the loop switch is `L`, and each side reads what the other set. Each window
+     * sequence's beats -- the span is the band a Shift+drag sweeps on the roll's
+     * ruler, the loop switch is `L`, and each side reads what the other set. Each window
      * over the sequence has its own, given back with it.
      */
     get transport(): HostedTransport {

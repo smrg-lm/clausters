@@ -762,19 +762,19 @@ fn a_block_moves_together_and_an_unselected_note_alone() {
     assert_eq!(r.selected, vec![0]);
 }
 
-/// Ctrl adds a note where there is none and removes the one under the
+/// Alt adds a note where there is none and removes the one under the
 /// cursor; the add drags its end, and the removal erases on.
 #[test]
-fn ctrl_adds_and_removes_a_note() {
+fn alt_adds_and_removes_a_note() {
     let m = Metrics::default();
     let mut r = roll(r#"{"min":48,"max":72,"snap":100.0}"#);
-    let mut ctrl = input(&m, rect(), axis(1000.0));
-    ctrl.mods = Mods {
-        ctrl: true,
+    let mut alt = input(&m, rect(), axis(1000.0));
+    alt.mods = Mods {
+        alt: true,
         ..Mods::default()
     };
     let at = (x_of(&r, &m, 250.0, 1000.0), y_of(&r, &m, 60.0));
-    assert!(matches!(r.press(at, &ctrl), Claim::Take(_)));
+    assert!(matches!(r.press(at, &alt), Claim::Take(_)));
     assert_eq!(r.notes.len(), 1);
     assert_eq!(r.notes[0].start, 300.0, "snapped to the note grid");
     assert!(matches!(
@@ -788,15 +788,16 @@ fn ctrl_adds_and_removes_a_note() {
     r.drag = None;
     // The note it just added spans 300..400 on the grid.
     let on_note = (x_of(&r, &m, 350.0, 1000.0), y_of(&r, &m, 60.0));
-    assert!(matches!(r.press(on_note, &ctrl), Claim::Take(_)));
+    assert!(matches!(r.press(on_note, &alt), Claim::Take(_)));
     assert!(r.notes.is_empty());
 }
 
 /// **What a plain press does is the tool's**: the pointer makes a note
 /// on a double click alone, the pencil on a press, the eraser takes the
 /// note away, the scissors cut it where it was clicked, the stretch scales
-/// the selection from its first onset; and Shift with a click that moves
-/// no velocity adds a note to the selection.
+/// the selection from its first onset; Ctrl and a click adds a note to the
+/// selection or takes it out, and Shift with a click that moves no
+/// velocity takes the range to it.
 #[test]
 fn a_plain_press_does_what_the_tool_says() {
     let m = Metrics::default();
@@ -851,51 +852,71 @@ fn a_plain_press_does_what_the_tool_says() {
         r.notes[1].start
     );
     assert!((r.notes[1].dur - 200.0).abs() < 1.0 && r.notes[0].start == 0.0);
-    // Shift and a click: the note joins the selection, and leaves it
+    // Ctrl and a click: the note joins the selection, and leaves it
     let mut r = roll(two);
-    let mut shift = input(&m, rect(), axis(1000.0));
-    shift.mods = Mods {
-        shift: true,
-        ..Mods::default()
-    };
-    r.press(first, &plain);
-    r.release(first, true, &plain);
-    assert_eq!(r.selected, vec![0], "a click selects");
-    r.press(second, &shift);
-    r.release(second, true, &shift);
-    assert_eq!(r.selected, vec![0, 1]);
-    r.press(first, &shift);
-    r.release(first, true, &shift);
-    assert_eq!(r.selected, vec![1]);
-}
-
-/// **A Ctrl drag from a note erases what it crosses**, and the list is
-/// reported once, at the release.
-#[test]
-fn a_ctrl_drag_from_a_note_erases_what_it_crosses() {
-    let m = Metrics::default();
-    let mut r = roll(
-        r#"{"notes":[0.0,100.0,60.0,100,0, 200.0,100.0,60.0,100,0, 400.0,100.0,64.0,100,0],
-                "min":48,"max":72}"#,
-    );
     let mut ctrl = input(&m, rect(), axis(1000.0));
     ctrl.mods = Mods {
         ctrl: true,
         ..Mods::default()
     };
+    r.press(first, &plain);
+    r.release(first, true, &plain);
+    assert_eq!(r.selected, vec![0], "a click selects");
+    r.press(second, &ctrl);
+    r.release(second, true, &ctrl);
+    assert_eq!(r.selected, vec![0, 1]);
+    r.press(first, &ctrl);
+    r.release(first, true, &ctrl);
+    assert_eq!(r.selected, vec![1]);
+    // Shift and a click: the range to it, every note in the rectangle of
+    // time and pitch from the selection to the note clicked
+    let mut r = roll(
+        r#"{"notes":[0.0,100.0,60.0,100,0, 200.0,100.0,62.0,100,0,
+                     400.0,100.0,64.0,100,0, 200.0,100.0,70.0,100,0],
+            "min":48,"max":72}"#,
+    );
+    let mut shift = input(&m, rect(), axis(1000.0));
+    shift.mods = Mods {
+        shift: true,
+        ..Mods::default()
+    };
+    let third = (x_of(&r, &m, 450.0, 1000.0), y_of(&r, &m, 64.0));
+    r.press(first, &plain);
+    r.release(first, true, &plain);
+    r.press(third, &shift);
+    r.release(third, true, &shift);
+    let mut held = r.selected.clone();
+    held.sort_unstable();
+    assert_eq!(held, vec![0, 1, 2], "the one above the rectangle is left");
+}
+
+/// **An Alt drag from a note erases what it crosses**, and the list is
+/// reported once, at the release.
+#[test]
+fn an_alt_drag_from_a_note_erases_what_it_crosses() {
+    let m = Metrics::default();
+    let mut r = roll(
+        r#"{"notes":[0.0,100.0,60.0,100,0, 200.0,100.0,60.0,100,0, 400.0,100.0,64.0,100,0],
+                "min":48,"max":72}"#,
+    );
+    let mut alt = input(&m, rect(), axis(1000.0));
+    alt.mods = Mods {
+        alt: true,
+        ..Mods::default()
+    };
     let at = |t: f64, p: f32, r: &Notes| (x_of(r, &m, t, 1000.0), y_of(r, &m, p));
-    assert!(matches!(r.press(at(50.0, 60.0, &r), &ctrl), Claim::Take(_)));
+    assert!(matches!(r.press(at(50.0, 60.0, &r), &alt), Claim::Take(_)));
     assert!(matches!(r.drag, Some(Drag::Erase)));
     let crossed = at(250.0, 60.0, &r);
     assert!(
-        r.drag(crossed, &ctrl).into_messages().is_empty(),
+        r.drag(crossed, &alt).into_messages().is_empty(),
         "nothing yet"
     );
     assert_eq!(r.notes.len(), 1);
     let off = at(450.0, 60.0, &r);
-    r.drag(off, &ctrl);
+    r.drag(off, &alt);
     assert_eq!(r.notes.len(), 1, "the third is on another row");
-    let told = r.release(off, true, &ctrl).into_messages();
+    let told = r.release(off, true, &alt).into_messages();
     assert_eq!(told.len(), 1, "one edit");
 }
 
@@ -1703,23 +1724,23 @@ fn a_note_drawn_with_a_small_wander_keeps_a_click_s_length() {
         r#"{"min":48,"max":72}"#,
     ] {
         let mut r = roll(json);
-        let mut ctrl = input(&m, rect(), axis(1000.0));
-        ctrl.mods = Mods {
-            ctrl: true,
+        let mut alt = input(&m, rect(), axis(1000.0));
+        alt.mods = Mods {
+            alt: true,
             ..Mods::default()
         };
         let at = (x_of(&r, &m, 250.0, 1000.0), y_of(&r, &m, 60.0));
-        assert!(matches!(r.press(at, &ctrl), Claim::Take(_)));
+        assert!(matches!(r.press(at, &alt), Claim::Take(_)));
         let clicked = r.notes[0].dur;
         assert!(clicked > 0.0);
         // a few pixels to the right, then back to the left of the start
         for wander in [3.0, -3.0] {
-            r.drag((at.0 + wander, at.1), &ctrl);
+            r.drag((at.0 + wander, at.1), &alt);
             assert_eq!(r.notes[0].dur, clicked, "{json}: wandered {wander}");
         }
         // pulled well past the click's end, it grows
         let far = (x_of(&r, &m, 700.0, 1000.0), at.1);
-        r.drag(far, &ctrl);
+        r.drag(far, &alt);
         assert!(r.notes[0].dur > clicked * 2.0, "{json}");
     }
 }

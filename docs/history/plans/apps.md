@@ -2050,6 +2050,67 @@ each with one name.
     region's `group` name regions edited as one, a structure of its own,
     and the decision says so.
 
+## Groups, selection and menus: the multitrack as one of a suite
+
+*Opened and closed 2026-12-12 by the user, after an eye pass over groups,
+the routing panel and the menus.* It continues the archived track
+"Folders and links: the multitrack's containment and grouping, defined",
+which made the folder a container with a sum switch (`X68`). The
+definition is `docs/decisions/apps.md`, "A group sums, a folder only holds
+(2026-12-12)"; the rules are `docs/app-behavior.md`, "A context menu is its
+item's", "What is selected is selected by the same keys everywhere" and "A
+time range is the ruler's, and is over the whole stack".
+
+- ✅ **X70 - A group sums, a folder only holds.** *(Done 2026-12-12:
+  `make_group`, `make_folder` with no `sum`, both clients' `make_group` /
+  `makeGroup`; Track > New group; the header's *Put in Group* and *Convert
+  to Folder* / *Convert to Group*.)* The container that sums is the one made
+  by default and is called a group; one that does not sum is a folder; one
+  converts into the other. Groups nest, a group inside one a submix.
+- ✅ **X71 - The routing shows where a track is heard.** *(Done 2026-12-12:
+  the mixer's output choice and the routing grid read
+  `routing::output_of`.)* A track its group sums showed the master as its
+  output and lit no cell of the group's bus. Now its output names the
+  group's bus and its cell is lit; a press that would send it to the master,
+  or take it off the group's bus, while the group sums it is refused with
+  the reason (take it out of the group), the same from the grid, the choice
+  and `set_output`.
+- ✅ **X72 - A context menu is its item's.** *(Done 2026-12-12:
+  `Multitrack::context_at`, `Files::context_menu`.)* A box's and a track's
+  menus offered a new track and the rows' heights. Now a box's menu is its
+  curves; a track's, its curves and its group; the empty panel under the
+  last track, *New Track*, *New Group*, *New Folder* and the heights; a file
+  list's, over an entry what is done to it and over no entry what is done
+  to the folder shown. The code editor's and the post window's menus were
+  already their text's.
+- ✅ **X73 - One selection's keys, and the time range on the ruler.**
+  *(Done 2026-12-12: `boxes::range_to`, the multitrack's and the roll's
+  gesture tables, the ruler's.)* A box and a note were added to the
+  selection by Alt, a roll's Ctrl made and erased notes, and a time range
+  was swept by Alt on the tracks over the rows it crossed. Now Ctrl and a
+  click toggles a box or a note, Shift and a click selects the rectangle
+  from the selection to it, as the score editor's Shift already did; the
+  roll's Alt makes and erases notes; a time range is swept by Shift on the
+  ruler and is over every track, those to come included, so the area's
+  rows (`stack_rows`, the rows a sweep crossed) are gone.
+  - **Decided in landing:** the double click on a track's header no longer
+    makes a track (the day before, by the user): tracks are made on the
+    empty panel under the last header, by its double click or its menu.
+- ✅ **X74 - A group's and a folder's row show the boxes they hold.**
+  *(Done 2026-12-12: `multitrack::summary` in the host, replacing
+  `parts`.)* A folder's row grouped the boxes of its tracks that overlapped
+  in time into parts that moved together, a grouping no rule asked for.
+  Now each box is shown there as itself: on a folder's row, its
+  **minimap**, a strip in its track's band; on a group's row, its **sum**,
+  the box's samples (the box's own view, drawn again over the row and
+  veiled), what goes into it. A press there is
+  the press on that box (moved in time only, on its own track), with the
+  same keys and the same menu, and a sweep across the row takes what it
+  crosses.
+  - **Decided in landing:** where boxes overlap in time on a group's row,
+    a press takes the one of the track whose band it is in, the folder's
+    rule, so one hit test serves both.
+
 ## Future directions: the entries that were done
 
 - ✅ **The roll and the score editor as applications of their own** *(the

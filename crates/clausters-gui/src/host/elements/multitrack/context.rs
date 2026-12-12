@@ -1,11 +1,15 @@
 //! **The context menu**: what the secondary button opens over the stack, and
 //! the commands its entries name.
 //!
-//! What a menu offers here is what has no gesture of its own: which of a
-//! clip's or a track's curves are shown, one at a time -- the `A` of a header
-//! shows or hides them all at once -- the folder a track is in and whether a
-//! folder sums, and how tall the rows are as a whole.
-//! A box is moved, trimmed and faded by the hand, and those are not here.
+//! What a menu offers here is what has no gesture of its own, and **only what
+//! belongs to what it was opened over** (`docs/app-behavior.md`, "A context
+//! menu is its item's"): over a box, which of its curves are shown, one at a
+//! time; over a track, its curves -- the `A` of a header shows or hides them
+//! all at once -- the group it is in and whether a group sums; over the
+//! stack's empty space under the last track, the panel that holds the
+//! tracks, a new track, group or folder and how tall the rows are as a
+//! whole. A box is moved, trimmed and faded by the hand, and those are not
+//! here.
 //!
 //! An entry's verb carries its subject (`show:<curve>:<0|1>`, `add_track:<at>`),
 //! so a pick needs nothing remembered of where the menu was opened.
@@ -30,21 +34,25 @@ const COMPACT: &str = "compact_tracks";
 const SET_FOLDER: &str = "set_folder";
 /// Turns a folder's sum on or off: `folder_sum:<folder>`.
 const FOLDER_SUM: &str = "folder_sum";
+/// The owner's verbs that make a group (it sums) and a folder (it does
+/// not) over the tracks held, or empty: named as the Track menu names them.
+const MAKE_GROUP: &str = "make_group";
+const MAKE_FOLDER: &str = "make_folder";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
 
 impl Multitrack {
-    /// **The menu at `at`**: over a box, that box's curves; over a track or one
-    /// of its automation rows, the track's curves and a track added under it;
-    /// and everywhere, the heights of the rows as a whole.
+    /// **The menu at `at`**, of what is under it alone: over a box, that
+    /// box's curves; over a track or one of its automation rows or take
+    /// lanes, the track's curves and its group; under the last track, the
+    /// panel's: a new track, group or folder, and the rows' heights.
     pub(super) fn context_at(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
-        let mut out = Vec::new();
-        if let Some((clip, _)) = self.clip_at(input, at) {
+        if let Some((clip, _)) = self.box_at(input, at) {
             let owner = &self.clips[clip].name;
-            out.extend(self.curve_checks(&self.layers, owner, "No clip automation"));
+            let mut out = self.curve_checks(&self.layers, owner, "No clip automation");
             out.extend(self.curve_offers(&self.layers, owner));
-            out.push(Entry::separator());
+            return out;
         }
         let track = match self.row_kind(input, at.1) {
             Some(stack::Row::TrackRow(i)) => Some(i),
@@ -58,27 +66,34 @@ impl Multitrack {
                 .and_then(|l| self.tracks.iter().position(|t| t.name == l.track)),
             None => None,
         };
-        if let Some(i) = track.filter(|_| out.is_empty()) {
-            let owner = &self.tracks[i].name;
-            if self.has_strip(owner) {
-                out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
-                out.extend(self.curve_offers(&self.curves, owner));
-                out.push(Entry::separator());
-            }
-            out.extend(self.folder_entries(i));
+        let Some(i) = track else {
+            return vec![
+                Entry::action("New Track", &format!("{ADD_TRACK}:{}", self.tracks.len())),
+                Entry::action("New Group", MAKE_GROUP),
+                Entry::action("New Folder", MAKE_FOLDER),
+                Entry::separator(),
+                Entry::action("Reset Track Heights", RESET_HEIGHTS),
+                Entry::action("Compact Tracks", COMPACT),
+            ];
+        };
+        let owner = &self.tracks[i].name;
+        let mut out = Vec::new();
+        if self.has_strip(owner) {
+            out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
+            out.extend(self.curve_offers(&self.curves, owner));
         }
-        let at = track.map_or(self.tracks.len(), |i| i + 1);
-        out.push(Entry::action("Add Track", &format!("{ADD_TRACK}:{at}")));
-        out.push(Entry::separator());
-        out.push(Entry::action("Reset Track Heights", RESET_HEIGHTS));
-        out.push(Entry::action("Compact Tracks", COMPACT));
+        let groups = self.folder_entries(i);
+        if !out.is_empty() && !groups.is_empty() {
+            out.push(Entry::separator());
+        }
+        out.extend(groups);
         out
     }
 
-    /// **What a track's menu offers of folders**: a submenu of the folders
-    /// it can be put in (none it holds, nor its own), its folder's name to
-    /// take it out of, and a folder's sum; nothing in a multitrack with no
-    /// folder.
+    /// **What a track's menu offers of groups**: a submenu of the groups
+    /// and folders it can be put in (none it holds, nor its own), its
+    /// group's name to take it out of, and a group turned into a folder or
+    /// a folder into a group; nothing in a multitrack with neither.
     fn folder_entries(&self, i: usize) -> Vec<Entry> {
         if !self.tracks.iter().any(|t| self.is_folder(&t.name)) {
             return Vec::new();
@@ -107,9 +122,9 @@ impl Multitrack {
             .collect();
         let mut out = Vec::new();
         if into.is_empty() {
-            out.push(Entry::action("Put in Folder", "").disabled());
+            out.push(Entry::action("Put in Group", "").disabled());
         } else {
-            out.push(Entry::opens("Put in Folder", into));
+            out.push(Entry::opens("Put in Group", into));
         }
         if let Some(holder) = holder {
             out.push(Entry::action(
@@ -118,13 +133,14 @@ impl Multitrack {
             ));
         }
         if self.is_folder(track) {
-            out.push(Entry::check(
-                "Sum the Folder",
-                &format!("{FOLDER_SUM}:{track}"),
-                self.has_strip(track),
-            ));
+            // a group is a folder that sums, and has a strip
+            let to = if self.has_strip(track) {
+                "Convert to Folder"
+            } else {
+                "Convert to Group"
+            };
+            out.push(Entry::action(to, &format!("{FOLDER_SUM}:{track}")));
         }
-        out.push(Entry::separator());
         out
     }
 

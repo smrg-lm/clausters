@@ -126,7 +126,9 @@ fn the_menu_over_a_file_tells_the_selection_it_moved() {
     let mut told = Vec::new();
     for y in (0..120).step_by(4) {
         let at = (f64::from(r.x) + 20.0, f64::from(r.y) + f64::from(y));
-        let out = g.context(&mut host, &ctx, at.0, at.1).expect("a menu");
+        // over no entry there is no menu here (no tool acts on the folder
+        // shown), and a selection let go is still told
+        let out = g.context(&mut host, &ctx, at.0, at.1).unwrap_or_default();
         told.extend(
             emitted(&out, 7)
                 .into_iter()

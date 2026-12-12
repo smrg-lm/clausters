@@ -4184,7 +4184,7 @@ export function piano(
  * the group keeps, drawn as a band, looped by the transport: what gets played)
  * -- and they are told apart by where the gesture began, not by a mode: the body
  * sweeps the first, the ruler the second. So a **drag scrolls** the axis,
- * **Alt+drag sweeps the range**, the wheel zooms, and a **click places the
+ * **Shift+drag sweeps the range**, the wheel zooms, and a **click places the
  * position cursor** -- a drag that never left the slop is where the hand
  * pointed. The slack of a stack places it too; what never does is a click *on*
  * something, which is that thing's. On a signal the

@@ -283,19 +283,6 @@ impl Multitrack {
         want.clamp(0.0, over)
     }
 
-    /// **Where the area's rows are**, `(y, height)` in device pixels: the
-    /// rows a time sweep crossed (the selection's value range, in rows down
-    /// the stack), or `None` where it named none.
-    pub(super) fn area_band(&self, rect: Rect, m: &Metrics) -> Option<(f32, f32)> {
-        let (lo, hi) = self.editor.value_range()?;
-        let rects = self.stack(m).rects(rect, self.scrolled(m));
-        let last = rects.len().checked_sub(1)?;
-        let first = (lo.max(0.0) as usize).min(last);
-        let end = ((hi as usize).saturating_sub(1)).min(last);
-        let (top, bottom) = (rects[first], rects[end.max(first)]);
-        Some((top.y, bottom.y + bottom.h - top.y))
-    }
-
     /// **What kind of row a y is on** -- a track, an automation row, or nothing
     /// at all past either end of the stack.
     pub(super) fn row_kind(&self, input: &Input, y: f64) -> Option<stack::Row> {

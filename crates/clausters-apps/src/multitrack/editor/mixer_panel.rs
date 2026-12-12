@@ -40,6 +40,14 @@ pub const SOLO_EXCLUSIVE_VERB: &str = "solo_exclusive";
 /// where all are folded.
 pub const FOLD_VERB: &str = "fold";
 
+/// **The verb that makes a group**: a track that holds the tracks named
+/// (`tracks`) or held, or none, and sums them through a bus of its own.
+pub const MAKE_GROUP_VERB: &str = "make_group";
+
+/// **The verb that makes a folder**: a group that does not sum, which only
+/// holds the tracks named or held.
+pub const MAKE_FOLDER_VERB: &str = "make_folder";
+
 /// **The verb that puts tracks in a folder**, or takes them out of the one
 /// that holds each when no folder is named: the tracks named (`tracks`), or
 /// those the hand holds.
@@ -67,7 +75,8 @@ pub const MIXER_VERBS: &[&str] = &[
     "set_send",
     "remove_send",
     NEW_BUS_VERB,
-    "make_folder",
+    MAKE_GROUP_VERB,
+    MAKE_FOLDER_VERB,
     SET_FOLDER_VERB,
     FOLDER_SUM_VERB,
     FOLD_VERB,
@@ -542,6 +551,16 @@ impl MultitrackEditor {
         );
         let bus_index = |id: NodeId| buses.iter().position(|b| b.id == id);
         let vcas = self.vca_tracks();
+        // **where each track's output goes**, as it is heard: the bus it
+        // names, else its group's, else the master ([`routing::output_of`])
+        let reaches: std::collections::HashMap<NodeId, Option<NodeId>> = {
+            let multitrack = self.multitrack();
+            multitrack
+                .tracks
+                .iter()
+                .map(|t| (t.id, routing::output_of(&multitrack, t)))
+                .collect()
+        };
         for (n, (_, track)) in self.mixer_page().into_iter().enumerate() {
             let at = |part: &str| strip_name(n, part);
             out.push((
@@ -690,7 +709,8 @@ impl MultitrackEditor {
                     self.switch_viewing(&track, part, toggle),
                 ));
             }
-            let output = track.output.and_then(bus_index).map_or(0, |i| i + 1);
+            let goes = reaches.get(&track.id).copied().flatten();
+            let output = goes.and_then(bus_index).map_or(0, |i| i + 1);
             out.push((
                 at("output"),
                 "choice",
@@ -711,7 +731,7 @@ impl MultitrackEditor {
                     } else {
                         labels[c - 1].as_str()
                     };
-                    let by_output = track.output == dest;
+                    let by_output = goes == dest;
                     let by_send = dest.is_some_and(|bus| track.sends.iter().any(|s| s.to == bus));
                     let how = match (by_output, by_send) {
                         (true, _) => "Out",
@@ -1126,6 +1146,11 @@ impl MultitrackEditor {
             }
             "output" => {
                 let output = bus_at(index?);
+                if output.is_none()
+                    && let Some(why) = self.summed_by_group(id)
+                {
+                    return Some((Some(why), self.mixer_corrections()));
+                }
                 self.tracks_with(id, |t| t.output = output)
                     .map(|p| (vec![p], "set a track's output"))
             }
@@ -1265,6 +1290,30 @@ impl MultitrackEditor {
         }
     }
 
+    /// **Why `id`'s output cannot be the master**: a track a group sums
+    /// that names no output goes to the group's bus, so naming none is the
+    /// group and the master is reached by taking it out of the group.
+    /// `None` where naming no output is the master.
+    fn summed_by_group(&self, id: NodeId) -> Option<String> {
+        let multitrack = self.multitrack();
+        let mut track = multitrack.track(id)?.clone();
+        track.output = None;
+        routing::output_of(&multitrack, &track).map(|_| {
+            "the track's group sums it: take it out of the group to send it to the master".into()
+        })
+    }
+
+    /// **Whether `id` reaches `bus` by its group alone**: it names no
+    /// output and sends nothing there, and its group sums into `bus`.
+    fn reached_by_group(&self, id: NodeId, bus: NodeId) -> bool {
+        let multitrack = self.multitrack();
+        multitrack.track(id).is_some_and(|t| {
+            t.output.is_none()
+                && !t.sends.iter().any(|s| s.to == bus)
+                && routing::output_of(&multitrack, t) == Some(bus)
+        })
+    }
+
     /// **A cell of the routing grid**: `dest` (`None`, the master) reached
     /// by the track or not. The master is reached by the track's output;
     /// a bus by its output or a send, and reaching one adds a send after
@@ -1277,7 +1326,12 @@ impl MultitrackEditor {
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         let edit = match (dest, on) {
-            (None, true) => self.tracks_with(id, |t| t.output = None),
+            (None, true) => {
+                if let Some(why) = self.summed_by_group(id) {
+                    return (Some(why), self.mixer_corrections());
+                }
+                self.tracks_with(id, |t| t.output = None)
+            }
             (None, false) => {
                 return (
                     Some("a track's output goes somewhere: route it to a bus".into()),
@@ -1290,6 +1344,14 @@ impl MultitrackEditor {
                     t.sends.push(send);
                 }
             }),
+            // the group's bus a track reaches by naming no output is left
+            // by leaving the group, not by a cell
+            (Some(bus), false) if self.reached_by_group(id, bus) => {
+                return (
+                    Some("the track's group sums it: take it out of the group".into()),
+                    self.mixer_corrections(),
+                );
+            }
             (Some(bus), false) => self.tracks_with(id, |t| {
                 t.sends.retain(|s| s.to != bus);
                 if t.output == Some(bus) {
@@ -1357,10 +1419,10 @@ impl MultitrackEditor {
         self.mixed(payloads, "new bus from a send", out)
     }
 
-    /// **A folder over `members`**, or an empty one with none: a track that
+    /// **A group over `members`**, or an empty one with none: a track that
     /// holds them, above the first of them and in the folder that held it,
-    /// or after every track. With `sum` it sums them ([`Self::sum_folder`]).
-    /// One edit.
+    /// or after every track. With `sum` it sums them ([`Self::sum_folder`]),
+    /// and without it the group is a folder. One edit.
     fn make_folder(
         &mut self,
         members: &[NodeId],
@@ -1379,9 +1441,10 @@ impl MultitrackEditor {
         if members.iter().any(|m| !tracks.iter().any(|t| t.id == *m)) {
             return (Some("no such track".into()), Vec::new());
         }
+        let kind = if sum { "Group" } else { "Folder" };
         let name = name.unwrap_or_else(|| {
             (1..)
-                .map(|n| format!("Folder {n}"))
+                .map(|n| format!("{kind} {n}"))
                 .find(|n| !tracks.iter().any(|t| t.name.as_deref() == Some(n)))
                 .expect("a number no track is called by")
         });
@@ -1417,7 +1480,8 @@ impl MultitrackEditor {
         .into_iter()
         .filter_map(Result::ok)
         .collect();
-        self.mixed(payloads, "make a folder", out)
+        let label = if sum { "make a group" } else { "make a folder" };
+        self.mixed(payloads, label, out)
     }
 
     /// **`members` put in `folder`**, or taken out of the folder that holds
@@ -1442,9 +1506,9 @@ impl MultitrackEditor {
             return (None, Vec::new());
         };
         let label = if folder.is_some() {
-            "put in a folder"
+            "put in a group"
         } else {
-            "take out of a folder"
+            "take out of a group"
         };
         self.mixed(vec![payload], label, out)
     }
@@ -1507,9 +1571,9 @@ impl MultitrackEditor {
         .filter_map(Result::ok)
         .collect();
         let label = if on {
-            "sum a folder"
+            "convert a folder to a group"
         } else {
-            "stop summing a folder"
+            "convert a group to a folder"
         };
         self.mixed(payloads, label, out)
     }
@@ -1587,12 +1651,12 @@ impl MultitrackEditor {
                 };
                 return self.master_width(channels, out);
             }
-            "make_folder" => {
+            MAKE_GROUP_VERB | MAKE_FOLDER_VERB => {
                 let members: Vec<NodeId> = match &args.tracks {
                     Some(ids) => ids.iter().copied().map(NodeId).collect(),
                     None => self.held_tracks(),
                 };
-                let sum = args.sum.unwrap_or(false);
+                let sum = tag == MAKE_GROUP_VERB;
                 return self.make_folder(&members, args.name, sum, out);
             }
             SET_FOLDER_VERB => {
@@ -1632,12 +1696,15 @@ impl MultitrackEditor {
             }
         };
         let edited: Result<(Option<Value>, &str), String> = match tag {
-            "set_output" => known(args.bus).map(|bus| {
-                (
-                    self.tracks_with(id, |t| t.output = bus),
-                    "set a track's output",
-                )
-            }),
+            "set_output" => match known(args.bus) {
+                Ok(None) if let Some(why) = self.summed_by_group(id) => Err(why),
+                known => known.map(|bus| {
+                    (
+                        self.tracks_with(id, |t| t.output = bus),
+                        "set a track's output",
+                    )
+                }),
+            },
             "set_input" => known(args.bus).map(|bus| {
                 let feed = bus.map_or(Feed::Regions, Feed::Bus);
                 (

@@ -322,17 +322,8 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         .collect();
     assert_eq!(
         labels,
-        [
-            "gain",
-            "pan",
-            "Add Width Curve",
-            "Add Mute Curve",
-            "",
-            "Add Track",
-            "",
-            "Reset Track Heights",
-            "Compact Tracks"
-        ]
+        ["gain", "pan", "Add Width Curve", "Add Mute Curve"],
+        "the track's own entries, and nothing that is not about it"
     );
     assert!(stack.levels[0].entries[0].marked(), "gain is shown");
     assert!(!stack.levels[0].entries[1].marked(), "pan is not");
