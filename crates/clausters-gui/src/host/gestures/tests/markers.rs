@@ -95,7 +95,7 @@ fn a_cut_name_shows_on_a_tab_as_the_pointer_reaches_it() {
         r##"{"type":"window","margin":0,"layout":"col","children":[
             {"id":60,"type":"field","link":9,
              "markers":[1000, "intro", "", 20000, "the long name of a verse", "",
-                        20100, "b", "#ff0000"]},
+                        23000, "b", "#ff0000"]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
              "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
@@ -108,7 +108,7 @@ fn a_cut_name_shows_on_a_tab_as_the_pointer_reaches_it() {
     let m = host.metrics_for(1);
     assert_eq!(
         strip.h,
-        m.ruler_h + crate::host::ruler::lanes::lane_h(m),
+        m.ruler_h + crate::host::ruler::lanes::Lane::Markers.height(m),
         "the ticks' row and the markers' lane"
     );
     let mid = (

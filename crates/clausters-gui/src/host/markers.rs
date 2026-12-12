@@ -1,31 +1,30 @@
 //! **A marker on a ruler**, written once: where it stands, what it looks
-//! like, what a press or a pointer finds of it, and where its name is typed.
+//! like, what a press or a pointer finds of it, and the line it draws down
+//! the views it rules.
 //!
 //! A marker is a labelled point on an axis ([`Marker`]). It is the ruler's,
-//! and a ruler is a strip every timeline view can carry -- a free-standing
+//! and a ruler is a strip every timeline view can carry (a free-standing
 //! time ruler over an application's views, or one a view draws at its own
-//! edge -- so every ruler of every application draws, hits and names its
-//! markers through this module, and nothing else knows their geometry. What
-//! the hand does to them is the gesture machine's (`gestures::nav`, `press`,
-//! `drag`), what their name is typed in is `gestures::in_place`, and what
-//! they mean is the owner's, which is handed the time and the label.
+//! edge), so every ruler of every application draws and hits its markers
+//! through this module, and nothing else knows their geometry. What the hand
+//! does to them is the gesture machine's (`gestures::nav`, `press`, `drag`),
+//! and what they mean is the owner's, which is handed the time and the
+//! label.
 //!
 //! **How it reads.** A marker stands in a **lane of its own** beside the
-//! ticks (`ruler::lanes`), where nothing else is drawn: a **mark** across
-//! the lane at the exact time it names, and after it its **name on a
-//! rounded tag**, so it reads `|name`. Both are in the marker's colour and
-//! the name in the ink that reads on it. A marker names its own colour, or
-//! takes one of the series palette by its place on the axis, so two
-//! neighbours are told apart at a glance. The tag holds the name whole, up
-//! to the next marker's mark ([`Tag`]); where it is cut there, the name
-//! shows whole as a tab of the marker's colour over the tag while the
-//! pointer is on it ([`tab`], drawn as the host's tooltip). While the name
-//! is typed it is typed on that same tab, which the popup layer draws over
-//! everything (where the tag was last drawn is [`Naming::tab`]).
+//! ticks (`ruler::lanes`): a **tag** of the marker's colour holding its
+//! **number**, its place on the axis counted from one, and ending in a point
+//! toward the ticks at the exact time it names. From the point a **line**
+//! runs through the ticks and down every view the ruler rules, as the
+//! position cursor's does, in the marker's colour ([`line()`]). Its text, which
+//! a marker may have or not, is written after the tag, up to where the next
+//! marker's tag begins; where it is cut there it shows whole on a tab of the
+//! marker's colour while the pointer is on the tag ([`tab`], drawn as the
+//! host's tooltip). **A tag keeps its size at every zoom**: zoomed out, tags
+//! overlap, a later one over an earlier one, and none shrinks or goes.
 //!
-//! It draws no line down the picture: a playhead and a selection band are
-//! the two things that do, and a third would make three vertical lines mean
-//! three different things.
+//! A marker names its own colour, or takes one of the series palette by its
+//! place on the axis, so two neighbours are told apart at a glance.
 
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
@@ -33,90 +32,125 @@ use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::{Color, Theme};
 
+use crate::host::ruler::lanes;
+use crate::host::values::RulerDir;
 use crate::host::widget::{Marker, Naming};
 use crate::viewport::View;
 
-/// **How wide a tag is at least**: two character cells of the ruler's
-/// caption, so a marker with a short name, or none, is still a thing to see
-/// and to press.
+/// **How wide a tag is at least**: a character cell and a half of the
+/// ruler's caption, so a tag of one digit is still a thing to see and to
+/// press.
 pub fn width(m: &Metrics) -> f32 {
-    2.0 * font::advance(m.caption_scale)
+    (1.5 * font::advance(m.caption_scale)).round()
 }
 
-/// How wide the mark at a marker's time is.
-fn mark_w(m: &Metrics) -> f32 {
-    (2.0 * m.divider_w).max(2.0).round()
-}
-
-/// The room between a marker's mark and its tag, and between a tag and the
-/// next marker's mark.
+/// The room between a tag and its text, and between a text and the next
+/// tag.
 fn gap(m: &Metrics) -> f32 {
-    m.divider_w.max(1.0)
+    (0.25 * font::advance(m.caption_scale)).round().max(1.0)
 }
 
-/// How far a name stands in from the ends of its tag.
+/// How far a number stands in from the sides of its tag.
 fn pad(m: &Metrics) -> f32 {
-    (0.5 * font::advance(m.caption_scale)).round()
+    (0.25 * font::advance(m.caption_scale)).round()
 }
 
-/// Where on `strip` the time `time` falls, on the axis `nav` shows; `None`
-/// off it.
-fn x_of(strip: Rect, nav: &View, time: f64) -> Option<f32> {
-    let frac = (time - nav.start) / nav.len.max(1e-9);
-    (0.0..=1.0)
-        .contains(&frac)
-        .then_some(strip.x + strip.w * frac as f32)
+/// Where on `strip` the time `time` falls, on the axis `nav` shows, on it
+/// or not.
+fn x_at(strip: Rect, nav: &View, time: f64) -> f32 {
+    strip.x + strip.w * ((time - nav.start) / nav.len.max(1e-9)) as f32
 }
 
-/// **A marker as it is drawn** in its lane: the mark at its time, the tag
-/// after it, and where on the tag its name is written.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The indices of `markers` in their order on the axis: by time, and by
+/// label where two share one.
+fn order(markers: &[Marker]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..markers.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (a, b) = (&markers[a], &markers[b]);
+        a.time
+            .total_cmp(&b.time)
+            .then_with(|| a.label.cmp(&b.label))
+    });
+    order
+}
+
+/// **A marker as it is drawn** in its lane.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Tag {
-    /// The mark across the lane, at the marker's time.
-    pub mark: Rect,
-    /// The rounded tag after it.
-    pub tag: Rect,
-    /// The part of the tag the name is written in.
-    pub text: Rect,
+    /// Its index in the list it was drawn from.
+    pub index: usize,
+    /// Its number: its place on the axis, counted from one.
+    pub number: usize,
+    /// The body of the tag, where its number is written.
+    pub body: Rect,
+    /// The point the tag ends in, on the lane's edge toward the ticks, at
+    /// the marker's time: where its line starts.
+    pub point: [f32; 2],
+    /// Where its text is written, up to the next tag; `None` with no room.
+    pub text: Option<Rect>,
 }
 
 impl Tag {
-    /// The mark and the tag together: what the tab of the marker stands
-    /// over, and what a press finds.
+    /// The body and the point together: what a tab stands over and what a
+    /// press finds first.
     pub fn rect(&self) -> Rect {
-        let right = self.tag.x + self.tag.w;
-        Rect::new(
-            self.mark.x,
-            self.mark.y,
-            (right - self.mark.x).max(self.mark.w),
-            self.mark.h,
-        )
+        let top = self.body.y.min(self.point[1]);
+        let bottom = (self.body.y + self.body.h).max(self.point[1]);
+        Rect::new(self.body.x, top, self.body.w, bottom - top)
     }
 }
 
-/// **Marker `i` as it is drawn in `lane`**, on the axis `nav` shows: its tag
-/// as wide as its name, at least [`width`], and never past the next marker's
-/// mark or the lane's end. `None` off the axis.
-pub fn tag(lane: Rect, nav: &View, markers: &[Marker], i: usize, m: &Metrics) -> Option<Tag> {
-    let marker = markers.get(i)?;
-    let x = x_of(lane, nav, marker.time)?;
-    let (mw, gap, pad) = (mark_w(m), gap(m), pad(m));
-    let mark = Rect::new((x - mw * 0.5).round(), lane.y, mw, lane.h);
-    let after = |other: &Marker| {
-        other.time > marker.time || (other.time == marker.time && other.label > marker.label)
+/// How wide the tag of number `number` is.
+fn tag_w(number: usize, m: &Metrics) -> f32 {
+    (font::width(&number.to_string(), m.caption_scale) + 2.0 * pad(m))
+        .ceil()
+        .max(width(m))
+}
+
+/// **The markers as they are drawn in `lane`**, on the axis `nav` shows, in
+/// their order on the axis (the order they are drawn in, a later one over an
+/// earlier one): each a tag of the same size at every zoom, its point toward
+/// the ticks (`dir` says which edge they are on), its text up to the next
+/// tag. The markers off the axis are left out.
+pub fn tags(lane: Rect, nav: &View, markers: &[Marker], dir: RulerDir, m: &Metrics) -> Vec<Tag> {
+    let order = order(markers);
+    let point_h = lanes::point_h(m).min(lane.h * 0.4);
+    let body_h = (lane.h - point_h).max(0.0);
+    let (body_y, point_y) = if dir == RulerDir::Up {
+        (lane.y + point_h, lane.y)
+    } else {
+        (lane.y, lane.y + lane.h)
     };
-    let next = markers
-        .iter()
-        .filter(|other| after(other))
-        .map(|other| lane.x + lane.w * ((other.time - nav.start) / nav.len.max(1e-9)) as f32)
-        .fold(f32::INFINITY, f32::min);
-    let limit = (next - mw * 0.5 - gap).min(lane.x + lane.w);
-    let left = mark.x + mark.w + gap;
-    let wanted = (font::width(&marker.label, m.caption_scale) + 2.0 * pad).max(width(m));
-    let right = (left + wanted).min(limit).max(left);
-    let tag = Rect::new(left, lane.y, right - left, lane.h);
-    let text = Rect::new(left + pad, lane.y, (tag.w - 2.0 * pad).max(0.0), lane.h);
-    Some(Tag { mark, tag, text })
+    let left_of = |n: usize| {
+        let i = order[n];
+        x_at(lane, nav, markers[i].time) - tag_w(n + 1, m) * 0.5
+    };
+    let end = lane.x + lane.w;
+    let mut out = Vec::new();
+    for (n, &i) in order.iter().enumerate() {
+        let marker = &markers[i];
+        if !(nav.start..=nav.start + nav.len).contains(&marker.time) {
+            continue;
+        }
+        let x = x_at(lane, nav, marker.time);
+        let w = tag_w(n + 1, m);
+        let body = Rect::new((x - w * 0.5).round(), body_y, w, body_h);
+        let from = body.x + body.w + gap(m);
+        let to = order
+            .get(n + 1)
+            .map_or(end, |_| left_of(n + 1) - gap(m))
+            .min(end);
+        let text = (!marker.label.is_empty() && to > from)
+            .then(|| Rect::new(from, body_y, to - from, body_h));
+        out.push(Tag {
+            index: i,
+            number: n + 1,
+            body,
+            point: [x, point_y],
+            text,
+        });
+    }
+    out
 }
 
 /// **A marker's colour, as it is stated**: its own, or a place in the
@@ -158,12 +192,51 @@ pub fn hue(markers: &[Marker], i: usize) -> Hue {
     Hue::Series(order)
 }
 
-/// **The markers in their `lane`**, on the axis `nav` shows: each its mark
-/// and its tag in its colour, the name on the tag in the ink that reads
-/// there. Where one is named its tag is drawn empty, and where it stands is
-/// kept on the name ([`Naming::tab`]), for the popup layer to type it on its
-/// tab.
-pub fn draw(d: &mut Draw, lane: Rect, nav: &View, markers: &[Marker], naming: Option<&Naming>) {
+/// **A tag's outline**, grown by `grow` all round: its body and the point
+/// it ends in.
+fn fill_tag(d: &mut Draw, tag: &Tag, grow: f32, color: Color) {
+    let b = tag.body;
+    let body = Rect::new(b.x - grow, b.y - grow, b.w + 2.0 * grow, b.h + 2.0 * grow);
+    if body.w <= 0.0 || body.h <= 0.0 {
+        return;
+    }
+    let radius = d.m.radius_sm.min(body.h * 0.5).min(body.w * 0.5);
+    d.mesh.round_rect(body, radius, color);
+    // the point, from the full width of the body's edge toward it
+    let toward = (tag.point[1] - (b.y + b.h * 0.5)).signum();
+    let edge = if toward > 0.0 {
+        body.y + body.h - radius
+    } else {
+        body.y + radius
+    };
+    let point = [tag.point[0], tag.point[1] + toward * grow];
+    d.mesh.rect(
+        Rect::new(body.x, edge.min(edge + toward * radius), body.w, radius),
+        color,
+    );
+    d.mesh.tri(
+        [body.x, edge + toward * radius],
+        [body.x + body.w, edge + toward * radius],
+        point,
+        color,
+    );
+}
+
+/// **The markers in their `lane`**, on the axis `nav` shows, each a tag in
+/// its colour with its number on it and its text after it, edged in the
+/// ruler's ground so overlapping tags read apart; and each one's line from
+/// its point across `ticks`, the row it points into. Where one is named,
+/// where its tag stands is kept on the name ([`Naming::tab`]), for the popup
+/// layer to type it on its tab.
+pub fn draw(
+    d: &mut Draw,
+    lane: Rect,
+    ticks: Rect,
+    nav: &View,
+    markers: &[Marker],
+    dir: RulerDir,
+    naming: Option<&Naming>,
+) {
     if let Some(naming) = naming {
         naming.set_tab(None);
     }
@@ -171,79 +244,94 @@ pub fn draw(d: &mut Draw, lane: Rect, nav: &View, markers: &[Marker], naming: Op
         return;
     }
     let scale = d.m.caption_scale;
-    for i in 0..markers.len() {
-        let Some(tag) = tag(lane, nav, markers, i, d.m) else {
-            continue;
-        };
-        let fill = hue(markers, i).on(d.theme);
-        d.mesh.rect(tag.mark, fill);
-        if tag.tag.w > 0.0 {
-            let radius = d.m.radius_sm.min(tag.tag.h * 0.5).min(tag.tag.w * 0.5);
-            d.mesh.round_rect(tag.tag, radius, fill);
-        }
-        if let Some(naming) = naming.filter(|n| n.index == i) {
+    let edge = d.m.divider_w.max(1.0);
+    let ground = d.theme.background;
+    for tag in tags(lane, nav, markers, dir, d.m) {
+        let fill = hue(markers, tag.index).on(d.theme);
+        line(d, ticks, tag.point[0], fill);
+        fill_tag(d, &tag, edge, ground);
+        fill_tag(d, &tag, 0.0, fill);
+        let number = tag.number.to_string();
+        let y = tag.body.y + ((tag.body.h - font::height(scale)) * 0.5).max(0.0);
+        let w = font::width(&number, scale);
+        let x = tag.body.x + ((tag.body.w - w) * 0.5).max(0.0);
+        font::text(d.mesh, &number, x, y, scale, d.theme.text_on(fill));
+        if let Some(naming) = naming.filter(|n| n.index == tag.index) {
             naming.set_tab(Some((tag.rect(), fill)));
             continue;
         }
-        let y = tag.text.y + ((tag.text.h - font::height(scale)) * 0.5).max(0.0);
-        let ink = d.theme.text_on(fill);
-        font::text_ellipsis(
-            d.mesh,
-            &markers[i].label,
-            tag.text.x,
-            y,
-            tag.text.w,
-            scale,
-            ink,
-        );
+        if let Some(room) = tag.text {
+            let label = &markers[tag.index].label;
+            font::text_ellipsis(d.mesh, label, room.x, y, room.w, scale, d.theme.text);
+        }
     }
 }
 
-/// **The marker at `x`**, as an index into `markers`: the one whose tag the
-/// point is on, else the nearest whose mark it is within reach of, from the
-/// geometry the drawing uses, so what can be pressed is what is drawn.
-///
-/// **A mark is a target too**, plus `hit_slop`, the allowance every small
-/// target gets: a marker is a moment, and the hand aims at the moment.
-pub fn at(lane: Rect, nav: &View, markers: &[Marker], x: f64, m: &Metrics) -> Option<usize> {
+/// **A marker's line at `x` over `body`**: as wide as the position cursor's
+/// and down the whole of it, in the marker's colour -- the line a marker
+/// draws through its ruler's ticks and down every view the ruler rules.
+pub fn line(d: &mut Draw, body: Rect, x: f32, color: Color) {
+    if x < body.x || x > body.x + body.w || body.h <= 0.0 {
+        return;
+    }
+    let w = d.m.trace_w;
+    d.mesh
+        .rect(Rect::new((x - w * 0.5).round(), body.y, w, body.h), color);
+}
+
+/// **The marker at `x`**, as an index into `markers`: the topmost tag the
+/// point is on (a later one over an earlier one, as they are drawn), else
+/// the one whose text is written under it, from the geometry the drawing
+/// uses, so what can be pressed is what is drawn.
+pub fn at(
+    lane: Rect,
+    nav: &View,
+    markers: &[Marker],
+    dir: RulerDir,
+    x: f64,
+    m: &Metrics,
+) -> Option<usize> {
     let x = x as f32;
-    let tags: Vec<(usize, Tag)> = (0..markers.len())
-        .filter_map(|i| tag(lane, nav, markers, i, m).map(|t| (i, t)))
-        .collect();
-    if let Some((i, _)) = tags
-        .iter()
-        .find(|(_, t)| t.tag.w > 0.0 && x >= t.tag.x && x <= t.tag.x + t.tag.w)
-    {
-        return Some(*i);
-    }
-    let reach = mark_w(m) * 0.5 + gap(m) + m.hit_slop;
+    let tags = tags(lane, nav, markers, dir, m);
+    let on = |r: Rect| x >= r.x - m.hit_slop * 0.5 && x <= r.x + r.w + m.hit_slop * 0.5;
+    // a text is pressed where it is written, not across the room it has
+    let written = |t: &Tag| {
+        t.text.is_some_and(|r| {
+            let w = font::width(&markers[t.index].label, m.caption_scale).min(r.w);
+            x >= r.x && x <= r.x + w
+        })
+    };
     tags.iter()
-        .map(|(i, t)| (*i, (t.mark.x + t.mark.w * 0.5 - x).abs()))
-        .filter(|(_, d)| *d <= reach)
-        .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(i, _)| i)
+        .rev()
+        .find(|t| on(t.body))
+        .or_else(|| tags.iter().find(|t| written(t)))
+        .map(|t| t.index)
 }
 
-/// **Marker `i`'s tab**: its name, its colour and the rectangle of its mark
-/// and tag in its `lane`, which the tab stands over: what the host shows as
-/// a tooltip of the marker's colour while the pointer is on it. `None` for a
-/// marker with no name, off the axis, or whose tag holds its name whole.
+/// **Marker `i`'s tab**: its text, its colour and the rectangle of its tag
+/// in its `lane`, which the tab stands over -- what the host shows as a
+/// tooltip of the marker's colour while the pointer is on it. `None` for a
+/// marker with no text, off the axis, or whose text is written whole after
+/// its tag.
 pub fn tab(
     lane: Rect,
     nav: &View,
     markers: &[Marker],
     i: usize,
+    dir: RulerDir,
     m: &Metrics,
 ) -> Option<(String, Hue, Rect)> {
     let marker = markers.get(i)?;
     if marker.label.is_empty() {
         return None;
     }
-    let tag = tag(lane, nav, markers, i, m)?;
-    if font::width(&marker.label, m.caption_scale) <= tag.text.w {
-        return None;
-    }
-    Some((marker.label.clone(), hue(markers, i), tag.rect()))
+    let tag = tags(lane, nav, markers, dir, m)
+        .into_iter()
+        .find(|t| t.index == i)?;
+    let whole = tag
+        .text
+        .is_some_and(|r| font::width(&marker.label, m.caption_scale) <= r.w);
+    (!whole).then(|| (marker.label.clone(), hue(markers, i), tag.rect()))
 }
 
 #[cfg(test)]
@@ -256,6 +344,17 @@ mod tests {
             label: label.into(),
             color: None,
         }
+    }
+
+    fn nav() -> View {
+        View {
+            start: 0.0,
+            len: 100.0,
+        }
+    }
+
+    fn lane(m: &Metrics) -> Rect {
+        Rect::new(0.0, 0.0, 1000.0, lanes::Lane::Markers.height(m))
     }
 
     /// **Neighbours differ**: a marker with no colour of its own takes the
@@ -275,86 +374,111 @@ mod tests {
         assert_eq!(hue(&[own], 0).on(&theme), [1.0, 0.0, 0.0, 1.0]);
     }
 
-    /// **A marker reads `|name`**: its mark across the lane at its time, its
-    /// tag after it holding the name whole, and never reaching the next
-    /// marker's mark; a short name, or none, still has a tag of a couple of
-    /// characters.
+    /// **A tag is numbered by its place on the axis and points at its
+    /// time**, toward the ticks on either side a strip faces; its text is
+    /// after it, up to where the next tag begins.
     #[test]
-    fn a_tag_holds_the_name_after_the_mark() {
+    fn a_tag_is_numbered_and_its_text_runs_to_the_next() {
         let m = Metrics::default();
-        let lane = Rect::new(0.0, 0.0, 1000.0, crate::host::ruler::lanes::lane_h(&m));
-        let nav = View {
-            start: 0.0,
-            len: 100.0,
-        };
+        let lane = lane(&m);
         let markers = [
+            marker(40.0, ""),
             marker(10.0, "intro"),
             marker(12.0, "verse"),
-            marker(50.0, ""),
         ];
-        let t = tag(lane, &nav, &markers, 0, &m).unwrap();
-        assert!(t.mark.x <= 100.0 && t.mark.x + t.mark.w >= 100.0, "{t:?}");
-        assert_eq!(t.mark.h, lane.h);
-        assert!(
-            t.tag.x > t.mark.x + t.mark.w - 1e-3,
-            "the name starts after the mark"
+        let tags = tags(lane, &nav(), &markers, RulerDir::Down, &m);
+        let numbers: Vec<(usize, usize)> = tags.iter().map(|t| (t.index, t.number)).collect();
+        assert_eq!(numbers, [(1, 1), (2, 2), (0, 3)]);
+        let first = &tags[0];
+        assert_eq!(
+            first.point,
+            [100.0, lane.y + lane.h],
+            "at its time, toward the ticks"
         );
-        assert!(t.tag.x + t.tag.w < 120.0, "and stops before the next mark");
-        let empty = tag(lane, &nav, &markers, 2, &m).unwrap();
-        assert!(empty.tag.w >= width(&m));
+        let text = first.text.unwrap();
+        assert!(text.x > first.body.x + first.body.w - 1e-3, "after the tag");
+        assert!(text.x + text.w <= tags[1].body.x, "up to the next tag");
+        assert!(tags[2].text.is_none(), "a marker with no text has none");
+        let up = tags_up(&m, &markers);
+        assert_eq!(up[0].point[1], lane.y, "toward ticks over the lane");
     }
 
-    /// **A press finds the tag it lands on, or the nearest mark within
-    /// reach**, and nothing between two. A tab says a name its tag cuts,
-    /// and only that.
+    fn tags_up(m: &Metrics, markers: &[Marker]) -> Vec<Tag> {
+        tags(lane(m), &nav(), markers, RulerDir::Up, m)
+    }
+
+    /// **A tag keeps its size at every zoom**: zoomed out until two markers
+    /// stand on one pixel, both tags are as wide as they were, overlapping,
+    /// and a press finds the one drawn over.
     #[test]
-    fn a_press_finds_the_tag_and_a_cut_name_has_a_tab() {
+    fn tags_keep_their_size_and_overlap_zoomed_out() {
         let m = Metrics::default();
-        let lane = Rect::new(0.0, 0.0, 1000.0, 14.0);
-        let nav = View {
+        let markers = [marker(10.0, ""), marker(11.0, "")];
+        let near = tags(lane(&m), &nav(), &markers, RulerDir::Down, &m);
+        let far_nav = View {
             start: 0.0,
-            len: 100.0,
+            len: 1.0e6,
         };
+        let far = tags(lane(&m), &far_nav, &markers, RulerDir::Down, &m);
+        assert_eq!(near[0].body.w, far[0].body.w);
+        assert_eq!(far[1].body.w, near[1].body.w);
+        assert!(
+            far[0].body.x + far[0].body.w > far[1].body.x,
+            "they overlap"
+        );
+        let x = f64::from(far[1].point[0]);
+        assert_eq!(
+            at(lane(&m), &far_nav, &markers, RulerDir::Down, x, &m),
+            Some(1)
+        );
+    }
+
+    /// **A press finds a tag, or the text after it**, and nothing between
+    /// two; a tab says a text cut at the next tag, and only that.
+    #[test]
+    fn a_press_finds_the_tag_and_a_cut_text_has_a_tab() {
+        let m = Metrics::default();
+        let lane = lane(&m);
         let markers = [
             marker(10.0, "intro"),
             marker(50.0, ""),
             marker(80.0, "the long name of a verse"),
-            marker(81.0, "b"),
+            marker(82.0, "b"),
         ];
-        assert_eq!(at(lane, &nav, &markers, 100.0, &m), Some(0), "the mark");
-        assert_eq!(at(lane, &nav, &markers, 115.0, &m), Some(0), "the tag");
-        assert_eq!(at(lane, &nav, &markers, 300.0, &m), None);
-        assert_eq!(at(lane, &nav, &markers, 499.0, &m), Some(1));
-        assert!(
-            tab(lane, &nav, &markers, 0, &m).is_none(),
-            "held whole, it needs no tab"
+        let d = RulerDir::Down;
+        assert_eq!(at(lane, &nav(), &markers, d, 100.0, &m), Some(0), "the tag");
+        assert_eq!(
+            at(lane, &nav(), &markers, d, 120.0, &m),
+            Some(0),
+            "its text"
         );
-        assert!(tab(lane, &nav, &markers, 1, &m).is_none());
-        let (text, fill, anchor) = tab(lane, &nav, &markers, 2, &m).unwrap();
+        assert_eq!(at(lane, &nav(), &markers, d, 300.0, &m), None);
+        assert_eq!(at(lane, &nav(), &markers, d, 499.0, &m), Some(1));
+        assert!(
+            tab(lane, &nav(), &markers, 0, d, &m).is_none(),
+            "written whole"
+        );
+        assert!(tab(lane, &nav(), &markers, 1, d, &m).is_none(), "no text");
+        let (text, fill, anchor) = tab(lane, &nav(), &markers, 2, d, &m).unwrap();
         assert_eq!(text, "the long name of a verse");
         assert_eq!(fill, Hue::Series(2));
         assert!(
-            anchor.x <= 800.0 && anchor.x + anchor.w > 800.0,
+            anchor.x <= 800.0 && anchor.x + anchor.w >= 800.0,
             "{anchor:?}"
         );
     }
 
     /// **A tag is measured against the numbers beside it**: at least a
     /// character of the ruler's row wide at every scale the metrics are
-    /// generated at, so it is no speck, and as tall as its lane.
+    /// generated at, so it is no speck.
     #[test]
     fn a_tag_is_read_against_the_rulers_own_text() {
         for scale in [0.75, 1.0, 1.5, 2.0, 3.0] {
             let m = Metrics::default().at(scale);
-            let cell = clausters_gui_draw::font::advance(m.caption_scale);
+            let cell = font::advance(m.caption_scale);
             assert!(width(&m) >= cell, "scale {scale}");
-            let lane = Rect::new(0.0, 10.0, 500.0, crate::host::ruler::lanes::lane_h(&m));
-            let nav = View {
-                start: 0.0,
-                len: 100.0,
-            };
-            let t = tag(lane, &nav, &[marker(20.0, "")], 0, &m).unwrap();
-            assert_eq!(t.tag.h, lane.h, "scale {scale}");
+            let t = &tags(lane(&m), &nav(), &[marker(20.0, "")], RulerDir::Down, &m)[0];
+            assert!(t.body.h >= font::height(m.caption_scale), "scale {scale}");
         }
     }
 }

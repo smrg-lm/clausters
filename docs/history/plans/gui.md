@@ -5925,6 +5925,33 @@ pointer shows.)*
   thick as its ticks and its lanes. A lane for a new kind is a `Lane`
   variant, its statement in `EditorProps::lanes` and its drawing.
 
+## G77: A marker is a numbered tag, and its line runs down the views
+
+*(Opened and closed 2026-12-12 by the user, on four notes over `G76`,
+with a picture of another program's ruler and of arrow-shaped sticky tabs
+for the look: a marker draws a line as the position cursor does; it is a
+pointed tag with its number, the line running from its point, and its
+optional text beside it up to the next marker; zoomed out, the tags must
+neither go nor shrink, and overlap at their size.)*
+
+- ✅ **G77 - A marker is a numbered tag with a line, at every zoom.**
+  *(Done 2026-12-12.)* In `host::markers` a marker is a tag of its colour
+  holding its number (its place on the axis, counted from one, which is
+  what the record has to number it by: a file's cue points and a
+  multitrack's markers keep no number of their own), ending in a point
+  toward the ticks at its time (`Tag`, `tags`). Its text, optional, is
+  written after the tag up to where the next tag begins. Tags keep their
+  width at every zoom and are drawn in the order of the axis, so zoomed out
+  a later one lies over an earlier one, edged in the ruler's ground, and a
+  press finds the topmost, then the text where it is written. The marker
+  lane is taller for the point (`Lane::height`, per kind, with
+  `lanes::point_h`), and the applications' strip with it
+  (`ruler::MARKER_LANE`, held against the host's by a test). The line runs
+  from the point through the ticks (`markers::line`, the position cursor's
+  width) and the frame draws it down the body of every other member of the
+  ruler's navigation group (`frame::draw::draw_marker_lines`), so every
+  view the ruler rules shows it.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

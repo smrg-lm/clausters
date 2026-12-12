@@ -27,8 +27,8 @@ use crate::host::values::RulerDir;
 /// **A kind of thing a time ruler carries in a lane of its own.**
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Lane {
-    /// The labelled points on the axis, each an arrow pointing at its moment
-    /// in the row of the ticks.
+    /// The labelled points on the axis, each a numbered tag pointing at its
+    /// moment.
     Markers,
     /// The labelled stretches of the axis, each a box over what it covers.
     Spans,
@@ -37,12 +37,23 @@ pub(crate) enum Lane {
 impl Lane {
     /// Every kind, in the order the lanes stack away from the ticks.
     pub(crate) const ALL: [Lane; 2] = [Lane::Markers, Lane::Spans];
+
+    /// **How tall its lane is**: a caption tall with a divider above and
+    /// below it, the size a span's name and a marker's number are drawn at,
+    /// and for a marker the point its tag ends in as well.
+    pub(crate) fn height(self, m: &Metrics) -> f32 {
+        let caption = font::height(m.caption_scale) + 2.0 * m.divider_w;
+        match self {
+            Lane::Markers => (caption + point_h(m)).round(),
+            Lane::Spans => caption.round(),
+        }
+    }
 }
 
-/// **How tall a lane is**: a caption tall with a divider above and below
-/// it, the size a span's name is drawn at and a marker's arrow fills.
-pub(crate) fn lane_h(m: &Metrics) -> f32 {
-    (font::height(m.caption_scale) + 2.0 * m.divider_w).round()
+/// **How tall the point a marker's tag ends in is**, toward the ticks: a
+/// third of its number's height.
+pub(crate) fn point_h(m: &Metrics) -> f32 {
+    (font::height(m.caption_scale) / 3.0).round()
 }
 
 /// **The lanes kept for the kinds `stated` says an axis states**, in the
@@ -54,7 +65,7 @@ pub(crate) fn of(stated: impl Fn(Lane) -> bool) -> Vec<Lane> {
 /// **How thick a time ruler's strip is** across its axis: the row of its
 /// ticks and one of `lanes` each.
 pub(crate) fn thickness(lanes: &[Lane], m: &Metrics) -> f32 {
-    m.ruler_h + lanes.len() as f32 * lane_h(m)
+    m.ruler_h + lanes.iter().map(|lane| lane.height(m)).sum::<f32>()
 }
 
 /// **A strip, laid out**: the row of its ticks and each lane's rectangle.
@@ -85,11 +96,12 @@ pub(crate) fn split(strip: Rect, dir: RulerDir, lanes: &[Lane], m: &Metrics) -> 
             lanes: Vec::new(),
         };
     }
-    let n = kinds.len() as f32;
+    let wanted: f32 = kinds.iter().map(|lane| lane.height(m)).sum();
     let ticks_least = m.ruler_h.min(strip.h * 0.5);
-    let each = lane_h(m).min((strip.h - ticks_least) / n).max(0.0);
+    // what the lanes are given, in proportion to what each wants
+    let share = ((strip.h - ticks_least) / wanted).clamp(0.0, 1.0);
     let down = dir != RulerDir::Up;
-    let ticks_h = (strip.h - n * each).max(0.0);
+    let ticks_h = (strip.h - wanted * share).max(0.0);
     // the ticks hug the edge facing what the strip measures: the bottom of a
     // strip over its content (`down`), the top of one under it
     let ticks = if down {
@@ -97,18 +109,18 @@ pub(crate) fn split(strip: Rect, dir: RulerDir, lanes: &[Lane], m: &Metrics) -> 
     } else {
         Rect::new(strip.x, strip.y, strip.w, ticks_h)
     };
+    let mut away = ticks_h;
     let lanes = kinds
         .iter()
-        .copied()
-        .enumerate()
-        .map(|(i, lane)| {
-            let away = ticks_h + i as f32 * each;
+        .map(|&lane| {
+            let h = lane.height(m) * share;
             let y = if down {
-                strip.y + strip.h - away - each
+                strip.y + strip.h - away - h
             } else {
                 strip.y + away
             };
-            (lane, Rect::new(strip.x, y, strip.w, each))
+            away += h;
+            (lane, Rect::new(strip.x, y, strip.w, h))
         })
         .collect();
     Split { ticks, lanes }
@@ -126,8 +138,14 @@ mod tests {
     fn a_lane_is_kept_for_each_kind_stated() {
         let m = Metrics::default();
         assert_eq!(thickness(&[], &m), m.ruler_h);
-        assert_eq!(thickness(&[Lane::Markers], &m), m.ruler_h + lane_h(&m));
-        assert_eq!(thickness(&BOTH, &m), m.ruler_h + 2.0 * lane_h(&m));
+        assert_eq!(
+            thickness(&[Lane::Markers], &m),
+            m.ruler_h + Lane::Markers.height(&m)
+        );
+        assert_eq!(
+            thickness(&BOTH, &m),
+            m.ruler_h + Lane::Markers.height(&m) + Lane::Spans.height(&m)
+        );
         assert_eq!(of(|l| l == Lane::Spans), vec![Lane::Spans]);
         assert_eq!(of(|_| true), BOTH.to_vec(), "markers first, by the ticks");
     }
@@ -166,5 +184,16 @@ mod tests {
             &m,
         );
         assert!(s.ticks.h >= m.ruler_h * 0.5 - 1e-3);
+    }
+
+    /// **An application's strip is as tall as its lanes want**: the heights
+    /// `clausters_apps::ruler` gives a strip for each lane are at least what
+    /// the host draws each lane at, so neither is squeezed.
+    #[test]
+    fn an_applications_strip_holds_its_lanes() {
+        let m = Metrics::default();
+        assert!(clausters_apps::ruler::MARKER_LANE >= f64::from(Lane::Markers.height(&m)));
+        assert!(clausters_apps::ruler::SPAN_LANE >= f64::from(Lane::Spans.height(&m)));
+        assert!(clausters_apps::ruler::HEIGHT >= f64::from(m.ruler_h));
     }
 }

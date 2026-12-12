@@ -32,14 +32,17 @@ use serde_json::{Map, Value, json};
 /// How tall the row of the strip's ticks is, in logical pixels.
 pub const HEIGHT: f64 = 20.0;
 
-/// How much taller the strip is for each kind it carries in a **lane** of
-/// its own (its markers, its spans): the lane the host keeps for each
-/// beside the ticks, a caption tall with a divider on each side.
-pub const LANE: f64 = 14.0;
+/// How much taller the strip is for its **markers**: the lane the host
+/// keeps for them beside the ticks, a numbered tag and its point.
+pub const MARKER_LANE: f64 = 18.0;
+
+/// How much taller the strip is for its **spans**: the lane the host keeps
+/// for them along its far edge, a caption tall with a divider on each side.
+pub const SPAN_LANE: f64 = 14.0;
 
 /// The keys of an axis the host keeps a lane for, stated even as an empty
-/// list.
-const LANES: [&str; 2] = ["markers", "spans"];
+/// list, and how tall each lane is.
+const LANES: [(&str, f64); 2] = [("markers", MARKER_LANE), ("spans", SPAN_LANE)];
 
 /// **What the ruler counts in.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,11 +212,12 @@ impl TimeRuler {
     /// that keeps its rows in line is as tall.
     #[must_use]
     pub fn height(&self) -> f64 {
-        let lanes = LANES
-            .iter()
-            .filter(|key| self.axis.contains_key(**key))
-            .count();
-        HEIGHT + LANE * lanes as f64
+        HEIGHT
+            + LANES
+                .iter()
+                .filter(|(key, _)| self.axis.contains_key(*key))
+                .map(|(_, h)| h)
+                .sum::<f64>()
     }
 
     /// **A view under the strip**: in its unit, on its group, with no strip

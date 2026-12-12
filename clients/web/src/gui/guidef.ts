@@ -891,19 +891,20 @@ export interface TimelineOptions extends WidgetOptions {
     /**
      * **The labelled points on the time axis**: `[time, label, color]` triples
      * (label and colour optional), drawn in a **lane of their own** beside the
-     * ticks as a mark at the marker's time with its name after it on a rounded
-     * tag, `|name`, and never a line down the picture, which is what a
-     * playhead and a selection band are. A ruler given `markers`, even none, keeps that
+     * ticks, each a numbered tag pointing at its time with a line from it down
+     * the views the ruler rules, as the position cursor's, and its label after
+     * the tag up to the next one. Tags keep their size at every zoom and
+     * overlap when zoomed out. A ruler given `markers`, even none, keeps that
      * lane, so the first one added moves nothing; one given none has no lane
-     * and takes no marker by hand. A name the tag cuts at the next marker
-     * shows whole on a tab of the marker's colour as the pointer reaches it.
+     * and takes no marker by hand. A label cut at the next tag shows whole on
+     * a tab of the marker's colour as the pointer reaches it.
      * **Ctrl+click** on the ruler adds one, numbered, with its name open on
      * that tab (type over the number; Enter or a click elsewhere gives it the
      * name, Escape takes the marker away), or removes the one under the
      * pointer; a **double click** on one opens its name to rename it, and a
      * **click** puts the transport at the exact time it was placed at rather
-     * than at the pixel the hand landed on. What is clicked is the mark or the
-     * tag, in the markers' lane.
+     * than at the pixel the hand landed on. What is clicked is the tag, or its
+     * text, in the markers' lane.
      * An edit flows back as a flat `"markers"` event (`time label
      * color ...`): the time and the text are what the owner is handed, and what
      * it keeps against its own document.

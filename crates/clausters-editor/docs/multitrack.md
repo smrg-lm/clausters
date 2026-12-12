@@ -15,9 +15,10 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 - **The tracks**, one row each, with a header on the left. Each track holds
   its boxes on the time axis, under the time ruler. The ruler shows the
   multitrack's **markers** in a lane of their own over its ticks, each a
-  mark at its time and its name after it on a tag of its own colour (a name
-  cut short by the next marker shows whole on a tab while the pointer is on
-  it), and its **sections**, each a named box in a lane along its top:
+  numbered tag of its own colour pointing at its time, a line from it down
+  the tracks, and its name, if it has one, after the tag (a name cut short
+  by the next marker shows whole on a tab while the pointer is on it;
+  zoomed out, the tags overlap and keep their size), and its **sections**, each a named box in a lane along its top:
   `Ctrl`+click on the ruler adds a marker there (type its name on the tab
   that opens, Enter) or removes the one under the pointer, and a double
   click on one renames it, each one edit of the multitrack.

@@ -65,7 +65,15 @@ pub(crate) fn draw_time_ruler(
         ruler::Shared::default(),
     );
     if let Some(lane) = split.lane(ruler::lanes::Lane::Markers) {
-        crate::host::markers::draw(d, lane, nav, editor.marks(), editor.naming.as_ref());
+        crate::host::markers::draw(
+            d,
+            lane,
+            split.ticks,
+            nav,
+            editor.marks(),
+            editor.dir,
+            editor.naming.as_ref(),
+        );
     }
 }
 
@@ -999,6 +1007,86 @@ pub(super) fn draw_static_meshes(
     }
 }
 
+/// **The markers' lines down the views a ruler rules**: each marker a ruler
+/// of a navigation group shows draws its line, as the position cursor's, down
+/// the body of every other member of that group, in its colour
+/// ([`crate::host::markers::line`]). The ruler draws the part through its own
+/// ticks. A member placed inside a container is its container's to draw.
+fn draw_marker_lines(
+    over: &mut Mesh,
+    placed: &[layout::Placed],
+    inputs: &FrameInputs,
+    theme: &Theme,
+) {
+    use crate::host::timeline::{GroupKey, group_key};
+    // the markers of each group, at their times, in their colours
+    // a group's marker lines: each a time and a colour
+    type Lines = Vec<(f64, [f32; 4])>;
+    let mut marks: Vec<(GroupKey, Lines)> = Vec::new();
+    for p in placed {
+        let (Some(id), Some(editor)) = (p.widget.id, p.widget.kind.editor()) else {
+            continue;
+        };
+        let ruler = matches!(p.widget.kind, WidgetKind::TimeRuler { .. }) || editor.strip();
+        if !ruler || editor.marks().is_empty() {
+            continue;
+        }
+        let th = p.widget.theme.as_deref().unwrap_or(theme);
+        let lines = (0..editor.marks().len())
+            .map(|i| {
+                let hue = crate::host::markers::hue(editor.marks(), i);
+                (editor.marks()[i].time, hue.on(th))
+            })
+            .collect();
+        marks.push((group_key(id, editor.link), lines));
+    }
+    if marks.is_empty() {
+        return;
+    }
+    for p in placed {
+        let (Some(id), Some(editor)) = (p.widget.id, p.widget.kind.editor()) else {
+            continue;
+        };
+        // a ruler draws its own; a member inside another on the axis (a
+        // pane's body, a box's picture) is drawn over by that one
+        let mut up = p.parent;
+        let mut inside = false;
+        while let Some(i) = up {
+            inside |= placed[i].widget.kind.editor().is_some();
+            up = placed[i].parent;
+        }
+        if inside || matches!(p.widget.kind, WidgetKind::TimeRuler { .. }) {
+            continue;
+        }
+        let key = group_key(id, editor.link);
+        let Some((_, lines)) = marks.iter().find(|(k, _)| *k == key) else {
+            continue;
+        };
+        let body = match &p.widget.kind {
+            WidgetKind::Pane { label, .. } => {
+                super::timeline_body(p.rect, editor, label.is_some(), p.indent, &p.metrics)
+            }
+            kind => kind
+                .axis_body(p.rect, p.indent, &p.metrics)
+                .map(|(body, _)| body)
+                .unwrap_or_else(|| {
+                    super::timeline_body(p.rect, editor, false, p.indent, &p.metrics)
+                }),
+        };
+        let nav = chrome_for(inputs, id, editor, || View::full(1)).nav;
+        let th = p.widget.theme.as_deref().unwrap_or(theme);
+        over.set_clip(Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect))));
+        over.set_ink(super::ink_of(p));
+        let mut d = Draw::new(over, &p.metrics, th);
+        for &(time, color) in lines {
+            if (nav.start..=nav.start + nav.len).contains(&time) {
+                crate::host::markers::line(&mut d, body, sample_to_x(time, &nav, body), color);
+            }
+        }
+    }
+    over.set_clip(None);
+}
+
 /// **What is drawn over the tree's pictures**, into the overlay mesh: the
 /// marquee a hand is sweeping, and what each element draws over its own
 /// placement.
@@ -1016,6 +1104,7 @@ pub(super) fn draw_element_overlays(
 ) -> Option<String> {
     let mut reading = None;
     let m = inputs.metrics;
+    draw_marker_lines(over, placed, inputs, theme);
     // **The marquee a hand is sweeping over a plane**, through the routine every
     // swept selection in this window is drawn with -- the same wash, the same
     // edges, and here rather than in the element because the drag is the

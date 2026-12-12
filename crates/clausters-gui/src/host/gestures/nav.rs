@@ -380,7 +380,8 @@ pub(super) fn marker_under(
     }
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
-    crate::host::markers::at(lane, &nav, editor.marks(), cx, host.metrics_for(def_id))
+    let m = host.metrics_for(def_id);
+    crate::host::markers::at(lane, &nav, editor.marks(), editor.dir, cx, m)
 }
 
 /// **The markers' lane of the ruler strip widget `id` draws**, as it is
@@ -427,7 +428,8 @@ pub(super) fn marker_tab(
     }
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
-    let (text, hue, anchor) = crate::host::markers::tab(lane, &nav, editor.marks(), i, m)?;
+    let (text, hue, anchor) =
+        crate::host::markers::tab(lane, &nav, editor.marks(), i, editor.dir, m)?;
     Some(crate::host::popup::Tip {
         widget: id,
         text,

@@ -509,7 +509,7 @@ mod tests {
         assert_eq!(column[0]["axes"]["y"]["dir"], "left", "facing the views");
         assert_eq!(
             column[2]["h"],
-            crate::ruler::HEIGHT + crate::ruler::LANE,
+            crate::ruler::HEIGHT + crate::ruler::MARKER_LANE,
             "the time ruler's slot, its markers' lane with it"
         );
         let (pane, lane) = (&views["children"][0], &views["children"][1]);
