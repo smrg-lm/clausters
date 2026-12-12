@@ -564,20 +564,27 @@ pub struct EditorProps {
     pub naming: Option<Naming>,
 }
 
-/// **A marker as it is being edited** on its card, over its tag: which
-/// marker, its text and its time in seconds, each typed in place
-/// ([`InPlaceField`](super::in_place::InPlaceField)), which of the two the
-/// keys go to, and the colour chosen for it.
+/// **A marker or a span as it is being edited** on its card, over its tag
+/// or its box: which one, its text and its time in seconds (a span's start,
+/// and its end), each typed in place
+/// ([`InPlaceField`](super::in_place::InPlaceField)), which of them the keys
+/// go to, and a marker's colour as chosen.
 #[derive(Debug, Clone)]
 pub struct Naming {
-    /// The marker, as an index into [`EditorProps::markers`].
+    /// The marker, as an index into [`EditorProps::markers`], or the span,
+    /// into [`EditorProps::spans`].
     pub index: usize,
+    /// Whether it is a span's card rather than a marker's.
+    pub span: bool,
     /// Its text, typed in place.
     pub field: Box<dyn super::in_place::InPlaceField>,
-    /// Its time in seconds (or minutes:seconds), typed in place.
+    /// Its time in seconds (or minutes:seconds), typed in place: a span's
+    /// start.
     pub time: Box<dyn super::in_place::InPlaceField>,
-    /// Whether the keys go to the time rather than the text.
-    pub on_time: bool,
+    /// A span's end, typed as its start is; `None` on a marker's card.
+    pub end: Option<Box<dyn super::in_place::InPlaceField>>,
+    /// Which field the keys go to: 0 the text, 1 the time, 2 the end.
+    pub focus: usize,
     /// Its colour as chosen (`"#rrggbb"`), `None` for the one its place on
     /// the axis gives it.
     pub color: Option<String>,
@@ -612,19 +619,37 @@ impl Naming {
     /// The field the keys go to.
     #[must_use]
     pub fn focused(&self) -> &dyn super::in_place::InPlaceField {
-        if self.on_time {
-            &*self.time
-        } else {
-            &*self.field
+        match (self.focus, &self.end) {
+            (1, _) => &*self.time,
+            (2, Some(end)) => &**end,
+            _ => &*self.field,
         }
     }
 
     /// The field the keys go to, to edit.
     pub fn focused_mut(&mut self) -> &mut dyn super::in_place::InPlaceField {
-        if self.on_time {
-            &mut *self.time
-        } else {
-            &mut *self.field
+        match (self.focus, &mut self.end) {
+            (1, _) => &mut *self.time,
+            (2, Some(end)) => &mut **end,
+            _ => &mut *self.field,
+        }
+    }
+
+    /// How many fields the card has: the text and the time, and a span's
+    /// end.
+    #[must_use]
+    pub fn fields(&self) -> usize {
+        if self.end.is_some() { 3 } else { 2 }
+    }
+
+    /// Field `k` of the card (0 the text, 1 the time, 2 the end).
+    #[must_use]
+    pub fn field_at(&self, k: usize) -> Option<&dyn super::in_place::InPlaceField> {
+        match k {
+            0 => Some(&*self.field),
+            1 => Some(&*self.time),
+            2 => self.end.as_deref(),
+            _ => None,
         }
     }
 

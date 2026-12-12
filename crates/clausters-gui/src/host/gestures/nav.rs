@@ -440,6 +440,170 @@ pub(super) fn marker_tab(
     })
 }
 
+/// **What a press on a ruler's lanes holds**: a marker, to carry along the
+/// axis, or one edge of a span, to move.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Grip {
+    /// The marker of this index in the ruler's markers.
+    Marker(usize),
+    /// The start of the span of this index in the ruler's spans.
+    SpanStart(usize),
+    /// Its end.
+    SpanEnd(usize),
+}
+
+/// **The spans' lane of the ruler strip widget `id` draws**, as it is
+/// drawn, and the widget's axis; `None` where its axis states no spans.
+fn span_lane(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+) -> Option<(Rect, &crate::host::widget::EditorProps)> {
+    let editor = host.widget_kind(def_id, id)?.editor()?;
+    let lane = editor
+        .split_strip(strip, host.metrics_for(def_id))
+        .lane(crate::host::ruler::lanes::Lane::Spans)?;
+    Some((lane, editor))
+}
+
+/// **The span under `(cx, cy)`** in the spans' lane of ruler strip widget
+/// `id`, as [`crate::host::frame::draw_spans`] draws it, and the edge the
+/// press is on, within half the hit slop of it: `Some(true)` its start,
+/// `Some(false)` its end, `None` its body. The last one drawn is found
+/// first, as it is on top.
+pub(super) fn span_under(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+    (cx, cy): (f64, f64),
+) -> Option<(usize, Option<bool>)> {
+    let (lane, editor) = span_lane(host, def_id, id, strip)?;
+    if !lane.contains(cx, cy) {
+        return None;
+    }
+    let (start, len, _) = group_view(host, id)?;
+    let x_of = |t: f64| f64::from(lane.x) + f64::from(lane.w) * (t - start) / len.max(1e-9);
+    let slop = f64::from(host.metrics_for(def_id).hit_slop) * 0.5;
+    let spans = editor.spans.as_deref().unwrap_or_default();
+    spans.iter().enumerate().rev().find_map(|(i, span)| {
+        let (x0, x1) = (x_of(span.start), x_of(span.end));
+        if (cx - x0).abs() <= slop {
+            Some((i, Some(true)))
+        } else if (cx - x1).abs() <= slop {
+            Some((i, Some(false)))
+        } else {
+            (x0..=x1).contains(&cx).then_some((i, None))
+        }
+    })
+}
+
+/// **What a press at `(cx, cy)` on ruler strip widget `id` holds**: a
+/// marker's tag, or a span's edge.
+pub(super) fn grip_under(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+    at: (f64, f64),
+) -> Option<Grip> {
+    if let Some(i) = marker_under(host, def_id, id, strip, at) {
+        return Some(Grip::Marker(i));
+    }
+    match span_under(host, def_id, id, strip, at)? {
+        (i, Some(true)) => Some(Grip::SpanStart(i)),
+        (i, Some(false)) => Some(Grip::SpanEnd(i)),
+        (_, None) => None,
+    }
+}
+
+/// **`grip` of widget `id` carried to `time`**, on the axis' own samples:
+/// a marker moved there, or a span's edge, kept on its side of the other.
+/// Drawn at once and reported only when the hand lets go ([`report_grip`]).
+pub(super) fn carry_grip(host: &mut Host, def_id: i32, id: i32, grip: Grip, time: f64) {
+    let Some(editor) = host
+        .window_def_mut(def_id)
+        .and_then(|t| t.find_mut(id))
+        .and_then(|w| w.kind.editor_mut())
+    else {
+        return;
+    };
+    let time = time.max(0.0);
+    match grip {
+        Grip::Marker(i) => {
+            if let Some(m) = editor.markers.as_mut().and_then(|m| m.get_mut(i)) {
+                m.time = time;
+            }
+        }
+        Grip::SpanStart(i) | Grip::SpanEnd(i) => {
+            if let Some(s) = editor.spans.as_mut().and_then(|s| s.get_mut(i)) {
+                if grip == Grip::SpanStart(i) {
+                    s.start = time.min(s.end - 1.0);
+                } else {
+                    s.end = time.max(s.start + 1.0);
+                }
+            }
+        }
+    }
+}
+
+/// **The ruler's list `grip` is in, reported** as it stands now: the
+/// markers, or the spans.
+pub(super) fn report_grip(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    grip: Grip,
+) {
+    let Some(editor) = host.widget_kind(def_id, id).and_then(|k| k.editor()) else {
+        return;
+    };
+    match grip {
+        Grip::Marker(_) => {
+            let mut markers = editor.marks().to_vec();
+            markers.sort_by(|a, b| a.time.total_cmp(&b.time));
+            set_markers(host, out, def_id, id, markers);
+        }
+        Grip::SpanStart(_) | Grip::SpanEnd(_) => {
+            let spans = editor.spans.clone().unwrap_or_default();
+            set_spans(host, out, def_id, id, spans);
+        }
+    }
+}
+
+/// Writes the widget's spans and reports them: the flat `start end label
+/// color` list, the same shape a `/gui_set spans` takes, in the order the
+/// owner stated them.
+pub(super) fn set_spans(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    spans: Vec<crate::host::widget::Span>,
+) {
+    let args = std::iter::once(OscType::String("spans".into()))
+        .chain(spans.iter().flat_map(|s| {
+            [
+                OscType::Double(s.start),
+                OscType::Double(s.end),
+                OscType::String(s.label.clone()),
+                OscType::String(s.color.clone().unwrap_or_default()),
+            ]
+        }))
+        .collect();
+    if let Some(editor) = host
+        .window_def_mut(def_id)
+        .and_then(|t| t.find_mut(id))
+        .and_then(|w| w.kind.editor_mut())
+    {
+        editor.spans = Some(spans);
+    }
+    emit(host, out, def_id, id, args);
+    out.push(GestureEffect::Redraw(def_id));
+}
+
 /// Writes the widget's markers and reports them: the flat `time label color`
 /// list, the same shape a `/gui_set markers` takes and a `/gui_query` gives
 /// back -- **the time and the text are what the owner is handed**, and what it

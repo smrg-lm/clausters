@@ -224,7 +224,7 @@ impl Multitrack {
                         crate::host::widget::RulerDir::Down,
                     );
                     if band.w > 0.0 && band.h > 0.0 {
-                        crate::host::frame::draw_spans(d, band, &self.view(ctx.time), spans);
+                        crate::host::frame::draw_spans(d, band, &self.view(ctx.time), spans, None);
                     }
                 }
             }

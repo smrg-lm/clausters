@@ -15,7 +15,7 @@ fn card_of(host: &Host, id: i32) -> Option<(String, String, bool)> {
     Some((
         naming.field.value().to_string(),
         naming.time.value().to_string(),
-        naming.on_time,
+        naming.focus == 1,
     ))
 }
 
@@ -188,4 +188,105 @@ fn a_ruler_with_no_markers_takes_none() {
     g.release(&mut host, &ctrl, at.0, at.1);
     assert!(!has_emit_tag(&effects, 60, "markers"));
     assert!(markers_of(&host, 60).is_empty());
+}
+
+/// **A marker is carried by its tag, and a span by its edges**: a drag
+/// from a marker's tag moves it, and a drag from a span's edge moves that
+/// edge, each reported once as the ruler's list when the hand lets go;
+/// a press that goes no further than the hit slop is a click. A double
+/// click on a span opens its card, where its name, its start and its end
+/// are typed (Tab from one to the next), reported on Enter.
+#[test]
+fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"col","children":[
+            {"id":60,"type":"field","link":9,"sample_rate":48000,
+             "markers":[12000, "a", ""],
+             "spans":[24000, 36000, "intro", ""]},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,48000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let strip = placed_rect(&host, &ctx, 60);
+    let mid = (
+        f64::from(strip.x + strip.w * 0.6),
+        f64::from(strip.y + strip.h * 0.5),
+    );
+    let found = interact::hit(&host, 1, 800, 400, mid.0, mid.1, &|_, _| 1).unwrap();
+    let (_, axis) = interact::time_of(&found.chain).unwrap();
+    let x_of = |t: f64| {
+        f64::from(axis.body.x) + f64::from(axis.body.w) * (t - axis.nav.start) / axis.nav.len
+    };
+    let t_of = |x: f64| {
+        axis.nav.start + axis.nav.len * (x - f64::from(axis.body.x)) / f64::from(axis.body.w)
+    };
+    let editor = |host: &Host| {
+        host.window_def(1)
+            .and_then(|t| t.find(60))
+            .and_then(|w| w.kind.editor())
+            .cloned()
+            .unwrap()
+    };
+    let m = host.metrics_for(1);
+    let split = editor(&host).split_strip(strip, m);
+    let lane_y = |lane| {
+        let r = split.lane(lane).unwrap();
+        f64::from(r.y + r.h * 0.3)
+    };
+    let marker_y = lane_y(crate::host::ruler::lanes::Lane::Markers);
+    let span_y = lane_y(crate::host::ruler::lanes::Lane::Spans);
+    let carry = |g: &mut Gestures, host: &mut Host, from: (f64, f64), to: f64| {
+        let mut out = g.press(host, &ctx, from.0, from.1);
+        for k in 1..=4 {
+            let x = from.0 + (to - from.0) * f64::from(k) / 4.0;
+            out.extend(g.drag_to(host, &ctx, x, from.1));
+        }
+        out.extend(g.release(host, &ctx, to, from.1));
+        out
+    };
+
+    // a marker carried by its tag
+    let to = x_of(18000.0);
+    let moved = carry(&mut g, &mut host, (x_of(12000.0), marker_y), to);
+    assert!(has_emit_tag(&moved, 60, "markers"), "reported on release");
+    let at = editor(&host).marks()[0].time;
+    assert!((at - t_of(to)).abs() < 1.0, "{at}");
+
+    // a span's end carried, its start where it was
+    let to = x_of(42000.0);
+    let moved = carry(&mut g, &mut host, (x_of(36000.0), span_y), to);
+    assert!(has_emit_tag(&moved, 60, "spans"), "reported on release");
+    let span = editor(&host).spans.unwrap()[0].clone();
+    assert_eq!(span.start, 24000.0);
+    assert!((span.end - t_of(to)).abs() < 1.0, "{}", span.end);
+
+    // a double click on its box opens its card
+    let inside = (x_of(30000.0), span_y);
+    for now in [5000.0, 5100.0] {
+        let mut clock = GestureCtx::new(1, 800, 400);
+        clock.now_ms = now;
+        g.press(&mut host, &clock, inside.0, inside.1);
+        g.release(&mut host, &clock, inside.0, inside.1);
+    }
+    let naming = editor(&host).naming.expect("its card");
+    assert!(naming.span && naming.fields() == 3);
+    assert_eq!(naming.field.value(), "intro");
+    assert_eq!(naming.time.value(), "0.500");
+    for c in "verse".chars() {
+        key(&g, &mut host, &ctx, Key::Char(c));
+    }
+    key(&g, &mut host, &ctx, Key::Tab);
+    key(&g, &mut host, &ctx, Key::Tab);
+    for c in "1.5".chars() {
+        key(&g, &mut host, &ctx, Key::Char(c));
+    }
+    let given = key(&g, &mut host, &ctx, Key::Enter).unwrap();
+    assert!(has_emit_tag(&given, 60, "spans"));
+    let span = editor(&host).spans.unwrap()[0].clone();
+    assert_eq!(span.label, "verse");
+    assert_eq!((span.start, span.end), (24000.0, 72000.0));
 }

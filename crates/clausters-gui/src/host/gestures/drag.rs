@@ -97,6 +97,31 @@ impl Gestures {
             Drag::Card { owner, thumb, pan } => {
                 return self.card_drag(host, ctx, owner, (thumb, pan), cx, cy);
             }
+            Drag::Grip {
+                id,
+                grip,
+                strip,
+                nav: (start, len),
+                origin_x,
+                moved,
+            } => {
+                let slop = f64::from(host.metrics_for(def_id).hit_slop);
+                if !moved && (cx - origin_x).abs() <= slop {
+                    return out;
+                }
+                let x = (cx - f64::from(strip.x)) / f64::from(strip.w).max(1.0);
+                super::nav::carry_grip(host, def_id, id, grip, start + len * x);
+                self.drag = Some(Drag::Grip {
+                    id,
+                    grip,
+                    strip,
+                    nav: (start, len),
+                    origin_x,
+                    moved: true,
+                });
+                out.push(GestureEffect::Redraw(def_id));
+                return out;
+            }
             Drag::ListBar { level, own, grip } => {
                 return self.list_bar_drag(host, ctx, level, own, grip, (cx, cy));
             }
@@ -437,6 +462,16 @@ impl Gestures {
                     out.push(GestureEffect::Redraw(ctx.def_id));
                 }
                 Some((_, time)) => super::nav::locate_at(host, &mut out, ctx, c.id, time),
+                // **A double click on a span opens its card**, where its name,
+                // its start and its end are edited
+                None if self.clicks() >= 2
+                    && let Some((i, _)) = c.ruler.and_then(|strip| {
+                        super::nav::span_under(host, ctx.def_id, c.id, strip, (cx, cy))
+                    }) =>
+                {
+                    super::in_place::open_span(host, ctx.def_id, c.id, i);
+                    out.push(GestureEffect::Redraw(ctx.def_id));
+                }
                 None => locate_timeline(host, &mut out, ctx, c.id, c.body, cx),
             }
         }
@@ -484,6 +519,18 @@ impl Gestures {
         let def_id = ctx.def_id;
         if self.carrying() {
             self.carry_step(host, ctx, (cx, cy), true, &mut out);
+            return out;
+        }
+        // a marker or a span's edge let go where it was carried, reported
+        // as the ruler's list; one never carried was a click
+        if let Some(Drag::Grip {
+            id, grip, moved, ..
+        }) = self.drag
+        {
+            self.drag = None;
+            if moved {
+                super::nav::report_grip(host, &mut out, def_id, id, grip);
+            }
             return out;
         }
         if let Some(Drag::Card { owner, .. }) = self.drag {

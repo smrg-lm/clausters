@@ -130,7 +130,7 @@ pub(super) fn key(
     let owner = owner(host, ctx.def_id)?;
     if owner.marker && matches!(key, Key::Tab) {
         if let Some(naming) = naming_mut(host, ctx.def_id, owner.id) {
-            naming.on_time = !naming.on_time;
+            naming.focus = (naming.focus + 1) % naming.fields();
         }
         return Some(vec![GestureEffect::Redraw(ctx.def_id)]);
     }
@@ -310,20 +310,18 @@ fn card_rect(host: &Host, def: i32, id: i32) -> Option<Rect> {
     naming.card()
 }
 
-/// **A press on the card that is not on the field the keys go to**: on the
-/// other field, the keys go there; on a colour, it is the marker's. Whether
-/// it changed anything.
+/// **A press on the card that is not on the field the keys go to**: on
+/// another field, the keys go there; on a colour, it is the marker's.
+/// Whether it changed anything.
 fn on_card(host: &mut Host, def: i32, id: i32, at: (f64, f64)) -> bool {
     let Some(naming) = naming_mut(host, def, id) else {
         return false;
     };
-    let other = if naming.on_time {
-        &naming.field
-    } else {
-        &naming.time
-    };
-    if other.contains(at) {
-        naming.on_time = !naming.on_time;
+    let other = (0..naming.fields())
+        .filter(|k| *k != naming.focus)
+        .find(|k| naming.field_at(*k).is_some_and(|f| f.contains(at)));
+    if let Some(k) = other {
+        naming.focus = k;
         return true;
     }
     let Some(k) = naming
@@ -360,10 +358,43 @@ pub(super) fn open_marker(host: &mut Host, def_id: i32, id: i32, index: usize) -
     let time = format!("{seconds:.3}");
     editor.naming = Some(Naming {
         index,
+        span: false,
         field: Box::new(InPlace::whole(&marker.label, size)),
         time: Box::new(InPlace::whole(&time, size)),
-        on_time: false,
+        end: None,
+        focus: 0,
         color: marker.color.clone(),
+        swatches: Default::default(),
+        drawn: Default::default(),
+    });
+    true
+}
+
+/// **Opens the card of span `index`** of widget `id`: its name selected
+/// whole so the first key replaces it, and its start and its end in
+/// seconds under it.
+pub(super) fn open_span(host: &mut Host, def_id: i32, id: i32, index: usize) -> bool {
+    let size = crate::host::popup::tip_size(host.metrics_for(def_id));
+    let Some(editor) = host
+        .window_def_mut(def_id)
+        .and_then(|t| t.find_mut(id))
+        .and_then(|w| w.kind.editor_mut())
+    else {
+        return false;
+    };
+    let rate = editor.sample_rate.max(1.0);
+    let Some(span) = editor.spans.as_ref().and_then(|s| s.get(index)) else {
+        return false;
+    };
+    let at = |t: f64| format!("{:.3}", t / rate);
+    editor.naming = Some(Naming {
+        index,
+        span: true,
+        field: Box::new(InPlace::whole(&span.label, size)),
+        time: Box::new(InPlace::whole(&at(span.start), size)),
+        end: Some(Box::new(InPlace::whole(&at(span.end), size))),
+        focus: 0,
+        color: span.color.clone(),
         swatches: Default::default(),
         drawn: Default::default(),
     });
@@ -382,17 +413,47 @@ fn seconds(text: &str) -> Option<f64> {
         .filter(|s| s.is_finite() && *s >= 0.0)
 }
 
-/// **Gives the marker being edited in window `def_id` what its card says**,
-/// and reports the markers when it changed. A time the field cannot read
-/// leaves the marker where it was.
+/// **Gives the marker or the span being edited in window `def_id` what
+/// its card says**, and reports the ruler's list when it changed. A time
+/// the field cannot read leaves it where it was, and a span whose end would
+/// not be after its start keeps its own.
 pub(super) fn commit(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
-    let Some((id, naming, mut markers, rate)) = take(host, def_id) else {
+    let Some((id, naming, rate)) = take(host, def_id) else {
         return;
     };
     out.push(GestureEffect::Redraw(def_id));
-    let held = &markers[naming.index];
-    let time = seconds(naming.time.value()).map_or(held.time, |s| (s * rate).round());
+    let Some(editor) = host.widget_kind(def_id, id).and_then(|k| k.editor()) else {
+        return;
+    };
+    let at = |field: &dyn InPlaceField, was: f64| {
+        seconds(field.value()).map_or(was, |s| (s * rate).round())
+    };
     let label = naming.field.typed().to_string();
+    if naming.span {
+        let mut spans = editor.spans.clone().unwrap_or_default();
+        let held = spans[naming.index].clone();
+        let start = at(&*naming.time, held.start);
+        let end = naming.end.as_deref().map_or(held.end, |f| at(f, held.end));
+        let (start, end) = if end > start {
+            (start, end)
+        } else {
+            (held.start, held.end)
+        };
+        if held.start == start && held.end == end && held.label == label {
+            return;
+        }
+        spans[naming.index] = crate::host::widget::Span {
+            start,
+            end,
+            label,
+            color: held.color,
+        };
+        super::nav::set_spans(host, out, def_id, id, spans);
+        return;
+    }
+    let mut markers = editor.marks().to_vec();
+    let held = &markers[naming.index];
+    let time = at(&*naming.time, held.time);
     if held.time == time && held.label == label && held.color == naming.color {
         return;
     }
@@ -405,19 +466,16 @@ pub(super) fn commit(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32)
     super::nav::set_markers(host, out, def_id, id, markers);
 }
 
-/// **Leaves the card unwritten**: the marker keeps what it had.
+/// **Leaves the card unwritten**: what it edits keeps what it had.
 fn cancel(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
     take(host, def_id);
     out.push(GestureEffect::Redraw(def_id));
 }
 
 /// The card open in window `def_id`, closed: the widget, the card as it was
-/// left, the markers it was over and the rate of their axis; `None` where
-/// none was open, or where the marker it edits is no longer there.
-fn take(
-    host: &mut Host,
-    def_id: i32,
-) -> Option<(i32, Naming, Vec<crate::host::widget::Marker>, f64)> {
+/// left and the rate of the axis; `None` where none was open, or where what
+/// it edits is no longer there.
+fn take(host: &mut Host, def_id: i32) -> Option<(i32, Naming, f64)> {
     let owner = owner(host, def_id).filter(|o| o.marker)?;
     let editor = host
         .window_def_mut(def_id)
@@ -425,5 +483,10 @@ fn take(
         .and_then(|w| w.kind.editor_mut())?;
     let naming = editor.naming.take()?;
     let rate = editor.sample_rate.max(1.0);
-    (naming.index < editor.marks().len()).then(|| (owner.id, naming, editor.marks().to_vec(), rate))
+    let held = if naming.span {
+        editor.spans.as_ref().map_or(0, Vec::len)
+    } else {
+        editor.marks().len()
+    };
+    (naming.index < held).then_some((owner.id, naming, rate))
 }

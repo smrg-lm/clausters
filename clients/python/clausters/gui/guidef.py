@@ -3559,7 +3559,9 @@ def timeruler(*, h: float | None = None, autofit: bool | None = None, cursor: fl
     Tab between them, and a row of colours), and Enter reports the edit the
     same way; a **click** puts the transport at the exact
     time it was placed at rather than at the pixel the hand landed on. What
-    is clicked is the tag, or its text, in the markers' lane.
+    is clicked is the tag, or its text, in the markers' lane, and a drag
+    from a tag carries the marker along the axis, reported the same way
+    when the hand lets go.
 
     **The ruler is where the time range is swept.** Two selections live at once
     over a stack of lanes or a roll -- the **data** one (the clips, the boxes,

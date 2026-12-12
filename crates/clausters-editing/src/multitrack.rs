@@ -828,6 +828,39 @@ fn read_markers(
     .collect()
 }
 
+/// **The ruler's spans as an edit of the sections** ([`spans`]): the
+/// `start end label color` quadruples a hand left on the strip, one per
+/// section in the order they were stated, each section's span and name
+/// read from its own; one edit of the sections where any changed, none
+/// where the list is not the one stated (a hand on the ruler edits a
+/// section, it neither adds nor takes one away).
+fn read_spans(multitrack: &Multitrack, values: &[Value], look: &Look<'_>) -> Vec<MultitrackIntent> {
+    let told = values.as_chunks::<4>().0;
+    if told.len() != multitrack.sections.len() {
+        return Vec::new();
+    }
+    let mut sections = multitrack.sections.clone();
+    for (section, [start, end, label, _]) in sections.iter_mut().zip(told) {
+        let (start, end) = (look.secs_at(number(start)), look.secs_at(number(end)));
+        if end <= start {
+            return Vec::new();
+        }
+        section.span = clausters_document::multitrack::Span {
+            start: Second(start),
+            end: Second(end),
+        };
+        section.name = Some(text(label)).filter(|n| !n.is_empty());
+    }
+    if sections == multitrack.sections {
+        return Vec::new();
+    }
+    sections.sort_by(|a, b| a.span.start.0.total_cmp(&b.span.start.0));
+    vec![MultitrackIntent::SetSections {
+        sections,
+        chain: multitrack.chain.clone(),
+    }]
+}
+
 /// **Which tracks share their height**, as flat `track link` pairs by id:
 /// each member of an active link set that shares it
 /// ([`EditLink::Height`]), with the set's id. A track in two such sets is
@@ -1257,6 +1290,7 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",
         MultitrackIntent::SetMarker { .. } => "place a marker",
         MultitrackIntent::RemoveMarker { .. } => "remove a marker",
+        MultitrackIntent::SetSections { .. } => "edit a section",
         _ => "edit the multitrack",
     }
 }
@@ -1272,7 +1306,15 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
 pub fn answers(tag: &str) -> bool {
     matches!(
         tag,
-        "clips" | "tracks" | "points" | "join" | "shown" | "curve" | "stretch" | "markers"
+        "clips"
+            | "tracks"
+            | "points"
+            | "join"
+            | "shown"
+            | "curve"
+            | "stretch"
+            | "markers"
+            | "spans"
     )
 }
 
@@ -1362,6 +1404,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
         }
         "points" => Reading::of(picture::read_points(multitrack, &curved(values, look))),
         "markers" => Reading::of(read_markers(multitrack, values, look)),
+        "spans" => Reading::of(read_spans(multitrack, values, look)),
         "shown" => Reading::of(shown(multitrack, values)),
         // **A curve asked for by its owner and port** (`owner port
         // [value]`), the value an effect's control stands at where the

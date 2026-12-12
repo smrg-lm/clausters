@@ -180,6 +180,18 @@ enum Drag {
     /// **A press on a name typed in place** ([`in_place`]): a drag selects
     /// in it.
     InPlace,
+    /// **A marker or a span's edge carried along its ruler** ([`nav::Grip`]):
+    /// the ruler widget, the strip its lanes are drawn in, the window on the
+    /// axis at the press, where the press was and whether the hand has gone
+    /// past the hit slop yet (short of it, the press is a click).
+    Grip {
+        id: i32,
+        grip: nav::Grip,
+        strip: Rect,
+        nav: (f64, f64),
+        origin_x: f64,
+        moved: bool,
+    },
     /// **Something carried from one element to another** ([`carry`]): what
     /// it is, and the element that takes it where the pointer is now.
     Carry {

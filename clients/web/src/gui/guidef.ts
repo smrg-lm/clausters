@@ -906,7 +906,9 @@ export interface TimelineOptions extends WidgetOptions {
      * between them, and a row of colours), and Enter reports the edit the
      * same way; a **click** puts the transport at the exact time it was
      * placed at rather than at the pixel the hand landed on. What is clicked
-     * is the tag, or its text, in the markers' lane.
+     * is the tag, or its text, in the markers' lane, and a drag from a tag
+     * carries the marker along the axis, reported the same way when the hand
+     * lets go.
      */
     markers?: MarkerSpec;
     /** Labels clock time, and places a spectral frequency axis. */

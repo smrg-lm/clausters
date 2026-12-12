@@ -240,6 +240,8 @@ pub fn draw(
     dir: RulerDir,
     naming: Option<&Naming>,
 ) {
+    // a span's card stands where its spans' lane put it
+    let naming = naming.filter(|n| !n.span);
     if let Some(naming) = naming {
         naming.set_tab(None);
     }

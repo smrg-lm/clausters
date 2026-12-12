@@ -61,7 +61,7 @@ pub(crate) fn draw_time_ruler(
         d.mesh.rect(over, ruler::lanes::ground(k, d.theme));
     }
     if let (Some(lane), Some(spans)) = (split.lane(ruler::lanes::Lane::Spans), &editor.spans) {
-        draw_spans(d, lane, nav, spans);
+        draw_spans(d, lane, nav, spans, editor.naming.as_ref());
     }
     ruler::Ruler::new(time_scale(editor, rate, empty), editor.dir).draw(
         d,
@@ -106,17 +106,29 @@ pub(crate) fn draw_spans(
     lane: Rect,
     nav: &View,
     spans: &[crate::host::widget::Span],
+    naming: Option<&crate::host::widget::Naming>,
 ) {
+    // a span's card stands over its box as the lane draws it
+    let naming = naming.filter(|n| n.span);
+    if let Some(naming) = naming {
+        naming.set_tab(None);
+    }
     let (mesh, metrics, theme) = d.parts();
     let scale = metrics.caption_scale;
     let edge = metrics.divider_w;
     let x_of = |t: f64| lane.x + lane.w * ((t - nav.start) / nav.len.max(1e-9)) as f32;
-    for span in spans {
+    for (i, span) in spans.iter().enumerate() {
         let (x0, x1) = (x_of(span.start), x_of(span.end));
         if x1 <= lane.x || x0 >= lane.x + lane.w {
             continue;
         }
         let (l, r) = (x0.max(lane.x), x1.min(lane.x + lane.w));
+        if let Some(naming) = naming.filter(|n| n.index == i) {
+            naming.set_tab(Some((
+                Rect::new(l, lane.y, r - l, lane.h),
+                theme.object_edge,
+            )));
+        }
         let ink = span
             .color
             .as_deref()
@@ -1512,13 +1524,23 @@ pub(super) fn draw_marker_names(
         };
         // a flag scrolled out of what shows the ruler has no card
         let shown = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
-        if anchor.intersect(shown).w <= 0.0 || naming.index >= editor.marks().len() {
+        let held = if naming.span {
+            editor.spans.as_ref().map_or(0, Vec::len)
+        } else {
+            editor.marks().len()
+        };
+        if anchor.intersect(shown).w <= 0.0 || naming.index >= held {
             continue;
         }
         let m = &p.metrics;
         let th = p.widget.theme.as_deref().unwrap_or(theme);
         let size = popup::tip_size(m);
-        let auto = markers::placed(editor.marks(), naming.index).on(th);
+        // a marker's card in the colour chosen on it, a span's in its edge's
+        let auto = if naming.span {
+            th.object_edge
+        } else {
+            markers::placed(editor.marks(), naming.index).on(th)
+        };
         let fill = naming
             .color
             .as_deref()
@@ -1532,9 +1554,20 @@ pub(super) fn draw_marker_names(
             font::width(naming.field.value(), size).max(font::width("/address", size)) + size;
         let time_w = font::width("00:00.000", size) + size;
         let units = font::width(" s", size);
-        let colours_w = (markers::COLORS.len() + 1) as f32 * (side + gap) - gap;
+        // a marker's colours under its fields; a span has none to choose
+        let colours_w = if naming.span {
+            0.0
+        } else {
+            (markers::COLORS.len() + 1) as f32 * (side + gap) - gap
+        };
+        let fields = naming.fields() as f32;
+        let colours_h = if naming.span {
+            0.0
+        } else {
+            side + 2.0 * m.tip_y
+        };
         let w = 2.0 * m.tip_x + text_w.max(time_w + units).max(colours_w);
-        let h = 2.0 * row + side + 2.0 * m.tip_y;
+        let h = fields * row + colours_h;
         let place = popup::place_card(anchor, (w, h), work, m);
         let card = place.rect;
         over.set_ink(Ink::default());
@@ -1545,23 +1578,47 @@ pub(super) fn draw_marker_names(
             (card.w - m.tip_x).max(0.0),
             row,
         );
-        let time = Rect::new(card.x + m.tip_x * 0.5, card.y + row, time_w + m.tip_x, row);
-        let focused = if naming.on_time { time } else { text };
+        // the times, each a row under the text: a marker's, a span's start
+        // and its end
+        let times: Vec<Rect> = (1..naming.fields())
+            .map(|k| {
+                Rect::new(
+                    card.x + m.tip_x * 0.5,
+                    card.y + k as f32 * row,
+                    time_w + m.tip_x,
+                    row,
+                )
+            })
+            .collect();
+        let focused = match naming.focus {
+            0 => text,
+            k => times.get(k - 1).copied().unwrap_or(text),
+        };
         over.round_rect(focused, m.radius_sm, with_alpha(ink, 0.15));
         let mut d = Draw::new(over, m, th);
         naming.field.draw_on(&mut d, text, 1.0, fill);
-        naming.time.draw_on(&mut d, time, 1.0, fill);
+        for (k, r) in times.iter().enumerate() {
+            if let Some(field) = naming.field_at(k + 1) {
+                field.draw_on(&mut d, *r, 1.0, fill);
+            }
+        }
         let glyph = font::height(size);
-        font::text_ellipsis(
-            over,
-            " s",
-            time.x + time.w,
-            time.y + (row - glyph) * 0.5,
-            units + size,
-            size,
-            ink,
-        );
-        let y = card.y + 2.0 * row + m.tip_y * 0.5;
+        for r in &times {
+            font::text_ellipsis(
+                over,
+                " s",
+                r.x + r.w,
+                r.y + (row - glyph) * 0.5,
+                units + size,
+                size,
+                ink,
+            );
+        }
+        if naming.span {
+            naming.set_card((Some(card), Vec::new()));
+            continue;
+        }
+        let y = card.y + fields * row + m.tip_y * 0.5;
         let chosen = naming.color.as_deref().map_or(Some(0), |c| {
             markers::COLORS
                 .iter()

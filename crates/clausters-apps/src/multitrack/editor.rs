@@ -4173,6 +4173,20 @@ mod tests {
             told.contains(r#""spans":[0.0,96000.0,"intro",""]"#),
             "{told}"
         );
+        // a section's end and its name, edited on the ruler: one entry
+        let edited = vec![json!(0.0), json!(3.0 * SR), json!("verse"), json!("")];
+        let out = ed.event(&event(41, 9, 9, "spans", edited), 9);
+        let record = out.record.expect("one entry");
+        assert_eq!(record.label, "edit a section");
+        {
+            let mt = ed.multitrack();
+            assert_eq!(mt.sections[0].span.end, Second(3.0));
+            assert_eq!(mt.sections[0].name.as_deref(), Some("verse"));
+        }
+        for leg in record.legs.iter().rev() {
+            assert!(ed.apply(&leg.backward).applied);
+        }
+        assert_eq!(ed.multitrack().sections[0].span.end, Second(2.0), "undone");
 
         // a second marker left on the strip, then the first renamed
         let both = vec![
