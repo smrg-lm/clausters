@@ -436,9 +436,9 @@ like the zoom: it changes nothing that plays and is no edit.
 
 **A group's row and a folder's row show the boxes of what they hold**,
 folded or open, each at its own time: a group's row is its **sum**, the
-boxes' samples overlaid and greyed with no box drawn round them, what goes
-into it, a box held drawn in full; a folder's row is its **minimap**, a
-strip for each box in its track's band. Each one there is that box: a click holds it, a drag moves
+boxes' samples drawn in grey, their channels overlaid, with no box round
+them (they are edited on their own tracks), a box held drawn in color; a
+folder's row is its **minimap**, a strip for each box in its track's band. Each one there is that box: a click holds it, a drag moves
 it in time on its own track, `Ctrl` and `Shift` select as on a box, a sweep
 across the row holds the boxes it crosses, and its menu is the box's. A
 folded group is edited this way without opening it.

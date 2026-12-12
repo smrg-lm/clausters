@@ -342,8 +342,6 @@ impl Multitrack {
             // does (a trim, a stretch with Ctrl), so nothing is drawn over the
             // take to say it.
         }
-        // **a group's row veils the samples it sums**
-        self.paint_summaries_over(d, ctx);
         // **The light views, over the base ones.** A curve is drawn last of
         // the contents, whether it is a row of its own or a layer inside a box:
         // it is the one thing here a hand may edit, and it has to be on top of

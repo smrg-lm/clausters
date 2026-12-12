@@ -109,6 +109,9 @@ pub(super) struct TimelineItem {
     pub(super) mirrored: bool,
     /// The channel each row draws ([`SlotFrame::Signal`]'s `route`).
     pub(super) route: Option<Vec<i32>>,
+    /// Whether its traces are drawn greyed ([`SlotFrame::Signal`]'s
+    /// `greyed`).
+    pub(super) greyed: bool,
 }
 
 impl TimelineItem {
@@ -346,48 +349,47 @@ pub(super) fn collect_widgets(
                     // A timeline slot is half an item: the element said where
                     // its picture goes and at what vertical window, the axis
                     // says the rest (the chrome every group member shares).
-                    let mut timeline =
-                        |body: Rect,
-                         look: TimelineLook,
-                         window: Option<View>,
-                         mirrored: bool,
-                         route: Option<Vec<i32>>| {
-                            el.note_width(body.w);
-                            if let Some(editor) = p.widget.kind.editor() {
-                                timeline_items.push(TimelineItem {
-                                    id,
-                                    key: slot_key,
-                                    rect: p.rect,
-                                    body,
-                                    // A placed picture is cut to its container:
-                                    // a box scrolled half off the stack is not
-                                    // drawn over what stands beside it.
-                                    clip: match window {
-                                        Some(_) => {
-                                            Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect)))
-                                        }
-                                        None => p.clip,
-                                    },
-                                    ink,
-                                    theme: p.widget.theme.clone(),
-                                    look,
-                                    editor: editor.clone(),
-                                    pending: el.pending_edit().cloned(),
-                                    axis_owned: p.pane(placed).is_none() && window.is_none(),
-                                    written: match window {
-                                        Some(_) => el.picture(slot_key).and_then(Samples::written),
-                                        None => el.samples().and_then(Samples::written),
-                                    },
-                                    rules_y: p.pane(placed).is_none_or(|(owner, index)| {
-                                        crate::host::layers::child_rules_y(owner, index)
-                                    }),
-                                    y_ruler: layout::value_ruler_of(placed, i),
-                                    placed: window,
-                                    mirrored,
-                                    route,
-                                });
-                            }
-                        };
+                    let mut timeline = |body: Rect,
+                                        look: TimelineLook,
+                                        window: Option<View>,
+                                        mirrored: bool,
+                                        route: Option<Vec<i32>>,
+                                        greyed: bool| {
+                        el.note_width(body.w);
+                        if let Some(editor) = p.widget.kind.editor() {
+                            timeline_items.push(TimelineItem {
+                                id,
+                                key: slot_key,
+                                rect: p.rect,
+                                body,
+                                // A placed picture is cut to its container:
+                                // a box scrolled half off the stack is not
+                                // drawn over what stands beside it.
+                                clip: match window {
+                                    Some(_) => Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect))),
+                                    None => p.clip,
+                                },
+                                ink,
+                                theme: p.widget.theme.clone(),
+                                look,
+                                editor: editor.clone(),
+                                pending: el.pending_edit().cloned(),
+                                axis_owned: p.pane(placed).is_none() && window.is_none(),
+                                written: match window {
+                                    Some(_) => el.picture(slot_key).and_then(Samples::written),
+                                    None => el.samples().and_then(Samples::written),
+                                },
+                                rules_y: p.pane(placed).is_none_or(|(owner, index)| {
+                                    crate::host::layers::child_rules_y(owner, index)
+                                }),
+                                y_ruler: layout::value_ruler_of(placed, i),
+                                placed: window,
+                                mirrored,
+                                route,
+                                greyed,
+                            });
+                        }
+                    };
                     match slot {
                         SlotFrame::Shader {
                             body,
@@ -413,6 +415,7 @@ pub(super) fn collect_widgets(
                             placed: window,
                             mirrored,
                             route,
+                            greyed,
                         } => timeline(
                             body,
                             TimelineLook {
@@ -428,6 +431,7 @@ pub(super) fn collect_widgets(
                             window,
                             mirrored,
                             route,
+                            greyed,
                         ),
                     }
                 }

@@ -933,6 +933,12 @@ pub enum SlotFrame {
         /// swap, a channel alone). `None` draws the picture's channels as
         /// they are; only a placed picture is ever routed.
         route: Option<Vec<i32>>,
+        /// **Whether the picture is drawn greyed**: shown where it is not
+        /// edited, its traces in the disabled text's grey
+        /// ([`Theme::greyed`](clausters_gui_draw::theme::Theme::greyed)) -- a
+        /// group's row drawing the samples it sums. Only a placed picture is
+        /// ever greyed.
+        greyed: bool,
     },
 }
 

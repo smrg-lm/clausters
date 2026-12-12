@@ -611,6 +611,14 @@ pub(super) fn draw_timeline_meshes(
         mesh.set_ink(item.ink);
         over.set_ink(item.ink);
         let th = item.theme.as_deref().unwrap_or(theme);
+        // **a picture shown where it is not edited draws greyed**
+        let greyed;
+        let th = if item.greyed {
+            greyed = th.greyed();
+            &greyed
+        } else {
+            th
+        };
         // The body the element stated when it described its frame: one
         // rectangle, so the picture and the chrome around it agree.
         let body = item.body;

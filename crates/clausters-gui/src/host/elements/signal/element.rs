@@ -791,6 +791,7 @@ impl SignalElement {
                 placed: None,
                 mirrored: false,
                 route: None,
+                greyed: false,
             }),
             _ => None,
         }

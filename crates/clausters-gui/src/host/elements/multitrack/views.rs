@@ -148,25 +148,30 @@ impl Multitrack {
     pub(super) fn view_slots(&self, ctx: &Ctx) -> Vec<(SlotKey, SlotFrame)> {
         let mut out = Vec::new();
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            self.box_slots(n, cr, local, ctx, &mut out);
+            self.box_slots(n, cr, local, None, ctx, &mut out);
         }
         // **a group's row draws the samples of the boxes it sums**, each
-        // box's own view again, over the row ([`super::summary`])
+        // box's own view again, over the row and greyed, since it is edited
+        // on its track; a box held is drawn in full ([`super::summary`])
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             if s.sums {
-                self.box_slots(s.clip, s.rect, s.local, ctx, &mut out);
+                let greyed = !self.selected.contains(&s.clip);
+                self.box_slots(s.clip, s.rect, s.local, Some(greyed), ctx, &mut out);
             }
         }
         out
     }
 
     /// **Box `n`'s view, drawn in `cr`** over `local`, its window onto its
-    /// own time: the slots of each run of its take it reads.
+    /// own time: the slots of each run of its take it reads. `summed` draws
+    /// it as a group's row does: its channels overlaid in one row, greyed
+    /// when it is `Some(true)`.
     fn box_slots(
         &self,
         n: usize,
         cr: Rect,
         local: View,
+        summed: Option<bool>,
         ctx: &Ctx,
         out: &mut Vec<(SlotKey, SlotFrame)>,
     ) {
@@ -234,6 +239,9 @@ impl Multitrack {
                     ..
                 } = frame
                 {
+                    // a group's row overlays the channels in one row, the
+                    // way a sum reads, with no line between them
+                    let overlay = overlay || summed.is_some();
                     // The box's rows, as its waveform lays them: the
                     // view's folds at a floor of one control and no
                     // scroll; a picture that cannot be overlaid shares
@@ -267,6 +275,7 @@ impl Multitrack {
                             }),
                             mirrored: rate < 0.0,
                             route: route.clone(),
+                            greyed: summed == Some(true),
                         },
                     ));
                 }

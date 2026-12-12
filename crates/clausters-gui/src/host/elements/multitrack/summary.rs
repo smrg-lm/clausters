@@ -8,9 +8,10 @@
 //! - **The minimap** (a folder, which does not sum): each box a strip in its
 //!   track's band, in the box's color -- where each track has what.
 //! - **The sum** (a group): each box's samples -- the audio editor's view of
-//!   the take, the very one the box is drawn with -- over the whole row,
-//!   overlaid and greyed by one veil over the row, with no box drawn round
-//!   any of them: what goes into its sum.
+//!   the take, the very one the box is drawn with -- over the whole row, its
+//!   channels overlaid and its traces greyed, with no box drawn round any of
+//!   them and the row's ground as every track's: what goes into its sum,
+//!   edited on the tracks it comes from. A box held is drawn in full.
 //!
 //! Each one on the row **is that box**: a press holds it and a drag moves it
 //! in time on its own track, Ctrl and Shift select as they do on a box, a
@@ -149,8 +150,7 @@ impl Multitrack {
 
     /// **A folder's minimap**: each box a strip in its track's band, in its
     /// color, held as a box is. A group's boxes are their samples, drawn as
-    /// the boxes' views are ([`Self::view_slots`]) and veiled over them
-    /// ([`Self::paint_summaries_over`]).
+    /// the boxes' views are, greyed ([`Self::view_slots`]).
     pub(super) fn paint_summaries(&self, d: &mut Draw, ctx: &Ctx) {
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             if s.sums {
@@ -162,52 +162,6 @@ impl Multitrack {
             mesh.rect(s.rect, ink);
             if self.selected.contains(&s.clip) {
                 track::draw_clip_held(d, s.rect);
-            }
-        }
-    }
-
-    /// **A group's sum, greyed with no box drawn round it**: one veil over
-    /// the row's body, as the minimap draws no box either, so the samples
-    /// read as what goes into the sum and not as boxes of the group's own.
-    /// The boxes held are left out of the veil, their samples drawn whole,
-    /// which is how a held one shows on the row.
-    pub(super) fn paint_summaries_over(&self, d: &mut Draw, ctx: &Ctx) {
-        let shown = self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time);
-        let at = self.track_rects(ctx.rect, ctx.metrics);
-        for (row, track) in self.tracks.iter().enumerate() {
-            if !self.is_folder(&track.name) || !self.has_strip(&track.name) {
-                continue;
-            }
-            let Some(place) = at
-                .get(row)
-                .copied()
-                .filter(|r| r.h > 0.0 && Self::on_screen(*r, ctx.rect))
-            else {
-                continue;
-            };
-            let body = track::track_body(place, false, ctx.indent, ctx.metrics);
-            // the spans of the boxes held, in order and joined where they meet
-            let mut held: Vec<(f32, f32)> = shown
-                .iter()
-                .filter(|s| s.row == row && self.selected.contains(&s.clip))
-                .map(|s| {
-                    (
-                        s.rect.x.max(body.x),
-                        (s.rect.x + s.rect.w).min(body.x + body.w),
-                    )
-                })
-                .filter(|(a, b)| b > a)
-                .collect();
-            held.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let mut from = body.x;
-            for (a, b) in held {
-                if a > from {
-                    track::draw_clip_veil(d, Rect::new(from, body.y, a - from, body.h));
-                }
-                from = from.max(b);
-            }
-            if body.x + body.w > from {
-                track::draw_clip_veil(d, Rect::new(from, body.y, body.x + body.w - from, body.h));
             }
         }
     }

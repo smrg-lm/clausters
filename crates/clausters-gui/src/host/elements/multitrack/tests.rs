@@ -2697,6 +2697,101 @@ fn a_join_is_a_list_and_its_box_stops_where_the_list_does() {
 /// its own, drawn in the box over the box's window onto the take -- and
 /// what a read past the summary brings lands on that box's view and no
 /// other, since two boxes over one take show two spans of it.
+/// **A group's row draws the samples it sums greyed, and a held box in
+/// full**: each box of its tracks is its own view again, placed on the
+/// group's row with its channels overlaid in one row (no line between
+/// them) and its traces greyed; a box held is not greyed, and a folder's
+/// row draws no samples.
+#[test]
+fn a_group_s_row_draws_the_samples_it_sums_greyed() {
+    use crate::host::widget::element::{Loaded, SlotFrame};
+    let group = |sums: u8| {
+        from_props(&props(&format!(
+            r#"{{"tracks": ["g", "", 100, 0, 0, 1, 1, 0, 1,
+                           "one", "", 100, 0, 0, 1, 1, 0, 1],
+                "clips": ["a", "one", 0, 400, 100, "", 1],
+                "folders": ["one", "g"],
+                "folder_sums": ["g", {sums}],
+                "folded": "",
+                "lists": {{"1": {{"channels": 2, "sample_rate": 48000.0, "parts": [
+                    {{"path": "/take.wav", "start": 0, "frames": 1000,
+                     "source_channels": 2, "source_frames": 1000,
+                     "source_rate": 48000.0}}]}}}}}}"#
+        )))
+    };
+    let world = crate::host::world::World::default();
+    let metrics = Metrics::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 1000.0, 300.0),
+        indent: 0.0,
+        scale: 1.0,
+        time: Some(TimeSpace::of(
+            View {
+                start: 0.0,
+                len: 1000.0,
+            },
+            1000.0,
+        )),
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    let frames = |mt: &mut Multitrack| {
+        for body in mt.secondary_samples() {
+            assert!(body.name_list(-7));
+        }
+        let samples: Vec<f32> = (0..2000).map(|i| (i as f32 / 100.0).sin()).collect();
+        mt.bulk_of(
+            -7,
+            Loaded::Peaks(std::sync::Arc::new(
+                crate::waveform::WaveformData::with_multi_pyramid(
+                    clausters_core::analysis::peaks::MultiPyramid::build_interleaved(
+                        &samples, 2, 64,
+                    ),
+                ),
+            )),
+        );
+        mt.slots(&ctx)
+            .into_iter()
+            .filter_map(|(_, f)| match f {
+                SlotFrame::Signal {
+                    body,
+                    overlay,
+                    greyed,
+                    ..
+                } => Some((body.y, overlay, greyed)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut mt = group(1);
+    let row0 = mt.track_rects(ctx.rect, &metrics)[0];
+    let drawn = frames(&mut mt);
+    let on_group: Vec<_> = drawn
+        .iter()
+        .filter(|(y, ..)| *y >= row0.y && *y < row0.y + row0.h)
+        .collect();
+    assert_eq!(on_group.len(), 1, "the box drawn again on the group's row");
+    assert!(on_group[0].1 && on_group[0].2, "overlaid and greyed");
+    assert_eq!(
+        drawn.iter().filter(|(_, _, greyed)| !greyed).count(),
+        1,
+        "the box on its own track draws as it always does"
+    );
+    mt.selected = vec![0];
+    assert!(
+        frames(&mut mt).iter().all(|(_, _, greyed)| !greyed),
+        "a held box is drawn in full"
+    );
+    let mut mt = group(0);
+    assert_eq!(frames(&mut mt).len(), 1, "a folder's row draws no samples");
+}
+
 #[test]
 fn each_box_is_its_own_view_of_its_take_drawn_at_its_window() {
     use crate::host::widget::element::{Loaded, SlotFill, SlotFrame, SlotKey};
@@ -4142,7 +4237,7 @@ fn a_box_lands_only_on_a_track_that_plays_regions() {
 /// alone and a drag moves it in time on its own track; Ctrl adds another,
 /// Shift takes the range; a folded folder is still read and edited, a
 /// sweep across its row takes the boxes it crosses, and a group's row
-/// draws the boxes as their samples, veiled.
+/// draws the boxes as their samples.
 #[test]
 fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     let m = Metrics::default();
@@ -4280,23 +4375,4 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
             .all(|s| s.sums),
         "its boxes are drawn as their samples"
     );
-    // **a group's sum has no box round it**: one veil across the row, no
-    // frame, and a box held is left out of the veil, drawn whole
-    let over = |mt: &Multitrack| {
-        let mut mesh = Mesh::new();
-        mt.paint_summaries_over(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
-        let edges = mesh
-            .colors_by_y()
-            .filter(|(_, c)| *c == theme.selected_edge)
-            .count();
-        (edges, mesh.colors_by_y().count())
-    };
-    mt.selected.clear();
-    let (edges, whole) = over(&mt);
-    assert_eq!(edges, 0, "no frame");
-    assert!(whole > 0, "the row veiled");
-    mt.selected = vec![1];
-    let (edges, split) = over(&mt);
-    assert_eq!(edges, 0, "a held box has no frame either");
-    assert!(split > whole, "the veil split round the held box");
 }

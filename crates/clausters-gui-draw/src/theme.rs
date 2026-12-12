@@ -707,6 +707,24 @@ impl Theme {
 }
 
 impl Theme {
+    /// **This theme as a picture shown where it is not edited draws
+    /// through it**: its traces, every channel's, in the disabled text's
+    /// grey. A group's row draws the samples it sums this way, the same
+    /// view of each take as its box's, so a reader sees what goes into the
+    /// sum and that it is edited on the tracks it comes from.
+    pub fn greyed(&self) -> Theme {
+        let grey = self.text_disabled;
+        Theme {
+            trace: grey,
+            trace_bright: grey,
+            series_1: grey,
+            series_2: grey,
+            series_3: grey,
+            series_4: grey,
+            ..self.clone()
+        }
+    }
+
     /// **The text color that reads on `fill`**: the theme's `text`, unless it
     /// is too close to the fill to read (a contrast under 3:1, the floor for
     /// large text) and the `background` reads better there.
