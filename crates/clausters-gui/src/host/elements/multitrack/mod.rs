@@ -22,6 +22,7 @@
 //! application's, opened on its own.
 
 use clausters_core::wire::osc::OscType;
+use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
@@ -696,11 +697,19 @@ impl Element for Multitrack {
     fn blur(&mut self) -> Events {
         self.finish_naming()
     }
+    /// **A key while a name is typed is the name's**: Enter gives it,
+    /// Escape gives it up, and every other key edits it as a field's does
+    /// -- one the field does not take is swallowed rather than handed to
+    /// the window, which would act behind a name half typed.
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
+        let naming = self.naming.as_mut()?;
         match key {
-            Key::Enter if self.naming.is_some() => Some(self.finish_naming()),
-            Key::Escape if self.naming.is_some() => Some(self.cancel_naming()),
-            _ => self.naming.as_mut()?.field.key(key, input),
+            Key::Enter => Some(self.finish_naming()),
+            Key::Escape => Some(self.cancel_naming()),
+            _ => {
+                naming.field.key(key, input);
+                Some(Events::none())
+            }
         }
     }
     fn selected_text(&self) -> Option<String> {
@@ -708,12 +717,28 @@ impl Element for Multitrack {
     }
     fn paste_at(&mut self, at: (f64, f64), input: &Input, text: &str) -> Option<Events> {
         let on = self.on_naming(at, true, input)?;
-        self.naming.as_mut()?.field.paste_at(at, &on, text)
+        let did = self.naming.as_mut()?.field.paste_at(at, &on, text);
+        did.map(|_| Events::none())
+    }
+    /// **A name being typed answers the window's actions as text**: its
+    /// own undo, cut, copy, paste and select all, read from the field and
+    /// never from the multitrack behind it.
+    fn action_state(
+        &self,
+        verb: &ActionVerb,
+        target: ActionTarget,
+        clipboard: &crate::host::clipboard::Clip,
+    ) -> Option<ActionState> {
+        self.naming
+            .as_ref()?
+            .field
+            .action_state(verb, target, clipboard)
     }
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
-        // a name being typed takes the window's cut, copy and paste as text
+        // a name being typed takes the window's cut, copy and paste as text,
+        // what it holds told to nobody until it is given
         if let Some(naming) = self.naming.as_mut() {
-            return naming.field.verb(verb, input);
+            return naming.field.verb(verb, input).map(|_| Events::none());
         }
         self.verbed(verb, input)
     }
@@ -722,7 +747,7 @@ impl Element for Multitrack {
     }
     fn command(&mut self, name: &str, input: &mut KeyInput) -> Option<Events> {
         if let Some(naming) = self.naming.as_mut() {
-            return naming.field.command(name, input);
+            return naming.field.command(name, input).map(|_| Events::none());
         }
         self.commanded(name)
     }

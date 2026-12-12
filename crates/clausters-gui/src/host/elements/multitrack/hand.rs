@@ -538,10 +538,10 @@ impl Multitrack {
         // anywhere else gives the name
         if self.naming.is_some() {
             if let Some(on) = self.on_naming(at, false, input) {
-                return self
-                    .naming
-                    .as_mut()
-                    .map_or(Claim::take(), |n| n.field.press(at, &on));
+                if let Some(naming) = self.naming.as_mut() {
+                    let _ = naming.field.press(at, &on);
+                }
+                return Claim::take();
             }
             return Claim::events(self.finish_naming());
         }
@@ -734,7 +734,8 @@ impl Multitrack {
         if let Some(on) = self.on_naming(at, true, input)
             && let Some(naming) = self.naming.as_mut()
         {
-            return naming.field.drag(at, &on);
+            naming.field.drag(at, &on);
+            return Events::none();
         }
         // A curve in hand follows it, and reports nothing on the way: what it
         // says for itself is one curve's points, and one gesture is one edit.

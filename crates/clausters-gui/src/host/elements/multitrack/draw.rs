@@ -156,15 +156,22 @@ impl Multitrack {
         // clipped: `stack` reports every track so a hit test reads the same
         // rects, and the drawing is what decides it has nothing to do.
         let shown = |r: Rect| Self::on_screen(r, ctx.rect);
+        // a name being typed is the field's to draw, over a label with none
+        let named = self.naming.as_ref().map(|n| n.track.as_str());
         for (i, track) in self.tracks.iter().enumerate() {
             if shown(at[i]) {
                 // The header as it stands with nothing sounding: its meters
                 // are a level's to move, and are drawn again over these on
                 // the live layer ([`Self::paint_live`]).
+                let label = if named == Some(track.name.as_str()) {
+                    ""
+                } else {
+                    track.shown()
+                };
                 track::draw(
                     d,
                     at[i],
-                    Some(track.shown()),
+                    Some(label),
                     &self.header(track, ctx.indent),
                     false,
                     ctx.indent,

@@ -1082,6 +1082,14 @@ code that keeps it lives.
 - **A text field keeps its own history.** Ctrl+Z undoes its last change (a
   run of typing is one step), Ctrl+Shift+Z or Ctrl+Y redoes it, and the
   document behind it is not reached while it holds the focus.
+- **A name typed in place is a text field, whole.** Where a view opens a
+  field over a label (a track's name on its header, an entry of the file
+  list), the label under it is not drawn, the name opens selected so the
+  first key replaces it, the window's undo, cut, copy, paste and select all
+  are the field's, a key the field does not take acts on nothing behind
+  it, and nothing is reported until the name is given. *(Found 2026-12-12:
+  a track's name field drew the old name under the new one, its chords
+  reached the multitrack behind it, and each key was told to the owner.)*
 - **A menu entry and its key are one verb, with or without a pointer.** A key
   addresses the view under the pointer; a menu entry has no pointer over the
   take, so it addresses the window's last selection or its one take, and a

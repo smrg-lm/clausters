@@ -344,3 +344,68 @@ fn shift_and_the_wheel_over_the_tracks_scroll_the_time() {
     assert!(moved.start > zoomed.start, "later: {zoomed:?} -> {moved:?}");
     assert!((moved.len - zoomed.len).abs() < 1e-6, "the length kept");
 }
+
+/// **A track's name is typed as any field is**, through the window: a
+/// double click on its header opens it with the name selected whole, so
+/// what is typed replaces it; the field's chords (select all, copy, undo)
+/// are the field's and not the multitrack's, a key it does not take acts
+/// on nothing behind it, nothing is reported until the name is given, and
+/// Enter gives it.
+#[test]
+fn a_track_s_name_is_typed_as_a_field_is() {
+    let mut host = host_from(
+        r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
+            {"id":70,"type":"multitrack","link":"a","ruler":"samples",
+             "sample_rate":48000,
+             "tracks":["one", "Drums", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,1000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut ctx = GestureCtx::new(1, 800, 400);
+    let rect = placed_rect(&host, &ctx, 70);
+    let at = (rect.x as f64 + 150.0, rect.y as f64 + 60.0);
+    let mut g = Gestures::default();
+    for t in [1_000.0, 1_150.0] {
+        ctx.now_ms = t;
+        g.press(&mut host, &ctx, at.0, at.1);
+        g.release(&mut host, &ctx, at.0, at.1);
+    }
+    let mut said = Vec::new();
+    let mut key = |g: &mut Gestures, host: &mut Host, ctx: &GestureCtx, k: Key| {
+        said.extend(emitted(
+            &g.press_key(host, ctx, k, None).unwrap_or_default(),
+            70,
+        ));
+    };
+    // the name selected whole: the first key replaces it
+    key(&mut g, &mut host, &ctx, Key::Char('B'));
+    // Ctrl+A selects the field's text and Ctrl+C copies it, not the boxes
+    ctx.ctrl = true;
+    key(&mut g, &mut host, &ctx, Key::Char('a'));
+    key(&mut g, &mut host, &ctx, Key::Char('c'));
+    ctx.ctrl = false;
+    assert_eq!(host.clipboard.text(), "B", "copied from the field");
+    for c in "Bas".chars() {
+        key(&mut g, &mut host, &ctx, Key::Char(c));
+    }
+    // Ctrl+Z is the field's undo
+    ctx.ctrl = true;
+    key(&mut g, &mut host, &ctx, Key::Char('z'));
+    ctx.ctrl = false;
+    for c in "Bass".chars() {
+        key(&mut g, &mut host, &ctx, Key::Char(c));
+    }
+    assert!(
+        said.is_empty(),
+        "nothing told before the name is given: {said:?}"
+    );
+    let out = g.press_key(&mut host, &ctx, Key::Enter, None).unwrap();
+    assert_eq!(
+        emitted(&out, 70),
+        vec![vec![
+            OscType::String("rename_track".into()),
+            OscType::String("one".into()),
+            OscType::String("Bass".into()),
+        ]]
+    );
+}
