@@ -437,7 +437,7 @@ impl Multitrack {
     /// break-point's own value when the pointer is on one -- or `None` off
     /// every curve. A row answers anywhere over its body, a clip envelope on
     /// its line or its points, as a press does. The status bar says it
-    /// ([`Element::reading`](crate::host::widget::Element::reading)).
+    /// ([`Element::reading`]).
     pub(super) fn curve_readout(
         &self,
         at: (f64, f64),
