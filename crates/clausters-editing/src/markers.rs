@@ -114,10 +114,12 @@ pub fn ruler<T: Copy>(markers: &[Marker<T>], axis: &impl Axis<T>) -> Vec<Value> 
 
 /// **The ruler's markers as changes**: the `time label color` triples a hand
 /// left on the strip, against `markers`, through `axis`. A marker at the
-/// sample of one of `markers` is that one, renamed if its label changed;
-/// one of `markers` at no sample of the list is removed; one at a sample it
-/// has none at is put down, with an id from `fresh` up. One hand's act is
-/// one of the three.
+/// sample of one of `markers` is that one, renamed or recoloured if its
+/// label or its colour changed; one of `markers` at no sample of the list is
+/// removed; one at a sample it has none at is put down, with an id from
+/// `fresh` up. One hand's act is one of those, or a marker edited where it
+/// stands on the ruler: the one marker gone from its sample and the one new
+/// sample are that marker, moved, and it keeps its identity.
 pub fn read<T: Copy>(
     markers: &[Marker<T>],
     values: &[Value],
@@ -147,6 +149,23 @@ pub fn read<T: Copy>(
                 color: Some(told[i].2.clone()).filter(|c| !c.is_empty()),
             });
         }
+    }
+    let unmatched: Vec<usize> = (0..told.len()).filter(|i| !matched[*i]).collect();
+    let removed: Vec<usize> = (0..changes.len())
+        .filter(|i| matches!(changes[*i], Change::Remove { .. }))
+        .collect();
+    if let ([i], [r]) = (unmatched.as_slice(), removed.as_slice()) {
+        let Change::Remove { marker } = changes[*r] else {
+            unreachable!("the index of a removal")
+        };
+        let (frame, label, color) = &told[*i];
+        changes[*r] = Change::Set {
+            marker,
+            at: axis.at(*frame),
+            name: Some(label.clone()).filter(|t| !t.is_empty()),
+            color: Some(color.clone()).filter(|c| !c.is_empty()),
+        };
+        return changes;
     }
     let mut fresh = fresh;
     for (i, (frame, label, color)) in told.iter().enumerate() {
@@ -275,6 +294,19 @@ mod tests {
         assert_eq!(
             read(&markers, &stated[..3], &Seconds(RATE), 9),
             [Change::Remove { marker: NodeId(2) }]
+        );
+        // one gone from its sample and one at a new one: that marker, moved
+        let mut moved = stated.clone();
+        moved[3] = json!(2.5 * RATE);
+        moved[4] = json!("bridge");
+        assert_eq!(
+            read(&markers, &moved, &Seconds(RATE), 9),
+            [Change::Set {
+                marker: NodeId(2),
+                at: Second(2.5),
+                name: Some("bridge".into()),
+                color: None,
+            }]
         );
     }
 }

@@ -1750,56 +1750,6 @@ fn the_roll_s_ruler_marks_the_sequence() {
     assert!(e.sequence().lock().unwrap().markers.is_empty());
 }
 
-/// **A double click on a marker opens its form, and its OK edits it**:
-/// the form opens on the marker's time, colour and text, and OK moves,
-/// names and recolours it in one entry of the sequence's history.
-#[test]
-fn a_marker_is_edited_in_its_form() {
-    let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
-    let names: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "dialogs"}"#)).unwrap();
-    let ids: serde_json::Map<String, Value> = names["dialogs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.as_str().unwrap().to_string(), json!(200 + i as i64)))
-        .collect();
-    let request = json!({"verb": "window", "widget": 40, "dialogs": ids}).to_string();
-    call_json(&mut e, &request);
-    call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
-    let at = |name: &str, tag: &str, values: Vec<Value>| Event {
-        addr: "/gui_event".into(),
-        args: [
-            vec![ids[name].clone(), json!(3), json!(0), json!(tag)],
-            values,
-        ]
-        .concat(),
-    };
-    e.event(
-        &at("ruler", "markers", vec![json!(100.0), json!(""), json!("")]),
-        1,
-    );
-    let shown = e.event(&at("ruler", "marker_edit", vec![json!(0)]), 2);
-    let told = serde_json::to_string(&shown.answer).unwrap();
-    assert!(told.contains(r#""value":"1.000""#), "on its time: {told}");
-    e.event(&at("marker:time", "2", vec![]), 3);
-    e.event(&at("marker:color", "4", vec![]), 4);
-    e.event(&at("marker:text", "verse", vec![]), 5);
-    let out = e.event(&at("marker:ok", "click", vec![]), 6);
-    assert_eq!(
-        out.record.as_ref().map(|r| r.label.as_str()),
-        Some("edit a marker")
-    );
-    assert_eq!(
-        e.sequence().lock().unwrap().markers_said(),
-        [clausters_document::marker::Said(
-            clausters_document::Beat(2.0),
-            Some("verse".into()),
-            Some("#30a46c".into())
-        )]
-    );
-}
-
 /// **A script's edit of the sequence reaches the ruler**: the host asks the
 /// editor to resync the window after an edit no hand made, and the answer
 /// corrects the ruler with the markers the sequence holds now.

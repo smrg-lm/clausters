@@ -34,7 +34,7 @@ use clausters_gui_draw::theme::{Color, Theme};
 
 use crate::host::ruler::lanes;
 use crate::host::values::RulerDir;
-use crate::host::widget::Marker;
+use crate::host::widget::{Marker, Naming};
 use crate::viewport::View;
 
 /// **How wide a tag is at least**: a character cell and a half of the
@@ -174,17 +174,29 @@ impl Hue {
     }
 }
 
+/// **The colours a marker's card offers**, after the one its place on the
+/// axis gives it: what a marker chosen in one keeps as its own.
+pub const COLORS: [&str; 8] = [
+    "#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#12a594", "#0090ff", "#8e4ec6", "#d6409f",
+];
+
 /// **The colour marker `i` of `markers` draws in**: its own, or the series
 /// palette's by its place on the axis, so a marker and the next one differ.
 pub fn hue(markers: &[Marker], i: usize) -> Hue {
-    let marker = &markers[i];
-    if let Some(own) = marker
+    match markers[i]
         .color
         .as_deref()
         .and_then(clausters_gui_draw::theme::parse_hex)
     {
-        return Hue::Own(own);
+        Some(own) => Hue::Own(own),
+        None => placed(markers, i),
     }
+}
+
+/// **The colour marker `i`'s place on the axis gives it**: the series
+/// palette's at its place, whatever colour it names.
+pub fn placed(markers: &[Marker], i: usize) -> Hue {
+    let marker = &markers[i];
     let order = markers
         .iter()
         .filter(|m| m.time < marker.time || (m.time == marker.time && m.label < marker.label))
@@ -225,8 +237,21 @@ fn fill_tag(d: &mut Draw, tag: &Tag, grow: f32, color: Color) {
 /// **The markers in their `lane`**, on the axis `nav` shows, each a tag in
 /// its colour with its number on it and its text after it, edged in the
 /// ruler's ground so overlapping tags read apart; and each one's line from
-/// its point across `ticks`, the row it points into.
-pub fn draw(d: &mut Draw, lane: Rect, ticks: Rect, nav: &View, markers: &[Marker], dir: RulerDir) {
+/// its point across `ticks`, the row it points into. Where one is named,
+/// where its tag stands is kept on the name ([`Naming::tab`]), for the popup
+/// layer to type it on its tab.
+pub fn draw(
+    d: &mut Draw,
+    lane: Rect,
+    ticks: Rect,
+    nav: &View,
+    markers: &[Marker],
+    dir: RulerDir,
+    naming: Option<&Naming>,
+) {
+    if let Some(naming) = naming {
+        naming.set_tab(None);
+    }
     if lane.h <= 2.0 {
         return;
     }
@@ -243,6 +268,10 @@ pub fn draw(d: &mut Draw, lane: Rect, ticks: Rect, nav: &View, markers: &[Marker
         let w = font::width(&number, scale);
         let x = tag.body.x + ((tag.body.w - w) * 0.5).max(0.0);
         font::text(d.mesh, &number, x, y, scale, d.theme.text_on(fill));
+        if let Some(naming) = naming.filter(|n| n.index == tag.index) {
+            naming.set_tab(Some((tag.rect(), fill)));
+            continue;
+        }
         if let Some(room) = tag.text {
             let label = &markers[tag.index].label;
             font::text_ellipsis(d.mesh, label, room.x, y, room.w, scale, d.theme.text);
@@ -251,9 +280,8 @@ pub fn draw(d: &mut Draw, lane: Rect, ticks: Rect, nav: &View, markers: &[Marker
 }
 
 /// **A marker's line at `x` over `body`**: as wide as the position cursor's
-/// and down the whole of it, in the marker's colour. It is the line a
-/// marker draws through its ruler's ticks and down every view the ruler
-/// rules.
+/// and down the whole of it, in the marker's colour -- the line a marker
+/// draws through its ruler's ticks and down every view the ruler rules.
 pub fn line(d: &mut Draw, body: Rect, x: f32, color: Color) {
     if x < body.x || x > body.x + body.w || body.h <= 0.0 {
         return;
@@ -293,7 +321,7 @@ pub fn at(
 }
 
 /// **Marker `i`'s tab**: its text, its colour and the rectangle of its tag
-/// in its `lane`, which the tab stands over. The host shows it as a
+/// in its `lane`, which the tab stands over -- what the host shows as a
 /// tooltip of the marker's colour while the pointer is on it. `None` for a
 /// marker with no text, off the axis, or whose text is written whole after
 /// its tag.

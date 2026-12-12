@@ -33,9 +33,6 @@ pub enum Form {
     /// had unsaved work in it** ([`crate::on_disk::CHANGED`]): the file read
     /// again, or this window's under another name.
     Changed,
-    /// **A marker's time, colour and text** ([`crate::marker_form`]),
-    /// asked by a double click on it.
-    Marker,
 }
 
 /// What the close form asks.
@@ -51,7 +48,6 @@ impl Spec for Form {
             Form::Close => "close",
             Form::Over => "over",
             Form::Changed => "changed",
-            Form::Marker => crate::marker_form::PREFIX,
         }
     }
 
@@ -64,7 +60,6 @@ impl Spec for Form {
             Form::Close => "Close",
             Form::Over => crate::closing::OVER.title,
             Form::Changed => crate::on_disk::CHANGED.title,
-            Form::Marker => crate::marker_form::TITLE,
         }
     }
 
@@ -76,7 +71,6 @@ impl Spec for Form {
                 ("format", "Bit depth"),
             ],
             Form::Depth => vec![("format", "Bit depth")],
-            Form::Marker => crate::marker_form::FIELDS.to_vec(),
             Form::SaveAs | Form::Open | Form::Close | Form::Over | Form::Changed => Vec::new(),
         }
     }
@@ -93,11 +87,7 @@ impl Spec for Form {
     /// A file's bit depth is chosen among those a file is written in, as
     /// it is made and as it is saved as another.
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
-        match (self, name) {
-            (Form::New | Form::Depth, "format") => Some(&FORMAT_NAMES),
-            (Form::Marker, "color") => Some(&crate::marker_form::COLOR_NAMES),
-            _ => None,
-        }
+        (matches!(self, Form::New | Form::Depth) && name == "format").then_some(&FORMAT_NAMES)
     }
 
     /// The files to open are chosen in the host's file dialog, where Ctrl
@@ -106,9 +96,7 @@ impl Spec for Form {
         match self {
             Form::Open => Some(FileRequest::open(AUDIO, true)),
             Form::SaveAs => Some(FileRequest::save(WRITES)),
-            Form::New | Form::Depth | Form::Close | Form::Over | Form::Changed | Form::Marker => {
-                None
-            }
+            Form::New | Form::Depth | Form::Close | Form::Over | Form::Changed => None,
         }
     }
 
@@ -116,7 +104,7 @@ impl Spec for Form {
         match self {
             Form::Open => "Open",
             Form::SaveAs | Form::Depth => "Save",
-            Form::New | Form::Close | Form::Over | Form::Changed | Form::Marker => "OK",
+            Form::New | Form::Close | Form::Over | Form::Changed => "OK",
         }
     }
 }
@@ -198,7 +186,7 @@ pub fn chosen_format(open: &Open) -> Result<&'static str, String> {
 }
 
 /// The forms the window holds, in the order of their pages.
-const FORMS: [Form; 8] = [
+const FORMS: [Form; 7] = [
     Form::New,
     Form::SaveAs,
     Form::Open,
@@ -206,7 +194,6 @@ const FORMS: [Form; 8] = [
     Form::Depth,
     Form::Over,
     Form::Changed,
-    Form::Marker,
 ];
 
 /// **Every widget of the dialogs, by name**, for a caller to number.
@@ -301,15 +288,10 @@ mod tests {
             .filter_map(|v| v.label.strip_suffix("..."))
             .collect();
         // the close form asks, and no verb opens it; the depth is asked
-        // after a Save as; a marker's form, by a double click on it
+        // after a Save as
         let titles: Vec<&str> = FORMS
             .iter()
-            .filter(|f| {
-                !matches!(
-                    **f,
-                    Form::Close | Form::Depth | Form::Over | Form::Changed | Form::Marker
-                )
-            })
+            .filter(|f| !matches!(**f, Form::Close | Form::Depth | Form::Over | Form::Changed))
             .map(|f| f.title())
             .collect();
         assert_eq!(asks.len(), titles.len(), "{asks:?}");
@@ -324,9 +306,9 @@ mod tests {
         let held = forms::dialogs(&FORMS, &ids).expect("numbered");
         assert_eq!(
             held.len(),
-            8,
-            "a new file, a save, an open, the close form, the depth, the one over a file, \
-             the one of a file changed on disk and a marker's"
+            7,
+            "a new file, a save, an open, the close form, the depth, the one over a file \
+             and the one of a file changed on disk"
         );
         let of = |name: &str| held.iter().find(|d| d["id"] == ids[name]).unwrap();
         assert_eq!(of("new")["title"], "New");

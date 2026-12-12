@@ -56,9 +56,6 @@ impl AudioEditor {
         if tag == "markers" {
             return self.markers_event(values, out);
         }
-        if tag == "marker_edit" {
-            return self.marker_edit(values);
-        }
         let channel = values.first().and_then(Value::as_u64);
         match tag {
             "unfold" => return self.unfold_channel(channel),

@@ -135,7 +135,7 @@ fn ids(list: &[u64]) -> Vec<NodeId> {
     list.iter().copied().map(NodeId).collect()
 }
 
-pub(super) fn payloads(intents: Vec<MultitrackIntent>) -> Vec<Value> {
+fn payloads(intents: Vec<MultitrackIntent>) -> Vec<Value> {
     intents
         .into_iter()
         .filter_map(|i| serde_json::to_value(i).ok())

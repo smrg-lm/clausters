@@ -3555,8 +3555,9 @@ def timeruler(*, h: float | None = None, autofit: bool | None = None, cursor: fl
     on its tag, or removes the one under the pointer, and the list flows
     back at once as a flat ``"markers"`` event (``time label color ...``),
     what the owner keeps against its own document. A **double click** on
-    one emits ``"marker_edit" index`` (its place in ``markers``), which asks
-    the owner to edit it, and a **click** puts the transport at the exact
+    one opens its card over its tag (its text and its time typed in place,
+    Tab between them, and a row of colours), and Enter reports the edit the
+    same way; a **click** puts the transport at the exact
     time it was placed at rather than at the pixel the hand landed on. What
     is clicked is the tag, or its text, in the markers' lane.
 

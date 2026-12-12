@@ -235,10 +235,11 @@ fn normalized_window(start: f64, len: f64, headroom: f64) -> (f64, f64) {
 /// letter: three fields and nothing else, because that is what a marker is.
 ///
 /// It is the ruler's, not a view's: a marker names a moment in the *multitrack*, so
-/// every view of that axis shows the same ones and none of them owns them, each
-/// a numbered tag on the ruler with its line down the views (`host::markers`),
-/// and a click on it puts the transport at exactly the `time` it was placed at,
-/// not at the pixel the hand landed on.
+/// every view of that axis shows the same ones and none of them owns them. It
+/// draws no line down the picture (that is what a playhead and a selection band
+/// are for) -- an arrow into the ruler's ticks, and a click on it puts the
+/// transport at exactly the `time` it was placed at, not at the pixel the hand
+/// landed on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Marker {
     /// Where it is, in timeline sample units -- the *exact* position, kept
@@ -556,6 +557,120 @@ pub struct EditorProps {
     /// states none: a ruler given them, even an empty list, keeps a lane for
     /// them, so a span added or taken away moves nothing else on the strip.
     pub spans: Option<Vec<Span>>,
+    /// **The marker being edited on its card**, while it is: view state,
+    /// never parsed from or sent over the wire, like a text field's caret. A
+    /// double click on a marker opens it, and the owner hears of the markers
+    /// once it is given ([`Naming`]).
+    pub naming: Option<Naming>,
+}
+
+/// **A marker as it is being edited** on its card, over its tag: which
+/// marker, its text and its time in seconds, each typed in place
+/// ([`InPlaceField`](super::in_place::InPlaceField)), which of the two the
+/// keys go to, and the colour chosen for it.
+#[derive(Debug, Clone)]
+pub struct Naming {
+    /// The marker, as an index into [`EditorProps::markers`].
+    pub index: usize,
+    /// Its text, typed in place.
+    pub field: Box<dyn super::in_place::InPlaceField>,
+    /// Its time in seconds (or minutes:seconds), typed in place.
+    pub time: Box<dyn super::in_place::InPlaceField>,
+    /// Whether the keys go to the time rather than the text.
+    pub on_time: bool,
+    /// Its colour as chosen (`"#rrggbb"`), `None` for the one its place on
+    /// the axis gives it.
+    pub color: Option<String>,
+    /// **Where the card was drawn, and each colour on it**, the colours in
+    /// the order of `host::markers::COLORS` after the one its place gives
+    /// it: what a press on the card is tested against. Shared by the
+    /// copies, as `drawn` is.
+    pub swatches: std::sync::Arc<std::sync::Mutex<CardDrawn>>,
+    /// **Where its tab stands**, as the ruler last drew the marker, and in
+    /// the colour it was drawn in: what the popup layer types the name on,
+    /// over everything, as the marker's tab is drawn while the pointer is on
+    /// it. `None` while the marker is off the axis. Shared by the copies of
+    /// the name, since the frame draws a ruler from a copy of its props
+    /// ([`Naming::tab`], [`Naming::set_tab`]).
+    pub drawn: std::sync::Arc<std::sync::Mutex<Option<NamingTab>>>,
+}
+
+/// Where a marker's card was drawn, and each colour on it
+/// ([`Naming::swatches`]).
+pub type CardDrawn = (
+    Option<clausters_gui_draw::rect::Rect>,
+    Vec<clausters_gui_draw::rect::Rect>,
+);
+
+/// Where a marker's tab stands, and its colour ([`Naming::drawn`]).
+pub type NamingTab = (
+    clausters_gui_draw::rect::Rect,
+    clausters_gui_draw::theme::Color,
+);
+
+impl Naming {
+    /// The field the keys go to.
+    #[must_use]
+    pub fn focused(&self) -> &dyn super::in_place::InPlaceField {
+        if self.on_time {
+            &*self.time
+        } else {
+            &*self.field
+        }
+    }
+
+    /// The field the keys go to, to edit.
+    pub fn focused_mut(&mut self) -> &mut dyn super::in_place::InPlaceField {
+        if self.on_time {
+            &mut *self.time
+        } else {
+            &mut *self.field
+        }
+    }
+
+    /// Where the card was drawn, as a whole ([`Naming::swatches`]).
+    #[must_use]
+    pub fn card(&self) -> Option<clausters_gui_draw::rect::Rect> {
+        self.swatches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
+    }
+
+    /// Where the card drew each colour ([`Naming::swatches`]).
+    #[must_use]
+    pub fn swatches(&self) -> Vec<clausters_gui_draw::rect::Rect> {
+        self.swatches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .1
+            .clone()
+    }
+
+    /// Keeps where the card was drawn, and each colour on it.
+    pub fn set_card(&self, drawn: CardDrawn) {
+        *self
+            .swatches
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = drawn;
+    }
+
+    /// Where its tab stands, as the ruler last drew the marker.
+    #[must_use]
+    pub fn tab(&self) -> Option<NamingTab> {
+        *self
+            .drawn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keeps where its tab stands, as the ruler draws the marker.
+    pub fn set_tab(&self, tab: Option<NamingTab>) {
+        *self
+            .drawn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tab;
+    }
 }
 
 impl EditorProps {
@@ -657,6 +772,7 @@ impl EditorProps {
             autofit: props.get("autofit").and_then(truthy).unwrap_or(true),
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
+            naming: None,
         }
     }
 
@@ -861,7 +977,10 @@ impl EditorProps {
             "sel_max" => set_f64(&mut self.sel_max, v),
             "markers" => match parse_markers(v) {
                 Some(markers) => {
+                    // the owner's markers are the ones there are: a name
+                    // being typed was over the ones they replace
                     self.markers = Some(markers);
+                    self.naming = None;
                     true
                 }
                 None => false,
@@ -1221,11 +1340,11 @@ pub enum GestureStep {
     /// Put the transport's cursor under the pointer (a timeline locate).
     Locate,
     /// **Add a marker under the pointer, or remove the one already there**:
-    /// the ruler's edit, reported at once. A new marker has no text: the
+    /// the ruler's edit, reported at once. A new marker has no text, and the
     /// ruler numbers its markers itself, which is what makes the gesture
-    /// usable with no text entry in front of it. Its time, its colour and
-    /// its text are edited by the owner, which a double click on one asks
-    /// for (`"marker_edit"`), through the `markers` prop.
+    /// usable with no text entry in front of it. A double click on a marker
+    /// opens its card, where its text, its time and its colour are edited
+    /// ([`Naming`]).
     ///
     /// It **declines where there is no ruler to put one on**, so a plan naming
     /// it over a plain body falls through to whatever it names next.

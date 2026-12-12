@@ -1505,7 +1505,6 @@ impl MultitrackEditor {
                 (None, crate::forms::corrections(self.dialogs.hide()))
             }
             Said::Accept if open.form == dialogs::Form::Open => self.open_chosen(open.paths(), out),
-            Said::Accept if open.form == dialogs::Form::Marker => self.marker_edited(&open, out),
             // a verb over the boxes held, its numbers answered
             Said::Accept if matches!(open.form, dialogs::Form::Repeat | dialogs::Form::Strip) => {
                 let hidden = crate::forms::corrections(self.dialogs.hide());
@@ -1558,64 +1557,6 @@ impl MultitrackEditor {
             }
             _ => (None, Vec::new()),
         }
-    }
-
-    /// The multitrack's markers in the order of the ruler's list: their
-    /// times'.
-    fn markers_in_order(&self) -> Vec<clausters_document::marker::Marker> {
-        let mut markers = self.multitrack().markers.clone();
-        markers.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
-        markers
-    }
-
-    /// **The ruler asked to edit marker `values[0]`**, an index into the
-    /// list it was given: its form, opened on its time, colour and text
-    /// ([`crate::marker_form`]).
-    fn marker_edit(&mut self, values: &[Value]) -> (Option<String>, Vec<Correction>) {
-        if !self.dialogs.numbered(dialogs::forms()) {
-            return (Some("this window has no dialogs".into()), Vec::new());
-        }
-        let index = values.first().and_then(Value::as_u64).map(|i| i as usize);
-        let markers = self.markers_in_order();
-        let Some((index, held)) = index.and_then(|i| Some((i, markers.get(i)?))) else {
-            return (Some("no marker is there".into()), Vec::new());
-        };
-        let values = crate::marker_form::values(
-            index,
-            held.at.0,
-            held.name.as_deref(),
-            held.color.as_deref(),
-        );
-        let shown = self.dialogs.open(dialogs::Form::Marker, values);
-        (None, crate::forms::corrections(shown))
-    }
-
-    /// **The marker form's `OK`**: the marker it names moved, renamed and
-    /// recoloured as it says, one edit of the multitrack; or the form left
-    /// up with why not.
-    fn marker_edited(
-        &mut self,
-        open: &crate::forms::Open<dialogs::Form>,
-        out: &mut Outcome,
-    ) -> (Option<String>, Vec<Correction>) {
-        let edited = match crate::marker_form::read(|name| open.value(name)) {
-            Ok(edited) => edited,
-            Err(why) => return (Some(why), crate::forms::corrections(self.dialogs.refused())),
-        };
-        let hidden = crate::forms::corrections(self.dialogs.hide());
-        let Some(held) = self.markers_in_order().into_iter().nth(edited.index) else {
-            return (Some("no marker is there".into()), hidden);
-        };
-        let intent = MultitrackIntent::SetMarker {
-            marker: held.id,
-            at: clausters_document::timebase::Second(edited.seconds),
-            name: edited.text,
-            color: edited.color,
-        };
-        let (reason, mut corrections) =
-            self.mixed(timeline_verbs::payloads(vec![intent]), "edit a marker", out);
-        corrections.splice(0..0, hidden);
-        (reason, corrections)
     }
 
     /// **The multitrack chosen in the Open form, opened**: the form goes down
@@ -3145,10 +3086,6 @@ impl MultitrackEditor {
                 return (None, Vec::new());
             }
         }
-        // **A double click on a marker of the ruler asks for its form**
-        if tag == "marker_edit" && self.ruler.map(i64::from) == Some(widget) {
-            return self.marker_edit(values);
-        }
         // **A double click on a box of notes asks for its roll**. Nothing is edited here: the caller opens an editor over the
         // sequence the box reads, and what that editor does is what reaches
         // a history.
@@ -4209,48 +4146,6 @@ mod tests {
             assert!(ed.apply(&leg.backward).applied);
         }
         assert_eq!(ed.multitrack().markers[0].at, Second(3.0), "undone");
-    }
-
-    /// **A double click on a marker opens its form, and its OK edits it**:
-    /// the form opens on the marker's time, colour and text; OK moves,
-    /// recolours and names it in one entry of the multitrack, and the ruler
-    /// is told.
-    #[test]
-    fn a_marker_is_edited_in_its_form() {
-        let mut ed = curved();
-        let ids: crate::forms::Ids = dialogs::names()
-            .into_iter()
-            .enumerate()
-            .map(|(k, name)| (name, 60 + k as i32))
-            .collect();
-        ed.set_dialogs(ids.clone());
-        ed.window(40, 41);
-        let shown = ed.event(&event(41, 1, 1, "marker_edit", vec![json!(0)]), 1);
-        let Some(Answer::Push { corrections, .. }) = shown.answer else {
-            panic!("the form shown: {:?}", shown.answer)
-        };
-        let text = serde_json::to_string(&corrections).unwrap();
-        assert!(text.contains(r#""value":"3.000""#), "on its time: {text}");
-        let field = |name: &str| i64::from(ids[&format!("marker:{name}")]);
-        ed.event(&event(field("time"), 2, 1, "1:05.5", vec![]), 1);
-        ed.event(&event(field("color"), 3, 1, "6", vec![]), 1);
-        ed.event(&event(field("text"), 4, 1, "verse", vec![]), 1);
-        let out = ed.event(&event(field("ok"), 5, 1, "click", vec![]), 1);
-        assert!(out.record.is_some(), "one entry");
-        let marker = ed.multitrack().markers[0].clone();
-        assert_eq!(marker.at, Second(65.5));
-        assert_eq!(marker.name.as_deref(), Some("verse"));
-        assert_eq!(marker.color.as_deref(), Some("#0090ff"));
-        assert_eq!(
-            ed.picture(41)["markers"],
-            json!([65.5 * SR, "verse", "#0090ff"])
-        );
-        // a time that is none keeps the form up, and edits nothing
-        ed.event(&event(41, 6, 1, "marker_edit", vec![json!(0)]), 1);
-        ed.event(&event(field("time"), 7, 1, "soon", vec![]), 1);
-        let out = ed.event(&event(field("ok"), 8, 1, "click", vec![]), 1);
-        assert!(out.record.is_none());
-        assert!(ed.dialogs.up().is_some(), "still up");
     }
 
     /// **The ruler names what the multitrack names on its timeline**: the

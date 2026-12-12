@@ -610,9 +610,7 @@ impl AudioEditor {
             }
             // it starts at the file the take is written to
             Form::SaveAs => [(forms::PATH.to_string(), self.file.target.clone())].into(),
-            Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed | Form::Marker => {
-                BTreeMap::new()
-            }
+            Form::Depth | Form::Open | Form::Close | Form::Over | Form::Changed => BTreeMap::new(),
         };
         (
             None,
@@ -875,7 +873,6 @@ impl AudioEditor {
                     Err(why) => Some(why),
                 },
                 Form::Open => open_paths(open.paths(), out),
-                Form::Marker => self.marker_edited(&open, out),
                 // answered above
                 Form::Close | Form::Over | Form::Changed => None,
                 // **where, then the depth**: the path chosen is kept by the

@@ -1,16 +1,35 @@
-//! A marker, put down and asked of its owner.
+//! A marker, put down and edited on its card.
 
 use super::*;
 
-/// **A marker is told at once, and edited by its owner.** A Ctrl+click on
+/// The marker card open on widget `id` of window 1: its text, its time and
+/// whether the keys go to the time.
+fn card_of(host: &Host, id: i32) -> Option<(String, String, bool)> {
+    let naming = host
+        .window_def(1)?
+        .find(id)?
+        .kind
+        .editor()?
+        .naming
+        .as_ref()?;
+    Some((
+        naming.field.value().to_string(),
+        naming.time.value().to_string(),
+        naming.on_time,
+    ))
+}
+
+/// **A marker is told at once, and edited on its card.** A Ctrl+click on
 /// the ruler puts one down with no text, which the ruler numbers, and the
-/// markers are reported then; a double click on a marker asks its owner to
-/// edit it, naming it by its index in the markers, and nothing else.
+/// markers are reported then. A double click on a marker opens its card
+/// over its tag: its text selected whole, so the first key replaces it,
+/// Tab to its time in seconds, and Enter gives both, reported as the one
+/// list a Ctrl+click reports. Escape leaves it as it was, unreported.
 #[test]
-fn a_marker_is_put_down_told_and_asked_for() {
+fn a_marker_is_put_down_told_and_edited_on_its_card() {
     let mut host = host_from(
         r#"{"type":"window","margin":0,"layout":"col","children":[
-            {"id":60,"type":"field","link":9,"markers":[]},
+            {"id":60,"type":"field","link":9,"sample_rate":48000,"markers":[]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
              "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
@@ -18,6 +37,7 @@ fn a_marker_is_put_down_told_and_asked_for() {
     );
     host.sync_track_totals();
     let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
     let mut ctrl = GestureCtx::new(1, 800, 400);
     ctrl.ctrl = true;
     let strip = placed_rect(&host, &ctrl, 60);
@@ -27,22 +47,66 @@ fn a_marker_is_put_down_told_and_asked_for() {
     effects.extend(g.release(&mut host, &ctrl, at.0, at.1));
     assert_eq!(markers_of(&host, 60), vec![String::new()], "with no text");
     assert!(has_emit_tag(&effects, 60, "markers"), "and told at once");
+    let type_in = |g: &Gestures, host: &mut Host, text: &str| {
+        text.chars()
+            .flat_map(|c| key(g, host, &ctx, Key::Char(c)).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let double = |g: &mut Gestures, host: &mut Host, t0: f64| {
+        let mut out = Vec::new();
+        for now in [t0, t0 + 100.0] {
+            let mut clock = GestureCtx::new(1, 800, 400);
+            clock.now_ms = now;
+            out.extend(g.press(host, &clock, at.0, at.1));
+            out.extend(g.release(host, &clock, at.0, at.1));
+        }
+        out
+    };
 
-    // a double click on it asks for it by its index
-    let mut asked = Vec::new();
-    for now in [1000.0, 1100.0] {
-        let mut clock = GestureCtx::new(1, 800, 400);
-        clock.now_ms = now;
-        asked.extend(g.press(&mut host, &clock, at.0, at.1));
-        asked.extend(g.release(&mut host, &clock, at.0, at.1));
-    }
-    let edits: Vec<_> = emitted(&asked, 60)
+    let asked = double(&mut g, &mut host, 1000.0);
+    assert!(!has_emit_tag(&asked, 60, "markers"), "nothing edited yet");
+    let (text, time, on_time) = card_of(&host, 60).expect("its card");
+    assert!(text.is_empty() && !on_time);
+    let held = time.parse::<f64>().unwrap();
+    let typed = type_in(&g, &mut host, "verse");
+    assert!(!has_emit_tag(&typed, 60, "markers"));
+    key(&g, &mut host, &ctx, Key::Tab);
+    assert_eq!(
+        card_of(&host, 60).map(|c| c.2),
+        Some(true),
+        "Tab to its time"
+    );
+    type_in(&g, &mut host, "0:01.5");
+    let given = key(&g, &mut host, &ctx, Key::Enter).unwrap();
+    assert!(has_emit_tag(&given, 60, "markers"), "Enter tells the owner");
+    assert!(card_of(&host, 60).is_none(), "and closes it");
+    let told = emitted(&given, 60)
         .into_iter()
-        .filter(|args| matches!(args.first(), Some(OscType::String(t)) if t == "marker_edit"))
-        .collect();
-    assert_eq!(edits.len(), 1, "one ask, {asked:?}");
-    assert_eq!(edits[0].get(1), Some(&OscType::Int(0)));
-    assert!(!has_emit_tag(&asked, 60, "markers"), "nothing edited here");
+        .find(|a| matches!(a.first(), Some(OscType::String(t)) if t == "markers"))
+        .unwrap();
+    assert_eq!(told.len(), 4, "{told:?}");
+    assert!(
+        matches!(told[1], OscType::Double(t) if t == 1.5 * 48000.0),
+        "{told:?}"
+    );
+    assert_eq!(told[2], OscType::String("verse".into()));
+    assert!(held > 0.0, "it opened on its time");
+
+    // Escape leaves it as it was, and nobody hears of it
+    let editor_time = |host: &Host| {
+        host.window_def(1)
+            .and_then(|t| t.find(60))
+            .and_then(|w| w.kind.editor())
+            .map(|e| e.marks()[0].time)
+    };
+    let before = editor_time(&host);
+    crate::host::gestures::in_place::open_marker(&mut host, 1, 60, 0);
+    type_in(&g, &mut host, "gone");
+    let left = key(&g, &mut host, &ctx, Key::Escape).unwrap();
+    assert!(!has_emit_tag(&left, 60, "markers"));
+    assert!(card_of(&host, 60).is_none());
+    assert_eq!(markers_of(&host, 60), vec!["verse".to_string()]);
+    assert_eq!(editor_time(&host), before);
 }
 
 /// **A marker reads `|name` in a lane of its own**: the strip grows by the

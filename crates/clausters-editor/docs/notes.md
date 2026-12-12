@@ -63,7 +63,7 @@ from it down the roll, and its name, if it has one, after the tag. A name
 cut short by the next marker shows whole on a tab while the pointer is on
 it; zoomed out, the tags overlap and keep their size. `Ctrl`+click on the
 ruler adds a marker there, with no text, or removes the one under the
-pointer, and a double click on one opens the **Marker** dialog, where its time (seconds, or minutes:seconds), its colour (Automatic takes the one its place gives it) and its text are edited: each is one step of
+pointer, and a double click on one opens its card over the tag: type its text, `Tab` to its time (seconds, or minutes:seconds), pick a colour (the first is the one its place gives it), and `Enter` keeps it or `Escape` leaves it: each is one step of
 the history.
 A marker stands on a beat, so it keeps its place in the music when the tempo
 changes.

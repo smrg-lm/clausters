@@ -4,8 +4,6 @@
 //! written into its file as cue points.
 
 use super::*;
-use crate::audio::dialogs::{Form, Open};
-use crate::forms;
 use clausters_document::marker::{self, Marker};
 use clausters_document::timebase::Second;
 use clausters_editing::markers::{self as marks, Seconds};
@@ -56,51 +54,6 @@ impl AudioEditor {
             .collect();
         said.sort_by(|a, b| a.0.total_cmp(&b.0));
         said
-    }
-
-    /// The take's markers in the order of the ruler's list: their times'.
-    fn markers_in_order(&self) -> Vec<Marker> {
-        let mut markers = self.file.contents.markers.clone();
-        markers.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
-        markers
-    }
-
-    /// **The ruler asked to edit marker `values[0]`**, an index into the
-    /// list it was given: its form, opened on its time, colour and text
-    /// ([`crate::marker_form`]).
-    pub(super) fn marker_edit(&mut self, values: &[Value]) -> (Option<String>, Vec<Correction>) {
-        let index = values.first().and_then(Value::as_u64).map(|i| i as usize);
-        let markers = self.markers_in_order();
-        let Some((index, held)) = index.and_then(|i| Some((i, markers.get(i)?))) else {
-            return (Some("no marker is there".into()), self.marker_corrections());
-        };
-        if !self.has_dialogs() {
-            return (Some("this window has no dialogs".into()), Vec::new());
-        }
-        let values = crate::marker_form::values(
-            index,
-            held.at.0,
-            held.name.as_deref(),
-            held.color.as_deref(),
-        );
-        let shown = self.window_state.dialogs.open(Form::Marker, values);
-        (None, forms::corrections(shown))
-    }
-
-    /// **The marker form's `OK`**: the marker it names moved, renamed and
-    /// recoloured as it says, one edit; or why not.
-    pub(super) fn marker_edited(&mut self, open: &Open, out: &mut Outcome) -> Option<String> {
-        let edited = match crate::marker_form::read(|name| open.value(name)) {
-            Ok(edited) => edited,
-            Err(why) => return Some(why),
-        };
-        let mut markers = self.markers_in_order();
-        let held = markers.get_mut(edited.index)?;
-        held.at = Second(edited.seconds);
-        held.name = edited.text;
-        held.color = edited.color;
-        self.set_markers(markers, "edit a marker", out);
-        None
     }
 
     /// **The markers set whole**, one edit, under `label`: kept in the order

@@ -5973,6 +5973,30 @@ colour and its optional text.)*
   `EditorProps::naming`, `frame::draw::draw_marker_names`). Both clients'
   `Marker` gained `color`, and `add` takes one.
 
+## G79: A marker is edited on its card, which the host owns
+
+*(Opened and closed 2026-12-12 by the user, over `G78`: the applications
+must need no code of their own to edit a marker, which had been settled
+before, since the ruler's markers are the host's.)*
+
+- ✅ **G79 - A marker's card replaces the applications' marker form.**
+  *(Done 2026-12-12.)* `G78` was a design error: it wrote a form, its
+  opening and its reading once in each of the three applications whose
+  ruler holds markers, a new event (`"marker_edit"`) to reach them, and
+  `clausters_apps::marker_form` beside the conversation that already
+  existed (the ruler reports its whole list as `"markers"` and every
+  application reads it through `clausters_editing::markers::read`). A
+  double click on a marker now opens its card in the host, over its tag
+  (`gestures::in_place::open_marker`, `widget::Naming`,
+  `frame::draw::draw_marker_names`): its text and its time typed in
+  place, Tab between them, and a row of colours (`host::markers::COLORS`,
+  after the one its place gives it). Enter or a press off the card
+  reports the list as a Ctrl+click does; Escape leaves the marker as it
+  was. The shared reader reads one marker gone from its sample and one at
+  a new sample as that marker moved, so it keeps its identity. The form,
+  its event and the three copies are gone; the applications keep only
+  what the colour in the document asks of their scripts' reads.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

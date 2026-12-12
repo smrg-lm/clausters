@@ -65,7 +65,15 @@ pub(crate) fn draw_time_ruler(
         ruler::Shared::default(),
     );
     if let Some(lane) = split.lane(ruler::lanes::Lane::Markers) {
-        crate::host::markers::draw(d, lane, split.ticks, nav, editor.marks(), editor.dir);
+        crate::host::markers::draw(
+            d,
+            lane,
+            split.ticks,
+            nav,
+            editor.marks(),
+            editor.dir,
+            editor.naming.as_ref(),
+        );
     }
 }
 
@@ -1417,16 +1425,7 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         }
         None => (theme.text, theme.background),
     };
-    over.set_clip(None);
-    over.round_rect(rect, m.radius_md, fill);
-    let (ax, ay) = place.arrow;
-    let base = if place.above {
-        rect.y + rect.h - m.divider_w
-    } else {
-        rect.y + m.divider_w
-    };
-    let half = m.tip_arrow + m.divider_w;
-    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
+    tip_card(over, &place, fill, m);
     let glyph = font::height(size);
     let end = place
         .key
@@ -1454,6 +1453,128 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         );
     }
     rect
+}
+
+/// **A tooltip's card where it is placed**: rounded, in `fill`, with its
+/// arrow toward what it is the tip of.
+fn tip_card(over: &mut Mesh, place: &popup::TipPlace, fill: [f32; 4], m: &Metrics) {
+    let rect = place.rect;
+    over.set_clip(None);
+    over.round_rect(rect, m.radius_md, fill);
+    let (ax, ay) = place.arrow;
+    let base = if place.above {
+        rect.y + rect.h - m.divider_w
+    } else {
+        rect.y + m.divider_w
+    };
+    let half = m.tip_arrow + m.divider_w;
+    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
+}
+
+/// **A marker's card, over its tag**: the card a marker's tab is while the
+/// pointer is on it ([`draw_tip`]), in the colour chosen on it, where the
+/// ruler last drew the tag (`Naming::tab`) and placed by the same rule inside
+/// `work`. Its text and its time are typed on it in the ink that reads there,
+/// the one the keys go to on a lighter ground, and under them a row of the
+/// colours it offers (`markers::COLORS`, after the one its place gives it),
+/// the one chosen ringed. Where each part stands is kept on the card, for a
+/// press to find.
+pub(super) fn draw_marker_names(
+    over: &mut Mesh,
+    placed: &[layout::Placed],
+    work: Rect,
+    theme: &Theme,
+) {
+    use crate::host::markers;
+    for p in placed {
+        let Some(editor) = p.widget.kind.editor() else {
+            continue;
+        };
+        let Some(naming) = editor.naming.as_ref() else {
+            continue;
+        };
+        let Some((anchor, _)) = naming.tab() else {
+            continue;
+        };
+        // a flag scrolled out of what shows the ruler has no card
+        let shown = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
+        if anchor.intersect(shown).w <= 0.0 || naming.index >= editor.marks().len() {
+            continue;
+        }
+        let m = &p.metrics;
+        let th = p.widget.theme.as_deref().unwrap_or(theme);
+        let size = popup::tip_size(m);
+        let auto = markers::placed(editor.marks(), naming.index).on(th);
+        let fill = naming
+            .color
+            .as_deref()
+            .and_then(clausters_gui_draw::theme::parse_hex)
+            .unwrap_or(auto);
+        let ink = th.text_on(fill);
+        let row = m.line_xs + 2.0 * m.tip_y;
+        let side = m.line_xs;
+        let gap = m.tip_y.max(m.divider_w * 2.0);
+        let text_w =
+            font::width(naming.field.value(), size).max(font::width("/address", size)) + size;
+        let time_w = font::width("00:00.000", size) + size;
+        let units = font::width(" s", size);
+        let colours_w = (markers::COLORS.len() + 1) as f32 * (side + gap) - gap;
+        let w = 2.0 * m.tip_x + text_w.max(time_w + units).max(colours_w);
+        let h = 2.0 * row + side + 2.0 * m.tip_y;
+        let place = popup::place_card(anchor, (w, h), work, m);
+        let card = place.rect;
+        over.set_ink(Ink::default());
+        tip_card(over, &place, fill, m);
+        let text = Rect::new(
+            card.x + m.tip_x * 0.5,
+            card.y,
+            (card.w - m.tip_x).max(0.0),
+            row,
+        );
+        let time = Rect::new(card.x + m.tip_x * 0.5, card.y + row, time_w + m.tip_x, row);
+        let focused = if naming.on_time { time } else { text };
+        over.round_rect(focused, m.radius_sm, with_alpha(ink, 0.15));
+        let mut d = Draw::new(over, m, th);
+        naming.field.draw_on(&mut d, text, 1.0, fill);
+        naming.time.draw_on(&mut d, time, 1.0, fill);
+        let glyph = font::height(size);
+        font::text_ellipsis(
+            over,
+            " s",
+            time.x + time.w,
+            time.y + (row - glyph) * 0.5,
+            units + size,
+            size,
+            ink,
+        );
+        let y = card.y + 2.0 * row + m.tip_y * 0.5;
+        let chosen = naming.color.as_deref().map_or(Some(0), |c| {
+            markers::COLORS
+                .iter()
+                .position(|k| k.eq_ignore_ascii_case(c))
+                .map(|k| k + 1)
+        });
+        let mut swatches = Vec::with_capacity(markers::COLORS.len() + 1);
+        for k in 0..=markers::COLORS.len() {
+            let r = Rect::new(card.x + m.tip_x + k as f32 * (side + gap), y, side, side);
+            let colour = k
+                .checked_sub(1)
+                .and_then(|k| clausters_gui_draw::theme::parse_hex(markers::COLORS[k]))
+                .unwrap_or(auto);
+            if chosen == Some(k) {
+                let ring = m.divider_w * 2.0;
+                over.round_rect(
+                    Rect::new(r.x - ring, r.y - ring, r.w + 2.0 * ring, r.h + 2.0 * ring),
+                    m.radius_sm + ring,
+                    ink,
+                );
+            }
+            over.round_rect(r, m.radius_sm, colour);
+            swatches.push(r);
+        }
+        naming.set_card((Some(card), swatches));
+    }
+    over.set_clip(None);
 }
 
 /// Draws **what elements show in the popup layer of their own accord**

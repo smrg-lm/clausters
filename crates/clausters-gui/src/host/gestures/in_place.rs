@@ -1,7 +1,8 @@
 //! **A name typed in place, driven**: the one place the host gives the keys,
 //! the verbs and the pointer to a name typed over a label
 //! ([`crate::host::elements::in_place::InPlace`]), whoever drew the
-//! label: an element (a track's header, an entry of a file list).
+//! label -- an element (a track's header, an entry of a file list) or the
+//! ruler (a marker).
 //!
 //! While one is open in a window **every key is the name's**: Enter and Tab
 //! give it, Escape gives it up, and anything else edits it as a single-line
@@ -15,33 +16,45 @@
 //! given: the element is told it was given, given up or edited
 //! ([`Element::in_place_given`](crate::host::widget::element::Element::in_place_given))
 //! and answers what to report.
+//!
+//! **A marker** is the ruler's, so the host is its owner: a double click on
+//! one opens its card over its tag, its text and its time each typed in
+//! place and its colour chosen from a row. Tab moves the keys between the
+//! two fields, Enter or a press off the card gives it and the markers are
+//! reported, through the one report a Ctrl+click makes; Escape gives it up.
 
 use super::super::Host;
 use super::super::clipboard::Clip;
-use super::super::elements::in_place;
+use super::super::elements::in_place::{self, InPlace};
 use super::super::pointer::Pointer;
-use super::super::widget::WidgetKind;
 use super::super::widget::element::{Input, Key, KeyInput, Mods};
 use super::super::widget::in_place::{InPlaceField, Typed};
+use super::super::widget::{Naming, WidgetKind};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
 
-/// **Whose name is typed in a window**: the widget.
+/// **Whose name is typed in a window**: the widget, and whether it is a
+/// marker's (the ruler's) rather than its element's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Owner {
     id: i32,
+    marker: bool,
 }
 
 /// The name typed in window `def`, if one is open.
 fn owner(host: &Host, def: i32) -> Option<Owner> {
-    let (id, _) = host.window_def(def)?.in_place()?;
-    Some(Owner { id })
+    let (id, marker, _) = host.window_def(def)?.in_place()?;
+    Some(Owner { id, marker })
 }
 
 /// The field of `owner`'s name, to edit.
 fn field(host: &mut Host, def: i32, owner: Owner) -> Option<&mut dyn InPlaceField> {
     let kind = &mut host.window_def_mut(def)?.find_mut(owner.id)?.kind;
-    kind.as_element_mut()?.in_place_mut()
+    if owner.marker {
+        kind.editor_mut()?.naming.as_mut().map(Naming::focused_mut)
+    } else {
+        kind.as_element_mut()?.in_place_mut()
+    }
 }
 
 /// The keyboard as a field reads it, with `clipboard` the host's.
@@ -58,7 +71,8 @@ fn key_input<'a>(ctx: &GestureCtx, clipboard: &'a mut Clip) -> KeyInput<'a> {
     }
 }
 
-/// **What the owner makes of `typed`**, reported: the element answers it.
+/// **What the owner makes of `typed`**, reported: an element answers it, a
+/// marker's name is given or given up here.
 fn answer(
     host: &mut Host,
     out: &mut Vec<GestureEffect>,
@@ -66,15 +80,23 @@ fn answer(
     owner: Owner,
     typed: Typed,
 ) {
-    let events = host
-        .window_def_mut(ctx.def_id)
-        .and_then(|t| t.find_mut(owner.id))
-        .and_then(|w| match &mut w.kind {
-            WidgetKind::Custom(el) => Some(in_place::answer(&mut **el, typed)),
-            _ => None,
-        });
-    if let Some(events) = events {
-        super::element::report(host, out, ctx, owner.id, events);
+    if owner.marker {
+        match typed {
+            Typed::Given => commit(host, out, ctx.def_id),
+            Typed::Left => cancel(host, out, ctx.def_id),
+            Typed::Edited | Typed::Taken => {}
+        }
+    } else {
+        let events = host
+            .window_def_mut(ctx.def_id)
+            .and_then(|t| t.find_mut(owner.id))
+            .and_then(|w| match &mut w.kind {
+                WidgetKind::Custom(el) => Some(in_place::answer(&mut **el, typed)),
+                _ => None,
+            });
+        if let Some(events) = events {
+            super::element::report(host, out, ctx, owner.id, events);
+        }
     }
     out.push(GestureEffect::Redraw(ctx.def_id));
 }
@@ -82,6 +104,11 @@ fn answer(
 /// **The name given as the hand leaves it**: a press elsewhere, or the focus
 /// going.
 fn give_leaving(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, owner: Owner) {
+    if owner.marker {
+        commit(host, out, ctx.def_id);
+        out.push(GestureEffect::Redraw(ctx.def_id));
+        return;
+    }
     let events = host
         .window_def_mut(ctx.def_id)
         .and_then(|t| t.find_mut(owner.id))
@@ -101,6 +128,12 @@ pub(super) fn key(
     clipboard: &mut Clip,
 ) -> Option<Vec<GestureEffect>> {
     let owner = owner(host, ctx.def_id)?;
+    if owner.marker && matches!(key, Key::Tab) {
+        if let Some(naming) = naming_mut(host, ctx.def_id, owner.id) {
+            naming.on_time = !naming.on_time;
+        }
+        return Some(vec![GestureEffect::Redraw(ctx.def_id)]);
+    }
     let mut input = key_input(ctx, clipboard);
     let field = field(host, ctx.def_id, owner)?;
     let typed = field.key(key, &mut input);
@@ -177,6 +210,9 @@ pub(super) fn press(
     clicks: u32,
 ) -> Option<Pressed> {
     let owner = owner(host, ctx.def_id)?;
+    if owner.marker && on_card(host, ctx.def_id, owner.id, (cx, cy)) {
+        out.push(GestureEffect::Redraw(ctx.def_id));
+    }
     if with_input(host, ctx, owner, clicks, |f, input| {
         f.press((cx, cy), input)
     }) == Some(true)
@@ -184,8 +220,11 @@ pub(super) fn press(
         out.push(GestureEffect::Redraw(ctx.def_id));
         return Some(Pressed::Field);
     }
-    let on_owner =
-        super::popups::at_widget(host, ctx, owner.id).is_some_and(|at| at.rect.contains(cx, cy));
+    if owner.marker && card_rect(host, ctx.def_id, owner.id).is_some_and(|r| r.contains(cx, cy)) {
+        return Some(Pressed::Field);
+    }
+    let on_owner = !owner.marker
+        && super::popups::at_widget(host, ctx, owner.id).is_some_and(|at| at.rect.contains(cx, cy));
     give_leaving(host, out, ctx, owner);
     Some(if on_owner {
         Pressed::Given
@@ -203,7 +242,7 @@ pub(super) fn drag(host: &mut Host, ctx: &GestureCtx, (cx, cy): (f64, f64)) {
 
 /// The I-beam over the field, where a name is open.
 pub(super) fn pointer(host: &Host, ctx: &GestureCtx, at: (f64, f64)) -> Option<Pointer> {
-    let (_, field) = host.window_def(ctx.def_id)?.in_place()?;
+    let (_, _, field) = host.window_def(ctx.def_id)?.in_place()?;
     field.contains(at).then_some(Pointer::Text)
 }
 
@@ -224,7 +263,7 @@ pub(super) fn paste_at(
 
 /// What is selected in the name open in window `def`, as text.
 pub(super) fn selected_text(host: &Host, def: i32) -> Option<String> {
-    host.window_def(def)?.in_place()?.1.selected_text()
+    host.window_def(def)?.in_place()?.2.selected_text()
 }
 
 /// **The focus left widget `id` of window `def`**: a name open over it is
@@ -236,7 +275,7 @@ pub(super) fn focus_left(
     def: i32,
     id: i32,
 ) {
-    let Some(owner) = owner(host, def).filter(|o| o.id == id) else {
+    let Some(owner) = owner(host, def).filter(|o| o.id == id && !o.marker) else {
         return;
     };
     let events = host
@@ -247,4 +286,144 @@ pub(super) fn focus_left(
         super::element::report(host, out, ctx, owner.id, events);
     }
     out.push(GestureEffect::Redraw(def));
+}
+
+/// The card open on widget `id` of window `def`, to edit.
+fn naming_mut(host: &mut Host, def: i32, id: i32) -> Option<&mut Naming> {
+    host.window_def_mut(def)?
+        .find_mut(id)?
+        .kind
+        .editor_mut()?
+        .naming
+        .as_mut()
+}
+
+/// Where the card open on widget `id` was drawn, as a whole.
+fn card_rect(host: &Host, def: i32, id: i32) -> Option<Rect> {
+    let naming = host
+        .window_def(def)?
+        .find(id)?
+        .kind
+        .editor()?
+        .naming
+        .as_ref()?;
+    naming.card()
+}
+
+/// **A press on the card that is not on the field the keys go to**: on the
+/// other field, the keys go there; on a colour, it is the marker's. Whether
+/// it changed anything.
+fn on_card(host: &mut Host, def: i32, id: i32, at: (f64, f64)) -> bool {
+    let Some(naming) = naming_mut(host, def, id) else {
+        return false;
+    };
+    let other = if naming.on_time {
+        &naming.field
+    } else {
+        &naming.time
+    };
+    if other.contains(at) {
+        naming.on_time = !naming.on_time;
+        return true;
+    }
+    let Some(k) = naming
+        .swatches()
+        .iter()
+        .position(|r| r.contains(at.0, at.1))
+    else {
+        return false;
+    };
+    naming.color = k
+        .checked_sub(1)
+        .and_then(|k| crate::host::markers::COLORS.get(k))
+        .map(|c| (*c).to_string());
+    true
+}
+
+/// **Opens the card of marker `index`** of widget `id`: its text selected
+/// whole so the first key replaces it, its time in seconds beside it, and
+/// its colour.
+pub(super) fn open_marker(host: &mut Host, def_id: i32, id: i32, index: usize) -> bool {
+    // the size a tab's text is, since the card stands where the tab does
+    let size = crate::host::popup::tip_size(host.metrics_for(def_id));
+    let Some(editor) = host
+        .window_def_mut(def_id)
+        .and_then(|t| t.find_mut(id))
+        .and_then(|w| w.kind.editor_mut())
+    else {
+        return false;
+    };
+    let Some(marker) = editor.marks().get(index) else {
+        return false;
+    };
+    let seconds = marker.time / editor.sample_rate.max(1.0);
+    let time = format!("{seconds:.3}");
+    editor.naming = Some(Naming {
+        index,
+        field: Box::new(InPlace::whole(&marker.label, size)),
+        time: Box::new(InPlace::whole(&time, size)),
+        on_time: false,
+        color: marker.color.clone(),
+        swatches: Default::default(),
+        drawn: Default::default(),
+    });
+    true
+}
+
+/// **A time as the card's field reads it**: seconds (`12.5`), or minutes
+/// and seconds (`1:02.5`), from 0; `None` for anything else.
+fn seconds(text: &str) -> Option<f64> {
+    text.trim()
+        .replace(',', ".")
+        .split(':')
+        .try_fold(0.0_f64, |at, part| {
+            part.trim().parse::<f64>().ok().map(|n| at * 60.0 + n)
+        })
+        .filter(|s| s.is_finite() && *s >= 0.0)
+}
+
+/// **Gives the marker being edited in window `def_id` what its card says**,
+/// and reports the markers when it changed. A time the field cannot read
+/// leaves the marker where it was.
+pub(super) fn commit(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
+    let Some((id, naming, mut markers, rate)) = take(host, def_id) else {
+        return;
+    };
+    out.push(GestureEffect::Redraw(def_id));
+    let held = &markers[naming.index];
+    let time = seconds(naming.time.value()).map_or(held.time, |s| (s * rate).round());
+    let label = naming.field.typed().to_string();
+    if held.time == time && held.label == label && held.color == naming.color {
+        return;
+    }
+    markers[naming.index] = crate::host::widget::Marker {
+        time,
+        label,
+        color: naming.color,
+    };
+    markers.sort_by(|a, b| a.time.total_cmp(&b.time));
+    super::nav::set_markers(host, out, def_id, id, markers);
+}
+
+/// **Leaves the card unwritten**: the marker keeps what it had.
+fn cancel(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
+    take(host, def_id);
+    out.push(GestureEffect::Redraw(def_id));
+}
+
+/// The card open in window `def_id`, closed: the widget, the card as it was
+/// left, the markers it was over and the rate of their axis; `None` where
+/// none was open, or where the marker it edits is no longer there.
+fn take(
+    host: &mut Host,
+    def_id: i32,
+) -> Option<(i32, Naming, Vec<crate::host::widget::Marker>, f64)> {
+    let owner = owner(host, def_id).filter(|o| o.marker)?;
+    let editor = host
+        .window_def_mut(def_id)
+        .and_then(|t| t.find_mut(owner.id))
+        .and_then(|w| w.kind.editor_mut())?;
+    let naming = editor.naming.take()?;
+    let rate = editor.sample_rate.max(1.0);
+    (naming.index < editor.marks().len()).then(|| (owner.id, naming, editor.marks().to_vec(), rate))
 }
