@@ -381,7 +381,7 @@ impl Multitrack {
             .filter(|(i, _)| !held.contains(i) && (self.row(*i) - row).abs() <= f32::EPSILON)
             .flat_map(|(_, clip)| [clip.place.offset, clip.place.offset + clip.place.dur])
             .chain(input.time.and_then(|t| t.cursor))
-            .chain(self.editor.markers.iter().map(|m| m.time));
+            .chain(self.editor.marks().iter().map(|m| m.time));
         let mut best = 0.0;
         let mut nearest = f64::INFINITY;
         for edge in edges {

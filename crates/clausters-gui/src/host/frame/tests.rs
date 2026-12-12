@@ -281,7 +281,7 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         sel_max: 0.0,
         link: None,
         offset: 0.0,
-        markers: Vec::new(),
+        markers: None,
         spans: None,
         naming: None,
     }

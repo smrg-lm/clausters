@@ -363,26 +363,45 @@ pub(super) fn transport_follows_selection(
     host.set_loop((len > 0.0).then(|| (start, start + len as u64)));
 }
 
-/// **The marker a press at `cx` landed on**, over the strip it was drawn in --
-/// asked of the group's *current* window, since the axis may have moved since
-/// the markers were set.
+/// **The marker a press at `(cx, cy)` landed on**, in the markers' lane of
+/// the ruler strip widget `id` draws, asked of the group's *current*
+/// window, since the axis may have moved since the markers were set. `None`
+/// off the lane: the ticks' row under a marker's tag is the axis' own.
 pub(super) fn marker_under(
     host: &Host,
     def_id: i32,
     id: i32,
     strip: Rect,
-    markers: &[crate::host::widget::Marker],
-    cx: f64,
+    (cx, cy): (f64, f64),
 ) -> Option<usize> {
+    let (lane, editor) = marker_lane(host, def_id, id, strip)?;
+    if !lane.contains(cx, cy) {
+        return None;
+    }
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
-    crate::host::markers::at(strip, &nav, markers, cx, host.metrics_for(def_id))
+    crate::host::markers::at(lane, &nav, editor.marks(), cx, host.metrics_for(def_id))
 }
 
-/// **The tab of the marker under `(x, y)`**, on a ruler strip: its name, in
-/// its colour, over its arrow, shown as soon as the pointer is on it
-/// ([`crate::host::markers::tab`]). `None` off every marker, and over one
-/// whose name is being typed, which is drawn where it is.
+/// **The markers' lane of the ruler strip widget `id` draws**, as it is
+/// drawn, and the widget's axis; `None` where its axis states no markers.
+fn marker_lane(
+    host: &Host,
+    def_id: i32,
+    id: i32,
+    strip: Rect,
+) -> Option<(Rect, &crate::host::widget::EditorProps)> {
+    let editor = host.widget_kind(def_id, id)?.editor()?;
+    let lane = editor
+        .split_strip(strip, host.metrics_for(def_id))
+        .lane(crate::host::ruler::lanes::Lane::Markers)?;
+    Some((lane, editor))
+}
+
+/// **The tab of the marker under `(x, y)`**, in a ruler's markers' lane: its
+/// name, in its colour, over its tag, shown as soon as the pointer is on it
+/// where the tag cuts it ([`crate::host::markers::tab`]). `None` off every
+/// marker, and over one whose name is being typed, which is on its tab.
 pub(super) fn marker_tab(
     host: &Host,
     ctx: &GestureCtx,
@@ -400,24 +419,15 @@ pub(super) fn marker_tab(
             }
             _ => None,
         })?;
-    if !strip.contains(x, y) {
-        return None;
-    }
-    let editor = host.widget_kind(ctx.def_id, id)?.editor()?;
+    let i = marker_under(host, ctx.def_id, id, strip, (x, y))?;
+    let (lane, editor) = marker_lane(host, ctx.def_id, id, strip)?;
     let m = host.metrics_for(ctx.def_id);
-    // the ticks' part of the strip, where the arrows stand, as it is drawn
-    let strip = match editor.spans {
-        Some(_) => crate::host::frame::span_lane(m, strip, editor.dir).1,
-        None => strip,
-    };
-    let i = marker_under(host, ctx.def_id, id, strip, &editor.markers, x)?;
     if editor.naming.as_ref().is_some_and(|n| n.index == i) {
         return None;
     }
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
-    let (text, hue, anchor) =
-        crate::host::markers::tab(strip, &nav, &editor.markers, i, editor.dir, m)?;
+    let (text, hue, anchor) = crate::host::markers::tab(lane, &nav, editor.marks(), i, m)?;
     Some(crate::host::popup::Tip {
         widget: id,
         text,
@@ -446,11 +456,11 @@ pub(super) fn set_markers(
     else {
         return;
     };
-    editor.markers = markers;
+    editor.markers = Some(markers);
     let args = std::iter::once(OscType::String("markers".into()))
         .chain(
             host.widget_kind(def_id, id)
-                .and_then(|k| k.editor().map(|e| e.markers.clone()))
+                .and_then(|k| k.editor().map(|e| e.marks().to_vec()))
                 .unwrap_or_default()
                 .iter()
                 .flat_map(|m| {

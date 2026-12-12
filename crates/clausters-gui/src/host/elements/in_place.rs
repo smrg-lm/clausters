@@ -28,6 +28,7 @@ use std::cell::Cell;
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Color;
 
 use super::text::Text;
 use crate::host::clipboard::Clip;
@@ -90,6 +91,32 @@ impl InPlace {
         std::mem::replace(&mut self.field.invalid, invalid)
     }
 
+    /// **Drawn in `rect`**, cut to `clip`: on the view's ground, so nothing
+    /// under it shows through, or on `on`, a ground its owner drew.
+    fn draw_cut(
+        &self,
+        d: &mut Draw,
+        rect: Rect,
+        clip: Option<Rect>,
+        scale: f32,
+        on: Option<Color>,
+    ) {
+        let outer = d.mesh.clip();
+        let cut = match (outer, clip) {
+            (Some(o), Some(c)) => Some(o.intersect(c)),
+            (o, c) => o.or(c),
+        };
+        d.mesh.set_clip(cut);
+        if on.is_none() {
+            let ground = d.theme.background;
+            d.mesh.rect(rect, ground);
+        }
+        self.field.draw_in(d, rect, scale, true, on);
+        d.mesh.set_clip(outer);
+        let seen = cut.map_or(rect, |c| rect.intersect(c));
+        self.drawn.set(Some(Drawn { rect, seen, scale }));
+    }
+
     /// `input`, placed on the field as it was drawn.
     fn on<'a>(&self, input: &Input<'a>) -> Option<Input<'a>> {
         let drawn = self.drawn.get()?;
@@ -110,18 +137,12 @@ impl InPlaceField for InPlace {
     /// On the ground of the view, so nothing under it shows through, with
     /// its caret and its selection.
     fn draw(&self, d: &mut Draw, rect: Rect, clip: Option<Rect>, scale: f32) {
-        let outer = d.mesh.clip();
-        let cut = match (outer, clip) {
-            (Some(o), Some(c)) => Some(o.intersect(c)),
-            (o, c) => o.or(c),
-        };
-        d.mesh.set_clip(cut);
-        let ground = d.theme.background;
-        d.mesh.rect(rect, ground);
-        self.field.draw_in(d, rect, scale, true);
-        d.mesh.set_clip(outer);
-        let seen = cut.map_or(rect, |c| rect.intersect(c));
-        self.drawn.set(Some(Drawn { rect, seen, scale }));
+        self.draw_cut(d, rect, clip, scale, None);
+    }
+
+    /// With no ground of its own: its owner's shows.
+    fn draw_on(&self, d: &mut Draw, rect: Rect, scale: f32, ground: Color) {
+        self.draw_cut(d, rect, None, scale, Some(ground));
     }
 
     fn contains(&self, at: (f64, f64)) -> bool {

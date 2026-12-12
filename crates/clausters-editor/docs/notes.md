@@ -57,10 +57,12 @@ With any tool:
 A note made is selected. With **Snap to grid** on (`G`) a note drawn or moved
 lands on the grid.
 
-The ruler shows the sequence's **markers**, each an arrow of its own colour
-with its name on a tab while the pointer is on it. `Ctrl`+click on the ruler
-adds a marker there (type its name, Enter) or removes the one under the
-pointer, and a double click on one renames it, each one step of the history.
+The ruler shows the sequence's **markers** in a lane of their own over its
+ticks: each a mark at its time and its name after it on a tag of its own
+colour. A name cut short by the next marker shows whole on a tab while the
+pointer is on it. `Ctrl`+click on the ruler adds a marker there (type its
+name on the tab that opens, Enter) or removes the one under the pointer, and
+a double click on one renames it, each one step of the history.
 A marker stands on a beat, so it keeps its place in the music when the tempo
 changes.
 

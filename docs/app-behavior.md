@@ -1092,7 +1092,8 @@ code that keeps it lives.
   document behind it is not reached while it holds the focus.
 - **A name typed in place is a text field, whole.** Where a view opens a
   field over a label (a track's name on its header, an entry of the file
-  list, a marker on a ruler), the label under it is not drawn, the name
+  list, a marker on a ruler, whose name is typed on its tab over its tag),
+  the label under it is not drawn, the name
   opens selected so the
   first key replaces it, the window's undo, cut, copy, paste and select all
   are the field's, a key the field does not take acts on nothing behind

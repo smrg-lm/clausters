@@ -62,10 +62,11 @@ list can be edited meanwhile. Its markers are the exception.
 
 ### Markers
 
-The time ruler shows the take's **markers**, each an arrow of its own colour
-with its name on a tab while the pointer is on it. `Ctrl`+click on the ruler
-adds a marker there (type its name, Enter) or removes the one under the
-pointer, and a double click on one renames it: each is one step of the
+The time ruler shows the take's **markers** in a lane of their own under
+its ticks: each a mark at its time and its name after it on a tag of its own
+colour. A name cut short by the next marker shows whole on a tab while the
+pointer is on it. `Ctrl`+click on the ruler adds a marker there (type its
+name on the tab that opens, Enter) or removes the one under the pointer, and a double click on one renames it: each is one step of the
 file's history, and can be done while the file plays. A cut takes the
 markers inside it and pulls the later ones in; a paste pushes the ones after
 the cursor out by what it put in.

@@ -317,8 +317,9 @@ impl Curve {
     /// a ruler stacked with it starts its ticks at the same pixel.
     fn regions(&self, rect: Rect, indent: f32, m: &Metrics) -> Regions {
         let outer = controls::body_rect(rect, self.label.is_some(), m);
-        let ruled = self.editor.strip() && outer.h > m.ruler_h * 2.0;
-        let strip_h = if ruled { m.ruler_h } else { 0.0 };
+        let strip_h = self.editor.strip_h(m);
+        let ruled = strip_h > 0.0 && outer.h > strip_h * 2.0;
+        let strip_h = if ruled { strip_h } else { 0.0 };
         let gutter = if !self.editor.y_strip() {
             0.0
         } else {

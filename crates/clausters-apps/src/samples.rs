@@ -316,8 +316,8 @@ pub fn window(w: &Window<'_>) -> Value {
                 lane_ruler.map_or_else(|| json!({"type": "layout", "weight": 1}), |r| r.widget()),
             );
         }
-        if ruler.is_some() {
-            column.push(json!({"type": "layout", "h": crate::ruler::HEIGHT}));
+        if let Some(ruler) = &ruler {
+            column.push(json!({"type": "layout", "h": ruler.height()}));
         }
         children.push(
             json!({"type": "layout", "flow": "col", "margin": 0, "hug": true, "children": column}),
@@ -509,8 +509,8 @@ mod tests {
         assert_eq!(column[0]["axes"]["y"]["dir"], "left", "facing the views");
         assert_eq!(
             column[2]["h"],
-            crate::ruler::HEIGHT,
-            "the time ruler's slot"
+            crate::ruler::HEIGHT + crate::ruler::LANE,
+            "the time ruler's slot, its markers' lane with it"
         );
         let (pane, lane) = (&views["children"][0], &views["children"][1]);
         assert_eq!(pane["children"][0]["axes"]["y"]["strip"], false);

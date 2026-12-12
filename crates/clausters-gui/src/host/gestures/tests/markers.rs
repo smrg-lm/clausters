@@ -12,7 +12,7 @@ use super::*;
 fn a_marker_is_named_where_it_is_put() {
     let mut host = host_from(
         r#"{"type":"window","margin":0,"layout":"col","children":[
-            {"id":60,"type":"field","link":9,"h":20},
+            {"id":60,"type":"field","link":9,"markers":[]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
              "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
@@ -24,10 +24,8 @@ fn a_marker_is_named_where_it_is_put() {
     let mut ctrl = GestureCtx::new(1, 800, 400);
     ctrl.ctrl = true;
     let strip = placed_rect(&host, &ctx, 60);
-    let at = (
-        f64::from(strip.x + strip.w * 0.4),
-        f64::from(strip.y + strip.h * 0.5),
-    );
+    // in the markers' lane, along the top of a strip over its content
+    let at = (f64::from(strip.x + strip.w * 0.4), f64::from(strip.y + 3.0));
     let type_in = |g: &Gestures, host: &mut Host, text: &str| {
         text.chars()
             .flat_map(|c| key(g, host, &ctx, Key::Char(c)).unwrap())
@@ -87,15 +85,17 @@ fn a_marker_is_named_where_it_is_put() {
     assert_eq!(markers_of(&host, 60), (vec!["/go".to_string()], None));
 }
 
-/// **A marker's name is a tab of its colour, shown as the pointer reaches
-/// its arrow**: at once, with no rest, over the arrow; off the arrow there
-/// is none, and the tick row carries no name.
+/// **A marker reads `|name` in a lane of its own**: the strip grows by the
+/// lane, a name its tag holds whole has no tab, and one its tag cuts at the
+/// next marker shows whole on a tab of its colour as soon as the pointer is
+/// on it, over the tag; the ticks' row under a tag is the axis' own.
 #[test]
-fn a_markers_name_shows_on_a_tab_as_the_pointer_reaches_it() {
+fn a_cut_name_shows_on_a_tab_as_the_pointer_reaches_it() {
     let mut host = host_from(
         r##"{"type":"window","margin":0,"layout":"col","children":[
-            {"id":60,"type":"field","link":9,"h":20,
-             "markers":[1000, "intro", "", 30000, "", "#ff0000"]},
+            {"id":60,"type":"field","link":9,
+             "markers":[1000, "intro", "", 20000, "the long name of a verse", "",
+                        20100, "b", "#ff0000"]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
              "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
@@ -105,6 +105,12 @@ fn a_markers_name_shows_on_a_tab_as_the_pointer_reaches_it() {
     let mut g = Gestures::default();
     let ctx = GestureCtx::new(1, 800, 400);
     let strip = placed_rect(&host, &ctx, 60);
+    let m = host.metrics_for(1);
+    assert_eq!(
+        strip.h,
+        m.ruler_h + crate::host::ruler::lanes::lane_h(m),
+        "the ticks' row and the markers' lane"
+    );
     let mid = (
         f64::from(strip.x + strip.w * 0.6),
         f64::from(strip.y + strip.h * 0.5),
@@ -114,21 +120,48 @@ fn a_markers_name_shows_on_a_tab_as_the_pointer_reaches_it() {
     let x_of = |t: f64| {
         f64::from(axis.body.x) + f64::from(axis.body.w) * (t - axis.nav.start) / axis.nav.len
     };
-    let y = f64::from(strip.y + strip.h * 0.8);
+    let lane_y = f64::from(strip.y + 3.0);
     let tip = |host: &Host| host.popups(1).and_then(|p| p.tip.clone());
 
-    g.hover(&mut host, &ctx, Some((x_of(1000.0), y)));
-    let shown = tip(&host).expect("a tab, at once");
-    assert_eq!(shown.text, "intro");
-    assert_eq!(shown.fill, Some(crate::host::markers::Hue::Series(0)));
+    g.hover(&mut host, &ctx, Some((x_of(1000.0), lane_y)));
+    assert!(tip(&host).is_none(), "held whole by its tag");
+    g.hover(&mut host, &ctx, Some((x_of(20000.0), lane_y)));
+    let shown = tip(&host).expect("a cut name, at once");
+    assert_eq!(shown.text, "the long name of a verse");
+    assert_eq!(shown.fill, Some(crate::host::markers::Hue::Series(1)));
     assert!(
-        shown.anchor.x <= x_of(1000.0) as f32
-            && x_of(1000.0) as f32 <= shown.anchor.x + shown.anchor.w
+        shown.anchor.x <= x_of(20000.0) as f32
+            && x_of(20000.0) as f32 <= shown.anchor.x + shown.anchor.w
     );
+    // off every marker, and under the tag in the ticks' row, none
+    g.hover(&mut host, &ctx, Some((x_of(10000.0), lane_y)));
+    assert!(tip(&host).is_none(), "off every marker");
+    let ticks_y = f64::from(strip.y + strip.h - 2.0);
+    g.hover(&mut host, &ctx, Some((x_of(20000.0), ticks_y)));
+    assert!(tip(&host).is_none(), "the ticks' row");
+}
 
-    // off the arrow, no tab; a marker with no name has none either
-    g.hover(&mut host, &ctx, Some((x_of(15000.0), y)));
-    assert!(tip(&host).is_none(), "off every arrow");
-    g.hover(&mut host, &ctx, Some((x_of(30000.0), y)));
-    assert!(tip(&host).is_none(), "a marker with no name");
+/// **A ruler whose axis states no markers keeps no lane for them, and
+/// takes none by hand**: a Ctrl+click on it adds nothing.
+#[test]
+fn a_ruler_with_no_markers_takes_none() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"col","children":[
+            {"id":60,"type":"field","link":9},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,1000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut g = Gestures::default();
+    let mut ctrl = GestureCtx::new(1, 800, 400);
+    ctrl.ctrl = true;
+    let strip = placed_rect(&host, &ctrl, 60);
+    assert_eq!(strip.h, host.metrics_for(1).ruler_h, "no lane");
+    let at = (f64::from(strip.x + strip.w * 0.4), f64::from(strip.y + 3.0));
+    let effects = g.press(&mut host, &ctrl, at.0, at.1);
+    g.release(&mut host, &ctrl, at.0, at.1);
+    assert!(!has_emit_tag(&effects, 60, "markers"));
+    assert_eq!(markers_of(&host, 60), (vec![], None));
 }

@@ -546,10 +546,13 @@ pub struct EditorProps {
     /// dragging one onto another lane -- and an edit that re-frames the view is
     /// the window starting over under the hand that made it.
     pub autofit: bool,
-    /// **The labelled points on this axis** ([`Marker`]). They are the ruler's,
-    /// and a ruler is a strip every timeline view can reserve, so they ride
-    /// here with the rest of the chrome rather than on one widget kind.
-    pub markers: Vec<Marker>,
+    /// **The labelled points on this axis** ([`Marker`]), `None` when the
+    /// axis states none. They are the ruler's, and a ruler is a strip every
+    /// timeline view can reserve, so they ride here with the rest of the
+    /// chrome rather than on one widget kind. A ruler given them, even an
+    /// empty list, keeps a lane for them and takes them by hand
+    /// (`ruler::lanes`); one given none has neither.
+    pub markers: Option<Vec<Marker>>,
     /// **The labelled spans on this axis** ([`Span`]), `None` when the axis
     /// states none: a ruler given them, even an empty list, keeps a lane for
     /// them, so a span added or taken away moves nothing else on the strip.
@@ -574,9 +577,82 @@ pub struct Naming {
     pub field: Box<dyn super::in_place::InPlaceField>,
     /// Whether the marker was added by the gesture that opened the name.
     pub added: bool,
+    /// **Where its tab stands**, as the ruler last drew the marker, and in
+    /// the colour it was drawn in: what the popup layer types the name on,
+    /// over everything, as the marker's tab is drawn while the pointer is on
+    /// it. `None` while the marker is off the axis. Shared by the copies of
+    /// the name, since the frame draws a ruler from a copy of its props
+    /// ([`Naming::tab`], [`Naming::set_tab`]).
+    pub drawn: std::sync::Arc<std::sync::Mutex<Option<NamingTab>>>,
+}
+
+/// Where a marker's tab stands, and its colour ([`Naming::drawn`]).
+pub type NamingTab = (
+    clausters_gui_draw::rect::Rect,
+    clausters_gui_draw::theme::Color,
+);
+
+impl Naming {
+    /// Where its tab stands, as the ruler last drew the marker.
+    #[must_use]
+    pub fn tab(&self) -> Option<NamingTab> {
+        *self
+            .drawn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Keeps where its tab stands, as the ruler draws the marker.
+    pub fn set_tab(&self, tab: Option<NamingTab>) {
+        *self
+            .drawn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = tab;
+    }
 }
 
 impl EditorProps {
+    /// **The markers on this axis**, none where it states none.
+    #[must_use]
+    pub fn marks(&self) -> &[Marker] {
+        self.markers.as_deref().unwrap_or_default()
+    }
+
+    /// **How thick the view's own time-ruler strip is**: none where it draws
+    /// none, else the row of its ticks and a lane for each kind its axis
+    /// states (`ruler::lanes`).
+    #[must_use]
+    pub(crate) fn strip_h(&self, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
+        if self.strip() {
+            crate::host::ruler::lanes::thickness(&self.lanes(), m)
+        } else {
+            0.0
+        }
+    }
+
+    /// **The lanes its time ruler keeps** beside its ticks, one for each
+    /// kind the axis states even as an empty list, in the order they stack
+    /// away from the ticks.
+    #[must_use]
+    pub(crate) fn lanes(&self) -> Vec<crate::host::ruler::lanes::Lane> {
+        use crate::host::ruler::lanes::{self, Lane};
+        lanes::of(|lane| match lane {
+            Lane::Markers => self.markers.is_some(),
+            Lane::Spans => self.spans.is_some(),
+        })
+    }
+
+    /// **`strip` laid out** for this axis: the row of its ticks and its
+    /// lanes, on the side its `dir` faces.
+    #[must_use]
+    pub(crate) fn split_strip(
+        &self,
+        strip: clausters_gui_draw::rect::Rect,
+        m: &clausters_gui_draw::metrics::Metrics,
+    ) -> crate::host::ruler::lanes::Split {
+        crate::host::ruler::lanes::split(strip, self.dir, &self.lanes(), m)
+    }
+
     /// The chrome of a **free-standing** ruler strip: the shared parse with
     /// `dir` defaulting to [`RulerDir::Down`], because a document that places
     /// a ruler of its own places it above what it rules.
@@ -632,10 +708,7 @@ impl EditorProps {
                 .map(|n| n as i32),
             offset: number_f64(props, "offset", 0.0).max(0.0),
             autofit: props.get("autofit").and_then(truthy).unwrap_or(true),
-            markers: props
-                .get("markers")
-                .and_then(parse_markers)
-                .unwrap_or_default(),
+            markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
             naming: None,
         }
@@ -844,7 +917,7 @@ impl EditorProps {
                 Some(markers) => {
                     // the owner's markers are the ones there are: a name
                     // being typed was over the ones they replace
-                    self.markers = markers;
+                    self.markers = Some(markers);
                     self.naming = None;
                     true
                 }

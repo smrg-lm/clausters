@@ -3515,7 +3515,7 @@ def page_json(display_list: dict) -> str:
     return json.dumps({k: display_list[k] for k in SCORE_PAGE
                        if k in display_list})
 
-def timeruler(*, h: float = 20.0, autofit: bool | None = None, cursor: float | None = None,
+def timeruler(*, h: float | None = None, autofit: bool | None = None, cursor: float | None = None,
               ruler: str | None = None, dir: str | None = None, sample_rate: float | None = None,
               tempo: float | None = None, tempo_map=None, beat_at: float | None = None, quant: float | None = None,
               link: int | None = None, theme: dict | None = None, color: str | None = None,
@@ -3543,17 +3543,20 @@ def timeruler(*, h: float = 20.0, autofit: bool | None = None, cursor: float | N
     host assigns.)
 
     ``markers`` are the **labelled points on the time axis**: ``(time, label,
-    color)`` triples (label and colour optional), drawn as an **arrow into the
-    ruler's ticks** -- never a line down the picture, which is what a playhead
-    and a selection band are. **Ctrl+click** on the ruler adds one, *numbered*,
-    with its name open where its label stands -- type over the number, Enter
-    (or a click elsewhere) gives it the name, Escape takes the marker away --
-    or removes the one under the pointer; a **double click** on one opens its
-    name to rename it, and a **click** puts the transport at the exact time it
-    was placed at rather than at the pixel the hand landed on. **What is clicked is the arrow**, with the usual slop
-    around it: the label is text on the tick row, and making a word the target
-    would give a marker called ``intro`` ten times the reach of one called
-    ``2``. An edit flows back as a flat ``"markers"`` event (``time label color
+    color)`` triples (label and colour optional), drawn in a **lane of their
+    own** beside the ticks as a mark at the marker's time with its name after
+    it on a rounded tag, ``|name``, and never a line down the picture, which
+    is what a playhead and a selection band are. A ruler given ``markers``, even
+    none, keeps that lane, so the first one added moves nothing; one given
+    none has no lane and takes no marker by hand. A name the tag cuts at the
+    next marker shows whole on a tab of the marker's colour as the pointer
+    reaches it. **Ctrl+click** on the ruler adds one, *numbered*, with its
+    name open on that tab (type over the number; Enter or a click elsewhere
+    gives it the name, Escape takes the marker away), or removes the one
+    under the pointer; a **double click** on one opens its name to
+    rename it, and a **click** puts the transport at the exact time it was
+    placed at rather than at the pixel the hand landed on. What is clicked is
+    the mark or the tag, in the markers' lane. An edit flows back as a flat ``"markers"`` event (``time label color
     ...``): the time and the text are what the owner is handed, and what it keeps
     against its own document.
 
@@ -3573,7 +3576,8 @@ def timeruler(*, h: float = 20.0, autofit: bool | None = None, cursor: float | N
     signal's are **strips** rather than widgets -- the press lands on the view --
     so the table is read from where the press landed: the bottom of a view that
     has a ruler answers with the ruler's table, whoever drew it. ``h`` is this
-    one's thickness in logical pixels.
+    one's thickness in logical pixels; left out, it is the host's: the row of
+    its ticks and a lane for each kind its axis states.
 
     ``dir`` says **which side its content is on**, and the ticks and numbers
     hug that edge so a tick touches the pixels it names: ``"down"`` (the
@@ -3585,11 +3589,11 @@ def timeruler(*, h: float = 20.0, autofit: bool | None = None, cursor: float | N
               track(clip(offset=0, dur=4, data=take), link=1),
               layout="col")
     """
-    extra = _drop_none(theme=theme, color=color)
+    extra = _drop_none(h=h, theme=theme, color=color)
     extra.update(_axes(axes, markers=_held(markers, _flat_markers), ruler=ruler, dir=dir, sample_rate=sample_rate,
                        tempo=tempo, tempo_map=_tempo_map(tempo_map), cursor=cursor,
                        beat_at=beat_at, quant=quant, link=link, autofit=autofit))
-    return node("field", id=id, h=h, **extra, **props)
+    return node("field", id=id, **extra, **props)
 
 def valueruler(rules: int, *, dir: str | None = None, theme: dict | None = None,
                color: str | None = None, id: int | None = None, **props) -> View:

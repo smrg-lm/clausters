@@ -51,53 +51,32 @@ pub(crate) fn draw_time_ruler(
     if strip.h <= 2.0 || strip.w <= 0.0 {
         return;
     }
-    // **the spans' lane**, along the edge away from the ticks, when the axis
-    // states spans; the ticks and the markers rule the rest
-    let strip = match &editor.spans {
-        Some(spans) => {
-            let (lane, ticks) = span_lane(d.m, strip, editor.dir);
-            draw_spans(d, lane, nav, spans);
-            ticks
-        }
-        None => strip,
-    };
+    // **the strip's lanes**, stacked away from the ticks: one for each kind
+    // the axis states, and the ticks in the row that is left
+    let split = editor.split_strip(strip, d.m);
+    if let (Some(lane), Some(spans)) = (split.lane(ruler::lanes::Lane::Spans), &editor.spans) {
+        draw_spans(d, lane, nav, spans);
+    }
     ruler::Ruler::new(time_scale(editor, rate, empty), editor.dir).draw(
         d,
-        strip,
-        strip,
+        split.ticks,
+        split.ticks,
         (nav.start, nav.len),
         ruler::Shared::default(),
     );
-    crate::host::markers::draw(
-        d,
-        strip,
-        nav,
-        &editor.markers,
-        editor.dir,
-        editor.naming.as_ref(),
-    );
+    if let Some(lane) = split.lane(ruler::lanes::Lane::Markers) {
+        crate::host::markers::draw(d, lane, nav, editor.marks(), editor.naming.as_ref());
+    }
 }
 
-/// **The lane a ruler's spans are drawn in, and what is left for its
-/// ticks**: a caption tall with a divider above and below it, along the edge
-/// away from the ticks, and never more than half the strip -- a strip too
-/// short for both keeps its ticks readable and draws its spans thinner. A
-/// curve's row draws its regions in the same lane along its top.
+/// **A lane for spans along the edge of `strip` away from the side `dir`
+/// faces, and what is left of it**: a ruler's lane ([`ruler::lanes`]), which a
+/// curve's row draws its regions in along its top.
 pub(crate) fn span_lane(m: &Metrics, strip: Rect, dir: RulerDir) -> (Rect, Rect) {
-    let h = (font::height(m.caption_scale) + 2.0 * m.divider_w)
-        .min(strip.h * 0.5)
-        .round();
-    if dir == RulerDir::Up {
-        (
-            Rect::new(strip.x, strip.y + strip.h - h, strip.w, h),
-            Rect::new(strip.x, strip.y, strip.w, strip.h - h),
-        )
-    } else {
-        (
-            Rect::new(strip.x, strip.y, strip.w, h),
-            Rect::new(strip.x, strip.y + h, strip.w, strip.h - h),
-        )
-    }
+    let lane = ruler::lanes::Lane::Spans;
+    let split = ruler::lanes::split(strip, dir, &[lane], m);
+    let none = Rect::new(strip.x, strip.y, strip.w, 0.0);
+    (split.lane(lane).unwrap_or(none), split.ticks)
 }
 
 /// **The spans over the visible window**, each a placed object's box in the
@@ -1358,16 +1337,7 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         }
         None => (theme.text, theme.background),
     };
-    over.set_clip(None);
-    over.round_rect(rect, m.radius_md, fill);
-    let (ax, ay) = place.arrow;
-    let base = if place.above {
-        rect.y + rect.h - m.divider_w
-    } else {
-        rect.y + m.divider_w
-    };
-    let half = m.tip_arrow + m.divider_w;
-    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
+    tip_card(over, &place, fill, m);
     let glyph = font::height(size);
     let end = place
         .key
@@ -1395,6 +1365,67 @@ fn tip_standing(over: &mut Mesh, tip: &popup::Tip, work: Rect, m: &Metrics, them
         );
     }
     rect
+}
+
+/// **A tooltip's card where it is placed**: rounded, in `fill`, with its
+/// arrow toward what it is the tip of.
+fn tip_card(over: &mut Mesh, place: &popup::TipPlace, fill: [f32; 4], m: &Metrics) {
+    let rect = place.rect;
+    over.set_clip(None);
+    over.round_rect(rect, m.radius_md, fill);
+    let (ax, ay) = place.arrow;
+    let base = if place.above {
+        rect.y + rect.h - m.divider_w
+    } else {
+        rect.y + m.divider_w
+    };
+    let half = m.tip_arrow + m.divider_w;
+    over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
+}
+
+/// **A marker's name as it is typed, on its tab**: the card a marker's tab
+/// is while the pointer is on it ([`draw_tip`]), of its colour, over its flag
+/// where the ruler last drew it (`Naming::tab`), placed by the same rule
+/// inside `work`, with the name typed on it in the ink that reads there. A
+/// few characters wide at least, so an empty name still shows where it goes.
+pub(super) fn draw_marker_names(
+    over: &mut Mesh,
+    placed: &[layout::Placed],
+    work: Rect,
+    theme: &Theme,
+) {
+    for p in placed {
+        let Some(naming) = p.widget.kind.editor().and_then(|e| e.naming.as_ref()) else {
+            continue;
+        };
+        let Some((anchor, fill)) = naming.tab() else {
+            continue;
+        };
+        // a flag scrolled out of what shows the ruler has no tab
+        let shown = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
+        if anchor.intersect(shown).w <= 0.0 {
+            continue;
+        }
+        let m = &p.metrics;
+        let th = p.widget.theme.as_deref().unwrap_or(theme);
+        let size = popup::tip_size(m);
+        let text = font::width(naming.field.value(), size).max(font::width("/address", size));
+        let h = m.line_xs + 2.0 * m.tip_y;
+        let w = 2.0 * m.tip_x + text + size;
+        let place = popup::place_card(anchor, (w, h), work, m);
+        over.set_ink(Ink::default());
+        tip_card(over, &place, fill, m);
+        let field = Rect::new(
+            place.rect.x + m.tip_x * 0.5,
+            place.rect.y,
+            (place.rect.w - m.tip_x).max(0.0),
+            place.rect.h,
+        );
+        naming
+            .field
+            .draw_on(&mut Draw::new(over, m, th), field, 1.0, fill);
+    }
+    over.set_clip(None);
 }
 
 /// Draws **what elements show in the popup layer of their own accord**

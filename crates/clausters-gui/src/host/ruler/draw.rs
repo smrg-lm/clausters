@@ -31,8 +31,7 @@ pub(crate) struct Look {
     pub plated: bool,
 }
 
-/// **How tall a tick is**, and how far down the strip its label sits: a
-/// marker's arrow stands in the ticks' row and never reaches the labels.
+/// **How tall a tick is**, and how far down the strip its label sits.
 pub(crate) const TICK_H: f32 = 6.0;
 const TICK_LABEL_TOP: f32 = 7.0;
 

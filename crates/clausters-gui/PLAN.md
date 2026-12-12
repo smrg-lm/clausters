@@ -265,6 +265,7 @@ by their headings:
 - G67-G69: Kept state, what a window is left as
 - G70-G74 — One status bar
 - G75 — The marker: one element on every ruler, and one that reads
+- G76: The ruler's lanes: a marker reads `|name` in a lane of its own
 
 ## K track — the widget API: a widget becomes an object
 

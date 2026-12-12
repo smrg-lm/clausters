@@ -424,11 +424,9 @@ impl Gestures {
             // marker is for. Anywhere else it is the ordinary placing, at the
             // time the pointer names.
             let marker = c.ruler.and_then(|strip| {
-                let markers = host
-                    .widget_kind(ctx.def_id, c.id)
-                    .and_then(|k| k.editor().map(|e| e.markers.clone()))?;
-                super::nav::marker_under(host, ctx.def_id, c.id, strip, &markers, cx)
-                    .and_then(|i| markers.get(i).map(|m| (i, m.time)))
+                let i = super::nav::marker_under(host, ctx.def_id, c.id, strip, (cx, cy))?;
+                let editor = host.widget_kind(ctx.def_id, c.id)?.editor()?;
+                editor.marks().get(i).map(|m| (i, m.time))
             });
             match marker {
                 // **A double click on a marker opens its name**: the first

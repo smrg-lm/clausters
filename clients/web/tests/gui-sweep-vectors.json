@@ -4506,7 +4506,6 @@
   "value": true,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "autofit": true
@@ -4520,7 +4519,6 @@
   "value": 3.5,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "cursor": 3.5
@@ -4534,7 +4532,6 @@
   "value": "beats",
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "unit": "beats"
@@ -4548,7 +4545,6 @@
   "value": "q",
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "dir": "q"
@@ -4562,7 +4558,6 @@
   "value": 3.5,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "sample_rate": 3.5
@@ -4576,7 +4571,6 @@
   "value": 3.5,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "tempo": 3.5
@@ -4590,7 +4584,6 @@
   "value": 3.5,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "beat_at": 3.5
@@ -4604,7 +4597,6 @@
   "value": 3.5,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "quant": 3.5
@@ -4618,7 +4610,6 @@
   "value": 7,
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "link": 7
@@ -4634,7 +4625,6 @@
   },
   "tree": {
    "type": "field",
-   "h": 20.0,
    "theme": {
     "accent": "#ff8800"
    }
@@ -4646,7 +4636,6 @@
   "value": "q",
   "tree": {
    "type": "field",
-   "h": 20.0,
    "color": "q"
   }
  },
@@ -4664,7 +4653,6 @@
   },
   "tree": {
    "type": "field",
-   "h": 20.0,
    "axes": {
     "x": {
      "unit": "beats",

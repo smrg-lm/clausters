@@ -29,12 +29,17 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-/// How tall the strip is, in logical pixels.
+/// How tall the row of the strip's ticks is, in logical pixels.
 pub const HEIGHT: f64 = 20.0;
 
-/// How much taller a strip that draws **spans** is: the lane the host keeps
-/// for them along its far edge, a caption tall with a divider on each side.
-pub const SPAN_LANE: f64 = 14.0;
+/// How much taller the strip is for each kind it carries in a **lane** of
+/// its own (its markers, its spans): the lane the host keeps for each
+/// beside the ticks, a caption tall with a divider on each side.
+pub const LANE: f64 = 14.0;
+
+/// The keys of an axis the host keeps a lane for, stated even as an empty
+/// list.
+const LANES: [&str; 2] = ["markers", "spans"];
 
 /// **What the ruler counts in.**
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,18 +195,25 @@ impl TimeRuler {
         x.insert("sample_rate".into(), json!(self.rate));
         x.insert("link".into(), json!(self.link));
         x.insert("dir".into(), json!(self.side.dir()));
-        // a strip that states spans keeps a lane for them
-        let lane = if x.contains_key("spans") {
-            SPAN_LANE
-        } else {
-            0.0
-        };
         json!({
             "type": "field",
             "id": self.id,
-            "h": HEIGHT + lane,
+            "h": self.height(),
             "axes": {"x": x},
         })
+    }
+
+    /// **How tall the strip is**: the row of its ticks and a lane for each
+    /// kind its axis states, markers or spans, even with none of them yet,
+    /// so the first one added moves nothing, and a slot beside the strip
+    /// that keeps its rows in line is as tall.
+    #[must_use]
+    pub fn height(&self) -> f64 {
+        let lanes = LANES
+            .iter()
+            .filter(|key| self.axis.contains_key(**key))
+            .count();
+        HEIGHT + LANE * lanes as f64
     }
 
     /// **A view under the strip**: in its unit, on its group, with no strip

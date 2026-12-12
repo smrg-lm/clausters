@@ -1056,9 +1056,7 @@ pub(crate) fn timeline_body(
     let strip = strip.min(h);
     y += strip;
     h -= strip;
-    if editor.strip() {
-        h = (h - metrics.ruler_h).max(0.0);
-    }
+    h = (h - editor.strip_h(metrics)).max(0.0);
     let indent = indent.min(w);
     x += indent;
     w = (w - indent).max(0.0);

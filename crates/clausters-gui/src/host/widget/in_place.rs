@@ -16,6 +16,7 @@ use std::fmt;
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Color;
 
 use super::element::{Input, Key, KeyInput};
 use crate::host::clipboard::Clip;
@@ -48,6 +49,11 @@ pub trait InPlaceField: fmt::Debug {
     /// **Draws it in `rect`**, cut to `clip`, at `scale`, on the ground of
     /// the view; where it is drawn is where a press finds it.
     fn draw(&self, d: &mut Draw, rect: Rect, clip: Option<Rect>, scale: f32);
+
+    /// **Draws it in `rect` on `ground`**, a ground its owner drew (a
+    /// marker's tab), in the ink that reads on it and with no box of its
+    /// own; where it is drawn is where a press finds it.
+    fn draw_on(&self, d: &mut Draw, rect: Rect, scale: f32, ground: Color);
 
     /// Whether `at` is on it, as it was drawn last.
     fn contains(&self, at: (f64, f64)) -> bool;

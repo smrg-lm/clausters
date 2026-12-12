@@ -288,7 +288,8 @@ pub(super) fn open_marker(
     index: usize,
     added: bool,
 ) -> bool {
-    let size = host.metrics_for(def_id).caption_scale;
+    // the size a tab's text is, since the name is typed on the marker's tab
+    let size = crate::host::popup::tip_size(host.metrics_for(def_id));
     let Some(editor) = host
         .window_def_mut(def_id)
         .and_then(|t| t.find_mut(id))
@@ -296,13 +297,14 @@ pub(super) fn open_marker(
     else {
         return false;
     };
-    let Some(marker) = editor.markers.get(index) else {
+    let Some(marker) = editor.marks().get(index) else {
         return false;
     };
     editor.naming = Some(Naming {
         index,
         field: Box::new(InPlace::whole(&marker.label, size)),
         added,
+        drawn: Default::default(),
     });
     true
 }
@@ -353,7 +355,7 @@ fn take(host: &mut Host, def_id: i32) -> Option<(i32, Naming, Vec<crate::host::w
         .and_then(|t| t.find_mut(owner.id))
         .and_then(|w| w.kind.editor_mut())?;
     let naming = editor.naming.take()?;
-    (naming.index < editor.markers.len()).then(|| (owner.id, naming, editor.markers.clone()))
+    (naming.index < editor.marks().len()).then(|| (owner.id, naming, editor.marks().to_vec()))
 }
 
 /// The widget's markers, written without being reported: what its owner
@@ -364,6 +366,6 @@ fn write(host: &mut Host, def_id: i32, id: i32, markers: Vec<crate::host::widget
         .and_then(|t| t.find_mut(id))
         .and_then(|w| w.kind.editor_mut())
     {
-        editor.markers = markers;
+        editor.markers = Some(markers);
     }
 }

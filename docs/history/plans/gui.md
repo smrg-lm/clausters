@@ -5884,6 +5884,47 @@ a reusable element, since any application with a ruler may need them.)*
   applications' half, the markers stated on the shared ruler and read back
   through one module, is `X75` (`docs/history/plans/apps.md`).
 
+## G76: The ruler's lanes: a marker reads `|name` in a lane of its own
+
+*(Opened and closed 2026-12-12 by the user, on four notes over the
+markers `G75` left: their arrows, squeezed into the ticks' row, read poorly
+and should stand in a short lane of their own over the ruler, made general
+enough that a lane for the meter's changes and other things can follow; the
+audio editor's ruler needs that lane too; with a lane of their own the names
+can be written in it whole, a mark and then the name on a rounded tag; and
+the name typed for a marker belongs on a popup in the style of the tab the
+pointer shows.)*
+
+- ✅ **G76 - A time ruler is its ticks and a lane for each kind it
+  carries, and a marker is a mark and a tag in its lane.** *(Done
+  2026-12-12.)* **`host::ruler::lanes`** holds the strip's rows once: a
+  `Lane` for each kind of thing an axis states beside its ticks (markers,
+  spans), stacked away from the ticks in one order (the markers against
+  them, the spans along the far edge), a lane's height, the strip's
+  thickness and where each lane stands. A lane is there because the axis
+  states the kind, even as an empty list, so `EditorProps::markers` became
+  an `Option` as `spans` already was; a ruler that states no markers keeps
+  no lane and takes none by hand. Everything that sized a view's strip by
+  `ruler_h` alone (the layout's timeline body, the hit test's ruler band,
+  a pane's ruler item, a roll's regions, a curve's regions, a free ruler's
+  natural size) asks `EditorProps::strip_h` or `lanes::thickness` instead,
+  and the applications' strip (`clausters_apps::ruler::TimeRuler::height`)
+  adds a lane for each kind it states, the audio editor's value-ruler column
+  keeping its slot as tall. **A marker** is a mark across its lane at its
+  time and its name after it on a rounded tag of its colour, whole up to
+  the next marker's mark; a name cut there shows whole on the tab the
+  pointer opens, which is shown for nothing else. The mark and the tag are
+  what a press and the pointer find, in the lane only, so the ticks' row
+  under a tag stays the axis'. **Its name is typed on that tab**: the ruler
+  keeps where the tag stands on the name being typed (`Naming::tab`, shared
+  by the copy of the props the frame draws a ruler from), and the popup
+  layer draws the tooltip's card there (`popup::place_card`, the placing
+  `place_tip` now calls) with the field on it, typed on the tab's colour in
+  the ink that reads there (`FieldLook::on`, `InPlaceField::draw_on`). Both
+  clients' `timeruler` leave `h` to the host unless told, so a strip is as
+  thick as its ticks and its lanes. A lane for a new kind is a `Lane`
+  variant, its statement in `EditorProps::lanes` and its drawing.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

@@ -251,7 +251,7 @@ pub(super) fn collect_widgets(
                         let h = if editor.ruler == super::Ruler::Off {
                             0.0
                         } else {
-                            m.ruler_h.min(p.rect.h)
+                            crate::host::ruler::lanes::thickness(&editor.lanes(), m).min(p.rect.h)
                         };
                         Rect::new(p.rect.x, p.rect.y + p.rect.h - h, p.rect.w, h)
                     } else {

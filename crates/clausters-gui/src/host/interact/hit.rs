@@ -296,7 +296,8 @@ fn chain_of(
 /// the where to be asked, and a [`GestureMap`] is asked by modifier alone.
 ///
 /// It is one band, because every view reserves it the same way: the bottom
-/// `Metrics::ruler_h` of the widget's rect, when its editor has a ruler on
+/// `EditorProps::strip_h` of the widget's rect (the row of its ticks and its
+/// lanes), when its editor has a ruler on
 /// (`lane_body`, `pianoroll::regions` and `timeline_body` all take it off the
 /// bottom). Read from the same numbers the drawing reserves it with, so the
 /// picture and the gesture cannot drift.
@@ -310,7 +311,7 @@ fn on_ruler(host: &Host, def_id: i32, p: &layout::Placed, y: f64) -> bool {
     if !editor.strip() {
         return false;
     }
-    let rh = host.metrics_for(def_id).ruler_h.min(p.rect.h);
+    let rh = editor.strip_h(host.metrics_for(def_id)).min(p.rect.h);
     let top = (p.rect.y + p.rect.h - rh) as f64;
     y >= top && y <= (p.rect.y + p.rect.h) as f64
 }

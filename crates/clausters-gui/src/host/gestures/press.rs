@@ -521,13 +521,15 @@ impl Gestures {
                 if strip.h <= 0.0 || !strip.contains(cx, cy) {
                     return false;
                 }
+                // an axis that states no markers keeps no lane for them, and
+                // takes none by hand
                 let Some(mut markers) = host
                     .widget_kind(def_id, id)
-                    .and_then(|k| k.editor().map(|e| e.markers.clone()))
+                    .and_then(|k| k.editor()?.markers.clone())
                 else {
                     return false;
                 };
-                match super::nav::marker_under(host, def_id, id, strip, &markers, cx) {
+                match super::nav::marker_under(host, def_id, id, strip, (cx, cy)) {
                     Some(i) => {
                         markers.remove(i);
                     }
@@ -561,7 +563,7 @@ impl Gestures {
                             .and_then(|t| t.find_mut(id))
                             .and_then(|w| w.kind.editor_mut())
                         {
-                            editor.markers = markers;
+                            editor.markers = Some(markers);
                         }
                         super::in_place::open_marker(host, def_id, id, index, true);
                         out.push(GestureEffect::Redraw(def_id));

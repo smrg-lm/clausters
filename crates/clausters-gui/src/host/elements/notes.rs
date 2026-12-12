@@ -587,7 +587,7 @@ impl Notes {
     /// The lanes, when there are any, take the bottom of the plane (and of the
     /// keyboard beside it, where their labels go).
     fn regions(&self, rect: Rect, indent: f32, m: &Metrics) -> pianoroll::Regions {
-        let mut r = pianoroll::regions(rect, self.editor.strip(), self.osc_markers, indent, m);
+        let mut r = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
         // the lane's tabs sit right over it
         let rows = self.rows_h(r.grid.h, m) + self.tabs_h(m);
         r.grid.h = (r.grid.h - rows).max(0.0);
@@ -625,10 +625,9 @@ impl Notes {
         }
         let full = pianoroll::regions(
             ctx.rect,
-            self.editor.strip(),
+            self.editor.strip_h(ctx.metrics),
             self.osc_markers,
             ctx.indent,
-            ctx.metrics,
         );
         let top = full.keyboard.y + full.keyboard.h;
         let cell = Rect::new(

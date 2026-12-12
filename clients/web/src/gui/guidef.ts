@@ -890,17 +890,21 @@ export interface TimelineOptions extends WidgetOptions {
     ruler?: string;
     /**
      * **The labelled points on the time axis**: `[time, label, color]` triples
-     * (label and colour optional), drawn as an **arrow into the ruler's
-     * ticks** -- never a line down the picture, which is what a playhead and a
-     * selection band are. **Ctrl+click** on the ruler adds one, numbered,
-     * with its name open where its label stands -- type over the number,
-     * Enter (or a click elsewhere) gives it the name, Escape takes the marker
-     * away -- or removes the one under the pointer; a **double click** on one
-     * opens its name to rename it, and a **click** puts the transport at the
-     * exact time it was placed at rather than at the pixel the hand landed on. **What is clicked is the arrow**, with the usual
-     * slop around it: the label is text on the tick row, and making a word the
-     * target would give a marker called `intro` ten times the reach of one
-     * called `2`. An edit flows back as a flat `"markers"` event (`time label
+     * (label and colour optional), drawn in a **lane of their own** beside the
+     * ticks as a mark at the marker's time with its name after it on a rounded
+     * tag, `|name`, and never a line down the picture, which is what a
+     * playhead and a selection band are. A ruler given `markers`, even none, keeps that
+     * lane, so the first one added moves nothing; one given none has no lane
+     * and takes no marker by hand. A name the tag cuts at the next marker
+     * shows whole on a tab of the marker's colour as the pointer reaches it.
+     * **Ctrl+click** on the ruler adds one, numbered, with its name open on
+     * that tab (type over the number; Enter or a click elsewhere gives it the
+     * name, Escape takes the marker away), or removes the one under the
+     * pointer; a **double click** on one opens its name to rename it, and a
+     * **click** puts the transport at the exact time it was placed at rather
+     * than at the pixel the hand landed on. What is clicked is the mark or the
+     * tag, in the markers' lane.
+     * An edit flows back as a flat `"markers"` event (`time label
      * color ...`): the time and the text are what the owner is handed, and what
      * it keeps against its own document.
      */
@@ -4194,7 +4198,9 @@ export function piano(
  * press lands on the view -- so the table is read from where the press landed:
  * the bottom of a view that has a ruler answers with the ruler's table, whoever
  * drew it.
- * `h` is this one's thickness in logical pixels.
+ * `h` is this one's thickness in logical pixels; left out, it is the host's:
+ * the row of its ticks and a lane for each kind its axis states (markers,
+ * spans), even as an empty list.
  */
 export function timeruler(
     options: TimelineOptions & {
@@ -4210,11 +4216,13 @@ export function timeruler(
         dir?: string;
     } = {},
 ): View {
-    const { h = 20, theme, dir, ...timeline } = options;
+    const { h, theme, dir, ...timeline } = options;
     return node("field", {
         ...timelineProps(timeline, {}, drop([["dir", dir]])),
-        h,
-        ...drop([["theme", theme]]),
+        ...drop([
+            ["h", h],
+            ["theme", theme],
+        ]),
     });
 }
 

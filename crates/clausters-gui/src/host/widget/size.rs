@@ -80,7 +80,10 @@ impl WidgetKind {
         match self {
             // -- Mixed: a thickness across the control's axis, elastic along it --
             // A ruler is a strip: it spans its axis and knows its thickness.
-            WidgetKind::TimeRuler { .. } => (None, Some(m.ruler_h)),
+            WidgetKind::TimeRuler { editor } => (
+                None,
+                Some(crate::host::ruler::lanes::thickness(&editor.lanes(), m)),
+            ),
 
             // A section folded to its title is exactly its title strip tall,
             // and as wide as it is given.
@@ -109,7 +112,10 @@ impl WidgetKind {
     /// keeps today's behavior for a widget that never thought about it.
     pub fn floor_size(&self, m: &Metrics, scale: f32) -> Natural {
         match self {
-            WidgetKind::TimeRuler { .. } => (None, Some(m.ruler_h)),
+            WidgetKind::TimeRuler { editor } => (
+                None,
+                Some(crate::host::ruler::lanes::thickness(&editor.lanes(), m)),
+            ),
             WidgetKind::Panel { group, .. } if group.folded() => (None, Some(group.strip_h(m))),
             WidgetKind::Custom(el) => el.floor(m, scale),
             _ => (None, None),

@@ -240,11 +240,11 @@ impl WidgetKind {
         // `/gui_set markers` takes.
         let markers = self
             .editor()
-            .filter(|e| !e.markers.is_empty())
+            .filter(|e| !e.marks().is_empty())
             .map(|e| {
                 (
                     "markers".to_string(),
-                    Value::from(super::markers_json(&e.markers).to_string()),
+                    Value::from(super::markers_json(e.marks()).to_string()),
                 )
             })
             .into_iter();

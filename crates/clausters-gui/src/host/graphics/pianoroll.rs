@@ -63,12 +63,13 @@ pub struct Regions {
 }
 
 /// Split a widget rect into its piano-roll regions. `osc` reserves its strip
-/// only when on; `ruler_on` reserves the bottom time strip.
+/// only when on; `ruler_h` is the bottom time strip's thickness, none where
+/// the roll draws none (`EditorProps::strip_h`).
 /// `indent` is the group's shared gutter -- the keyboard fills it, so the grid
 /// starts where every other member of the axis starts its body.
-pub fn regions(rect: Rect, ruler_on: bool, osc_on: bool, indent: f32, m: &Metrics) -> Regions {
+pub fn regions(rect: Rect, ruler_h: f32, osc_on: bool, indent: f32) -> Regions {
     let kw = indent.min(rect.w);
-    let rh = if ruler_on { m.ruler_h.min(rect.h) } else { 0.0 };
+    let rh = ruler_h.min(rect.h);
     let oh = if osc_on { OSC_H } else { 0.0 };
     // Reserve from the bottom up: ruler, osc, then the grid.
     let inner_h = (rect.h - rh).max(0.0);
@@ -721,12 +722,12 @@ mod tests {
     #[test]
     fn regions_reserve_only_enabled_strips() {
         let r = Rect::new(0.0, 0.0, 500.0, 400.0);
-        let full = regions(r, true, true, KEYBOARD_W, &Metrics::default());
+        let full = regions(r, Metrics::default().ruler_h, true, KEYBOARD_W);
         assert_eq!(full.keyboard.w, KEYBOARD_W);
         assert!(full.ruler.h > 0.0 && full.osc.h == OSC_H);
         // The grid takes what the strips leave.
         assert!((full.grid.h - (400.0 - full.ruler.h - OSC_H)).abs() < 1e-3);
-        let bare = regions(r, false, false, KEYBOARD_W, &Metrics::default());
+        let bare = regions(r, 0.0, false, KEYBOARD_W);
         assert_eq!(bare.ruler.h, 0.0);
         assert_eq!(bare.osc.h, 0.0);
         assert!((bare.grid.h - 400.0).abs() < 1e-3);
