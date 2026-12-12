@@ -50,10 +50,27 @@ impl Lane {
     }
 }
 
-/// **How tall the point a marker's tag ends in is**, toward the ticks: a
-/// third of its number's height.
+/// **How tall the point a marker's tag ends in is**, toward the ticks: half
+/// the width of a tag of one digit (one and a half of its number's
+/// advances), so the point's sides fall at 45 degrees, as an arrow-shaped
+/// sticky tab's.
 pub(crate) fn point_h(m: &Metrics) -> f32 {
-    (font::height(m.caption_scale) / 3.0).round()
+    (0.75 * font::advance(m.caption_scale)).round()
+}
+
+/// **The ground of the `k`th lane from the ticks**: the two greys a roll's
+/// rows alternate in (`lane`, `lane_alt`), the first lane in the other one
+/// than the ticks' row, so each lane reads apart from the next in either
+/// theme.
+pub(crate) fn ground(
+    k: usize,
+    theme: &clausters_gui_draw::theme::Theme,
+) -> clausters_gui_draw::theme::Color {
+    if k.is_multiple_of(2) {
+        theme.lane_alt
+    } else {
+        theme.lane
+    }
 }
 
 /// **The lanes kept for the kinds `stated` says an axis states**, in the

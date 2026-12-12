@@ -204,45 +204,36 @@ pub fn placed(markers: &[Marker], i: usize) -> Hue {
     Hue::Series(order)
 }
 
-/// **A tag's outline**, grown by `grow` all round: its body and the point
-/// it ends in.
+/// **A tag's outline**, grown by `grow` all round: a body with square
+/// corners and the point it ends in, from the full width of its edge, as an
+/// arrow-shaped sticky tab.
 fn fill_tag(d: &mut Draw, tag: &Tag, grow: f32, color: Color) {
     let b = tag.body;
     let body = Rect::new(b.x - grow, b.y - grow, b.w + 2.0 * grow, b.h + 2.0 * grow);
     if body.w <= 0.0 || body.h <= 0.0 {
         return;
     }
-    let radius = d.m.radius_sm.min(body.h * 0.5).min(body.w * 0.5);
-    d.mesh.round_rect(body, radius, color);
-    // the point, from the full width of the body's edge toward it
+    d.mesh.rect(body, color);
     let toward = (tag.point[1] - (b.y + b.h * 0.5)).signum();
     let edge = if toward > 0.0 {
-        body.y + body.h - radius
+        body.y + body.h
     } else {
-        body.y + radius
+        body.y
     };
     let point = [tag.point[0], tag.point[1] + toward * grow];
-    d.mesh.rect(
-        Rect::new(body.x, edge.min(edge + toward * radius), body.w, radius),
-        color,
-    );
-    d.mesh.tri(
-        [body.x, edge + toward * radius],
-        [body.x + body.w, edge + toward * radius],
-        point,
-        color,
-    );
+    d.mesh
+        .tri([body.x, edge], [body.x + body.w, edge], point, color);
 }
 
 /// **The markers in their `lane`**, on the axis `nav` shows, each a tag in
 /// its colour with its number on it and its text after it, edged in the
-/// ruler's ground so overlapping tags read apart; and each one's line from
+/// lane's `ground` so overlapping tags read apart; and each one's line from
 /// its point across `ticks`, the row it points into. Where one is named,
 /// where its tag stands is kept on the name ([`Naming::tab`]), for the popup
 /// layer to type it on its tab.
 pub fn draw(
     d: &mut Draw,
-    lane: Rect,
+    (lane, ground): (Rect, Color),
     ticks: Rect,
     nav: &View,
     markers: &[Marker],
@@ -257,7 +248,6 @@ pub fn draw(
     }
     let scale = d.m.caption_scale;
     let edge = d.m.divider_w.max(1.0);
-    let ground = d.theme.background;
     for tag in tags(lane, nav, markers, dir, d.m) {
         let fill = hue(markers, tag.index).on(d.theme);
         line(d, ticks, tag.point[0], fill);

@@ -34,7 +34,7 @@ pub const HEIGHT: f64 = 20.0;
 
 /// How much taller the strip is for its **markers**: the lane the host
 /// keeps for them beside the ticks, a numbered tag and its point.
-pub const MARKER_LANE: f64 = 18.0;
+pub const MARKER_LANE: f64 = 20.0;
 
 /// How much taller the strip is for its **spans**: the lane the host keeps
 /// for them along its far edge, a caption tall with a divider on each side.

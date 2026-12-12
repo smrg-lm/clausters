@@ -54,6 +54,12 @@ pub(crate) fn draw_time_ruler(
     // **the strip's lanes**, stacked away from the ticks: one for each kind
     // the axis states, and the ticks in the row that is left
     let split = editor.split_strip(strip, d.m);
+    // each lane on a grey of its own, alternating as a roll's rows do, over
+    // the axis' body as a roll's rows are over its grid
+    for (k, (_, lane)) in split.lanes.iter().enumerate() {
+        let over = Rect::new(body.x, lane.y, body.w, lane.h).intersect(*lane);
+        d.mesh.rect(over, ruler::lanes::ground(k, d.theme));
+    }
     if let (Some(lane), Some(spans)) = (split.lane(ruler::lanes::Lane::Spans), &editor.spans) {
         draw_spans(d, lane, nav, spans);
     }
@@ -64,10 +70,15 @@ pub(crate) fn draw_time_ruler(
         (nav.start, nav.len),
         ruler::Shared::default(),
     );
-    if let Some(lane) = split.lane(ruler::lanes::Lane::Markers) {
+    if let Some(k) = split
+        .lanes
+        .iter()
+        .position(|(l, _)| *l == ruler::lanes::Lane::Markers)
+    {
+        let (_, lane) = split.lanes[k];
         crate::host::markers::draw(
             d,
-            lane,
+            (lane, ruler::lanes::ground(k, d.theme)),
             split.ticks,
             nav,
             editor.marks(),
@@ -1104,7 +1115,6 @@ pub(super) fn draw_element_overlays(
 ) -> Option<String> {
     let mut reading = None;
     let m = inputs.metrics;
-    draw_marker_lines(over, placed, inputs, theme);
     // **The marquee a hand is sweeping over a plane**, through the routine every
     // swept selection in this window is drawn with -- the same wash, the same
     // edges, and here rather than in the element because the drag is the
@@ -1212,6 +1222,10 @@ pub(super) fn draw_element_overlays(
             reading = Some(said);
         }
     }
+    // **The markers' lines over all of it**: over every element's own
+    // overlay (a box's name, a curve's points, a veil), so a line reads the
+    // same down every view; what moves (the playhead) is over them.
+    draw_marker_lines(over, placed, inputs, theme);
     over.set_clip(None);
     reading
 }
