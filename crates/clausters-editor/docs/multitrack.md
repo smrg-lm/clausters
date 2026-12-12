@@ -407,9 +407,11 @@ tracks held by their headers (or the tracks of the boxes held), above the
 first of them, and an empty one after every track when nothing is held. A
 track goes into one and out of it:
 
-- **by dragging its header**: dropped under a group's header, or among the
-  tracks a group holds, it goes in; dropped among tracks no group holds, it
-  comes out. A group dragged carries the tracks it holds.
+- **by dragging its header**: dropped right under a group's header, or
+  between two of the tracks it holds, it goes in; dropped after a group's
+  last track, among tracks no group holds or in the empty space under the
+  last track, it comes out. A group dragged carries the tracks it holds,
+  and goes into another group by the same rule.
 - **by its menu** (the secondary button over its header): **Put in Group**
   lists the groups and folders it can go in, and **Take Out of** names the
   one it is in.

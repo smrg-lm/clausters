@@ -2797,6 +2797,14 @@ names and not where it is heard.
 - **One becomes the other** (`folder_sum`, *Convert to Folder* and
   *Convert to Group*), the tracks staying where they are. The verbs that
   address either keep the structure's word (`set_folder`, `folder_sum`).
+- **Where a dragged track lands is said by the rows around it**
+  (`routing::contain_by_place`): right under a group's header, or between
+  two of its tracks, it goes in; after a group's last track, or at the end
+  of the stack, it comes out, taking the group of the row below it. The
+  rule of the day before, the group of the row above, put a track or a
+  group dropped after a group's last track inside that group, so a group
+  dragged to the empty space under the stack went into the last group,
+  out of sight when that one was folded.
 - **Where a track is heard is what the routing shows**
   (`routing::output_of`): a track a group sums shows the group's bus as
   its output, lit in the grid; it is sent to the master by leaving the

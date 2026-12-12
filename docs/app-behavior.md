@@ -347,6 +347,14 @@ code that keeps it lives.
   state when they finish; a recreated binding receives a fresh state push,
   rather than the old gesture receipt. Undo/redo keeps this rule when files or view layouts change.
 
+- **A track dropped among the rows lands where the rows around it say.**
+  Right under a group's header, or between two of its tracks, it goes into
+  that group; after a group's last track, among tracks no group holds or in
+  the empty space under the stack, it comes out. A group dragged follows
+  the same rule and carries what it holds, and a track added goes where it
+  lands the same way (`routing::contain_by_place`). *(Found 2026-12-12: a
+  group dropped under the stack went into the last group, out of sight
+  when that group was folded.)*
 - **What the owner works out from a gesture is told with its answer.** A
   gesture the document takes as drawn is acknowledged and the view keeps
   its picture, but what the edit derives and no hand drew is sent back in

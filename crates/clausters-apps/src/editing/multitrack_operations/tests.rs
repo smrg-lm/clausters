@@ -4034,10 +4034,10 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     // track as it lands rather than at the next answer that sends it
     let told = json!(answered.effects).to_string();
     assert!(told.contains("\"folders\":["), "{told}");
-    // and one moved past the folder's tracks comes out
+    // and one moved after the folder's last track, at the end, comes out
     let rows: Vec<Value> = [folder.id, a, c, b].into_iter().flat_map(row).collect();
     f.gesture(40, 11, "tracks", Value::Array(rows));
-    assert_eq!(tracks(&f)[0].children, vec![a, c, b], "under a held track");
+    assert_eq!(tracks(&f)[0].children, vec![a, c], "after its last track");
     let refused = f.gesture(
         39,
         12,
