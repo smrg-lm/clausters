@@ -481,7 +481,7 @@ pub enum HostEffect {
     /// `/gui_verb` asked for `verb` on the window rooted at `window`: the
     /// front performs it through the gesture machine with that window's
     /// context, as a tool would, and carries out what it does; `from` is
-    /// answered [`GUI_PERFORMED`](protocol::GUI_PERFORMED) once it is done.
+    /// answered [`GUI_PERFORMED`] once it is done.
     Perform {
         window: i32,
         verb: String,
