@@ -842,7 +842,8 @@ fn a_track_s_height_is_resolved_at_the_window_s_scale() {
 ///
 /// The plain wheel over the boxes is left to the time axis, which is what it
 /// is over every timeline view here -- so this element declines it, and the
-/// machine behind it goes on to the axis; over the headers it scrolls.
+/// machine behind it goes on to the axis; over the headers it scrolls, and
+/// with Shift there it zooms every row.
 #[test]
 fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     let m = Metrics::default();
@@ -881,26 +882,26 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     assert!(mt.scroll > 0.0, "the headers scrolled: {}", mt.scroll);
     mt.scroll = 0.0;
 
-    // Shift scrolls, and only as far as there is stack below.
+    // Shift over the tracks scrolls, and only as far as there is stack below.
     let shift = Mods {
         shift: true,
         ..Mods::default()
     };
-    assert!(mt.wheel(on_track, (0.0, -1.0), &plain(shift)).is_some());
+    assert!(mt.wheel(on_box, (0.0, -1.0), &plain(shift)).is_some());
     assert!(mt.scroll > 0.0, "it moved down: {}", mt.scroll);
     let over = mt.stack(&Metrics::default()).content_height() - rect.h;
     for _ in 0..50 {
-        mt.wheel(on_track, (0.0, -1.0), &plain(shift));
+        mt.wheel(on_box, (0.0, -1.0), &plain(shift));
     }
     assert_eq!(mt.scroll, over, "and stops at the last row");
     assert!(
-        mt.wheel(on_track, (0.0, -1.0), &plain(shift)).is_some(),
+        mt.wheel(on_box, (0.0, -1.0), &plain(shift)).is_some(),
         "and is still taken there: a stack at its end does nothing, rather \
          than letting the multitrack zoom under the hand"
     );
     assert_eq!(mt.scroll, over, "and nothing moved");
     for _ in 0..60 {
-        mt.wheel(on_track, (0.0, 1.0), &plain(shift));
+        mt.wheel(on_box, (0.0, 1.0), &plain(shift));
     }
     assert_eq!(mt.scroll, 0.0, "and back at the top, never above it");
 
@@ -935,6 +936,28 @@ fn the_wheel_scrolls_the_stack_and_zooms_one_row() {
     ));
     assert!(mt.set("curves", &Value::from(r#"["c", "noise", "", 0, 1, 40]"#)));
     assert_eq!((mt.tracks[0].height, mt.curves[0].height), tall);
+    // **Shift over the headers zooms every row at once**, in proportion,
+    // and holds where one would pass its floor or its ceiling
+    let ratios = |mt: &Multitrack| {
+        let base = mt.tracks[0].height;
+        (mt.tracks[1].height / base, mt.curves[0].height / base)
+    };
+    let before = ratios(&mt);
+    let was = mt.tracks[0].height;
+    assert!(mt.wheel(on_track, (0.0, 1.0), &plain(shift)).is_some());
+    assert!(mt.tracks[0].height > was, "every row grew");
+    let after = ratios(&mt);
+    assert!((before.0 - after.0).abs() < 1e-4 && (before.1 - after.1).abs() < 1e-4);
+    for _ in 0..200 {
+        mt.wheel(on_track, (0.0, -1.0), &plain(shift));
+    }
+    let after = ratios(&mt);
+    assert!(
+        (before.0 - after.0).abs() < 1e-3 && (before.1 - after.1).abs() < 1e-3,
+        "held at the floor in proportion"
+    );
+    assert!(mt.tracks.iter().all(|t| t.height >= MIN_LANE_H - 1e-3));
+    assert!(mt.curves[0].height >= MIN_CURVE_H - 1e-3);
 }
 
 /// **The user's own sequence**: make a track, press its `A`, and the row

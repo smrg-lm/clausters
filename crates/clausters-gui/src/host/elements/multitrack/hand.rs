@@ -977,10 +977,10 @@ impl Multitrack {
         if steps == 0.0 {
             return None;
         }
+        // Up zooms in, which is the direction every other zoom here takes.
+        let factor = 1.1f32.powf(steps as f32);
         if input.mods.ctrl {
             let row = self.row_kind(input, at.1)?;
-            // Up zooms in, which is the direction every other zoom here takes.
-            let factor = 1.1f32.powf(steps as f32);
             match row {
                 stack::Row::TrackRow(i) => {
                     let height =
@@ -1003,6 +1003,14 @@ impl Multitrack {
         // a panel below is reached there. Over the boxes the plain wheel
         // keeps zooming the time, which is the timeline's.
         let headers = at.0 < f64::from(input.rect.x + input.indent);
+        // **Shift over the headers zooms every row at once** *(asked by the
+        // user 2026-12-12)*, each by the same factor, as Ctrl zooms the one
+        // under the pointer: the plain wheel already scrolls there.
+        if headers && input.mods.shift {
+            self.scale_rows(factor);
+            self.scroll = self.clamped_scroll(input.rect, input.metrics, self.scroll);
+            return Some(Events::none());
+        }
         if input.mods.shift || (headers && !input.mods.alt) {
             // **Taken whether it moves or not** *(found 2026-09-12 by the user:
             // "cuando llega al limite pasa a hacer zoom temporal")*. Passing an

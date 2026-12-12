@@ -697,6 +697,10 @@ code that keeps it lives.
   the wheel keeps the time axis's. *(Found 2026-12-10: the wheel over the
   headers zoomed the time, and a track pushed under the mixer could not be
   reached.)*
+  Over the headers Ctrl and the wheel zoom the row under the pointer, and
+  Shift and the wheel every row at once, by one factor, held where a row
+  would pass its floor or its ceiling so the rows keep their proportions
+  (`Multitrack::scale_rows`).
 
 ## State, history and verbs
 

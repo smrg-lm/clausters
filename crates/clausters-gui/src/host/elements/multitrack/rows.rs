@@ -111,6 +111,36 @@ impl Multitrack {
         }
     }
 
+    /// **Every row taller or shorter by `factor`, in proportion**: the tracks
+    /// and the automation rows, each kept as a reader's zoom. The factor is
+    /// held to what keeps every row between its floor and its ceiling, so the
+    /// rows keep their proportions rather than piling up at a bound.
+    pub(super) fn scale_rows(&mut self, factor: f32) {
+        let bounds = self
+            .tracks
+            .iter()
+            .map(|t| (t.height, MIN_LANE_H))
+            .chain(self.curves.iter().map(|c| (c.height, MIN_CURVE_H)))
+            .filter(|(h, _)| *h > 0.0);
+        let (mut lo, mut hi) = (0.0f32, f32::INFINITY);
+        for (h, floor) in bounds {
+            lo = lo.max(floor / h);
+            hi = hi.min(MAX_LANE_H / h);
+        }
+        if lo > hi {
+            return;
+        }
+        let factor = factor.clamp(lo.min(1.0), hi.max(1.0));
+        for track in &mut self.tracks {
+            track.height *= factor;
+            self.zoom.insert(track.name.clone(), track.height);
+        }
+        for curve in &mut self.curves {
+            curve.height *= factor;
+            self.curve_zoom.insert(curve.name.clone(), curve.height);
+        }
+    }
+
     /// **Whether a folded folder holds this track**, at any depth: such a
     /// track takes no row. A folder that holds itself, however far round,
     /// folds nothing it is not already inside.
