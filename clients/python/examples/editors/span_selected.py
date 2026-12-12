@@ -40,7 +40,7 @@ t.pause()
 t.locate(0.0)
 print(t.span, t.looping)  # (1.0, 3.0) False
 
-# %% NOTES 4: Alt+drag a new band on the roll by hand, then run this
+# %% NOTES 4: Shift+drag a new band on the roll's ruler by hand, then run this
 print(t.span)             # the band you swept, in beats
 
 # %% NOTES 5: selected from the script and by hand

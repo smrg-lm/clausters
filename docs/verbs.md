@@ -154,7 +154,6 @@ The verdict is one of three:
 | `multitrack` | `timebase_time` | `MultitrackEditor.timebase` | `MultitrackEditor.timebase` | **api**: `timebase("time")`; on the structure, `Region.timebase` |
 | `multitrack` | `timebase_beats` | `MultitrackEditor.timebase` | `MultitrackEditor.timebase` | **api**: `timebase("beats")` |
 | `multitrack` | `timebase_stretched` | `MultitrackEditor.timebase` | `MultitrackEditor.timebase` | **api**: `timebase("stretched")` |
-| `multitrack` | `add_track` | `Tracks.add` | `Tracks.add` | **api** — on the structure: `multitrack.tracks.add()` |
 | `multitrack` | `import_audio` | `MultitrackEditor.import_audio` | `MultitrackEditor.importAudio` | **api** — `import_audio(paths, copy=, at=, track=)`; in the window, the host's chooser then whether the files are copied into the multitrack's folder |
 | `multitrack` | `import_midi` | `MultitrackEditor.import_midi` | `MultitrackEditor.importMidi` | **api** — `import_midi(paths, split=, tempo=, at=, track=)`; in the window, the host's chooser then a track for each MIDI track or one box, and whose tempo map the ruler follows |
 | `multitrack` | `reset_heights` | `MultitrackEditor.reset_heights` | `MultitrackEditor.resetHeights` | **api** |
@@ -173,7 +172,7 @@ The verdict is one of three:
 | `multitrack` | `remove_send` | `MultitrackEditor.remove_send` | `MultitrackEditor.removeSend` | **api** — on the structure, `Track.sends` |
 | `multitrack` | `new_bus` | `MultitrackEditor.new_bus` | `MultitrackEditor.newBus` | **api** — `new_bus(track, send=, name=)`; in the mixer, a strip's *Add a send...* > *New bus* |
 | `multitrack` | `rename_track` | `MultitrackEditor.rename_track` | `MultitrackEditor.renameTrack` | **api** — `rename_track(track, name)`; a header's name typed over after a double click; an empty name gives the kind's default (`Track N`, `Group N`, `Folder N`) |
-| `multitrack` | `add_track` | `MultitrackEditor.add_track` | `MultitrackEditor.addTrack` | **api** — `add_track(beside, below=)`; a track beside another at its level: above it, or below it and what it holds, in its group (a track's menu's *New Track*) |
+| `multitrack` | `add_track` | `MultitrackEditor.add_track` | `MultitrackEditor.addTrack` | **api** — `add_track(beside, below=)`; a track beside another at its level: above it, or below it and what it holds, in its group (a track's menu's *New Track*); on the structure, `multitrack.tracks.add()` |
 | `multitrack` | `make_group` | `MultitrackEditor.make_group` | `MultitrackEditor.makeGroup` | **api** — `make_group(tracks, name=, beside=, below=)`; the tracks held, or an empty group with none (beside a track with `beside`), summed through a bus of its own; on the structure, `Track.folder`, `Track.children` and `Track.route_children` |
 | `multitrack` | `make_folder` | `MultitrackEditor.make_folder` | `MultitrackEditor.makeFolder` | **api** — `make_folder(tracks, name=, beside=, below=)`; a group that does not sum: the tracks held, or an empty folder with none (beside a track with `beside`); on the structure, `Track.folder` and `Track.children` |
 | `multitrack` | `set_folder` | `MultitrackEditor.set_folder` | `MultitrackEditor.setFolder` | **api** — `set_folder(tracks, folder)`; with no folder, each track taken out of the one that holds it; on the structure, `Track.children` |

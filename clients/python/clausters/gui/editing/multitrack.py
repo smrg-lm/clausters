@@ -51,7 +51,7 @@ class MultitrackEditor(Marking, HostedEditor):
     answered by it.
 
     **What is marked** (`selected`, `select`, `unselect`) is the boxes the
-    hand holds -- a click, Alt+click or a marquee -- as the
+    hand holds -- a click, Ctrl+click, Shift+click or a marquee -- as the
     `clausters.document.Region` objects of the multitrack, in the order
     the boxes are drawn. The window's, not the multitrack's: it enters no
     history, and nothing is marked with no window open. (The time range a

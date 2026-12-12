@@ -417,25 +417,25 @@ when its last note ends.
 **The loop is the roll's.** A transport keeps a time range, its `span`, and a
 loop switch, and both are state rather than commands: kept while it is
 stopped, read by the next `play`. With a sequence loaded they are the ones its
-rolls show — the band an Alt+drag sweeps, and `L` — so a span set here is drawn
+rolls show — the band a Shift+drag sweeps on the ruler, and `L` — so a span set here is drawn
 there and a range swept there reads here, and `play` plays the span from its
 start to its end, as the space bar does.
 
 ```python
-transport.loop(0, 2)          # span (0, 2) and the loop on: Alt+drag and L at once
+transport.loop(0, 2)          # span (0, 2) and the loop on: Shift+drag and L at once
 transport.unloop()            # the loop off; the span stays
 transport.span = None         # no span: play plays from the cursor
 ```
 
 ```ts
-await transport.loop(0, 2);       // span [0, 2] and the loop on: Alt+drag and L at once
+await transport.loop(0, 2);       // span [0, 2] and the loop on: Shift+drag and L at once
 await transport.unloop();         // the loop off; the span stays
 await transport.setSpan(null);    // no span: play plays from the cursor
 ```
 
 The applications' transports are the same object. A multitrack editor's
 `editor.transport` is the one it plays on, in the multitrack's seconds: its
-`span` is the band an Alt+drag sweeps over the tracks, its loop switch is that
+`span` is the band a Shift+drag sweeps on its ruler, over every track, its loop switch is that
 window's `L`, and `play`, `pause`, `stop` and `locate` are the transport row's.
 An audio editor's is the take's, in its seconds, its `span` the range a drag
 marks. A notes editor's is its sequence's — the same object `play(sequence)`

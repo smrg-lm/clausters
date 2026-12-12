@@ -897,7 +897,7 @@ pub fn selection_after_removal(selected: &[usize], removed: usize) -> Vec<usize>
         .collect()
 }
 
-/// Toggle a box in or out of the selection (Alt+click: a non-rectangular
+/// Toggle a box in or out of the selection (Ctrl+click: a non-rectangular
 /// selection built one box at a time).
 pub fn toggle_selected(selected: &mut Vec<usize>, index: usize) {
     match selected.iter().position(|&i| i == index) {

@@ -86,7 +86,7 @@ export interface RegionVerbOptions {
  * is refused with a `RangeError`: save it first.
  *
  * **What is marked** (`selected`, `select`, `unselect`) is the boxes the hand
- * holds -- a click, Alt+click or a marquee -- as the {@link Region} objects of
+ * holds -- a click, Ctrl+click, Shift+click or a marquee -- as the {@link Region} objects of
  * the multitrack, in the order the boxes are drawn. The window's, not the
  * multitrack's: it enters no history, and nothing is marked with no window
  * open. (The time range a sweep leaves is the transport's.)
@@ -1767,7 +1767,6 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 }
 
-/** An object's id, or a number taken as one. */
 /** The arguments of a group or a folder made over `tracks`, or beside a track. */
 function besideArgs(
     tracks: Iterable<Track> | undefined,
@@ -1781,6 +1780,7 @@ function besideArgs(
     };
 }
 
+/** An object's id, or a number taken as one. */
 function idOf(item: { id: number } | number): number {
     return typeof item === "number" ? item : item.id;
 }

@@ -607,7 +607,7 @@ fn unity() -> f64 {
 ///   and level written onto it;
 /// - a name that is no track's id is a **new track**, minted here with one
 ///   empty take lane, since a track that could hold nothing is not one,
-///   and named `track N` by the first number no row is called by;
+///   and named `Track N` by the first number no row is called by;
 /// - a track the report does not name is **gone**, and its take lanes and regions
 ///   with it -- which is what makes deleting a track one edit rather than a
 ///   removal per box on it;
@@ -619,7 +619,7 @@ fn unity() -> f64 {
 /// no ids a caller had to reserve, so there is nothing for one to say.
 ///
 /// **The label is not read.** A row's label is the track's name where it has
-/// one and a made-up `track N` where it has not ([`rows`]), so believing a
+/// one and a made-up `Track N` where it has not ([`rows`]), so believing a
 /// report would write that made-up string into the document the first time
 /// anything else on the row moved. Renaming a track is its own verb, and the
 /// wire has no gesture for it yet.
@@ -2171,7 +2171,7 @@ mod tests {
         assert!(tracks.is_empty());
     }
 
-    /// **The label is not read.** A row's label is a made-up `track N` where
+    /// **The label is not read.** A row's label is a made-up `Track N` where
     /// the track has no name of its own, so believing the report would write
     /// that string into the document the first time anything else moved.
     #[test]

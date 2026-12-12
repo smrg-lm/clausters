@@ -691,10 +691,7 @@ fn region_ids(track: &Track) -> BTreeSet<NodeId> {
 }
 
 fn named(track: &Track) -> String {
-    track
-        .name
-        .clone()
-        .unwrap_or_else(|| format!("track {}", track.id.0))
+    super::picture::label(track)
 }
 
 fn takes_no_box(track: &Track) -> String {

@@ -474,6 +474,7 @@ pub const MULTITRACK: &[Verb] = &[
     verb("remove_send", &[], "Remove a send"),
     verb("new_bus", &[], "New bus from a send"),
     verb("make_group", &[], "New group"),
+    verb("rename_track", &[], "Rename the track"),
     verb("make_folder", &[], "New folder"),
     verb("set_folder", &[], "Take out of the group"),
     verb("folder_sum", &[], "Convert between group and folder"),

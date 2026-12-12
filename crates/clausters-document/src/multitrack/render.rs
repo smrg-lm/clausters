@@ -346,8 +346,7 @@ pub fn plan(multitrack: &Multitrack, render: &Render) -> Result<Vec<Job>, String
     let name_of = |track: NodeId| -> String {
         played
             .track(track)
-            .and_then(|t| t.name.clone())
-            .unwrap_or_else(|| format!("track {}", track.0))
+            .map_or_else(|| format!("Track {}", track.0), super::picture::label)
     };
     let job = |only: &[NodeId], keep: Option<&BTreeSet<NodeId>>, (from, to): (f64, f64)| {
         let (multitrack, channels) = tapped(&played, only, keep, render.tap);
@@ -672,10 +671,7 @@ pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, 
         from: 0.0,
         to: to + tail.max(0.0),
         channels,
-        name: held
-            .name
-            .clone()
-            .unwrap_or_else(|| format!("track {}", track.0)),
+        name: super::picture::label(held),
         replaces: Replaces::Track { track },
     })
 }
