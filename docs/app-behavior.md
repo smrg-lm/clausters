@@ -212,6 +212,16 @@ code that keeps it lives.
   inside it and parted by a line, as a menu's groups are
   (`clausters_apps::panels::parted`). Two titled sections folding apart
   would read as two panels.
+- **A column of panels keeps the width it is given.** Its sections are
+  laid out inside it: a grid of buttons whose captions would be wider
+  shares the width among its cells, and the column grows only where what
+  it holds cannot be drawn at all in it (each child's floor). A strip
+  under the work is as tall as what it holds wants where the window has
+  room, and gives way to its floor only after the work has given its
+  own. *(Found 2026-12-12: the score editor's palettes stood more than
+  twice their width, every cell as wide as the widest word of any
+  palette, because a column took its children's wanted width as the
+  least it could be.)*
 - **A panel's button acts once for a press.** The host reports a button
   five times for one press: its value up and down, `press`, `release`
   and `click`; a panel's command reads the click alone

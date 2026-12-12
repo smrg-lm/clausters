@@ -228,14 +228,20 @@ impl Widget {
                 (w + pad, h + pad)
             }
             // **A plane that scrolls one way keeps what it flows the other
-            // way**, whole: nothing past that edge could be reached, so a
-            // strip scrolled along x is never shorter than its row as it
-            // wants to be drawn
-            WidgetKind::Scroll { view, .. } if view.axis != super::Axis::Both => {
-                let (w, h) = self.flowed_content(m, scale);
+            // way**: nothing past that edge could be reached, so a strip
+            // scrolled along x is never shorter than its row's floor, nor a
+            // column scrolled along y narrower than its widest child's. The
+            // floor and not the want: a column given a width (a panel of
+            // palettes) keeps it, and what it holds is laid out inside it,
+            // where a column as wide as its widest child wanted to be stood
+            // far wider than it was given.
+            WidgetKind::Scroll {
+                layout, flow, view, ..
+            } if view.axis != super::Axis::Both && matches!(layout, Layout::Row | Layout::Col) => {
+                let (w, h) = compose_min(&self.flow_children(), *layout, *flow, m, scale);
                 match view.axis {
-                    super::Axis::X => (0.0, h.unwrap_or(0.0)),
-                    _ => (w.unwrap_or(0.0), 0.0),
+                    super::Axis::X => (0.0, h),
+                    _ => (w, 0.0),
                 }
             }
             WidgetKind::Scroll { .. } => (0.0, 0.0),
@@ -1028,14 +1034,32 @@ mod tests {
                 "axis":"x","margin":3,"children":[{"type":"label","text":"a","w":40,"h":50}]}]}"#,
         );
         assert_eq!((w, h), (None, Some(56.0)));
-        // and never shorter than its row, nor narrower than nothing along it
+        // and never shorter than its row's floor, nor narrower than nothing
+        // along it
         let strip = tree(
             r#"{"type":"plane","flow":"row","axis":"x","margin":3,
                 "children":[{"type":"label","text":"a","w":40,"h":50}]}"#,
         );
-        let (w, h) = strip.min_size(&Metrics::default(), 1.0);
-        assert_eq!(w, 0.0);
-        assert!(h >= 56.0, "{h}");
+        let m = Metrics::default();
+        let (w, h) = strip.min_size(&m, 1.0);
+        let label = strip.children[0].min_size(&m, 1.0);
+        assert_eq!((w, h), (0.0, label.1 + 6.0));
+        // **a column given a width keeps it**: its floor across is what its
+        // children cannot do without, not what they want -- a grid of
+        // buttons whose captions want more is laid out inside it
+        let column = tree(
+            r#"{"type":"plane","flow":"col","axis":"y","margin":0,"w":120,
+                "children":[{"type":"layout","flow":"grid","cols":4,"margin":0,"hug":true,"children":[
+                    {"type":"button","label":"A rather long caption"},
+                    {"type":"button","label":"Another long caption"},
+                    {"type":"button","label":"x"},{"type":"button","label":"y"}]}]}"#,
+        );
+        let (floor, _) = column.min_size(&m, 1.0);
+        let (want, _) = column.children[0].natural_size(&m, 1.0);
+        assert!(
+            floor <= 120.0 && want.is_some_and(|w| w > 120.0),
+            "{floor} {want:?}"
+        );
         let (w, h) = wants(
             r#"{"type":"layout","flow":"row","hug":1,"margin":0,"children":[{"type":"plane","flow":"col",
                 "axis":"y","margin":0,"children":[{"type":"label","text":"a","w":40,"h":50}]}]}"#,
