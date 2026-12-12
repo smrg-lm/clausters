@@ -1966,6 +1966,39 @@ fn a_sweep_catches_what_it_covered_across_the_stack() {
     assert_eq!(mt.selected, vec![0]);
 }
 
+/// **A click off the tracks selects nothing**: below the last one, or in the
+/// gap between two, a click is a rectangle of no size that covers no box --
+/// it is not a click on the nearest track's box under the same x. A sweep
+/// that starts there still takes what it crosses.
+#[test]
+fn a_click_off_the_tracks_selects_nothing() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    let at = mt.track_rects(rect, &m);
+    let x = xy(&mt, &m, rect, 750.0, len, 1).0;
+
+    let below = (x, f64::from(at[1].y + at[1].h) + 50.0);
+    assert!(
+        below.1 < f64::from(rect.h),
+        "inside the view, under the stack"
+    );
+    mt.select_in(below, below, &input(&m, rect, len));
+    assert!(mt.selected.is_empty(), "the last track's box is not taken");
+
+    let gap = f64::from(at[0].y + at[0].h + (at[1].y - at[0].y - at[0].h) / 2.0);
+    assert!(at[1].y > at[0].y + at[0].h, "the tracks have a gap");
+    let x = xy(&mt, &m, rect, 250.0, len, 0).0;
+    mt.select_in((x, gap), (x, gap), &input(&m, rect, len));
+    assert!(mt.selected.is_empty(), "the track above's box is not taken");
+
+    // a sweep from below the stack up into the last track takes its box
+    let into = xy(&mt, &m, rect, 800.0, len, 1);
+    mt.select_in(below, into, &input(&m, rect, len));
+    assert_eq!(mt.selected, vec![1]);
+}
+
 /// **A click selects the box it landed on, alone.** A press is not yet a
 /// gesture -- the same movement is a click or a drag depending on what
 /// happens next -- so it is decided on release: a press that moved nothing

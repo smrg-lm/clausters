@@ -327,6 +327,13 @@ code that keeps it lives.
   shown on a group's or a folder's row is that box and is selected the same
   way. *(Decided 2026-12-12: a box and a note were added by Alt, and a
   roll's Ctrl made and erased notes.)*
+- **Only a click on an item selects it.** A click anywhere else on a view
+  (below the last row, in the gap between two) lands on nothing and lets
+  go of the selection; it is a marquee of no size, and a marquee takes the
+  items its rectangle covers, never the ones of the row nearest to it.
+  *(Found 2026-12-12: a click below the multitrack's last track selected
+  that track's box under the pointer, because the sweep took the rows a
+  drag heads for.)*
 
 - **What is under the pointer is said on the status bar, and only there.**
   Every view says what the point under the pointer is through one

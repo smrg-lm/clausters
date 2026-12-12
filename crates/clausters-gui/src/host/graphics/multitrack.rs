@@ -225,6 +225,36 @@ impl Stack {
         }
     }
 
+    /// **The tracks a rectangle swept from `y0` to `y1` crosses**, as the
+    /// first and the last by index, or `None` when it crosses none -- the
+    /// *sweep*'s question.
+    ///
+    /// A track is crossed where its drawn row is: the gap under it, an
+    /// automation row, a take lane and the space past either end of the stack
+    /// hold none of its boxes, so a rectangle that lies only there covers
+    /// nothing. A click is a rectangle of no size, which is what keeps a click
+    /// below the last track from taking that track's box under the pointer.
+    pub fn tracks_crossed(
+        &self,
+        rect: Rect,
+        scroll: f32,
+        y0: f64,
+        y1: f64,
+    ) -> Option<(usize, usize)> {
+        let (lo, hi) = (y0.min(y1) as f32, y0.max(y1) as f32);
+        self.rects(rect, scroll)
+            .iter()
+            .zip(&self.entries)
+            .filter_map(|(r, (row, _))| match row {
+                Row::TrackRow(n) if r.h > 0.0 && r.y <= hi && r.y + r.h >= lo => Some(*n),
+                _ => None,
+            })
+            .fold(None, |span, n| match span {
+                None => Some((n, n)),
+                Some((a, b)) => Some((a.min(n), b.max(n))),
+            })
+    }
+
     /// The track a hand **is heading for**, always: the nearest row's track,
     /// clamped to the stack at both ends.
     ///

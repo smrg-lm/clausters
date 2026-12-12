@@ -211,8 +211,20 @@ impl Multitrack {
             .track_rects(rect, self.scrolled(m), self.tracks.len())
     }
 
-    /// The track a hand **is heading for**, always -- the *drag*'s question, and
-    /// the sweep's. It answers for the gaps between tracks and clamps past
+    /// The tracks a rectangle swept from `y0` to `y1` crosses, first and last
+    /// -- the *sweep*'s question ([`stack::Stack::tracks_crossed`]).
+    pub(super) fn tracks_crossed(
+        &self,
+        rect: Rect,
+        m: &Metrics,
+        y0: f64,
+        y1: f64,
+    ) -> Option<(usize, usize)> {
+        self.stack(m).tracks_crossed(rect, self.scrolled(m), y0, y1)
+    }
+
+    /// The track a hand **is heading for**, always -- the *drag*'s question.
+    /// It answers for the gaps between tracks and clamps past
     /// either end, which is the whole of why a dragged clip neither jumps nor
     /// oscillates.
     pub(super) fn track_toward(&self, rect: Rect, m: &Metrics, y: f64) -> usize {

@@ -689,15 +689,19 @@ impl Multitrack {
     pub(super) fn swept(&mut self, from: (f64, f64), to: (f64, f64), input: &Input) -> Swept {
         let before = self.selected.len();
         let (t0, t1) = (self.time_at(input, from.0), self.time_at(input, to.0));
-        // The same continuous answer a drag takes: a corner in a gap or past
-        // an end still means the sweep passed through those tracks.
-        let r0 = self.track_toward(input.rect, input.metrics, from.1) as f32;
-        let r1 = self.track_toward(input.rect, input.metrics, to.1) as f32;
-        let taken = boxes::in_rect(self, t0, t1, r0, r1);
-        // **a group's or a folder's row crossed takes the boxes it shows**
-        let through = self.summaries_swept(t0.min(t1), t0.max(t1), r0, r1, &taken);
-        self.selected = taken;
-        self.selected.extend(through);
+        // **Only the tracks the rectangle crosses**: a corner in a gap or
+        // past an end still sweeps the tracks between, but a rectangle that
+        // lies only off the tracks -- a click below the stack -- covers none.
+        self.selected = match self.tracks_crossed(input.rect, input.metrics, from.1, to.1) {
+            Some((r0, r1)) => {
+                let (r0, r1) = (r0 as f32, r1 as f32);
+                let taken = boxes::in_rect(self, t0, t1, r0, r1);
+                // **a group's or a folder's row crossed takes the boxes it shows**
+                let through = self.summaries_swept(t0.min(t1), t0.max(t1), r0, r1, &taken);
+                taken.into_iter().chain(through).collect()
+            }
+            None => Vec::new(),
+        };
         self.held_tracks.clear();
         Swept {
             changed: before != self.selected.len() || !self.selected.is_empty(),
