@@ -6,7 +6,11 @@
 //! ([`Text`]), with its caret, its selection and its own history; the owner
 //! keeps the [`InPlace`] while the name is typed, draws it where the label
 //! stands and does not draw the label under it, and is told when the name
-//! is given or given up. **Everything else is the host's**, in one place
+//! is given or given up. An owner that draws the name as a line of its own
+//! text -- a title of an engraved page, scaled and anchored with the page --
+//! draws it itself, from [`InPlace::value`] and [`InPlace::caret`], and says
+//! where the line stands ([`InPlace::drawn_as_line`]), so a press is read
+//! against what it drew. **Everything else is the host's**, in one place
 //! (`gestures::in_place`): every key while it is open is the name's (Enter
 //! and Tab give it, Escape gives it up, a chord the field does not take acts
 //! on nothing behind it), the window's undo, cut, copy, paste and select all
@@ -27,11 +31,13 @@ use std::cell::Cell;
 
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
+use clausters_gui_draw::font;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::Color;
 
 use super::text::Text;
 use crate::host::clipboard::Clip;
+use crate::host::graphics::textedit::Caret;
 use crate::host::widget::element::{Element, Events, Input, Key, KeyInput, Verb};
 use crate::host::widget::in_place::{InPlaceField, Typed};
 
@@ -49,13 +55,23 @@ pub struct InPlace {
 /// Where a field typed in place was drawn.
 #[derive(Debug, Clone, Copy)]
 struct Drawn {
-    /// The field's rectangle, which a caret is placed in.
-    rect: Rect,
+    /// How its text was laid out, which a caret is placed in.
+    layout: Layout,
     /// The part of it that was seen, cut to what clips it: what a press
     /// lands on.
     seen: Rect,
-    /// The scale its text was drawn at.
+    /// The scale it was drawn at.
     scale: f32,
+}
+
+/// **How a field typed in place was laid out.**
+#[derive(Debug, Clone, Copy)]
+enum Layout {
+    /// As a field, in this rectangle.
+    Field(Rect),
+    /// As a line of its owner's text: the string begins at `left`, at the
+    /// font's `size`.
+    Line { left: f32, size: f32 },
 }
 
 impl InPlace {
@@ -83,6 +99,25 @@ impl InPlace {
     /// What it held when it opened.
     pub fn initial(&self) -> &str {
         &self.initial
+    }
+
+    /// The caret and what is selected, for an owner that draws the text.
+    pub fn caret(&self) -> Caret {
+        self.field.caret()
+    }
+
+    /// **Drawn by its owner as a line of its own text**: the string begins
+    /// at `left`, at the font's `size`, and `band` is what a press lands on,
+    /// cut to `clip`; `scale` is the window's. The owner draws the text, its
+    /// selection and its caret ([`InPlace::value`], [`InPlace::caret`]); a
+    /// press, a drag and the middle button are read against this.
+    pub fn drawn_as_line(&self, band: Rect, clip: Option<Rect>, left: f32, size: f32, scale: f32) {
+        let seen = clip.map_or(band, |c| band.intersect(c));
+        self.drawn.set(Some(Drawn {
+            layout: Layout::Line { left, size },
+            seen,
+            scale,
+        }));
     }
 
     /// Marks what it holds as refused, its edge in the destructive role, or
@@ -114,19 +149,37 @@ impl InPlace {
         self.field.draw_in(d, rect, scale, true, on);
         d.mesh.set_clip(outer);
         let seen = cut.map_or(rect, |c| rect.intersect(c));
-        self.drawn.set(Some(Drawn { rect, seen, scale }));
+        self.drawn.set(Some(Drawn {
+            layout: Layout::Field(rect),
+            seen,
+            scale,
+        }));
     }
 
-    /// `input`, placed on the field as it was drawn.
-    fn on<'a>(&self, input: &Input<'a>) -> Option<Input<'a>> {
+    /// **Where `at` lands on the field as it was drawn**: the byte of a line
+    /// its owner drew, or `input` placed on the field it drew itself.
+    fn landing<'a>(&self, at: (f64, f64), input: &Input<'a>) -> Option<Landing<'a>> {
         let drawn = self.drawn.get()?;
-        Some(Input {
-            rect: drawn.rect,
-            scale: drawn.scale,
-            indent: 0.0,
-            ..*input
+        Some(match drawn.layout {
+            Layout::Line { left, size } => {
+                Landing::Byte(font::byte_at(&self.field.value, at.0 as f32 - left, size))
+            }
+            Layout::Field(rect) => Landing::On(Input {
+                rect,
+                scale: drawn.scale,
+                indent: 0.0,
+                ..*input
+            }),
         })
     }
+}
+
+/// Where a pointer lands on a field typed in place.
+enum Landing<'a> {
+    /// At this byte of a line its owner drew.
+    Byte(usize),
+    /// On the field it drew itself, with the input placed there.
+    On(Input<'a>),
 }
 
 impl InPlaceField for InPlace {
@@ -192,16 +245,24 @@ impl InPlaceField for InPlace {
         if !self.contains(at) {
             return false;
         }
-        let Some(on) = self.on(input) else {
-            return false;
-        };
-        let _ = self.field.press(at, &on);
+        match self.landing(at, input) {
+            Some(Landing::Byte(pos)) => self.field.press_at(pos, input),
+            Some(Landing::On(on)) => {
+                let _ = self.field.press(at, &on);
+            }
+            None => return false,
+        }
         true
     }
 
+    /// Off the field too, as a field's selection follows the pointer.
     fn drag(&mut self, at: (f64, f64), input: &Input) {
-        if let Some(on) = self.on(input) {
-            self.field.drag(at, &on);
+        match self.landing(at, input) {
+            Some(Landing::Byte(pos)) => self.field.drag_to(pos),
+            Some(Landing::On(on)) => {
+                self.field.drag(at, &on);
+            }
+            None => {}
         }
     }
 
@@ -209,8 +270,10 @@ impl InPlaceField for InPlace {
         if !self.contains(at) {
             return None;
         }
-        let on = self.on(input)?;
-        Some(edited(self.field.paste_at(at, &on, text)))
+        Some(edited(Some(match self.landing(at, input)? {
+            Landing::Byte(pos) => self.field.paste_into(pos, text),
+            Landing::On(on) => self.field.paste_at(at, &on, text)?,
+        })))
     }
 
     fn clone_box(&self) -> Box<dyn InPlaceField> {

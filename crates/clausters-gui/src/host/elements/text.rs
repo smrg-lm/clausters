@@ -272,6 +272,67 @@ impl Text {
     }
 }
 
+impl Text {
+    /// The caret and what is selected, for an owner that draws the text
+    /// itself ([`super::in_place::InPlace`]).
+    pub(super) fn caret(&self) -> Caret {
+        self.caret
+    }
+
+    /// **A press that landed at byte `pos`**: one click places the caret,
+    /// two select a word, three a line, and Shift+click extends what is
+    /// selected to it, from the end the selection was made from. The press
+    /// is held, so a drag ([`Text::drag_to`]) extends by the same unit.
+    pub(super) fn press_at(&mut self, pos: usize, input: &Input) {
+        textedit::clamp(&self.value, &mut self.caret);
+        let pos = pos.min(self.value.len());
+        if input.mods.shift && input.clicks == 1 {
+            let from = self.caret.anchor.unwrap_or(self.caret.pos);
+            self.caret = textedit::extend_by(&self.value, (from, from), pos, Unit::Char);
+            self.held = Some(((from, from), Unit::Char));
+            return;
+        }
+        let unit = Unit::of_clicks(input.clicks);
+        let span = textedit::unit_at(&self.value, pos, unit);
+        self.caret = textedit::extend_by(&self.value, span, pos, Unit::Char);
+        self.held = Some((span, unit));
+    }
+
+    /// **A drag from a held press, to byte `pos`**: the selection extended
+    /// by the unit the press selected by.
+    pub(super) fn drag_to(&mut self, pos: usize) {
+        let Some((span, unit)) = self.held else {
+            return;
+        };
+        // An empty selection keeps no anchor, so a click-and-return draws no
+        // highlight.
+        self.caret = textedit::extend_by(&self.value, span, pos.min(self.value.len()), unit);
+    }
+
+    /// **The middle button at byte `pos`**: the caret goes there and `text`
+    /// is put there -- one line of it in a single-line field, as a paste is.
+    pub(super) fn paste_into(&mut self, pos: usize, text: &str) -> Events {
+        textedit::clamp(&self.value, &mut self.caret);
+        self.caret = Caret {
+            pos: pos.min(self.value.len()),
+            anchor: None,
+        };
+        textedit::clamp(&self.value, &mut self.caret);
+        let text = if self.multiline {
+            text.to_string()
+        } else {
+            text.replace('\n', " ")
+        };
+        let before = (self.value.clone(), self.caret);
+        if textedit::insert(&mut self.value, &mut self.caret, &text) {
+            change(&mut self.history, before, false);
+            self.events()
+        } else {
+            Events::none()
+        }
+    }
+}
+
 /// **The keys that edit a line of text**, over a string and its caret: what a
 /// field does with a key, as a function of the two, so that anything typed
 /// into -- a field, a text of an engraved page edited where it is drawn -- is
@@ -478,19 +539,7 @@ impl Element for Text {
         // A stale caret is re-landed first.
         textedit::clamp(&self.value, &mut self.caret);
         let pos = self.caret_at(at, input);
-        // **Shift+click extends** what is selected to where it landed, from
-        // the end the selection was made from -- and a drag carries on from
-        // there.
-        if input.mods.shift && input.clicks == 1 {
-            let from = self.caret.anchor.unwrap_or(self.caret.pos);
-            self.caret = textedit::extend_by(&self.value, (from, from), pos, Unit::Char);
-            self.held = Some(((from, from), Unit::Char));
-            return Claim::take();
-        }
-        let unit = Unit::of_clicks(input.clicks);
-        let span = textedit::unit_at(&self.value, pos, unit);
-        self.caret = textedit::extend_by(&self.value, span, pos, Unit::Char);
-        self.held = Some((span, unit));
+        self.press_at(pos, input);
         Claim::take()
     }
 
@@ -503,36 +552,18 @@ impl Element for Text {
     fn paste_at(&mut self, at: (f64, f64), input: &Input, text: &str) -> Option<Events> {
         textedit::clamp(&self.value, &mut self.caret);
         let pos = self.caret_at(at, input);
-        self.caret = Caret { pos, anchor: None };
-        let text = if self.multiline {
-            text.to_string()
-        } else {
-            text.replace('\n', " ")
-        };
-        let before = (self.value.clone(), self.caret);
-        Some(
-            if textedit::insert(&mut self.value, &mut self.caret, &text) {
-                change(&mut self.history, before, false);
-                self.events()
-            } else {
-                Events::none()
-            },
-        )
+        Some(self.paste_into(pos, text))
     }
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
-        let Some((span, unit)) = self.held else {
-            return Events::none();
-        };
-        let pos = self.caret_at(at, input);
-        // An empty selection keeps no anchor, so a click-and-return draws no
-        // highlight.
-        self.caret = textedit::extend_by(&self.value, span, pos, unit);
+        if self.held.is_some() {
+            let pos = self.caret_at(at, input);
+            self.drag_to(pos);
+        }
         // Selecting changes nothing about the value, so there is nothing to
         // report -- the redraw a claim already asks for is the whole effect.
         Events::none()
     }
-
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
         // **Undo and redo are the field's own** while it is typed in: Ctrl+Z,
         // and Ctrl+Shift+Z or Ctrl+Y.

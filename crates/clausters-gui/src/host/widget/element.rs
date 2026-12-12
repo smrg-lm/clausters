@@ -2251,10 +2251,11 @@ pub trait Element: fmt::Debug {
     /// settled, and whatever that comes to is reported like a key's answer.
     ///
     /// Nothing by default -- a field has delivered every keystroke already. It
-    /// is for an element that holds an edit *until it is done*: a text of a
-    /// page typed over where it is drawn is written when the hand goes
-    /// elsewhere, as it is on Enter, since a press on a tool is how most edits
-    /// end and the element is not the one that saw it.
+    /// is for an element that holds an edit *until it is done*: a number
+    /// typed into a number box is set when the hand goes elsewhere, as it is
+    /// on Enter, since a press on a tool is how most edits end and the
+    /// element is not the one that saw it. (A name typed in place is given
+    /// by the host when the focus goes, with no `blur` of its owner's.)
     fn blur(&mut self) -> Events {
         Events::none()
     }

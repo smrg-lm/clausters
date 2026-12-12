@@ -1634,17 +1634,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **The score's page text, typed where it is drawn, is a second name
-  typed in place** *(2026-12-12, found while joining the other three into
-  `elements::in_place`)*. A double click on a title or a name of an
-  engraved page types over it (`elements::score`, its `TextEditing`), with
-  a caret, a value and keys of its own over `text::edit_key`: no history,
-  so Ctrl+Z is not its own, and a chord it does not take goes on to the
-  window behind a text half typed -- the defects the track's name field
-  had. It was not moved onto `InPlace` because it draws as the page's text
-  (anchored, scaled with the page, its caret read back through
-  `TextLine`), not as a field. **What it takes:** `InPlace` drawn and read
-  by its owner -- the owner gives the caret's geometry for a press and
-  draws the text, the field keeps the editing, the history and the host's
-  dispatch -- and the score's copy deleted.

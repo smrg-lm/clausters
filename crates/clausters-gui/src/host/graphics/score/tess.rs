@@ -68,28 +68,30 @@ impl TextLine {
         self.left + clausters_gui_draw::font::caret_x(s, at.min(s.len()), self.scale)
     }
 
-    /// The byte of `s` whose caret is nearest `x`: the first before the
-    /// text, the last past it.
-    fn byte_at(&self, s: &str, x: f32) -> usize {
-        clausters_gui_draw::font::byte_at(s, x - self.left, self.scale)
-    }
-
-    /// **Whether a press at `at` lands on `s`**: its band, and its run
-    /// widened by the band's margin above, so an empty or a short text is
-    /// still pressed.
-    fn holds(&self, s: &str, at: (f64, f64)) -> bool {
-        let (x, y) = (at.0 as f32, at.1 as f32);
+    /// **What a press on `s` lands on**: its band, and its run widened by
+    /// the band's margin above, so an empty or a short text is still
+    /// pressed.
+    fn hit_band(&self, s: &str) -> Rect {
         let (top, h) = self.band();
         let slop = self.cap * 0.25;
-        let right = self.left + clausters_gui_draw::font::width(s, self.scale);
-        y >= top && y <= top + h && x >= self.left - slop && x <= right + slop
+        let w = clausters_gui_draw::font::width(s, self.scale);
+        Rect::new(self.left - slop, top, w + 2.0 * slop, h)
     }
+}
+
+/// **Where the text being typed over stands**, in screen pixels: what a
+/// press lands on, where its string begins and the font's size it is drawn
+/// at -- what the name typed in place reads a press against.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TypedLine {
+    pub band: Rect,
+    pub left: f32,
+    pub size: f32,
 }
 
 impl ScoreData {
     /// The text being typed over, laid out where it is drawn in `rect`.
-    fn typed_line(&self, rect: Rect) -> Option<(TextLine, &str)> {
-        let edit = self.editing.as_ref()?;
+    fn typed_line(&self, rect: Rect, edit: &TextEditing) -> Option<TextLine> {
         let fit = self.fit(rect);
         self.prims.iter().find_map(|prim| match prim {
             Prim::Text {
@@ -101,26 +103,21 @@ impl ScoreData {
                 ..
             } if *id == edit.id => {
                 let fit = self.prim_fit(fit, Some(id));
-                let line = TextLine::of(fit, &edit.value, *x, *y, *size, *anchor);
-                Some((line, edit.value.as_str()))
+                Some(TextLine::of(fit, &edit.value, *x, *y, *size, *anchor))
             }
             _ => None,
         })
     }
 
-    /// **The byte of the text being typed over a press at `at` lands on**,
-    /// the page drawn in `rect`: `None` when nothing is typed over or the
-    /// press is off it -- the text where it is drawn, as it stands.
-    pub fn typed_at(&self, rect: Rect, at: (f64, f64)) -> Option<usize> {
-        let (line, s) = self.typed_line(rect)?;
-        line.holds(s, at).then(|| line.byte_at(s, at.0 as f32))
-    }
-
-    /// **The byte of the text being typed over nearest `x`**, wherever the
-    /// pointer is: what a drag that began on it selects to, off it too.
-    pub fn typed_toward(&self, rect: Rect, x: f64) -> Option<usize> {
-        let (line, s) = self.typed_line(rect)?;
-        Some(line.byte_at(s, x as f32))
+    /// **Where the text being typed over stands**, the page drawn in
+    /// `rect`: `None` when the page does not draw it.
+    pub fn typed_place(&self, rect: Rect, edit: &TextEditing) -> Option<TypedLine> {
+        let line = self.typed_line(rect, edit)?;
+        Some(TypedLine {
+            band: line.hit_band(&edit.value),
+            left: line.left,
+            size: line.scale,
+        })
     }
 
     /// `fit`, shifted by the drag preview when `id` is the element being
@@ -139,8 +136,9 @@ impl ScoreData {
 
     /// Tessellate the whole page into `mesh`, mapped into `rect` by [`fit`] and
     /// painted in `colors`: the engraving in the ink, the selected element
-    /// highlighted under it, and the playback cursor over it at musical time
-    /// `head` ms (negative = none, as returned by [`head_ms`]). Geometry is
+    /// highlighted under it, the text `typed` over drawn as it stands, and
+    /// the playback cursor over it at musical time `head` ms (negative =
+    /// none, as returned by [`head_ms`]). Geometry is
     /// clipped to `rect` intersected with the caller's `clip` (the enclosing
     /// scroll area, if any); the caller's clip is restored on return so the
     /// surrounding frame pass is unaffected.
@@ -154,9 +152,10 @@ impl ScoreData {
         clip: Option<Rect>,
         head: f64,
         colors: ScoreColors,
+        typed: Option<&TextEditing>,
     ) {
-        self.render_marks(mesh, rect, clip, colors);
-        self.render_ink(mesh, rect, clip, colors);
+        self.render_marks(mesh, rect, clip, colors, typed);
+        self.render_ink(mesh, rect, clip, colors, typed);
         mesh.set_clip(Some(intersect(rect, clip)));
         self.draw_playhead(mesh, self.fit(rect), head, colors.playhead);
         mesh.set_clip(clip);
@@ -174,11 +173,12 @@ impl ScoreData {
         rect: Rect,
         clip: Option<Rect>,
         colors: ScoreColors,
+        typed: Option<&TextEditing>,
     ) {
         let fit = self.fit(rect);
         mesh.set_clip(Some(intersect(rect, clip)));
         // under the ink, so the engraving still reads through the highlight
-        self.draw_selection(mesh, fit, colors.selection);
+        self.draw_selection(mesh, fit, colors.selection, typed);
         // the edit cursor of note entry, under the ink as the selection is,
         // in the cursors' color so that it is not taken for what is selected
         if let Some(b) = self.edit_cursor_box() {
@@ -192,10 +192,13 @@ impl ScoreData {
     }
 
     /// **What the ink depends on besides the page**: the element a drag is
-    /// moving and by how far, and the text being typed over. A caller that
-    /// keeps the ink keys it on this, with the page and where it is drawn.
-    pub fn ink_state(&self) -> (Option<ScoreDrag>, Option<TextEditing>) {
-        (self.drag.clone(), self.editing.clone())
+    /// moving and by how far, and the text `typed` over. A caller that keeps
+    /// the ink keys it on this, with the page and where it is drawn.
+    pub fn ink_state(
+        &self,
+        typed: Option<&TextEditing>,
+    ) -> (Option<ScoreDrag>, Option<TextEditing>) {
+        (self.drag.clone(), typed.cloned())
     }
 
     /// **The engraving**: every primitive in the ink, the dragged element
@@ -205,9 +208,16 @@ impl ScoreData {
     /// [`ink_parts`](Self::ink_parts) drawn in turn.
     ///
     /// [`render`]: ScoreData::render
-    pub fn render_ink(&self, mesh: &mut Mesh, rect: Rect, clip: Option<Rect>, colors: ScoreColors) {
+    pub fn render_ink(
+        &self,
+        mesh: &mut Mesh,
+        rect: Rect,
+        clip: Option<Rect>,
+        colors: ScoreColors,
+        typed: Option<&TextEditing>,
+    ) {
         for part in 0..self.ink_parts() {
-            self.render_ink_part(mesh, rect, clip, colors, part);
+            self.render_ink_part(mesh, rect, clip, colors, part, typed);
         }
     }
 
@@ -242,10 +252,10 @@ impl ScoreData {
     /// the element being dragged, or one its ledger lines replace, or the
     /// text being typed over -- and the part the drag's own ledger lines are
     /// drawn in. Every other part is the page alone.
-    pub fn moved_parts(&self) -> Vec<usize> {
+    pub fn moved_parts(&self, typed: Option<&TextEditing>) -> Vec<usize> {
         let ledgers = self.drag_ledgers();
         let drag = self.drag.as_ref().map(|d| d.id.as_str());
-        let typed = self.editing.as_ref().map(|e| e.id.as_str());
+        let typed = typed.map(|e| e.id.as_str());
         if drag.is_none() && typed.is_none() {
             return Vec::new();
         }
@@ -277,6 +287,7 @@ impl ScoreData {
         clip: Option<Rect>,
         colors: ScoreColors,
         part: usize,
+        typed: Option<&TextEditing>,
     ) {
         let color = colors.ink;
         let fit = self.fit(rect);
@@ -355,10 +366,7 @@ impl ScoreData {
                     id,
                 } => {
                     // a text being typed over is drawn as it stands
-                    let editing = self
-                        .editing
-                        .as_ref()
-                        .filter(|edit| id.as_deref() == Some(edit.id.as_str()));
+                    let editing = typed.filter(|edit| id.as_deref() == Some(edit.id.as_str()));
                     let s = editing.map_or(s.as_str(), |edit| edit.value.as_str());
                     let line = TextLine::of(fit, s, *x, *y, *size, *anchor);
                     if let Some(edit) = editing {
@@ -390,9 +398,15 @@ impl ScoreData {
     /// Highlight every primitive of the selected element -- one MEI id can own
     /// several (a note is a notehead plus its stem), so the whole gesture of it
     /// lights up rather than one glyph of it.
-    fn draw_selection(&self, mesh: &mut Mesh, fit: Affine, color: Color) {
+    fn draw_selection(
+        &self,
+        mesh: &mut Mesh,
+        fit: Affine,
+        color: Color,
+        typed: Option<&TextEditing>,
+    ) {
         // a text being typed over shows what is selected *in* it instead
-        let typed = self.editing.as_ref().map(|edit| edit.id.as_str());
+        let typed = typed.map(|edit| edit.id.as_str());
         for sel in self
             .selected
             .iter()

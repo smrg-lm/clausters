@@ -105,10 +105,6 @@ already carry it.
 - ⬜ **The trash has not run on Windows or on macOS**
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
-- ⬜ **The score's page text, typed where it is drawn, is a second name
-  typed in place** *(`crates/clausters-gui/PLAN.md`, Found by use)*. The
-  last copy of what `elements::in_place` is, waiting on that field being
-  drawable by its owner.
 
 ## 2. Tests and reviews pending
 
@@ -135,9 +131,7 @@ a person saw it work.
   manual check; the Python render was run and the page's patterns, ties and
   slurs match the script's, but what it claims is audible -- the voice gliding
   where its notes are joined and re-attacking where they are not, the
-  counter-line beside it -- has not been heard in either. **Related:** "An
-  edit to a voice's legato or slur does not rewrite the other" is the arc's
-  one open entry, in the same plan's Found by use.
+  counter-line beside it -- has not been heard in either.
 
 - ⬜ **Nobody has listened to `basics/sc_vocabulary`**
   *(`docs/history/plans/python.md`, `C69`)*. The numeric builtins arc closed with one example in two languages as

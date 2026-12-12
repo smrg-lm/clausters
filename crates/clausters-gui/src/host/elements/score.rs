@@ -29,15 +29,16 @@ use serde_json::{Map, Value};
 
 use clausters_core::wire::osc::OscType;
 
+use super::in_place::InPlace;
 use crate::host::graphics::score::{Entry, ScoreColors, ScoreData, ScoreDrag, TextEditing};
-use crate::host::graphics::textedit;
 use crate::host::pointer::Pointer;
-use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Key, KeyInput, Needs};
+use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Needs};
+use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse;
 use clausters_gui_draw::draw::Draw;
 
-/// An engraved page, plus the one thing a page does not carry: where the pitch
-/// drag in flight was pressed.
+/// An engraved page, plus what a page does not carry: where the pitch drag in
+/// flight was pressed, and a text of it being typed over.
 #[derive(Debug, Clone)]
 pub struct Score {
     pub data: ScoreData,
@@ -45,10 +46,11 @@ pub struct Score {
     /// step count is measured from, so it is absolute from the snapshot rather
     /// than accumulated. `None` when no drag is in flight.
     origin_y: Option<f64>,
-    /// **What a press inside the text being typed over selected**, and by
-    /// what unit, while it is held: a drag from there extends the selection
-    /// as a field's does.
-    held: Option<((usize, usize), textedit::Unit)>,
+    /// **A text of the page being typed over, where it is drawn**: the
+    /// element's id and the name typed in place ([`InPlace`]), which the
+    /// page draws as its own text -- anchored and scaled with the page --
+    /// while the host drives it as every name typed in place.
+    typing: Option<Typing>,
     /// **The page's ink as it was last drawn, a staff to a part.** A whole
     /// frame tessellated the page again though nothing on it had moved: a
     /// set elsewhere in the window, a gesture on the toolbar, a resize of
@@ -79,6 +81,25 @@ struct PageKey {
     )>,
 }
 
+/// **A text of the page being typed over**: the element it is, and the
+/// field.
+#[derive(Debug, Clone)]
+struct Typing {
+    id: String,
+    field: InPlace,
+}
+
+impl Typing {
+    /// What the page draws of it.
+    fn drawn(&self) -> TextEditing {
+        TextEditing {
+            id: self.id.clone(),
+            value: self.field.value().to_string(),
+            caret: self.field.caret(),
+        }
+    }
+}
+
 pub(super) fn build(
     props: &Map<String, Value>,
     _blobs: &[Vec<u8>],
@@ -86,7 +107,7 @@ pub(super) fn build(
     Ok(Box::new(Score {
         data: ScoreData::parse(props),
         origin_y: None,
-        held: None,
+        typing: None,
         kept: Default::default(),
     }))
 }
@@ -161,16 +182,17 @@ impl Score {
     /// page goes back to drawing what it engraved either way. The owner
     /// answers with a page that says it.
     fn finish(&mut self) -> Events {
-        let Some(edit) = self.data.editing.take() else {
+        let Some(typing) = self.typing.take() else {
             return Events::none();
         };
-        if self.data.text_of(&edit.id) == Some(edit.value.as_str()) {
+        let value = typing.field.value();
+        if self.data.text_of(&typing.id) == Some(value) {
             return Events::none();
         }
         Events::message(vec![
             OscType::String("text".into()),
-            OscType::String(edit.id),
-            OscType::String(edit.value),
+            OscType::String(typing.id),
+            OscType::String(value.to_string()),
         ])
     }
 }
@@ -229,7 +251,11 @@ impl Element for Score {
                     data.edit_cursor = keep.edit_cursor;
                     // a text being typed over stays so while the page that
                     // came still draws it
-                    data.editing = keep.editing.filter(|edit| data.text_of(&edit.id).is_some());
+                    if let Some(typing) = &self.typing
+                        && data.text_of(&typing.id).is_none()
+                    {
+                        self.typing = None;
+                    }
                     true
                 }
                 None => false,
@@ -274,12 +300,25 @@ impl Element for Score {
             playhead: theme.playhead,
             selection: theme.selection,
         };
+        // the text typed over, as it stands, and where it stands: what a
+        // press on it is read against
+        let typed = self.typing.as_ref().map(Typing::drawn);
+        let typed = typed.as_ref();
+        if let (Some(typing), Some(edit)) = (&self.typing, typed)
+            && let Some(line) = self.data.typed_place(ctx.rect, edit)
+        {
+            let clip = ctx.clip.map_or(ctx.rect, |c| ctx.rect.intersect(c));
+            typing
+                .field
+                .drawn_as_line(line.band, Some(clip), line.left, line.size, ctx.scale);
+        }
         // what the hand marks, under the ink and drawn fresh: a press that
         // selects changes these and nothing kept
-        self.data.render_marks(mesh, ctx.rect, ctx.clip, colors);
+        self.data
+            .render_marks(mesh, ctx.rect, ctx.clip, colors, typed);
         // the ink in parts, a staff each: a drag or a text typed over draws
         // the parts it reaches again, and every other part is copied
-        let moved = self.data.moved_parts();
+        let moved = self.data.moved_parts(typed);
         let parts = self.data.ink_parts();
         self.kept.keep(parts);
         for part in 0..parts {
@@ -289,11 +328,11 @@ impl Element for Score {
                 colors,
                 ink: mesh.ink(),
                 text: clausters_gui_draw::font::generation(),
-                state: moved.contains(&part).then(|| self.data.ink_state()),
+                state: moved.contains(&part).then(|| self.data.ink_state(typed)),
             };
             self.kept.draw(mesh, part, key, |page| {
                 self.data
-                    .render_ink_part(page, ctx.rect, ctx.clip, colors, part);
+                    .render_ink_part(page, ctx.rect, ctx.clip, colors, part, typed);
             });
         }
     }
@@ -343,33 +382,27 @@ impl Element for Score {
         false
     }
 
-    /// Only while a text is being typed over: every other key of a page is a
-    /// command.
-    fn takes_text(&self) -> bool {
-        self.data.editing.is_some()
+    /// **A text of the page typed over where it is drawn**: a name typed in
+    /// place, which the page draws as its own text.
+    fn in_place(&self) -> Option<&dyn InPlaceField> {
+        self.typing.as_ref().map(|t| &t.field as &dyn InPlaceField)
     }
 
-    /// **The keys of a text being typed over.** Enter writes it, Escape
-    /// leaves it as it was, and the rest edit the line as a field's do. With
-    /// no text in hand a page has no key of its own.
-    fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        let edit = self.data.editing.as_mut()?;
-        match key {
-            Key::Enter => Some(self.finish()),
-            Key::Escape => {
-                self.data.editing = None;
-                Some(Events::none())
-            }
-            // Tab is the ring's, and moving the focus writes the text
-            Key::Tab => None,
-            // a key that edits nothing -- a chord that is the window's -- goes on
-            _ => super::text::edit_key(&mut edit.value, &mut edit.caret, false, key, input)
-                .map(|_| Events::none()),
-        }
+    fn in_place_mut(&mut self) -> Option<&mut dyn InPlaceField> {
+        self.typing
+            .as_mut()
+            .map(|t| &mut t.field as &mut dyn InPlaceField)
     }
 
-    fn blur(&mut self) -> Events {
+    /// Enter, Tab, a press elsewhere or the focus going: written.
+    fn in_place_given(&mut self, _leaving: bool) -> Events {
         self.finish()
+    }
+
+    /// Escape: the text as it was.
+    fn in_place_left(&mut self) -> Events {
+        self.typing = None;
+        Events::none()
     }
 
     /// **What a press would do, by what it lands on**, in the press's order:
@@ -377,14 +410,6 @@ impl Element for Score {
     /// it, anything else is a click, and a press that says nothing is the
     /// container's, which pans the page.
     fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
-        // the I-beam over the text being typed over, a field's; the arrow off
-        // it, where a press writes the text and ends it
-        if self.data.editing.is_some() {
-            return Some(match self.data.typed_at(input.rect, at) {
-                Some(_) => Pointer::Text,
-                None => Pointer::Default,
-            });
-        }
         if self.entry_at(at, input).is_some() {
             return Some(Pointer::Draw);
         }
@@ -397,9 +422,6 @@ impl Element for Score {
     }
 
     fn held_pointer(&self, _input: &Input) -> Option<Pointer> {
-        if self.held.is_some() {
-            return Some(Pointer::Text);
-        }
         self.origin_y.map(|_| Pointer::Grabbing)
     }
 
@@ -408,52 +430,24 @@ impl Element for Score {
         // id the client engraved from, so a driver resolves it in its own
         // score. Pressing blank paper clears the selection.
         let picked = self.element_at(at, input).map(str::to_string);
-        // **A press on the text being typed over is a field's**: one places
-        // the caret, two select a word, three the line, Shift extends what
-        // is selected, and holding it selects by the same unit
-        // (`textedit`'s one selection model), where the text is drawn.
-        if let Some(pos) = self.data.typed_at(input.rect, at)
-            && let Some(edit) = self.data.editing.as_mut()
-        {
-            textedit::clamp(&edit.value, &mut edit.caret);
-            let (span, unit) = if input.mods.shift && input.clicks == 1 {
-                let from = edit.caret.anchor.unwrap_or(edit.caret.pos);
-                ((from, from), textedit::Unit::Char)
-            } else {
-                let unit = textedit::Unit::of_clicks(input.clicks);
-                (textedit::unit_at(&edit.value, pos, unit), unit)
-            };
-            edit.caret = textedit::extend_by(&edit.value, span, pos, textedit::Unit::Char);
-            self.held = Some((span, unit));
-            return Claim::take();
-        }
-        // **A press elsewhere while a text is being typed over ends it**,
-        // written: the hand went elsewhere on the page, and that is all this
-        // press says -- it selects nothing and writes no note, unless it is
-        // the double click that takes up another text.
-        let typing = self.data.editing.is_some();
-        let written = self.finish();
         // **A double click on a text of the page types over it, where it is
-        // drawn**: the whole of it selected, as a field's is when it is
-        // entered. Only on a page that edits, and only a text -- a title, a
-        // name, a footnote -- which is what the page draws as a string.
+        // drawn**: a name typed in place, the whole of it selected, as a
+        // field's is when it is entered. Only on a page that edits, and only
+        // a text -- a title, a name, a footnote -- which is what the page
+        // draws as a string. While it is open the host drives it: a press on
+        // it is the field's, a press elsewhere on the page writes it and is
+        // all that press does, so the second press of a double click on
+        // another text takes that one up.
         if self.data.editable
             && input.clicks >= 2
             && let Some(id) = picked.as_deref()
             && let Some(text) = self.data.text_of(id)
         {
-            let value = text.to_string();
-            let mut caret = textedit::Caret::default();
-            textedit::select_all(&value, &mut caret);
-            self.data.editing = Some(TextEditing {
+            self.typing = Some(Typing {
                 id: id.to_string(),
-                value,
-                caret,
+                field: InPlace::whole(text, clausters_gui_draw::font::DEFAULT_SIZE),
             });
-            return Claim::events(written);
-        }
-        if typing {
-            return Claim::events(written);
+            return Claim::take();
         }
         // **In note entry a press on a staff is an entry**, wherever on the
         // staff it lands -- on a line, a space, a note or a rest: the place it
@@ -530,14 +524,6 @@ impl Element for Score {
         // redrawn only when the drag crosses one, so the pixels between two
         // pitches cost nothing. Nothing is reported until the release -- what
         // travels is the finished intent.
-        if let Some((span, unit)) = self.held {
-            // off the text too, as a field's selection follows the pointer
-            let pos = self.data.typed_toward(input.rect, at.0);
-            if let (Some(pos), Some(edit)) = (pos, self.data.editing.as_mut()) {
-                edit.caret = textedit::extend_by(&edit.value, span, pos, unit);
-            }
-            return Events::none();
-        }
         let Some(origin_y) = self.origin_y else {
             return Events::none();
         };
@@ -550,7 +536,6 @@ impl Element for Score {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.origin_y = None;
-        self.held = None;
         let Some(drag) = self.data.drag.as_ref() else {
             return Events::none();
         };
@@ -587,7 +572,7 @@ impl Element for Score {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::widget::element::Mods;
+    use crate::host::widget::element::{Key, KeyInput, Mods};
     use clausters_gui_draw::metrics::Metrics;
     use clausters_gui_draw::paint::Mesh;
     use clausters_gui_draw::rect::Rect;
@@ -648,6 +633,7 @@ mod tests {
                 None,
                 -1.0,
                 colors,
+                None,
             );
             mesh
         };
@@ -695,7 +681,7 @@ mod tests {
         let score = Score {
             data,
             origin_y: None,
-            held: None,
+            typing: None,
             kept: Default::default(),
         };
         let parts = score.data.ink_parts();
@@ -743,6 +729,7 @@ mod tests {
                     playhead: theme.playhead,
                     selection: theme.selection,
                 },
+                None,
             );
             assert!(frame.near(&single, 0.0), "the single pass, {steps} steps");
         }
@@ -752,7 +739,7 @@ mod tests {
         Score {
             data: ScoreData::parse(&page_props(editable)),
             origin_y: None,
-            held: None,
+            typing: None,
             kept: Default::default(),
         }
     }
@@ -802,7 +789,7 @@ mod tests {
         Score {
             data: ScoreData::parse(&props),
             origin_y: None,
-            held: None,
+            typing: None,
             kept: Default::default(),
         }
     }
@@ -827,57 +814,89 @@ mod tests {
         Score {
             data: ScoreData::parse(&props),
             origin_y: None,
-            held: None,
+            typing: None,
             kept: Default::default(),
         }
     }
 
-    /// The keys `keys`, typed at `score` one after another: what the last
-    /// answered.
-    fn typed(score: &mut Score, keys: &[Key]) -> Option<Events> {
+    /// The keys `keys`, typed at `score` with `mods` held, as the host
+    /// gives them -- to its text typed in place while one is open: what the
+    /// last answered.
+    fn typed_with(score: &mut Score, mods: Mods, keys: &[Key]) -> Option<Events> {
         let mut clipboard = crate::host::clipboard::Clip::default();
         let mut last = None;
         for key in keys {
             let mut input = KeyInput {
-                mods: Mods::default(),
+                mods,
                 clipboard: &mut clipboard,
                 cursor: None,
                 now_ms: 0.0,
             };
-            last = score.key(key, &mut input);
+            last = super::super::in_place::key(score, key, &mut input);
         }
         last
     }
 
+    fn typed(score: &mut Score, keys: &[Key]) -> Option<Events> {
+        typed_with(score, Mods::default(), keys)
+    }
+
+    /// What the text typed over holds, and its caret.
+    fn in_hand(score: &Score) -> Option<TextEditing> {
+        score.typing.as_ref().map(Typing::drawn)
+    }
+
+    /// `score` drawn in `rect`, as a frame draws it.
+    fn drawn_in(score: &Score, rect: Rect) -> Mesh {
+        use crate::host::world::World;
+        use clausters_gui_draw::theme::Theme;
+        let (m, theme, world) = (Metrics::default(), Theme::default(), World::default());
+        let mut mesh = Mesh::new();
+        let ctx = Ctx {
+            world: &world,
+            metrics: &m,
+            rect,
+            indent: 0.0,
+            clip: None,
+            scale: 1.0,
+            time: None,
+            focused: false,
+            hovered: false,
+            clock: 0.0,
+            text_fit: 1.0,
+            header: None,
+        };
+        score.draw(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+        mesh
+    }
+
     /// **A double click on a text of the page types over it, where it is
-    /// drawn.** The whole of it is selected, so the first key replaces it;
-    /// Enter reports what it now says under the element's id, which is the
-    /// intent whoever owns the score writes; and the page goes back to
-    /// drawing what it engraved until that owner answers.
+    /// drawn**, as a name typed in place. The whole of it is selected, so
+    /// the first key replaces it; every key is its own, a chord it does not
+    /// take swallowed and Ctrl+Z its own history; Enter reports what it now
+    /// says under the element's id, which is the intent whoever owns the
+    /// score writes; and the page goes back to drawing what it engraved
+    /// until that owner answers.
     #[test]
     fn a_double_click_on_a_text_types_over_it_and_enter_writes_it() {
         let metrics = Metrics::default();
         let mut once = input(&metrics);
         let mut score = titled();
-        assert!(score.accepts_focus() && !score.takes_text());
+        assert!(score.accepts_focus() && score.in_place().is_none());
         let on_title = at(&score, once.rect, 500.0, 270.0);
         // one press selects it, as it selects any element
         assert!(matches!(score.press(on_title, &once), Claim::Take(_)));
-        assert!(score.data.editing.is_none());
+        assert!(score.typing.is_none());
         // the second of a double click takes it up, all of it selected
         once.clicks = 2;
         score.press(on_title, &once);
-        let edit = score
-            .data
-            .editing
-            .clone()
-            .expect("the title is being typed over");
+        let edit = in_hand(&score).expect("the title is being typed over");
         assert_eq!(
             (edit.id.as_str(), edit.value.as_str()),
             ("t-title", "A title")
         );
         assert_eq!(edit.caret.selection(), Some((0, 7)));
-        assert!(score.takes_text(), "its keys are characters now");
+        assert!(score.in_place().is_some(), "its keys are the text's now");
 
         // typing replaces what was selected; the keys are a field's
         let answered = typed(
@@ -889,7 +908,23 @@ mod tests {
             Some(Events::none()),
             "nothing is said until it is done"
         );
-        assert_eq!(score.data.editing.as_ref().unwrap().value, "N");
+        assert_eq!(in_hand(&score).unwrap().value, "N");
+        // a chord the text does not take acts on nothing behind it
+        let ctrl = Mods {
+            ctrl: true,
+            ..Mods::default()
+        };
+        assert_eq!(
+            typed_with(&mut score, ctrl, &[Key::Char('k')]),
+            Some(Events::none())
+        );
+        // Ctrl+Z is the text's own history, and Ctrl+Y walks it back
+        typed(&mut score, &[Key::Char('X')]);
+        typed_with(&mut score, ctrl, &[Key::Char('z')]);
+        assert_eq!(in_hand(&score).unwrap().value, "N");
+        typed_with(&mut score, ctrl, &[Key::Char('y')]);
+        assert_eq!(in_hand(&score).unwrap().value, "NX");
+        typed_with(&mut score, ctrl, &[Key::Char('z')]);
         assert_eq!(
             typed(&mut score, &[Key::Char('e'), Key::Char('w'), Key::Enter]),
             Some(Events::message(vec![
@@ -898,15 +933,15 @@ mod tests {
                 OscType::String("New".into()),
             ]))
         );
-        assert!(score.data.editing.is_none() && !score.takes_text());
+        assert!(score.typing.is_none() && score.in_place().is_none());
         // with no text in hand a page has no key of its own
         assert_eq!(typed(&mut score, &[Key::Char('x')]), None);
     }
 
     /// **Escape leaves the text as it was, and going elsewhere writes it**:
-    /// the focus leaving the page, or a press somewhere else on it -- which is
-    /// spent on ending the edit and selects nothing. A text left as it was is
-    /// not reported at all.
+    /// the focus leaving the page or a press somewhere else, either of which
+    /// the host gives the text by. A text left as it was is not reported at
+    /// all.
     #[test]
     fn a_text_typed_over_is_written_when_the_hand_goes_elsewhere() {
         let metrics = Metrics::default();
@@ -924,20 +959,25 @@ mod tests {
 
         score.press(on_title, &twice);
         typed(&mut score, &[Key::Char('X'), Key::Escape]);
-        assert!(score.data.editing.is_none(), "Escape leaves it");
-        assert_eq!(score.blur(), Events::none(), "and nothing was written");
+        assert!(score.typing.is_none(), "Escape leaves it");
+        assert_eq!(
+            score.in_place_given(true),
+            Events::none(),
+            "nothing written"
+        );
 
-        // the focus goes: what was typed is written
+        // the hand goes elsewhere: what was typed is written
         score.press(on_title, &twice);
         typed(&mut score, &[Key::Char('B')]);
-        assert_eq!(score.blur(), written("B"));
+        assert_eq!(score.in_place_given(true), written("B"));
+        assert!(score.typing.is_none());
 
-        // a press elsewhere on the page: written, and that is all it says
+        // Tab gives it as Enter does
         score.press(on_title, &twice);
-        typed(&mut score, &[Key::Char('C')]);
-        let once = input(&metrics);
-        let elsewhere = at(&score, once.rect, 100.0, 900.0);
-        assert_eq!(score.press(elsewhere, &once), Claim::events(written("C")));
+        assert_eq!(
+            typed(&mut score, &[Key::Char('C'), Key::Tab]),
+            Some(written("C"))
+        );
 
         // taken up and left untouched, it says nothing
         score.press(on_title, &twice);
@@ -947,15 +987,14 @@ mod tests {
         let mut reading = titled();
         reading.data.editable = false;
         reading.press(on_title, &twice);
-        assert!(reading.data.editing.is_none() && !reading.accepts_focus());
+        assert!(reading.typing.is_none() && !reading.accepts_focus());
     }
 
-    /// **A press on the text being typed over is a field's**, where it is
-    /// drawn: one places the caret there, two select the word, Shift
+    /// **A press on the text being typed over is a field's**, where the page
+    /// drew it: one places the caret there, two select the word, Shift
     /// extends from where the caret was, and a drag selects to the pointer,
-    /// off the text too. None of it ends the typing or says anything; the
-    /// pointer over the text is the I-beam, and off it the arrow, where a
-    /// press writes the text.
+    /// off the text too. A press off it is not on the field, which is where
+    /// the host gives the text.
     #[test]
     fn a_press_on_the_text_in_hand_places_the_caret_as_a_field_does() {
         let metrics = Metrics::default();
@@ -968,92 +1007,87 @@ mod tests {
         let mut score = titled();
         let on_title = at(&score, rect, 500.0, 270.0);
         score.press(on_title, &twice);
-        assert!(score.data.editing.is_some());
+        // nothing is pressed on before it is drawn
+        assert!(!score.in_place().unwrap().contains(on_title));
+        drawn_in(&score, rect);
         // the pixel of the title's row where a caret at `byte` stands
         let y = on_title.1;
         let x_of = |score: &Score, byte: usize| {
-            (0..rect.w as i32)
-                .map(f64::from)
-                .find(|x| score.data.typed_at(rect, (*x, y)) == Some(byte))
-                .unwrap_or_else(|| panic!("no pixel places the caret at {byte}"))
+            let edit = in_hand(score).unwrap();
+            let line = score.data.typed_place(rect, &edit).unwrap();
+            f64::from(line.left + clausters_gui_draw::font::caret_x(&edit.value, byte, line.size))
         };
-        let caret = |score: &Score| score.data.editing.as_ref().unwrap().caret;
-        let (x2, x4) = (x_of(&score, 2), x_of(&score, 4));
-        assert_eq!(score.pointer((x4, y), &once), Some(Pointer::Text));
-        assert_eq!(score.pointer((x4, 0.0), &once), Some(Pointer::Default));
+        let caret = |score: &Score| in_hand(score).unwrap().caret;
+        let x4 = x_of(&score, 4);
+        assert!(score.in_place().unwrap().contains((x4, y)), "the I-beam");
+        assert!(!score.in_place().unwrap().contains((x4, 0.0)));
+        assert!(
+            !score.in_place_mut().unwrap().press((x4, 0.0), &once),
+            "off it"
+        );
 
         // one press places the caret, and the typing goes on there
-        assert_eq!(score.press((x4, y), &once), Claim::take());
-        score.release((x4, y), true, &once);
+        assert!(score.in_place_mut().unwrap().press((x4, y), &once));
         assert_eq!(
             caret(&score),
-            textedit::Caret {
+            crate::host::graphics::textedit::Caret {
                 pos: 4,
                 anchor: None
             }
         );
         typed(&mut score, &[Key::Char('X')]);
-        assert_eq!(score.data.editing.as_ref().unwrap().value, "A tiXtle");
+        assert_eq!(in_hand(&score).unwrap().value, "A tiXtle");
+        drawn_in(&score, rect);
 
-        // two select the word under it
-        score.press((x2, y), &twice);
-        score.release((x2, y), true, &twice);
+        // two select the word under it, where the grown text stands now
+        let x2 = x_of(&score, 2);
+        assert!(score.in_place_mut().unwrap().press((x2, y), &twice));
         assert_eq!(caret(&score).selection(), Some((2, 8)));
 
         // Shift extends from where the caret was
-        score.press((x4, y), &once);
-        score.release((x4, y), true, &once);
+        let x4 = x_of(&score, 4);
+        score.in_place_mut().unwrap().press((x4, y), &once);
         let x1 = x_of(&score, 1);
-        assert_eq!(score.press((x1, y), &shift), Claim::take());
-        score.release((x1, y), true, &shift);
+        assert!(score.in_place_mut().unwrap().press((x1, y), &shift));
         assert_eq!(caret(&score).selection(), Some((1, 4)));
 
         // a drag selects to the pointer, past the text's end too
-        score.press((x2, y), &once);
-        assert_eq!(score.held_pointer(&once), Some(Pointer::Text));
-        assert_eq!(score.drag((rect.w as f64, y), &once), Events::none());
-        score.release((rect.w as f64, y), true, &once);
+        let x2 = x_of(&score, 2);
+        score.in_place_mut().unwrap().press((x2, y), &once);
+        score
+            .in_place_mut()
+            .unwrap()
+            .drag((rect.w as f64, y), &once);
         assert_eq!(caret(&score).selection(), Some((2, 8)));
-        assert_eq!(score.held_pointer(&once), None);
-        assert!(score.data.editing.is_some(), "still typed over");
+        assert!(score.typing.is_some(), "still typed over");
     }
 
     /// A text being typed over is drawn as it stands, with its caret -- and a
     /// re-engraved page keeps it in hand only while it still draws that text.
     #[test]
     fn the_text_in_hand_is_drawn_and_survives_a_page_that_still_has_it() {
-        use crate::host::graphics::score::ScoreColors;
-        use clausters_gui_draw::paint::Mesh;
-
         let metrics = Metrics::default();
         let mut twice = input(&metrics);
         twice.clicks = 2;
         let mut score = titled();
         let rect = twice.rect;
-        let colors = ScoreColors {
-            ink: [1.0; 4],
-            playhead: [1.0; 4],
-            selection: [1.0; 4],
-        };
-        let drawn = |score: &Score| {
-            let mut mesh = Mesh::new();
-            score.data.render(&mut mesh, rect, None, -1.0, colors);
-            mesh.vertex_count()
-        };
-        let plain = drawn(&score);
+        let plain = drawn_in(&score, rect).vertex_count();
         score.press(at(&score, rect, 500.0, 270.0), &twice);
-        assert!(drawn(&score) > plain, "the selection band and the caret");
+        assert!(
+            drawn_in(&score, rect).vertex_count() > plain,
+            "the selection band and the caret"
+        );
 
         // the owner's answer to another edit: the same page again
         let again = serde_json::json!({"vb": [1000, 1000], "step": 90, "glyphs": {},
             "prims": [{"k": "text", "s": "A title", "x": 500, "y": 300, "size": 100,
                        "anchor": "middle", "id": "t-title"}]});
         assert!(score.set("display_list", &again));
-        assert!(score.data.editing.is_some());
+        assert!(score.typing.is_some());
         // a page without that text lets go of it
         let gone = serde_json::json!({"vb": [1000, 1000], "step": 90, "glyphs": {}, "prims": []});
         assert!(score.set("display_list", &gone));
-        assert!(score.data.editing.is_none());
+        assert!(score.typing.is_none());
     }
 
     fn input<'a>(m: &'a Metrics) -> Input<'a> {
@@ -1444,7 +1478,7 @@ mod tests {
         let mut score = Score {
             data: ScoreData::parse(&props),
             origin_y: None,
-            held: None,
+            typing: None,
             kept: Default::default(),
         };
         // Only the notehead sounds; the dynamic is drawn and named like any
@@ -1529,7 +1563,7 @@ mod tests {
         let mut score = Score {
             data: ScoreData::parse(&props),
             origin_y: None,
-            held: None,
+            typing: None,
             kept: Default::default(),
         };
         assert_eq!(score.data.staves.len(), 4, "four staves drawn");

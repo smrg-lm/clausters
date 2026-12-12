@@ -107,6 +107,7 @@ fn parses_display_list_props_and_renders() {
         None,
         -1.0,
         INK,
+        None,
     );
     assert!(
         !mesh.is_empty(),
@@ -131,6 +132,7 @@ fn parses_and_renders_text_prim() {
         None,
         -1.0,
         INK,
+        None,
     );
     assert!(
         !mesh.is_empty(),
@@ -165,6 +167,7 @@ fn playhead_selects_the_active_cursor_and_draws() {
         None,
         data.head_ms(0.0, 0.0),
         INK,
+        None,
     );
     assert!(!mesh.is_empty(), "the playhead line should paint");
     let _ = fit;
@@ -191,6 +194,7 @@ fn playhead_off_when_negative() {
         None,
         data.head_ms(0.0, 0.0),
         INK,
+        None,
     );
     assert!(mesh.is_empty(), "no playhead when time is negative");
 }
@@ -370,10 +374,10 @@ fn a_selected_element_is_highlighted() {
     assert_eq!(data.selected, vec!["staff".to_string()]);
     let rect = Rect::new(0.0, 0.0, 1000.0, 400.0);
     let mut with = Mesh::new();
-    data.render(&mut with, rect, None, -1.0, INK);
+    data.render(&mut with, rect, None, -1.0, INK, None);
     data.selected = Vec::new();
     let mut without = Mesh::new();
-    data.render(&mut without, rect, None, -1.0, INK);
+    data.render(&mut without, rect, None, -1.0, INK, None);
     assert!(
         with.positions().count() > without.positions().count(),
         "the highlight should add geometry over the engraving"
@@ -428,7 +432,7 @@ fn the_drag_moves_the_drawn_geometry_by_whole_steps() {
     let rect = Rect::new(0.0, 0.0, 1000.0, 400.0); // fitted 1:1
     let top = |data: &ScoreData| {
         let mut mesh = Mesh::new();
-        data.render(&mut mesh, rect, None, -1.0, INK);
+        data.render(&mut mesh, rect, None, -1.0, INK, None);
         mesh.positions().map(|p| p.1).fold(f32::MAX, f32::min)
     };
     let before = top(&data);
@@ -505,7 +509,7 @@ fn dragging_off_the_staff_draws_ledger_lines_and_back_on_drops_them() {
     let rect = Rect::new(0.0, 0.0, 1100.0, 300.0);
     let verts = |data: &ScoreData| {
         let mut mesh = Mesh::new();
-        data.render(&mut mesh, rect, None, -1.0, INK);
+        data.render(&mut mesh, rect, None, -1.0, INK, None);
         mesh.positions().count()
     };
     let engraved = verts(&data); // one ledger line, the engraved one
@@ -562,6 +566,7 @@ fn line_prim_renders_within_clip() {
         None,
         -1.0,
         INK,
+        None,
     );
     assert!(!mesh.is_empty(), "a staff line should paint");
 }
@@ -786,7 +791,7 @@ fn a_page_keeps_the_fills_it_tessellated() {
     };
     let draw = |rect: Rect| {
         let mut mesh = Mesh::new();
-        data.render(&mut mesh, rect, None, -1.0, colors);
+        data.render(&mut mesh, rect, None, -1.0, colors, None);
         mesh.positions().collect::<Vec<_>>()
     };
     let small = Rect::new(0.0, 0.0, 500.0, 500.0);

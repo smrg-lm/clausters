@@ -12222,3 +12222,30 @@ module of its own.
   the ticks' row, edged and in a colour of its own or of the series
   palette by its place, and its name is a tab of its colour over the arrow,
   shown as the pointer reaches it.
+
+- ✅ **The score's page text, typed where it is drawn, is a second name typed
+  in place** *(2026-12-12, found while joining the other three into
+  `elements::in_place`; fixed the same day)*. A double click on a title or a
+  name of an engraved page types over it (`elements::score`, its
+  `TextEditing`), with a caret, a value and keys of its own over
+  `text::edit_key`: no history, so Ctrl+Z is not its own, and a chord it
+  does not take goes on to the window behind a text half typed -- the
+  defects the track's name field had. It was not moved onto `InPlace`
+  because it draws as the page's text (anchored, scaled with the page, its
+  caret read back through `TextLine`), not as a field. **What it takes:**
+  `InPlace` drawn and read by its owner -- the owner gives the caret's
+  geometry for a press and draws the text, the field keeps the editing, the
+  history and the host's dispatch -- and the score's copy deleted.
+  **Fixed:** `InPlace` is drawn by its owner as a line of the owner's own
+  text (`InPlace::drawn_as_line`, with `InPlace::value` and `InPlace::caret`
+  for what the owner draws): the page lays the title out where it engraved
+  it and says where the line stands, and a press, a drag and the middle
+  button are read against that line, through the field's own press and drag
+  by byte (`Text::press_at`, `drag_to`, `paste_into`, which the field's
+  pointer handlers now call too). The page holds an `InPlace` while a text
+  is typed over and is told it was given or given up; the host drives it as
+  every other name, so it gained the field's history, a chord it does not
+  take no longer reaches the window, and Tab gives it as Enter does. The
+  page's own keys, caret, press-on-text and `blur` are deleted, and the
+  model no longer keeps the text being typed: the element gives it to each
+  drawing.

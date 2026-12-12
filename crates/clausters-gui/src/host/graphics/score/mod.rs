@@ -143,6 +143,7 @@ impl Bounds {
 
 pub use hit::{HitBox, HitGrid, HitShape};
 pub use list::{edit_cursor, selection};
+pub use tess::TypedLine;
 
 /// One placed element of the engraved page, in verovio page units.
 #[derive(Clone, Debug)]
@@ -288,7 +289,8 @@ impl Fills {
 /// **A text of the page being typed over where it is drawn**: the element, the
 /// string as it stands, and the caret in it. The page draws this in the place
 /// of the text it engraved under that id, at the same anchor, so a centred
-/// title stays centred while it grows.
+/// title stays centred while it grows. It is not the page's: whoever holds
+/// the name typed in place gives it to each drawing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextEditing {
     pub id: String,
@@ -464,9 +466,6 @@ pub struct ScoreData {
     /// takes over the page's every press: outside the mode a press selects
     /// and a drag moves, and inside it a press is an entry and never a drag.
     pub entry: bool,
-    /// The text of the page being typed over, when one is: host state, like
-    /// the selection, that no display list carries.
-    pub editing: Option<TextEditing>,
     /// **The edit cursor** of note entry, when its owner put one on the page
     /// (`edit_cursor`); `None` outside the mode.
     pub edit_cursor: Option<EditCursor>,
@@ -549,7 +548,6 @@ impl Default for ScoreData {
             drag: None,
             editable: false,
             entry: false,
-            editing: None,
             edit_cursor: None,
             elements: std::collections::HashSet::new(),
             systems: Vec::new(),
