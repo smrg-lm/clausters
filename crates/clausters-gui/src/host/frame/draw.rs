@@ -113,10 +113,9 @@ pub(crate) fn draw_spans(
             }
         }
         let pad = edge + metrics.divider_w * 2.0;
-        if let Some(text) = font::ellipsized(&span.label, r - l - 2.0 * pad, scale) {
-            let y = lane.y + ((lane.h - font::height(scale)) * 0.5).max(0.0);
-            font::text(mesh, &text, l + pad, y, scale, theme.text);
-        }
+        let y = lane.y + ((lane.h - font::height(scale)) * 0.5).max(0.0);
+        let room = (r - l - 2.0 * pad).max(0.0);
+        font::text_ellipsis(mesh, &span.label, l + pad, y, room, scale, theme.text);
     }
 }
 
