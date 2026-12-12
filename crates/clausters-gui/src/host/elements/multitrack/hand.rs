@@ -790,6 +790,8 @@ impl Multitrack {
                 };
                 let dr =
                     self.track_toward(input.rect, input.metrics, at.1) as f32 - grab.track as f32;
+                // **and stops short of a row that takes no box**
+                let dr = self.landable(dr);
                 // **The grabbed box's own two edges look for a neighbour.** The
                 // box under the hand is what the hand is aiming with, so it is
                 // the one that snaps; the rest of a block travels with it, as
@@ -1163,6 +1165,34 @@ impl Multitrack {
 }
 
 impl Multitrack {
+    /// **How far across the stack the held block may move, toward `dr`**:
+    /// `dr` itself when every box lands on a track that plays regions, else
+    /// the nearest shift back toward where the block was that does, which
+    /// is no shift at all at worst. A bus track, a folder and a VCA
+    /// (`boxless`) take no box, so a block dragged over one stays on the
+    /// last rows that do, as the document would refuse it there.
+    fn landable(&self, dr: f32) -> f32 {
+        if self.boxless.is_empty() {
+            return dr;
+        }
+        let takes = |shift: i64| {
+            self.block.iter().all(|&(_, _, row)| {
+                let to = row.round() as i64 + shift;
+                usize::try_from(to)
+                    .ok()
+                    .and_then(|to| self.tracks.get(to))
+                    .is_none_or(|t| !self.boxless.contains(&t.name))
+            })
+        };
+        let wanted = dr.round() as i64;
+        let back = -wanted.signum();
+        let mut shift = wanted;
+        while shift != 0 && !takes(shift) {
+            shift += back;
+        }
+        shift as f32
+    }
+
     /// **The span a sweep over a take lane promotes**, reported as `"promote"
     /// <lane> <start> <end>` in the axis' samples for the owner to make the
     /// comp's: the span swept, or the box a click landed on whole. Nothing

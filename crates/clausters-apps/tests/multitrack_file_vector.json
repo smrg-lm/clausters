@@ -334,13 +334,8 @@
     ]
    },
    {
-    "feed": {
-     "bus": 43
-    },
     "id": 40,
-    "meter_tap": "pre_fader",
     "name": "sections",
-    "solo_safe": true,
     "take_lanes": [
      {
       "id": 41,
@@ -366,6 +361,20 @@
         }
        }
       ]
+     }
+    ]
+   },
+   {
+    "feed": {
+     "bus": 43
+    },
+    "id": 36,
+    "meter_tap": "pre_fader",
+    "name": "verb",
+    "solo_safe": true,
+    "take_lanes": [
+     {
+      "id": 37
      }
     ]
    },

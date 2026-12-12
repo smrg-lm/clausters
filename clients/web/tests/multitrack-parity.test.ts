@@ -51,7 +51,7 @@ test("the client's arrangement parses and survives a round trip", async () => {
 
 test("the two sides agree about what the multitrack is", async () => {
     const multitrack = Multitrack.read(await vector());
-    assert.equal(multitrack.tracks.length, 4, "three, and a VCA's");
+    assert.equal(multitrack.tracks.length, 5, "three, a return and a VCA's");
     assert.equal(multitrack.end, 48);
     assert.equal(multitrack.tempoAt(40)?.tempo, 2);
     assert.equal(multitrack.tempoAt(40)?.ramp, true);
@@ -927,9 +927,9 @@ test("the routing the other client wrote is read here", async () => {
     const multitrack = Multitrack.read(await vector());
     const [verb] = multitrack.buses;
     assert.deepEqual([verb.name, verb.channels], ["verb", 2]);
-    assert.equal(track(multitrack, 40).feed, verb.id);
-    assert.equal(track(multitrack, 40).soloSafe, true);
-    assert.equal(track(multitrack, 40).meterTap, "pre_fader");
+    assert.equal(track(multitrack, 36).feed, verb.id);
+    assert.equal(track(multitrack, 36).soloSafe, true);
+    assert.equal(track(multitrack, 36).meterTap, "pre_fader");
     const [send] = track(multitrack, 30).sends;
     assert.deepEqual([send.to, send.tap, send.level], [verb.id, "pre_fader", 0.5]);
     assert.equal(track(multitrack, 10).output, verb.id);

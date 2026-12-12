@@ -3773,15 +3773,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A box can be placed on a track that plays no regions** *(2026-12-11,
-  landing `X68`)*. A track fed by a bus plays no regions (`nodes::plan`
-  plans none for it) and a folder that does not sum has no node, but a box
-  dragged, pasted or imported onto either lands there and is silent, with
-  nothing drawn to say so. **What is wanted:** one rule, a track that plays
-  no regions takes no box, asked of the track's structure (its feed and
-  whether it has a strip) by the host's landing and by the document's
-  placing alike.
-
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a
   native window the plugin draws, and while it has the keyboard Ctrl+Z

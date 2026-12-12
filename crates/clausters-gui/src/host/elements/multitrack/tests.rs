@@ -4033,3 +4033,45 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
         ]]
     );
 }
+
+/// **A track that plays no regions takes no box**: a box dragged over a
+/// bus track stops on the last row that plays, and goes on past it to one
+/// that does; a carry of files over it marks nothing.
+#[test]
+fn a_box_lands_only_on_a_track_that_plays_regions() {
+    use crate::host::widget::element::{Carry, Proxy};
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 330.0);
+    let len = 1000.0;
+    let three = || {
+        from_props(&props(
+            r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1,
+                           "verb", "", 100, 0, 0, 1, 1, 0, 1,
+                           "tone", "", 100, 0, 0, 1, 1, 0, 1],
+                "clips": ["a", "noise", 0, 500, 0, "", 0],
+                "boxless": "verb"}"#,
+        ))
+    };
+    let mut mt = three();
+    let from = xy(&mt, &m, rect, 250.0, len, 0);
+    let over = xy(&mt, &m, rect, 250.0, len, 1);
+    mt.press(from, &input(&m, rect, len));
+    mt.drag(over, &input(&m, rect, len));
+    mt.release(over, true, &input(&m, rect, len));
+    assert_eq!(mt.clips[0].track, "noise", "the bus track took no box");
+
+    let mut mt = three();
+    let past = xy(&mt, &m, rect, 250.0, len, 2);
+    mt.press(from, &input(&m, rect, len));
+    mt.drag(over, &input(&m, rect, len));
+    mt.drag(past, &input(&m, rect, len));
+    mt.release(past, true, &input(&m, rect, len));
+    assert_eq!(mt.clips[0].track, "tone", "past it, to a track that plays");
+
+    let files = Carry::new("files", serde_json::json!(["/a.wav"]), Proxy::default());
+    assert!(!mt.carried_over(&files, over, &input(&m, rect, len)));
+    assert!(mt.carried_over(&files, past, &input(&m, rect, len)));
+    // and the prop is set again, as every other
+    assert!(mt.set("boxless", &Value::from("")));
+    assert!(mt.carried_over(&files, over, &input(&m, rect, len)));
+}

@@ -445,6 +445,9 @@ The session's **buses** are the multitrack's `buses`; a track's `feed` is
 the bus it plays (a bus track), its `output` the bus its output goes to (`None`,
 the master), and its `sends` each a `Send` to a bus at a tap. The master has
 a `level` and a `pan` of its own. Each setting is one step of the history.
+A bus track plays no regions, so a `feed` set on a track that holds boxes
+is refused, as is a box placed on a bus track, a folder or a VCA, with the
+reason.
 
 ```python
 from clausters.document import Send

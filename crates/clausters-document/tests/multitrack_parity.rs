@@ -38,7 +38,7 @@ fn the_two_sides_agree_about_what_the_multitrack_is() {
     // Named one at a time, because a whole-value comparison that fails says
     // only that something moved.
     let multitrack = vector();
-    assert_eq!(multitrack.tracks.len(), 4, "three, and a VCA's");
+    assert_eq!(multitrack.tracks.len(), 5, "three, a return and a VCA's");
     assert_eq!(multitrack.end(), Second(48.0));
     assert_eq!(multitrack.tempo_at(Beat(40.0)).unwrap().tempo, 2.0);
     assert!(multitrack.tempo_at(Beat(40.0)).unwrap().ramp);
@@ -170,10 +170,10 @@ fn the_routing_the_client_wrote_is_read_here() {
     let multitrack = vector();
     let verb = &multitrack.buses[0];
     assert_eq!((verb.name.as_deref(), verb.channels), (Some("verb"), 2));
-    let sections = multitrack.track(NodeId(40)).unwrap();
-    assert_eq!(sections.feed, Feed::Bus(verb.id));
-    assert!(sections.solo_safe);
-    assert_eq!(sections.meter_tap, Tap::PreFader);
+    let returned = multitrack.track(NodeId(36)).unwrap();
+    assert_eq!(returned.feed, Feed::Bus(verb.id));
+    assert!(returned.solo_safe);
+    assert_eq!(returned.meter_tap, Tap::PreFader);
     let guitars = multitrack.track(NodeId(30)).unwrap();
     assert_eq!(guitars.sends[0].to, verb.id);
     assert_eq!(guitars.sends[0].tap, Tap::PreFader);

@@ -296,6 +296,7 @@
     },
     "props": {
       "automated": [],
+      "boxless": "",
       "clips": [
         "3",
         "1",
@@ -485,6 +486,7 @@
     "sources": {},
     "props": {
       "automated": [],
+      "boxless": "",
       "clips": [
         "3",
         "1",
@@ -690,6 +692,7 @@
     },
     "props": {
       "automated": [],
+      "boxless": "",
       "clips": [
         "3",
         "1",

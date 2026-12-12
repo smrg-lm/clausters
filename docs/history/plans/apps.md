@@ -6378,3 +6378,26 @@ each with one name.
   is a `SoundFile` the script holds, whose header the client already
   read, as a copy on the clipboard carries it; samples a script computes
   go in through a file it writes.
+
+- ✅ **A box can be placed on a track that plays no regions** *(2026-12-11,
+  landing `X68`)*. A track fed by a bus plays no regions (`nodes::plan`
+  plans none for it) and a folder that does not sum has no node, but a box
+  dragged, pasted or imported onto either lands there and is silent, with
+  nothing drawn to say so. **What is wanted:** one rule, a track that plays
+  no regions takes no box, asked of the track's structure (its feed and
+  whether it has a strip) by the host's landing and by the document's
+  placing alike.
+  *Fixed 2026-12-11:* one rule in the document, asked of the track's
+  structure: `routing::plays_regions` (fed by its take lanes, no folder,
+  no VCA's), checked where every edit applies by `routing::check_boxes`,
+  beside the locks. A box moved, set on a lane or brought by a track list
+  onto a track that plays none is refused with the track's name, and so
+  is a track holding boxes made a bus track, a folder or a VCA, so no
+  state an edit reaches holds a silent box and an undo walks back only
+  through states that did not. Boxes a track held before the rule stay,
+  and may be trimmed and removed. An import, a paste and a render land
+  through the same door, so each is refused there with no check of its
+  own. The host is told by the `boxless` prop (the tracks that play no
+  regions): a dragged block stops on the nearest shift back that lands
+  every box on a track that plays, and a carry over such a row marks
+  nothing and is declined.

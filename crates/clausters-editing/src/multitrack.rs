@@ -713,6 +713,23 @@ pub fn frozen(multitrack: &Multitrack) -> String {
         .join(" ")
 }
 
+/// **The tracks that play no regions**, by name, space separated: the
+/// `boxless` prop. A bus track, a folder and a VCA have no take for a box
+/// to be part of, so the multitrack's rows take none there
+/// ([`routing::check_boxes`]).
+///
+/// [`routing::check_boxes`]: clausters_document::multitrack::routing::check_boxes
+pub fn boxless(multitrack: &Multitrack) -> String {
+    use clausters_document::multitrack::routing::plays_regions;
+    multitrack
+        .tracks
+        .iter()
+        .filter(|t| !plays_regions(multitrack, t))
+        .map(|t| t.id.0.to_string())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// **What the multitrack calls its rows and its boxes**, by the names the wire
 /// carries them under.
 ///
@@ -1061,6 +1078,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("automated".into(), Value::Array(automated(multitrack)));
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("frozen".into(), json!(frozen(multitrack)));
+    out.insert("boxless".into(), json!(boxless(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
     out.insert("routes".into(), Value::Array(routes(multitrack)));
     out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
@@ -1801,6 +1819,13 @@ mod tests {
                 json!(0)
             ]
         );
+        // a folder plays no regions, nor a bus track
+        assert_eq!(boxless(&multitrack), "1 6 8");
+        let mut fed = Track::new(NodeId(10), NodeId(11));
+        fed.feed = clausters_document::multitrack::routing::Feed::Bus(NodeId(50));
+        multitrack.tracks.push(fed);
+        multitrack.tracks.push(Track::new(NodeId(12), NodeId(13)));
+        assert_eq!(boxless(&multitrack), "1 6 8 10");
     }
 
     /// **A curve region is stated on its curve**, by the curve's id and in

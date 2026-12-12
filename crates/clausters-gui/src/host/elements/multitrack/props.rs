@@ -93,6 +93,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         hidden: parse_hidden(props),
         loops: parse_names(props, "loops"),
         frozen: props.get("frozen").map(names_of),
+        boxless: parse_names(props, "boxless"),
         automated: props
             .get("automated")
             .map(parse_automated)
@@ -850,6 +851,10 @@ impl Multitrack {
             }
             "frozen" => {
                 self.frozen = (!v.is_null()).then(|| names_of(v));
+                true
+            }
+            "boxless" => {
+                self.boxless = names_of(v);
                 true
             }
             "automated" => {

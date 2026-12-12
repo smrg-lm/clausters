@@ -85,6 +85,8 @@ def build() -> Multitrack:
                     {"id": 42, "position": 32.0, "length": 16.0,
                      "content": Content.onto(window(200, duration=16.0)).write(),
                      "warp": {"mode": "beats"}}]}]},
+            # The reverb's return: a track with no box, which a bus feeds.
+            {"id": 36, "name": "verb", "take_lanes": [{"id": 37, "regions": []}]},
         ],
         "markers": [{"id": 1, "at": 0.0, "name": "intro"},
                     {"id": 2, "at": 32.0, "name": "B"}],
@@ -112,10 +114,10 @@ def build() -> Multitrack:
     # Routing: a reverb return fed by a bus, the guitars sending to it
     # before the fader and the vocals going to it whole; the master's fader.
     verb = multitrack.add_bus(2, "verb")
-    sections = multitrack.tracks[2]
-    sections.feed = verb.id
-    sections.solo_safe = True
-    sections.meter_tap = "pre_fader"
+    returned = multitrack.tracks[3]
+    returned.feed = verb.id
+    returned.solo_safe = True
+    returned.meter_tap = "pre_fader"
     guitars.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
     multitrack.tracks[0].output = verb.id
     multitrack.master.level = 0.8

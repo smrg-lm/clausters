@@ -224,6 +224,11 @@ pub struct Multitrack {
     /// `"freeze" <track>`, since freezing is the owner's render and not a
     /// fact this widget can state.
     pub(super) frozen: Option<Vec<String>>,
+    /// **Which tracks play no regions**, by name -- the `boxless` prop, a
+    /// name set as `loops` is: a bus track, a folder, a VCA. A box does not
+    /// land on their rows: a drag stops short of them and a carry over one
+    /// marks nothing, as the document refuses a box placed there.
+    pub(super) boxless: Vec<String>,
     /// **Which folder holds each track**, both by name -- the `folders` prop,
     /// the document's containment. A folder is a track some other names here.
     pub(super) folders: HashMap<String, String>,
@@ -445,6 +450,7 @@ impl Default for Multitrack {
             holding: None,
             loops: Vec::new(),
             frozen: None,
+            boxless: Vec::new(),
             folders: HashMap::new(),
             folder_sums: HashMap::new(),
             folded: None,

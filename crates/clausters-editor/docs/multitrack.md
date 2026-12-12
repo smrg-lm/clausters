@@ -422,6 +422,13 @@ stack, the tracks under them moving up; a second press brings them back.
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
 
+**A box goes on a track that plays it.** A bus track, a folder and a VCA
+have no take of their own, so a box dragged over one of them stays on the
+last track that plays boxes, files or sources dropped on one land nowhere,
+and a paste, an import or a script that would put a box there is refused,
+with the reason. For the same reason, a track that holds boxes is not made
+a bus track, a folder or a VCA.
+
 ## Rendering
 
 A render plays what the multitrack plays, through the server's offline

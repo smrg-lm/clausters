@@ -27,6 +27,10 @@
 //! - **A folder's mute and solo are its tracks'** ([`silenced`]): a folder
 //!   muted silences every track it holds, at any depth, and a folder soloed
 //!   solos them, through the same port, so a track's own toggles are kept.
+//! - **A track that plays no regions takes no box** ([`plays_regions`],
+//!   [`check_boxes`]): a bus track, a folder and a VCA have no take to play,
+//!   so a box placed on one, or a track holding boxes turned into one, is
+//!   refused where every edit is applied, rather than left there silent.
 
 use clausters_core::graphs::mixer;
 use std::collections::{BTreeMap, BTreeSet};
@@ -549,6 +553,123 @@ pub fn solo_muted(multitrack: &Multitrack) -> BTreeSet<NodeId> {
         .collect()
 }
 
+/// **Whether `track` plays the regions of its take lanes**: a track fed by
+/// them that is no folder and no VCA's. A bus track plays its bus, a folder
+/// sums its tracks or nothing, a VCA scales its members, and none of them
+/// has a take for a box to be part of.
+pub fn plays_regions(multitrack: &Multitrack, track: &Track) -> bool {
+    plays(track, &|id| super::links::is_vca(multitrack, id))
+}
+
+fn plays(track: &Track, vca: &dyn Fn(NodeId) -> bool) -> bool {
+    track.feed.bus().is_none() && !track.is_folder() && !vca(track.id)
+}
+
+/// **Whether `intent` leaves every box on a track that plays it**: `Err`
+/// names the track, and why. A box placed, pasted, imported or rendered
+/// onto a track that plays no regions ([`plays_regions`]) is refused, and so
+/// is a track that holds boxes made a bus track, a folder or a VCA, so no
+/// edit leaves a box where it would be silent. Boxes a track already held
+/// while it played none (a document written before the rule) stay, and may
+/// be trimmed or removed; that is what keeps undoing them whole.
+pub fn check_boxes(
+    multitrack: &Multitrack,
+    intent: &super::edit::MultitrackIntent,
+) -> Result<(), String> {
+    use super::edit::MultitrackIntent;
+    let vca = |id| super::links::is_vca(multitrack, id);
+    match intent {
+        MultitrackIntent::PlaceRegion { region, track, .. } => {
+            let Some(target) = multitrack.track(*track) else {
+                return Ok(());
+            };
+            let already = multitrack
+                .locate(*region)
+                .is_some_and(|(held, ..)| held.id == *track);
+            if already || plays(target, &vca) {
+                return Ok(());
+            }
+            Err(takes_no_box(target))
+        }
+        MultitrackIntent::SetTakeLane { take_lane, regions } => {
+            let Some(held) = multitrack
+                .tracks
+                .iter()
+                .find(|t| t.take_lanes.iter().any(|l| l.id == *take_lane))
+            else {
+                return Ok(());
+            };
+            if plays(held, &vca) {
+                return Ok(());
+            }
+            let kept = region_ids(held);
+            if regions.iter().all(|r| kept.contains(&r.id)) {
+                return Ok(());
+            }
+            Err(takes_no_box(held))
+        }
+        MultitrackIntent::SetTracks { tracks } => {
+            for after in tracks {
+                if plays(after, &vca) {
+                    continue;
+                }
+                let kept = multitrack
+                    .track(after.id)
+                    .filter(|before| !plays(before, &vca))
+                    .map(region_ids)
+                    .unwrap_or_default();
+                if region_ids(after).is_subset(&kept) {
+                    continue;
+                }
+                return Err(match multitrack.track(after.id) {
+                    Some(before) if plays(before, &vca) => holds_boxes(after),
+                    _ => takes_no_box(after),
+                });
+            }
+            Ok(())
+        }
+        MultitrackIntent::SetLinks { links } => {
+            let vca = |id| links.iter().any(|set| set.active && set.vca == Some(id));
+            let was = |id| super::links::is_vca(multitrack, id);
+            match multitrack
+                .tracks
+                .iter()
+                .find(|t| vca(t.id) && !was(t.id) && !region_ids(t).is_empty())
+            {
+                Some(held) => Err(holds_boxes(held)),
+                None => Ok(()),
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+fn region_ids(track: &Track) -> BTreeSet<NodeId> {
+    track
+        .take_lanes
+        .iter()
+        .flat_map(|l| l.regions.iter().map(|r| r.id))
+        .collect()
+}
+
+fn named(track: &Track) -> String {
+    track
+        .name
+        .clone()
+        .unwrap_or_else(|| format!("track {}", track.id.0))
+}
+
+fn takes_no_box(track: &Track) -> String {
+    format!("{} plays no regions, so it takes no box", named(track))
+}
+
+fn holds_boxes(track: &Track) -> String {
+    format!(
+        "{} holds boxes, which a bus track, a folder or a VCA would not play",
+        named(track)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -816,5 +937,124 @@ mod tests {
         let mut tracks = before.tracks.clone();
         contain_by_place(&before, &mut tracks);
         assert_eq!(tracks, before.tracks);
+    }
+
+    /// **A track that plays no regions takes no box**: a box moved, set or
+    /// imported onto a bus track or a folder is refused, a track holding
+    /// boxes is not made a bus track, and a box the bus track already held
+    /// may still be trimmed and removed.
+    #[test]
+    fn a_track_that_plays_no_regions_takes_no_box() {
+        use crate::intent::{Against, Rules};
+        use crate::multitrack::edit::{self, MultitrackIntent};
+        use crate::multitrack::{Content, Region, Window};
+        use crate::timebase::Second;
+        use crate::{Lifetime, SourceRef};
+        let boxed = |id: u64, at: f64| {
+            Region::new(
+                NodeId(id),
+                Second(at),
+                Second(1.0),
+                Content::window(Window {
+                    source: SourceRef {
+                        source: crate::SourceId(1),
+                        lifetime: Lifetime::Session,
+                        generation: 0,
+                        range: None,
+                    },
+                    start: 0.0,
+                    duration: 1.0,
+                }),
+            )
+        };
+        let apply = |m: &mut Multitrack, intent: MultitrackIntent| {
+            edit::apply(m, &intent, &Against::unstated(), &Rules::none())
+        };
+        let mut multitrack = routed();
+        let mut folder = track(5);
+        folder.folder = true;
+        multitrack.tracks.push(folder);
+        multitrack.tracks[0].take_lanes[0].place(boxed(10, 0.0));
+        assert!(plays_regions(&multitrack, &multitrack.tracks[0]));
+        assert!(
+            !plays_regions(&multitrack, &multitrack.tracks[2]),
+            "the return"
+        );
+        assert!(
+            !plays_regions(&multitrack, &multitrack.tracks[4]),
+            "the folder"
+        );
+
+        // a move onto the return, and onto the folder, is refused
+        for (track, lane) in [(3, 103), (5, 105)] {
+            let moved = apply(
+                &mut multitrack,
+                MultitrackIntent::PlaceRegion {
+                    region: NodeId(10),
+                    track: NodeId(track),
+                    take_lane: NodeId(lane),
+                    position: Second(0.0),
+                    layer: 0,
+                },
+            );
+            assert!(!moved.applied);
+            assert!(
+                moved.reason.as_deref().unwrap().contains("takes no box"),
+                "{:?}",
+                moved.reason
+            );
+        }
+        // a lane set with a new box, and a track list that brings one
+        let set = apply(
+            &mut multitrack,
+            MultitrackIntent::SetTakeLane {
+                take_lane: NodeId(103),
+                regions: vec![boxed(11, 0.0)],
+            },
+        );
+        assert!(!set.applied);
+        let mut tracks = multitrack.tracks.clone();
+        tracks[4].take_lanes[0].place(boxed(12, 0.0));
+        assert!(!apply(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
+        // a track that holds a box is not made a bus track, nor a folder
+        let mut tracks = multitrack.tracks.clone();
+        tracks[0].feed = Feed::Bus(NodeId(50));
+        let fed = apply(&mut multitrack, MultitrackIntent::SetTracks { tracks });
+        assert!(fed.reason.as_deref().unwrap().contains("holds boxes"));
+        let mut tracks = multitrack.tracks.clone();
+        tracks[0].folder = true;
+        assert!(!apply(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
+        // a box the return held before the rule is trimmed, then removed
+        multitrack.tracks[2].take_lanes[0].place(boxed(13, 0.0));
+        let mut trimmed = boxed(13, 0.0);
+        trimmed.length = Second(0.5);
+        let kept = apply(
+            &mut multitrack,
+            MultitrackIntent::SetTakeLane {
+                take_lane: NodeId(103),
+                regions: vec![trimmed],
+            },
+        );
+        assert!(kept.applied, "{:?}", kept.reason);
+        let gone = apply(
+            &mut multitrack,
+            MultitrackIntent::SetTakeLane {
+                take_lane: NodeId(103),
+                regions: Vec::new(),
+            },
+        );
+        assert!(gone.applied);
+        // and a box moves between tracks that play
+        let moved = apply(
+            &mut multitrack,
+            MultitrackIntent::PlaceRegion {
+                region: NodeId(10),
+                track: NodeId(2),
+                take_lane: NodeId(102),
+                position: Second(0.0),
+                layer: 0,
+            },
+        );
+        assert!(moved.applied);
     }
 }

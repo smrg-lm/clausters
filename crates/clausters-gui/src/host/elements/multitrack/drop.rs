@@ -74,6 +74,15 @@ impl Multitrack {
         }
         let now = self.time_at(input, at.0).max(0.0);
         let track = self.track_at(input.rect, input.metrics, at.1);
+        // **A track that plays no regions takes no box**: a carry over a
+        // bus track, a folder or a VCA marks nothing and lands nowhere.
+        if track
+            .and_then(|i| self.tracks.get(i))
+            .is_some_and(|row| self.boxless.contains(&row.name))
+        {
+            self.landing = None;
+            return false;
+        }
         let at = match self.grid() {
             grid @ boxes::Grid::Beats { .. } => grid.snap(now),
             _ => boxes::snap(now, self.snap),

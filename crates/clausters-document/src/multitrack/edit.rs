@@ -567,6 +567,11 @@ pub fn apply(
     if let Err(reason) = super::lock::check(multitrack, intent) {
         return Outcome::refused(intent.clone(), reason);
     }
+    // **And against where a box plays** (`routing::check_boxes`): a track
+    // that plays no regions takes none.
+    if let Err(reason) = super::routing::check_boxes(multitrack, intent) {
+        return Outcome::refused(intent.clone(), reason);
+    }
     let before = multitrack.version;
     let outcome = edit(multitrack, intent, rules);
     if outcome.applied && multitrack.version == before {
