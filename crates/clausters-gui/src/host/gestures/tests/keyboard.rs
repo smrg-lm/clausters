@@ -142,7 +142,7 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         mute: Some(false),
         solo: Some(false),
         freeze: None,
-        fold: None,
+        nest: 1,
         lanes: None,
         dials: ["gain", "pan", "width"]
             .into_iter()

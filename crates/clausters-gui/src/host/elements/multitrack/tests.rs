@@ -1431,10 +1431,13 @@ fn the_headers_level_is_a_knob_and_turns_by_the_drag() {
     let len = 1000.0;
     let mut mt = multitrack();
     mt.tracks[0].gain = 0.5;
-    let inp = input(&m, rect, len);
+    let inp = Input {
+        indent: 200.0,
+        ..input(&m, rect, len)
+    };
     let at = mt.track_rects(rect, &Metrics::default());
-    let band = crate::host::timeline::gutter_band(at[0], 100.0);
-    let parts = track::header_parts(band, &mt.header(&mt.tracks[0], 100.0), &m);
+    let band = crate::host::timeline::gutter_band(at[0], 200.0);
+    let parts = track::header_parts(band, &mt.header(&mt.tracks[0], 200.0), &m);
     let cell = parts.dials[0].expect("the track offers a level");
     assert!(
         (cell.w - cell.h).abs() < 1.0,
@@ -1487,7 +1490,7 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
             "reads": ["noise", "gain", 30]}"#,
     ));
     let row = mt.tracks[0].clone();
-    assert!(mt.header(&row, 100.0).dials[0].live, "drawn as it moves");
+    assert!(mt.header(&row, 200.0).dials[0].live, "drawn as it moves");
     assert!(mt.needs().buses.contains(&30), "it asks for its bus");
     struct Curve(std::sync::atomic::AtomicU32);
     impl crate::host::seams::BusSource for Curve {
@@ -1516,10 +1519,13 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
     assert!((read(&mt, 0.25) - 0.25).abs() < 1e-6, "the bus, not 0.5");
     assert!((read(&mt, 0.75) - 0.75).abs() < 1e-6);
 
-    let inp = input(&m, rect, len);
+    let inp = Input {
+        indent: 200.0,
+        ..input(&m, rect, len)
+    };
     let band =
-        crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 100.0);
-    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m).dials[0].unwrap();
+        crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 200.0);
+    let cell = track::header_parts(band, &mt.header(&row, 200.0), &m).dials[0].unwrap();
     let on = (
         f64::from(cell.x + cell.w * 0.5),
         f64::from(cell.y + cell.h * 0.5),
@@ -1629,11 +1635,14 @@ fn a_curve_over_another_parameter_leaves_the_knob_alone() {
             "automated": ["5", "pan"]}"#,
     ));
     let row = mt.tracks[0].clone();
-    assert!(!mt.header(&row, 100.0).dials[0].live);
-    let inp = input(&m, rect, len);
+    assert!(!mt.header(&row, 200.0).dials[0].live);
+    let inp = Input {
+        indent: 200.0,
+        ..input(&m, rect, len)
+    };
     let band =
-        crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 100.0);
-    let cell = track::header_parts(band, &mt.header(&row, 100.0), &m).dials[0].unwrap();
+        crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 200.0);
+    let cell = track::header_parts(band, &mt.header(&row, 200.0), &m).dials[0].unwrap();
     let on = (
         f64::from(cell.x + cell.w * 0.5),
         f64::from(cell.y + cell.h * 0.5),
@@ -3792,8 +3801,8 @@ fn ctrl_on_an_edge_stretches_the_box() {
 /// **A folded folder hides the tracks it holds, at any depth, and reports
 /// them as they are**: they take no row and none of their boxes is drawn,
 /// the tracks under them move up, and a report of the rows still names
-/// every track. The folder's header offers the fold toggle when the owner
-/// says which folders are folded, and a press asks the owner by name.
+/// every track. The folder's nesting column offers the fold toggle when the
+/// owner says which folders are folded, and a press asks the owner by name.
 #[test]
 fn a_folded_folder_hides_its_tracks_and_reports_them() {
     let m = Metrics::default();
@@ -3807,11 +3816,19 @@ fn a_folded_folder_hides_its_tracks_and_reports_them() {
     let open = from_props(&props(&format!(
         "{{{tracks}, {clips}, {folders}, \"folded\": \"\"}}"
     )));
-    assert_eq!(open.header(&open.tracks[0], 0.0).fold, Some(false));
-    assert_eq!(open.header(&open.tracks[1], 0.0).fold, Some(false));
+    let folds = |mt: &Multitrack| -> Vec<Option<usize>> {
+        let cols = mt.columns(rect, &m);
+        (0..4)
+            .map(|i| {
+                cols.iter()
+                    .find(|c| c.track == i && c.fold.is_some())
+                    .map(|c| c.track)
+            })
+            .collect()
+    };
     assert_eq!(
-        open.header(&open.tracks[3], 0.0).fold,
-        None,
+        folds(&open),
+        [Some(0), Some(1), None, None],
         "a track that holds none is no folder"
     );
     let rows = open.track_rects(rect, &m);
@@ -3821,7 +3838,7 @@ fn a_folded_folder_hides_its_tracks_and_reports_them() {
     let mut mt = from_props(&props(&format!(
         "{{{tracks}, {clips}, {folders}, \"folded\": \"10\"}}"
     )));
-    assert_eq!(mt.header(&mt.tracks[0], 0.0).fold, Some(true), "lit");
+    assert_eq!(folds(&mt)[0], Some(0), "the folded folder keeps its toggle");
     let folded = mt.track_rects(rect, &m);
     assert_eq!(folded[1].h, 0.0, "the folder's track");
     assert_eq!(folded[2].h, 0.0, "and the one inside it");
@@ -3840,9 +3857,11 @@ fn a_folded_folder_hides_its_tracks_and_reports_them() {
         indent,
         ..input(&m, rect, 1000.0)
     };
-    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[0], indent);
-    let cell = track::header_parts(band, &mt.header(&mt.tracks[0], indent), &m)
-        .fold
+    let cell = mt
+        .columns(inp.rect, &m)
+        .into_iter()
+        .find(|c| c.track == 0)
+        .and_then(|c| c.fold)
         .expect("the toggle");
     let Claim::Take(take) = mt.press(
         (
@@ -4111,10 +4130,7 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     ));
     let folder = mt.header(&mt.tracks[0], 100.0);
     assert!(folder.dials.is_empty() && folder.curves.is_none() && folder.meters.is_empty());
-    assert_eq!(
-        (folder.mute, folder.solo, folder.fold),
-        (Some(false), Some(false), Some(false))
-    );
+    assert_eq!((folder.mute, folder.solo), (Some(false), Some(false)));
     let track = mt.header(&mt.tracks[1], 100.0);
     assert_eq!(track.dials.len(), 3, "a track keeps its strip");
     // summing, it has its strip
@@ -4125,7 +4141,8 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
     // a press on the folder's header holds it and what it holds
     let inp = input(&m, rect, len);
     let at = mt.track_rects(rect, &Metrics::default());
-    let beside = |i: usize| (f64::from(rect.x) + 4.0, f64::from(at[i].y) + 2.0);
+    // right of the nesting band, on each track's own header
+    let beside = |i: usize| (f64::from(rect.x) + 90.0, f64::from(at[i].y) + 2.0);
     mt.press(beside(0), &inp);
     mt.release(beside(0), true, &inp);
     assert_eq!(mt.held_tracks, ["f", "noise"]);
@@ -4389,4 +4406,76 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
             .all(|s| s.sums),
         "its boxes are drawn as their samples"
     );
+}
+
+/// **The nesting band says what holds each track**: a column per track with
+/// its number by kind, whatever its name, at the depth it is held, and a
+/// group's or a folder's running down over every row it holds; the columns
+/// take their width from the headers and none from the axis, and a press
+/// on a group's column beside a track it holds is the group's.
+#[test]
+fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 600.0);
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["g", "Bus", 80, 0, 0, 1, 0, 0, 1,
+                       "a", "", 80, 0, 0, 1, 0, 0, 1,
+                       "h", "", 80, 0, 0, 1, 0, 0, 1,
+                       "b", "", 80, 0, 0, 1, 0, 0, 1,
+                       "c", "", 80, 0, 0, 1, 0, 0, 1,
+                       "f", "", 80, 0, 0, 1, 0, 0, 1,
+                       "d", "", 80, 0, 0, 1, 0, 0, 1],
+            "folders": ["a", "g", "h", "g", "b", "h", "d", "f"],
+            "folder_sums": ["g", 1, "h", 1, "f", 0],
+            "folded": ""}"#,
+    ));
+    assert_eq!(mt.numbers(), ["g1", "t1", "g2", "t2", "t3", "f1", "t4"]);
+    let w = track::nest_column_w(&m);
+    let rows = mt.track_rects(rect, &m);
+    let cols = mt.columns(rect, &m);
+    let col = |i: usize| {
+        cols.iter()
+            .find(|c| c.track == i)
+            .expect("a column")
+            .clone()
+    };
+    // g1 runs from its row to the end of b, which g2 inside it holds
+    assert_eq!(col(0).rect.x, rect.x);
+    assert_eq!(col(0).rect.y, rows[0].y);
+    assert_eq!(col(0).rect.y + col(0).rect.h, rows[3].y + rows[3].h);
+    // g2 one column in, over itself and b; b two in
+    assert_eq!(col(2).rect.x, rect.x + w);
+    assert_eq!(col(2).rect.y + col(2).rect.h, rows[3].y + rows[3].h);
+    assert_eq!(col(3).rect.x, rect.x + 2.0 * w);
+    // c, held by none, back at the edge
+    assert_eq!(col(4).rect.x, rect.x);
+    assert_eq!(col(4).rect.h, rows[4].h);
+    // the header gives up its columns, and the axis does not move
+    let indent = mt.gutter(&m);
+    let band = crate::host::timeline::gutter_band(rows[3], indent);
+    let own = track::own_band(band, &mt.header(&mt.tracks[3], indent), &m);
+    assert_eq!(own.x, band.x + 3.0 * w);
+    assert_eq!(own.x + own.w, band.x + band.w);
+    // a press on g1's column beside b holds g1
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let at = (
+        f64::from(rect.x + w * 0.5),
+        f64::from(rows[3].y + rows[3].h * 0.5),
+    );
+    assert_eq!(mt.header_at(&inp, at), Some((0, track::HeaderPart::Body)));
+    // and its menu is g1's
+    let menu = mt.context_at(at, &inp);
+    assert!(
+        menu.iter()
+            .any(|e| e.verb.as_deref() == Some("beside:add_track:g:1")
+                || e.submenu().is_some_and(|sub| sub
+                    .iter()
+                    .any(|e| e.verb.as_deref() == Some("beside:add_track:g:1")))),
+        "the group's menu"
+    );
+    let _ = mt.press(at, &inp);
+    assert_eq!(mt.track, Some(0));
 }

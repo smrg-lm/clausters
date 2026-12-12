@@ -198,6 +198,7 @@ impl Multitrack {
                         mute: None,
                         solo: None,
                         curves: None,
+                        nest: self.depth(&curve.owner) + 1,
                         ..track::Header::default()
                     },
                     false,
@@ -242,6 +243,7 @@ impl Multitrack {
                     Some(lane.shown()),
                     &track::Header {
                         w: (ctx.indent > 0.0).then_some(ctx.indent),
+                        nest: self.depth(&lane.track) + 1,
                         ..track::Header::default()
                     },
                     false,
@@ -258,6 +260,8 @@ impl Multitrack {
         // the hand again and no other.
         // **A folder's row shows its tracks' boxes as strips** (`summary`)
         self.paint_summaries(d, ctx);
+        // **the nesting band**, over the headers it takes its width from
+        self.paint_nest(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             let clip = self.drawn_box(n);

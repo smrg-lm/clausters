@@ -432,9 +432,20 @@ group or a folder, and sends to other buses as any track does; a track a
 group sums is sent to the master by taking it out of the group, and the
 mixer's routing says so rather than taking the press.
 
-A folder's header has a fold toggle, `-` while it is open: a press folds
-it, `+`, and the tracks it holds (and those their folders hold) leave the
-stack, the tracks under them moving up; a second press brings them back.
+**The nesting band** down the left of the headers says what holds each
+track. Every track has a thin column with its number, by its place among
+the tracks of its kind whatever its name: `t1`, `t2` for tracks, `g1` for
+groups, `f1` for folders. A group's or a folder's column runs down over
+every row it holds, and each of those has its own column to its right, so
+the columns nest as the groups do. The columns take their width from the
+headers, never from the tracks, so grouping moves nothing on the time axis.
+A press on a group's column, beside any track it holds, is a press on the
+group: it holds it, carries it and opens its menu.
+
+Under a group's or a folder's number is its fold toggle, `-` while it is
+open: a press folds it, `+`, and the tracks it holds (and those their
+groups hold) leave the stack, the tracks under them moving up; a second
+press brings them back.
 **Track → Fold or unfold the folders** folds every folder where any is
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.

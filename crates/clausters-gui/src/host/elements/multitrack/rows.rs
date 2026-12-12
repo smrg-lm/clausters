@@ -266,6 +266,22 @@ impl Multitrack {
         input: &Input,
         at: (f64, f64),
     ) -> Option<(usize, track::HeaderPart)> {
+        // **the nesting band first**: a column is its track's, down every
+        // row it holds
+        if let Some((i, fold)) = self.column_at(input, at) {
+            // a track's own column at the bottom of its row resizes it, as
+            // the rest of the band's bottom edge does
+            let own = self.track_rects(input.rect, input.metrics)[i];
+            let edge = f64::from(own.y + own.h);
+            let part = if fold {
+                track::HeaderPart::Fold
+            } else if at.1 <= edge && at.1 >= edge - f64::from(track::EDGE_PX) {
+                track::HeaderPart::Edge
+            } else {
+                track::HeaderPart::Body
+            };
+            return Some((i, part));
+        }
         let i = self.track_at(input.rect, input.metrics, at.1)?;
         let rect = self.track_rects(input.rect, input.metrics)[i];
         let band = crate::host::timeline::gutter_band(rect, input.indent);
@@ -435,11 +451,8 @@ impl Multitrack {
                 .as_ref()
                 .filter(|_| strip)
                 .map(|frozen| frozen.contains(&track.name)),
-            fold: self
-                .folded
-                .as_ref()
-                .filter(|_| self.is_folder(&track.name))
-                .map(|folded| folded.contains(&track.name)),
+            // **its number, and a column for each group that holds it**
+            nest: self.depth(&track.name) + 1,
             lanes: self
                 .lanes_shown
                 .as_ref()

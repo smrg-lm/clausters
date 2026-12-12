@@ -57,6 +57,7 @@ mod context;
 mod draw;
 mod drop;
 mod hand;
+mod nest;
 mod props;
 mod rows;
 mod summary;
@@ -959,13 +960,12 @@ impl OnAxis for Multitrack {
                 .as_ref()
                 .filter(|_| !self.lanes.is_empty())
                 .map(|_| false),
-            fold: self
-                .folded
-                .as_ref()
-                .filter(|_| !self.folders.is_empty())
-                .map(|_| false),
             meters: vec![(0.0, 0.0); widest],
             color: None,
+            // **one column, the track's number**: what a group nests
+            // takes from the header, never from the axis, so grouping
+            // moves nothing
+            nest: 1,
         };
         header.width(m)
     }

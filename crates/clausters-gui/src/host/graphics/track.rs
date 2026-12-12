@@ -66,9 +66,12 @@ pub struct Header {
     /// **Whether the track is frozen**, when it offers the toggle: played
     /// from a render of itself rather than from its regions and effects.
     pub freeze: Option<bool>,
-    /// **Whether the folder is folded**, when the track is a folder and offers
-    /// the toggle: the tracks it holds hidden from the stack.
-    pub fold: Option<bool>,
+    /// **How many nesting columns the band's left edge gives up**
+    /// ([`nest_column_w`] each): one per folder that holds the track and one
+    /// for its own number, drawn by whoever stacks the tracks. The header's
+    /// own parts are laid out in what is left ([`own_band`]), so the band
+    /// takes no width from the axis.
+    pub nest: usize,
     /// **Whether the track's take lanes are shown**, when it holds lanes it
     /// does not play and offers the toggle: each drawn as a row under it.
     pub lanes: Option<bool>,
@@ -110,7 +113,6 @@ impl Header {
             || !self.dials.is_empty()
             || self.curves.is_some()
             || self.freeze.is_some()
-            || self.fold.is_some()
             || self.lanes.is_some()
     }
 
@@ -135,21 +137,15 @@ impl Header {
         if !self.has_controls() {
             return m.header_w;
         }
-        let toggles = [
-            self.mute,
-            self.solo,
-            self.curves,
-            self.lanes,
-            self.freeze,
-            self.fold,
-        ]
-        .iter()
-        .filter(|t| t.is_some())
-        .count();
+        let toggles = [self.mute, self.solo, self.curves, self.lanes, self.freeze]
+            .iter()
+            .filter(|t| t.is_some())
+            .count();
         let controls = toggles + self.dials.len().min(MAX_DIALS);
         m.header_w
             .max(controls as f32 * (m.box_side + m.pad) + 2.0 * m.pad)
             + self.meter_w(m)
+            + self.nest as f32 * nest_column_w(m)
     }
 }
 
@@ -168,8 +164,6 @@ pub struct HeaderParts {
     pub curves: Option<Rect>,
     /// The freeze toggle, when the track offers it.
     pub freeze: Option<Rect>,
-    /// The fold toggle, when the track is a folder that offers it.
-    pub fold: Option<Rect>,
     /// The take lanes' toggle, when the track offers it.
     pub lanes: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
@@ -196,6 +190,8 @@ pub enum HeaderPart {
     /// from its regions again.
     Freeze,
     /// **The fold toggle** of a folder: the tracks it holds hidden or shown.
+    /// It is in the folder's nesting column rather than among the controls,
+    /// so the multitrack that lays the columns out finds it there.
     Fold,
     /// **The take lanes' toggle**: the lanes the track does not play shown
     /// as rows under it, or hidden.
@@ -215,6 +211,7 @@ pub enum HeaderPart {
 /// controls on a row under it. The renderer and the hit-test both call this, so
 /// a button is pressed on the pixels it is drawn on.
 pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
+    let band = own_band(band, header, m);
     let inner = Rect::new(
         band.x + m.pad,
         band.y + m.pad,
@@ -252,7 +249,6 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         dials: [None; MAX_DIALS],
         curves: None,
         freeze: None,
-        fold: None,
         lanes: None,
         meters,
     };
@@ -295,9 +291,6 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     if header.freeze.is_some() {
         parts.freeze = square(&mut x);
     }
-    if header.fold.is_some() {
-        parts.fold = square(&mut x);
-    }
     let _ = right;
     parts
 }
@@ -306,6 +299,7 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
 /// [`header_parts`].
 pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> Option<HeaderPart> {
     let parts = header_parts(band, header, m);
+    let band = own_band(band, header, m);
     let over = |r: Option<Rect>| r.is_some_and(|r| r.contains(x, y));
     // The edge first: it is a strip along the bottom of the band, and a control
     // that reached into it would take the press that resizes the row.
@@ -321,8 +315,6 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Curves)
     } else if over(parts.freeze) {
         Some(HeaderPart::Freeze)
-    } else if over(parts.fold) {
-        Some(HeaderPart::Fold)
     } else if over(parts.lanes) {
         Some(HeaderPart::Lanes)
     } else if band.contains(x, y) {
@@ -330,6 +322,20 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
     } else {
         None
     }
+}
+
+/// **How wide one nesting column is**, in the coordinates of `m`: room for
+/// a short number in the caption's size (`t12`, `g3`), so a column stays
+/// narrow and a deep track keeps most of its header.
+pub fn nest_column_w(m: &Metrics) -> f32 {
+    (font::width("t00", m.caption_scale) + m.pad * 0.5).round()
+}
+
+/// **The part of a header's `band` that is the header's own**: what is left
+/// right of its nesting columns ([`Header::nest`]).
+pub fn own_band(band: Rect, header: &Header, m: &Metrics) -> Rect {
+    let nest = (header.nest as f32 * nest_column_w(m)).min(band.w);
+    Rect::new(band.x + nest, band.y, band.w - nest, band.h)
 }
 
 /// **How deep the resize strip along a header's bottom edge is**, in logical
@@ -389,15 +395,6 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
         parts.freeze,
         header.freeze == Some(true),
         "F",
-        theme.selection,
-    );
-    // **`+` on a folded folder, `-` on an open one**: what a press does to
-    // the tracks it holds, shown or hidden
-    let folded = header.fold == Some(true);
-    toggle(
-        parts.fold,
-        folded,
-        if folded { "+" } else { "-" },
         theme.selection,
     );
     let mut d = Draw::new(mesh, m, theme);
@@ -626,6 +623,8 @@ pub fn draw(
     // its own (a name, and the controls it offers).
     let band = timeline::gutter_band(rect, indent);
     mesh.rect(band, theme.header);
+    let parts = header_parts(band, header, m);
+    let band = own_band(band, header, m);
     // **The track's own color**, a strip down the band's left edge: what
     // finds a track among many, and what its boxes are tinted with.
     if let Some(color) = header.color {
@@ -640,7 +639,6 @@ pub fn draw(
         mesh.rect(band, theme.selected_fill);
         mesh.border(band, m.divider_w, theme.selected_edge);
     }
-    let parts = header_parts(band, header, m);
     if let Some(t) = label {
         font::text_ellipsis(
             mesh,
@@ -652,7 +650,11 @@ pub fn draw(
             theme.text,
         );
     }
-    draw_header_controls(&mut Draw::new(mesh, m, theme), band, header);
+    draw_header_controls(
+        &mut Draw::new(mesh, m, theme),
+        timeline::gutter_band(rect, indent),
+        header,
+    );
     let body = track_body(rect, ruler, indent, m);
     if body.w > 0.0 && body.h > 0.0 {
         mesh.rect(body, theme.track);

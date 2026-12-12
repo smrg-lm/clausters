@@ -59,7 +59,12 @@ impl Multitrack {
             out.extend(self.curve_offers(&self.layers, owner));
             return out;
         }
-        let track = match self.row_kind(input, at.1) {
+        // a nesting column is its track's, down every row it holds
+        let column = self.column_at(input, at).map(|(i, _)| i);
+        let track = match column
+            .map(stack::Row::TrackRow)
+            .or(self.row_kind(input, at.1))
+        {
             Some(stack::Row::TrackRow(i)) => Some(i),
             Some(stack::Row::Curve(n)) => self
                 .curves

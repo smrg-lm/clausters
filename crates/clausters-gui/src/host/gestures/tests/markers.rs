@@ -24,7 +24,7 @@ fn a_marker_is_named_where_it_is_put() {
     ctrl.ctrl = true;
     let strip = placed_rect(&host, &ctx, 60);
     let at = (
-        f64::from(strip.x + strip.w * 0.25),
+        f64::from(strip.x + strip.w * 0.4),
         f64::from(strip.y + strip.h * 0.5),
     );
     let type_in = |g: &Gestures, host: &mut Host, text: &str| {

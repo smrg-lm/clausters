@@ -347,6 +347,12 @@ code that keeps it lives.
   state when they finish; a recreated binding receives a fresh state push,
   rather than the old gesture receipt. Undo/redo keeps this rule when files or view layouts change.
 
+- **What a group holds is seen in the headers**: a numbered column per
+  track down their left edge (`t1`, `g1`, `f1`, by kind and place, not by
+  name), a group's running over every row it holds at any depth. The
+  columns take their width from the headers and never from the axis, so
+  grouping, nesting or folding moves nothing on the time axis; a press or
+  a menu on a group's column is the group's (`multitrack::nest`).
 - **A track dropped among the rows lands where the rows around it say.**
   Right under a group's header, or between two of its tracks, it goes into
   that group; after a group's last track, among tracks no group holds or in
