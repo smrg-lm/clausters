@@ -581,7 +581,7 @@ editor.stems("stems/")                              # a file per track
 editor.render(scope="regions", regions=[box], tap="pre_fader",
               destination="new_track")
 editor.glue(list(track.active_take_lane.regions))   # Edit > Glue
-editor.freeze(track)                                # the header's F
+editor.freeze(track)                                # a track's menu's Freeze
 print(track.frozen)
 editor.unfreeze(track)
 editor.process(box, [Effect("eq", values={"gain": -3.0})])

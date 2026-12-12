@@ -4433,12 +4433,13 @@ fn a_mixdown_from_the_menu_asks_its_axes_then_its_file() {
     assert_eq!(render.format, "float");
 }
 
-/// **A header's freeze toggle freezes its track**, and the window is told
-/// which tracks are frozen; pressed again it unfreezes at once.
+/// **A track's menu's Freeze freezes it, and Unfreeze unfreezes it at
+/// once**, and the window is told which tracks are frozen; a group's
+/// freezes the tracks it holds.
 #[test]
-fn the_header_s_toggle_freezes_and_unfreezes_its_track() {
+fn the_menu_freezes_and_unfreezes_a_track_and_a_group() {
     let mut f = Fixture::new();
-    f.one_region("header-freeze");
+    f.one_region("menu-freeze");
     f.windowed(true);
     let track = f.editor().multitrack().tracks[0].id.0;
     let pressed = f.gesture(40, 1, "freeze", json!([track.to_string()]));
@@ -4448,9 +4449,27 @@ fn the_header_s_toggle_freezes_and_unfreezes_its_track() {
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
     let props = clausters_editing::multitrack::frozen(&f.editor().multitrack());
     assert_eq!(props, track.to_string());
-    let again = f.gesture(40, 2, "freeze", json!([track.to_string()]));
+    let refused = f.gesture(40, 2, "freeze", json!([track.to_string()]));
+    assert!(refused.render.is_none(), "frozen already");
+    let again = f.gesture(40, 3, "unfreeze", json!([track.to_string()]));
     assert!(again.render.is_none(), "an unfreeze writes nothing");
     assert!(f.editor().multitrack().tracks[0].frozen.is_none());
+
+    // a group's freezes what it holds, and its unfreeze unfreezes it
+    f.gesture(39, 4, "make_group", json!([{"tracks": [track]}]));
+    let group = f.editor().multitrack().tracks[0].id.0;
+    let pressed = f.gesture(40, 5, "freeze", json!([group.to_string()]));
+    let batch = pressed.render.expect("its render");
+    f.land(batch.run, Ok(()));
+    let frozen = |f: &Fixture| {
+        f.editor()
+            .multitrack()
+            .track(clausters_document::NodeId(track))
+            .is_some_and(|t| t.frozen.is_some())
+    };
+    assert!(frozen(&f), "the track the group holds");
+    f.gesture(40, 6, "unfreeze", json!([group.to_string()]));
+    assert!(!frozen(&f));
 }
 
 /// **A box held, glued**: Edit > Glue renders it where it is, in place of

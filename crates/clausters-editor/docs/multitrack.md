@@ -500,12 +500,15 @@ they are, muting them, and **Edit → Glue** makes them one box per track, as
 they sound. What lands on the multitrack is one step of the history, its
 files in the multitrack's folder.
 
-**Freezing a track.** The **F** on a track's header (or **Process → Freeze
+**Freezing a track.** **Freeze** in a track's menu (or **Process → Freeze
 the track** for the track of the box held) renders the track after its
 effects and plays it from that render: what it costs to play is one reader.
-Its boxes, its effects and its curves stay as they were, and **F** again
+Its boxes, its effects and its curves stay as they were, and **Unfreeze**
 plays them again. The fader, the pan and the sends after the render still
-work.
+work. A group's or a folder's **Freeze** freezes every track it holds that
+plays something and is not frozen yet, its own effects and fader staying
+live, and its **Unfreeze** unfreezes every frozen track it holds; the menu
+offers each only where there is something to do.
 
 **Processing a box offline.** The effects panel lists, for the box held,
 the chain of its **processes** beside its effects. An effect inserted there

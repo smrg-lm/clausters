@@ -3712,55 +3712,46 @@ fn with_no_box_held_the_verbs_ask_for_the_area() {
     );
 }
 
-/// **The freeze toggle is offered when the owner says which tracks are
-/// frozen**, lit on those, and a press asks the owner by the track's name:
-/// freezing is a render, so the press states nothing of its own.
+/// **Freeze and Unfreeze are a track's menu's**, offered when the owner
+/// says which tracks are frozen: Freeze on a track that plays something
+/// and is not frozen, Unfreeze on one that is, both on a group holding one
+/// of each; a pick asks the owner by the track's name, since freezing is a
+/// render and the pick states nothing of its own.
 #[test]
-fn a_freeze_press_asks_the_owner_for_its_track() {
+fn freeze_and_unfreeze_are_offered_by_a_track_s_menu() {
     let m = Metrics::default();
     let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
-    let tracks = r#""tracks": ["10", "a", 96, 0, 0, 1, 0, 0, 1, "11", "b", 96, 0, 0, 1, 0, 0, 1]"#;
-    let bare = from_props(&props(&format!("{{{tracks}, \"clips\": []}}")));
-    assert_eq!(
-        bare.header(&bare.tracks[0], 0.0).freeze,
-        None,
-        "not offered"
-    );
-    let mut mt = from_props(&props(&format!(
-        "{{{tracks}, \"clips\": [], \"frozen\": \"11\"}}"
-    )));
-    assert_eq!(mt.header(&mt.tracks[0], 0.0).freeze, Some(false));
-    assert_eq!(mt.header(&mt.tracks[1], 0.0).freeze, Some(true), "lit");
-    let indent = mt.gutter(&m);
+    let tracks = r#""tracks": ["g", "", 96, 0, 0, 1, 0, 0, 1,
+                               "10", "a", 96, 0, 0, 1, 0, 0, 1,
+                               "11", "b", 96, 0, 0, 1, 0, 0, 1]"#;
+    let clips = r#""clips": ["r1", "10", 0, 500, 0, "", 0, "r2", "11", 0, 500, 0, "", 0]"#;
+    let folders = r#""folders": ["10", "g", "11", "g"], "folder_sums": ["g", 1]"#;
     let inp = Input {
-        indent,
+        indent: 200.0,
         ..input(&m, rect, 1000.0)
     };
-    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[1], indent);
-    let cell = track::header_parts(band, &mt.header(&mt.tracks[1], indent), &m)
-        .freeze
-        .expect("the toggle");
-    let Claim::Take(take) = mt.press(
-        (
-            f64::from(cell.x + cell.w / 2.0),
-            f64::from(cell.y + cell.h / 2.0),
-        ),
-        &inp,
-    ) else {
-        panic!("the header takes it")
+    let verbs = |mt: &Multitrack, i: usize| -> Vec<String> {
+        let at = mt.track_rects(rect, &m)[i];
+        mt.context_at((150.0, f64::from(at.y) + 2.0), &inp)
+            .iter()
+            .filter_map(|e| e.verb.clone())
+            .filter(|v| v.contains("freeze"))
+            .collect()
     };
-    let msgs = take.events.into_messages();
+    let bare = from_props(&props(&format!("{{{tracks}, {clips}, {folders}}}")));
+    assert!(verbs(&bare, 1).is_empty(), "not offered");
+    let mut mt = from_props(&props(&format!(
+        "{{{tracks}, {clips}, {folders}, \"frozen\": \"11\"}}"
+    )));
+    assert_eq!(verbs(&mt, 1), ["freeze:10"]);
+    assert_eq!(verbs(&mt, 2), ["unfreeze:11"]);
+    assert_eq!(verbs(&mt, 0), ["freeze:g", "unfreeze:g"], "the group's");
     assert_eq!(
-        msgs[0],
-        vec![
-            OscType::String("freeze".into()),
+        mt.commanded("unfreeze:11").expect("taken").into_messages(),
+        vec![vec![
+            OscType::String("unfreeze".into()),
             OscType::String("11".into())
-        ]
-    );
-    assert_eq!(
-        mt.header(&mt.tracks[1], indent).freeze,
-        Some(true),
-        "until told"
+        ]]
     );
 }
 

@@ -249,7 +249,7 @@ fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
     );
     assert_eq!(job.multitrack.tracks[0].level, 1.0, "before its fader");
 
-    let intent = frozen(&multitrack, NodeId(1), session(SourceId(9)), 6.0).unwrap();
+    let intent = frozen(&multitrack, &[(NodeId(1), session(SourceId(9)), 6.0)]).unwrap();
     let mut after = multitrack.clone();
     assert!(handle::apply(&mut after, &intent, true).applied);
     let heard = played(&after);
@@ -267,6 +267,39 @@ fn a_frozen_track_plays_its_render_and_unfreezes_to_what_it_was() {
     );
 
     let intent = unfreeze(&after, NodeId(1)).unwrap();
+    assert!(handle::apply(&mut after, &intent, true).applied);
+    assert_eq!(after.tracks, multitrack.tracks);
+}
+
+/// **A group is frozen by what it holds**: every track in it that plays
+/// something and is not frozen, landed as one edit, and unfrozen whole.
+#[test]
+fn a_group_freezes_and_unfreezes_the_tracks_it_holds() {
+    let mut multitrack = multitrack();
+    let mut group = crate::multitrack::Track::new(NodeId(960), NodeId(961));
+    group.folder = true;
+    group.children = multitrack.tracks.iter().map(|t| t.id).collect();
+    multitrack.tracks.insert(0, group);
+    let held: Vec<NodeId> = multitrack.tracks[1..].iter().map(|t| t.id).collect();
+    assert_eq!(to_freeze(&multitrack, NodeId(960)).unwrap(), held);
+    assert_eq!(to_freeze(&multitrack, held[0]).unwrap(), [held[0]]);
+    assert!(
+        unfreeze(&multitrack, NodeId(960)).is_err(),
+        "nothing frozen"
+    );
+
+    let landed: Vec<_> = held
+        .iter()
+        .map(|t| (*t, session(SourceId(9)), 6.0))
+        .collect();
+    let intent = frozen(&multitrack, &landed).unwrap();
+    let mut after = multitrack.clone();
+    let applied = handle::apply(&mut after, &intent, true);
+    assert!(applied.applied, "{applied:?}");
+    assert!(after.tracks[1..].iter().all(|t| t.frozen.is_some()));
+    assert!(to_freeze(&after, NodeId(960)).is_err(), "all frozen");
+
+    let intent = unfreeze(&after, NodeId(960)).unwrap();
     assert!(handle::apply(&mut after, &intent, true).applied);
     assert_eq!(after.tracks, multitrack.tracks);
 }

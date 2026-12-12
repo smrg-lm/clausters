@@ -216,15 +216,6 @@ impl Multitrack {
                     ..Take::default()
                 })
             }
-            // **Freeze or unfreeze this track**: the owner's render, so the
-            // press says which track and the owner answers with `frozen`
-            track::HeaderPart::Freeze => Claim::Take(Take {
-                events: Events::message(vec![
-                    OscType::String("freeze".into()),
-                    OscType::String(self.tracks[track].name.clone()),
-                ]),
-                ..Take::default()
-            }),
             // **Fold or unfold this folder**: the window's state, the
             // owner's to keep, so the press says which folder and the owner
             // answers with `folded`

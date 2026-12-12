@@ -43,6 +43,11 @@ const MAKE_FOLDER: &str = "make_folder";
 /// owner: `beside:<verb>:<track>:<0|1>`, below with 1, reported as
 /// `<verb> <track> <0|1>`.
 const BESIDE: &str = "beside";
+/// A track, or what a group holds, frozen or unfrozen by the owner's
+/// render: `freeze:<track>` and `unfreeze:<track>`, reported as the verb
+/// and the track.
+const FREEZE: &str = "freeze";
+const UNFREEZE: &str = "unfreeze";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
@@ -109,13 +114,47 @@ impl Multitrack {
             out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
             out.extend(self.curve_offers(&self.curves, owner));
         }
+        let freezes = self.freeze_entries(i);
+        if !freezes.is_empty() {
+            if out.last().is_some_and(|e| !e.is_separator()) {
+                out.push(Entry::separator());
+            }
+            out.extend(freezes);
+        }
         let groups = self.folder_entries(i);
-        if self.has_strip(owner) && !groups.is_empty() {
+        if !groups.is_empty() && out.last().is_some_and(|e| !e.is_separator()) {
             out.push(Entry::separator());
         }
         out.extend(groups);
         if out.last().is_some_and(Entry::is_separator) {
             out.pop();
+        }
+        out
+    }
+
+    /// **Freeze and Unfreeze**, where the owner says which tracks are
+    /// frozen: Freeze where the track, or a track a group of it holds, plays
+    /// something and is not frozen, Unfreeze where one is frozen.
+    fn freeze_entries(&self, i: usize) -> Vec<Entry> {
+        let Some(frozen) = &self.frozen else {
+            return Vec::new();
+        };
+        let track = &self.tracks[i].name;
+        let targets: Vec<String> = if self.is_folder(track) {
+            self.held_by(track)
+                .into_iter()
+                .filter(|t| !self.is_folder(t))
+                .collect()
+        } else {
+            vec![track.clone()]
+        };
+        let plays = |t: &String| self.clips.iter().any(|c| c.track == *t);
+        let mut out = Vec::new();
+        if targets.iter().any(|t| !frozen.contains(t) && plays(t)) {
+            out.push(Entry::action("Freeze", &format!("{FREEZE}:{track}")));
+        }
+        if targets.iter().any(|t| frozen.contains(t)) {
+            out.push(Entry::action("Unfreeze", &format!("{UNFREEZE}:{track}")));
         }
         out
     }
@@ -286,6 +325,10 @@ impl Multitrack {
                     OscType::Int(i32::from(below == "1")),
                 ]))
             }
+            FREEZE | UNFREEZE => Some(Events::message(vec![
+                OscType::String(word.into()),
+                OscType::String(rest.to_string()),
+            ])),
             FOLDER_SUM => Some(Events::message(vec![
                 OscType::String(FOLDER_SUM.into()),
                 OscType::String(rest.to_string()),

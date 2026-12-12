@@ -3094,11 +3094,15 @@ impl MultitrackEditor {
             out.open = self.roll_source(&named);
             return (None, Vec::new());
         }
-        // **A header's freeze toggle**: the track rendered and played from
-        // the render, or from its regions again -- the holder's render
-        if tag == "freeze" && self.widget.map(i64::from) == Some(widget) {
+        // **A track's menu's Freeze or Unfreeze**: the track (or what a
+        // group holds) rendered and played from the render, or from its
+        // regions again -- the holder's render
+        if matches!(tag, "freeze" | "unfreeze")
+            && !values.is_empty()
+            && self.widget.map(i64::from) == Some(widget)
+        {
             let named = values.first().map(crate::turn::text).unwrap_or_default();
-            return match self.freeze_asked(&named) {
+            return match self.freeze_asked(&named, tag == "freeze") {
                 Ok(asked) => {
                     out.render = Some(Box::new(asked));
                     (None, Vec::new())

@@ -141,7 +141,6 @@ fn the_headers_automation_toggle_answers_where_it_is_drawn() {
         w: (indent > 0.0).then_some(indent),
         mute: Some(false),
         solo: Some(false),
-        freeze: None,
         nest: 1,
         lanes: None,
         dials: ["gain", "pan", "width"]

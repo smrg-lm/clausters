@@ -193,8 +193,8 @@ The verdict is one of three:
 | `multitrack` | `stems` | `MultitrackEditor.stems` | `MultitrackEditor.stems` | **api** — `stems(folder, tracks=, format=)`; in the window, the render's form over the tracks of the boxes held, every track with none |
 | `multitrack` | `render_in_place` | `MultitrackEditor.render_in_place` | `MultitrackEditor.renderInPlace` | **api** — `render_in_place(regions, tap=)`; in the window, the render's form over the boxes held |
 | `multitrack` | `glue` | `MultitrackEditor.glue` | `MultitrackEditor.glue` | **api** — `glue(regions)`, the boxes held in the window |
-| `multitrack` | `freeze` | `MultitrackEditor.freeze` | `MultitrackEditor.freeze` | **api** — `freeze(track, tail=)`; in the window, a header's `F` or the track of the box held; on the structure, `Track.frozen` |
-| `multitrack` | `unfreeze` | `MultitrackEditor.unfreeze` | `MultitrackEditor.unfreeze` | **api** — `unfreeze(track)` |
+| `multitrack` | `freeze` | `MultitrackEditor.freeze` | `MultitrackEditor.freeze` | **api** — `freeze(track, tail=)`; in the window, a track's menu's *Freeze* (a group's freezes what it holds) or the track of the box held; on the structure, `Track.frozen` |
+| `multitrack` | `unfreeze` | `MultitrackEditor.unfreeze` | `MultitrackEditor.unfreeze` | **api** — `unfreeze(track)`; a track's menu's *Unfreeze*, a group's unfreezing what it holds |
 | `multitrack` | `clear_processes` | `MultitrackEditor.clear_processes` | `MultitrackEditor.clearProcesses` | **api** — `clear_processes(region)`, the box held in the window; what `process(region, processes)` applied, read as `Region.processes`, and in the effects' panel the chain of the box's processes |
 | `multitrack` | `track_timebase_time` | `MultitrackEditor.track_timebase` | `MultitrackEditor.trackTimebase` | **api** — `track_timebase("time", tracks=)`; on the structure, `Track.timebase` |
 | `multitrack` | `track_timebase_beats` | `MultitrackEditor.track_timebase` | `MultitrackEditor.trackTimebase` | **api** — `track_timebase("beats")` |

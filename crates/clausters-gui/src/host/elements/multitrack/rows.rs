@@ -439,18 +439,13 @@ impl Multitrack {
     ///
     /// **A folder that does not sum has no strip**: its header is its mute,
     /// its solo and its fold, which reach the tracks it holds, and nothing a
-    /// strip would answer (no dial, no meter, no automation, no freeze).
+    /// strip would answer (no dial, no meter, no automation).
     pub(super) fn header(&self, track: &TrackRow, indent: f32) -> track::Header {
         let strip = self.has_strip(&track.name);
         track::Header {
             w: (indent > 0.0).then_some(indent),
             mute: Some(track.mute),
             solo: Some(track.solo),
-            freeze: self
-                .frozen
-                .as_ref()
-                .filter(|_| strip)
-                .map(|frozen| frozen.contains(&track.name)),
             // **its number, and a column for each group that holds it**
             nest: self.depth(&track.name) + 1,
             lanes: self

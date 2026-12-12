@@ -680,31 +680,68 @@ pub fn freeze(multitrack: &Multitrack, track: NodeId, tail: f64) -> Result<Job, 
     })
 }
 
-/// **`track` frozen to `source`**, `duration` long: one edit.
+/// **The tracks a freeze of `track` renders**: the track itself, or for a
+/// group or a folder every track it holds, at any depth, that plays
+/// something and is not frozen yet -- a group is frozen by what it holds,
+/// its own effects and fader staying live.
+pub fn to_freeze(multitrack: &Multitrack, track: NodeId) -> Result<Vec<NodeId>, String> {
+    let held = multitrack.track(track).ok_or("there is no such track")?;
+    if !held.is_folder() {
+        return Ok(vec![track]);
+    }
+    let plays = |t: &Track| t.active_take_lane().is_some_and(|l| !l.regions.is_empty());
+    let tracks: Vec<NodeId> = super::routing::descendants(multitrack, track)
+        .into_iter()
+        .filter_map(|id| multitrack.track(id))
+        .filter(|t| !t.is_folder() && t.frozen.is_none() && plays(t))
+        .map(|t| t.id)
+        .collect();
+    if tracks.is_empty() {
+        return Err("the group holds nothing to freeze".into());
+    }
+    Ok(tracks)
+}
+
+/// **Each track frozen to its source**, `(track, source, duration)`: one
+/// edit, however many.
 pub fn frozen(
     multitrack: &Multitrack,
-    track: NodeId,
-    source: SourceRef,
-    duration: f64,
+    landed: &[(NodeId, SourceRef, f64)],
 ) -> Result<MultitrackIntent, String> {
     let mut tracks = multitrack.tracks.clone();
-    let held = tracks
-        .iter_mut()
-        .find(|t| t.id == track)
-        .ok_or("there is no such track")?;
-    held.frozen = Some(Frozen { source, duration });
+    for (track, source, duration) in landed {
+        let held = tracks
+            .iter_mut()
+            .find(|t| t.id == *track)
+            .ok_or("there is no such track")?;
+        held.frozen = Some(Frozen {
+            source: source.clone(),
+            duration: *duration,
+        });
+    }
     Ok(MultitrackIntent::SetTracks { tracks })
 }
 
-/// **`track` unfrozen**: its regions and effects play again.
+/// **`track` unfrozen**, or for a group or a folder every frozen track it
+/// holds: their regions and effects play again. One edit.
 pub fn unfreeze(multitrack: &Multitrack, track: NodeId) -> Result<MultitrackIntent, String> {
+    let named = multitrack.track(track).ok_or("there is no such track")?;
+    let targets = if named.is_folder() {
+        super::routing::descendants(multitrack, track)
+    } else {
+        vec![track]
+    };
     let mut tracks = multitrack.tracks.clone();
-    let held = tracks
-        .iter_mut()
-        .find(|t| t.id == track)
-        .ok_or("there is no such track")?;
-    if held.frozen.take().is_none() {
-        return Err("the track is not frozen".into());
+    let mut any = false;
+    for held in tracks.iter_mut().filter(|t| targets.contains(&t.id)) {
+        any |= held.frozen.take().is_some();
+    }
+    if !any {
+        return Err(if named.is_folder() {
+            "the group holds no frozen track".into()
+        } else {
+            "the track is not frozen".into()
+        });
     }
     Ok(MultitrackIntent::SetTracks { tracks })
 }

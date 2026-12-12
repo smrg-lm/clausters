@@ -63,9 +63,6 @@ pub struct Header {
     /// the toggle. `None` on a track with no automation to show or hide -- a
     /// button for rows that do not exist is a button that does nothing.
     pub curves: Option<bool>,
-    /// **Whether the track is frozen**, when it offers the toggle: played
-    /// from a render of itself rather than from its regions and effects.
-    pub freeze: Option<bool>,
     /// **How many nesting columns the band's left edge gives up**
     /// ([`nest_column_w`] each): one per folder that holds the track and one
     /// for its own number, drawn by whoever stacks the tracks. The header's
@@ -112,7 +109,6 @@ impl Header {
             || self.solo.is_some()
             || !self.dials.is_empty()
             || self.curves.is_some()
-            || self.freeze.is_some()
             || self.lanes.is_some()
     }
 
@@ -137,7 +133,7 @@ impl Header {
         if !self.has_controls() {
             return m.header_w;
         }
-        let toggles = [self.mute, self.solo, self.curves, self.lanes, self.freeze]
+        let toggles = [self.mute, self.solo, self.curves, self.lanes]
             .iter()
             .filter(|t| t.is_some())
             .count();
@@ -162,8 +158,6 @@ pub struct HeaderParts {
     pub dials: [Option<Rect>; MAX_DIALS],
     /// The automation toggle, when the track offers it.
     pub curves: Option<Rect>,
-    /// The freeze toggle, when the track offers it.
-    pub freeze: Option<Rect>,
     /// The take lanes' toggle, when the track offers it.
     pub lanes: Option<Rect>,
     /// The meter strip along the right edge, when the track is metered. Not a
@@ -186,9 +180,6 @@ pub enum HeaderPart {
     /// shortest thing that makes a multitrack with automation readable while
     /// the rules that replace it are worked out.
     Curves,
-    /// **The freeze toggle**: the track played from a render of itself, or
-    /// from its regions again.
-    Freeze,
     /// **The fold toggle** of a folder: the tracks it holds hidden or shown.
     /// It is in the folder's nesting column rather than among the controls,
     /// so the multitrack that lays the columns out finds it there.
@@ -248,7 +239,6 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
         solo: None,
         dials: [None; MAX_DIALS],
         curves: None,
-        freeze: None,
         lanes: None,
         meters,
     };
@@ -288,9 +278,6 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     if header.lanes.is_some() {
         parts.lanes = square(&mut x);
     }
-    if header.freeze.is_some() {
-        parts.freeze = square(&mut x);
-    }
     let _ = right;
     parts
 }
@@ -313,8 +300,6 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
         Some(HeaderPart::Dial(i))
     } else if over(parts.curves) {
         Some(HeaderPart::Curves)
-    } else if over(parts.freeze) {
-        Some(HeaderPart::Freeze)
     } else if over(parts.lanes) {
         Some(HeaderPart::Lanes)
     } else if band.contains(x, y) {
@@ -390,13 +375,6 @@ fn draw_header_controls(d: &mut Draw, band: Rect, header: &Header) {
     toggle(parts.curves, header.curves == Some(true), "A", theme.accent);
     // **`L` for the take lanes**, lit while they are shown as rows
     toggle(parts.lanes, header.lanes == Some(true), "L", theme.accent);
-    // **`F` for a frozen track**, lit in the cold of a selection
-    toggle(
-        parts.freeze,
-        header.freeze == Some(true),
-        "F",
-        theme.selection,
-    );
     let mut d = Draw::new(mesh, m, theme);
     for (dial, cell) in header.dials.iter().zip(parts.dials) {
         if !dial.live {

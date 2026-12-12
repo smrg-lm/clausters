@@ -221,10 +221,11 @@ pub struct Multitrack {
     /// box longer than they are.
     loops: Vec<String>,
     /// **Which tracks are frozen**, by name -- the `frozen` prop, a name set
-    /// as `loops` is. Given at all, every header offers the freeze toggle,
-    /// lit on the tracks it names; not given, none does. A press reports
-    /// `"freeze" <track>`, since freezing is the owner's render and not a
-    /// fact this widget can state.
+    /// as `loops` is. Given at all, a track's menu offers **Freeze** where
+    /// it or a track its group holds is not frozen and plays something, and
+    /// **Unfreeze** where one is frozen; not given, neither. A pick reports
+    /// `"freeze" <track>` or `"unfreeze" <track>`, since freezing is the
+    /// owner's render and not a fact this widget can state.
     pub(super) frozen: Option<Vec<String>>,
     /// **Which tracks play no regions**, by name -- the `boxless` prop, a
     /// name set as `loops` is: a bus track, a folder, a VCA. A box does not
@@ -954,7 +955,6 @@ impl OnAxis for Multitrack {
                 })
                 .collect(),
             curves: Some(true),
-            freeze: self.frozen.as_ref().map(|_| false),
             lanes: self
                 .lanes_shown
                 .as_ref()

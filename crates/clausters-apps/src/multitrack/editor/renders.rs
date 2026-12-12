@@ -61,20 +61,22 @@ pub(super) struct Pending {
 }
 
 impl MultitrackEditor {
-    /// **What a press on track `named`'s freeze toggle asks**: a freeze, or
-    /// an unfreeze of one frozen.
-    pub(super) fn freeze_asked(&self, named: &str) -> Result<Asked, String> {
+    /// **What a track's menu's Freeze or Unfreeze asks** of track `named`:
+    /// a freeze of it (or of what a group holds), or an unfreeze.
+    pub(super) fn freeze_asked(&self, named: &str, freeze: bool) -> Result<Asked, String> {
         let track = named
             .parse::<u64>()
             .map(NodeId)
             .map_err(|_| format!("no track is called {named:?}"))?;
         let multitrack = self.multitrack();
         let held = multitrack.track(track).ok_or("there is no such track")?;
-        Ok(if held.frozen.is_some() {
-            Asked::Unfreeze { track }
-        } else {
-            Asked::Freeze { track, tail: 0.0 }
-        })
+        if !freeze {
+            return Ok(Asked::Unfreeze { track });
+        }
+        if held.frozen.is_some() {
+            return Err("the track is frozen".into());
+        }
+        Ok(Asked::Freeze { track, tail: 0.0 })
     }
 
     /// **A render's verb**, from the window's menu or a script's `verb`:

@@ -1502,15 +1502,18 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * **`track` played from a render of itself**, after its effects and before
      * its fader, from the start and `tail` seconds past its end: its regions
      * and its effects are kept as they are, and are what {@link unfreeze}
-     * plays again. Its header's freeze toggle. One entry of the history.
+     * plays again. A group or a folder freezes every track it holds that plays
+     * something and is not frozen, its own effects and fader staying live. A
+     * track's menu's *Freeze*. One entry of the history.
      */
     async freeze(track: Track, options: { tail?: number } = {}): Promise<Record<string, any>> {
         return { ...((await this.actFollowed("freeze", { track: track.ident, tail: Number(options.tail ?? 0) })) ?? {}) };
     }
 
     /**
-     * **`track` played from its regions and its effects again**; its render is
-     * forgotten. One entry of the history.
+     * **`track` played from its regions and its effects again**, or every
+     * frozen track a group or a folder holds; the render is forgotten. A
+     * track's menu's *Unfreeze*. One entry of the history.
      */
     async unfreeze(track: Track): Promise<Record<string, any>> {
         return { ...((await this.actFollowed("unfreeze", { track: track.ident })) ?? {}) };

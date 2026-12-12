@@ -2820,3 +2820,26 @@ while staying in it: the document's `output: None` means the parent, and
 the master has no bus id to name. Turning a track's parent send off is a
 design of its own, written in the apps plan's "Future directions" ("A
 track's send to its parent, turned off").
+
+## A group is frozen by the tracks it holds (2026-12-12)
+
+**Context.** Freezing moved from a toggle on every header to a track's
+menu, with **Freeze** and **Unfreeze** as two actions, and the user asked
+for it on groups and folders too. A freeze renders one track after its
+effects and plays it from that render; a group's own lane plays nothing,
+and a folder has no strip at all.
+
+**Decision.** A group's or a folder's **Freeze** freezes every track it
+holds, at any depth, that plays something and is not frozen yet, each its
+own render, landed as one edit (`render::to_freeze`, `render::frozen`
+over a list); its **Unfreeze** unfreezes every frozen track it holds. The
+group's own effects and fader stay live. The menu offers each action only
+where there is something to do, so a group holding one frozen track and
+one that is not offers both. A script's `freeze(group)` asks the same.
+
+**Why not the group's sum.** Rendering a group's bus and silencing what
+it holds while frozen is a different feature: the held tracks would stop
+being heard through their own strips, a send from one of them would have
+to be rendered or refused, and unfreezing would have to give each back.
+Freezing what it holds keeps every track's routing as it is and reuses
+the one freeze there is.

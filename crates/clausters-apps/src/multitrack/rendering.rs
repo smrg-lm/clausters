@@ -43,7 +43,9 @@ pub enum Asked {
         #[serde(default)]
         format: Option<String>,
     },
-    /// A track rendered after its effects, and played from that render.
+    /// A track rendered after its effects, and played from that render; a
+    /// group or a folder freezes every track it holds that plays something
+    /// ([`render::to_freeze`]).
     Freeze {
         track: NodeId,
         #[serde(default)]
@@ -55,7 +57,8 @@ pub enum Asked {
         region: NodeId,
         processes: Vec<Effect>,
     },
-    /// A frozen track played from its regions and its effects again.
+    /// A frozen track played from its regions and its effects again; a
+    /// group or a folder unfreezes every frozen track it holds.
     Unfreeze { track: NodeId },
     /// A region's processes forgotten: its render is what it reads, with
     /// nothing under it.
@@ -150,7 +153,10 @@ pub fn prepare(
     let mut boxes = Vec::new();
     let jobs = match &asked {
         Asked::Render { render, .. } => render::plan(multitrack, render)?,
-        Asked::Freeze { track, tail } => vec![render::freeze(multitrack, *track, *tail)?],
+        Asked::Freeze { track, tail } => render::to_freeze(multitrack, *track)?
+            .into_iter()
+            .map(|t| render::freeze(multitrack, t, *tail))
+            .collect::<Result<_, _>>()?,
         Asked::Unfreeze { .. } | Asked::ClearProcesses { .. } => Vec::new(),
         Asked::Process { region, processes } => {
             if processes.is_empty() {
@@ -333,13 +339,23 @@ impl Rendering {
                 }
                 render::land(multitrack, render, &self.jobs, &sources)
             }
-            Asked::Freeze { track, .. } => {
-                let (source, job) = sources
-                    .first()
-                    .zip(self.jobs.first())
-                    .ok_or("nothing was frozen")?;
-                render::frozen(multitrack, *track, render::session(*source), job.seconds())
-                    .map(Some)
+            Asked::Freeze { .. } => {
+                // each job names the track it freezes
+                let landed: Vec<_> = self
+                    .jobs
+                    .iter()
+                    .zip(&sources)
+                    .filter_map(|(job, source)| match job.replaces {
+                        render::Replaces::Track { track } => {
+                            Some((track, render::session(*source), job.seconds()))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                if landed.is_empty() || landed.len() != self.jobs.len() {
+                    return Err("nothing was frozen".into());
+                }
+                render::frozen(multitrack, &landed).map(Some)
             }
             Asked::Process { region, processes } => {
                 let source = sources
