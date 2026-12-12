@@ -560,6 +560,23 @@ class AudioEditor(HostedEditor):
         if reason:
             raise ValueError(reason)
 
+    # ---- the markers ----
+
+    @property
+    def markers(self) -> list:
+        """**The instants the take names**: ``(seconds, name)`` pairs in the
+        order of their times, ``name`` ``None`` for one with none -- the ones
+        its time ruler shows, which a hand puts down with Ctrl+click there
+        and a save writes into its file as cue points. A cut takes the ones
+        inside it and pulls the rest in; a paste pushes them out."""
+        return [(float(at), name) for at, name in self._call("markers")["markers"]]
+
+    def set_markers(self, markers) -> bool:
+        """Set the take's markers, ``(seconds, name)`` pairs in any order,
+        as one undoable edit. Answers whether they changed."""
+        said = [[float(at), None if name is None else str(name)] for at, name in markers]
+        return self._edit("setmarkers", markers=said)
+
     # ---- the gain envelope ----
 
     @property

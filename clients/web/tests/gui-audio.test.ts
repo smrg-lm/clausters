@@ -231,6 +231,12 @@ test("the envelope is one action", async () => {
     assert.deepEqual(host.last(), { do: { verb: "act", call: { verb: "setautomation", points: [0, 1, 1, 0] } } });
 });
 
+test("the markers are one action", async () => {
+    const [editor, host] = await opened({ act: { changed: true } });
+    assert.equal(await editor.setMarkers([[0.5, "verse"], [0.1, null]]), true);
+    assert.deepEqual(host.last(), { do: { verb: "act", call: { verb: "setmarkers", markers: [[0.5, "verse"], [0.1, null]] } } });
+});
+
 test("what a hand does to the take is one action each", async () => {
     const [editor, host] = await opened({ act: { changed: true } });
     assert.equal(await editor.draw([[10, 0.5], [14.2, -0.5]]), true);

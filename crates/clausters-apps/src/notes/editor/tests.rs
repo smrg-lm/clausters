@@ -1696,3 +1696,99 @@ fn files_dropped_on_the_roll_open_in_rolls_of_their_own() {
     assert_eq!(out.opens, ["/music/a.mid", "/music/b.mei"]);
     assert!(!out.changed, "the roll's own sequence is left as it is");
 }
+
+/// **The roll's ruler shows the sequence's markers, and a hand on them is
+/// an edit of the sequence**: one put down lands on the beat the ruler's
+/// sample reads as, a name typed is the marker's, each act one entry of
+/// the history, and the ruler is told the list it is now. A MIDI file of
+/// the sequence holds them, and reads them back.
+#[test]
+fn the_roll_s_ruler_marks_the_sequence() {
+    let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
+    call_json(
+        &mut e,
+        r#"{"verb": "window", "widget": 40, "dialogs": {"ruler": 41}}"#,
+    );
+    call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
+    let marks = |values: Vec<Value>| Event {
+        addr: "/gui_event".into(),
+        args: [
+            vec![json!(41), json!(3), json!(0), json!("markers")],
+            values,
+        ]
+        .concat(),
+    };
+    let out = e.event(&marks(vec![json!(100.0), json!("1"), json!("")]), 1);
+    assert_eq!(
+        out.record.as_ref().map(|r| r.label.as_str()),
+        Some("place a marker")
+    );
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(
+        told.contains("\"widget\":41") && told.contains("\"markers\""),
+        "{told}"
+    );
+    let out = e.event(&marks(vec![json!(100.0), json!("intro"), json!("")]), 2);
+    assert!(out.record.is_some(), "a name is an edit of its own");
+    let held = e.sequence().lock().unwrap().clone();
+    assert_eq!(
+        held.markers_said(),
+        [(clausters_document::Beat(1.0), Some("intro".into()))]
+    );
+    let file = crate::notes::file::midi_file(&held, false);
+    let read = crate::notes::file::read(&file, None).unwrap();
+    assert_eq!(read.markers_said(), held.markers_said());
+    let out = e.event(&marks(vec![]), 3);
+    assert_eq!(
+        out.record.as_ref().map(|r| r.label.as_str()),
+        Some("remove a marker")
+    );
+    assert!(e.sequence().lock().unwrap().markers.is_empty());
+}
+
+/// **A script's edit of the sequence reaches the ruler**: the host asks the
+/// editor to resync the window after an edit no hand made, and the answer
+/// corrects the ruler with the markers the sequence holds now.
+#[test]
+fn a_script_s_markers_reach_the_ruler() {
+    let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
+    call_json(
+        &mut e,
+        r#"{"verb": "window", "widget": 40, "dialogs": {"ruler": 41}}"#,
+    );
+    call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
+    e.sequence().lock().unwrap().markers = vec![
+        clausters_document::marker::Marker::new(
+            clausters_document::NodeId(1),
+            clausters_document::Beat(2.0),
+        )
+        .named("two"),
+    ];
+    let told: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "resync"}"#)).unwrap();
+    let ruler = told["corrections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["widget"] == 41)
+        .expect("the ruler is corrected");
+    assert_eq!(ruler["props"]["markers"][1], "two", "{ruler}");
+}
+
+/// **A refused press on the ruler's markers puts the ruler back**: the
+/// marker the host drew for it is taken away by the correction the refusal
+/// carries, so the ruler never shows one the sequence does not hold.
+#[test]
+fn a_stale_press_on_the_ruler_puts_its_markers_back() {
+    let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
+    call_json(
+        &mut e,
+        r#"{"verb": "window", "widget": 40, "dialogs": {"ruler": 41}}"#,
+    );
+    call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
+    let corrections = e.resync(41);
+    let ruler = corrections
+        .iter()
+        .find(|c| c.widget == 41)
+        .expect("the ruler is corrected");
+    assert_eq!(ruler.props["markers"], json!([]));
+}

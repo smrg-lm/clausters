@@ -165,6 +165,7 @@ impl AudioEditor {
                 }
             }
             "apply_envelope" | "apply" => self.apply_envelope_event(&mut out),
+            "setmarkers" => self.markers_set(request, &mut out),
             "fold_channel" => self.fold_channel(request.get("channel").and_then(Value::as_u64)),
             "solo_channel" => self.solo_channel(request.get("channel").and_then(Value::as_u64)),
             "show_all_channels" => self.show_all_channels(),

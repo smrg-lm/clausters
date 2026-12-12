@@ -149,16 +149,8 @@ impl Editing {
             Command::FinishCut { file, .. } => Some(*file),
             _ => None,
         };
-        // **A file is not edited while it plays.**
-        let edits = matches!(
-            command,
-            Command::Edit(_)
-                | Command::Paste { .. }
-                | Command::GainEnvelope(_)
-                | Command::ApplyGain
-                | Command::Process(_)
-                | Command::FinishCut { .. }
-        );
+        // **A file is not edited while it plays**, its markers aside
+        let edits = command.edits_samples();
         let file = object.unwrap_or_else(|| editor.focused_file());
         if edits && self.audio_plays(member, file) {
             return Err(crate::audio::editor::PLAYING.into());
@@ -279,6 +271,7 @@ impl Editing {
                     .collect(),
             ),
             "apply_envelope" => Command::ApplyGain,
+            "setmarkers" => Command::Markers(request.clone()),
             // **a list of effects rendered over the take**, the defs they
             // name as the engine holds them and its store keeps them
             "process" => {

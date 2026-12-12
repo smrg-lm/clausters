@@ -103,6 +103,16 @@ pub enum Step {
         /// Where the copy goes.
         to: String,
     },
+    /// **Write cue points into a file just written, and wait for it**: a
+    /// take's markers, each a frame and a label (empty for none), added to
+    /// the sound file a save wrote (`clausters_core::formats::pcm::write_cue_points`)
+    /// in the endpoint's filesystem.
+    Mark {
+        /// The sound file.
+        path: String,
+        /// The cue points, in the order of their frames.
+        points: Vec<(u64, String)>,
+    },
     /// Write a prepared document through the endpoint's file layer, and wait
     /// for confirmation. Paths name disk natively and OPFS in a page.
     Store {
@@ -150,6 +160,21 @@ impl PartialEq for Placed {
 }
 
 impl Step {
+    /// **Whether it works on files** -- a render, a measure, a file moved,
+    /// copied or stored, cue points written: what the application that
+    /// holds an editor carries out in its filesystem, and never a server.
+    pub fn on_files(&self) -> bool {
+        match self {
+            Step::Render(_)
+            | Step::Measure { .. }
+            | Step::Replace { .. }
+            | Step::Copy { .. }
+            | Step::Store { .. }
+            | Step::Mark { .. } => true,
+            Step::Send(_) | Step::AwaitDone { .. } | Step::Sync(_) => false,
+        }
+    }
+
     /// **What a step that takes a while is for**, as its progress is shown:
     /// a render's or a measure's label; `None` for every other step.
     pub fn label(&self) -> Option<&str> {
@@ -183,7 +208,7 @@ impl Step {
                 .collect(),
             Step::Replace { to, held, .. } => vec![to, held],
             Step::Copy { to, .. } => vec![to],
-            Step::Store { path, .. } => vec![path],
+            Step::Store { path, .. } | Step::Mark { path, .. } => vec![path],
             Step::Send(_) | Step::AwaitDone { .. } | Step::Sync(_) => Vec::new(),
         }
     }
@@ -996,6 +1021,7 @@ pub fn steps_json(steps: &[Step]) -> Value {
                     json!({"replace": {"from": from, "to": to, "held": held}})
                 }
                 Step::Copy { from, to } => json!({"copy": {"from": from, "to": to}}),
+                Step::Mark { path, points } => json!({"mark": {"path": path, "points": points}}),
                 // a text document reads as itself, and any other as hex, as
                 // a render's score does
                 Step::Store { path, contents } => match std::str::from_utf8(contents) {
@@ -1086,6 +1112,19 @@ pub fn steps_from_json(steps: &Value) -> Vec<Step> {
                     from: replaced.get("from")?.as_str()?.to_string(),
                     to: replaced.get("to")?.as_str()?.to_string(),
                     held: replaced.get("held")?.as_str()?.to_string(),
+                });
+            }
+            if let Some(marked) = step.get("mark") {
+                return Some(Step::Mark {
+                    path: marked.get("path")?.as_str()?.to_string(),
+                    points: marked
+                        .get("points")?
+                        .as_array()?
+                        .iter()
+                        .filter_map(|p| {
+                            Some((p.get(0)?.as_u64()?, p.get(1)?.as_str()?.to_string()))
+                        })
+                        .collect(),
                 });
             }
             if let Some(copied) = step.get("copy") {
@@ -1235,6 +1274,7 @@ mod tests {
                 Step::Replace { to, .. } => format!("replace {to}"),
                 Step::Copy { to, .. } => format!("copy {to}"),
                 Step::Store { path, .. } => format!("store {path}"),
+                Step::Mark { path, .. } => format!("mark {path}"),
             })
             .collect()
     }

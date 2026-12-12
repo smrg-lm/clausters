@@ -58,7 +58,20 @@ channels; a mix also needs the same sample rate. What was copied stays
 available in every audio editor of the program, even after its window closed.
 
 **A file is not edited while it plays.** Stop it first; another file of the
-list can be edited meanwhile.
+list can be edited meanwhile. Its markers are the exception.
+
+### Markers
+
+The time ruler shows the take's **markers**, each an arrow of its own colour
+with its name on a tab while the pointer is on it. `Ctrl`+click on the ruler
+adds a marker there (type its name, Enter) or removes the one under the
+pointer, and a double click on one renames it: each is one step of the
+file's history, and can be done while the file plays. A cut takes the
+markers inside it and pulls the later ones in; a paste pushes the ones after
+the cursor out by what it put in.
+
+A WAV, RF64 or W64 opened brings its cue points as markers, and a save
+writes the markers back into the file as its cue points, each with its name.
 
 ## The gain curve
 
@@ -101,7 +114,8 @@ the narrowest depth that holds it, and one that states none (an MP3) in 32-bit
 float.
 
 The audio editor works on copies: an edit renders new samples into a working
-folder, and the file on the disk changes only when you save.
+folder, and the file on the disk changes only when you save. A save writes
+the take's markers into the file as its cue points.
 
 ## Keys
 

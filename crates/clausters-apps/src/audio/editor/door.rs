@@ -216,6 +216,10 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
         let more = (!beside.is_empty()).then(|| format!("its {} chunks", beside.join(", ")));
         crate::on_disk::OnDisk::stamped(path).holding(more)
     });
+    // **its cue points are the take's markers**, which a save writes again
+    if let Some(path) = path.as_deref() {
+        editor.read_cue_points(&clausters_core::formats::pcm::cue_points(path));
+    }
     editor.file.sample_format = facts.sample_format.clone();
     if facts.untitled == Some(true) && path.is_none() {
         // **a file is saved in the format it was made in**: a new one's,
@@ -267,6 +271,9 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 /// - `layer` -- optional `name`: the active edit body and its correction.
 /// - `envelope` -- seconds-based gain quads. `show_envelope` shows the body.
 /// - `setautomation` -- `points`, gain quads; `apply_envelope` renders them.
+/// - `markers` -- `{"markers": [[seconds, name]]}`, the take's markers in the
+///   order of their times; `setmarkers` with `markers` in that shape sets
+///   them, one edit.
 ///   Scripted edits go through `Editing::act` so their history is recorded.
 /// - `window` -- `widget`, optional `pane`, `envelope`, `lane`, `ruler` and
 ///   `meter`, the ids of the axis container, the gain curve, the
@@ -453,6 +460,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             json!({"corrections": editor.playing(request.get("file").and_then(Value::as_i64), meters)})
         }
         "envelope" => json!({"points": editor.envelope_quads(false)}),
+        "markers" => json!({"markers": editor.markers_said()}),
         "props" if editor.window_state.envelope_widget == Some(widget) => editor
             .envelope_corrections()
             .first()
@@ -566,6 +574,7 @@ const TURN_VERBS: &[&str] = &[
     "open_file",
     "show_envelope",
     "setautomation",
+    "setmarkers",
     "apply_envelope",
     "fold_channel",
     "solo_channel",
@@ -670,8 +679,8 @@ impl AudioEditor {
                 open_file: Some(OpenFiles { paths }),
                 ..route(false)
             }),
-            "show_envelope" | "setautomation" | "apply_envelope" | "fold_channel"
-            | "solo_channel" | "show_all_channels" | "set_spectrogram" => {
+            "show_envelope" | "setautomation" | "setmarkers" | "apply_envelope"
+            | "fold_channel" | "solo_channel" | "show_all_channels" | "set_spectrogram" => {
                 Ok(self.act(request, version))
             }
             "event" => {

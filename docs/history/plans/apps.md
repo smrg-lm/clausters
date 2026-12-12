@@ -3048,6 +3048,41 @@ host's half is `G75`, `docs/history/plans/gui.md`.)*
   link set is made: the folder's containment, already on the wire
   (`folders`), is what the hold reads, and the owner widens it by the
   edit links and region groups as it widens any hold.
+- ✅ **The audio editor's markers** *(2026-12-12, after `X75` made the
+  markers one element of every ruler)*. The audio editor's ruler states
+  none, since its take holds none. **What it takes:** markers on the take
+  (`parts::Take`, so a history entry holds them as it holds the curves),
+  stated with `TimeRuler::mark` and read back with
+  `clausters_editing::markers::read`; kept in the file where a sound file
+  keeps them -- a WAV's `cue ` chunk with its `LIST`/`adtl` labels, which
+  a save writes and an open reads, so they leave the chunks a save loses
+  (`on_disk`'s "holding more") -- and carried by the edits that move the
+  take's time, as the region edges are: what a cut takes out goes, what
+  is after it moves earlier, an insert pushes it later.
+  *Done 2026-12-12*: a marker became a type of its own,
+  `clausters_document::marker::Marker`, on seconds or on beats, and the
+  shift of markers when time is taken out or put in one rule (`close`,
+  `open`) in place of the multitrack's three copies. The take holds its
+  markers (`Take::markers`), its ruler states them and reads them back
+  as one step of the file's history, allowed while it plays; a cut and a
+  paste carry them; an open reads a WAV's, RF64's or W64's cue points
+  (`pcm::cue_points`) and a save writes them with a step of its own,
+  `Step::Mark` (`pcm::write_cue_points`). Both clients drive them with
+  `markers` / `set_markers`.
+- ✅ **The notes editor's markers** *(2026-12-12, with the audio editor's)*.
+  A roll's ruler states none: its OSC markers are events of the sequence,
+  in a lane of their own, and not the ruler's named instants. **What it
+  takes:** where a sequence keeps a named instant -- a standard MIDI file
+  keeps them as marker meta events, which the file's merge already keeps
+  untouched -- then the same statement and reading.
+  *Done 2026-12-12*, with the audio editor's: a sequence holds its
+  markers on its beats (`EventSequence::markers`), edited whole by a
+  `markers` intent, which is what the roll's ruler sends; a Standard
+  MIDI File reads and writes them as Marker events, and a save over one
+  replaces its markers and keeps the rest (`merge`'s `remarked`), so the
+  merge no longer leaves them untouched. The writer taking them moved
+  the MIDI C ABI to v6. Both clients read and set
+  `EventSequence.markers`.
 
 ## Found by use: the entries that were fixed
 

@@ -370,7 +370,7 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
         side: crate::ruler::Side::Top,
         axis,
     };
-    ruler.mark(&w.multitrack.markers);
+    ruler.mark_seconds(&w.multitrack.markers);
     ruler
 }
 

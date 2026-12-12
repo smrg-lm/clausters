@@ -1492,7 +1492,8 @@ impl AudioEditor {
         out
     }
 
-    /// **Saving: the take as the edits have left it, written where it belongs.**
+    /// **Saving: the take as the edits have left it, written where it belongs**,
+    /// its markers as the file's cue points.
     ///
     /// With no `to` it is written **over the file the take was opened
     /// from**. With a `to` it is a save-as, which a later save then writes
@@ -1553,19 +1554,32 @@ impl AudioEditor {
                 }
                 moved.push((id, from, source));
             }
-            vec![
-                renders::consolidate(&list, &out),
-                Step::Replace {
-                    from: fresh,
-                    to: path.clone(),
-                    held,
-                },
-            ]
+            let mut steps = vec![renders::consolidate(&list, &out)];
+            steps.extend(self.mark_step(&fresh));
+            steps.push(Step::Replace {
+                from: fresh,
+                to: path.clone(),
+                held,
+            });
+            steps
         } else {
-            vec![self.write_step(&list, &path, format, "save")]
+            let mut steps = vec![self.write_step(&list, &path, format, "save")];
+            steps.extend(self.mark_step(&path));
+            steps
         };
         self.file.target = path;
         Ok((steps, moved))
+    }
+
+    /// **The step that writes the take's markers into the file at `path`**
+    /// a save has just written, as its cue points; none for a take with no
+    /// markers.
+    fn mark_step(&self, path: &str) -> Option<Step> {
+        let points = self.cue_points();
+        (!points.is_empty()).then(|| Step::Mark {
+            path: path.to_string(),
+            points,
+        })
     }
 
     /// **The step that writes the take, as `list` reads it, to `path`** in
@@ -1727,6 +1741,7 @@ impl AudioEditor {
             spectrogram: Some(&spectrogram),
             ruler: self.window_state.ruler,
             unit: self.window_state.ruler_unit,
+            markers: &self.file.contents.markers,
             value_rulers: self.window_state.value_rulers,
         });
         self.compose_envelope(&mut tree);
@@ -2024,6 +2039,7 @@ impl AudioEditor {
     pub fn resync_all(&self, version: i64) -> Answer {
         let mut corrections = self.reread();
         corrections.extend(self.envelope_corrections());
+        corrections.extend(self.marker_corrections());
         conversation::answer(0, version, None, corrections)
     }
 
@@ -2082,6 +2098,7 @@ mod channels;
 mod door;
 mod envelope;
 mod gestures;
+mod markers;
 pub mod process;
 
 mod files;

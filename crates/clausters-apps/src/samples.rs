@@ -105,6 +105,10 @@ pub struct Window<'a> {
     pub ruler: Option<i32>,
     /// What the time ruler counts in, the window's choice.
     pub unit: crate::ruler::Unit,
+    /// **The take's markers**, in seconds from its start: shown on the
+    /// time ruler, or on the strip of the view that carries it where the
+    /// window has none.
+    pub markers: &'a [clausters_document::marker::Marker],
     /// **The value rulers, on the right of the views** ([`crate::ruler`]),
     /// when the caller numbered them: the take's (its pane's, which rules
     /// the body in hand) and the spectrogram lane's. The views beside them
@@ -208,15 +212,35 @@ pub fn window(w: &Window<'_>) -> Value {
     let ruler = w.ruler.map(|id| {
         let mut axis = Map::new();
         axis.insert("playhead_at".into(), json!(w.playhead_at));
-        crate::ruler::TimeRuler {
+        let mut ruler = crate::ruler::TimeRuler {
             id,
             unit: w.unit,
             link: i64::from(w.pane.unwrap_or(w.widget)),
             rate: w.rate,
             side: crate::ruler::Side::Bottom,
             axis,
-        }
+        };
+        ruler.mark_seconds(w.markers);
+        ruler
     });
+    // **with no ruler of the window's, the view that carries the strip shows
+    // the markers**: the spectrogram's lane at the bottom of a stack, else
+    // the take's picture
+    let marks = || {
+        let axis = clausters_editing::markers::Seconds(w.rate);
+        Value::Array(clausters_editing::markers::ruler(w.markers, &axis))
+    };
+    let (mut picture, mut lane) = (picture, lane);
+    if ruler.is_none() {
+        match lane.as_mut().and_then(Value::as_object_mut) {
+            Some(lane) => {
+                lane.insert("markers".into(), marks());
+            }
+            None => {
+                picture.insert("markers".into(), marks());
+            }
+        }
+    }
     let lane = match (lane, &ruler) {
         (Some(Value::Object(mut lane)), Some(ruler)) => {
             ruler.rule(&mut lane);
@@ -434,6 +458,7 @@ mod tests {
             spectrogram: None,
             ruler: None,
             unit: crate::ruler::Unit::Time,
+            markers: &[],
             value_rulers: (None, None),
         })
     }
@@ -468,6 +493,7 @@ mod tests {
             segments: &json!({"shared": 1}),
             spectrogram: None,
             ruler: Some(11),
+            markers: &[],
             unit: crate::ruler::Unit::Time,
             value_rulers: (Some(12), Some(13)),
         });

@@ -161,6 +161,19 @@ class EventSequence:
         self._edit({"intent": "tempo", "tempo_map": written}, "change the tempo map")
 
     @property
+    def markers(self) -> list:
+        """**The instants the sequence names**: ``(beat, name)`` pairs in beat
+        order, ``name`` ``None`` for one with none -- its MIDI file's markers,
+        and the ones the roll's ruler shows. Setting a list of such pairs, in
+        any order, is one edit."""
+        return [(float(at), name) for at, name in self._seq.call("markers")["markers"]]
+
+    @markers.setter
+    def markers(self, value) -> None:
+        said = [[float(at), None if name is None else str(name)] for at, name in value]
+        self._edit({"intent": "markers", "markers": said}, "set the markers")
+
+    @property
     def midi(self) -> "str | None":
         """**Which MIDI specification the sequence is written for**:
         ``"1.0"``, ``"mpe"`` or ``"2.0"`` -- or ``None``, a sequence for the
@@ -553,11 +566,13 @@ class EventSequence:
         file's tempo. An ``"osc"`` event has no MIDI spelling and is left out,
         as is a curve the spec cannot say; a ramp is sampled where the MIDI
         value changes, and a tempo ramp is written as the step at its
-        breakpoint, since a file's tempo only steps."""
+        breakpoint, since a file's tempo only steps. Its `markers` are the
+        file's markers."""
         from .. import _midi
 
         written = self._seq.call("midi", ppq=int(ppq))
-        return _midi.write_smf_tempo(written["events"], ppq, written["tempo"])
+        return _midi.write_smf_tempo(written["events"], ppq, written["tempo"],
+                                     written.get("markers") or ())
 
     @classmethod
     def from_smf(cls, data: bytes) -> "EventSequence":
@@ -566,14 +581,15 @@ class EventSequence:
         CC, bend and pressure as the sequence's automation; poly pressure, and
         an MPE zone's member channels, as the notes'), its other messages as
         ``"midi"`` events, in beats, with the file's tempo as the tempo map
-        (its default 120 quarter notes a minute when it states none). Its
-        `midi` spec is MPE when the file declares a zone, else MIDI 1.0."""
+        (its default 120 quarter notes a minute when it states none), and its
+        markers as its `markers`. Its `midi` spec is MPE when the file
+        declares a zone, else MIDI 1.0."""
         from .. import _midi
 
         read = _midi.read_smf(data)
         sequence = cls()
         sequence._seq.call("loadmidi", ppq=read["ppq"], events=read["events"],
-                           tempo=read["tempo"])
+                           tempo=read["tempo"], markers=read.get("markers") or [])
         return sequence
 
     def to_clip(self, ppq: int = 480) -> bytes:

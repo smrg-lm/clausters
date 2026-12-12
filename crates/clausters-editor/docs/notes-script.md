@@ -70,6 +70,20 @@ console.log(notes.duration(), "beats");
 
 `events.at(beat)` answers the events that start exactly there.
 
+The sequence's markers, the ones its ruler shows and its MIDI file keeps, are
+`(beat, name)` pairs in beat order, `name` `None` (`null`) for one with none.
+Setting a list of them, in any order, is one edit:
+
+```python
+print(notes.markers)
+notes.markers = [(0.0, "intro"), (16.0, "verse")]
+```
+
+```javascript
+console.log(notes.markers);
+notes.markers = [[0.0, "intro"], [16.0, "verse"]];
+```
+
 ## Notes
 
 A note on the roll is an event of the sequence, so what a hand does to a note

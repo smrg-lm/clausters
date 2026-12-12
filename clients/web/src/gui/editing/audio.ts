@@ -672,6 +672,27 @@ export class AudioEditor extends HostedEditor {
         if (reason) throw new RangeError(String(reason));
     }
 
+    // ---- the markers ----
+
+    /**
+     * **The instants the take names**: `[seconds, name]` pairs in the order of
+     * their times, `name` `null` for one with none -- the ones its time ruler
+     * shows, which a hand puts down with Ctrl+click there and a save writes
+     * into its file as cue points. A cut takes the ones inside it and pulls
+     * the rest in; a paste pushes them out.
+     */
+    async markers(): Promise<[number, string | null][]> {
+        const said = (await this.coreCall("markers")).markers as [number, string | null][];
+        return said.map(([at, name]) => [Number(at), name ?? null]);
+    }
+
+    /** Set the take's markers, `[seconds, name]` pairs in any order, as one
+     *  undoable edit. Resolves whether they changed. */
+    setMarkers(markers: Iterable<readonly [number, string | null]>): Promise<boolean> {
+        const said = [...markers].map(([at, name]) => [Number(at), name === null ? null : String(name)]);
+        return this.editAct("setmarkers", { markers: said });
+    }
+
     // ---- the gain envelope ----
 
     /**

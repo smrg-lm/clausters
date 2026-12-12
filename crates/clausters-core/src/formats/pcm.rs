@@ -205,6 +205,20 @@ const W64_TAIL: [u8; 12] = [
     0xF3, 0xAC, 0xD3, 0x11, 0x8C, 0xD1, 0x00, 0xC0, 0x4F, 0x8E, 0xDB, 0x8A,
 ];
 
+/// Wave64's `list` GUID, which does not follow the others' tail.
+const W64_LIST: [u8; 16] = [
+    0x6C, 0x69, 0x73, 0x74, 0x2F, 0x91, 0xCF, 0x11, 0xA5, 0xD6, 0x28, 0xDB, 0x04, 0xC1, 0x00, 0x00,
+];
+
+/// The four-letter id of a Wave64 chunk's GUID, where it is one of theirs:
+/// its own first four, or `LIST` for the list's.
+fn w64_id(guid: &[u8]) -> Option<[u8; 4]> {
+    if guid == W64_LIST {
+        return Some(*b"LIST");
+    }
+    (guid[4..16] == W64_TAIL).then_some([guid[0], guid[1], guid[2], guid[3]])
+}
+
 fn w64_guid(id: &[u8; 4]) -> [u8; 16] {
     let mut g = [0u8; 16];
     g[..4].copy_from_slice(id);
@@ -361,49 +375,289 @@ fn riff_chunks<R: Read + Seek>(
     Err("no data chunk".into())
 }
 
-/// **The chunks of the RIFF or RF64 file at `path` that hold more than its
-/// samples**, by their ids, in the order they come: markers, regions, notes,
-/// a broadcast extension, anything a writer of samples alone leaves out.
-/// What only frames the samples (`fmt `, `data`, `fact`, `ds64`) and padding
-/// (`JUNK`, `PAD `) is not among them. Empty for another container, and for a
-/// file that cannot be read.
+/// **The chunks of the WAV, RF64 or W64 file at `path` that hold more than
+/// its samples and its cue points**, by their ids, in the order they come:
+/// regions, notes, tags, a broadcast extension, anything a writer of samples
+/// and markers leaves out. What only frames the samples (`fmt `, `data`,
+/// `fact`, `ds64`), padding (`JUNK`, `PAD `) and the markers a save writes
+/// again ([`cue_points`]: the `cue ` chunk and a `LIST` of `adtl`) are not
+/// among them. Empty for another container, and for a file that cannot be
+/// read.
 #[must_use]
 pub fn chunks_beside(path: &str) -> Vec<String> {
     let Ok(mut source) = crate::platform::files::File::open(path) else {
         return Vec::new();
     };
-    let mut head = [0u8; 12];
-    if source.read_exact(&mut head).is_err()
-        || !matches!(&head[0..4], b"RIFF" | b"RF64")
-        || &head[8..12] != b"WAVE"
-    {
-        return Vec::new();
-    }
-    let Ok(end) = source.seek(SeekFrom::End(0)) else {
+    let Some((_, chunks, _)) = walk(&mut source) else {
         return Vec::new();
     };
     let mut ids = Vec::new();
-    let mut at = 12u64;
-    while at + 8 <= end {
-        let mut chunk = [0u8; 8];
-        if source.seek(SeekFrom::Start(at)).is_err() || source.read_exact(&mut chunk).is_err() {
-            break;
+    for chunk in &chunks {
+        let framing = matches!(
+            &chunk.id,
+            b"fmt " | b"data" | b"fact" | b"ds64" | b"JUNK" | b"junk" | b"PAD " | b"cue "
+        );
+        let mut kind = [0u8; 4];
+        let marks = &chunk.id == b"LIST"
+            && source.seek(SeekFrom::Start(chunk.body)).is_ok()
+            && source.read_exact(&mut kind).is_ok()
+            && &kind == b"adtl";
+        if !framing && !marks {
+            ids.push(String::from_utf8_lossy(&chunk.id).trim_end().to_string());
         }
-        let size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
-        let id = &chunk[0..4];
-        if id == b"data" && size == u64::from(u32::MAX) {
-            // an RF64's samples run to the end, past what 32 bits say
-            break;
-        }
-        if !matches!(
-            id,
-            b"fmt " | b"data" | b"fact" | b"ds64" | b"JUNK" | b"junk" | b"PAD "
-        ) {
-            ids.push(String::from_utf8_lossy(id).trim_end().to_string());
-        }
-        at += 8 + size + (size & 1);
     }
     ids
+}
+
+/// One chunk of a file: its id, where its body starts and how long it is.
+struct Chunk {
+    id: [u8; 4],
+    body: u64,
+    size: u64,
+}
+
+/// **Every chunk of a WAV, an RF64 or a W64**, in order, with the container
+/// and where the file ends; `None` for any other file. An RF64's samples are
+/// as long as its `ds64` says.
+fn walk<R: Read + Seek>(source: &mut R) -> Option<(Container, Vec<Chunk>, u64)> {
+    let end = source.seek(SeekFrom::End(0)).ok()?;
+    let mut head = [0u8; 16];
+    source.seek(SeekFrom::Start(0)).ok()?;
+    source.read_exact(&mut head[..12]).ok()?;
+    let mut chunks = Vec::new();
+    if matches!(&head[0..4], b"RIFF" | b"RF64") && &head[8..12] == b"WAVE" {
+        let container = if &head[0..4] == b"RF64" {
+            Container::Rf64
+        } else {
+            Container::Wav
+        };
+        let (mut at, mut ds64_data) = (12u64, None);
+        while at + 8 <= end {
+            let mut chunk = [0u8; 8];
+            source.seek(SeekFrom::Start(at)).ok()?;
+            source.read_exact(&mut chunk).ok()?;
+            let id = [chunk[0], chunk[1], chunk[2], chunk[3]];
+            let mut size = u64::from(u32::from_le_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
+            if &id == b"ds64" {
+                let mut sizes = [0u8; 16];
+                source.read_exact(&mut sizes).ok()?;
+                ds64_data = Some(u64::from_le_bytes(sizes[8..16].try_into().ok()?));
+            }
+            if &id == b"data" && size == u64::from(u32::MAX) {
+                size = ds64_data.unwrap_or(end - at - 8);
+            }
+            chunks.push(Chunk {
+                id,
+                body: at + 8,
+                size,
+            });
+            at += 8 + size + (size & 1);
+        }
+        return Some((container, chunks, end));
+    }
+    source.seek(SeekFrom::Start(0)).ok()?;
+    source.read_exact(&mut head).ok()?;
+    if head != W64_RIFF {
+        return None;
+    }
+    let mut at = 40u64;
+    while at + 24 <= end {
+        let mut chunk = [0u8; 24];
+        source.seek(SeekFrom::Start(at)).ok()?;
+        source.read_exact(&mut chunk).ok()?;
+        let size = u64::from_le_bytes(chunk[16..24].try_into().ok()?);
+        if size < 24 {
+            break;
+        }
+        if let Some(id) = w64_id(&chunk[..16]) {
+            chunks.push(Chunk {
+                id,
+                body: at + 24,
+                size: size - 24,
+            });
+        }
+        at += size.div_ceil(8) * 8;
+    }
+    Some((Container::W64, chunks, end))
+}
+
+/// The body of a chunk, up to a mebibyte; `None` past that or unreadable.
+fn body_of<R: Read + Seek>(source: &mut R, chunk: &Chunk) -> Option<Vec<u8>> {
+    if chunk.size > 1 << 20 {
+        return None;
+    }
+    let mut body = vec![0u8; chunk.size as usize];
+    source.seek(SeekFrom::Start(chunk.body)).ok()?;
+    source.read_exact(&mut body).ok()?;
+    Some(body)
+}
+
+/// **The cue points of the file at `path`**: each its frame and its label
+/// (empty for none), in the order of their frames -- the markers a WAV, an
+/// RF64 or a W64 keeps in its `cue ` chunk, named by the `labl` entries of
+/// its `LIST` `adtl` chunk. Empty for another file, and for one with none.
+#[must_use]
+pub fn cue_points(path: &str) -> Vec<(u64, String)> {
+    match crate::platform::files::File::open(path) {
+        Ok(mut source) => cue_points_in(&mut source),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// [`cue_points`] over any source.
+#[must_use]
+pub fn cue_points_in<R: Read + Seek>(source: &mut R) -> Vec<(u64, String)> {
+    let Some((_, chunks, _)) = walk(source) else {
+        return Vec::new();
+    };
+    let mut labels = std::collections::HashMap::new();
+    for chunk in chunks.iter().filter(|c| &c.id == b"LIST") {
+        let Some(body) = body_of(source, chunk).filter(|b| b.starts_with(b"adtl")) else {
+            continue;
+        };
+        let mut at = 4;
+        while at + 8 <= body.len() {
+            let size = u32::from_le_bytes(body[at + 4..at + 8].try_into().unwrap()) as usize;
+            let Some(data) = body.get(at + 8..at + 8 + size) else {
+                break;
+            };
+            if &body[at..at + 4] == b"labl" && size >= 4 {
+                let id = u32::from_le_bytes(data[0..4].try_into().unwrap());
+                let text = String::from_utf8_lossy(&data[4..]);
+                labels.insert(id, text.trim_end_matches('\0').to_string());
+            }
+            at += 8 + size + (size & 1);
+        }
+    }
+    let Some(cue) = chunks.iter().find(|c| &c.id == b"cue ") else {
+        return Vec::new();
+    };
+    let Some(body) = body_of(source, cue).filter(|b| b.len() >= 4) else {
+        return Vec::new();
+    };
+    let count = u32::from_le_bytes(body[0..4].try_into().unwrap()) as usize;
+    let mut points: Vec<(u64, String)> = body[4..]
+        .as_chunks::<24>()
+        .0
+        .iter()
+        .take(count)
+        .map(|point| {
+            let id = u32::from_le_bytes(point[0..4].try_into().unwrap());
+            let frame = u32::from_le_bytes(point[20..24].try_into().unwrap());
+            (
+                u64::from(frame),
+                labels.get(&id).cloned().unwrap_or_default(),
+            )
+        })
+        .collect();
+    points.sort_by_key(|(frame, _)| *frame);
+    points
+}
+
+/// **`points` written into the file at `path` as its cue points**, each a
+/// frame and a label (empty for none): a `cue ` chunk and a `LIST` `adtl`
+/// chunk of `labl` entries, added after what the file holds, and its size
+/// said again -- a WAV's and a W64's header, an RF64's `ds64`. What a save
+/// does to the file it has just written; a file that holds cue points
+/// already is refused, and so is a WAV they would take past 4 GB.
+///
+/// # Errors
+/// A file that is no WAV, RF64 or W64, or that cannot be written.
+pub fn write_cue_points(path: &str, points: &[(u64, String)]) -> Result<(), String> {
+    if points.is_empty() {
+        return Ok(());
+    }
+    let err = |e: std::io::Error| format!("{path}: {e}");
+    let mut file = crate::platform::files::File::edit(path).map_err(err)?;
+    let (container, chunks, end) =
+        walk(&mut file).ok_or_else(|| format!("{path}: not a WAV, RF64 or W64 file"))?;
+    if chunks.iter().any(|c| &c.id == b"cue ") {
+        return Err(format!("{path} holds cue points already"));
+    }
+    let mut cue = (points.len() as u32).to_le_bytes().to_vec();
+    let mut labels = b"adtl".to_vec();
+    for (i, (frame, label)) in points.iter().enumerate() {
+        let id = i as u32 + 1;
+        let frame =
+            u32::try_from(*frame).map_err(|_| format!("{path}: a cue point past 2^32 frames"))?;
+        cue.extend(id.to_le_bytes());
+        cue.extend(frame.to_le_bytes());
+        cue.extend(b"data");
+        cue.extend([0u8; 8]);
+        cue.extend(frame.to_le_bytes());
+        if !label.is_empty() {
+            let size = 4 + label.len() + 1;
+            labels.extend(b"labl");
+            labels.extend((size as u32).to_le_bytes());
+            labels.extend(id.to_le_bytes());
+            labels.extend(label.as_bytes());
+            labels.push(0);
+            if size & 1 == 1 {
+                labels.push(0);
+            }
+        }
+    }
+    let mut added = Vec::new();
+    let chunk = |added: &mut Vec<u8>, id: &[u8; 4], body: &[u8]| match container {
+        Container::Wav | Container::Rf64 => {
+            added.extend(id);
+            added.extend((body.len() as u32).to_le_bytes());
+            added.extend(body);
+            if body.len() & 1 == 1 {
+                added.push(0);
+            }
+        }
+        Container::W64 => {
+            let guid = if id == b"LIST" {
+                W64_LIST
+            } else {
+                w64_guid(id)
+            };
+            added.extend(guid);
+            added.extend((body.len() as u64 + 24).to_le_bytes());
+            added.extend(body);
+            added.resize(added.len().div_ceil(8) * 8, 0);
+        }
+    };
+    chunk(&mut added, b"cue ", &cue);
+    if labels.len() > 4 {
+        chunk(&mut added, b"LIST", &labels);
+    }
+    // a chunk starts where the one before it ends, padded as the container
+    // pads: a WAV's to an even length, a W64's to 8
+    let align = match container {
+        Container::Wav | Container::Rf64 => 2,
+        Container::W64 => 8,
+    };
+    let from = end.div_ceil(align) * align;
+    let total = from + added.len() as u64;
+    if container == Container::Wav && total - 8 > u64::from(u32::MAX) {
+        return Err(format!("{path}: its cue points would take it past 4 GB"));
+    }
+    file.seek(SeekFrom::Start(end)).map_err(err)?;
+    file.write_all(&vec![0u8; (from - end) as usize])
+        .map_err(err)?;
+    file.write_all(&added).map_err(err)?;
+    match container {
+        Container::Wav => {
+            file.seek(SeekFrom::Start(4)).map_err(err)?;
+            file.write_all(&((total - 8) as u32).to_le_bytes())
+                .map_err(err)?;
+        }
+        Container::Rf64 => {
+            let ds64 = chunks
+                .iter()
+                .find(|c| &c.id == b"ds64")
+                .ok_or_else(|| format!("{path}: an RF64 with no ds64"))?;
+            file.seek(SeekFrom::Start(ds64.body)).map_err(err)?;
+            file.write_all(&(total - 8).to_le_bytes()).map_err(err)?;
+        }
+        Container::W64 => {
+            file.seek(SeekFrom::Start(16)).map_err(err)?;
+            file.write_all(&total.to_le_bytes()).map_err(err)?;
+        }
+    }
+    file.flush().map_err(err)
 }
 
 /// **The tags of the RIFF or RF64 file at `path`**: its `LIST` `INFO`
@@ -1090,8 +1344,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// **The chunks beside the samples are named**, after the data too, and
-    /// a file this writes has none.
+    /// **A file's cue points are its markers**: written after its samples
+    /// in each container, read back with their labels, the samples where
+    /// they were, nothing left that a save would lose, and a second writing
+    /// refused.
+    #[test]
+    fn cue_points_are_written_and_read_in_each_container() {
+        let dir = std::env::temp_dir().join(format!("clausters-cues-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let points = vec![
+            (0, "intro".to_string()),
+            (3, String::new()),
+            (5, "end".into()),
+        ];
+        for name in ["marked.wav", "marked.rf64", "marked.w64"] {
+            let path = dir.join(name);
+            let at = path.to_str().unwrap();
+            let mut writer = Writer::create(at, 1, 48000.0, "int16").unwrap();
+            writer
+                .write(&[0.0, 0.25, 0.5, -0.5, 0.125, 1.0, 0.0])
+                .unwrap();
+            writer.finalize().unwrap();
+            write_cue_points(at, &points).unwrap();
+            assert_eq!(cue_points(at), points, "{name}");
+            assert_eq!(Layout::open(at).unwrap().frames, 7, "{name}");
+            assert!(chunks_beside(at).is_empty(), "{name}");
+            assert!(write_cue_points(at, &points).is_err(), "{name}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// **The chunks beside the samples are named**, after the data too, but
+    /// for the markers a save writes again, and a file this writes has none.
     #[test]
     fn the_chunks_beside_the_samples_are_named() {
         let dir = std::env::temp_dir().join(format!("clausters-chunks-{}", std::process::id()));
@@ -1101,8 +1385,9 @@ mod tests {
         let mut bytes = header(Container::Wav, 1, 48000.0, Encoding::I16, 4).unwrap();
         bytes.extend([0u8; 4]);
         bytes.extend(b"cue \x04\0\0\0\0\0\0\0LIST\x03\0\0\0abc\0");
+        bytes.extend(b"LIST\x04\0\0\0adtl");
         std::fs::write(&path, &bytes).unwrap();
-        assert_eq!(chunks_beside(at), ["cue", "LIST"]);
+        assert_eq!(chunks_beside(at), ["LIST"], "the markers are written again");
         let plain = header(Container::Wav, 1, 48000.0, Encoding::I16, 0).unwrap();
         std::fs::write(&path, plain).unwrap();
         assert!(chunks_beside(at).is_empty());

@@ -370,6 +370,8 @@ pub fn separate(sequence: &EventSequence, by: By) -> Vec<EventSequence> {
                 extra: sequence.extra.clone(),
                 midi: None,
                 parts: part_of(&sequence.parts, by, place),
+                // the instants named are the whole sequence's, each line's
+                markers: sequence.markers.clone(),
             };
             part.midi = sequence.midi.and_then(|_| part.midi_fit());
             part

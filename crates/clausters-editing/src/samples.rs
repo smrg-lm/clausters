@@ -286,6 +286,7 @@ mod tests {
             Step::Replace { to, .. } => format!("replace {to}"),
             Step::Copy { to, .. } => format!("copy {to}"),
             Step::Store { path, .. } => format!("store {path}"),
+            Step::Mark { path, .. } => format!("mark {path}"),
         };
         let mono = write_steps(7, 1, &payload, 2);
         assert_eq!(

@@ -513,11 +513,7 @@ pub fn delete(
                 Lane::Content(regions) => delete_lane(regions, s, e, true, mint),
                 Lane::Curve(curve) => splice(curve, s.0, e.0, &[], 0.0),
             });
-            let by = e - s;
-            after.markers.retain(|m| m.at < s || m.at >= e);
-            for marker in after.markers.iter_mut().filter(|m| m.at >= e) {
-                marker.at -= by;
-            }
+            crate::marker::close(&mut after.markers, s, e);
             super::sections::closed(&mut after, s, e);
         }
         ripple => {
@@ -572,9 +568,7 @@ pub fn insert(
             Lane::Content(regions) => insert_lane(regions, at, by, mint),
             Lane::Curve(curve) => splice(curve, at.0, at.0, &[], by.0),
         });
-        for marker in after.markers.iter_mut().filter(|m| m.at >= at) {
-            marker.at += by;
-        }
+        crate::marker::open(&mut after.markers, at, by.0);
         super::sections::opened(&mut after, at, by);
         return Ok(stated(multitrack, &after));
     }
@@ -740,9 +734,7 @@ pub(super) fn make_room(
                 Lane::Content(regions) => insert_lane(regions, at, length, mint),
                 Lane::Curve(curve) => splice(curve, at.0, at.0, &[], length.0),
             });
-            for marker in multitrack.markers.iter_mut().filter(|m| m.at >= at) {
-                marker.at += length;
-            }
+            crate::marker::open(&mut multitrack.markers, at, length.0);
         }
         PasteMode::Insert => {
             let mut done: Vec<usize> = Vec::new();

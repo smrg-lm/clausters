@@ -57,6 +57,13 @@ With any tool:
 A note made is selected. With **Snap to grid** on (`G`) a note drawn or moved
 lands on the grid.
 
+The ruler shows the sequence's **markers**, each an arrow of its own colour
+with its name on a tab while the pointer is on it. `Ctrl`+click on the ruler
+adds a marker there (type its name, Enter) or removes the one under the
+pointer, and a double click on one renames it, each one step of the history.
+A marker stands on a beat, so it keeps its place in the music when the tempo
+changes.
+
 **Edit monophonically** (`M`, Edit menu): a gesture never leaves two notes of
 one line overlapping. A note lengthened or moved over the next shortens it, or
 removes it if it covers it whole, in the same step of the history.
@@ -109,7 +116,10 @@ A roll opened over a file has a file of its own: New, Open..., Close File,
 Save and Save As... Save writes the format's file: MEI for notation, a
 Standard MIDI File for MIDI 1.0 and MPE, a Clip File for MIDI 2.0, and a
 `.clseq` file for a sequence of events, whose notes name the def they play and
-every key they give it, which no MIDI file says. A roll over
+every key they give it, which no MIDI file says. A Standard MIDI File opened
+brings its markers, and one saved writes the sequence's as its Marker events;
+saved over the file it was opened from, the markers are replaced and the
+rest of what the file held stays. A `.clseq` file keeps them too. A roll over
 a multitrack's box, or opened beside another window over the same sequence, is
 a view of that document and has no file verbs.
 

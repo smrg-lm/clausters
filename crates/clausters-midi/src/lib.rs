@@ -27,7 +27,7 @@ use midly::{Format, Header, MetaMessage, Smf, Timing, Track, TrackEvent, TrackEv
 
 /// The C ABI version of this surface: a binding checks it first and refuses a
 /// library of another. What each version changed is in `docs/ipc.md`.
-pub const MIDI_ABI_VERSION: u32 = 5;
+pub const MIDI_ABI_VERSION: u32 = 6;
 
 /// One timed MIDI event: an absolute `tick` (in the file's PPQ time base) and
 /// up to three raw channel-voice bytes (`status`, `data1`, `data2`). The byte
@@ -89,20 +89,32 @@ pub struct TempoMark {
 /// note. Events are sorted by tick (a stable sort keeps same-tick order, e.g. a
 /// note-off before a re-triggered note-on); malformed status bytes are skipped.
 pub fn write_smf(events: &[TimedMessage], ppq: u16) -> Vec<u8> {
-    write_smf_with_tempo(events, ppq, &[])
+    write_smf_with_tempo(events, ppq, &[], &[])
 }
 
-/// [`write_smf`], with the file's tempo: a Set Tempo event at each mark, ahead
-/// of the events at the same tick. With no marks a reader assumes the format's
-/// 120 quarter notes a minute.
-pub fn write_smf_with_tempo(events: &[TimedMessage], ppq: u16, tempo: &[TempoMark]) -> Vec<u8> {
+/// [`write_smf`], with the file's tempo and its markers: a Set Tempo event at
+/// each tempo mark and a Marker event at each marker (its tick and its text),
+/// ahead of the events at the same tick. With no tempo marks a reader assumes
+/// the format's 120 quarter notes a minute.
+pub fn write_smf_with_tempo(
+    events: &[TimedMessage],
+    ppq: u16,
+    tempo: &[TempoMark],
+    markers: &[(u32, String)],
+) -> Vec<u8> {
     enum Item<'a> {
         Tempo(u32),
+        Marker(&'a str),
         Message(&'a TimedMessage),
     }
     let mut items: Vec<(u32, Item)> = tempo
         .iter()
         .map(|m| (m.tick, Item::Tempo(m.micros.clamp(1, 0x00FF_FFFF))))
+        .chain(
+            markers
+                .iter()
+                .map(|(tick, text)| (*tick, Item::Marker(text))),
+        )
         .chain(events.iter().map(|e| (e.tick, Item::Message(e))))
         .collect();
     // Stable, so a tempo mark stays ahead of the events at its tick and the
@@ -117,6 +129,14 @@ pub fn write_smf_with_tempo(events: &[TimedMessage], ppq: u16, tempo: &[TempoMar
                 track.push(TrackEvent {
                     delta: tick.saturating_sub(last_tick).into(),
                     kind: TrackEventKind::Meta(MetaMessage::Tempo((*micros).into())),
+                });
+                last_tick = *tick;
+                continue;
+            }
+            Item::Marker(text) => {
+                track.push(TrackEvent {
+                    delta: tick.saturating_sub(last_tick).into(),
+                    kind: TrackEventKind::Meta(MetaMessage::Marker(text.as_bytes())),
                 });
                 last_tick = *tick;
                 continue;
@@ -153,24 +173,25 @@ pub fn write_smf_with_tempo(events: &[TimedMessage], ppq: u16, tempo: &[TempoMar
 
 /// What a Standard MIDI File holds, as plain data: its resolution, every
 /// channel-voice message at its absolute tick (all tracks merged, in order),
-/// and its tempo changes.
+/// its tempo changes and its markers (each Marker event's tick and text).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadSmf {
     pub ppq: u16,
     pub events: Vec<(u32, Vec<u8>)>,
     pub tempo: Vec<TempoMark>,
+    pub markers: Vec<(u32, String)>,
 }
 
 /// Reads a Standard MIDI File: the channel-voice messages of every track at
 /// their absolute ticks, merged in tick order (a track's own order kept among
-/// equal ticks), and the Set Tempo events. System, SysEx and the other meta
-/// events are left out.
+/// equal ticks), the Set Tempo events and the Marker events. System, SysEx
+/// and the other meta events are left out.
 ///
 /// # Errors
 /// A file that does not parse, or one timed in SMPTE frames rather than ticks
 /// per quarter note -- a beat has no meaning in it.
 pub fn read_smf(bytes: &[u8]) -> Result<ReadSmf, String> {
-    let (ppq, tracks, tempo) = smf_tracks(bytes)?;
+    let (ppq, tracks, tempo, markers) = smf_tracks(bytes)?;
     let mut events: Vec<(u32, usize, Vec<u8>)> = tracks
         .into_iter()
         .flat_map(|track| track.events)
@@ -185,6 +206,7 @@ pub fn read_smf(bytes: &[u8]) -> Result<ReadSmf, String> {
             .map(|(tick, _, bytes)| (tick, bytes))
             .collect(),
         tempo,
+        markers,
     })
 }
 
@@ -204,7 +226,7 @@ pub struct SmfTrack {
 /// # Errors
 /// As [`read_smf`].
 pub fn read_smf_tracks(bytes: &[u8]) -> Result<Vec<(Option<String>, ReadSmf)>, String> {
-    let (ppq, tracks, tempo) = smf_tracks(bytes)?;
+    let (ppq, tracks, tempo, markers) = smf_tracks(bytes)?;
     Ok(tracks
         .into_iter()
         .filter(|track| {
@@ -219,21 +241,27 @@ pub fn read_smf_tracks(bytes: &[u8]) -> Result<Vec<(Option<String>, ReadSmf)>, S
                     ppq,
                     events: track.events,
                     tempo: tempo.clone(),
+                    markers: markers.clone(),
                 },
             )
         })
         .collect())
 }
 
-/// A file's resolution, its tracks in order and its tempo map, sorted by
-/// tick: what [`read_smf`] merges and [`read_smf_tracks`] keeps apart.
-fn smf_tracks(bytes: &[u8]) -> Result<(u16, Vec<SmfTrack>, Vec<TempoMark>), String> {
+/// A file read track by track: its resolution, its tracks, and what they
+/// share, its tempo map and its markers.
+type Tracks = (u16, Vec<SmfTrack>, Vec<TempoMark>, Vec<(u32, String)>);
+
+/// A file's resolution, its tracks in order, its tempo map and its markers,
+/// sorted by tick: what [`read_smf`] merges and [`read_smf_tracks`] keeps
+/// apart.
+fn smf_tracks(bytes: &[u8]) -> Result<Tracks, String> {
     let smf = Smf::parse(bytes).map_err(|e| format!("not a MIDI file: {e}"))?;
     let Timing::Metrical(ppq) = smf.header.timing else {
         return Err("a MIDI file timed in SMPTE frames has no beats to read".into());
     };
     let mut tracks = Vec::with_capacity(smf.tracks.len());
-    let mut tempo = Vec::new();
+    let (mut tempo, mut markers) = (Vec::new(), Vec::new());
     for track in &smf.tracks {
         let mut tick = 0u32;
         let mut read = SmfTrack {
@@ -256,6 +284,9 @@ fn smf_tracks(bytes: &[u8]) -> Result<(u16, Vec<SmfTrack>, Vec<TempoMark>), Stri
                     tick,
                     micros: micros.as_int(),
                 }),
+                TrackEventKind::Meta(MetaMessage::Marker(text)) => {
+                    markers.push((tick, String::from_utf8_lossy(text).trim().to_string()));
+                }
                 TrackEventKind::Meta(MetaMessage::TrackName(name)) if read.name.is_none() => {
                     let name = String::from_utf8_lossy(name).trim().to_string();
                     read.name = (!name.is_empty()).then_some(name);
@@ -268,7 +299,8 @@ fn smf_tracks(bytes: &[u8]) -> Result<(u16, Vec<SmfTrack>, Vec<TempoMark>), Stri
         tracks.push(read);
     }
     tempo.sort_by_key(|m| m.tick);
-    Ok((ppq.as_int(), tracks, tempo))
+    markers.sort_by_key(|(tick, _)| *tick);
+    Ok((ppq.as_int(), tracks, tempo, markers))
 }
 
 // ---- MIDI 2.0 Clip File (SMF2CLIP) ----
@@ -628,13 +660,15 @@ pub unsafe extern "C" fn clausters_midi_read_clip(
     leak_bytes(read_clip_json(bytes).into_bytes(), out_len)
 }
 
-/// [`clausters_midi_write_smf`] with the file's tempo: `tn` marks, each an
-/// absolute tick in `tempo_ticks` and microseconds per quarter note in
-/// `tempo_micros` (either null with `tn == 0`).
+/// [`clausters_midi_write_smf`] with the file's tempo and markers: `tn`
+/// tempo marks, each an absolute tick in `tempo_ticks` and microseconds per
+/// quarter note in `tempo_micros` (either null with `tn == 0`), and the
+/// markers as `markers_len` bytes of JSON, `[[tick, "text"], ...]` (null
+/// with `markers_len == 0` for none).
 ///
 /// # Safety
-/// As [`clausters_midi_write_smf`], and `tempo_ticks`/`tempo_micros` readable
-/// for `tn` `u32`s each.
+/// As [`clausters_midi_write_smf`], `tempo_ticks`/`tempo_micros` readable
+/// for `tn` `u32`s each, and `markers` for `markers_len` bytes.
 #[cfg_attr(feature = "cabi", unsafe(no_mangle))]
 pub unsafe extern "C" fn clausters_midi_write_smf_tempo(
     ticks: *const u32,
@@ -644,6 +678,8 @@ pub unsafe extern "C" fn clausters_midi_write_smf_tempo(
     tempo_ticks: *const u32,
     tempo_micros: *const u32,
     tn: usize,
+    markers: *const u8,
+    markers_len: usize,
     out_len: *mut usize,
 ) -> *mut u8 {
     if out_len.is_null() {
@@ -665,7 +701,28 @@ pub unsafe extern "C" fn clausters_midi_write_smf_tempo(
             .map(|(&tick, &micros)| TempoMark { tick, micros })
             .collect()
     };
-    leak_bytes(write_smf_with_tempo(&events, ppq, &tempo), out_len)
+    let markers = if markers.is_null() || markers_len == 0 {
+        Vec::new()
+    } else {
+        // SAFETY: caller guarantees the range.
+        markers_from_json(unsafe { std::slice::from_raw_parts(markers, markers_len) })
+    };
+    leak_bytes(
+        write_smf_with_tempo(&events, ppq, &tempo, &markers),
+        out_len,
+    )
+}
+
+/// **Markers as a writer takes them**, from the JSON its doors are handed:
+/// `[[tick, "text"], ...]`, an entry that is not one left out.
+pub fn markers_from_json(json: &[u8]) -> Vec<(u32, String)> {
+    let Ok(serde_json::Value::Array(entries)) = serde_json::from_slice(json) else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter_map(|e| Some((e.get(0)?.as_u64()? as u32, e.get(1)?.as_str()?.to_string())))
+        .collect()
 }
 
 /// Reads a Standard MIDI File ([`read_smf`]) and answers it as JSON in a
@@ -700,6 +757,7 @@ pub fn read_smf_json(bytes: &[u8]) -> String {
             "ppq": read.ppq,
             "events": read.events.iter().map(|(t, b)| serde_json::json!([t, b])).collect::<Vec<_>>(),
             "tempo": read.tempo.iter().map(|m| [m.tick, m.micros]).collect::<Vec<_>>(),
+            "markers": read.markers,
         }),
         Err(error) => serde_json::json!({ "error": error }),
     }
@@ -1208,6 +1266,38 @@ mod tests {
         assert_eq!(direct, via_abi);
     }
 
+    /// **A file's markers are its Marker events**: written at their ticks,
+    /// read back with their text, and a merge that changes them puts the
+    /// new ones in the first track and every old one away, the notes as
+    /// they were.
+    #[test]
+    fn markers_are_written_read_and_merged() {
+        let events = [note_on(0, 0, 60, 100), note_off(96, 0, 60)];
+        let markers = vec![(0, "intro".to_string()), (48, "verse".to_string())];
+        let file = write_smf_with_tempo(&events, 96, &[], &markers);
+        let read = read_smf(&file).unwrap();
+        assert_eq!(read.markers, markers);
+        let json: serde_json::Value = serde_json::from_str(&read_smf_json(&file)).unwrap();
+        assert_eq!(
+            json["markers"],
+            serde_json::json!([[0, "intro"], [48, "verse"]])
+        );
+        let after = vec![(24, "chorus".to_string())];
+        let played = |markers| merge::Played {
+            events: &read.events,
+            tempo: &read.tempo,
+            markers,
+        };
+        let merged = merge::merge_smf(&file, played(&markers), played(&after)).unwrap();
+        let again = read_smf(&merged).unwrap();
+        assert_eq!(again.markers, after);
+        assert_eq!(again.events, read.events);
+        assert_eq!(
+            markers_from_json(br#"[[3, "a"], ["x"], [4, "b"]]"#),
+            [(3, "a".into()), (4, "b".into())]
+        );
+    }
+
     /// A file written with a tempo reads back as it was written: the messages
     /// at their ticks and the tempo marks, ahead of the notes at their tick.
     #[test]
@@ -1230,7 +1320,7 @@ mod tests {
                 micros: 250_000,
             },
         ];
-        let read = read_smf(&write_smf_with_tempo(&events, 96, &tempo)).unwrap();
+        let read = read_smf(&write_smf_with_tempo(&events, 96, &tempo, &[])).unwrap();
         assert_eq!(read.ppq, 96);
         assert_eq!(read.tempo, tempo);
         assert_eq!(

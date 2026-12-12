@@ -99,6 +99,9 @@ fn carry_one(
             clausters_core::platform::files::write(path, contents)
                 .map_err(|e| format!("writing {path} failed: {e}"))?;
         }
+        Step::Mark { path, points } => {
+            clausters_core::formats::pcm::write_cue_points(path, points)?;
+        }
         Step::Send(message) => {
             tracing::warn!(
                 "app engine: {} is a server's message and is not carried out here",
@@ -333,6 +336,31 @@ mod tests {
         carry(&steps, |_, _, _| {}).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
         std::fs::remove_file(path).unwrap();
+    }
+
+    /// **A take's markers are written into the file a save wrote**, as its
+    /// cue points.
+    #[test]
+    fn markers_are_written_into_the_file_a_save_wrote() {
+        let dir = std::env::temp_dir().join(format!("clausters-mark-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("saved.wav");
+        let at = path.to_string_lossy().into_owned();
+        let mut writer =
+            clausters_core::formats::pcm::Writer::create(&at, 1, 100.0, "float").unwrap();
+        writer.write(&[0.0; 10]).unwrap();
+        writer.finalize().unwrap();
+        let points = vec![(4, "hit".to_string())];
+        carry(
+            &[Step::Mark {
+                path: at.clone(),
+                points: points.clone(),
+            }],
+            |_, _, _| {},
+        )
+        .unwrap();
+        assert_eq!(clausters_core::formats::pcm::cue_points(&at), points);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// **Steps called off are not begun**: a file is not replaced after the

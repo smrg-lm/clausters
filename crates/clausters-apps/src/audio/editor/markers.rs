@@ -1,0 +1,179 @@
+//! **The take's markers**: the instants it names, on the window's time ruler,
+//! edited by a hand on the ruler or by a script, kept in the take so the
+//! history holds them, moved by an edit that moves the take's time, and
+//! written into its file as cue points.
+
+use super::*;
+use clausters_document::marker::{self, Marker};
+use clausters_document::timebase::Second;
+use clausters_editing::markers::{self as marks, Seconds};
+
+impl AudioEditor {
+    /// The take's axis, between its seconds and the ruler's frames.
+    fn marker_axis(&self) -> Seconds {
+        Seconds(self.file.rate)
+    }
+
+    /// **The markers as the strip states them** ([`marks::ruler`]).
+    fn markers_stated(&self) -> Value {
+        Value::Array(marks::ruler(
+            &self.file.contents.markers,
+            &self.marker_axis(),
+        ))
+    }
+
+    /// **The widget that shows the markers**: the window's time ruler, or
+    /// the view that carries the strip where it has none -- the stacked
+    /// spectrogram's lane, else the take's.
+    fn marker_widget(&self) -> Option<i32> {
+        self.window_state.ruler.or_else(|| {
+            self.window_state
+                .lane
+                .filter(|_| self.file.presentation.views == Views::Stacked)
+                .or(self.window_state.widget)
+        })
+    }
+
+    /// **The strip told the markers it shows now**: what an edit of them, an
+    /// edit that moves them and a history step leave behind.
+    pub(super) fn marker_corrections(&self) -> Vec<Correction> {
+        self.marker_widget()
+            .map(|widget| Correction {
+                widget: i64::from(widget),
+                props: json!({ "markers": self.markers_stated() }),
+            })
+            .into_iter()
+            .collect()
+    }
+
+    /// **The markers, as a script reads them**: each its time in seconds and
+    /// its name, in the order of their times.
+    pub(super) fn markers_said(&self) -> Vec<(f64, Option<String>)> {
+        let mut said: Vec<_> = (self.file.contents.markers.iter())
+            .map(|m| (m.at.0, m.name.clone()))
+            .collect();
+        said.sort_by(|a, b| a.0.total_cmp(&b.0));
+        said
+    }
+
+    /// **The markers set whole**, one edit, under `label`: kept in the order
+    /// of their times, numbered from one, each inside the take.
+    fn set_markers(&mut self, mut markers: Vec<Marker>, label: &str, out: &mut Outcome) {
+        let length = self.length() as f64 / self.file.rate.max(1.0);
+        markers.retain(|m| m.at.0.is_finite());
+        for m in &mut markers {
+            m.at = Second(m.at.0.clamp(0.0, length));
+            m.name = m.name.take().filter(|n| !n.is_empty());
+        }
+        markers.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+        for (i, m) in markers.iter_mut().enumerate() {
+            m.id = clausters_document::NodeId(i as u64 + 1);
+        }
+        if markers == self.file.contents.markers {
+            return;
+        }
+        let before = self.file.contents.clone();
+        self.file.contents.markers = markers;
+        out.record = Some(self.record(label, &before));
+        out.changed = true;
+        out.version += 1;
+    }
+
+    /// **What a hand left on the ruler's markers**, `values` the strip's
+    /// `time label color` triples: read against the take's markers
+    /// ([`marks::read`]) and written as one edit.
+    pub(super) fn markers_event(
+        &mut self,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let held = &self.file.contents.markers;
+        let changes = marks::read(held, values, &self.marker_axis(), marker::fresh(held).0);
+        if let Some(label) = marks::label(&changes) {
+            let mut markers = held.clone();
+            marks::apply(&mut markers, changes);
+            self.set_markers(markers, label, out);
+        }
+        (None, self.marker_corrections())
+    }
+
+    /// **The markers a script sets**, `request["markers"]` as `[[seconds,
+    /// name], ...]`, a name `null` for none: one edit.
+    pub(super) fn markers_set(
+        &mut self,
+        request: &Value,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let Some(said) = request.get("markers").and_then(Value::as_array) else {
+            return (Some("markers are [seconds, name] pairs".into()), Vec::new());
+        };
+        let mut markers = Vec::with_capacity(said.len());
+        for pair in said {
+            let (Some(at), name) = (pair.get(0).and_then(Value::as_f64), pair.get(1)) else {
+                return (
+                    Some("a marker is a time in seconds and a name".into()),
+                    self.marker_corrections(),
+                );
+            };
+            let mut placed = Marker::new(clausters_document::NodeId(0), Second(at));
+            placed.name = name.and_then(Value::as_str).map(str::to_string);
+            markers.push(placed);
+        }
+        self.set_markers(markers, "set the markers", out);
+        (None, self.marker_corrections())
+    }
+
+    /// **The take's time from `start` to `end` taken out** (frames), its
+    /// markers with it ([`marker::close`]).
+    pub(super) fn markers_closed(&mut self, start: u64, end: u64) {
+        let rate = self.file.rate.max(1.0);
+        let at = |frame: u64| Second(frame as f64 / rate);
+        marker::close(&mut self.file.contents.markers, at(start), at(end));
+    }
+
+    /// **`frames` of time put in at `at`** (a frame), the markers from it
+    /// on moved later ([`marker::open`]).
+    pub(super) fn markers_opened(&mut self, at: u64, frames: u64) {
+        let rate = self.file.rate.max(1.0);
+        let by = frames as f64 / rate;
+        marker::open(
+            &mut self.file.contents.markers,
+            Second(at as f64 / rate),
+            by,
+        );
+    }
+
+    /// **The cue points of the file the take was opened from**, each a frame
+    /// and a label, as its markers: numbered from one, a label its name.
+    pub(super) fn read_cue_points(&mut self, points: &[(u64, String)]) {
+        let rate = self.file.rate.max(1.0);
+        self.file.contents.markers = points
+            .iter()
+            .enumerate()
+            .map(|(i, (frame, label))| {
+                let mut marker = Marker::new(
+                    clausters_document::NodeId(i as u64 + 1),
+                    Second(*frame as f64 / rate),
+                );
+                marker.name = Some(label.clone()).filter(|l| !l.is_empty());
+                marker
+            })
+            .collect();
+    }
+
+    /// **The markers as the take's file keeps them**: each its frame and
+    /// its name (empty for none), in the order of their frames.
+    pub(super) fn cue_points(&self) -> Vec<(u64, String)> {
+        let rate = self.file.rate;
+        let mut points: Vec<(u64, String)> = (self.file.contents.markers.iter())
+            .map(|m| {
+                (
+                    (secs_to_samples(m.at.0, rate).max(0) as u64).min(self.length()),
+                    m.name.clone().unwrap_or_default(),
+                )
+            })
+            .collect();
+        points.sort_by_key(|(frame, _)| *frame);
+        points
+    }
+}

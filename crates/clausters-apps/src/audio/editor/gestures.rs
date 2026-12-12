@@ -53,6 +53,9 @@ impl AudioEditor {
         if tag == "show_envelope" {
             return self.show_envelope();
         }
+        if tag == "markers" {
+            return self.markers_event(values, out);
+        }
         let channel = values.first().and_then(Value::as_u64);
         match tag {
             "unfold" => return self.unfold_channel(channel),
@@ -155,6 +158,22 @@ impl AudioEditor {
                 let before = self.file.contents.clone();
                 let cursor_before = self.file.presentation.cursor;
                 self.file.contents.parts = list;
+                // **the markers follow the time that moved under them**: what
+                // a cut took out goes with it and what is after it comes
+                // earlier, and what a paste put in pushes the rest later
+                let (was, now) = (before.parts.frames(), self.length());
+                let at = values.first().map_or(0.0, number).round().max(0.0) as u64;
+                let moved = match tag {
+                    "cut" | "delete" if now < was => {
+                        self.markers_closed(at, at + (was - now));
+                        true
+                    }
+                    "paste" if now > was => {
+                        self.markers_opened(at.min(was), now - was);
+                        true
+                    }
+                    _ => false,
+                };
                 out.record = Some(self.record(&label, &before));
                 out.planned_steps = steps.clone();
                 out.steps = Some(steps_json(&steps));
@@ -184,6 +203,9 @@ impl AudioEditor {
                 }
                 if let Some(record) = out.record.as_mut() {
                     placed(record, cursor_before, self.file.presentation.cursor);
+                }
+                if moved {
+                    corrections.extend(self.marker_corrections());
                 }
                 (None, corrections)
             }

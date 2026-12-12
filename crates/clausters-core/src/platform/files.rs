@@ -62,6 +62,14 @@ mod imp {
         std::fs::File::create(path).map(File)
     }
 
+    pub fn edit(path: &Path) -> io::Result<File> {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map(File)
+    }
+
     pub fn len(file: &File) -> io::Result<u64> {
         file.0.metadata().map(|m| m.len())
     }
@@ -418,6 +426,12 @@ mod imp {
         })
     }
 
+    /// A file of the page's storage is read and written through the one
+    /// handle an open gives.
+    pub fn edit(path: &Path) -> io::Result<File> {
+        open(path)
+    }
+
     pub fn len(file: &File) -> io::Result<u64> {
         Ok(call(Op::Len, |r| r.handle = file.handle)?.result as u64)
     }
@@ -577,6 +591,12 @@ impl File {
     /// Creates the file at `path` to write, emptying one that is there.
     pub fn create(path: impl AsRef<Path>) -> io::Result<File> {
         imp::create(path.as_ref()).map(File)
+    }
+
+    /// **Opens the file at `path` to read and to write**, as it is: what
+    /// adds to a file a writer has finished, in place.
+    pub fn edit(path: impl AsRef<Path>) -> io::Result<File> {
+        imp::edit(path.as_ref()).map(File)
     }
 
     /// Its length, in bytes.

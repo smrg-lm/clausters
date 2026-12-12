@@ -44,7 +44,8 @@ fn run(s: &mut NrtSession, steps: Vec<Step>) {
             | Step::Measure { .. }
             | Step::Replace { .. }
             | Step::Copy { .. }
-            | Step::Store { .. } => {
+            | Step::Store { .. }
+            | Step::Mark { .. } => {
                 panic!("the editor's graph renders and moves nothing")
             }
         }

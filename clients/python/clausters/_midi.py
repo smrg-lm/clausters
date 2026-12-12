@@ -21,7 +21,7 @@ from array import array
 
 from . import _libpath
 
-MIDI_ABI_VERSION = 5
+MIDI_ABI_VERSION = 6
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _MIDI_NAMES = ("libclausters_midi.so", "libclausters_midi.dylib", "clausters_midi.dll")
@@ -64,7 +64,7 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_midi_write_smf_tempo.restype = u8p
     lib.clausters_midi_write_smf_tempo.argtypes = [
         u32p, u8p, ctypes.c_size_t, ctypes.c_uint16, u32p, u32p, ctypes.c_size_t,
-        ctypes.POINTER(ctypes.c_size_t),
+        u8p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t),
     ]
     lib.clausters_midi_read_smf.restype = u8p
     lib.clausters_midi_read_smf.argtypes = [u8p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
@@ -161,10 +161,12 @@ def _taken(ptr, out_len) -> bytes:
         lib().clausters_midi_free(ptr, out_len.value)
 
 
-def write_smf_tempo(events, ppq: int, tempo) -> bytes:
-    """Standard MIDI File bytes from timed channel-voice events and the file's
-    tempo: ``(tick, microseconds per quarter note)`` marks."""
+def write_smf_tempo(events, ppq: int, tempo, markers=()) -> bytes:
+    """Standard MIDI File bytes from timed channel-voice events, the file's
+    tempo -- ``(tick, microseconds per quarter note)`` marks -- and its
+    markers, ``(tick, text)`` pairs."""
     events, tempo = list(events), list(tempo)
+    marks = json.dumps([[int(t), str(text)] for t, text in markers]).encode()
     ticks = array("I", (int(t) & 0xFFFFFFFF for t, _ in events))
     msgs = bytearray(3 * len(events))
     for i, (_, message) in enumerate(events):
@@ -180,17 +182,19 @@ def write_smf_tempo(events, ppq: int, tempo) -> bytes:
 
     msgs_ptr = (ctypes.cast((ctypes.c_uint8 * len(msgs)).from_buffer(msgs), u8p)
                 if msgs else None)
+    marks_buf = (ctypes.c_uint8 * len(marks)).from_buffer_copy(marks)
     out_len = ctypes.c_size_t(0)
     ptr = lib().clausters_midi_write_smf_tempo(ptr32(ticks), msgs_ptr, len(events), int(ppq),
                                                ptr32(t_ticks), ptr32(t_micros), len(tempo),
+                                               ctypes.cast(marks_buf, u8p), len(marks),
                                                ctypes.byref(out_len))
     return _taken(ptr, out_len)
 
 
 def read_smf(data: bytes) -> dict:
     """A Standard MIDI File as plain data: ``{"ppq", "events": [[tick,
-    [bytes]]], "tempo": [[tick, micros]]}``. `ValueError` for bytes that are
-    not one."""
+    [bytes]]], "tempo": [[tick, micros]], "markers": [[tick, text]]}``.
+    `ValueError` for bytes that are not one."""
     data = bytes(data)
     u8p = ctypes.POINTER(ctypes.c_uint8)
     buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data) if data else None

@@ -1128,6 +1128,9 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
             ids: vec![100],
             at: Beat(3.5),
         },
+        EventsIntent::Markers {
+            markers: vec![(Beat(1.0), Some("intro".into())), (Beat(0.5), None)],
+        },
     ];
     // a performance derived from a page needs the notation layer
     #[cfg(feature = "notation")]
@@ -1163,8 +1166,9 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
         EventsIntent::Realize { .. } => 19,
         EventsIntent::ToNotation { .. } => 20,
         EventsIntent::Split { .. } => 21,
+        EventsIntent::Markers { .. } => 22,
     };
-    let mut seen = [false; 22];
+    let mut seen = [false; 23];
     seen[19] = cfg!(not(feature = "notation"));
     seen[20] = cfg!(not(feature = "notation"));
     for intent in &all {
@@ -1613,4 +1617,40 @@ fn a_curve_on_one_side_of_a_cut_holds_its_value_on_the_other() {
         };
         assert!((heard - value_at(&whole, Beat(t))).abs() < 1e-9, "at {t}");
     }
+}
+
+/// **A sequence's markers are set whole, on its beats, and travel with its
+/// MIDI**: the intent numbers them in beat order, a beat before the start is
+/// refused, the read verb says them, and the MIDI verbs carry them as a
+/// file's marker ticks and read them back.
+#[test]
+fn a_sequences_markers_are_set_whole_and_cross_midi() {
+    let mut sequence = EventSequence::default();
+    let set = |markers: Value| {
+        serde_json::from_value::<EventsIntent>(json!({"intent": "markers", "markers": markers}))
+            .unwrap()
+    };
+    sequence
+        .edit(set(json!([[2.0, "verse"], [0.5, null]])))
+        .unwrap();
+    assert_eq!(
+        sequence
+            .markers
+            .iter()
+            .map(|m| (m.id.0, m.at.0))
+            .collect::<Vec<_>>(),
+        [(1, 0.5), (2, 2.0)]
+    );
+    assert!(sequence.edit(set(json!([[-1.0, "x"]]))).is_err());
+    let said: Value =
+        serde_json::from_str(&call_json(&mut sequence, r#"{"verb": "markers"}"#)).unwrap();
+    assert_eq!(said["markers"], json!([[0.5, null], [2.0, "verse"]]));
+    let midi: Value =
+        serde_json::from_str(&call_json(&mut sequence, r#"{"verb": "midi", "ppq": 96}"#)).unwrap();
+    assert_eq!(midi["markers"], json!([[48, ""], [192, "verse"]]));
+    let mut read = EventSequence::default();
+    let request = json!({"verb": "loadmidi", "ppq": 96, "events": [], "tempo": [],
+        "markers": [[96, "intro"]]});
+    call_json(&mut read, &request.to_string());
+    assert_eq!(read.markers_said(), [(Beat(1.0), Some("intro".into()))]);
 }

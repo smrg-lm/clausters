@@ -637,11 +637,13 @@ impl Said for SmfSaid {
 }
 
 /// **What a Standard MIDI File plays**, as a sequence writes it: the
-/// channel-voice messages at their ticks, in order, and the tempo.
+/// channel-voice messages at their ticks, in order, the tempo, and the
+/// markers it names (each a tick and its text).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Played<'a> {
     pub events: &'a [(u32, Vec<u8>)],
     pub tempo: &'a [TempoMark],
+    pub markers: &'a [(u32, String)],
 }
 
 impl Played<'_> {
@@ -792,6 +794,73 @@ pub fn merge_smf(original: &[u8], before: Played, after: Played) -> Result<Vec<u
         } else {
             out.extend_from_slice(&original[at..body.end]);
         }
+        at = body.end;
+    }
+    if before.markers != after.markers {
+        return remarked(&out, after.markers);
+    }
+    Ok(out)
+}
+
+/// **The file with `markers` for its markers**: every Marker event of every
+/// track gone, and these in the first track, each ahead of what is at its
+/// tick. A track that held none and is not the first is copied byte for
+/// byte, and so is every chunk that is no track.
+fn remarked(file: &[u8], markers: &[(u32, String)]) -> Result<Vec<u8>, String> {
+    let smf = Smf::parse(file).map_err(|e| format!("not a MIDI file: {e}"))?;
+    let is_marker =
+        |kind: &TrackEventKind| matches!(kind, TrackEventKind::Meta(MetaMessage::Marker(_)));
+    let ends =
+        |kind: &TrackEventKind| matches!(kind, TrackEventKind::Meta(MetaMessage::EndOfTrack));
+    let mut out = Vec::with_capacity(file.len());
+    let mut at = 0;
+    let mut n = 0;
+    for (name, body) in chunks(file)? {
+        let track = (&name == b"MTrk").then(|| &smf.tracks[n]);
+        let first = n == 0;
+        n += usize::from(track.is_some());
+        let Some(track) = track.filter(|t| first || t.iter().any(|e| is_marker(&e.kind))) else {
+            out.extend_from_slice(&file[at..body.end]);
+            at = body.end;
+            continue;
+        };
+        let mut tick = 0u32;
+        let mut events: Vec<(u32, TrackEventKind)> = Vec::with_capacity(track.len());
+        for event in track {
+            tick = tick.saturating_add(event.delta.as_int());
+            if !is_marker(&event.kind) {
+                events.push((tick, event.kind));
+            }
+        }
+        let end = tick;
+        if first {
+            for (tick, text) in markers {
+                let i = events.partition_point(|(t, _)| t < tick);
+                events.insert(
+                    i,
+                    (
+                        *tick,
+                        TrackEventKind::Meta(MetaMessage::Marker(text.as_bytes())),
+                    ),
+                );
+            }
+        }
+        let end = end.max(events.last().map_or(0, |(tick, _)| *tick));
+        let mut last = 0;
+        let mut written: Vec<TrackEvent> = Vec::with_capacity(events.len() + 1);
+        for (tick, kind) in events.into_iter().filter(|(_, kind)| !ends(kind)) {
+            written.push(TrackEvent {
+                delta: (tick - last).into(),
+                kind,
+            });
+            last = tick;
+        }
+        written.push(TrackEvent {
+            delta: (end - last).into(),
+            kind: TrackEventKind::Meta(MetaMessage::EndOfTrack),
+        });
+        out.extend_from_slice(&file[at..body.start - 8]);
+        out.extend(alone(written)?);
         at = body.end;
     }
     Ok(out)

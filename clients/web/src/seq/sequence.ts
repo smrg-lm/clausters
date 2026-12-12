@@ -251,6 +251,22 @@ export class EventSequence {
     }
 
     /**
+     * **The instants the sequence names**: `[beat, name]` pairs in beat
+     * order, `name` `null` for one with none -- its MIDI file's markers, and
+     * the ones the roll's ruler shows. Setting a list of such pairs, in any
+     * order, is one edit.
+     */
+    get markers(): [number, string | null][] {
+        const said = this.call("markers") as { markers: [number, string | null][] };
+        return said.markers.map(([at, name]) => [Number(at), name ?? null]);
+    }
+
+    set markers(value: Iterable<readonly [number, string | null]>) {
+        const said = [...value].map(([at, name]) => [Number(at), name === null ? null : String(name)]);
+        this.edit({ intent: "markers", markers: said }, "set the markers");
+    }
+
+    /**
      * **Which MIDI specification the sequence is written for**: `"1.0"`,
      * `"mpe"` or `"2.0"` -- or `null`, a sequence for the server, where any
      * curve is legal. It decides which curves the sequence can hold: per
@@ -718,12 +734,13 @@ export class EventSequence {
      * file's tempo. An `"osc"` event has no MIDI spelling and is left out, as
      * is a curve the spec cannot say; a ramp is sampled where the MIDI value
      * changes, and a tempo ramp is written as the step at its breakpoint,
-     * since a file's tempo only steps.
+     * since a file's tempo only steps. Its markers are the file's markers.
      */
     toSmf(ppq = 480): Uint8Array {
         const written = this.call("midi", { ppq }) as {
             events: [number, number[]][];
             tempo: [number, number][];
+            markers?: [number, string][];
         };
         const ticks = Uint32Array.from(written.events, ([tick]) => tick);
         const msgs = new Uint8Array(3 * written.events.length);
@@ -734,18 +751,10 @@ export class EventSequence {
             ppq,
             Uint32Array.from(written.tempo, ([tick]) => tick),
             Uint32Array.from(written.tempo, ([, micros]) => micros),
+            JSON.stringify(written.markers ?? []),
         );
     }
 
-    /**
-     * The sequence a Standard MIDI File holds: its notes -- each note-on with the
-     * note-off that closes it -- its streams as curves (a channel's CC, bend and
-     * pressure as the sequence's automation; poly pressure, and an MPE zone's
-     * member channels, as the notes'), its other messages as `"midi"` events, in beats,
-     * with the file's tempo as the tempo map (its default 120 quarter notes a
-     * minute when it states none). Its {@link EventSequence.midi} spec is MPE
-     * when the file declares a zone, else MIDI 1.0.
-     */
     /**
      * **The sequence the file at `path` holds**, as a sound file is
      * opened: a Standard MIDI File or a MIDI 2.0 Clip File, told by its header
@@ -801,11 +810,21 @@ export class EventSequence {
      */
     opened: { path: string; sequence: unknown } | null = null;
 
+    /**
+     * The sequence a Standard MIDI File holds: its notes -- each note-on with the
+     * note-off that closes it -- its streams as curves (a channel's CC, bend and
+     * pressure as the sequence's automation; poly pressure, and an MPE zone's
+     * member channels, as the notes'), its other messages as `"midi"` events, in beats,
+     * with the file's tempo as the tempo map (its default 120 quarter notes a
+     * minute when it states none), and its markers as its markers. Its
+     * {@link EventSequence.midi} spec is MPE when the file declares a zone,
+     * else MIDI 1.0.
+     */
     static fromSmf(data: Uint8Array): EventSequence {
         const read = JSON.parse(midiReadSmf(data));
         if (read.error) throw new Error(read.error);
         const sequence = new EventSequence();
-        sequence.call("loadmidi", { ppq: read.ppq, events: read.events, tempo: read.tempo });
+        sequence.call("loadmidi", { ppq: read.ppq, events: read.events, tempo: read.tempo, markers: read.markers ?? [] });
         return sequence;
     }
 

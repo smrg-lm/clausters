@@ -86,17 +86,12 @@ impl Host {
                     _ => self.send_to_player(message),
                 }
             }
-            if !matches!(
-                self.instance.run.awaiting(),
-                Some((
-                    _,
-                    Step::Render(_)
-                        | Step::Measure { .. }
-                        | Step::Replace { .. }
-                        | Step::Copy { .. }
-                        | Step::Store { .. }
-                ))
-            ) {
+            if !self
+                .instance
+                .run
+                .awaiting()
+                .is_some_and(|(_, step)| step.on_files())
+            {
                 return;
             }
             diag::warn!("a file operation was asked of a host without a file executor");

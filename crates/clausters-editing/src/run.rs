@@ -93,15 +93,7 @@ impl Runner {
                     ));
                     self.awaiting = Some((to, Step::Sync(id)));
                 }
-                Some((
-                    to,
-                    wait @ (Step::AwaitDone { .. }
-                    | Step::Render(_)
-                    | Step::Measure { .. }
-                    | Step::Replace { .. }
-                    | Step::Copy { .. }
-                    | Step::Store { .. }),
-                )) => self.awaiting = Some((to, wait)),
+                Some((to, wait)) => self.awaiting = Some((to, wait)),
             }
         }
         out
@@ -146,17 +138,11 @@ impl Runner {
     /// saying why it did not: what was held behind it may go out, a failure
     /// releasing it as a refusal does. `Unrelated` when no render is awaited.
     pub fn rendered(&mut self, failed: Option<String>) -> Reply {
-        if !matches!(
-            self.awaiting,
-            Some((
-                _,
-                Step::Render(_)
-                    | Step::Measure { .. }
-                    | Step::Replace { .. }
-                    | Step::Copy { .. }
-                    | Step::Store { .. }
-            ))
-        ) {
+        if !self
+            .awaiting
+            .as_ref()
+            .is_some_and(|(_, step)| step.on_files())
+        {
             return Reply::Unrelated;
         }
         self.awaiting = None;

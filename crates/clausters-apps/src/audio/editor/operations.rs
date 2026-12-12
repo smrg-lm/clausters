@@ -41,6 +41,9 @@ pub enum Command {
     Paste(Event),
     /// Edit gain automation without generating samples.
     GainEnvelope(Vec<f64>),
+    /// **Set the take's markers whole**, a script's request
+    /// (`{"markers": [[seconds, name], ...]}`): no samples move.
+    Markers(Value),
     /// Render the current gain envelope into new samples.
     ApplyGain,
     /// **Render a list of effects over the selection**, or the whole take
@@ -133,6 +136,23 @@ pub struct Commit {
     close_dialog: bool,
 }
 
+impl Command {
+    /// **Whether it edits the samples the take plays**, which a file that
+    /// plays refuses: its markers are no part of what plays, and a hand puts
+    /// one down while it listens.
+    pub fn edits_samples(&self) -> bool {
+        match self {
+            Command::Edit(event) => event.args.get(3).and_then(Value::as_str) != Some("markers"),
+            Command::Paste(_)
+            | Command::GainEnvelope(_)
+            | Command::ApplyGain
+            | Command::Process(_)
+            | Command::FinishCut { .. } => true,
+            _ => false,
+        }
+    }
+}
+
 impl Commit {
     /// Whether successful completion changes the document's contents.
     pub fn changes_contents(&self) -> bool {
@@ -185,7 +205,9 @@ impl AudioEditor {
             }))),
             "paste" | "mix" => Some(Command::Paste(event.clone())),
             "draw" | "sample" | "cut" | "delete" | "copy" | "copy_cut" | "reverse"
-            | "apply_envelope" | "apply" | "points" => Some(Command::Edit(event.clone())),
+            | "apply_envelope" | "apply" | "points" | "markers" => {
+                Some(Command::Edit(event.clone()))
+            }
             _ => None,
         }
     }
@@ -399,6 +421,16 @@ impl Application for AudioEditor {
                     Command::Open => draft.open_steps()?,
                     Command::Edit(event) | Command::Paste(event) => {
                         outcome = draft.event(&event, request.version);
+                        outcome.planned_steps.clone()
+                    }
+                    Command::Markers(request) => {
+                        let (reason, corrections) = draft.markers_set(&request, &mut outcome);
+                        outcome.answer = Some(conversation::answer(
+                            0,
+                            outcome.version,
+                            reason,
+                            corrections,
+                        ));
                         outcome.planned_steps.clone()
                     }
                     Command::GainEnvelope(points) => {
@@ -767,6 +799,7 @@ impl Application for AudioEditor {
             };
             let mut corrections = self.reread();
             corrections.extend(self.envelope_corrections());
+            corrections.extend(self.marker_corrections());
             corrections.extend(hidden.into_iter().map(|(widget, props)| Correction {
                 widget: i64::from(widget),
                 props,

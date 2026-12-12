@@ -130,6 +130,10 @@ pub struct EventSequence {
     /// ([`EventSequence::parts_read`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<Part>,
+    /// **The instants it names**, on its beats: a MIDI file's markers, the
+    /// roll's ruler's. Edited whole ([`EventsIntent::Markers`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<crate::marker::Marker<Beat>>,
     /// **What a score says that is not any note's**, when the sequence was
     /// rendered from one: the meter and its changes, the key, the clefs, the
     /// barlines and breaks, the page and its text -- and what has two ends, a
@@ -175,6 +179,8 @@ enum Written {
         #[serde(default)]
         parts: Vec<Part>,
         #[serde(default)]
+        markers: Vec<crate::marker::Marker<Beat>>,
+        #[serde(default)]
         notation: Option<Value>,
         #[serde(default)]
         next_id: u64,
@@ -196,6 +202,7 @@ impl From<Written> for EventSequence {
                 automation,
                 midi,
                 parts,
+                markers,
                 notation,
                 next_id,
                 extra,
@@ -205,6 +212,7 @@ impl From<Written> for EventSequence {
                 automation,
                 midi,
                 parts,
+                markers,
                 notation,
                 next_id,
                 extra,
@@ -294,6 +302,12 @@ pub enum EventsIntent {
         id: u64,
         /// Which of its curves.
         curve: NodeId,
+    },
+    /// **The markers, whole**: each a beat and its name (none for no name),
+    /// in any order. They are numbered in the order of their beats.
+    Markers {
+        /// The markers.
+        markers: Vec<(Beat, Option<String>)>,
     },
     /// The MIDI specification the sequence is written for, or none. Refused
     /// when a curve it holds has no spelling in that spec. MIDI has no join,
@@ -525,6 +539,46 @@ impl EventSequence {
         };
         sequence.hold();
         Ok(sequence)
+    }
+
+    /// **Its markers as a script reads them**: each its beat and its name,
+    /// in the order of their beats -- what [`EventsIntent::Markers`] takes.
+    pub fn markers_said(&self) -> Vec<(Beat, Option<String>)> {
+        let mut said: Vec<_> = (self.markers.iter())
+            .map(|m| (m.at, m.name.clone()))
+            .collect();
+        said.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+        said
+    }
+
+    /// **Its markers as a MIDI file's**, at `ppq` ticks per beat: each a
+    /// marker message's tick and text, its name or nothing, in the order of
+    /// their beats.
+    pub fn midi_markers(&self, ppq: u16) -> Vec<(u32, String)> {
+        let tick = |beat: Beat| (beat.0.max(0.0) * f64::from(ppq.max(1))).round() as u32;
+        let mut marks: Vec<(u32, String)> = self
+            .markers
+            .iter()
+            .map(|m| (tick(m.at), m.name.clone().unwrap_or_default()))
+            .collect();
+        marks.sort_by_key(|(tick, _)| *tick);
+        marks
+    }
+
+    /// **The markers a MIDI file holds**, at `ppq` ticks per beat, as its
+    /// own: each marker message's text its name (none where it is empty),
+    /// numbered from one.
+    pub fn read_midi_markers(&mut self, ppq: u16, marks: &[(u32, String)]) {
+        let beat = |tick: u32| Beat(f64::from(tick) / f64::from(ppq.max(1)));
+        self.markers = marks
+            .iter()
+            .enumerate()
+            .map(|(i, (tick, text))| {
+                let mut marker = crate::marker::Marker::new(NodeId(i as u64 + 1), beat(*tick));
+                marker.name = Some(text.clone()).filter(|t| !t.is_empty());
+                marker
+            })
+            .collect();
     }
 
     /// **The sequence as the packets a MIDI 2.0 clip of it holds**, at `ppq`
@@ -886,6 +940,24 @@ impl EventSequence {
                     .ok_or_else(|| format!("event {id} holds no curve {}", curve.0))?;
                 curves.remove(j);
             }
+            EventsIntent::Markers { mut markers } => {
+                if markers
+                    .iter()
+                    .any(|(at, _)| !at.0.is_finite() || at.0 < 0.0)
+                {
+                    return Err("a marker is on a beat of the sequence, from 0 on".into());
+                }
+                markers.sort_by(|a, b| a.0.0.total_cmp(&b.0.0));
+                self.markers = markers
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (at, name))| {
+                        let mut marker = crate::marker::Marker::new(NodeId(i as u64 + 1), at);
+                        marker.name = name.filter(|n| !n.is_empty());
+                        marker
+                    })
+                    .collect();
+            }
             EventsIntent::SetParts { parts } => {
                 if let Some(why) = part::refusal(&parts) {
                     return Err(why);
@@ -914,7 +986,11 @@ impl EventSequence {
             // past what this one handed out.
             EventsIntent::Realize { interpretation } => {
                 let next_id = self.next_id;
+                let markers = self.markers.clone();
                 *self = self.realized(interpretation)?;
+                // the instants it names are on its beats, which a reading
+                // of its notes leaves where they were
+                self.markers = markers;
                 self.next_id = self.next_id.max(next_id);
                 renumbered = self.repair(None);
             }
@@ -924,7 +1000,9 @@ impl EventSequence {
                 interpretation,
             } => {
                 let next_id = self.next_id;
+                let markers = self.markers.clone();
                 *self = self.notated(reading, writing, interpretation)?;
+                self.markers = markers;
                 self.next_id = self.next_id.max(next_id);
                 renumbered = self.repair(None);
             }
@@ -1204,6 +1282,7 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
         | EventsIntent::Remove { .. }
         | EventsIntent::RemoveAutomation { .. }
         | EventsIntent::RemoveEventAutomation { .. }
+        | EventsIntent::Markers { .. }
         | EventsIntent::Midi { .. }
         | EventsIntent::SetParts { .. }
         | EventsIntent::SetReading { .. }
@@ -1223,10 +1302,14 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 /// - `"state"`: the sequence, whole.
 /// - `"len"`: `{"len": n}`.
 /// - `"duration"`: `{"duration": beats}`, where the last event stops sounding.
+/// - `"markers"`: `{"markers": [[beat, name]]}`, the markers in the order of
+///   their beats, `name` null for one with none.
 /// - `"midi"` with `ppq`: `{"events": [[tick, [bytes]]], "tempo": [[tick,
-///   micros]]}` -- what a file writer takes ([`EventSequence::to_midi`]).
-/// - `"loadmidi"` with `ppq`, `events` and `tempo` as a reader gives them: the
-///   sequence becomes the one the file holds ([`EventSequence::from_midi`]),
+///   micros]], "markers": [[tick, text]]}` -- what a file writer takes
+///   ([`EventSequence::to_midi`], [`EventSequence::midi_markers`]).
+/// - `"loadmidi"` with `ppq`, `events`, `tempo` and `markers` as a reader
+///   gives them: the sequence becomes the one the file holds
+///   ([`EventSequence::from_midi`], [`EventSequence::read_midi_markers`]),
 ///   answering `{"len": n}`.
 /// - `"ump"` with `ppq`: `{"events": [[tick, [words]]]}` -- the packets a
 ///   MIDI 2.0 clip writer takes ([`EventSequence::to_ump`]).
@@ -1281,10 +1364,15 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
         Some("state") => serde_json::to_value(&*sequence).unwrap_or(Value::Null),
         Some("len") => json!({"len": sequence.events.len()}),
         Some("duration") => json!({"duration": sequence.duration()}),
+        Some("markers") => json!({"markers": sequence.markers_said()}),
         Some("midi") => {
             let ppq = request.get("ppq").and_then(Value::as_u64).unwrap_or(480) as u16;
             let (events, tempo) = sequence.to_midi(ppq);
-            json!({"events": events.iter().map(|(t, b)| json!([t, b])).collect::<Vec<_>>(), "tempo": tempo})
+            json!({
+                "events": events.iter().map(|(t, b)| json!([t, b])).collect::<Vec<_>>(),
+                "tempo": tempo,
+                "markers": sequence.midi_markers(ppq),
+            })
         }
         Some("loadmidi") => {
             let ppq = request.get("ppq").and_then(Value::as_u64).unwrap_or(480) as u16;
@@ -1313,8 +1401,13 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
                 .iter()
                 .filter_map(|m| Some((m.get(0)?.as_u64()? as u32, m.get(1)?.as_u64()? as u32)))
                 .collect();
+            let marks: Vec<(u32, String)> = pairs("markers")
+                .iter()
+                .filter_map(|m| Some((m.get(0)?.as_u64()? as u32, m.get(1)?.as_str()?.into())))
+                .collect();
             match EventSequence::from_midi(ppq, &events, &tempo) {
-                Ok(read) => {
+                Ok(mut read) => {
+                    read.read_midi_markers(ppq, &marks);
                     *sequence = read;
                     json!({"len": sequence.events.len()})
                 }

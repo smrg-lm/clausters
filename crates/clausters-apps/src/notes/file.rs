@@ -110,7 +110,9 @@ pub fn read(bytes: &[u8], scores: Option<&ScoreReader>) -> Result<EventSequence,
     if bytes.starts_with(b"MThd") {
         let read = clausters_midi::read_smf(bytes)?;
         let tempo: Vec<(u32, u32)> = read.tempo.iter().map(|m| (m.tick, m.micros)).collect();
-        return EventSequence::from_midi(read.ppq, &read.events, &tempo);
+        let mut sequence = EventSequence::from_midi(read.ppq, &read.events, &tempo)?;
+        sequence.read_midi_markers(read.ppq, &read.markers);
+        return Ok(sequence);
     }
     if is_sequence(bytes) {
         return read_own(bytes);
@@ -207,7 +209,7 @@ fn sorted<T: Ord + Clone>(list: &[(u32, T)], keep: impl Fn(&T) -> bool) -> Vec<(
 
 fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, String> {
     use clausters_midi::{ReadSmf, TempoMark, merge, read_smf};
-    let marks = |tempo: &[(u32, u32)]| -> Vec<TempoMark> {
+    let tempo_marks = |tempo: &[(u32, u32)]| -> Vec<TempoMark> {
         let mark = |&(tick, micros): &(u32, u32)| TempoMark { tick, micros };
         tempo.iter().map(mark).collect()
     };
@@ -216,6 +218,11 @@ fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, Stri
         let tempo: Vec<(u32, u32)> = read.tempo.iter().map(|m| (m.tick, m.micros)).collect();
         EventSequence::from_midi(read.ppq, &read.events, &tempo)
             .map(|was| was.to_midi_over(read.ppq, &read.events))
+    };
+    let marks = |read: &ReadSmf| {
+        let mut was = EventSequence::default();
+        was.read_midi_markers(read.ppq, &read.markers);
+        was.midi_markers(read.ppq)
     };
     let mut read = read_smf(original)?;
     let mut base = std::borrow::Cow::Borrowed(original);
@@ -229,18 +236,25 @@ fn merged_smf(original: &[u8], sequence: &EventSequence) -> Result<Vec<u8>, Stri
     }
     let (before, tempo) = says(&read)?;
     let (after, now) = sequence.to_midi_over(read.ppq, &read.events);
+    let (named, naming) = (marks(&read), sequence.midi_markers(read.ppq));
     let merged = merge::merge_smf(
         &base,
         merge::Played {
             events: &before,
-            tempo: &marks(&tempo),
+            tempo: &tempo_marks(&tempo),
+            markers: &named,
         },
         merge::Played {
             events: &after,
-            tempo: &marks(&now),
+            tempo: &tempo_marks(&now),
+            markers: &naming,
         },
     )?;
-    let (held, tempo) = says(&read_smf(&merged)?)?;
+    let reread = read_smf(&merged)?;
+    if marks(&reread) != naming {
+        return Err("its markers do not read back as they are".into());
+    }
+    let (held, tempo) = says(&reread)?;
     // the bend range the sequence sets is the file's, once it is read
     let plays = |m: &Vec<u8>| m[0] & 0xF0 != 0xB0 || !matches!(m[1], 6 | 38 | 98..=101);
     if sorted(&held, plays) != sorted(&after, plays) || tempo != now {
@@ -321,7 +335,7 @@ pub fn midi_file(sequence: &EventSequence, clip: bool) -> Vec<u8> {
         .into_iter()
         .map(|(tick, micros)| clausters_midi::TempoMark { tick, micros })
         .collect();
-    clausters_midi::write_smf_with_tempo(&events, PPQ, &tempo)
+    clausters_midi::write_smf_with_tempo(&events, PPQ, &tempo, &sequence.midi_markers(PPQ))
 }
 
 /// **A page as MEI**: the sequence read into its score as the score editor

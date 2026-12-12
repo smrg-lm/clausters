@@ -1717,3 +1717,88 @@ fn the_status_bar_says_the_file_shown() {
         pairs(&[("sample_rate", "44.1 kHz"), ("file_format", "WAV")])
     );
 }
+
+/// **The take's markers are on its ruler, and follow its time**: one put
+/// down on the ruler is an edit of the take, a name typed its own, a cut
+/// takes the ones inside it and pulls the rest in, a script reads and sets
+/// them, and a save writes them into the file as its cue points.
+#[test]
+fn the_take_s_markers_are_on_its_ruler_and_follow_its_time() {
+    let mut editor = new_json(
+        &json!({"path":"/in/take3.wav","workspace":"/work", "frames": 100, "channels": 1, "rate": 100})
+            .to_string(),
+    )
+    .unwrap();
+    call(
+        &mut editor,
+        json!({"verb": "window", "widget": 12, "ruler": 13}),
+    );
+    call(&mut editor, json!({"verb": "sync", "window": 900}));
+    let out = event(&mut editor, json!([13, 1, 0, "markers", 30.0, "1", ""]));
+    assert_eq!(out["record"]["label"], "place a marker");
+    let told = out["answer"].to_string();
+    assert!(
+        told.contains("\"widget\":13") && told.contains("\"markers\""),
+        "{told}"
+    );
+    event(
+        &mut editor,
+        json!([13, 2, 1, "markers", 30.0, "hit", "", 80.0, "2", ""]),
+    );
+    let said =
+        |editor: &mut AudioEditor| call(editor, json!({"verb": "markers"}))["markers"].clone();
+    // a marker put down is named by its number, as the ruler shows it
+    assert_eq!(said(&mut editor), json!([[0.3, "hit"], [0.8, "2"]]));
+    // a cut before both pulls them in; one over a marker takes it
+    event(&mut editor, json!([12, 3, 2, "cut", 10.0, 10.0]));
+    assert_eq!(editor.cue_points(), [(20, "hit".into()), (70, "2".into())]);
+    event(&mut editor, json!([12, 4, 3, "cut", 15.0, 10.0]));
+    assert_eq!(editor.cue_points(), [(60, "2".into())]);
+    // a save writes them into what it wrote, before it takes the file's place
+    let saved = save(&mut editor, json!({}));
+    let steps = saved["steps"].as_array().unwrap();
+    let marked = steps.iter().position(|s| s.get("mark").is_some()).unwrap();
+    assert_eq!(steps[marked]["mark"]["points"], json!([[60, "2"]]));
+    assert_eq!(
+        steps[marked]["mark"]["path"],
+        steps[marked + 1]["replace"]["from"],
+        "the render, before it is put in place"
+    );
+    // a script sets them whole, in any order, one edit
+    let set = call(
+        &mut editor,
+        json!({"verb": "setmarkers", "markers": [[0.5, "b"], [0.1, null]]}),
+    );
+    assert!(set.get("error").is_none(), "{set}");
+    assert_eq!(said(&mut editor), json!([[0.1, null], [0.5, "b"]]));
+}
+
+/// **A file's cue points open as the take's markers.**
+#[test]
+fn a_file_s_cue_points_open_as_the_take_s_markers() {
+    let dir = std::env::temp_dir().join(format!("clausters-marked-take-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("marked.wav");
+    let at = path.to_str().unwrap();
+    let mut writer = clausters_core::formats::pcm::Writer::create(at, 1, 100.0, "int16").unwrap();
+    writer.write(&[0.0; 100]).unwrap();
+    writer.finalize().unwrap();
+    clausters_core::formats::pcm::write_cue_points(at, &[(25, "intro".into())]).unwrap();
+    let editor = new_json(
+        &json!({"path": at, "workspace": dir.join("work"), "frames": 100, "channels": 1, "rate": 100})
+            .to_string(),
+    )
+    .unwrap();
+    assert_eq!(editor.markers_said(), [(0.25, Some("intro".into()))]);
+    assert!(
+        editor
+            .file
+            .disk
+            .as_ref()
+            .unwrap()
+            .at_stake(at, None)
+            .is_none(),
+        "nothing a save would lose"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

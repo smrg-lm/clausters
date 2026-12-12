@@ -712,6 +712,31 @@ impl NotesEditor {
         }
     }
 
+    /// **What a hand left on the ruler's markers**, `values` the strip's
+    /// `time label color` triples: read against the sequence's markers
+    /// through its axis ([`clausters_editing::markers::read`]) and written as
+    /// one edit of them all. Answers the refusal, if any, and the roll.
+    fn markers_said(&mut self, values: &[Value], out: &mut Outcome) -> (Option<String>, i64) {
+        let roll = self.widget.map_or(0, i64::from);
+        let (markers, label) = {
+            let held = self.held();
+            let axis = Axis::of(&held, self.rate);
+            let fresh = clausters_document::marker::fresh(&held.markers).0;
+            let changes = clausters_editing::markers::read(&held.markers, values, &axis, fresh);
+            let Some(label) = clausters_editing::markers::label(&changes) else {
+                return (None, roll);
+            };
+            let mut markers = held.markers.clone();
+            clausters_editing::markers::apply(&mut markers, changes);
+            (markers, label)
+        };
+        let markers = markers.into_iter().map(|m| (m.at, m.name)).collect();
+        (
+            self.record(EventsIntent::Markers { markers }, label, out),
+            roll,
+        )
+    }
+
     /// **A verb of the roll's view and its writing** (see [`MODE_VERBS`]):
     /// a conversion into a copy, the window's state changed, or the one edit
     /// it makes, a writing of every part. The refusal, if any.
@@ -986,7 +1011,7 @@ impl NotesEditor {
             drawn.insert("midi_in".into(), json!(1));
         }
         drawn.insert("tool".into(), json!(self.tool));
-        let ruler = self.time_ruler(&drawn);
+        let ruler = self.time_ruler(&drawn, &self.held());
         if let Some(ruler) = &ruler {
             ruler.rule(&mut drawn);
         }
@@ -1060,10 +1085,14 @@ impl NotesEditor {
     }
 
     /// **The window's time ruler**, over the roll, where the caller numbered
-    /// it: the sequence's tempo map and bars, and the play cursor anchored as
-    /// the roll's is. The roll and the ruler are one navigation group, named
-    /// by the roll's widget.
-    fn time_ruler(&self, roll: &Map<String, Value>) -> Option<crate::ruler::TimeRuler> {
+    /// it: the sequence's tempo map and bars, its markers, and the play
+    /// cursor anchored as the roll's is. The roll and the ruler are one
+    /// navigation group, named by the roll's widget.
+    fn time_ruler(
+        &self,
+        roll: &Map<String, Value>,
+        sequence: &EventSequence,
+    ) -> Option<crate::ruler::TimeRuler> {
         let id = *self.dialogs.ids.get(RULER)?;
         let widget = self.widget?;
         let x = roll.get("axes").and_then(|a| a.get("x"));
@@ -1073,14 +1102,16 @@ impl NotesEditor {
                 axis.insert(key.into(), value.clone());
             }
         }
-        Some(crate::ruler::TimeRuler {
+        let mut ruler = crate::ruler::TimeRuler {
             id,
             unit: self.ruler_unit,
             link: i64::from(widget),
             rate: self.rate,
             side: crate::ruler::Side::Top,
             axis,
-        })
+        };
+        ruler.mark(&sequence.markers, &Axis::of(sequence, self.rate));
+        Some(ruler)
     }
 
     /// **The tabs the roll draws over its lane**, one per lane offered: flat
@@ -1338,7 +1369,7 @@ impl NotesEditor {
         props.insert("grid".into(), json!(self.grid));
         props.insert("grid_snap".into(), json!(self.snap));
         props.insert("tool".into(), json!(self.tool));
-        let ruler = self.time_ruler(&props);
+        let ruler = self.time_ruler(&props, &held);
         if let Some(ruler) = &ruler {
             ruler.rule(&mut props);
         }
@@ -1357,7 +1388,7 @@ impl NotesEditor {
             let strip = ruler.widget();
             let mut flat = serde_json::Map::new();
             flat.insert("ruler".into(), json!(ruler.unit.prop()));
-            for key in ["tempo_map", "bars"] {
+            for key in ["tempo_map", "bars", "markers"] {
                 if let Some(value) = strip["axes"]["x"].get(key) {
                     flat.insert(key.into(), value.clone());
                 }
@@ -1433,6 +1464,13 @@ impl NotesEditor {
             self.range = (len > 0.0).then(|| (axis.beat(start), axis.beat(start + len)));
             out.span = Some(self.range.map_or(Value::Null, |(a, b)| json!([a, b])));
             return (None, Vec::new());
+        }
+        if tag == "markers" && self.dialogs.ids.get(RULER).map(|id| i64::from(*id)) == Some(widget)
+        {
+            // **a hand on the ruler's markers**: what it did, written into
+            // the sequence's markers whole, one edit
+            let (why, roll) = self.markers_said(values, out);
+            return (why, self.resync_widget(roll));
         }
         if tag == "locate" {
             // A click on the ruler: the reader put the position cursor there,
@@ -1644,7 +1682,13 @@ impl Converse for NotesEditor {
     }
 
     fn resync(&mut self, widget: i64) -> Vec<Correction> {
-        self.resync_widget(widget)
+        // the ruler is drawn with the roll: a refused press on its markers
+        // is corrected by the roll's resync, which states the ruler too
+        let ruler = self.dialogs.ids.get(RULER).map(|id| i64::from(*id));
+        match (ruler == Some(widget), self.widget) {
+            (true, Some(roll)) => self.resync_widget(i64::from(roll)),
+            _ => self.resync_widget(widget),
+        }
     }
 
     fn route(
@@ -1904,6 +1948,13 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             Some(c) => c.props.to_string(),
             None => "{}".into(),
         },
+        // **every widget of the window, corrected**: what the host asks after
+        // a script's edit, so the ruler and the panels beside the roll show
+        // what moved as the roll does
+        "resync" => {
+            let version = request.get("version").and_then(Value::as_i64).unwrap_or(0);
+            serde_json::to_string(&editor.resync_all(version)).unwrap_or_else(|_| "{}".into())
+        }
         "sync" => {
             if let Some(window) = request.get("window") {
                 editor.window = window.as_i64().map(|w| w as i32);

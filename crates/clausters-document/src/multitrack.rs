@@ -50,6 +50,7 @@ pub use clausters_core::dsp::stretch::RealTimeStretch;
 use crate::timebase::{Axis, Beat, Second};
 use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 
+pub use crate::marker::Marker;
 pub use effects::{ChainOwner, Effect};
 pub use links::{EditLink, LinkSet, MixLink};
 pub use routing::{Bus, Feed, Send, Tap};
@@ -1364,39 +1365,6 @@ impl Meter {
             unit,
             extra: Extra::new(),
         }
-    }
-}
-
-/// A named point on the timeline.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Marker {
-    /// Its identity, so an intent can move or rename one.
-    pub id: NodeId,
-    /// What it is called.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    /// Where it sits, in seconds.
-    pub at: Second,
-    /// Fields a newer writer wrote. See [`Extra`].
-    #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
-    pub extra: Extra,
-}
-
-impl Marker {
-    /// A marker at `at`.
-    pub fn new(id: NodeId, at: Second) -> Self {
-        Self {
-            id,
-            name: None,
-            at,
-            extra: Extra::new(),
-        }
-    }
-
-    /// Names it.
-    pub fn named(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
     }
 }
 

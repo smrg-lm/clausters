@@ -9,28 +9,71 @@
 //! flat `time label color` triples the strip takes ([`ruler`]), and the list
 //! a hand left on the strip, read back into what changed ([`read`]) -- a
 //! marker put down, renamed or taken away -- which the application turns
-//! into its own document's edits. The multitrack is one such application;
-//! any other states its markers on its ruler the same way
-//! (`clausters_apps::ruler::TimeRuler::mark`) and reads them back through
-//! this.
+//! into its own document's edits. The multitrack, the audio editor (its
+//! take's markers) and the notes editor (its sequence's) each state their
+//! markers on their ruler this way (`clausters_apps::ruler::TimeRuler::mark`)
+//! and read them back through this.
+//!
+//! A holder counts its markers on its own axis -- seconds, or a sequence's
+//! beats -- and the strip in samples of its axis: each call is given the
+//! [`Axis`] between the two, so the rule is one whatever the unit.
 
 use serde_json::{Value, json};
 
 use clausters_core::timing::tempoclock::{samples_to_secs, secs_to_samples};
-use clausters_document::multitrack::Marker;
+use clausters_document::marker::Marker;
 use clausters_document::{NodeId, Second};
 
 use crate::intake::{number, text};
 
+/// **Between a holder's time and the ruler's samples**: where an instant of
+/// the holder is on the strip, and which instant a sample of the strip is.
+pub trait Axis<T> {
+    /// The strip's sample at `at`.
+    fn frame(&self, at: T) -> f64;
+    /// The holder's instant at the strip's sample `frame`.
+    fn at(&self, frame: f64) -> T;
+}
+
+/// **Seconds on an axis of `rate` samples a second**: a multitrack's
+/// markers, and a take's.
+#[derive(Debug, Clone, Copy)]
+pub struct Seconds(pub f64);
+
+impl Axis<Second> for Seconds {
+    fn frame(&self, at: Second) -> f64 {
+        secs_to_samples(at.0, self.0) as f64
+    }
+
+    fn at(&self, frame: f64) -> Second {
+        if self.0 <= 0.0 {
+            return Second(0.0);
+        }
+        Second(samples_to_secs(frame.round_ties_even() as i64, self.0))
+    }
+}
+
+/// **A sequence's beats on a roll's axis**: through its tempo map, at the
+/// axis' rate, a grid line read back settled on its beat.
+impl Axis<clausters_document::timebase::Beat> for crate::notes::Axis {
+    fn frame(&self, at: clausters_document::timebase::Beat) -> f64 {
+        self.units(at.0)
+    }
+
+    fn at(&self, frame: f64) -> clausters_document::timebase::Beat {
+        clausters_document::timebase::Beat(self.beat(frame.max(0.0)))
+    }
+}
+
 /// **What a hand did to the markers**, one marker at a time: what the
 /// application writes into its document.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Change {
+pub enum Change<T = Second> {
     /// The marker `marker` is at `at`, called `name` (`None` for no name):
     /// one put down, with a fresh id, or one renamed.
     Set {
         marker: NodeId,
-        at: Second,
+        at: T,
         name: Option<String>,
     },
     /// The marker `marker` is gone.
@@ -39,67 +82,56 @@ pub enum Change {
 
 /// What a marker is labelled with on the strip: its name, or its place in
 /// the list counted from one where it has none.
-fn label(marker: &Marker, n: usize) -> String {
+fn on_strip<T>(marker: &Marker<T>, n: usize) -> String {
     marker.name.clone().unwrap_or_else(|| (n + 1).to_string())
 }
 
-/// The markers in the order of their times.
-fn sorted(markers: &[Marker]) -> Vec<&Marker> {
-    let mut sorted: Vec<_> = markers.iter().collect();
-    sorted.sort_by(|a, b| a.at.0.total_cmp(&b.at.0));
+/// The markers in the order of their frames on the strip, with them.
+fn sorted<'a, T: Copy>(markers: &'a [Marker<T>], axis: &impl Axis<T>) -> Vec<(f64, &'a Marker<T>)> {
+    let mut sorted: Vec<_> = markers.iter().map(|m| (axis.frame(m.at), m)).collect();
+    sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
     sorted
 }
 
 /// **`markers` as the ruler draws them**: flat `time label color` triples,
-/// the time in the axis' samples (`rate` a second) and the label the
-/// marker's name (its place in the list when it has none), in the order of
-/// their times.
-pub fn ruler(markers: &[Marker], rate: f64) -> Vec<Value> {
-    sorted(markers)
+/// the time in the strip's samples (`axis`) and the label the marker's name
+/// (its place in the list when it has none), in the order of their times.
+pub fn ruler<T: Copy>(markers: &[Marker<T>], axis: &impl Axis<T>) -> Vec<Value> {
+    sorted(markers, axis)
         .iter()
         .enumerate()
-        .flat_map(|(n, m)| {
-            [
-                json!(secs_to_samples(m.at.0, rate) as f64),
-                json!(label(m, n)),
-                json!(""),
-            ]
-        })
+        .flat_map(|(n, (frame, m))| [json!(frame), json!(on_strip(m, n)), json!("")])
         .collect()
 }
 
 /// **The ruler's markers as changes**: the `time label color` triples a hand
-/// left on the strip, against `markers`, on an axis of `rate` samples a
-/// second. A marker at the time of one of `markers` is that one, renamed if
-/// its label changed; one of `markers` at no time of the list is removed;
-/// one at a time it has none is put down, with an id from `fresh` up. One
-/// hand's act is one of the three.
-pub fn read(markers: &[Marker], values: &[Value], rate: f64, fresh: u64) -> Vec<Change> {
-    let secs = |frame: f64| {
-        if rate <= 0.0 {
-            0.0
-        } else {
-            samples_to_secs(frame.round_ties_even() as i64, rate)
-        }
-    };
+/// left on the strip, against `markers`, through `axis`. A marker at the
+/// sample of one of `markers` is that one, renamed if its label changed;
+/// one of `markers` at no sample of the list is removed; one at a sample it
+/// has none at is put down, with an id from `fresh` up. One hand's act is
+/// one of the three.
+pub fn read<T: Copy>(
+    markers: &[Marker<T>],
+    values: &[Value],
+    axis: &impl Axis<T>,
+    fresh: u64,
+) -> Vec<Change<T>> {
     let told: Vec<(f64, String)> = values
         .as_chunks::<3>()
         .0
         .iter()
-        .map(|c| (secs(number(&c[0])), text(&c[1])))
+        .map(|c| (number(&c[0]), text(&c[1])))
         .collect();
-    // the same instant, as the ruler states it and reads it back
-    let same = |a: f64, b: f64| secs_to_samples(a, rate) == secs_to_samples(b, rate);
+    let same = |a: f64, b: f64| a.round() == b.round();
     let mut changes = Vec::new();
     let mut matched = vec![false; told.len()];
-    for (n, marker) in sorted(markers).iter().enumerate() {
-        let Some(i) = (0..told.len()).find(|i| !matched[*i] && same(told[*i].0, marker.at.0))
-        else {
+    for (n, (frame, marker)) in sorted(markers, axis).into_iter().enumerate() {
+        let Some(i) = (0..told.len()).find(|i| !matched[*i] && same(told[*i].0, frame)) else {
             changes.push(Change::Remove { marker: marker.id });
             continue;
         };
         matched[i] = true;
-        if told[i].1 != label(marker, n) {
+        if told[i].1 != on_strip(marker, n) {
             changes.push(Change::Set {
                 marker: marker.id,
                 at: marker.at,
@@ -108,18 +140,50 @@ pub fn read(markers: &[Marker], values: &[Value], rate: f64, fresh: u64) -> Vec<
         }
     }
     let mut fresh = fresh;
-    for (i, (at, label)) in told.iter().enumerate() {
+    for (i, (frame, label)) in told.iter().enumerate() {
         if matched[i] {
             continue;
         }
         changes.push(Change::Set {
             marker: NodeId(fresh),
-            at: Second(*at),
+            at: axis.at(*frame),
             name: Some(label.clone()).filter(|t| !t.is_empty()),
         });
         fresh += 1;
     }
     changes
+}
+
+/// **The words a history gives a hand's act on the markers**, the
+/// multitrack's own (`place a marker`, `remove a marker`); `None` when it
+/// changed nothing.
+pub fn label<T>(changes: &[Change<T>]) -> Option<&'static str> {
+    if changes.iter().any(|c| matches!(c, Change::Remove { .. })) {
+        return Some("remove a marker");
+    }
+    (!changes.is_empty()).then_some("place a marker")
+}
+
+/// **`changes` written into `markers`**: what a holder that keeps its
+/// markers as a list does with a hand's act (a take; a multitrack and a
+/// sequence write theirs through their own intents).
+pub fn apply<T>(markers: &mut Vec<Marker<T>>, changes: Vec<Change<T>>) {
+    for change in changes {
+        match change {
+            Change::Set { marker, at, name } => match markers.iter_mut().find(|m| m.id == marker) {
+                Some(held) => {
+                    held.at = at;
+                    held.name = name;
+                }
+                None => {
+                    let mut placed = Marker::new(marker, at);
+                    placed.name = name;
+                    markers.push(placed);
+                }
+            },
+            Change::Remove { marker } => markers.retain(|m| m.id != marker),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -142,7 +206,7 @@ mod tests {
     fn markers_are_stated_in_time_order_labelled_by_name_or_place() {
         let markers = [marker(1, 2.0, Some("verse")), marker(2, 1.0, None)];
         assert_eq!(
-            ruler(&markers, RATE),
+            ruler(&markers, &Seconds(RATE)),
             vec![
                 json!(RATE),
                 json!("1"),
@@ -160,12 +224,15 @@ mod tests {
     #[test]
     fn a_hand_on_the_ruler_reads_as_one_change() {
         let markers = [marker(1, 1.0, Some("intro")), marker(2, 2.0, None)];
-        let stated = ruler(&markers, RATE);
-        assert!(read(&markers, &stated, RATE, 9).is_empty(), "as it was");
+        let stated = ruler(&markers, &Seconds(RATE));
+        assert!(
+            read(&markers, &stated, &Seconds(RATE), 9).is_empty(),
+            "as it was"
+        );
         let mut added = stated.clone();
         added.extend([json!(3.0 * RATE), json!("3"), json!("")]);
         assert_eq!(
-            read(&markers, &added, RATE, 9),
+            read(&markers, &added, &Seconds(RATE), 9),
             [Change::Set {
                 marker: NodeId(9),
                 at: Second(3.0),
@@ -175,7 +242,7 @@ mod tests {
         let mut renamed = stated.clone();
         renamed[4] = json!("chorus");
         assert_eq!(
-            read(&markers, &renamed, RATE, 9),
+            read(&markers, &renamed, &Seconds(RATE), 9),
             [Change::Set {
                 marker: NodeId(2),
                 at: Second(2.0),
@@ -183,7 +250,7 @@ mod tests {
             }]
         );
         assert_eq!(
-            read(&markers, &stated[..3], RATE, 9),
+            read(&markers, &stated[..3], &Seconds(RATE), 9),
             [Change::Remove { marker: NodeId(2) }]
         );
     }

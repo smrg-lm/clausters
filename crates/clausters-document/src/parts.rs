@@ -71,16 +71,26 @@ pub struct Take {
     /// Curves over the take, from its origin.
     #[serde(default)]
     pub automation: Vec<crate::multitrack::Automation<crate::timebase::Second>>,
+    /// **The instants it names**, in seconds from its origin: what its
+    /// file keeps as cue points, moved by an edit that moves its time
+    /// ([`crate::marker::close`], [`crate::marker::open`]).
+    #[serde(default)]
+    pub markers: Vec<crate::marker::Marker>,
 }
 
 impl Take {
     /// A snapshot in the existing parts vocabulary, including its curves.
     pub fn payload(&self) -> Opaque {
-        Opaque(json!({"intent": PARTS, "parts": self.parts, "automation": self.automation}))
+        Opaque(json!({
+            "intent": PARTS,
+            "parts": self.parts,
+            "automation": self.automation,
+            "markers": self.markers,
+        }))
     }
 
     /// Read a snapshot, its parts counted at `rates`; older parts-only
-    /// payloads have no curves.
+    /// payloads have no curves and no markers.
     pub fn read(value: &Opaque, rates: &Rates) -> Option<Self> {
         Some(Self {
             parts: Tree::from_parts(&read(value)?, rates).ok()?,
@@ -90,6 +100,10 @@ impl Take {
                     .get("automation")
                     .cloned()
                     .unwrap_or_else(|| json!([])),
+            )
+            .ok()?,
+            markers: serde_json::from_value(
+                value.0.get("markers").cloned().unwrap_or_else(|| json!([])),
             )
             .ok()?,
         })

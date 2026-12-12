@@ -775,7 +775,7 @@ pub fn folder_sums(multitrack: &Multitrack) -> Vec<Value> {
 /// **The multitrack's markers as the ruler draws them**
 /// ([`crate::markers::ruler`]).
 pub fn markers(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
-    crate::markers::ruler(&multitrack.markers, look.rate)
+    crate::markers::ruler(&multitrack.markers, &crate::markers::Seconds(look.rate))
 }
 
 /// **The multitrack's sections as the ruler draws them**: flat `start end
@@ -807,7 +807,7 @@ fn read_markers(
     crate::markers::read(
         &multitrack.markers,
         values,
-        look.rate,
+        &crate::markers::Seconds(look.rate),
         picture::fresh_id(multitrack),
     )
     .into_iter()

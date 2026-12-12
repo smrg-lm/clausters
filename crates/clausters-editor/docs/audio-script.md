@@ -168,6 +168,25 @@ console.log(await editor.envelope());
 await editor.applyEnvelope();   // one step of the history
 ```
 
+## Markers
+
+The take's markers are `(seconds, name)` pairs, `name` `None` (`null`) for
+one with none, in the order of their times. Setting them is one step of the
+history, and is allowed while the file plays:
+
+```python
+print(editor.markers)
+editor.set_markers([(0.5, "attack"), (2.0, None)])   # True when they changed
+```
+
+```javascript
+console.log(await editor.markers());
+await editor.setMarkers([[0.5, "attack"], [2.0, null]]);   // true when they changed
+```
+
+A save writes them into the file as its cue points, and a file opened brings
+its cue points as markers.
+
 ## Processes
 
 A list of effects renders over the selection, or the whole take with nothing
@@ -277,6 +296,7 @@ Beside the members every application shares
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `draw(points, channel)`, `move_sample(frame, value, channel)`, `insert(segment, at)` | `draw`, `moveSample`, `insert` | what a hand draws, and a span of a file put in |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
+| `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
 | `show_processes()`, `hide_processes()`, `process(processes)` | `showProcesses()`, ... | the processes' panel and Apply processes |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `ruler` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)`, `show_spectrogram_settings()` | `spectrogram()`, ... | the spectrogram's settings |

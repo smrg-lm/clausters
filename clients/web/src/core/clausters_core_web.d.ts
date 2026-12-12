@@ -1451,7 +1451,7 @@ export function midiReadClip(bytes: Uint8Array): string;
 
 /**
  * A Standard MIDI File as JSON: `{"ppq", "events": [[tick, [bytes]]],
- * "tempo": [[tick, micros]]}` or `{"error"}`.
+ * "tempo": [[tick, micros]], "markers": [[tick, text]]}` or `{"error"}`.
  *
  * JS face: `midiReadSmf(Uint8Array) -> string`.
  */
@@ -1483,13 +1483,14 @@ export function midiWriteClipUmp(ticks: Uint32Array, sizes: Uint8Array, words: U
 export function midiWriteSmf(ticks: Uint32Array, msgs: Uint8Array, ppq: number): Uint8Array;
 
 /**
- * [`midi_write_smf`] with the file's tempo: marks at `tempo_ticks`, each
- * `tempo_micros` microseconds per quarter note.
+ * [`midi_write_smf`] with the file's tempo and markers: tempo marks at
+ * `tempo_ticks`, each `tempo_micros` microseconds per quarter note, and the
+ * markers as JSON, `[[tick, "text"], ...]`.
  *
  * JS face: `midiWriteSmfTempo(Uint32Array, Uint8Array, ppq, Uint32Array,
- * Uint32Array) -> Uint8Array`.
+ * Uint32Array, string) -> Uint8Array`.
  */
-export function midiWriteSmfTempo(ticks: Uint32Array, msgs: Uint8Array, ppq: number, tempo_ticks: Uint32Array, tempo_micros: Uint32Array): Uint8Array;
+export function midiWriteSmfTempo(ticks: Uint32Array, msgs: Uint8Array, ppq: number, tempo_ticks: Uint32Array, tempo_micros: Uint32Array, markers: string): Uint8Array;
 
 /**
  * JS face: MIDI note -> `[degree, alter]`; `spelling` below zero is flat.

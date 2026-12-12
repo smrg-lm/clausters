@@ -371,8 +371,8 @@ mod tests {
         );
     }
 
-    /// **An edit written in place keeps what the file holds besides notes**,
-    /// and one over a file another program changed since it was read goes to
+    /// **An edit written in place keeps what the file holds besides notes
+    /// and markers** (a text event here), and one over a file another program changed since it was read goes to
     /// `sequences/`, the file left as it is.
     #[test]
     fn an_edit_in_place_is_merged_and_a_changed_file_is_left_as_it_is() {
@@ -381,10 +381,10 @@ mod tests {
         let folder = dir.to_str().unwrap();
         let path = dir.join("song.mid");
         let at = path.to_str().unwrap().to_string();
-        // a format 0 file: a marker, and one note
-        let smf = |key: u8, marker: &[u8]| {
-            let mut body = vec![0x00, 0xFF, 0x06, marker.len() as u8];
-            body.extend_from_slice(marker);
+        // a format 0 file: a text event, and one note
+        let smf = |key: u8, text: &[u8]| {
+            let mut body = vec![0x00, 0xFF, 0x01, text.len() as u8];
+            body.extend_from_slice(text);
             body.extend([0x00, 0x90, key, 100, 0x83, 0x60, 0x80, key, 0]);
             body.extend([0x00, 0xFF, 0x2F, 0x00]);
             let mut out = b"MThd\0\0\0\x06\0\0\0\x01\x01\xE0MTrk".to_vec();
@@ -406,10 +406,7 @@ mod tests {
         assert_eq!(written.len(), 1);
         assert_eq!(written[0].path, at, "in place");
         let contents = &written[0].contents;
-        assert!(
-            contents.windows(5).any(|w| w == b"verse"),
-            "the marker stays"
-        );
+        assert!(contents.windows(5).any(|w| w == b"verse"), "the text stays");
         assert_eq!(read_of(contents), edited);
         // another program's change: the file is not written over
         std::fs::write(&path, smf(64, b"verse")).unwrap();

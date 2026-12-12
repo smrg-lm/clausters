@@ -3472,24 +3472,6 @@ An entry that was done without becoming a milestone is ticked and moves whole
 to [`docs/history/plans/apps.md`](../../docs/history/plans/apps.md) ("Future directions: the entries that were done"), so this list
 holds what is open.
 
-- ⬜ **The audio editor's markers** *(2026-12-12, after `X75` made the
-  markers one element of every ruler)*. The audio editor's ruler states
-  none, since its take holds none. **What it takes:** markers on the take
-  (`parts::Take`, so a history entry holds them as it holds the curves),
-  stated with `TimeRuler::mark` and read back with
-  `clausters_editing::markers::read`; kept in the file where a sound file
-  keeps them -- a WAV's `cue ` chunk with its `LIST`/`adtl` labels, which
-  a save writes and an open reads, so they leave the chunks a save loses
-  (`on_disk`'s "holding more") -- and carried by the edits that move the
-  take's time, as the region edges are: what a cut takes out goes, what
-  is after it moves earlier, an insert pushes it later.
-- ⬜ **The notes editor's markers** *(2026-12-12, with the audio editor's)*.
-  A roll's ruler states none: its OSC markers are events of the sequence,
-  in a lane of their own, and not the ruler's named instants. **What it
-  takes:** where a sequence keeps a named instant -- a standard MIDI file
-  keeps them as marker meta events, which the file's merge already keeps
-  untouched -- then the same statement and reading.
-
 - ⬜ **A group's sum and its minimap, views of one track** *(the user,
   2026-12-12, landing `X74`)*. A track that holds others has two views of
   what it holds: the **minimap** (a strip per box in its track's band) and

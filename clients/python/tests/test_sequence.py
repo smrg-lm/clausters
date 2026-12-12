@@ -160,6 +160,16 @@ def test_a_sequence_goes_to_a_midi_file_and_back():
         EventSequence.from_smf(b"nope")
 
 
+def test_a_sequence_names_instants_its_midi_file_keeps():
+    seq = EventSequence([(0.0, Event(midinote=60, sustain=1.0))])
+    seq.markers = [(2.0, "verse"), (0.5, None)]
+    assert seq.markers == [(0.5, None), (2.0, "verse")]
+    back = EventSequence.from_smf(seq.to_smf(ppq=96))
+    assert back.markers == [(0.5, None), (2.0, "verse")]
+    with pytest.raises(ValueError, match="from 0 on"):
+        seq.markers = [(-1.0, "before")]
+
+
 def test_a_timeline_renders_into_the_events_it_plays():
     from clausters.seq import OscItem, pbind, pseq, Timeline
 
@@ -340,16 +350,17 @@ OWN_FILE = (
 )
 
 
-def _marked_smf(key: int) -> bytes:
-    """A format 0 file of one note under a marker, "verse"."""
-    body = bytes([0, 0xFF, 6, 5]) + b"verse" + bytes(
+def _sung_smf(key: int) -> bytes:
+    """A format 0 file of one note under a lyric, "verse": what a sequence
+    does not hold."""
+    body = bytes([0, 0xFF, 5, 5]) + b"verse" + bytes(
         [0, 0x90, key, 100, 0x83, 0x60, 0x80, key, 0, 0, 0xFF, 0x2F, 0])
     return b"MThd\0\0\0\x06\0\0\0\x01\x01\xe0MTrk" + len(body).to_bytes(4, "big") + body
 
 
 def test_a_sequence_saved_over_its_midi_file_keeps_what_the_file_holds(tmp_path):
     path = tmp_path / "song.mid"
-    path.write_bytes(_marked_smf(60))
+    path.write_bytes(_sung_smf(60))
     seq = EventSequence.open(path)
     seq.events[0]["midinote"] = 62
     seq.save(path)

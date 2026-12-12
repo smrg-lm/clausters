@@ -93,8 +93,9 @@ in the application's own form.
   WAV file besides its samples. A path you type in Save As is already an
   answer, and asks nothing more.
 - **A MIDI file saved over keeps what the notes editor does not read**: its
-  tracks and their names, markers, lyrics, signatures and system exclusive
-  messages stay, and only what was edited changes.
+  tracks and their names, lyrics, signatures and system exclusive messages
+  stay, and only what was edited changes. Its markers are the sequence's, so
+  they are written as the roll has them.
 
 Closing a window with unsaved work asks Save, Don't save or Cancel. Closing the
 code editor asks once about everything, as [The editor](editor.md#the-window)

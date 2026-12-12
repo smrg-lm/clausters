@@ -159,17 +159,27 @@ pub struct TimeRuler {
 }
 
 impl TimeRuler {
-    /// **The markers it shows**: an application's named instants, stated on
-    /// the strip the one way every application states them
-    /// (`clausters_editing::markers::ruler`), and read back from the
-    /// strip's `"markers"` report through `clausters_editing::markers::read`.
-    /// The host draws, hits and names them by one component, whichever
-    /// application's ruler they are on.
-    pub fn mark(&mut self, markers: &[clausters_document::multitrack::Marker]) {
+    /// **The markers it shows**: an application's named instants on its own
+    /// axis, stated on the strip through `axis` the one way every
+    /// application states them (`clausters_editing::markers::ruler`), and
+    /// read back from the strip's `"markers"` report through
+    /// `clausters_editing::markers::read`. The host draws, hits and names
+    /// them by one component, whichever application's ruler they are on.
+    pub fn mark<T: Copy>(
+        &mut self,
+        markers: &[clausters_document::marker::Marker<T>],
+        axis: &impl clausters_editing::markers::Axis<T>,
+    ) {
         self.axis.insert(
             "markers".into(),
-            Value::Array(clausters_editing::markers::ruler(markers, self.rate)),
+            Value::Array(clausters_editing::markers::ruler(markers, axis)),
         );
+    }
+
+    /// [`TimeRuler::mark`] for markers in seconds, on this ruler's rate.
+    pub fn mark_seconds(&mut self, markers: &[clausters_document::marker::Marker]) {
+        let axis = clausters_editing::markers::Seconds(self.rate);
+        self.mark(markers, &axis);
     }
 
     /// **The strip**, as the window's first child.
