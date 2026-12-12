@@ -4246,4 +4246,23 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
             .all(|s| s.sums),
         "its boxes are drawn as their samples"
     );
+    // **a group's sum has no box round it**: one veil across the row, no
+    // frame, and a box held is left out of the veil, drawn whole
+    let over = |mt: &Multitrack| {
+        let mut mesh = Mesh::new();
+        mt.paint_summaries_over(&mut Draw::new(&mut mesh, &m, &theme), &ctx);
+        let edges = mesh
+            .colors_by_y()
+            .filter(|(_, c)| *c == theme.selected_edge)
+            .count();
+        (edges, mesh.colors_by_y().count())
+    };
+    mt.selected.clear();
+    let (edges, whole) = over(&mt);
+    assert_eq!(edges, 0, "no frame");
+    assert!(whole > 0, "the row veiled");
+    mt.selected = vec![1];
+    let (edges, split) = over(&mt);
+    assert_eq!(edges, 0, "a held box has no frame either");
+    assert!(split > whole, "the veil split round the held box");
 }
