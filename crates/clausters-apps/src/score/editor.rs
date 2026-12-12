@@ -1713,9 +1713,9 @@ impl ScoreEditor {
         {
             let mut held = self.held();
             for op in ops {
-                if !held.apply(op) {
+                if let Err(why) = held.try_apply(op) {
                     held.load(&before);
-                    return Err(format!("{label}: the score refused it"));
+                    return Err(format!("{label}: {why}"));
                 }
             }
         }
@@ -1735,9 +1735,10 @@ impl ScoreEditor {
     ) -> Result<Option<u64>, String> {
         let before = self.held().mei();
         let known = self.known_items();
-        if !self.held().apply(&op) {
+        let applied = self.held().try_apply(&op);
+        if let Err(why) = applied {
             self.held().load(&before);
-            return Err(format!("{label}: the score refused it"));
+            return Err(format!("{label}: {why}"));
         }
         let new = self.known_items().into_iter().find(|i| !known.contains(i));
         if let (Some(id), Some(alter), true) = (new, self.accidental, note) {

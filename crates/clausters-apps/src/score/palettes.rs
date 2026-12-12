@@ -13,9 +13,11 @@
 //! numbered by the caller, as the tools are, and a window composed without
 //! them has no palettes.
 //!
-//! **Only what the model holds is offered.** An element the engraver draws
-//! and the model has no item or field for has no entry until the model grows
-//! it. An entry that needs words -- a tempo, a direction, a syllable -- opens a
+//! **Only what the model holds and the engraver draws is offered.** An
+//! element the engraver draws and the model has no item or field for has no
+//! entry until the model grows it, and one the model holds and the engraver
+//! does not draw (the `stress` articulation, which it has no symbol for) has
+//! none until the engraver draws it. An entry that needs words -- a tempo, a direction, a syllable -- opens a
 //! one-field dialog (`{"dialog": ...}`), whose answer is the verb.
 
 use std::collections::BTreeMap;
@@ -279,7 +281,6 @@ fn groups() -> Vec<Group> {
                 artic("acc"),
                 artic("marc"),
                 artic("ten"),
-                artic("stress"),
                 artic("upbow"),
                 artic("dnbow"),
                 artic("harm"),
@@ -934,7 +935,7 @@ mod tests {
         // a section folds on its title strip, and the last ones open folded
         assert!(sections.iter().all(|s| s["collapsed"].is_boolean()));
         assert_eq!(sections[7]["collapsed"], true);
-        assert_eq!(sections[2]["children"].as_array().unwrap().len(), 13);
+        assert_eq!(sections[2]["children"].as_array().unwrap().len(), 12);
         // every entry says what the element is, and is drawn at a symbol's size
         let button = &sections[2]["children"][0];
         assert_eq!(button["label"], ".");

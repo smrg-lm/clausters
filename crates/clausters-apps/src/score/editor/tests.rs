@@ -248,6 +248,15 @@ fn a_refused_verb_carries_its_reason() {
     editor.event(&gesture("element", &[json!("n1")]), 1);
     let out = editor.act(&json!({"action": "articulation", "name": "stacc"}), 1);
     assert!(out.changed && out.refused.is_none());
+    // **what the model refuses, it says why**, and the reason reaches the
+    // hand: the last note has nothing after it to tie into
+    editor.event(&gesture("element", &[json!("n4")]), 1);
+    let out = editor.act(&json!({"action": "tie"}), 1);
+    let why = out.refused.expect("a reason");
+    assert!(
+        why.starts_with("tie: ") && why.contains("nothing after it"),
+        "{why}"
+    );
 }
 
 #[test]

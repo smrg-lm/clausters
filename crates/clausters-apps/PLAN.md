@@ -1805,8 +1805,10 @@ opened it.
 - ⬜ **X11 - The score editor's options, continued.** *(Opened 2026-10-15 by
   the user, closing `X5`.)* The editing options and resources of the score
   editor whose behavior is not defined yet are taken up here, one by one, each
-  defined before it is fixed. The first known: the arpeggio tool, pressed with
-  a note selected, draws nothing.
+  defined before it is fixed. None is known now: the first, the arpeggio
+  pressed with a note selected, was defined on 2026-12-12 (an arpeggio rolls
+  a chord, the engraver draws one over two notes or more, and a note alone
+  is refused with that reason).
 
 - ⬜ **X6 - The composed views: which heavy widgets get an application.**
   *(Raised by the user 2026-09-14: it may also be worth moving some composed

@@ -117,8 +117,8 @@ pub enum Action {
     /// `end`, `rptend`, `rptboth` or `invis` -- or open a repeat at the first
     /// selected measure, `rptstart`.
     Barline { kind: String },
-    /// Break the line or the page before the first selected measure
-    /// (`system`, `page`), or take the break back (`none`).
+    /// Break the line or the page after the last selected measure
+    /// (`system`, `page`), or take the break there back (`none`).
     Break { kind: String },
     /// Change the meter from the first selected measure on: `count` beats of
     /// `unit` (3 and 4 is three quarters).
@@ -311,6 +311,14 @@ pub fn locate(sheet: &Sheet, id: u64) -> Option<Located<'_>> {
     None
 }
 
+/// **The item after `id` in its voice**, or `None` when it is the last.
+pub fn next_in_voice(sheet: &Sheet, id: u64) -> Option<u64> {
+    let l = locate(sheet, id)?;
+    let items = &sheet.staves[l.staff].voices[l.voice].items;
+    let at = items.iter().position(|item| item.id() == id)?;
+    items.get(at + 1).map(Item::id)
+}
+
 /// **The selection in time order**: the ids that name items, earliest first
 /// (then by staff and voice), each once.
 pub fn in_time(sheet: &Sheet, selection: &[u64]) -> Vec<u64> {
@@ -496,8 +504,16 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
             }]);
         }
         Action::Break { kind } => {
+            // **a break ends the measure it is put on**: the line or the
+            // page turns after the last measure selected, before the next
+            let measure = last + 1;
+            if measure > clausters_notation::measure_count(sheet) {
+                return Err(
+                    "a break comes after a measure, and the last measure has none after it".into(),
+                );
+            }
             return Ok(vec![Op::SetBreak {
-                measure: first,
+                measure,
                 kind: kind.clone(),
             }]);
         }
@@ -600,6 +616,19 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
             Err(format!("{what} goes on a note, and none is selected"))
         } else {
             Ok(())
+        }
+    };
+    // **an arpeggio rolls a chord**: of the notes selected, the chords
+    let rolled = |notes: &[u64]| -> Result<Vec<u64>, String> {
+        let chords: Vec<u64> = notes
+            .iter()
+            .copied()
+            .filter(|&id| locate(sheet, id).is_some_and(|l| l.item.pitches().len() > 1))
+            .collect();
+        if chords.is_empty() {
+            Err("an arpeggio rolls a chord, and no chord is selected".into())
+        } else {
+            Ok(chords)
         }
     };
     Ok(match action {
@@ -737,14 +766,18 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
                 .collect()
         }
         Action::Spanner { kind, join } => {
-            let (Some(&from), Some(&to)) = (ids.first(), ids.last()) else {
+            let (Some(&from), Some(&last)) = (ids.first(), ids.last()) else {
                 return Err("select where it starts and where it ends".into());
             };
-            if from == to {
-                return Err(format!(
-                    "a {kind} runs between two notes: select where it starts and where it ends"
-                ));
-            }
+            // **one item selected, the line runs to the next** in its voice,
+            // as a slur or a hairpin put on one note does
+            let to = if from == last {
+                next_in_voice(sheet, from).ok_or_else(|| {
+                    format!("a {kind} runs between two notes, and nothing follows this one")
+                })?
+            } else {
+                last
+            };
             // a slur on the page is attacked unless it says it joins
             let join = (kind == "slur").then(|| join.unwrap_or(false));
             vec![Op::AddSpanner {
@@ -756,6 +789,11 @@ pub fn ops(sheet: &Sheet, selection: &[u64], action: &Action) -> Result<Vec<Op>,
         }
         Action::Mark { mark, value } => {
             need_notes("a mark")?;
+            let notes = if mark == "arpeggio" {
+                rolled(&notes)?
+            } else {
+                notes.clone()
+            };
             let set = |marks: &mut Marks, value: &Value| -> Result<(), String> {
                 let text = || value.as_str().map(str::to_string).filter(|t| !t.is_empty());
                 match mark.as_str() {
@@ -1007,17 +1045,46 @@ mod tests {
                 join: Some(false),
             }]
         );
+        // one note selected, the line runs to the next in its voice
+        let slur = Action::Spanner {
+            kind: "slur".into(),
+            join: None,
+        };
+        assert_eq!(
+            super::ops(&sheet(), &[2], &slur).unwrap(),
+            vec![Op::AddSpanner {
+                kind: "slur".into(),
+                from: 2,
+                to: 3,
+                join: Some(false),
+            }]
+        );
         assert!(
-            super::ops(
-                &sheet(),
-                &[2],
-                &Action::Spanner {
-                    kind: "slur".into(),
-                    join: None,
-                }
-            )
-            .is_err(),
-            "one note is no span"
+            super::ops(&sheet(), &[5], &slur).is_err(),
+            "nothing follows the last"
+        );
+    }
+
+    /// **An arpeggio rolls a chord**: on a note alone it is refused, and
+    /// over a selection it goes on the chords of it.
+    #[test]
+    fn an_arpeggio_goes_on_the_chords_selected() {
+        let mut sheet = sheet();
+        if let Item::Note { pitches, .. } = &mut sheet.staves[0].voices[0].items[1] {
+            let mut e = pitches[0];
+            e.step = Step::E;
+            pitches.push(e);
+        }
+        let arpeggio = Action::Mark {
+            mark: "arpeggio".into(),
+            value: Value::from("up"),
+        };
+        let why = ops(&sheet, &[1], &arpeggio).unwrap_err();
+        assert!(why.contains("rolls a chord"), "{why}");
+        let rolled = ops(&sheet, &[1, 2, 3], &arpeggio).unwrap();
+        assert!(
+            matches!(rolled.as_slice(), [Op::SetMarks { id: 2, marks }] if marks.arpeggio.as_deref() == Some("up")),
+            "{rolled:?}"
         );
     }
 
@@ -1161,9 +1228,10 @@ mod tests {
         assert_eq!(
             act(r#"{"action": "break", "kind": "system"}"#).unwrap(),
             vec![Op::SetBreak {
-                measure: 2,
+                measure: 3,
                 kind: "system".into()
-            }]
+            }],
+            "a break ends the last measure selected"
         );
         assert!(act(r#"{"action": "measures", "edit": "fold"}"#).is_err());
     }

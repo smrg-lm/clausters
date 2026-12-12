@@ -1442,15 +1442,16 @@ fn attachments(
                 }
                 if let Some(ornament) = &marks.ornament {
                     // An ornament is its own element in MEI, named for what it
-                    // is; any other is an `ornam` named by its glyph.
+                    // is; any other is an `ornam` named by its glyph, which
+                    // the engraver draws from the `symbol` it holds (it draws
+                    // an `ornam` as text, and its own attribute is read back)
                     let id = id("ornament");
                     if ORNAMENTS.contains(&ornament.as_str()) {
                         here.push_str(&format!("<{ornament}{id}{at}/>"));
                     } else {
-                        here.push_str(&format!(
-                            "<ornam{id}{at} glyph.auth=\"smufl\" glyph.name=\"{}\"/>",
-                            escape(ornament)
-                        ));
+                        let glyph =
+                            format!("glyph.auth=\"smufl\" glyph.name=\"{}\"", escape(ornament));
+                        here.push_str(&format!("<ornam{id}{at} {glyph}><symbol {glyph}/></ornam>"));
                     }
                 }
                 if let Some(order) = &marks.arpeggio {

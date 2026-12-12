@@ -427,28 +427,32 @@ impl<E: Engraver> Score<E> {
     /// Returns whether it was applied. `false` when the document has no model,
     /// when the operation was refused (the sheet is untouched, since it crossed
     /// by value), or when the engraver could not load what the operation
-    /// produced.
+    /// produced; [`Score::try_apply`] says which.
     pub fn apply(&mut self, op: &Op) -> bool {
+        self.try_apply(op).is_ok()
+    }
+
+    /// **[`Score::apply`], with why it was refused**: the model's reason for
+    /// an operation it refuses (a tie into a note of another pitch, a tuplet
+    /// across a barline), or that there is no model or the engraver could not
+    /// read what the operation produced. What an editor tells the hand.
+    pub fn try_apply(&mut self, op: &Op) -> Result<(), String> {
         let Some(sheet) = self.sheet.clone() else {
-            return false;
+            return Err("this document has no model to edit".into());
         };
-        let Ok(edited) = apply(sheet, op) else {
-            return false;
-        };
-        let Ok(mei) = sheet_to_mei(&edited) else {
-            return false;
-        };
+        let edited = apply(sheet, op)?;
+        let mei = sheet_to_mei(&edited)?;
         let _guard = self.engraver.lock();
         let before = self.mei_locked();
         if !self.load_locked(&mei) {
             self.load_locked(&before);
-            return false;
+            return Err("the engraver could not read the result".into());
         }
         // Re-read rather than trusting `edited`: what the engraver holds is
         // what the page draws and what the next edit starts from, and the two
         // must not be allowed to differ.
         self.sheet = mei_to_sheet(&self.mei_locked()).ok();
-        true
+        Ok(())
     }
 
     /// Move the note `element_id` by `steps` **diatonic** steps along the staff --

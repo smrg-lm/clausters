@@ -479,8 +479,9 @@ class ScoreEditor(SequenceHandler):
         return self._act({"action": "barline", "kind": str(kind)})
 
     def set_break(self, kind: str) -> bool:
-        """Break the line or the page before the first selected measure
-        (``system``, ``page``), or take the break back (``none``)."""
+        """Break the line or the page after the last selected measure
+        (``system``, ``page``), so the next one starts it, or take the break
+        there back (``none``)."""
         return self._act({"action": "break", "kind": str(kind)})
 
     def set_meter(self, count: int, unit: int) -> bool:

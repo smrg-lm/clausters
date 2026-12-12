@@ -17,7 +17,11 @@ Plaine & Easie.
 - **The palettes**, beside the page, hold everything that can be written, in
   groups that fold: notes, accidentals, articulations, ornaments, lines, text,
   dynamics, measures, keys and clefs, and staves. An entry says what it is when
-  the pointer rests on it.
+  the pointer rests on it, and acts on what is selected: a line put on one
+  note runs to the next one, an arpeggio goes on the chords selected, and a
+  system or page break goes after the last measure selected, so the next
+  one starts the line or the page. An entry refused says why on the status
+  line.
 - **The status line** says what is selected or under the pointer.
 
 ## Selecting and moving

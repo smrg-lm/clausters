@@ -186,7 +186,7 @@ its plan; the plan is where its acceptance is read.
   the notes editor, done but for its recording (`X3.10`), which waits for
   `T10` and is skipped for now; **`X11`** the score
   editor's options whose behavior is not defined yet, each defined before it
-  is fixed (the first known: the arpeggio tool draws nothing); **`X6`** which composed views (scope, plot, waveform,
+  is fixed (none known now); **`X6`** which composed views (scope, plot, waveform,
   spectrogram) get an application, and with it whether the heavy families
   become features a build can drop; and **`X9`**, the multitrack editor
   continued, whose first part is the clone (`X9.1`: a new sequence made from a
