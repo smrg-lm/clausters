@@ -126,13 +126,6 @@ a person saw it work.
   the milestone's *code* is done; what is left is somebody watching it fail.
 
 
-- ⬜ **Nobody has listened to `basics/patterns`**
-  *(`docs/history/plans/python.md`, `C74`)*. The patterns arc closed with one example in two languages as its
-  manual check; the Python render was run and the page's patterns, ties and
-  slurs match the script's, but what it claims is audible -- the voice gliding
-  where its notes are joined and re-attacking where they are not, the
-  counter-line beside it -- has not been heard in either.
-
 ## 3. Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
