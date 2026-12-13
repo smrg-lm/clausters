@@ -1299,6 +1299,21 @@ one before made.
   over four workers, 171 ms over eight; the worst block 1.85 ms (past the
   1.33 ms period) sequential, 0.66 ms over four.
 
+- ✅ **An application inside another, so an application is also a composed widget** *(named by the user 2026-09-14, while the applications after the multitrack were being written down in `crates/clausters-apps/PLAN.md`)*. The aim is not nesting for its own sake: it is that the simpler editors that become applications -- the notes editor first (`X3`), the points editor if it becomes one (`X4`) -- can be **used as composed widgets**, inside another application or inside a script's own window, the way a `knob` is used today. That is the more general shape, and a window becomes the outermost composition rather than a special case.
+
+  **What exists.** `clausters_apps::editing::Editing` already seats several applications in one undo order, so two applications sharing a history is solved. Entering a box of the multitrack opens the samples editor on the piece's order -- in **another window**. An application's window builder answers a whole window and takes its widget ids from the caller, the multitrack's window is held by role rather than by id (`O32`, step 1), and a script already appends its own widgets to an application's window.
+
+  **What it would need, none of it decided:** an application that answers a **subtree** (a panel) rather than a window; ids a parent hands a child, by role or as a range; the host's reports for a subtree routed to the application that owns each widget, and that application's corrections carried back the same way -- the reports already name the widget, which makes this plausible and nothing more; what a parent and a child share (a navigation group, the playhead, the position cursor) when a roll stands inside a multitrack; focus, and who answers a key when applications are nested, which meets `crates/clausters-gui/PLAN.md`'s `G36` (key bindings as configuration) and "The whole interaction vocabulary is provisional…"; and in a client, the events of a subtree carried to the application's core, which is what `MultitrackEditor` does today for a whole window. `Member` is a closed enum, so every application that joins adds its variant.
+
+  *(2026-10-06, the user, over the standalone host's roll opened from the multitrack: an application inside another is **governed by the outer one** -- the multitrack, there -- and so are the keys, the history and the document or documents being edited; and when the outer application's window closes, every window that depends on it closes too.)* Part of the logic this entry has to define. What exists of it: one history for the two already (`Editing`); a host-side dependency between windows (`Host::depend`), which the standalone host's roll uses, so the multitrack's window takes its rolls with it whichever way it closes; and the close is asked only by the outer window, the session's one holder -- a roll is a view of the session and loses nothing by closing (`crates/clausters-apps/PLAN.md`, "The standalone session's windows close without asking"). What does not: the keys a nested application answers being the outer one's, and the rest of the list above.
+
+  **Done 2026-12-13, by use rather than by a milestone.** An application
+  standing inside another is what `clausters-editor` does with the
+  applications it opens, and what the multitrack does when it opens a roll
+  over its own session, governed by it: one history (`Editing`), the
+  dependent windows closing with the outer one (`Host::depend`). Nothing in
+  the list above is left waiting as a design of its own.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The master freezes with the transport** *(found 2026-09-23 by the user,
@@ -2088,3 +2103,95 @@ one before made.
   state). The `/def_send plugin` a reference makes is written once
   (`PluginReference::def_send`). `docs/decisions/apps.md`, "A plugin's
   state is read at a save and a render, and given to a node once".
+
+## Open decisions: the entries that were dropped
+
+- ✅ **What is the second document: the application, and not the arrangement?**
+  *(opened 2026-08-21 by the user, and it is **open and undefined** — recorded
+  here to be thought through, not to be answered by the next milestone that
+  trips over it)*. The crate's `Document` was thought for **one** thing: the
+  arrangement. It holds the arrangement's data structures and the GUI is
+  **implicit** in them — a view exists because the objects that represent the
+  data can show themselves, which is exactly why the editor needs no layout
+  saved anywhere. That property is real and is not what is in question. What it
+  is not is an **application scope**, and the absence of one is what this
+  question is about.
+
+  **`Document` is the arrangement's, *for the moment*** — that scoping is where
+  this decision finds things, not a boundary it has agreed to keep. Whether a
+  document is one kind of thing with the application as a second, or one shape
+  that both levels are written in, is part of what is open here; so nothing
+  should be built on "the crate is the arrangement's" as if it were settled,
+  and this line is here so a reader of the sections above does not take it for
+  one.
+
+  **Application scope defines a second level, and a second kind of document.**
+  An application is a *combination of GuiDefs*, and what saves its form and its
+  organization is a document of its own — not the arrangement's. Inside an
+  application one then opens a document, and an arrangement is one kind of
+  document among the kinds that application deals in. The analogy it was argued
+  with is direct: building a text editor, the application scope is the
+  combination of GuiDefs that *is* the editor, specified by a document saying
+  how it is put together; inside it, what one opens is a text document. Audio
+  defs sit on the same axis — they are the application's **processing
+  capabilities**, not its contents.
+
+  **So what this project is building is a framework for dynamic applications**
+  made of predefined elements (defs) that combine the host and the server — and
+  such an application could exist **with no interpreter at all**, which is to
+  say with no client. That is the frame the second document has to be designed
+  in, and it is why the question cannot be settled from inside a milestone: it
+  decides what the crate is for as much as what it stores.
+
+  **What is written down and is not being decided:** whether the second document
+  is this crate's at all (it is a document, and a format with two writers in two
+  languages drifts — the argument that put the first one here); what it holds
+  (the GuiDefs and their composition, the defs the application needs, what a
+  "kind of document" is to it); how an arrangement document is *opened inside*
+  one; and what any of it means for the standalone host, which is the case with
+  no interpreter and therefore the case that decides.
+
+  **The `Session`/`Document` naming is secondary to this and waits on it.**
+  There are two `session`s in the tree — this crate's saved file
+  (`session::Session`, the document plus its source table) and the client's
+  isolated environment (`clausters.Session`: a server, a GUI host, a clock) —
+  and the instruction is that the one which is a document be called a document.
+  That is right, but *which* thing ends up called what depends on how many
+  documents there turn out to be, so it is not worth paying twice. Note that
+  `Lifetime::Session` uses *session* in a third sense, the running one, which is
+  the client's rather than the file's; whichever names move, that one is decided
+  in the same pass so the term is not left half renamed. And a rename here is a
+  pass of its own, never a search and replace: it changes the subject of whole
+  paragraphs of doc comment in the crate, in two clients and in three books.
+
+  **The GUI plan's "Persistence saves the document, not what the user did to
+  it" is the same question arriving from the other end**, and is reformulated
+  here rather than answered there *(moved 2026-08-21; the entry stays in
+  `crates/clausters-gui/PLAN.md` with the record of what was seen)*. What it found: a
+  named GuiDef persists as the bytes the script sent, so a control a user left
+  somewhere is saved nowhere. What it settled, and what does not need this
+  decision: **the value does not go back into the def** — a GuiDef defines an
+  interface, holds no data, and a widget is not what saves configuration in any
+  application. What it could not settle is where the value *does* go, and this
+  entry is why: a standalone bundle is a combination of GuiDefs with no
+  application document behind it, so there is no owner to write it to. The
+  arrangement's own path is unaffected either way — a gesture becomes a change
+  on the arrangement and the document saves that — which is the measure of how
+  narrowly this misses being urgent.
+
+  **What the application-scope track built, and what it leaves open**
+  *(2026-09-14, closing that track)*. An application layer exists now:
+  `crates/clausters-apps` holds the applications — the window each one composes
+  and what each gesture in it is answered with — and its editing context holds
+  the one undo order over every editor opened in it and the structures the crate
+  does not apply. It sits **beside** this crate's document rather than inside
+  it, and it saves nothing: an application holds no document of its own, and
+  what a window set is made of is still composed at run time by a client or a
+  host. So the track answered what an application *does* and left this entry's
+  question as it was — whether an application has a document, and whose it is —
+  open, on purpose.
+
+  **Dropped 2026-12-13, never taken.** The design went another way: the
+  applications are written once in `crates/clausters-apps` over this crate's
+  document, and none of them came to need a document of its own, so the
+  question stopped describing anything the project builds.

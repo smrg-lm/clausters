@@ -314,9 +314,9 @@ tempo of a document could never have expressed it.
 
 What the answer left open is not an owner but a **reference**: a lane naming the
 clock it runs on, and a table of clocks in whatever holds a saved piece. Where
-that table lives is the open question of what the second document is, since the
-arrangement's `Session` holds the source table today and a score has a tempo
-too.
+that table lives was left to the question of what the second document is
+(dropped since, `docs/history/plans/document.md`), since the arrangement's
+`Session` holds the source table today and a score has a tempo too.
 
 **The rule this generalizes to**, which is why it is written down rather than
 just fixed: when "who owns X" has no comfortable answer, check whether X is a

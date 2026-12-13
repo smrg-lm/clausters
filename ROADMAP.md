@@ -191,8 +191,7 @@ its plan; the plan is where its acceptance is read.
   become features a build can drop; and **`X9`**, the multitrack editor
   continued, whose first part is the clone (`X9.1`: a new sequence made from a
   clip or a stretch of one), postponed by the user until the multitrack's
-  development resumes and waiting on `O21`(a). **Related:** an application
-  inside another, under "The larger questions" below.
+  development resumes and waiting on `O21`(a).
 
 - ⬜ **`T3` — classification is once, at drain** *(`crates/clausters-server/PLAN.md`, T track)*. A
   bundle scheduled before `/transport_group` binds stays on the device queue even
@@ -297,25 +296,6 @@ its plan; the plan is where its acceptance is read.
 
 Named, not enumerated: each is written where it belongs and is read there.
 
-- **What the *second* document is — the application's, as against the
-  arrangement's** *(`crates/clausters-document/PLAN.md`, Open decisions)*. It is
-  **open and undefined** by intent, it decides what the crate is for as much as
-  what it stores, and it is not work to schedule. Nothing above waits on it; it is
-  named so its absence reads as a decision. The `Session`/`Document` naming pass
-  waits on it, and so does where a widget's left-behind value is saved.
-  **Restated 2026-09-06, because the turn changed the question without answering
-  it:** there is no longer one document with a second beside it. `O24` names
-  three applications and `O21`(c) names their documents - the multitrack's
-  session, the audio editor's, the analysis layers of the audio editor, the score
-  editor's - so what is open is now *what they share*, which is the same decision
-  seen from the other end.
-- **An application inside another, so an application is also a composed
-  widget** *(`crates/clausters-document/PLAN.md`, Future directions)*. What would
-  let the notes editor (`X3`) stand inside a multitrack or a script's window, as a
-  composed widget. Nothing about it is designed: a subtree rather than a window,
-  ids a parent hands a child, events routed to the application that owns each
-  widget, and who answers a key when applications nest -- a window's own keys
-  are built (its `keys` scopes), and nesting is what is left of them.
 - **The remaining "Future directions"** of each plan — the server's (release builds tuned for size, never at the cost of speed; a UGen's builder never takes the name of a client function; a long take
   played out of the pool -- a seek, and a join over files; a play that
   runs backwards; per-output

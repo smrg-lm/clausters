@@ -919,8 +919,7 @@ opened it.
   and `selected` verbs and the `sel_*` props). And opening an automation a
   multitrack or a sequence holds in this
   editor, sharing it rather than a copy, is the integration this milestone
-  prepares and does not do; it goes with "An application inside another"
-  (`crates/clausters-document/PLAN.md`, Future directions).
+  prepares and does not do.
 
 - ✅ **X10 - The points editor's ranges, as rules.** *(Asked for by the user
   2026-10-02, after `X4`: a points editor can be given rules with ranges --
