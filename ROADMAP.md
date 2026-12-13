@@ -207,11 +207,10 @@ its plan; the plan is where its acceptance is read.
   a chapter of the web book, and how the host is built is a development doc. A
   reader who wants to *write an element* has nowhere to start.
   **The decision is `K16a` and the rest follows from it:** whether the GUI host
-  earns a **fourth mdBook**, which the project's three-books-one-per-platform rule
-  does not currently allow — is the host a platform; what moves and what must not;
-  what a fourth `book.toml`, ReadTheDocs project and generated reference cost; and
-  what it is called, since it would be the first book named by role rather than by
-  platform. `K16b` (the widget author's guide) and `K16c` (`examples/
+  earns a **book of its own** or a section in one that exists — is the host a
+  platform; what moves and what must not; what one more `book.toml`, ReadTheDocs
+  project and generated reference cost; and what it is called, named by role as
+  the code editor's manual already is. `K16b` (the widget author's guide) and `K16c` (`examples/
   custom_element.rs`, the smallest proof a third party can do it) are clear
   whichever way it goes; only their home is not.
 
