@@ -26,8 +26,11 @@ use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
 /// The mixer, View > Mixer.
 pub const MIXER_PANEL: &str = "mixer";
 
-/// The routing grid in the mixer, View > Routing.
+/// The routing grid, View > Routing.
 pub const ROUTING_PANEL: &str = "routing";
+
+/// The links, View > Links.
+pub const LINKS_PANEL: &str = "links";
 
 /// The verb that makes a solo exclusive: a track soloed lets go of every
 /// other solo.
@@ -123,15 +126,6 @@ const PAGE: &str = "mx:page";
 pub const NEW_BUS_VERB: &str = "new_bus";
 /// A send menu's entry for a bus there is: this, then the bus's index.
 const SEND_TO: &str = "send_to:";
-/// **The panel's tabs**: the mixer, the routing grid when it is shown, the
-/// links, one page at a time on one stack ([`PAGES`]), so the panel is as
-/// tall as its tallest page whichever is shown.
-const TABS: &str = "mx:tabs";
-const PAGES: &str = "mx:pages";
-/// The pages, by the name their tab shows.
-pub(super) const MIXER_TAB: &str = "Mixer";
-const ROUTING_TAB: &str = "Routing";
-const LINKS_TAB: &str = "Links";
 const MASTER: &str = "mx:m";
 
 /// **What a master of each width is called**, by its width less one: the
@@ -160,8 +154,7 @@ const PARTS: &[&str] = &[
     "output",
 ];
 
-/// **One page of the panel's tabs**: `children` in a column, as wide as
-/// they are.
+/// **What a band shows**: `children` in a column, as wide as they are.
 fn page(children: Vec<Value>) -> Value {
     json!({"type": "layout", "flow": "col", "margin": 0, "gap": 4, "hug": true,
         "children": children})
@@ -187,7 +180,7 @@ fn cell_name(n: usize, c: usize) -> String {
 /// its dialogs.
 #[must_use]
 pub fn mixer_names() -> Vec<String> {
-    let mut names = vec![PAGE.to_string(), TABS.to_string(), PAGES.to_string()];
+    let mut names = vec![PAGE.to_string()];
     names.extend(super::links_panel::names());
     for part in ["fx", "width", "pan", "level", "meter", "lufs"] {
         names.push(format!("{MASTER}:{part}"));
@@ -309,35 +302,16 @@ impl MultitrackEditor {
         self.routing_panel
     }
 
-    /// **The routing grid shown or hidden**: shown, it is the mixer's tab
-    /// in view, the mixer shown with it; hidden, the mixer's is.
-    pub(super) fn show_routing(&mut self, shown: bool) {
-        self.routing_panel = shown;
-        if shown {
-            self.mixer_panel = true;
-            self.mixer_tab = ROUTING_TAB;
-        } else if self.mixer_tab == ROUTING_TAB {
-            self.mixer_tab = MIXER_TAB;
-        }
+    /// Whether the links' band is shown.
+    #[must_use]
+    pub fn links_panel(&self) -> bool {
+        self.links_panel
     }
 
-    /// **The panel's tabs**, by the name each shows: the routing's only
-    /// while it is shown.
-    fn mixer_tabs(&self) -> Vec<&'static str> {
-        let mut tabs = vec![MIXER_TAB];
-        if self.routing_panel {
-            tabs.push(ROUTING_TAB);
-        }
-        tabs.push(LINKS_TAB);
-        tabs
-    }
-
-    /// The tab shown, by its place among [`Self::mixer_tabs`].
-    fn mixer_tab_at(&self) -> usize {
-        self.mixer_tabs()
-            .iter()
-            .position(|t| *t == self.mixer_tab)
-            .unwrap_or(0)
+    /// Whether any of the mixer's bands is shown: the strips, the routing
+    /// or the links, all drawn from what [`Self::mixer_shown`] says.
+    fn mixer_shown_at_all(&self) -> bool {
+        self.mixer_panel || self.routing_panel || self.links_panel
     }
 
     /// Whether a solo is exclusive.
@@ -473,15 +447,7 @@ impl MultitrackEditor {
                 ("channels", json!(channels)),
             ])
         };
-        let mut out: Vec<Shown> = vec![(
-            TABS.into(),
-            "choice",
-            props(&[
-                ("options", json!(self.mixer_tabs())),
-                ("index", json!(self.mixer_tab_at())),
-                ("view", json!("tabs")),
-            ]),
-        )];
+        let mut out: Vec<Shown> = Vec::new();
         let pages = self.multitrack().tracks.len().div_ceil(STRIPS).max(1);
         if pages > 1 {
             let options: Vec<String> = (1..=pages).map(|p| format!("Tracks, page {p}")).collect();
@@ -841,13 +807,12 @@ impl MultitrackEditor {
             .collect()
     }
 
-    /// **The mixer's sections**, side by side under the tracks: the strips,
-    /// the master's first, then the routing grid when it is shown, then the
-    /// links; none when the mixer is hidden or the holder numbered none of
-    /// its widgets.
-    pub(super) fn mixer_sections(&self) -> Vec<Value> {
-        if !self.mixer_panel || !self.has_document() || !self.dialogs.ids.contains_key(PAGE) {
-            return Vec::new();
+    /// **What the mixer's bands show**: the strips, the master's first; the
+    /// routing grid; the links. Each `None` while its band is hidden or the
+    /// holder numbered none of the mixer's widgets.
+    pub(super) fn mixer_contents(&self) -> [Option<Vec<Value>>; 3] {
+        if !self.has_document() || !self.dialogs.ids.contains_key(PAGE) {
+            return [None, None, None];
         }
         let shown = self.mixer_shown();
         let widget = |name: &str| -> Option<Value> {
@@ -938,25 +903,12 @@ impl MultitrackEditor {
             json!({"type": "layout", "flow": "row", "margin": 0, "gap": 4,
             "hug": true, "children": strips}),
         );
-        // **one page at a time, under their tabs**: side by side they were
-        // read as one panel, and a stack is as tall as its tallest page, so
-        // the panel keeps its height whichever is shown
-        let mut pages = vec![self::page(mixer)];
-        if self.routing_panel {
-            pages.push(self::page(self.routing_part(&page, &widget)));
-        }
-        pages.push(self::page(self.links_part(&widget)));
-        let mut stack = json!({"type": "layout", "flow": "stack", "margin": 0, "hug": true,
-            "index": self.mixer_tab_at(), "children": pages});
-        if let Some(id) = self.dialogs.ids.get(PAGES) {
-            stack["id"] = json!(id);
-        }
-        let mut panel = vec![];
-        panel.extend(widget(TABS));
-        panel.push(stack);
-        vec![
-            json!({"type": "layout", "flow": "col", "name": "Mixer", "margin": 0,
-            "gap": 4, "hug": true, "children": panel}),
+        [
+            self.mixer_panel.then(|| vec![self::page(mixer)]),
+            self.routing_panel
+                .then(|| vec![self::page(self.routing_part(&page, &widget))]),
+            self.links_panel
+                .then(|| vec![self::page(self.links_part(&widget))]),
         ]
     }
 
@@ -999,7 +951,7 @@ impl MultitrackEditor {
     /// **What the mixer is corrected with**, when what it shows moved.
     #[must_use]
     pub fn mixer_corrections(&self) -> Vec<Correction> {
-        if !self.mixer_panel || !self.has_document() {
+        if !self.mixer_shown_at_all() || !self.has_document() {
             return Vec::new();
         }
         self.mixer_shown()
@@ -1045,7 +997,7 @@ impl MultitrackEditor {
     #[must_use]
     pub fn panels_layout(&self) -> Option<String> {
         let mixer = self
-            .mixer_panel
+            .mixer_shown_at_all()
             .then(|| format!("{:?} {}", self.mixer_layout(), self.loudness.is_some()));
         let arrange = self.arrange_layout();
         let effects = self.effects_layout();
@@ -1089,16 +1041,6 @@ impl MultitrackEditor {
             self.mixer_page = index.unwrap_or(0);
             out.restructure = true;
             return Some((None, Vec::new()));
-        }
-        // **a tab chosen** is the stack's page, and nothing else moves
-        if name == TABS {
-            let tabs = self.mixer_tabs();
-            self.mixer_tab = tabs[index.unwrap_or(0).min(tabs.len() - 1)];
-            let stack = self.dialogs.ids.get(PAGES).map(|id| Correction {
-                widget: i64::from(*id),
-                props: json!({"index": self.mixer_tab_at()}),
-            });
-            return Some((None, stack.into_iter().collect()));
         }
         if let Some(answered) = self.links_event(&name, tag, value, out) {
             return Some(answered);

@@ -37,7 +37,7 @@ fn gesture(tag: &str, values: Vec<Value>) -> Event {
 fn the_window_draws_the_notes_with_their_ids() {
     let mut e = editor(shared());
     let tree = e.window(40);
-    let roll = &tree["children"][1];
+    let roll = &tree["children"][1]["children"][0];
     assert_eq!(roll["type"], "notes");
     assert_eq!(roll["id"], 40);
     assert_eq!(roll["note_ids"], json!([1, 2]));
@@ -260,7 +260,7 @@ fn a_locate_places_the_cursor_on_a_beat_and_edits_nothing() {
     assert_eq!(out.locate, Some(1.5));
     assert!(!out.changed);
     assert!(out.record.is_none());
-    let roll = &e.window(40)["children"][1];
+    let roll = &e.window(40)["children"][1]["children"][0];
     assert_eq!(roll["axes"]["x"]["playhead_at"], 0.0);
 }
 
@@ -277,7 +277,7 @@ fn a_roll_in_hertz_draws_and_edits_frequencies() {
     );
     let tree = e.window(40);
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
-    let roll = &tree["children"][1];
+    let roll = &tree["children"][1]["children"][0];
     assert_eq!(roll["axes"]["y"]["unit"], "hz");
     let (min, max) = (
         roll["axes"]["y"]["min"].as_f64().unwrap(),
@@ -323,7 +323,7 @@ fn a_roll_in_hertz_draws_and_edits_frequencies() {
 #[test]
 fn a_roll_navigates_its_whole_domain_and_opens_on_its_notes() {
     let mut midi = editor(shared());
-    let y = &midi.window(40)["children"][1]["axes"]["y"];
+    let y = &midi.window(40)["children"][1]["children"][0]["axes"]["y"];
     assert_eq!(
         (y["min"].as_f64(), y["max"].as_f64()),
         (Some(0.0), Some(127.0))
@@ -333,7 +333,7 @@ fn a_roll_navigates_its_whole_domain_and_opens_on_its_notes() {
     assert!(low <= 60.0 && high >= 64.0 && len < 1.0, "{low} {high}");
 
     let mut hz = new_json(shared(), r#"{"rate": 100.0, "version": 1, "domain": "hz"}"#);
-    let y = &hz.window(40)["children"][1]["axes"]["y"];
+    let y = &hz.window(40)["children"][1]["children"][0]["axes"]["y"];
     assert!(y["max"].as_f64().unwrap() > 12_543.9, "past MIDI note 127");
     let (floor, ceiling) = (
         clausters_core::analysis::scale::hz_to_midi(y["min"].as_f64().unwrap()),
@@ -352,7 +352,7 @@ fn a_roll_navigates_its_whole_domain_and_opens_on_its_notes() {
 #[test]
 fn the_rolls_window_does_not_follow_its_content() {
     let mut e = editor(shared());
-    let roll = &e.window(40)["children"][1];
+    let roll = &e.window(40)["children"][1]["children"][0];
     assert_eq!(roll["autofit"], json!(false));
 }
 
@@ -374,7 +374,10 @@ fn a_curve_drawn_on_the_roll_is_an_edit_of_the_sequence() {
         .unwrap();
     let mut e = editor(sequence.clone());
     let tree = e.window(40);
-    assert_eq!(tree["children"][1]["curves"][0], json!(curve.to_string()));
+    assert_eq!(
+        tree["children"][1]["children"][0]["curves"][0],
+        json!(curve.to_string())
+    );
     let name = json!(curve.to_string());
     let drawn = vec![
         name.clone(),
@@ -406,7 +409,7 @@ fn the_roll_has_a_grid_in_beats() {
     let mut e = editor(shared());
     let tree = e.window(40);
     assert_eq!(
-        tree["children"][1]["axes"]["x"]["grid"],
+        tree["children"][1]["children"][0]["axes"]["x"]["grid"],
         json!(crate::DEFAULT_GRID)
     );
     assert_eq!(
@@ -432,7 +435,10 @@ fn the_roll_has_a_grid_in_beats() {
 fn the_snap_to_grid_switch_is_the_window_s_verb() {
     let mut e = editor(shared());
     let tree = e.window(40);
-    assert_eq!(tree["children"][1]["axes"]["x"]["grid_snap"], json!(true));
+    assert_eq!(
+        tree["children"][1]["children"][0]["axes"]["x"]["grid_snap"],
+        json!(true)
+    );
     let window_verb = Event {
         addr: "/gui_event".into(),
         args: vec![json!(39), json!(1), json!(0), json!("snap")],
@@ -1181,7 +1187,9 @@ fn the_lanes_are_chosen_by_their_tabs_and_a_curve_added_is_one_entry() {
     let mut e = new_json(sequence.clone(), r#"{"rate": 100.0, "version": 1}"#);
     let alone = e.window(40);
     assert!(
-        alone["children"][1].get("lane_tabs").is_none(),
+        alone["children"][1]["children"][0]
+            .get("lane_tabs")
+            .is_none(),
         "a roll alone"
     );
     let window: Value = serde_json::from_str(&call_json(
@@ -1190,7 +1198,7 @@ fn the_lanes_are_chosen_by_their_tabs_and_a_curve_added_is_one_entry() {
     ))
     .unwrap();
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
-    let roll = &window["children"][1];
+    let roll = &window["children"][1]["children"][0];
     assert_eq!(roll["lane_tabs"], json!(["velocity", "velocity"]));
     assert_eq!(roll["lane"], "velocity");
     assert!(
@@ -1595,7 +1603,7 @@ fn the_roll_s_tool_is_the_window_s_and_reaches_the_roll() {
     let told = serde_json::to_string(&out.answer).unwrap();
     assert!(told.contains("\"tool\":\"draw\""), "{told}");
     assert_eq!(e.actions(false, false)["tool_draw"].checked, Some(true));
-    assert_eq!(e.window(40)["children"][1]["tool"], "draw");
+    assert_eq!(e.window(40)["children"][1]["children"][0]["tool"], "draw");
     call_json(&mut e, r#"{"verb": "sync", "tool": "erase"}"#);
     let said: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "editing"}"#)).unwrap();
     assert_eq!(said["tool"], "erase");
@@ -1617,9 +1625,15 @@ fn the_roll_s_ruler_is_the_window_s_and_counts_in_its_unit() {
     .unwrap();
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
     let children = window["children"].as_array().unwrap();
-    let at = |id: i64| children.iter().position(|c| c["id"] == id).unwrap();
+    // the roll is the work of the window's dock
+    let at = |id: i64| {
+        children
+            .iter()
+            .position(|c| c["id"] == id || c["children"][0]["id"] == id)
+            .unwrap()
+    };
     assert!(at(41) < at(40), "the ruler is over the roll");
-    let (ruler, roll) = (&children[at(41)], &children[at(40)]);
+    let (ruler, roll) = (&children[at(41)], &children[at(40)]["children"][0]);
     assert_eq!(ruler["type"], "field");
     assert_eq!(ruler["axes"]["x"]["dir"], "down");
     assert_eq!(ruler["axes"]["x"]["link"], 40);
@@ -1686,7 +1700,7 @@ fn a_transposition_from_the_roll_moves_the_notes() {
 fn files_dropped_on_the_roll_open_in_rolls_of_their_own() {
     let mut e = editor(shared());
     let tree = e.window(40);
-    let takes = &tree["children"][1]["takes"];
+    let takes = &tree["children"][1]["children"][0]["takes"];
     assert_eq!(takes["kind"], "files");
     assert!(takes["filter"].as_array().unwrap().contains(&json!("mid")));
     let paths = json!(["/music/a.mid", "/music/b.mei"]).to_string();

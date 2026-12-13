@@ -280,10 +280,9 @@ impl Settings {
         })
     }
 
-    /// **The settings' section**, its widgets showing these settings, for
-    /// the column beside the take it stands in; `None` when the caller
-    /// numbered none of them.
-    pub fn section(&self, ids: &Ids) -> Option<Value> {
+    /// **What the settings' panel shows**, its widgets showing these
+    /// settings; `None` when the caller numbered none of them.
+    pub fn contents(&self, ids: &Ids) -> Option<Vec<Value>> {
         let id = |name: &str| ids.get(&format!("{PREFIX}:{name}")).copied();
         let choice = |name: &str, label: &str, options: Vec<&str>, index: usize| {
             id(name).map(|id| {
@@ -361,7 +360,7 @@ impl Settings {
             .into_iter()
             .map(|(title, widgets)| (title, widgets.into_iter().flatten().collect()))
             .collect();
-        crate::panels::parted_section(TITLE, parts)
+        crate::panels::parted(parts)
     }
 }
 
@@ -382,9 +381,9 @@ fn named<'a>(
 mod tests {
     use super::*;
 
-    /// The settings' section in a column of its own, as a window stands it.
-    fn column_of(s: &Settings, ids: &Ids) -> Option<Value> {
-        crate::panels::column(vec![s.section(ids)?], WIDTH)
+    /// What the settings' panel shows, as one value.
+    fn column_of(s: &Settings, ids: &Ids) -> Option<Vec<Value>> {
+        s.contents(ids)
     }
 
     fn ids() -> Ids {
@@ -444,15 +443,11 @@ mod tests {
         assert_eq!(s, before);
     }
 
-    /// **The settings are one panel of two parts**: one section,
-    /// Spectrogram settings, that folds whole, holding Analysis and Display, each headed
-    /// and parted by a line -- not two panels folded apart.
+    /// **The settings are one panel of two parts**, Analysis and Display,
+    /// each headed and parted by a line -- not two panels folded apart.
     #[test]
     fn the_settings_are_one_panel_of_two_parts() {
         let panel = column_of(&Settings::default(), &ids()).expect("a panel");
-        let sections = panel["children"].as_array().unwrap();
-        assert_eq!(sections.len(), 1, "{panel}");
-        assert_eq!(sections[0]["title"], "Spectrogram settings");
         let headings: Vec<String> = crate::panels::parts_of(&panel)
             .into_iter()
             .map(|(h, _)| h)
@@ -466,7 +461,6 @@ mod tests {
     fn the_panel_shows_the_settings_and_a_report_is_read_as_a_request() {
         let mut s = Settings::default();
         let panel = column_of(&s, &ids()).expect("a panel");
-        assert_eq!(panel["type"], "plane");
         let parts = crate::panels::parts_of(&panel);
         let (analysis, display) = (&parts[0].1, &parts[1].1);
         assert_eq!(analysis.len(), 3);

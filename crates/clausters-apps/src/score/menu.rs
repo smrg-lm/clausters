@@ -40,6 +40,9 @@ pub struct State<'a> {
     /// Whether the window has a document: with none its bar is the same,
     /// and only what makes or opens one, and the close, are taken.
     pub document: bool,
+    /// The palettes, each its title, its entry's verb and whether it is
+    /// shown: none in a window composed without them.
+    pub palettes: &'a [(&'static str, String, bool)],
 }
 
 /// The written values a note is entered with, longest first, and their names.
@@ -159,8 +162,22 @@ fn document_entries(state: &State<'_>) -> Value {
                     state.view == View::Continuous,
                 ),
                 sep(),
-                crate::chrome::theme_menu(),
-            ],
+            ]
+            .into_iter()
+            .chain((!state.palettes.is_empty()).then(|| {
+                sub(
+                    "Palettes",
+                    state
+                        .palettes
+                        .iter()
+                        .map(|(title, verb, shown)| {
+                            json!({"label": title, "verb": verb, "checked": shown})
+                        })
+                        .collect(),
+                )
+            }))
+            .chain([crate::chrome::theme_menu()])
+            .collect(),
         ),
         // **the one transport** ([`crate::transport`]), its loop a check
         // that reads the score's switch
@@ -504,6 +521,7 @@ mod tests {
             dialogs: true,
             document: true,
             looping: false,
+            palettes: &[],
         }
     }
 

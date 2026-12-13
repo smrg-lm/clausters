@@ -1,20 +1,26 @@
-//! **An application's panels**: a column of titled sections beside what the
-//! window works on, one mechanism for every application that has any.
+//! **An application's panels**: what stands beside the work of a window or
+//! over it from an edge, each a panel of the window's dock, one mechanism
+//! for every application that has any.
 //!
-//! A section is a framed group with a title that folds it on its strip, which
-//! is the host's to remember; the column scrolls, since how tall it is
-//! depends on which sections are open; and it stands beside the work with a
-//! divider a drag moves. The widgets inside are the application's, named by
-//! it and numbered by the caller, as the tools and the dialogs are, so a
-//! window composed without them has no panel. The score editor's palettes
-//! are its first one, the audio editor's spectrogram settings its second.
+//! A panel is layout, never content: the widgets it shows are the
+//! application's, named by it and numbered by the caller, as the tools and
+//! the dialogs are. Where it stands, its bar (its title, its grip, its menu,
+//! its close mark), its fold and its tabs are the host's dock's
+//! (`docs/gui-protocol.md`, "A dock inside a window"): an application says
+//! which panels its window has, of which kind, on which edge at first and
+//! whether each is shown ([`Panel`]), and [`dock`] stands them around the
+//! work. A **`beside`** panel takes its place, and the work gives up the
+//! room; a **`band`** takes none, shown over the work from its edge.
 //!
-//! **A panel of several parts is one section** ([`parted`]): the
-//! spectrogram's settings (Analysis, Display), the roll's inspector
-//! (Selection, Events) and its display settings are each one panel that
-//! folds whole, its parts headed and parted by a line inside it, as a
-//! menu's groups are. The score's palettes are a column of palettes, each
-//! its own section.
+//! **Whether a panel is shown is the application's**, the window's state
+//! and no edit: the three verbs over a panel by its name ([`turn`]) change
+//! it, and a close mark reports it ([`reported`]). A hidden panel stays in
+//! the dock, empty, so shown again it comes back where it stood.
+//!
+//! **A panel of several parts** ([`parted`]): the spectrogram's settings
+//! (Analysis, Display), the roll's inspector (Selection, Events) and its
+//! display settings each head their parts and part them by a line, as a
+//! menu's groups are.
 
 use clausters_editing::conversation::Correction;
 use serde_json::{Map, Value, json};
@@ -174,69 +180,258 @@ pub fn unstretched(node: Value) -> Value {
         "children": [node]})
 }
 
-/// The room around the sections in their column, which is also where the
-/// column's scroll bar runs: wide enough that the bar covers no section.
+/// The room around a panel's contents, which is also where its scroll bar
+/// runs: wide enough that the bar covers nothing it shows.
 pub const MARGIN: f64 = 10.0;
 
-/// **A section of a panel**: `children` in a frame under `title`, folded or
-/// open to begin with. The caller adds how they are laid out (`flow`, `cols`)
-/// to what it answers.
-pub fn section(title: &str, folded: bool, children: Vec<Value>) -> Map<String, Value> {
-    let mut section = Map::new();
-    section.insert("type".into(), json!("layout"));
-    section.insert("title".into(), json!(title));
-    section.insert("frame".into(), json!(true));
-    section.insert("collapsed".into(), json!(folded));
-    section.insert("hug".into(), json!(true));
-    section.insert("children".into(), Value::Array(children));
-    // folded or open as a hand left it, for every document
-    crate::chrome::remember(&mut section, title, crate::chrome::Kept::Application);
-    section
+/// **The two kinds of panel**, the dock's own (`panel`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// It takes its place beside the work, which gives up the room.
+    Beside,
+    /// It takes no room: shown over the work from its edge.
+    Band,
 }
 
-/// **The column a panel's `sections` are**, `width` wide: a plane that
-/// flows them, framed and apart, and is as long as they are, so past the
-/// window's foot it is reached by the wheel. `None` when there is no
-/// section.
-pub fn column(sections: Vec<Value>, width: f64) -> Option<Value> {
-    if sections.is_empty() {
-        return None;
+/// **The edge of the work a panel stands on at first**: a hand moves it
+/// from there, among the places of its kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Left,
+    Right,
+    Bottom,
+}
+
+impl Edge {
+    fn word(self) -> &'static str {
+        match self {
+            Edge::Left => "left",
+            Edge::Right => "right",
+            Edge::Bottom => "bottom",
+        }
     }
-    // **as wide and as scrolled as a hand left it**, named by its first
-    // section, so two panels of one window are two names
-    let name = format!("{} panel", sections[0]["title"].as_str().unwrap_or(""));
-    let mut column = json!({
-        "type": "plane",
-        "flow": "col",
-        "axis": "y",
-        "zoom": false,
-        "bars": true,
-        "w": width,
-        "margin": MARGIN,
-        "pack": true,
-        "children": sections,
-    });
-    if let Some(map) = column.as_object_mut() {
-        crate::chrome::remember(map, &name, crate::chrome::Kept::Application);
+}
+
+/// **A panel of a window's dock**, as its application declares it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Panel {
+    /// What stays of it: the verbs, the layout kept and the dock know it by
+    /// this, and the caller numbers it as `panel:<name>` ([`names`]).
+    pub name: &'static str,
+    /// What its bar says.
+    pub title: String,
+    pub kind: Kind,
+    pub edge: Edge,
+    /// How long it is across its edge the first time, in logical pixels:
+    /// a `beside` panel's width; a band is as tall as what it shows.
+    pub length: Option<f64>,
+    /// Whether it may fold to its bar.
+    pub folds: bool,
+    /// Whether it starts folded, the first time its window is laid out.
+    pub folded: bool,
+    /// Whether what it shows scrolls in it, rather than filling it.
+    pub scrolls: bool,
+    pub shown: bool,
+    /// What it shows, while it is shown: a hidden panel is empty.
+    pub contents: Vec<Value>,
+}
+
+impl Panel {
+    /// A `beside` panel `name`, under `title`, on `edge`, `length` wide.
+    #[must_use]
+    pub fn beside(name: &'static str, title: &str, edge: Edge, length: f64) -> Self {
+        Panel {
+            name,
+            title: title.to_string(),
+            kind: Kind::Beside,
+            edge,
+            length: Some(length),
+            folds: true,
+            folded: false,
+            scrolls: true,
+            shown: false,
+            contents: Vec::new(),
+        }
     }
-    Some(column)
+
+    /// A `band` panel `name`, under `title`, along the work's foot.
+    #[must_use]
+    pub fn band(name: &'static str, title: &str) -> Self {
+        Panel {
+            name,
+            title: title.to_string(),
+            kind: Kind::Band,
+            edge: Edge::Bottom,
+            length: None,
+            folds: true,
+            folded: false,
+            scrolls: true,
+            shown: false,
+            contents: Vec::new(),
+        }
+    }
+
+    /// **The panel filling itself with what it shows**, which scrolls on
+    /// its own where it has to: a list and the inspector under it.
+    #[must_use]
+    pub fn fixed(mut self) -> Self {
+        self.scrolls = false;
+        self
+    }
+
+    /// **The panel showing `contents`**, or hidden when there is none.
+    #[must_use]
+    pub fn showing(mut self, contents: Option<Vec<Value>>) -> Self {
+        self.contents = contents.unwrap_or_default();
+        self.shown = !self.contents.is_empty();
+        self
+    }
+
+    /// **The panel's node**, a child of [`dock`]: a plane that flows what
+    /// it shows (down a `beside` panel, across a band) and scrolls along
+    /// that way, as wide and as scrolled as a hand left it.
+    fn node(&self, ids: &Ids) -> Value {
+        let (flow, axis) = match self.kind {
+            Kind::Beside => ("col", "y"),
+            Kind::Band => ("row", "x"),
+        };
+        let mut node = Map::new();
+        if self.scrolls {
+            node.insert("type".into(), json!("plane"));
+            node.insert("flow".into(), json!(flow));
+            node.insert("axis".into(), json!(axis));
+            node.insert("zoom".into(), json!(false));
+            node.insert("bars".into(), json!(true));
+            node.insert("margin".into(), json!(MARGIN));
+            node.insert("gap".into(), json!(MARGIN));
+            node.insert("pack".into(), json!(true));
+        } else {
+            node.insert("type".into(), json!("layout"));
+            node.insert("flow".into(), json!(flow));
+            node.insert("margin".into(), json!(0));
+        }
+        node.insert("title".into(), json!(self.title));
+        node.insert(
+            "panel".into(),
+            json!(match self.kind {
+                Kind::Beside => "beside",
+                Kind::Band => "band",
+            }),
+        );
+        node.insert("side".into(), json!(self.edge.word()));
+        if let Some(length) = self.length {
+            let across = if self.edge == Edge::Bottom { "h" } else { "w" };
+            node.insert(across.into(), json!(length));
+        }
+        node.insert("dock_fold".into(), json!(self.folds));
+        if self.folded {
+            node.insert("dock_folded".into(), json!(true));
+        }
+        node.insert("shown".into(), json!(self.shown));
+        if let Some(id) = ids.get(&numbered(self.name)) {
+            node.insert("id".into(), json!(id));
+        }
+        node.insert("children".into(), Value::Array(self.contents.clone()));
+        crate::chrome::remember(&mut node, self.name, crate::chrome::Kept::Application);
+        Value::Object(node)
+    }
 }
 
-/// **A panel of several `parts`, one section under `title`**: it folds
-/// whole, and inside it each part is headed by its title and parted from
-/// the one above by a line, as a menu's groups are. A part titled `""` has
-/// no heading, which makes a first one the panel's head: what stands above
-/// every part, in view however long the parts below are. A part with no
-/// widget is left out, and a panel of one part has no heading but its own;
-/// `None` when no part has any, so a window composed without them has no
-/// panel.
-pub fn parted(title: &str, parts: Vec<(&str, Vec<Value>)>, width: f64) -> Option<Value> {
-    column(vec![parted_section(title, parts)?], width)
+/// The ids a window's widgets are numbered with, by name.
+pub type Ids = crate::forms::Ids;
+
+/// The name the caller numbers panel `name`'s node with.
+fn numbered(name: &str) -> String {
+    format!("panel:{name}")
 }
 
-/// **The section a [`parted`] panel is**, without its column: what a window
-/// stands in one column with the sections of its other panels.
-pub fn parted_section(title: &str, parts: Vec<(&str, Vec<Value>)>) -> Option<Value> {
+/// **The names of panels `panels`' nodes**, for a caller to number: a
+/// numbered panel reports its close mark ([`reported`]).
+#[must_use]
+pub fn names(panels: &[&str]) -> Vec<String> {
+    panels.iter().map(|name| numbered(name)).collect()
+}
+
+/// **The panel a widget is**, by the ids the window numbered.
+#[must_use]
+pub fn named(ids: &Ids, widget: i64) -> Option<&str> {
+    ids.iter()
+        .find(|(_, id)| i64::from(**id) == widget)
+        .and_then(|(name, _)| name.strip_prefix("panel:"))
+}
+
+/// **A report of panel `name`** (the one a widget is, [`named`]): its close
+/// mark hid it (`"shown" 0`), which the application records as a [`HIDE`]
+/// would. Any other report of it asks nothing.
+pub fn reported<P: Panels + ?Sized>(
+    app: &mut P,
+    name: &str,
+    tag: &str,
+    values: &[Value],
+    out: &mut P::Out,
+) -> (Option<String>, Vec<Correction>) {
+    if tag != "shown" {
+        return (None, Vec::new());
+    }
+    let on = values
+        .first()
+        .and_then(Value::as_f64)
+        .is_some_and(|v| v != 0.0);
+    match shown(app, name) {
+        Some(was) if was != on => app.show_panel(name, on, out),
+        _ => (None, Vec::new()),
+    }
+}
+
+/// **`work` with `panels` around it**: the window's dock, its work first.
+/// `fold_last` lets the last open panel of a column fold too, the room under
+/// the bars left empty.
+#[must_use]
+pub fn dock(work: Value, panels: &[Panel], ids: &Ids, fold_last: bool) -> Value {
+    let mut children = vec![work];
+    children.extend(panels.iter().map(|p| p.node(ids)));
+    let mut dock = json!({"type": "dock", "weight": 1, "children": children});
+    if fold_last {
+        dock["dock_fold_last"] = json!(1);
+    }
+    dock
+}
+
+/// **The window `tree` with `panels` around its work**: the child its
+/// window gives its weight to, or else the one numbered `work`, is the work
+/// of the dock that takes its place. Nothing changes where the window has
+/// no such child.
+pub fn dock_work(
+    tree: &mut Value,
+    work: Option<i32>,
+    panels: &[Panel],
+    ids: &Ids,
+    fold_last: bool,
+) {
+    let Some(children) = tree.get_mut("children").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let at = children
+        .iter()
+        .position(|c| c["weight"].as_f64().is_some_and(|w| w > 0.0))
+        .or_else(|| {
+            let work = json!(work?);
+            children.iter().position(|c| c["id"] == work)
+        });
+    if let Some(slot) = at.and_then(|at| children.get_mut(at)) {
+        let taken = slot.take();
+        *slot = dock(taken, panels, ids, fold_last);
+    }
+}
+
+/// **The contents of a panel of several `parts`**: each part headed by its
+/// title and parted from the one above by a line, as a menu's groups are. A
+/// part titled `""` has no heading, which makes a first one the panel's
+/// head: what stands above every part. A part with no widget is left out,
+/// and a panel of one part has no heading; `None` when no part has any, so
+/// a window composed without them has an empty panel.
+#[must_use]
+pub fn parted(parts: Vec<(&str, Vec<Value>)>) -> Option<Vec<Value>> {
     let parts: Vec<(&str, Vec<Value>)> = parts
         .into_iter()
         .filter(|(_, widgets)| !widgets.is_empty())
@@ -252,82 +447,15 @@ pub fn parted_section(title: &str, parts: Vec<(&str, Vec<Value>)>) -> Option<Val
         }
         children.extend(widgets);
     }
-    if children.is_empty() {
-        return None;
-    }
-    let mut section = section(title, false, children);
-    section.insert("flow".into(), json!("col"));
-    Some(Value::Object(section))
+    (!children.is_empty()).then_some(children)
 }
 
-/// **A panel under the work**: its `sections` side by side on a strip
-/// that scrolls along x only and is as tall as they are, so every section
-/// is seen at its whole height and a row of them wider than the window is
-/// reached by scrolling it. `None` when there is no section.
-pub fn band(sections: Vec<Value>) -> Option<Value> {
-    if sections.is_empty() {
-        return None;
-    }
-    let name = format!(
-        "{} panel",
-        sections[0]["title"]
-            .as_str()
-            .or_else(|| sections[0]["name"].as_str())
-            .unwrap_or("")
-    );
-    let mut band = json!({
-        "type": "plane",
-        "flow": "row",
-        "axis": "x",
-        "zoom": false,
-        "bars": true,
-        "margin": MARGIN,
-        "gap": MARGIN,
-        "pack": true,
-        "children": sections,
-    });
-    if let Some(map) = band.as_object_mut() {
-        crate::chrome::remember(map, &name, crate::chrome::Kept::Application);
-    }
-    Some(band)
-}
-
-/// Which side of the work a panel stands on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Side {
-    Left,
-    Right,
-    /// Under it, a [`band`].
-    Below,
-}
-
-/// **`panel` beside `work`**, on `side`: the work keeps the weight it had,
-/// and the pair takes the whole of it. Left or right, a divider a drag moves
-/// stands between them; below, the panel is a [`band`] as tall as what it
-/// shows, and the work takes the rest.
-pub fn beside(work: Value, panel: Value, side: Side) -> Value {
-    let (flow, children) = match side {
-        Side::Left => ("row", vec![panel, work]),
-        Side::Right => ("row", vec![work, panel]),
-        Side::Below => ("col", vec![work, panel]),
-    };
-    json!({
-        "type": "layout",
-        "flow": flow,
-        "margin": 0,
-        "split": side != Side::Below,
-        "weight": 1,
-        "children": children,
-    })
-}
-
-/// **The parts of a [`parted`] panel**, each heading with its widgets:
-/// what a test reads it back as.
+/// **The parts of a [`parted`] panel's contents**, each heading with its
+/// widgets: what a test reads it back as.
 #[cfg(test)]
-pub(crate) fn parts_of(panel: &Value) -> Vec<(String, Vec<Value>)> {
+pub(crate) fn parts_of(contents: &[Value]) -> Vec<(String, Vec<Value>)> {
     let mut parts: Vec<(String, Vec<Value>)> = Vec::new();
-    let children = panel["children"][0]["children"].as_array().cloned();
-    for child in children.unwrap_or_default() {
+    for child in contents.iter().cloned() {
         match child["type"].as_str() {
             Some("separator") => {}
             Some("label") if child["muted"] == 1 => {
@@ -342,36 +470,46 @@ pub(crate) fn parts_of(panel: &Value) -> Vec<(String, Vec<Value>)> {
     parts
 }
 
+/// **The work of the dock in a window `tree`**, wherever it stands: what a
+/// test reads the work back from.
+#[cfg(test)]
+pub(crate) fn work_in(tree: &Value) -> Option<&Value> {
+    if tree["type"] == "dock" {
+        return tree["children"].get(0);
+    }
+    tree["children"].as_array()?.iter().find_map(work_in)
+}
+
+/// **The node of panel `name`** in a window `tree`, wherever its dock
+/// stands: what a test reads a panel back from.
+#[cfg(test)]
+pub(crate) fn panel_in<'a>(tree: &'a Value, name: &str) -> Option<&'a Value> {
+    if tree["remember"] == json!(name) && tree.get("panel").is_some() {
+        return Some(tree);
+    }
+    tree["children"]
+        .as_array()?
+        .iter()
+        .find_map(|child| panel_in(child, name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// **A panel of several parts is one section that folds whole**: each
-    /// part headed and parted from the one above by a line, an empty part
-    /// left out, and one part alone headed by the panel's title only.
+    /// **A panel of several parts**: each part headed and parted from the
+    /// one above by a line, an empty part left out, a part titled `""` the
+    /// head with no heading, and one part alone with none.
     #[test]
-    fn a_panel_of_parts_is_one_section() {
+    fn a_panel_of_parts_heads_and_parts_them() {
         let widget = || json!({"type": "toggle"});
-        let panel = parted(
-            "Spectrogram settings",
-            vec![
-                ("Analysis", vec![widget(), widget()]),
-                ("Empty", Vec::new()),
-                ("Display", vec![widget()]),
-            ],
-            200.0,
-        )
+        let contents = parted(vec![
+            ("Analysis", vec![widget(), widget()]),
+            ("Empty", Vec::new()),
+            ("Display", vec![widget()]),
+        ])
         .unwrap();
-        assert_eq!(panel["margin"], json!(MARGIN));
-        let sections = panel["children"].as_array().unwrap();
-        assert_eq!(sections.len(), 1, "one panel");
-        let section = &sections[0];
-        assert_eq!(section["title"], "Spectrogram settings");
-        assert_eq!(section["frame"], true);
-        assert_eq!(section["collapsed"], false);
-        let kinds: Vec<(&str, &str)> = section["children"]
-            .as_array()
-            .unwrap()
+        let kinds: Vec<(&str, &str)> = contents
             .iter()
             .map(|c| {
                 (
@@ -391,22 +529,62 @@ mod tests {
                 ("toggle", ""),
             ]
         );
-        // a part titled "" is the head: no heading above it
-        let headed = parted(
-            "Inspector",
-            vec![("", vec![widget()]), ("File", vec![widget()])],
-            200.0,
-        )
-        .unwrap();
-        let types: Vec<&str> = headed["children"][0]["children"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| c["type"].as_str().unwrap())
-            .collect();
+        let headed = parted(vec![("", vec![widget()]), ("File", vec![widget()])]).unwrap();
+        let types: Vec<&str> = headed.iter().map(|c| c["type"].as_str().unwrap()).collect();
         assert_eq!(types, ["toggle", "separator", "label", "toggle"]);
-        let one = parted("Inspector", vec![("Selection", vec![widget()])], 200.0).unwrap();
-        assert_eq!(one["children"][0]["children"], json!([widget()]));
-        assert!(parted("Inspector", vec![("Selection", Vec::new())], 200.0).is_none());
+        assert_eq!(
+            parted(vec![("Selection", vec![widget()])]).unwrap(),
+            [widget()]
+        );
+        assert!(parted(vec![("Selection", Vec::new())]).is_none());
+    }
+
+    /// **A window's dock stands in place of its work**, each panel a node
+    /// that says its kind, its edge, its length, whether it is shown, the
+    /// name it keeps under and the id it reports with; a hidden panel is
+    /// empty.
+    #[test]
+    fn the_dock_takes_the_place_of_the_work() {
+        let mut tree = json!({"type": "window", "children": [
+            {"type": "layout", "id": 1}, {"type": "plot", "id": 2, "weight": 1}]});
+        let ids: Ids = [("panel:mixer".to_string(), 30)].into();
+        let panels = [
+            Panel::beside("files", "Files", Edge::Left, 200.0)
+                .showing(Some(vec![json!({"type": "toggle"})])),
+            Panel::band("mixer", "Mixer").showing(None),
+        ];
+        dock_work(&mut tree, None, &panels, &ids, true);
+        let dock = &tree["children"][1];
+        assert_eq!(dock["type"], "dock");
+        assert_eq!(dock["dock_fold_last"], 1);
+        assert_eq!(dock["children"][0]["id"], 2, "the work first");
+        let files = &dock["children"][1];
+        assert_eq!(
+            (
+                &files["panel"],
+                &files["side"],
+                &files["w"],
+                &files["shown"]
+            ),
+            (
+                &json!("beside"),
+                &json!("left"),
+                &json!(200.0),
+                &json!(true)
+            )
+        );
+        assert_eq!(files["remember"], "files");
+        assert!(files.get("id").is_none(), "not numbered");
+        let mixer = &dock["children"][2];
+        assert_eq!(
+            (
+                &mixer["panel"],
+                &mixer["side"],
+                &mixer["shown"],
+                &mixer["id"]
+            ),
+            (&json!("band"), &json!("bottom"), &json!(false), &json!(30))
+        );
+        assert_eq!(mixer["children"], json!([]));
     }
 }

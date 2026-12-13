@@ -13,7 +13,7 @@ const GAIN_MAX: f64 = 1.0;
 
 /// **The gain envelope's panel**: what it is called, and its one widget,
 /// the Apply the Process menu also names.
-const PANEL: &str = "Gain envelope";
+pub(super) const PANEL: &str = "Gain envelope";
 pub(super) const APPLY: &str = "envelope:apply";
 
 /// The widgets of the envelope's panel, by name.
@@ -151,15 +151,15 @@ impl AudioEditor {
         (None, corrections)
     }
 
-    /// **The gain envelope's section of the column beside the take**,
-    /// while the curve is shown and the window numbered its widget.
-    pub(super) fn envelope_section(&self) -> Option<Value> {
+    /// **What the gain envelope's panel shows**, while the curve is shown
+    /// and the window numbered its widget.
+    pub(super) fn envelope_contents(&self) -> Option<Vec<Value>> {
         let &id = self.window_state.dialogs.ids.get(APPLY)?;
         if !self.envelope_panel() || !self.open_files.open {
             return None;
         }
         let apply = json!({"type": "button", "id": id, "label": "Apply"});
-        crate::panels::parted_section(PANEL, vec![("", vec![apply])])
+        crate::panels::parted(vec![("", vec![apply])])
     }
 
     /// **A widget of the envelope's panel spoke**: its Apply renders the
@@ -600,29 +600,19 @@ mod tests {
         assert!(e.envelope_panel());
         assert_eq!(e.file.presentation.edit_layer, "points");
         assert!(panel(&mut e));
-        // **one column beside the take**: the processes' section and the
-        // envelope's, one under the other, as the multitrack's
+        // **both beside the take**, the processes' panel and the envelope's,
+        // one under the other on its right
         e.turn_verb(&json!({"verb": "show_panel:processes"}), 1)
             .unwrap()
             .unwrap();
         let tree: Value = serde_json::from_str(&call_json(&mut e, &window)).unwrap();
-        fn columns(tree: &Value, found: &mut Vec<Vec<String>>) {
-            let titles: Vec<String> = tree["children"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|c| c["title"].as_str().map(str::to_string))
-                .collect();
-            if tree["type"] == "plane" && !titles.is_empty() {
-                found.push(titles);
-            }
-            for child in tree["children"].as_array().into_iter().flatten() {
-                columns(child, found);
-            }
+        for name in ["processes", "gain_envelope"] {
+            let panel = crate::panels::panel_in(&tree, name).unwrap();
+            assert_eq!(
+                (&panel["shown"], &panel["side"]),
+                (&json!(true), &json!("right"))
+            );
         }
-        let mut found = Vec::new();
-        columns(&tree, &mut found);
-        assert_eq!(found, [vec!["Processes".to_string(), PANEL.to_string()]]);
         e.turn_verb(&json!({"verb": "hide_panel:processes"}), 1)
             .unwrap()
             .unwrap();

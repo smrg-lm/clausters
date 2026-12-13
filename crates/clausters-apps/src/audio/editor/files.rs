@@ -553,34 +553,20 @@ impl AudioEditor {
         }]
     }
 
-    pub(super) fn compose_files(&self, tree: &mut Value) {
-        let Some(widget) = self.window_state.files_widget else {
-            return;
-        };
+    /// **What the file list's panel shows**: the list and the inspector
+    /// under it, when it is shown and the window numbered the list.
+    pub(super) fn files_contents(&self) -> Option<Vec<Value>> {
+        let widget = self.window_state.files_widget?;
         if !self.window_state.files_visible {
-            return;
+            return None;
         }
         let (rows, selected) = self.file_rows();
-        // Chrome and dialogs stay outside the editing row. The independent
-        // list is a table; its selection is the application's focused file.
-        let Some(children) = tree.get_mut("children").and_then(Value::as_array_mut) else {
-            return;
-        };
-        let index = children
-            .iter()
-            .position(|c| c["weight"].as_f64().is_some_and(|w| w > 0.0));
-        if let Some(index) = index {
-            let picture = children.remove(index);
-            children.insert(
-                index,
-                json!({"type": "layout", "flow": "row", "margin": 0, "weight": 1,
-                "children": [crate::inspector::under(
-                    FILES.table(widget, &rows, &selected),
-                    self.inspector_panel(),
-                ), picture]}),
-            );
-        }
+        Some(vec![crate::inspector::under(
+            FILES.table(widget, &rows, &selected),
+            self.inspector_panel(),
+        )])
     }
+
     /// **Whether the take is a file not written yet**: a save has nowhere to
     /// go until a path is given.
     pub fn untitled(&self) -> bool {
@@ -975,6 +961,7 @@ impl crate::application::objects::Owner for AudioEditor {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
 
     #[test]
     fn the_file_list_is_an_independent_hideable_widget_on_the_left() {
@@ -984,12 +971,21 @@ mod tests {
         editor.window_state.bare = true;
         editor.window_state.files_widget = Some(20);
         let tree = editor.window(10, None);
-        assert_eq!(tree["children"][0]["flow"], "row");
-        assert_eq!(tree["children"][0]["children"][0]["id"], 20);
-        assert_eq!(tree["children"][0]["children"][0]["type"], "table");
-        assert_eq!(tree["children"][0]["children"][1]["id"], 10);
+        let dock = &tree["children"][0];
+        assert_eq!(dock["type"], "dock");
+        assert_eq!(dock["children"][0]["id"], 10, "the take is the work");
+        let files = crate::panels::panel_in(&tree, "files").unwrap();
+        assert_eq!(
+            (&files["side"], &files["shown"]),
+            (&json!("left"), &json!(true))
+        );
+        assert_eq!(files["children"][0]["id"], 20);
+        assert_eq!(files["children"][0]["type"], "table");
         editor.window_state.files_visible = false;
-        assert_eq!(editor.window(10, None)["children"][0]["id"], 10);
+        let tree = editor.window(10, None);
+        let files = crate::panels::panel_in(&tree, "files").unwrap();
+        assert_eq!(files["shown"], false, "hidden, where it stood");
+        assert_eq!(files["children"], json!([]));
     }
 
     /// **The inspector stands under the list** when the window numbered its
@@ -1007,10 +1003,10 @@ mod tests {
             editor.window_state.dialogs.ids.insert(name, 30 + i as i32);
         }
         let tree = editor.window(10, None);
-        let left = &tree["children"][0]["children"][0];
+        let left = &crate::panels::panel_in(&tree, "files").unwrap()["children"][0];
         assert_eq!(left["flow"], "col");
         assert_eq!(left["children"][0]["id"], 20, "the list first");
-        let parts = crate::panels::parts_of(&left["children"][1]);
+        let parts = crate::panels::parts_of(left["children"][1]["children"].as_array().unwrap());
         // the Analyze button heads the panel, then the File table
         assert_eq!(parts[0].1[0]["name"], crate::inspector::ANALYZE);
         let file = parts[1].1[0]["rows"].as_array().unwrap().clone();
@@ -1058,9 +1054,10 @@ mod tests {
         editor.window_state.bare = true;
         editor.window_state.files_widget = Some(20);
         let tree = editor.window(10, None);
-        let row = &tree["children"][0]["children"];
-        assert_eq!(row[0]["takes"]["kind"], "files", "the list takes them");
-        assert_eq!(row[1]["takes"], row[0]["takes"], "and so does the take");
+        let list = &crate::panels::panel_in(&tree, "files").unwrap()["children"][0];
+        let take = &tree["children"][0]["children"][0];
+        assert_eq!(list["takes"]["kind"], "files", "the list takes them");
+        assert_eq!(take["takes"], list["takes"], "and so does the take");
         let paths = json!(["/in/a.wav", "/in/b.flac"]).to_string();
         let drop = |widget: i64| super::Event {
             addr: "/gui_event".into(),

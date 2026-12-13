@@ -3699,6 +3699,21 @@ itself, and its last milestone counts what went.
   `docs/app-behavior.md`, "Checking a change", run for each; both
   clients' examples that show panels run; `clausters-apps` shorter by what
   the applications no longer place, counted in the commit.
+  *(In progress 2026-12-13: every application declares its dock through
+  `panels::{Panel, dock, dock_work}`; `panels::column`, `beside`, `band`,
+  `section` and `Side` are deleted, and the mixer's own tabs with them
+  (the mixer, the routing and the links are band panels, tabs of one
+  band); the score's palettes are panels with `dock_fold_last` and
+  `dock_folded`, shown and hidden by name; a panel's close mark is
+  reported and recorded (`panels::reported`); a window holding a dock is
+  a bare pane of the host's dock. Left: the ground under an in-window
+  dock's work draws lighter than the window's ground did (an A/B capture
+  of an empty multitrack shows 38 against 30 over the tracks; the dock's
+  own fill was taken out and the cause is still to find); the rule "A
+  panel under the work is seen at its whole height" in
+  `docs/app-behavior.md` rewritten for the band; the `gui-apps` skill's
+  `panels` row; the manual's chapters that describe the columns; the
+  examples that show panels run by hand; the web suite.)*
 
 - ⬜ **X80 - The panels' layout kept with the project.** The renaming the
   code editor keeps its arrangement with

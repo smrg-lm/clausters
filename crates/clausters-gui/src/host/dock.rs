@@ -205,6 +205,10 @@ pub struct PaneLook {
     pub icon: Option<String>,
     /// Whether its panel may fold to its bar (`dock_fold`).
     pub fold: bool,
+    /// **Whether its window is a dock of its own** (a `dock` element): its
+    /// panels have their bars, and the pane, a panel of the host's dock, has
+    /// none, so a panel has one header.
+    pub docked: bool,
 }
 
 pub use super::header::Band;
@@ -634,6 +638,9 @@ impl Dock {
         };
         if modified || tip || icon {
             self.dirty.chrome = true;
+        }
+        if self.leaves == Leaves::Windows {
+            self.set_bare(def_id, look.docked);
         }
     }
 

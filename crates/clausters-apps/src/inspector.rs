@@ -33,7 +33,7 @@ pub const STATISTICS: &str = "inspector:statistics";
 pub const ANALYZE: &str = "inspector:analyze";
 
 /// How wide the inspector stands: the list's width.
-const WIDTH: f64 = 260.0;
+pub const WIDTH: f64 = 260.0;
 
 /// The width of the first column, the fields' names.
 const FIELD_W: f64 = 104.0;
@@ -326,18 +326,19 @@ pub fn panel(ids: &crate::forms::Ids, shown: Shown<'_>) -> Option<Value> {
     let file_rows = shown.file.map(Inspected::rows).unwrap_or_default();
     let button = json!({"type": "button", "id": analyze, "name": ANALYZE,
         "label": "Analyze statistics", "enabled": shown.file.is_some()});
-    crate::panels::parted(
-        "Inspector",
-        vec![
-            // the head: in view whatever the File table holds
-            ("", vec![button]),
-            ("File", vec![table(file, FILE, file_rows)]),
-            (
-                "Statistics",
-                vec![table(statistics, STATISTICS, statistics_rows(shown.report))],
-            ),
-        ],
-        WIDTH,
+    let contents = crate::panels::parted(vec![
+        // the head: in view whatever the File table holds
+        ("", vec![button]),
+        ("File", vec![table(file, FILE, file_rows)]),
+        (
+            "Statistics",
+            vec![table(statistics, STATISTICS, statistics_rows(shown.report))],
+        ),
+    ])?;
+    // scrolled on its own, under the list that takes what it leaves
+    Some(
+        json!({"type": "plane", "flow": "col", "axis": "y", "zoom": false, "bars": true,
+        "margin": crate::panels::MARGIN, "pack": true, "children": contents}),
     )
 }
 
@@ -459,7 +460,11 @@ mod tests {
             file: Some(&file),
             report: Some(&report),
         };
-        let parts = crate::panels::parts_of(&panel(&ids(), shown).unwrap());
+        let parts = crate::panels::parts_of(
+            panel(&ids(), shown).unwrap()["children"]
+                .as_array()
+                .unwrap(),
+        );
         // the button heads the panel, above a File table of any length
         assert_eq!(parts[0].0, "");
         assert_eq!(parts[0].1[0]["name"], ANALYZE);

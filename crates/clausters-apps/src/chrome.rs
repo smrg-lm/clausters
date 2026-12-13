@@ -514,6 +514,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:arrange"),
             entry(app, "toggle_panel:mixer"),
             entry(app, "toggle_panel:routing"),
+            entry(app, "toggle_panel:links"),
             entry(app, "reset_heights"),
             entry(app, "compact_tracks"),
         ]);

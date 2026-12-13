@@ -125,7 +125,7 @@ impl MultitrackEditor {
 
     /// **The panel's section**, or `None` when it is hidden or the holder
     /// numbered none of its widgets.
-    pub(super) fn arrange_section(&self) -> Option<Value> {
+    pub(super) fn arrange_contents(&self) -> Option<Vec<Value>> {
         if !self.arrange_panel || !self.has_document() || !self.dialogs.ids.contains_key(SECTIONS) {
             return None;
         }
@@ -252,15 +252,12 @@ impl MultitrackEditor {
         } else {
             "Takes (hold a box)"
         };
-        crate::panels::parted_section(
-            "Arrange",
-            vec![
-                ("Sections", sections),
-                ("Chain", chain),
-                ("Snapshots", snapshots),
-                (takes_title, takes),
-            ],
-        )
+        crate::panels::parted(vec![
+            ("Sections", sections),
+            ("Chain", chain),
+            ("Snapshots", snapshots),
+            (takes_title, takes),
+        ])
     }
 
     /// **A widget of the panel spoke**: `None` for a widget that is not the

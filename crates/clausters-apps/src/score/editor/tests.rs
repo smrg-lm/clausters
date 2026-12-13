@@ -1605,7 +1605,7 @@ fn a_transformation_asks_for_its_parameter() {
 
 /// The palettes' entries, numbered from 400 in the order the crate names them.
 fn entries() -> palettes::Ids {
-    palettes::names()
+    palettes::numbered()
         .into_iter()
         .enumerate()
         .map(|(i, name)| (name, 400 + i as i32))
@@ -1622,14 +1622,18 @@ fn the_palettes_stand_beside_the_page_and_an_entry_is_a_verb_over_the_selection(
             ..Chrome::default()
         },
     );
-    // a row split between the column of palettes and the page's scroll
+    // the page's scroll the work of a dock, a palette a panel of it, the
+    // last open one folding too
     let work = &tree["children"][0];
+    assert_eq!(work["type"], "dock");
+    assert_eq!(work["dock_fold_last"], 1);
+    assert_eq!(work["children"][0]["type"], "plane");
+    let notes = crate::panels::panel_in(&tree, "notes").expect("a palette");
     assert_eq!(
-        (work["flow"].as_str(), work["split"].as_bool()),
-        (Some("row"), Some(true))
+        (&notes["title"], &notes["side"]),
+        (&json!("Notes"), &json!("left"))
     );
-    assert!(work["children"][0]["children"][0]["title"].is_string());
-    assert_eq!(work["children"][1]["type"], "plane");
+    assert!(notes["id"].is_i64(), "numbered, so its close mark reports");
     // the door names the entries for a caller to number
     let names: Value =
         serde_json::from_str(&call_json(&mut editor, r#"{"verb": "palettes"}"#)).unwrap();
@@ -2678,4 +2682,50 @@ fn files_dropped_on_the_score_open_in_windows_of_their_own() {
         assert_eq!(out.opens, ["/music/a.mei"], "over widget {widget}");
         assert!(!out.changed);
     }
+}
+
+/// **A palette is shown, hidden and switched by its name**, from a key, the
+/// View menu or a script: the window told its panel's `shown` and the menu
+/// its check, composing nothing again; its close mark is recorded the same;
+/// a name the window has no palette by is refused.
+#[test]
+fn a_palette_is_shown_and_hidden_by_its_name() {
+    let mut editor = ScoreEditor::new(shared(), 1);
+    editor.window(
+        IDS,
+        Chrome {
+            palettes: entries(),
+            ..Chrome::default()
+        },
+    );
+    call_json(&mut editor, r#"{"verb": "sync", "window": 1}"#);
+    let shown = |e: &mut ScoreEditor| -> Value {
+        serde_json::from_str(&call_json(e, r#"{"verb": "panels"}"#)).unwrap()
+    };
+    assert_eq!(shown(&mut editor)["lines"], true);
+    let verb = |tag: &str| Event {
+        addr: "/gui_event".into(),
+        args: vec![json!(1), json!(2), json!(1), json!(tag)],
+    };
+    let out = editor.event(&verb("hide_panel:lines"), 1);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    let id = entries()["panel:lines"];
+    assert!(told.contains(&format!(r#""widget":{id}"#)), "{told}");
+    assert!(told.contains(r#""shown":false"#), "{told}");
+    assert!(
+        told.contains(r#""checked":false"#),
+        "the menu's check: {told}"
+    );
+    assert_eq!(shown(&mut editor)["lines"], false);
+    editor.event(&verb("toggle_panel:lines"), 2);
+    assert_eq!(shown(&mut editor)["lines"], true);
+    let close = Event {
+        addr: "/gui_event".into(),
+        args: vec![json!(id), json!(3), json!(0), json!("shown"), json!(0)],
+    };
+    editor.event(&close, 3);
+    assert_eq!(shown(&mut editor)["lines"], false, "the close mark");
+    let out = editor.event(&verb("show_panel:mixer"), 4);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("no panel named mixer"), "{told}");
 }

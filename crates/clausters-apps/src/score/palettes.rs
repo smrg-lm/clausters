@@ -8,10 +8,11 @@
 //! labelled with the engraver's own symbol where it has one ([`codes`]), and
 //! what it says when the pointer rests on it is what the element is.
 //!
-//! The groups are titled sections that fold on their title strip, which is
-//! the host's to remember; the entries are named here ([`names`]) and
-//! numbered by the caller, as the tools are, and a window composed without
-//! them has no palettes.
+//! Each group is a panel of the window's dock ([`crate::panels`]), one under
+//! the other on the page's left, that folds to its bar and closes; the last
+//! open one folds too, the room under the bars left empty. The entries are
+//! named here ([`names`]) and numbered by the caller, as the tools are, and a
+//! window composed without them has no palettes.
 //!
 //! **Only what the model holds and the engraver draws is offered.** An
 //! element the engraver draws and the model has no item or field for has no
@@ -28,6 +29,7 @@ use clausters_notation::glyph_char;
 
 use super::icons;
 use super::tools::Outlines;
+use crate::panels::{Edge, Panel};
 
 /// The caller's widget id for each entry it numbered, by the entry's name.
 pub type Ids = BTreeMap<String, i32>;
@@ -767,6 +769,16 @@ pub fn names() -> Vec<String> {
         .collect()
 }
 
+/// **Every entry and every palette, by name**, for a caller to number: a
+/// palette is a panel, which reports its close mark.
+#[must_use]
+pub fn numbered() -> Vec<String> {
+    let mut names = names();
+    let panels: Vec<&str> = groups().iter().map(|g| g.name).collect();
+    names.extend(crate::panels::names(&panels));
+    names
+}
+
 /// **Every codepoint an entry is drawn with**: what the editor asks the
 /// engraver's outlines for, beside the tools'.
 #[must_use]
@@ -798,13 +810,14 @@ fn cols_of(group: &str) -> usize {
     }
 }
 
-/// **The palettes**, as the column the window holds beside the page -- or
-/// `None` when the caller numbered no entry. An entry whose symbol is in
-/// `outlines` is labelled with it; a palette none of whose entries was
-/// numbered is left out.
+/// **The palettes**, each a panel of the window's dock on the page's left,
+/// one under the other, those `shown` says hidden hidden. An entry whose
+/// symbol is in `outlines` is labelled with it; a palette none of whose
+/// entries was numbered is left out, and none is when the caller numbered no
+/// entry.
 #[must_use]
-pub fn column(ids: &Ids, outlines: &Outlines) -> Option<Value> {
-    let sections: Vec<Value> = groups()
+pub fn panels(ids: &Ids, outlines: &Outlines, shown: &dyn Fn(&str) -> bool) -> Vec<Panel> {
+    groups()
         .into_iter()
         .filter_map(|group| {
             let buttons: Vec<Value> = group
@@ -832,16 +845,23 @@ pub fn column(ids: &Ids, outlines: &Outlines) -> Option<Value> {
                 })
                 .collect();
             (!buttons.is_empty()).then(|| {
-                let mut section = crate::panels::section(group.title, group.folded, buttons);
-                section.insert("flow".into(), json!("grid"));
-                section.insert("cols".into(), json!(cols_of(group.name)));
-                Value::Object(section)
+                let grid = json!({"type": "layout", "flow": "grid", "margin": 0,
+                    "cols": cols_of(group.name), "hug": true, "children": buttons});
+                let mut panel = Panel::beside(group.name, group.title, Edge::Left, WIDTH)
+                    .showing(Some(vec![grid]));
+                panel.shown = shown(group.name);
+                panel.folded = group.folded;
+                panel
             })
         })
-        .collect();
-    // **The column scrolls**: how tall it is depends on which sections are
-    // open, which is the host's to know (`crate::panels`).
-    crate::panels::column(sections, WIDTH)
+        .collect()
+}
+
+/// **The palettes by name, each with its title**, in the order the window
+/// shows them.
+#[must_use]
+pub fn titled() -> Vec<(&'static str, &'static str)> {
+    groups().iter().map(|g| (g.name, g.title)).collect()
 }
 
 /// **The editor's verb the entry `name` asks for when it reports `tag`** --
@@ -908,14 +928,19 @@ mod tests {
         assert_eq!(read("stacc", "click"), None);
     }
 
-    #[test]
-    fn the_column_holds_a_folding_section_per_palette() {
-        let column = column(&ids(), &Outlines::new()).expect("numbered");
-        let sections = column["children"].as_array().unwrap();
-        let titles: Vec<&str> = sections
+    /// The entries of `panels`, palette by palette.
+    fn entries_of(panels: &[Panel]) -> Vec<Vec<Value>> {
+        panels
             .iter()
-            .filter_map(|s| s["title"].as_str())
-            .collect();
+            .map(|p| p.contents[0]["children"].as_array().unwrap().clone())
+            .collect()
+    }
+
+    #[test]
+    fn the_palettes_are_a_folding_panel_each() {
+        let panels = panels(&ids(), &Outlines::new(), &|_| true);
+        assert!(panels.iter().all(|p| p.folds && p.edge == Edge::Left));
+        let titles: Vec<&str> = panels.iter().map(|p| p.title.as_str()).collect();
         assert_eq!(
             titles,
             vec![
@@ -932,26 +957,26 @@ mod tests {
                 "Staves"
             ]
         );
-        // a section folds on its title strip, and the last ones open folded
-        assert!(sections.iter().all(|s| s["collapsed"].is_boolean()));
-        assert_eq!(sections[7]["collapsed"], true);
-        assert_eq!(sections[2]["children"].as_array().unwrap().len(), 12);
+        // the last ones open folded
+        assert!(panels[7].folded && !panels[2].folded);
+        let entries = entries_of(&panels);
+        assert_eq!(entries[2].len(), 12);
         // every entry says what the element is, and is drawn at a symbol's size
-        let button = &sections[2]["children"][0];
+        let button = &entries[2][0];
         assert_eq!(button["label"], ".");
         assert!(button["tip"].as_str().unwrap().starts_with("Staccato: "));
         assert_eq!(button["text_size"], SYMBOL_SIZE);
-        // the column is a plane that flows its sections, so it scrolls when
-        // they are taller than the window; wide symbols get one cell fewer
+        // a grid of entries, wide symbols one cell fewer
         assert_eq!(
-            (&column["type"], &column["flow"]),
-            (&json!("plane"), &json!("col"))
-        );
-        assert_eq!(column["axis"], "y");
-        assert_eq!(
-            (&sections[2]["cols"], &sections[6]["cols"]),
+            (
+                &panels[2].contents[0]["cols"],
+                &panels[6].contents[0]["cols"]
+            ),
             (&json!(5), &json!(4))
         );
+        // a palette hidden says so, and keeps what it shows
+        let hidden = super::panels(&ids(), &Outlines::new(), &|name| name != "lines");
+        assert!(!hidden[4].shown && !hidden[4].contents.is_empty());
     }
 
     /// **No entry is a word where a symbol can be drawn**: with the table
@@ -989,9 +1014,8 @@ mod tests {
             .map(|code| (code.to_string(), "M0 0h10v10h-10z".to_string()))
             .collect();
         icons::complete(&mut outlines);
-        let column = column(&ids(), &outlines).expect("numbered");
-        for section in column["children"].as_array().unwrap() {
-            for entry in section["children"].as_array().unwrap() {
+        for entries in entries_of(&panels(&ids(), &outlines, &|_| true)) {
+            for entry in &entries {
                 let label = entry["label"].as_str().unwrap();
                 if entry.get("text_size").is_none() {
                     assert!(label.is_ascii(), "{}: {label}", entry["tip"]);
@@ -1014,12 +1038,11 @@ mod tests {
             .map(|(name, id)| (name.to_string(), id))
             .collect();
         let outlines: Outlines = [("E4A2".to_string(), "M0 0h1v1z".to_string())].into();
-        let column = column(&some, &outlines).expect("two entries");
-        let sections = column["children"].as_array().unwrap();
+        let sections = entries_of(&panels(&some, &outlines, &|_| true));
         assert_eq!(sections.len(), 2, "a palette with no entry is left out");
-        assert_eq!(sections[0]["children"][0]["label"], "\u{E4A2}");
-        assert_eq!(sections[1]["children"][0]["label"], "slur");
-        assert!(super::column(&Ids::new(), &outlines).is_none());
+        assert_eq!(sections[0][0]["label"], "\u{E4A2}");
+        assert_eq!(sections[1][0]["label"], "slur");
+        assert!(panels(&Ids::new(), &outlines, &|_| true).is_empty());
         // every symbol asked for is a codepoint
         assert!(codes().iter().all(|code| glyph_char(code).is_some()));
     }

@@ -209,7 +209,7 @@ impl MultitrackEditor {
 
     /// **The effects' panel's section**, or `None` when it is hidden or
     /// the holder numbered none of its widgets.
-    pub(super) fn effects_section(&self) -> Option<Value> {
+    pub(super) fn effects_contents(&self) -> Option<Vec<Value>> {
         if !self.effects_panel || !self.has_document() || !self.dialogs.ids.contains_key(OWNER) {
             return None;
         }
@@ -241,7 +241,7 @@ impl MultitrackEditor {
         }
         let mut all: Vec<(&str, Vec<Value>)> = vec![("", vec![choice])];
         all.extend(parts.iter().map(|(t, w)| (t.as_str(), w.clone())));
-        crate::panels::parted_section("Effects", all)
+        crate::panels::parted(all)
     }
 
     /// **What the effects' panel is corrected with**, when the chain it

@@ -155,6 +155,8 @@ pub struct ScoreEditor {
     dialogs: dialogs::Dialogs,
     /// The palettes' entries, by name ([`palettes::names`]).
     palettes: palettes::Ids,
+    /// The palettes a hand or a verb hid, by name.
+    palettes_hidden: std::collections::BTreeSet<String>,
     /// The file the score is saved to: the one it was read from, or the last
     /// one a save named. `None` for a score that has no file yet.
     path: Option<String>,
@@ -348,6 +350,7 @@ impl ScoreEditor {
             tools: tools::Ids::new(),
             dialogs: dialogs::Dialogs::default(),
             palettes: palettes::Ids::new(),
+            palettes_hidden: std::collections::BTreeSet::new(),
             path: None,
             saved,
             saves: 0,
@@ -622,7 +625,10 @@ impl ScoreEditor {
             toolbar: tools::toolbar(&self.tools, &self.input(), &outlines),
             dialogs: self.dialogs.dialogs(dialogs::forms()),
             ask_close: crate::closing::window_asks(self),
-            palettes: palettes::column(&self.palettes, &outlines),
+            palettes: palettes::panels(&self.palettes, &outlines, &|name| {
+                !self.palettes_hidden.contains(name)
+            }),
+            palette_ids: &self.palettes,
             glyphs: &outlines,
         })
     }
@@ -872,7 +878,27 @@ impl ScoreEditor {
             dialogs: self.dialogs.numbered(dialogs::forms()),
             document: self.document,
             looping: self.looping,
+            palettes: &self.palette_entries(),
         })
+    }
+
+    /// **The View menu's entries for the palettes**: each one's title, its
+    /// entry's verb and whether it is shown; none in a window composed
+    /// without them.
+    fn palette_entries(&self) -> Vec<(&'static str, String, bool)> {
+        if self.palettes.is_empty() {
+            return Vec::new();
+        }
+        palettes::titled()
+            .into_iter()
+            .map(|(name, title)| {
+                (
+                    title,
+                    crate::panels::entry(name),
+                    !self.palettes_hidden.contains(name),
+                )
+            })
+            .collect()
     }
 
     /// The page setup the score is on: the one somebody chose, or the default.
@@ -1787,7 +1813,31 @@ impl ScoreEditor {
         }
         let verb = args.get(4).map(text).unwrap_or_default();
         let state = args.get(5).map(int);
+        if self.panel_verb(message, &verb, out) {
+            return;
+        }
         self.answer_pick(message, &verb, state, out);
+    }
+
+    /// **A panel verb** (a palette shown, hidden or switched), from the
+    /// View menu, a key or a script: answered, and whether it was one.
+    fn panel_verb(
+        &mut self,
+        message: &conversation::Message,
+        verb: &str,
+        out: &mut Outcome,
+    ) -> bool {
+        let Some((reason, corrections)) = crate::panels::turn(self, verb, out) else {
+            return false;
+        };
+        out.turn = Kind::Route;
+        out.answer = Some(conversation::answer(
+            message.seq,
+            out.version,
+            reason,
+            corrections,
+        ));
+        true
     }
 
     /// **What the menu's verb `verb` asks, answered**: a pick of the bar,
@@ -1956,6 +2006,10 @@ impl ScoreEditor {
         }
         if let Some(name) = self.dialogs.name(widget).map(str::to_string) {
             return self.form_said(&name, tag, values, out);
+        }
+        // a palette's close mark, recorded as its verb would be
+        if let Some(name) = crate::panels::named(&self.palettes, widget).map(str::to_string) {
+            return crate::panels::reported(self, &name, tag, values, out);
         }
         // an entry of a palette is a verb over what is selected
         if let Some(name) = self.palette_entry(widget) {
@@ -2556,6 +2610,9 @@ impl Converse for ScoreEditor {
         if message.addr != "/gui_event" || !message.is_window {
             return false;
         }
+        if self.panel_verb(message, &message.tag, out) {
+            return true;
+        }
         match message.tag.as_str() {
             "menu" => self.pick(message, args, out),
             // the window's file, by its keys: the menu's verbs
@@ -2700,6 +2757,47 @@ fn dressed(mut editor: ScoreEditor, opened: Opened) -> ScoreEditor {
     editor
 }
 
+/// **The score editor's panels**: its palettes, each by its name. Whether
+/// one is shown is told to the window as its panel's `shown` and to the
+/// View menu, which composes nothing again.
+impl crate::panels::Panels for ScoreEditor {
+    type Out = Outcome;
+
+    fn panels(&self) -> Vec<(&'static str, bool)> {
+        if self.palettes.is_empty() {
+            return Vec::new();
+        }
+        palettes::titled()
+            .into_iter()
+            .map(|(name, _)| (name, !self.palettes_hidden.contains(name)))
+            .collect()
+    }
+
+    fn show_panel(
+        &mut self,
+        name: &str,
+        shown: bool,
+        _out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if shown {
+            self.palettes_hidden.remove(name);
+        } else {
+            self.palettes_hidden.insert(name.to_string());
+        }
+        let mut corrections: Vec<Correction> = self
+            .palettes
+            .get(&crate::panels::names(&[name])[0])
+            .map(|id| Correction {
+                widget: i64::from(*id),
+                props: json!({"shown": shown}),
+            })
+            .into_iter()
+            .collect();
+        corrections.extend(self.chrome());
+        (None, corrections)
+    }
+}
+
 /// **One verb of the editor's own door**, over JSON:
 ///
 /// - `window` -- `widget` (the page), `scroll`, `status`, `tools` (the id of
@@ -2787,7 +2885,7 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
             chrome
                 .tools
                 .retain(|name, _| tools::TOOLS.contains(&name.as_str()));
-            let entries = palettes::names();
+            let entries = palettes::numbered();
             chrome.palettes.retain(|name, _| entries.contains(name));
             editor
                 .window(
@@ -2807,7 +2905,8 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
         }
         "tools" => json!({"tools": tools::TOOLS}).to_string(),
         "dialogs" => json!({"dialogs": dialogs::names()}).to_string(),
-        "palettes" => json!({"palettes": palettes::names()}).to_string(),
+        "palettes" => json!({"palettes": palettes::numbered()}).to_string(),
+        crate::panels::READ => crate::panels::read(editor).to_string(),
         "chrome" => json!({"chrome": !editor.bare}).to_string(),
         "props" => {
             let widget = id("widget").unwrap_or(0);

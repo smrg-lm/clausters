@@ -301,6 +301,9 @@ pub const EVENTS_PANEL: &str = "events";
 /// beyond its boxes.
 pub const DISPLAY_PANEL: &str = "display";
 
+/// Every panel of the roll's window, by name.
+const PANELS: &[&str] = &[EVENTS_PANEL, DISPLAY_PANEL];
+
 /// **The notes editor's panels**: the events and the display settings.
 impl crate::panels::Panels for NotesEditor {
     type Out = Outcome;
@@ -1065,8 +1068,7 @@ impl NotesEditor {
                 chrome::menu(App::Notes, !self.view, self.asks),
                 chrome::toolbar(App::Notes, None),
             );
-            self.compose_panel(&mut window);
-            self.compose_display(&mut window);
+            self.compose_panels(&mut window);
             self.display_lanes = self.display_panel.then(|| self.display_lane_names());
             // **the dialogs stand over the window**, closed but the one up
             if let (Some(held), Some(children)) = (
@@ -1188,36 +1190,33 @@ impl NotesEditor {
             && self.display_lanes.as_ref() != Some(&self.display_lane_names())
     }
 
-    fn compose_display(&self, window: &mut Value) {
-        if !self.display_panel {
-            return;
-        }
+    /// **The panels beside the roll**: the inspector and the list of the
+    /// events, and the display settings, each shown as the window says; the
+    /// roll tells what the hand marks while the inspector is shown.
+    fn compose_panels(&self, window: &mut Value) {
+        use crate::panels::{Edge, Panel};
+        let ids = &self.dialogs.ids;
+        let events = self.panel.then(|| self.events_contents()).flatten();
+        let shows_events = events.is_some();
         let lanes = roll::lanes(&self.held());
-        let notation = self.notation();
-        let Some(column) = self.display.panel(&self.dialogs.ids, &lanes, notation) else {
-            return;
-        };
-        let Some(children) = window.get_mut("children").and_then(Value::as_array_mut) else {
-            return;
-        };
-        // the work, wherever the chrome and the other panel put it: the
-        // child that takes the window's room
-        if let Some(index) = children
-            .iter()
-            .position(|c| c["weight"].as_f64().is_some_and(|w| w > 0.0))
-            .or_else(|| {
-                let roll = self.widget.map(|w| json!(w));
-                children
-                    .iter()
-                    .position(|c| roll.as_ref().is_some_and(|r| &c["id"] == r))
-            })
+        let display = self
+            .display_panel
+            .then(|| self.display.panel(ids, &lanes, self.notation()))
+            .flatten();
+        let panels = [
+            Panel::beside(EVENTS_PANEL, panel::TITLE, Edge::Right, panel::WIDTH).showing(events),
+            Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
+                .showing(display),
+        ];
+        if shows_events
+            && let Some(children) = window.get_mut("children").and_then(Value::as_array_mut)
+            && let Some(roll) = children
+                .iter_mut()
+                .find(|c| self.widget.is_some_and(|w| c["id"] == json!(w)))
         {
-            let work = children.remove(index);
-            children.insert(
-                index,
-                crate::panels::beside(work, column, crate::panels::Side::Right),
-            );
+            roll["tell_marks"] = json!(1);
         }
+        crate::panels::dock_work(window, self.widget, &panels, ids, false);
     }
 
     /// What the display panel's widgets are corrected with: none while it is
@@ -1261,42 +1260,19 @@ impl NotesEditor {
         self.set_display(&request)
     }
 
-    /// **The panel beside the roll**, when it is shown and the window
-    /// numbered its widgets; the roll then tells what the hand marks.
-    fn compose_panel(&self, window: &mut Value) {
-        if !self.panel {
-            return;
-        }
+    /// **What the inspector's panel shows**, when the window numbered its
+    /// widgets.
+    fn events_contents(&self) -> Option<Vec<Value>> {
         let held = self.held();
         let axis = Axis::of(&held, self.rate);
-        let ids = &self.dialogs.ids;
-        let Some(column) = panel::panel(
+        panel::panel(
             &held,
             &self.domain,
             &axis,
             &self.editing_over(&held),
             &self.marked,
-            ids,
-        ) else {
-            return;
-        };
-        drop(held);
-        let Some(children) = window.get_mut("children").and_then(Value::as_array_mut) else {
-            return;
-        };
-        // the roll, wherever the chrome put it
-        let roll = self.widget.map(|w| json!(w));
-        if let Some(index) = children
-            .iter()
-            .position(|c| roll.as_ref().is_some_and(|r| &c["id"] == r))
-        {
-            let mut work = children.remove(index);
-            work["tell_marks"] = json!(1);
-            children.insert(
-                index,
-                crate::panels::beside(work, column, crate::panels::Side::Right),
-            );
-        }
+            &self.dialogs.ids,
+        )
     }
 
     /// What the panel's widgets are corrected with: none while it is hidden.
@@ -1727,6 +1703,9 @@ impl Converse for NotesEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        if let Some(name) = crate::panels::named(&self.dialogs.ids, widget).map(str::to_string) {
+            return crate::panels::reported(self, &name, tag, values, out);
+        }
         if let Some(name) = self.dialogs.name(widget).map(str::to_string) {
             // the ruler's press and sweep are the roll's: a locate, a range
             if name == RULER {
@@ -1947,6 +1926,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             let mut names = dialogs::names();
             names.extend(panel::names());
             names.extend(display::names());
+            names.extend(crate::panels::names(PANELS));
             names.push(RULER.into());
             editor.dialogs.ids = request
                 .get("dialogs")
@@ -1966,6 +1946,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             let mut names = dialogs::names();
             names.extend(panel::names());
             names.extend(display::names());
+            names.extend(crate::panels::names(PANELS));
             names.push(RULER.into());
             json!({ "dialogs": names }).to_string()
         }

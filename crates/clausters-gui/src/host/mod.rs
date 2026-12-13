@@ -1758,6 +1758,10 @@ impl Host {
             look.tip = dock_tip.clone();
             look.icon = dock_icon.clone();
         }
+        fn holds_dock(widget: &Widget) -> bool {
+            matches!(widget.kind, WidgetKind::Dock { .. }) || widget.children.iter().any(holds_dock)
+        }
+        look.docked = self.window_def(def_id).is_some_and(holds_dock);
         look
     }
 

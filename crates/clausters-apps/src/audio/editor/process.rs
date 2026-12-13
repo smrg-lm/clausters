@@ -138,11 +138,10 @@ impl AudioEditor {
         self.window_state.fx.catalog = catalog;
     }
 
-    /// **The processes' section of the process panel**, when it is shown
-    /// and the window numbered its widgets: the effects' browser and chain
-    /// the multitrack's panel shows ([`crate::effects`]), over the list in
-    /// hand.
-    pub(super) fn processes_section(&self) -> Option<serde_json::Value> {
+    /// **What the processes' panel shows**, when it is shown and the window
+    /// numbered its widgets: the effects' browser and chain the multitrack's
+    /// panel shows ([`crate::effects`]), over the list in hand.
+    pub(super) fn processes_contents(&self) -> Option<Vec<serde_json::Value>> {
         let ids = &self.window_state.dialogs.ids;
         if !self.window_state.processes_visible
             || !self.open_files.open
@@ -160,7 +159,7 @@ impl AudioEditor {
             .iter()
             .map(|(title, widgets)| (title.as_str(), widgets.clone()))
             .collect();
-        crate::panels::parted_section("Processes", parts)
+        crate::panels::parted(parts)
     }
 
     /// **A widget of the processes' panel spoke**: the list in hand edited,
@@ -331,7 +330,7 @@ mod panel_tests {
     }
 
     fn has_title(tree: &Value, title: &str) -> bool {
-        tree["title"] == title
+        (tree["title"] == title && tree["shown"] != false)
             || tree["children"]
                 .as_array()
                 .is_some_and(|c| c.iter().any(|c| has_title(c, title)))

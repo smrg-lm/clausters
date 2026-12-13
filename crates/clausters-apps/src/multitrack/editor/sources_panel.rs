@@ -215,9 +215,9 @@ impl MultitrackEditor {
         self.sources_panel
     }
 
-    /// **The column left of the tracks**: the list and the inspector under
+    /// **What the sources' panel shows**: the list and the inspector under
     /// it, when the list is shown and the holder numbered its widgets.
-    fn sources_column(&self) -> Option<Value> {
+    pub(super) fn sources_contents(&self) -> Option<Vec<Value>> {
         if !self.sources_panel || !self.has_document() {
             return None;
         }
@@ -234,35 +234,7 @@ impl MultitrackEditor {
                 report: source.and_then(|s| self.source_statistics(s)),
             },
         );
-        Some(crate::inspector::under(list, inspector))
-    }
-
-    /// **The window with the list on the left of the tracks**: the ruler
-    /// and the multitrack go into a column beside it, the rest of the
-    /// window as it was.
-    pub(super) fn compose_sources(&self, def: &mut Value, widget: i32, ruler: i32) {
-        let Some(column) = self.sources_column() else {
-            return;
-        };
-        let Some(children) = def.get_mut("children").and_then(Value::as_array_mut) else {
-            return;
-        };
-        let at = |id: i32| children.iter().position(|c| c["id"] == json!(id));
-        let (Some(r), Some(m)) = (at(ruler), at(widget)) else {
-            return;
-        };
-        if m != r + 1 {
-            return;
-        }
-        let multitrack = children.remove(m);
-        let ruled = children.remove(r);
-        let gap = crate::chrome::SPACING;
-        children.insert(
-            r,
-            json!({"type": "layout", "flow": "row", "margin": 0, "gap": gap, "weight": 1,
-                "children": [column, {"type": "layout", "flow": "col", "margin": 0,
-                    "gap": gap, "weight": 1, "children": [ruled, multitrack]}]}),
-        );
+        Some(vec![crate::inspector::under(list, inspector)])
     }
 
     /// **What the list and the inspector are corrected with**, when what

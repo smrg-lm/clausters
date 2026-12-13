@@ -328,6 +328,8 @@ pub fn names() -> Vec<String> {
     names.extend(super::editor::mixer_names());
     // the arrangement: sections, the chain, snapshots and take lanes
     names.extend(super::editor::arrange_names());
+    // the panels themselves, which report their close marks
+    names.extend(crate::panels::names(super::editor::PANELS));
     names
 }
 

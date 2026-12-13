@@ -167,7 +167,8 @@ The verdict is one of three:
 | `multitrack` | `toggle_panel:effects` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("effects")`, the effects' panel; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), a plugin's own editor opened by `open_effect_editor` (`openEffectEditor`), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
 | `multitrack` | `toggle_panel:arrange` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("arrange")`, the panel of the sections; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
 | `multitrack` | `toggle_panel:mixer` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("mixer")`, the mixer; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
-| `multitrack` | `toggle_panel:routing` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("routing")`, the routing grid, a tab of the mixer, which shows it; a cell is a track's `output` or a send |
+| `multitrack` | `toggle_panel:routing` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("routing")`, the routing grid, in the band with the mixer; a cell is a track's `output` or a send |
+| `multitrack` | `toggle_panel:links` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("links")`, the links, in the band with the mixer; made and changed by `make_link`, `set_link`, `remove_link`, `make_vca` and `quick_link` |
 | `multitrack` | `solo_exclusive` | `MultitrackEditor.solo_exclusive` | `MultitrackEditor.soloExclusive` | **api** — a switch: `solo_exclusive = True`; on the web `setSoloExclusive(true)` |
 | `multitrack` | `add_bus` | `MultitrackEditor.add_bus` | `MultitrackEditor.addBus` | **api** — on the structure, `Multitrack.add_bus(channels, name)` (`addBus`) |
 | `multitrack` | `set_output` | `MultitrackEditor.set_output` | `MultitrackEditor.setOutput` | **api** — on the structure, `Track.output` |
@@ -318,6 +319,9 @@ The verdict is one of three:
 | `notes` | `dynamic_f` | `NotesEditor.dynamic` | `NotesEditor.dynamic` | **api** — `dynamic("f")` |
 | `notes` | `dynamic_ff` | `NotesEditor.dynamic` | `NotesEditor.dynamic` | **api** — `dynamic("ff")` |
 | `notes` | `dynamic_none` | `NotesEditor.dynamic` | `NotesEditor.dynamic` | **api** — `dynamic(None)`; on the web `dynamic(null)` |
+| `score` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a palette shown by its name (`notes`, `accidentals`, `articulations`, ...), which `panels` lists with whether each is shown; a name the window has none by is refused |
+| `score` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as a palette's close mark |
+| `score` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its entry of View > Palettes |
 | `score` | `stop_at_end` | `ScoreEditor.stop_at_end` | `ScoreEditor.stopAtEnd` | **api** |
 | `score` | `entry` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** |
 | `score` | `delete` | `ScoreEditor.delete` | `ScoreEditor.delete` | **api** |

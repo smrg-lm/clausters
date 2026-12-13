@@ -4965,3 +4965,137 @@ fn a_script_s_verb_waits_for_its_render_and_says_a_refusal() {
     host.close_audio(def_id);
     let _ = std::fs::remove_file(&path);
 }
+
+/// Each leaf of a dock: its `remember` name, and its id.
+type Leaves = Vec<(String, Option<i32>)>;
+
+/// **The panels of a window's dock, by name**: the dock's own widget, and
+/// each of its children's `remember` name with its id.
+fn dock_of(host: &Host, def_id: i32) -> Option<(i32, Leaves)> {
+    fn find(widget: &Widget) -> Option<&Widget> {
+        if matches!(widget.kind, WidgetKind::Dock { .. }) {
+            return Some(widget);
+        }
+        widget.children.iter().find_map(find)
+    }
+    let dock = find(host.window_def(def_id)?)?;
+    let leaves = dock
+        .children
+        .iter()
+        .map(|c| {
+            (
+                c.remember
+                    .as_ref()
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default(),
+                c.id,
+            )
+        })
+        .collect();
+    Some((dock.id?, leaves))
+}
+
+/// **A multitrack's mixer is a band over its tracks**: shown or hidden by
+/// its verb, the ruler and the tracks keep their rectangle, the band stands
+/// along their foot over them, and what it covers of them is clipped away;
+/// the column beside them takes its room as it did.
+#[test]
+fn a_multitrack_s_mixer_stands_over_the_tracks_and_takes_no_room() {
+    use crate::host::gestures::{GestureCtx, GestureEffect, Gestures};
+
+    let mut host = host();
+    let client = ClientId::Udp(std::net::SocketAddr::from((
+        std::net::Ipv4Addr::LOCALHOST,
+        57_997,
+    )));
+    let multitrack = json!({"tracks": [
+        {"id": 1, "name": "a", "takeLanes": [{"id": 2}]},
+        {"id": 3, "name": "b", "takeLanes": [{"id": 4}]}]});
+    let options = json!({"multitrack": multitrack, "title": "untitled"}).to_string();
+    let first = door(
+        &mut host,
+        GUI_APP_OPEN,
+        vec![
+            OscType::Int(1),
+            OscType::String("multitrack".into()),
+            OscType::String(options),
+        ],
+        client,
+    );
+    let opened = answered(&mut host, first, 1);
+    let window = opened["ok"]["window"].as_i64().expect("a window") as i32;
+    until(&mut host, "the window was never drawn", |h| {
+        dock_of(h, window).is_some()
+    });
+    let (_, leaves) = dock_of(&host, window).unwrap();
+    let names: Vec<&str> = leaves.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(
+        names[1..],
+        [
+            "sources",
+            "inspector",
+            "effects",
+            "arrange",
+            "mixer",
+            "routing",
+            "links"
+        ]
+    );
+    let mixer = leaves[5].1.expect("numbered");
+    // the tracks, under the ruler in the dock's work
+    let tracks = |host: &Host| {
+        let (dock, _) = dock_of(host, window).unwrap();
+        let dock = host.window_def(window).unwrap().find(dock).unwrap();
+        dock.children[0].children[1].id.expect("the tracks")
+    };
+    let id = tracks(&host);
+    let placed = |host: &Host, id: i32| {
+        host.layout_window(window, 1000, 1200)
+            .unwrap()
+            .iter()
+            .find(|p| p.widget.id == Some(id))
+            .map(|p| (p.rect, p.clip))
+    };
+    let (alone, _) = placed(&host, id).unwrap();
+    let ctx = GestureCtx::new(window, 1000, 1200);
+    let verb = |host: &mut Host, name: &str| {
+        for effect in Gestures::default().command(host, &ctx, name) {
+            if let GestureEffect::Emit {
+                def_id,
+                widget_id,
+                seq,
+                args,
+            } = effect
+            {
+                let message = host.event_message(widget_id, seq, args);
+                host.deliver(def_id, &message);
+            }
+        }
+        host.take_effects();
+    };
+    verb(&mut host, "toggle_panel:mixer");
+    until(&mut host, "the mixer was never shown", |h| {
+        placed(h, mixer).is_some()
+    });
+    let (band, _) = placed(&host, mixer).unwrap();
+    let (under, clip) = placed(&host, tracks(&host)).unwrap();
+    assert_eq!(under, alone, "the tracks keep their rectangle");
+    assert!(
+        band.y + band.h >= alone.y + alone.h - 1.0 && band.y > alone.y,
+        "along their foot, as tall as it shows: {band:?} over {alone:?}"
+    );
+    let clip = clip.expect("what the band covers is clipped away");
+    assert!(clip.y + clip.h <= band.y + 1.0, "{clip:?} {band:?}");
+    verb(&mut host, "hide_panel:mixer");
+    until(&mut host, "the mixer was never hidden", |h| {
+        placed(h, mixer).is_none()
+    });
+    assert_eq!(placed(&host, tracks(&host)).unwrap().0, alone);
+    // a panel beside them takes its room
+    verb(&mut host, "show_panel:inspector");
+    until(&mut host, "the inspector was never shown", |h| {
+        placed(h, leaves[2].1.unwrap()).is_some()
+    });
+    let (beside, _) = placed(&host, tracks(&host)).unwrap();
+    assert!(beside.w < alone.w, "{beside:?} beside the inspector");
+}

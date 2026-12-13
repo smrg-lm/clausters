@@ -563,6 +563,12 @@ impl Converse for AudioEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        // a panel's close mark, recorded as its verb would be
+        if let Some(name) =
+            crate::panels::named(&self.window_state.dialogs.ids, widget).map(str::to_string)
+        {
+            return crate::panels::reported(self, &name, tag, values, out);
+        }
         if let Some(name) = self.dialog_name(widget) {
             // the inspector's tables are read, and its button asks a measure
             // ([`Self::command_for`])
@@ -852,6 +858,9 @@ fn is_window_s(verb: &str) -> bool {
 
 /// The panels an editor with no file open still shows and hides.
 const WINDOW_PANELS: &[&str] = &[FILES_PANEL, SETTINGS_PANEL];
+
+/// Every panel of the window, by name.
+const PANELS: &[&str] = &[FILES_PANEL, SETTINGS_PANEL, PROCESSES_PANEL, ENVELOPE_PANEL];
 
 /// The file list's panel, beside the editing view.
 pub const FILES_PANEL: &str = "files";
@@ -1785,53 +1794,36 @@ impl AudioEditor {
             value_rulers: self.window_state.value_rulers,
         });
         self.compose_envelope(&mut tree);
-        self.compose_column(&mut tree);
         self.refresh_files();
-        self.compose_files(&mut tree);
+        self.compose_panels(&mut tree);
         if let Some(root) = tree.as_object_mut() {
             root.insert("ask_close".into(), json!(crate::closing::window_asks(self)));
         }
         tree
     }
 
-    /// **The column right of the take**: the spectrogram's settings, the
-    /// processes' list and the gain envelope, whichever are shown, one
-    /// section under the other, as the multitrack's column right of its
-    /// tracks; `None` when none is.
-    fn compose_column(&self, tree: &mut Value) {
-        let settings = (self.window_state.settings_visible && self.open_files.open)
-            .then(|| {
-                self.window_state
-                    .settings
-                    .section(&self.window_state.dialogs.ids)
-            })
-            .flatten();
-        let sections: Vec<Value> = [settings, self.processes_section(), self.envelope_section()]
-            .into_iter()
-            .flatten()
-            .collect();
+    /// **The panels around the take**: the file list and its inspector on
+    /// the left, the spectrogram's settings, the processes' list and the
+    /// gain envelope on the right, each shown as the window says.
+    fn compose_panels(&self, tree: &mut Value) {
+        use crate::panels::{Edge, Panel};
+        let ids = &self.window_state.dialogs.ids;
+        let open = self.open_files.open;
         let width = settings::WIDTH.max(crate::effects::WIDTH);
-        if let Some(column) = crate::panels::column(sections, width) {
-            Self::compose_beside(tree, column);
-        }
-    }
-
-    /// **`panel` beside the take**, at the right of what the window gives
-    /// its weight to.
-    fn compose_beside(tree: &mut Value, panel: Value) {
-        let Some(children) = tree.get_mut("children").and_then(Value::as_array_mut) else {
-            return;
-        };
-        if let Some(index) = children
-            .iter()
-            .position(|c| c["weight"].as_f64().is_some_and(|w| w > 0.0))
-        {
-            let work = children.remove(index);
-            children.insert(
-                index,
-                crate::panels::beside(work, panel, crate::panels::Side::Right),
-            );
-        }
+        let settings = (self.window_state.settings_visible && open)
+            .then(|| self.window_state.settings.contents(ids))
+            .flatten();
+        let panels = [
+            Panel::beside(FILES_PANEL, "Files", Edge::Left, crate::inspector::WIDTH)
+                .fixed()
+                .showing(self.files_contents()),
+            Panel::beside(SETTINGS_PANEL, settings::TITLE, Edge::Right, width).showing(settings),
+            Panel::beside(PROCESSES_PANEL, "Processes", Edge::Right, width)
+                .showing(self.processes_contents()),
+            Panel::beside(ENVELOPE_PANEL, envelope::PANEL, Edge::Right, width)
+                .showing(self.envelope_contents()),
+        ];
+        crate::panels::dock_work(tree, None, &panels, ids, false);
     }
 
     /// The spectrogram's settings.
@@ -1874,12 +1866,12 @@ impl AudioEditor {
             .collect();
         if panel
             && self.window_state.settings_visible
-            && let Some(column) = self
+            && let Some(contents) = self
                 .window_state
                 .settings
-                .section(&self.window_state.dialogs.ids)
+                .contents(&self.window_state.dialogs.ids)
         {
-            let mut stack = vec![column];
+            let mut stack = contents;
             while let Some(node) = stack.pop() {
                 if let Some(children) = node["children"].as_array() {
                     stack.extend(children.iter().cloned());
@@ -2172,7 +2164,7 @@ mod layer_tests {
             new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":1000}"#).unwrap();
         editor.window_state.bare = true;
         let tree = call(&mut editor, json!({"verb":"window","widget":17,"pane":18}));
-        assert_eq!(tree["children"][0]["type"], "pane");
+        assert_eq!(tree["children"][0]["children"][0]["type"], "pane");
         let out = call(
             &mut editor,
             json!({"verb":"layer","name":"placement","version":4}),
@@ -2303,12 +2295,7 @@ mod layer_tests {
         );
         let text = tree.to_string();
         assert!(text.contains("\"type\":\"field\""), "{text}");
-        let column = &tree["children"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["children"].to_string().contains("\"field\""))
-            .unwrap()["children"];
+        let column = &crate::panels::work_in(&tree).unwrap()["children"];
         let last = column.as_array().unwrap().last().unwrap();
         assert_eq!(last["id"], 21, "{tree}");
         assert_eq!(
@@ -2334,12 +2321,7 @@ mod layer_tests {
             &mut editor,
             json!({"verb":"window","widget":17,"pane":18,"ruler":21}),
         );
-        let column = &tree["children"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["children"].to_string().contains("\"field\""))
-            .unwrap()["children"];
+        let column = &crate::panels::work_in(&tree).unwrap()["children"];
         assert_eq!(
             column.as_array().unwrap().last().unwrap()["axes"]["x"]["unit"],
             "samples"
@@ -2382,7 +2364,10 @@ mod layer_tests {
             )
         };
         let one = window(&mut editor);
-        assert_eq!(one["children"][0]["type"], "pane", "one lane");
+        assert_eq!(
+            one["children"][0]["children"][0]["type"], "pane",
+            "one lane"
+        );
         let out = call(&mut editor, json!({"verb":"view_spectrogram"}));
         assert_eq!(out["restructure"], Value::Null, "an alternative is a prop");
         let out = call(&mut editor, json!({"verb":"view_both"}));
@@ -2390,7 +2375,7 @@ mod layer_tests {
         let corrected: Vec<_> = editor.reread().iter().map(|c| c.widget).collect();
         assert_eq!(corrected, [17, 20], "both pictures read the take again");
         let two = window(&mut editor);
-        let lanes = &two["children"][0];
+        let lanes = crate::panels::work_in(&two).unwrap();
         assert_eq!(lanes["type"], "layout");
         let (pane, lane) = (&lanes["children"][0], &lanes["children"][1]);
         assert_eq!(pane["id"], 18);
@@ -2409,6 +2394,9 @@ mod layer_tests {
         assert_eq!(lane["editable"], false);
         let out = call(&mut editor, json!({"verb":"view_wave"}));
         assert_eq!(out["restructure"], true, "back to one lane");
-        assert_eq!(window(&mut editor)["children"][0]["type"], "pane");
+        assert_eq!(
+            crate::panels::work_in(&window(&mut editor)).unwrap()["type"],
+            "pane"
+        );
     }
 }

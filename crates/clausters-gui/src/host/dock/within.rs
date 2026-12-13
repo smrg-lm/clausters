@@ -32,6 +32,8 @@ pub struct Leaf {
     pub side: Side,
     pub length: Option<f32>,
     pub content: Option<f32>,
+    /// Whether it starts folded to its bar (`dock_folded`).
+    pub folded: bool,
 }
 
 /// **The two kinds of panel**, the same panel otherwise: both have the bar,
@@ -138,6 +140,14 @@ impl Dock {
             self.add(leaf.key);
             self.put_by_side(leaf.key);
             self.within.to_size.insert(leaf.key);
+        }
+        self.arrange();
+        for leaf in panels.iter().filter(|l| l.folded) {
+            if let Some(path) = self.group_path(leaf.key)
+                && self.foldable_at(&path)
+            {
+                self.fold_at(&path, true);
+            }
         }
         for leaf in panels.iter().filter(|l| !l.shown) {
             self.hide_leaf(leaf.key);
@@ -741,7 +751,7 @@ impl Dock {
     }
 
     /// **The bands measured over the work**: each band's group as tall (or
-    /// as wide) as what it shows, or as a hand left it, never more than the
+    /// as wide) as what its tab in view shows, or as a hand left it, never more than the
     /// work, from its edge of the work, its bar on its inner side; and the
     /// divider along that side. A folded band is its bar.
     pub(crate) fn measure_bands(
@@ -765,12 +775,13 @@ impl Dock {
             }
             let row = band.side.row();
             let across = if row { work.w } else { work.h };
+            // as tall as what the tab in view shows
             let content = band
                 .group
-                .panes
-                .iter()
-                .filter_map(|p| self.within.contents.get(p))
-                .fold(0.0f32, |a, &c| a.max(c));
+                .shown()
+                .and_then(|p| self.within.contents.get(&p))
+                .copied()
+                .unwrap_or(0.0);
             let want = band
                 .length
                 .unwrap_or_else(|| strip + (content * scale).round() as u32);

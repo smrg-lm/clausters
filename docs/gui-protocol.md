@@ -797,7 +797,7 @@ is across its side the first time the dock is laid out at a size, in logical
 pixels. **`dock_fold`** lets it fold to its bar where it stands in a column (a band
 always), as on a window of the host's dock; the last open panel of a column
 stays open, its fold mark quiet, unless the dock says **`dock_fold_last`**,
-when it folds too and the room under the bars stays empty. **`closable`** off leaves it no close
+when it folds too and the room under the bars stays empty. **`dock_folded`** has a panel that may fold start folded, the first time its window is laid out; after that it is as a hand left it. **`closable`** off leaves it no close
 mark. **`shown`** off hides it (it leaves the layout, and what stood beside
 it takes the room), and on again puts it back where it stood: among the same
 tabs, or beside the same part with the share it had. **A close mark hides the
@@ -836,7 +836,7 @@ A node saying `type: "menu"` is an unknown type, like every retired name.
 |---|---|---|---|
 | `window` | 0 | a root; `title`, `w`, `h`, `flow`, `margin`, `gap`, `cols`, `hug`, `split`, `pack`, `status`, `status_items`, `menu`, `main`, `glyphs`, `plays`, `keys`, `verbs`, `ask_close`, `activation`, `history`, `dock_page`, `dock_edge`, `dock_tab`, `dock_fold`, `dock_tip`, `dock_icon`, `remember`, `header`, `closable`, `modified`, `progress`, `progress_label`, `theme` | `window` |
 | `layout` | 0 | children arranged by **`flow`** — `row`, `col`, `grid`, `free` or **`stack`** (one child at a time, the one at `index`) — plus `margin`, `gap`, `cols`, `hug`, `theme`, and what the container shows of itself: `title`, `frame`, `collapsed`, `split`, `pack`, `divide`, `modal`, and on a dialog `description`, `alert`, `wide` and `open` (see [Container chrome](#container-chrome-groups-dividers-scroll-bars-and-a-dialog)) | `panel`, `box`, `stack` |
-| `dock` | 0 | **a dock inside a window**: its first child is the **work**, with no bar, and each other child a **panel** placed as the host's dock places windows (see [A dock inside a window](#a-dock-inside-a-window)); `dock_fold_last`; a panel's own `title`, `panel`, `side`, `w`/`h`, `dock_fold`, `closable`, `shown`, `remember` | — |
+| `dock` | 0 | **a dock inside a window**: its first child is the **work**, with no bar, and each other child a **panel** placed as the host's dock places windows (see [A dock inside a window](#a-dock-inside-a-window)); `dock_fold_last`; a panel's own `title`, `panel`, `side`, `w`/`h`, `dock_fold`, `dock_folded`, `closable`, `shown`, `remember` | — |
 | `plane` | 2, **locked to one scale** | a pannable, zoomable plane in content units: `axis`, `zoom`, `content_w`/`content_h`, `view_x`/`view_y`/`view_zoom`, `bars`; with `boxes`/`cords`, the patcher | `scroll`, `patch` |
 | `field` | 2, **independent** | the **free-standing ruler**: with an `x` axis the time ruler of a navigation group, with `y.rules` the value ruler of one view — an `axes` pair and nothing placed on it. It was three things told apart by what was on them — a track, a clip, this — and the first two are `multitrack` props now: a track cannot sit in a void, so it is always inside the view that owns it | `timeruler` |
 | `pane` | shared time, body-specific vertical | [superimposed edit bodies](#a-pane-and-its-edit-bodies), `axes`, `link`, `layer`, `hidden`, `label` | `pane` |

@@ -229,24 +229,9 @@ impl MultitrackEditor {
         out
     }
 
-    /// **The column right of the tracks**: the inspector's section and the
-    /// effects' (`effects_panel`), whichever are shown, one under the other;
-    /// `None` when neither is.
-    fn right_column(&self) -> Option<Value> {
-        let sections: Vec<Value> = [
-            self.inspector_section(),
-            self.effects_section(),
-            self.arrange_section(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        crate::panels::column(sections, WIDTH.max(crate::effects::WIDTH))
-    }
-
-    /// **The inspector**, its widgets showing the boxes held, or `None`
-    /// when it is hidden or the holder numbered none of its widgets.
-    fn inspector_section(&self) -> Option<Value> {
+    /// **What the inspector shows**, its widgets showing the boxes held, or
+    /// `None` when it is hidden or the holder numbered none of its widgets.
+    fn inspector_contents(&self) -> Option<Vec<Value>> {
         if !self.inspector_panel || !self.has_document() {
             return None;
         }
@@ -292,7 +277,7 @@ impl MultitrackEditor {
                 }
             }
         }
-        crate::panels::parted_section("Inspector", vec![("Boxes", numbers), ("State", state)])
+        crate::panels::parted(vec![("Boxes", numbers), ("State", state)])
     }
 
     /// **The multitrack tells which boxes and tracks the hand holds**, with
@@ -317,23 +302,37 @@ impl MultitrackEditor {
         }
     }
 
-    /// **The window with the inspector right of the tracks and the mixer
-    /// under them**: the ruler and the multitrack, wherever the window put
-    /// them, go above the mixer and beside the column.
-    pub(super) fn compose_inspector(&self, def: &mut Value, widget: i32, ruler: i32) {
+    /// **The window with its panels around the ruler and the tracks**: the
+    /// sources on the left, the inspector, the effects and the arrangement
+    /// on the right, the mixer, the routing and the links in a band along
+    /// their foot, each shown as the window says. The ruler and the
+    /// multitrack, wherever the window put them, are the dock's work.
+    pub(super) fn compose_panels(&self, def: &mut Value, widget: i32, ruler: i32) {
+        use crate::panels::{Edge, Panel};
         self.compose_holds(def, widget);
-        let column = self.right_column();
-        let mixer = crate::panels::band(self.mixer_sections());
-        if column.is_none() && mixer.is_none() {
-            return;
-        }
-        let panels = (column, mixer);
-        fn wrap(
-            node: &mut Value,
-            widget: i32,
-            ruler: i32,
-            panels: &(Option<Value>, Option<Value>),
-        ) -> bool {
+        let width = WIDTH.max(crate::effects::WIDTH);
+        let [mixer, routing, links] = self.mixer_contents();
+        let panels = [
+            Panel::beside(
+                SOURCES_PANEL,
+                "Sources",
+                Edge::Left,
+                crate::inspector::WIDTH,
+            )
+            .fixed()
+            .showing(self.sources_contents()),
+            Panel::beside(INSPECTOR_PANEL, "Inspector", Edge::Right, width)
+                .showing(self.inspector_contents()),
+            Panel::beside(EFFECTS_PANEL, "Effects", Edge::Right, width)
+                .showing(self.effects_contents()),
+            Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, width)
+                .showing(self.arrange_contents()),
+            Panel::band(MIXER_PANEL, "Mixer").showing(mixer),
+            Panel::band(ROUTING_PANEL, "Routing").showing(routing),
+            Panel::band(LINKS_PANEL, "Links").showing(links),
+        ];
+        let ids = &self.dialogs.ids;
+        fn place(node: &mut Value, widget: i32, ruler: i32, dock: &dyn Fn(Value) -> Value) -> bool {
             let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else {
                 return false;
             };
@@ -344,22 +343,18 @@ impl MultitrackEditor {
                 let multitrack = children.remove(m);
                 let ruled = children.remove(r);
                 let gap = crate::chrome::SPACING;
-                let mut work = json!({"type": "layout", "flow": "col", "margin": 0, "gap": gap,
+                let work = json!({"type": "layout", "flow": "col", "margin": 0, "gap": gap,
                     "weight": 1, "children": [ruled, multitrack]});
-                if let Some(mixer) = &panels.1 {
-                    work = crate::panels::beside(work, mixer.clone(), crate::panels::Side::Below);
-                }
-                if let Some(column) = &panels.0 {
-                    work = crate::panels::beside(work, column.clone(), crate::panels::Side::Right);
-                }
-                children.insert(r, work);
+                children.insert(r, dock(work));
                 return true;
             }
             children
                 .iter_mut()
-                .any(|child| wrap(child, widget, ruler, panels))
+                .any(|child| place(child, widget, ruler, dock))
         }
-        wrap(def, widget, ruler, &panels);
+        place(def, widget, ruler, &|work| {
+            crate::panels::dock(work, &panels, ids, false)
+        });
     }
 
     /// **What the inspector is corrected with**, when what it shows moved.

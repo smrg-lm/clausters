@@ -417,6 +417,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             names.extend(crate::effects::names());
             names.extend(super::envelope::names());
             names.extend(crate::inspector::names());
+            names.extend(crate::panels::names(super::PANELS));
             json!({"dialogs": names})
         }
         "spectrogram" => json!({"spectrogram": editor.spectrogram()}),

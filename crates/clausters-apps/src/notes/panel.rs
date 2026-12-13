@@ -257,8 +257,8 @@ fn props(
     out
 }
 
-/// **The panel**, its widgets showing the sequence and the notes `marked`,
-/// or `None` when the caller numbered none of them.
+/// **What the panel shows**, its widgets showing the sequence and the notes
+/// `marked`, or `None` when the caller numbered none of them.
 #[must_use]
 pub fn panel(
     sequence: &EventSequence,
@@ -267,7 +267,7 @@ pub fn panel(
     editing: &Editing,
     marked: &[u64],
     ids: &Ids,
-) -> Option<Value> {
+) -> Option<Vec<Value>> {
     let shown = props(sequence, domain, axis, editing, marked, ids);
     let widget = |id: i32, props: &Map<String, Value>, kind: Value| {
         let mut widget = props.clone();
@@ -297,7 +297,7 @@ pub fn panel(
             None => {}
         }
     }
-    crate::panels::parted(TITLE, vec![("Selection", fields), ("Events", list)], WIDTH)
+    crate::panels::parted(vec![("Selection", fields), ("Events", list)])
 }
 
 /// **What the panel's widgets are corrected with**, for the sequence as it

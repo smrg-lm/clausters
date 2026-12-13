@@ -49,8 +49,9 @@ impl Widget {
     /// default, or `band`), the side of the work it stands on at first
     /// (`side`: right by default, a band's the bottom), how long it would be
     /// across it (its `w`, or its `h` above or under the work) and, for a
-    /// band, how long what it shows is. A group among them draws no strip of
-    /// its own: its title is its panel's bar.
+    /// band, how long what it shows is, and whether it starts folded
+    /// (`dock_folded`). A group among them draws no strip of its own: its
+    /// title is its panel's bar.
     fn seed_dock(widget: &mut Widget, node: &GuiNode) {
         use crate::host::dock::{
             PaneLook, Side,
@@ -110,6 +111,7 @@ impl Widget {
                     .and_then(Value::as_f64)
                     .map(|v| v as f32),
                 content: if side.row() { content_w } else { content_h },
+                folded: flag("dock_folded", false),
             });
             if let WidgetKind::Panel { group, .. } = &mut child.kind {
                 group.docked = true;

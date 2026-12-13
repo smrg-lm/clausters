@@ -147,8 +147,11 @@ pub struct Window<'a> {
     /// **Whether the window asks before it closes** -- its `ask_close`
     /// ([`crate::closing::asks`]).
     pub ask_close: bool,
-    /// The palettes ([`palettes::column`]), when the caller numbered any.
-    pub palettes: Option<Value>,
+    /// The palettes ([`palettes::panels`]), each a panel of the window's
+    /// dock: none when the caller numbered no entry.
+    pub palettes: Vec<crate::panels::Panel>,
+    /// What the palettes and their entries are numbered with.
+    pub palette_ids: &'a palettes::Ids,
     /// The outlines of the symbols the chrome is labelled with, by codepoint
     /// ([`tools::Outlines`]): the window's `glyphs`, which is what lets the
     /// host draw a character of a music font it has no face for.
@@ -181,6 +184,7 @@ pub fn window(w: Window<'_>) -> Value {
         dialogs,
         ask_close,
         palettes,
+        palette_ids,
         glyphs,
     } = w;
     let (width, height) = drawn_size(page, scale);
@@ -228,11 +232,12 @@ pub fn window(w: Window<'_>) -> Value {
         }
         line
     });
-    // **The palettes stand beside the page**, with a divider a drag moves
-    // between them; a window without them gives the page the whole width.
-    let work = match palettes {
-        Some(palettes) => crate::panels::beside(scroll, palettes, crate::panels::Side::Left),
-        None => scroll,
+    // **The palettes stand beside the page**, panels of its dock; a window
+    // without them gives the page the whole width
+    let work = if palettes.is_empty() {
+        scroll
+    } else {
+        crate::panels::dock(scroll, &palettes, palette_ids, true)
     };
     let children: Vec<Value> = toolbar
         .into_iter()

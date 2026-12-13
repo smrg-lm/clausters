@@ -3732,30 +3732,31 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["mx:0:level"])));
     assert!(window.contains(r#""Master""#), "the master's strip");
-    // **a strip under the tracks, scrolled sideways only**: the mixer, the
-    // routing and the groups as tabs over one stack, the master's strip
-    // first; the routing shown is the tab in view
+    // **bands along the tracks' foot, scrolled sideways only**: the mixer
+    // and the routing, each a panel of the window's dock, tabs of one band,
+    // the master's strip first
     f.gesture(39, 30, "toggle_panel:routing", json!([]));
     let window = f.editor().clone().window(40, 41);
-    let band = find(&window, &|n| n["type"] == "plane" && n["axis"] == "x").expect("the band");
-    assert_eq!(band["flow"], "row");
-    assert!(band.get("h").is_none(), "as tall as its pages");
-    let tabs = find(band, &|n| n["view"] == "tabs").expect("the tabs");
-    assert_eq!(tabs["options"], json!(["Mixer", "Routing", "Links"]));
-    assert_eq!(tabs["index"], 1, "the routing, as it was shown");
-    let stack = find(band, &|n| n["flow"] == "stack").expect("the pages");
-    assert_eq!(stack["index"], 1);
-    let first = find(&stack["children"][0], &|n| n["frame"] == true).expect("a strip");
-    assert_eq!(first["children"][0]["text"], "Master", "the master first");
-    let grid = find(&stack["children"][1], &|n| n["flow"] == "grid").expect("a grid");
-    assert_eq!(grid["children"][0]["text"], "From / To");
-    // a tab chosen turns the stack's page, and composes nothing again
-    let chosen = f.gesture(ids["mx:tabs"], 32, "2", json!([2]));
-    let told = json!(chosen.effects).to_string();
-    assert!(
-        told.contains(&format!(r#""widget":{}"#, ids["mx:pages"])) && told.contains(r#""index":2"#),
-        "{told}"
+    let mixer = crate::panels::panel_in(&window, "mixer").expect("the mixer");
+    assert_eq!(
+        (
+            &mixer["panel"],
+            &mixer["side"],
+            &mixer["flow"],
+            &mixer["axis"]
+        ),
+        (&json!("band"), &json!("bottom"), &json!("row"), &json!("x"))
     );
+    assert!(mixer.get("h").is_none(), "as tall as what it shows");
+    let routing = crate::panels::panel_in(&window, "routing").expect("the routing");
+    assert_eq!(
+        (&routing["panel"], &routing["shown"]),
+        (&json!("band"), &json!(true))
+    );
+    let first = find(mixer, &|n| n["frame"] == true).expect("a strip");
+    assert_eq!(first["children"][0]["text"], "Master", "the master first");
+    let grid = find(routing, &|n| n["flow"] == "grid").expect("a grid");
+    assert_eq!(grid["children"][0]["text"], "From / To");
     f.gesture(39, 31, "toggle_panel:routing", json!([]));
 
     // a bus from a send of the first track, by a script
@@ -4101,6 +4102,7 @@ fn links_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
     let (a, b, c) = (tracks(&f)[0].id, tracks(&f)[1].id, tracks(&f)[2].id);
     f.gesture(39, 4, "toggle_panel:mixer", json!([]));
+    f.gesture(39, 4, "show_panel:links", json!([]));
 
     // a link of the first two, by a script; the second's fader at half
     f.gesture(
@@ -5359,7 +5361,7 @@ fn a_track_is_renamed_and_an_empty_name_gives_its_default() {
 
 /// **The three verbs over the multitrack's panels**, by name: shown,
 /// hidden, switched, read by a client, and a name it has not refused with
-/// the window as it was. Showing the routing shows the mixer with it.
+/// the window as it was.
 #[test]
 fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
     let mut f = Fixture::new();
@@ -5388,7 +5390,7 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
         seq += 3;
     }
     f.gesture(39, seq, "show_panel:routing", json!([]));
-    assert!(read(&f, "mixer"), "the routing is a tab of the mixer");
+    assert!(!read(&f, "mixer"), "a band of its own, beside the mixer's");
     let refused = f.gesture(39, seq + 1, "show_panel:events", json!([]));
     assert!(
         format!("{refused:?}").contains("no panel named events"),

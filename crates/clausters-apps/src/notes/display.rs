@@ -194,12 +194,17 @@ impl Display {
         })
     }
 
-    /// **The panel**, its widgets showing these settings over the sequence's
-    /// `lanes` (name and label), or `None` when the caller numbered none of
-    /// them. `notation` enables what a page's marks are.
+    /// **What the panel shows**, its widgets showing these settings over the
+    /// sequence's `lanes` (name and label), or `None` when the caller
+    /// numbered none of them. `notation` enables what a page's marks are.
     #[must_use]
-    pub fn panel(&self, ids: &Ids, lanes: &[(String, String)], notation: bool) -> Option<Value> {
-        crate::panels::parted(TITLE, self.widgets(ids, lanes, notation), WIDTH)
+    pub fn panel(
+        &self,
+        ids: &Ids,
+        lanes: &[(String, String)],
+        notation: bool,
+    ) -> Option<Vec<Value>> {
+        crate::panels::parted(self.widgets(ids, lanes, notation))
     }
 
     /// **What the panel's widgets are corrected with**: each one's value and
@@ -363,7 +368,6 @@ mod tests {
     fn the_panel_shows_the_settings_and_a_report_is_read_as_a_request() {
         let d = Display::default();
         let panel = d.panel(&ids(), &lanes(), false).expect("a panel");
-        assert_eq!(panel["children"][0]["title"], "Display settings");
         let parts = crate::panels::parts_of(&panel);
         let headings: Vec<&str> = parts.iter().map(|(h, _)| h.as_str()).collect();
         assert_eq!(

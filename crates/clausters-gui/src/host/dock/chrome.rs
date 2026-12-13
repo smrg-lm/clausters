@@ -28,13 +28,12 @@ impl Dock {
         self.draw_hand(d);
     }
 
-    /// **The ground of a dock inside a window**: its area in the window's
-    /// background, and the dividers between its parts in the color the
-    /// host's dock clears its surface to ([`super::divider_color`]), so the
-    /// two read alike.
+    /// **The ground of a dock inside a window**: the dividers between its
+    /// parts in the color the host's dock clears its surface to
+    /// ([`super::divider_color`]), so the two read alike. Its parts stand on
+    /// the window's own ground, as they did before they were a dock's.
     pub fn draw_ground(&self, d: &mut Draw) {
         let (mesh, _, theme) = d.parts();
-        mesh.rect(self.area(), theme.background);
         let line = clausters_gui_draw::theme::over(theme.separator, theme.background);
         for divider in self.dividers() {
             mesh.rect(divider.rect, line);

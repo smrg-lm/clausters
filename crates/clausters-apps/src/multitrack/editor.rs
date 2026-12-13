@@ -191,7 +191,7 @@ pub use regions_panel::{INSPECTOR_PANEL, names as inspector_panel_names};
 mod effects_panel;
 pub use effects_panel::{EFFECTS_PANEL, EFFECTS_VERBS, effects_names};
 mod mixer_panel;
-pub use mixer_panel::{MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
+pub use mixer_panel::{LINKS_PANEL, MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
 mod links_panel;
 pub use links_panel::LINK_VERBS;
 mod renders;
@@ -440,12 +440,27 @@ impl Converse for MultitrackEditor {
             }
             return (None, crate::closing::shown(&ids, false));
         }
+        // a panel's close mark, recorded as its verb would be
+        if let Some(name) = crate::panels::named(&self.dialogs.ids, widget).map(str::to_string) {
+            return crate::panels::reported(self, &name, tag, values, out);
+        }
         if let Some(name) = self.dialogs.name(widget).map(str::to_string) {
             return self.form_event(&name, tag, values, out);
         }
         self.gesture(widget, tag, values, out)
     }
 }
+
+/// Every panel of the multitrack's window, by name.
+pub const PANELS: &[&str] = &[
+    SOURCES_PANEL,
+    INSPECTOR_PANEL,
+    EFFECTS_PANEL,
+    ARRANGE_PANEL,
+    MIXER_PANEL,
+    ROUTING_PANEL,
+    LINKS_PANEL,
+];
 
 /// **What a turn asks the transport to do.** The editor decides what a button,
 /// the space bar and a rewind mean; the caller sends the steps its playback
@@ -640,9 +655,8 @@ pub struct MultitrackEditor {
     routing_panel: bool,
     /// The page of tracks the mixer shows.
     mixer_page: usize,
-    /// **The tab of the panel under the tracks in view**, by the name it
-    /// shows: the mixer, the routing or the links.
-    mixer_tab: &'static str,
+    /// Whether the links' band is shown.
+    links_panel: bool,
     /// **Whether a solo is exclusive**: the window's mode, which a solo
     /// from the headers or the mixer keeps.
     solo_exclusive: bool,
@@ -905,7 +919,8 @@ impl DocumentState {
 }
 
 /// **The multitrack editor's panels**: the sources, the inspector, the
-/// effects, the arrangement, the mixer and its routing grid. A multitrack
+/// effects and the arrangement beside the tracks; the mixer, the routing
+/// grid and the links in a band along their foot. A multitrack
 /// with no file open shows none of them, and asks for none.
 impl crate::panels::Panels for MultitrackEditor {
     type Out = Outcome;
@@ -918,6 +933,7 @@ impl crate::panels::Panels for MultitrackEditor {
             (ARRANGE_PANEL, self.arrange_panel),
             (MIXER_PANEL, self.mixer_panel),
             (ROUTING_PANEL, self.routing_panel),
+            (LINKS_PANEL, self.links_panel),
         ]
     }
 
@@ -939,7 +955,8 @@ impl crate::panels::Panels for MultitrackEditor {
             }
             ARRANGE_PANEL => self.arrange_panel = shown,
             MIXER_PANEL => self.mixer_panel = shown,
-            ROUTING_PANEL => self.show_routing(shown),
+            ROUTING_PANEL => self.routing_panel = shown,
+            LINKS_PANEL => self.links_panel = shown,
             _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
         }
         out.restructure = true;
@@ -1013,7 +1030,7 @@ impl MultitrackEditor {
             mixer_panel: false,
             routing_panel: false,
             mixer_page: 0,
-            mixer_tab: mixer_panel::MIXER_TAB,
+            links_panel: false,
             solo_exclusive: false,
             folded: std::collections::BTreeSet::new(),
             quick: None,
@@ -2588,8 +2605,7 @@ impl MultitrackEditor {
         if let Some(lists) = self.lists() {
             set_on(&mut def, widget, "lists", &lists);
         }
-        self.compose_sources(&mut def, widget, ruler);
-        self.compose_inspector(&mut def, widget, ruler);
+        self.compose_panels(&mut def, widget, ruler);
         self.remember_names();
         // what the file kept of the window, handed back to it
         if !self.file().handed.is_empty()
@@ -4781,13 +4797,11 @@ mod tests {
     fn the_ruler_counts_in_the_unit_the_window_chooses() {
         let mut ed = editor();
         let window = ed.window(40, 41);
-        let ruler = &window["children"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|c| c["id"] == 41)
-            .cloned()
-            .unwrap_or_else(|| window.to_string().into());
+        let ruler = &crate::panels::work_in(&window).unwrap()["children"][0];
+        assert_eq!(
+            ruler["id"], 41,
+            "the ruler over the tracks, the dock's work"
+        );
         assert_eq!(ruler["axes"]["x"]["unit"], "beats", "{window}");
         assert_eq!(ruler["axes"]["x"]["dir"], "down", "facing the multitrack");
         assert_eq!(

@@ -485,6 +485,7 @@ pub const MULTITRACK: &[Verb] = &[
     // routing as sources against destinations
     toggle("toggle_panel:mixer", &["Alt+M"], "Mixer"),
     toggle("toggle_panel:routing", &["Alt+R"], "Routing"),
+    toggle("toggle_panel:links", &[], "Links"),
     // a track soloed lets go of every other solo
     toggle("solo_exclusive", &[], "Exclusive solo"),
     // the routing: buses, outputs, inputs, sends, groups and folders
@@ -732,6 +733,9 @@ pub const NOTE_ENTRY_SCOPE: &str = "note_entry";
 /// **The score window's own keys**: over the selection, and into note entry.
 /// The chords are the settled ones of notation programs.
 pub const SCORE: &[Verb] = &[
+    SHOW_PANEL,
+    HIDE_PANEL,
+    TOGGLE_PANEL,
     STOP_AT_END,
     toggle("entry", &["N"], "Note entry on or off"),
     // over the selection: what note entry's own rows, read first while the
