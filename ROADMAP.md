@@ -171,6 +171,13 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **An application's panels in a dock of its own, `X76`-`X80`**
+  *(`crates/clausters-apps/PLAN.md`, "An application's panels: a dock of
+  its own")*. Taken first: one dock element with two kinds of leaf (no
+  behavior change), the `beside` and `band` panels with `dock_fold_last`,
+  a panel's name and the three verbs over every panel, every application
+  moved at once, and the layout kept with the project.
+
 - ⬜ **The multitrack's open entries, each with the pass that touches it**
   *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,
   Future directions and Found by use)*. The multitrack's milestones are
@@ -253,8 +260,7 @@ Named, not enumerated: each is written where it belongs and is read there.
   boxes; the host keeping the pile; a document file that
   names the defs it plays and can carry them; and, among its open
   decisions, what a version means across a load), and the applications'
-  (an application's panels
-  as panels of a dock of its own; a process edited in
+  (a process edited in
   a panel of its own, the gain envelope first, which
   needs planning to be general; what a bare window leaves to its handle; a
   roll's tempo and barlines as

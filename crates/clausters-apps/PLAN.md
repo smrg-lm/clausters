@@ -3455,6 +3455,240 @@ over the opened file) carries over.
     and takes a change of the page's into the window's history, in Chrome
     and in Firefox.
 
+## An application's panels: a dock of its own
+
+*Opened 2026-12-13 by the user, from the Future direction it replaces,
+designed with the user the same day.* What is today a column of folding
+sections beside an application's work (the audio editor's file list,
+Spectrogram settings, Processes and Gain envelope; the roll's inspector and
+display settings; the score editor's palettes; the multitrack's column and
+its mixer) becomes the panels of a dock, as the code editor's windows are,
+keeping the fold and the bar's look as it is in a dock today. The same for
+every application.
+
+**The result is simpler than what it replaces.** Each application writes
+today, by hand, where its panels stand: a column (`panels::column`), the
+pair of the work and a column (`panels::beside`), a band under the work
+(`panels::band`), and the code that finds the work in its window and wraps
+it (the multitrack's `compose_inspector`, the audio editor's, the roll's,
+the score editor's). All of that becomes one declaration, the window's dock
+and its panels by name, which one element places, folds, closes, moves and
+keeps. The track is not done while any application still places a panel
+itself, and its last milestone counts what went.
+
+**The design** (the rules every milestone below keeps):
+
+- **Only the applications' panels change behavior.** The host's own dock
+  (a `plot` beside the documentation and the post window, the code
+  editor's panes) behaves as it does now, checked by the dock's suites
+  passing unedited and by captures compared byte for byte.
+- **The dock is one element, with one implementation.** Its logic
+  (`host::dock::tree`, `Dock`: the layout, its measures, the hand, the
+  bar, the fold) already names no window and no device; what ties it to
+  `--dock` is that its leaves are whole windows, each drawn into a
+  texture and composed (`Composer`). Its leaves become of two kinds: a
+  subtree of one window (an application's work and its panels) or a
+  whole window (the host's `--dock`, which becomes that element at the
+  root). An application declares a dock or not when it is written,
+  whatever the host was started with. Two docks, one per kind of leaf,
+  are the defect this rules out.
+- **A panel is layout, never content.** A panel shows one widget, and
+  what that widget is does not make it another kind of panel: the code
+  editor's panel shows tabs of documents, the documentation's a browser,
+  the post window's its buttons, an application's a form of settings.
+  So `clausters_apps::panels` splits along that line: what places a
+  panel becomes the dock element's, and every application that calls it
+  changes at once; what builds a panel's contents (`parted`, a form in
+  parts) stays content, and its fold is the panel's, no longer a
+  section's.
+- **Two kinds of panel, `beside` and `band`, the same panel otherwise.**
+  A `beside` panel takes its place in the layout, and what stands next
+  to it gives up the room, as every panel of a dock does: the column
+  beside an application's work is this, the dock's own arrangement, so
+  the functions `panels::column` and `panels::beside` go. A `band` panel
+  takes no room: it is hidden, or shown over the work from an edge, the
+  work keeping its size under it. Both have the bar, the tabs and the
+  fold, and several panels in one place are tabs of one group. **The
+  multitrack's mixer, routing and groups become a `band`**: today they
+  are placed under the work, which gives way to them (`panels::band`
+  with `Side::Below`, and the rule "A panel under the work is seen at
+  its whole height" in `docs/app-behavior.md`), which the user says it
+  should never have done; that rule is rewritten when this lands.
+- **A panel's kind is its application's** *(the user, 2026-12-13)*. A
+  hand moves a panel only among the places of its kind: a `beside` panel
+  among the dock's splits and groups, a `band` panel among the tabs of its
+  band. No drag turns one kind into the other.
+- **A band is as tall as what it shows, and stays until it is hidden**
+  *(the user, 2026-12-13)*. Its height is its contents' (the mixer's
+  whole height, as today), never more than the work's, and its inner edge
+  is a divider a drag moves, kept with the layout. It is hidden by its
+  close mark, by its verb or by the View menu; a press on the work beside
+  it does not hide it.
+- **A panel belongs to its dock and moves only inside it.** The gain
+  envelope's panel means nothing in a multitrack or in the code editor.
+  Nesting then asks nothing: an application's dock is a container of its
+  window, and the host's dock moves whole windows without seeing inside
+  them. An application goes elsewhere whole, by its window's `undock`.
+- **One header per panel.** A window whose contents are a dock shows no
+  bar of its own as a pane of the host's dock. Today a panel of the dock
+  always has a bar, which no window turns off: the only panes drawn
+  without one are an application's on its own page, whose menu is the
+  dock's bar, and the panes along an edge (`dock_edge`), which are no
+  panels. The work of an application's dock is no panel either: it has
+  no bar, and it neither folds nor closes.
+- **The panels fold** through `dock_fold`, with the bar the sections and
+  the dock already share (`host/graphics/bar.rs`).
+- **Closing is not folding.** Closing the last panel of a column closes
+  the column, as closing the code editor's post window or its
+  documentation, alone in theirs, does. A folded panel stays, as its
+  bar. A closed panel is hidden, not freed: shown again, it comes back
+  where it stood.
+- **Whether the last open panel of a column folds is a prop of the dock
+  element, `dock_fold_last`.** By default it does not (the dock's rule
+  today, its fold mark quiet); set, it folds and the room under the bars
+  stays empty, which keeps the score editor's palettes as they behave
+  today.
+- **A panel has a title and a name.** Its `title` is what its bar says,
+  and may change; its `name`, the prop every widget already has, is what
+  stays: the layout kept with the project (where it stood, folded or
+  not, its size), the verbs and the dock's calls read it. Never its
+  numeric id, which a window composed again gives anew, and never a name
+  made of its title, as a section's kept state is today (`"Processes
+  panel"`). Names such as `spectrogram_settings`, `processes`,
+  `gain_envelope`, `mixer`.
+- **Three verbs over every panel, by its name**: `show_panel`,
+  `hide_panel` and `toggle_panel`, the same in both clients and in every
+  application, which the View menu's entries call. They replace the
+  verbs of one panel each (`show_processes`, `hide_spectrogram_settings`,
+  `show_files`...), every caller moved and the old verbs deleted in the
+  same change. Whether a panel is shown is the window's state (no
+  history), owned by the application: a close mark reports it, and the
+  application corrects the window.
+- **The panels' layout is kept as the code editor keeps its own.** The
+  code editor reads the dock's layout as it quits, renames every pane by
+  its role (`clausters_editor::arrangement::rename`), and keeps it in its
+  entry of the project (`/gui_keep`, under its key) or in its settings
+  outside one, restoring it as it opens (`restore`). An application's
+  dock does the same by its panels' names, in what the host already
+  keeps of the application's window over the project (the `host` entry's
+  `kept`), so the renaming moves to where both read it rather than being
+  written again.
+
+**The milestones**, in the order they are taken:
+
+- ⬜ **X76 - The dock is one element, with two kinds of leaf.** The
+  dock's logic (`host::dock` and `host/dock/`: the tree, its measures, the
+  hand, the bar, the fold, the tabs, the pages, the edges) is written once
+  for a leaf that is either a subtree of one window or a whole window.
+  Only a whole window is drawn into a texture and composed (`Composer`); a
+  subtree is laid out in the rectangle the dock measures for it, inside
+  its window's own frame. `--dock` (natively, and `GuiBridge.dock` in a
+  page) becomes that element at the root, over whole windows. A GuiDef
+  declares the element as a `dock` container whose children are its
+  leaves: the first is the work (no bar, never folded or closed), the
+  others its panels, each with its `name` and `title`, standing `beside`
+  the work on the side it names. Its wire is written in
+  `docs/gui-protocol.md` and its builder in both clients (`guidef.dock`).
+  **Nothing that exists changes behavior.** Acceptance: the dock's suites
+  (`host/dock/tests.rs`, the fronts' and the code editor's) pass with no
+  test edited; captures from the previous commit built in a worktree and
+  from the working tree, driven by the same script on the headless host,
+  are equal byte for byte: a `plot` beside the documentation and the
+  post window, the code editor's panes, a panel folded, tabs, pages and
+  a window undocked; unit tests over a window that declares a dock (its
+  leaves' rectangles, a divider dragged, a panel's tab dragged to another
+  group, a fold) with no window of the platform; `scripts/check-wasm.sh
+  gui` clean. The commit names the module that was considered for the
+  subtree leaf and why it was extended rather than written beside.
+
+- ⬜ **X77 - Two kinds of panel, and the last one's fold.** A panel of
+  an application's dock is `beside` or `band` (the design above): a
+  `beside` panel takes its room in the layout; a `band` panel is hidden,
+  or drawn over the work from the edge it names, as tall as what it shows
+  and never taller than the work, with a divider on its inner edge, the
+  work keeping its rectangle under it; several band panels on one edge
+  are tabs of one group. A drag moves a panel only among places of its
+  kind. A panel's close mark hides it and reports it to the window's
+  owner; closing the last panel of a column closes the column; shown
+  again, a panel comes back where it stood. `dock_fold_last` on the dock
+  element lets the last open panel of a column fold, the room under the
+  bars left empty; by default it does not. Each prop is written in
+  `docs/gui-protocol.md` and in both clients' builders. Acceptance: unit
+  tests of the measures (the work's rectangle the same with a band shown
+  and hidden; a band's height its contents' and capped; the last panel
+  folding only with `dock_fold_last`; the column closed with its last
+  panel), of the hand (a drag refused across kinds, the band's divider
+  moved) and of the report a close mark sends; headless captures with a
+  scripted pointer of a band shown and moved, a beside panel folded,
+  closed and shown again; the host's own dock still byte for byte as
+  `X76` left it.
+
+- ⬜ **X78 - A panel's name, and three verbs over every panel.** Every
+  panel of every application carries a stable `name`
+  (`spectrogram_settings`, `processes`, `gain_envelope`, `files`,
+  `inspector`, `effects`, `arrange`, `sources`, `mixer`, `routing`,
+  `groups`, the roll's `events` and `display`, a palette's name) and a
+  `title` its bar says. `show_panel`, `hide_panel` and `toggle_panel`,
+  each over a panel's name, are one implementation in `clausters_apps`
+  that every application composes, rows of the verb table
+  (`clausters_editing::verbs`) whose View menu entries and keys
+  (`Alt+E`, `Alt+M`, `Alt+R`) name the verb with its panel, and members
+  of both clients' editors. They replace the verbs of one panel each,
+  every caller moved and each deleted in this change: the audio editor's
+  `show_`/`hide_`/`toggle_spectrogram_settings`, `_processes` and
+  `_files`, the multitrack's `sources_panel`, `inspector_panel`,
+  `effects_panel`, `arrange_panel`, `mixer_panel` and `routing_panel`, the
+  roll's `events_panel` and its display panel's. `envelope` and
+  `show_envelope` stay: they choose the gain curve's body, and show its
+  panel through `show_panel`. `docs/verbs.md`, the manual of
+  `clausters-editor`, the client books and the examples that call the
+  old verbs move with them. Acceptance: each application's turn tested
+  in Rust over each name (shown, hidden, toggled, a name it has not
+  refused and the window unchanged); `clients/python/tests/test_verbs.py`
+  reading the three surfaces; a search for the old verbs over the tree
+  finding none; `npx pyright` and `ruff check .` clean.
+
+- ⬜ **X79 - Every application's panels in its dock.** The audio editor
+  (its file list and inspector, Spectrogram settings, Processes, Gain
+  envelope), the notes editor (its events and inspector, its display
+  settings), the score editor's palettes (with `dock_fold_last` set, so
+  they behave as today) and the multitrack (its column as `beside`
+  panels, its mixer, routing and groups as a `band` along its bottom
+  edge) declare a dock, all in this change; `panels::column`,
+  `panels::beside`, `panels::band` and `Side` are deleted, and with them
+  every function an application wrote to find its work and wrap it.
+  What builds a panel's contents (`parted`) stays, its fold now the
+  panel's. An application's window shown as a pane of the host's dock
+  shows no bar of its own. `docs/app-behavior.md`'s rule "A panel under
+  the work is seen at its whole height" is rewritten for the band, and
+  the `gui-apps` skill's `panels` row says what the component is now.
+  Acceptance: each application on the headless host, driven by its
+  verbs and a scripted pointer: each panel shown, folded, closed and
+  shown again where it stood, dragged to another side and into another
+  panel's tabs; the multitrack's work the same rectangle with its mixer
+  shown and hidden (a number, then a picture); the score's palettes all
+  folded leaving the room empty; two windows of one application with
+  different panels; an application undocked and in the host's dock;
+  `docs/app-behavior.md`, "Checking a change", run for each; both
+  clients' examples that show panels run; `clausters-apps` shorter by what
+  the applications no longer place, counted in the commit.
+
+- ⬜ **X80 - The panels' layout kept with the project.** The renaming the
+  code editor keeps its arrangement with
+  (`clausters_editor::arrangement::rename`, `beside`, `panes`) moves to
+  the dock's layout module, where the host and the code editor both read
+  it, keeping a group's fold, and the editor's copy is deleted. An
+  application's dock is kept by its panels' names (where each stood, its
+  group and tab, folded or not, its share) in the `kept` of its window in
+  the project's host entry, and laid back over the window as it opens; a
+  panel the window no longer has is left out and a new one takes its
+  default place. The panels' state kept under a name made of a title
+  (`"Processes panel"`) goes. Acceptance: unit tests of the renaming in
+  its new place; the code editor's suites unedited; each application
+  rearranged, closed and opened again in one project finds its panels as
+  it left them, and another project finds its own (headless, through the
+  project's entry); the code editor's arrangement restored as before.
+
 ## Definition of done (per milestone)
 
 The project rule: code plus tests, a clear commit message, this file's checkbox,
@@ -3775,95 +4009,6 @@ holds what is open.
   weights are its layout's (a surround's 1.41), which the multitrack does
   not state. The integrated loudness and the range of a pass need a reset
   where the pass starts and a reading the window asks for at its end.
-
-- ⬜ **An application's panels as panels of a dock of its own** *(designed
-  with the user, 2026-12-13; not yet a milestone)*. What is today a column
-  of folding sections beside an application's work (the audio editor's
-  Spectrogram settings, Processes and Gain envelope; the score editor's
-  palettes; the multitrack's column and its mixer) becomes the panels of a
-  dock, as the code editor's windows are, keeping the fold and the bar's
-  look as it is in a dock today. The same for every application.
-  - **Only the applications' panels change behavior.** The host's own dock
-    (a `plot` beside the documentation and the post window, the code
-    editor's panes) behaves as it does now, checked by the dock's suites
-    passing unedited and by captures compared byte for byte.
-  - **The dock is one element, with one implementation.** Its logic
-    (`host::dock::tree`, `Dock`: the layout, its measures, the hand, the
-    bar, the fold) already names no window and no device; what ties it to
-    `--dock` is that its leaves are whole windows, each drawn into a
-    texture and composed (`Composer`). Its leaves become of two kinds: a
-    subtree of one window (an application's work and its panels) or a
-    whole window (the host's `--dock`, which becomes that element at the
-    root). An application declares a dock or not when it is written,
-    whatever the host was started with. Two docks, one per kind of leaf,
-    are the defect this rules out.
-  - **A panel is layout, never content.** A panel shows one widget, and
-    what that widget is does not make it another kind of panel: the code
-    editor's panel shows tabs of documents, the documentation's a browser,
-    the post window's its buttons, an application's a form of settings.
-    So `clausters_apps::panels` splits along that line: what places a
-    panel becomes the dock element's, and every application that calls it
-    changes at once; what builds a panel's contents (`parted`, a form in
-    parts) stays content, and its fold is the panel's, no longer a
-    section's.
-  - **Two kinds of panel, `beside` and `band`, the same panel otherwise.**
-    A `beside` panel takes its place in the layout, and what stands next
-    to it gives up the room, as every panel of a dock does: the column
-    beside an application's work is this, the dock's own arrangement, so
-    the functions `panels::column` and `panels::beside` go. A `band` panel
-    takes no room: it is hidden, or shown over the work from an edge, the
-    work keeping its size under it. Both have the bar, the tabs and the
-    fold, and several panels in one place are tabs of one group. **The
-    multitrack's mixer, routing and groups become a `band`**: today they
-    are placed under the work, which gives way to them (`panels::band`
-    with `Side::Below`, and the rule "A panel under the work is seen at
-    its whole height" in `docs/app-behavior.md`), which the user says it
-    should never have done; that rule is rewritten when this lands.
-  - **A panel belongs to its dock and moves only inside it.** The gain
-    envelope's panel means nothing in a multitrack or in the code editor.
-    Nesting then asks nothing: an application's dock is a container of its
-    window, and the host's dock moves whole windows without seeing inside
-    them. An application goes elsewhere whole, by its window's `undock`.
-  - **One header per panel.** A window whose contents are a dock shows no
-    bar of its own as a pane of the host's dock. Today a panel of the dock
-    always has a bar, which no window turns off: the only panes drawn
-    without one are an application's on its own page, whose menu is the
-    dock's bar, and the panes along an edge (`dock_edge`), which are no
-    panels.
-  - **The panels fold** through `dock_fold`, with the bar the sections and
-    the dock already share (`host/graphics/bar.rs`).
-  - **Closing is not folding.** Closing the last panel of a column closes
-    the column, as closing the code editor's post window or its
-    documentation, alone in theirs, does. A folded panel stays, as its
-    bar.
-  - **Whether the last open panel of a column folds is a prop of the dock
-    element, `dock_fold_last`.** By default it does not (the dock's rule
-    today, its fold mark quiet); set, it folds and the room under the bars
-    stays empty, which keeps the score editor's palettes as they behave
-    today.
-  - **A panel has a title and a name.** Its `title` is what its bar says,
-    and may change; its `name`, the prop every widget already has, is what
-    stays: the layout kept with the project (where it stood, folded or
-    not, its size), the verbs and the dock's calls read it. Never its
-    numeric id, which a window composed again gives anew, and never a name
-    made of its title, as a section's kept state is today (`"Processes
-    panel"`). Names such as `spectrogram_settings`, `processes`,
-    `gain_envelope`, `mixer`.
-  - **Three verbs over every panel, by its name**: `show_panel`,
-    `hide_panel` and `toggle_panel`, the same in both clients and in every
-    application, which the View menu's entries call. They replace the
-    verbs of one panel each (`show_processes`, `hide_spectrogram_settings`,
-    `show_files`...), every caller moved and the old verbs deleted in the
-    same change.
-  - **The panels' layout is kept as the code editor keeps its own.** The
-    code editor reads the dock's layout as it quits, renames every pane by
-    its role (`clausters_editor::arrangement::rename`), and keeps it in its
-    entry of the project (`/gui_keep`, under its key) or in its settings
-    outside one, restoring it as it opens (`restore`). An application's
-    dock does the same by its panels' names, in what the host already
-    keeps of the application's window over the project (the `host` entry's
-    `kept`), so the renaming moves to where both read it rather than being
-    written again.
 
 ## Found by use: the running list of fixes
 
