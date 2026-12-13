@@ -216,9 +216,8 @@ code that keeps it lives.
   laid out inside it: a grid of buttons whose captions would be wider
   shares the width among its cells, and the column grows only where what
   it holds cannot be drawn at all in it (each child's floor). A strip
-  under the work is as tall as what it holds wants where the window has
-  room, and gives way to its floor only after the work has given its
-  own. *(Found 2026-12-12: the score editor's palettes stood more than
+  under the work, given no height, is as tall as what it holds wants, and
+  the window's least size holds it whole. *(Found 2026-12-12: the score editor's palettes stood more than
   twice their width, every cell as wide as the widest word of any
   palette, because a column took its children's wanted width as the
   least it could be.)*
