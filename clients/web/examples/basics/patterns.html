@@ -68,10 +68,12 @@ the last event so the last note's release is not cut.</div>
 
       The take is written to out/patterns.wav in the page's own storage (the
       origin private file system), where the script writes it to
-      clients/python/examples/out/. The one line that differs is the last: the
-      script tells the reader to play the file with `pw-play`, and a page has
-      no shell, so `hear` reads the file into the engine's buffer pool and
-      plays it there.
+      clients/python/examples/out/. Two lines differ. The first is the core
+      loaded before the patterns are built (`await loadCore()`), since the list
+      function is the core's and a page fetches it. The last: the script tells
+      the reader to play the file with `pw-play`, and a page has no shell, so
+      `hear` reads the file into the engine's buffer pool and plays it
+      there.
 
       Serve clients/web (the package root) and open
       /examples/basics/patterns.html. Build it first: ./build.sh
@@ -80,7 +82,7 @@ the last event so the last note's release is not cut.</div>
       import {
         Buffer, Server, Session, SynthDef, builtins, play, render, seq,
       } from "../../dist/index.js";
-      import { opfs } from "../../dist/page.js";
+      import { loadCore, opfs } from "../../dist/page.js";
       import { DoneAction, Env, control, envGen, out, sine }
         from "../../dist/defs/index.js";
 
@@ -105,6 +107,11 @@ the last event so the last note's release is not cut.</div>
 
       // ---- the patterns: a list function first, then patterns made of it
       // -- and a loop to see them ----
+      // The one line the script has no counterpart for: the list function is
+      // the numeric core's, which is wasm here and is fetched on demand, so
+      // the page asks for it before the first call. In Python the same code
+      // is already in the process.
+      await loadCore();
       const steps = builtins.pyramid([0, 2, 4, 7], 1);   // 0  0 2  0 2 4  0 2 4 7
       const notes = pseq(steps).add(67);                  // an operator: one value at a time
       log(`melody ${JSON.stringify([...notes].map(Math.trunc))}`);

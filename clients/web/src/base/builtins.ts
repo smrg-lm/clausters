@@ -28,24 +28,39 @@
 // method does (`midicps(pseq([60, 72]))` is `pseq([60, 72]).midicps()`); a
 // function over a whole list refuses one, since a stream may not end.
 
-import {
-    bark_to_hz as coreBarkToHz,
-    binary as coreBinary,
-    blendAt as coreBlendAt,
-    bound as coreBound,
-    list as coreList,
-    calc as coreCalc,
-    scaleCalc as coreScaleCalc,
-    degree_to_midinote as coreDegreeToMidinote,
-    hz_to_bark as coreHzToBark,
-    hz_to_mel as coreHzToMel,
-    map as coreMap,
-    mel_to_hz as coreMelToHz,
-    unary as coreUnary,
-} from "../core/clausters_core_web.js";
+import * as core from "../core/clausters_core_web.js";
 import { AbstractObject } from "./absobject.ts";
+import { requireCore } from "./core.ts";
 import * as rand from "./rand.ts";
 import * as builtins from "./builtins.ts";
+
+/**
+ * **The core's functions, each behind the door that says the core is not
+ * loaded**: a page that calls a builtin before `await loadCore()` is told so
+ * by name, where the glue alone fails reading an undefined binding with no
+ * word about why. The name is the operation's, the first argument of the
+ * calls that dispatch on one (`list("pyramid", ...)`), else the function's.
+ */
+function guarded<F extends Fn>(name: string, fn: F): F {
+    return ((...args: Parameters<F>) => {
+        requireCore(typeof args[0] === "string" ? args[0] : name);
+        return fn(...args);
+    }) as F;
+}
+
+const coreBarkToHz = guarded("bark_to_hz", core.bark_to_hz);
+const coreBinary = guarded("binary", core.binary);
+const coreBlendAt = guarded("blendAt", core.blendAt);
+const coreBound = guarded("bound", core.bound);
+const coreList = guarded("list", core.list);
+const coreCalc = guarded("calc", core.calc);
+const coreScaleCalc = guarded("scaleCalc", core.scaleCalc);
+const coreDegreeToMidinote = guarded("degree_to_midinote", core.degree_to_midinote);
+const coreHzToBark = guarded("hz_to_bark", core.hz_to_bark);
+const coreHzToMel = guarded("hz_to_mel", core.hz_to_mel);
+const coreMap = guarded("map", core.map);
+const coreMelToHz = guarded("mel_to_hz", core.mel_to_hz);
+const coreUnary = guarded("unary", core.unary);
 
 /** A number or an array of them -- what every builtin accepts and returns. */
 export type Num = number | readonly number[];
