@@ -71,6 +71,8 @@ enum Layout {
     Field(Rect),
     /// As a line of its owner's text: the string begins at `left`, at the
     /// font's `size`.
+    // drawn so only by the score's page text, which is built with notation
+    #[cfg_attr(not(feature = "notation"), allow(dead_code))]
     Line { left: f32, size: f32 },
 }
 
@@ -102,6 +104,9 @@ impl InPlace {
     }
 
     /// The caret and what is selected, for an owner that draws the text.
+    // an owner that draws its own text is the score's page, built with
+    // notation
+    #[cfg_attr(not(feature = "notation"), allow(dead_code))]
     pub fn caret(&self) -> Caret {
         self.field.caret()
     }
@@ -111,6 +116,7 @@ impl InPlace {
     /// cut to `clip`; `scale` is the window's. The owner draws the text, its
     /// selection and its caret ([`InPlace::value`], [`InPlace::caret`]); a
     /// press, a drag and the middle button are read against this.
+    #[cfg_attr(not(feature = "notation"), allow(dead_code))]
     pub fn drawn_as_line(&self, band: Rect, clip: Option<Rect>, left: f32, size: f32, scale: f32) {
         let seen = clip.map_or(band, |c| band.intersect(c));
         self.drawn.set(Some(Drawn {

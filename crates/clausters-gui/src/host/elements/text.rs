@@ -275,6 +275,9 @@ impl Text {
 impl Text {
     /// The caret and what is selected, for an owner that draws the text
     /// itself ([`super::in_place::InPlace`]).
+    // read only through `InPlace::caret`, whose one owner is built with
+    // notation
+    #[cfg_attr(not(feature = "notation"), allow(dead_code))]
     pub(super) fn caret(&self) -> Caret {
         self.caret
     }
