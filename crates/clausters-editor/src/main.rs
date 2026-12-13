@@ -3,9 +3,9 @@
 //! a client of the host in its process.
 //!
 //! The host draws every panel -- the code, the post window, the
-//! documentation, the preferences -- as a pane of one dock, and the
-//! application (`app`) decides what they show and what a verb does, through
-//! the protocol any script speaks. The Python session is a process of its
+//! documentation -- as a pane of one dock, the preferences as a dialog
+//! over it, and the application (`app`) decides what they show and what a
+//! verb does, through the protocol any script speaks. The Python session is a process of its
 //! own, and so are the environments' operations.
 
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
