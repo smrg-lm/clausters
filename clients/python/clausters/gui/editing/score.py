@@ -366,7 +366,9 @@ class ScoreEditor(SequenceHandler):
 
     def ornament(self, name: "str | None" = None) -> bool:
         """Give the selected notes an ornament (``trill``, ``mordent``,
-        ``turn``, ``fermata``), or take it away with none."""
+        ``turn``) or a ``fermata``, which is held beside the ornament; asked
+        again where every note has it, it is taken away, and none takes the
+        ornament away."""
         return self._act({"action": "ornament", "name": name})
 
     def clear_marks(self) -> bool:

@@ -108,6 +108,7 @@ fn clear(marks: &mut Marks, mark: &str) {
     match mark {
         "dynamic" => marks.dynamic = None,
         "ornament" => marks.ornament = None,
+        "fermata" => marks.fermata = false,
         "arpeggio" => marks.arpeggio = None,
         "breath" => marks.breath = None,
         "ring" => marks.ring = false,

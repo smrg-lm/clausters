@@ -45,7 +45,7 @@ export interface Slot {
     articulations?: string[];
     /** A dynamic written at this note, governing the ones after it. */
     dynamic?: string;
-    /** An ornament: `trill`, `mordent`, `turn`, `fermata`. */
+    /** An ornament: `trill`, `mordent`, `turn`, or `fermata` for the note's fermata. */
     ornament?: string;
     /** That this is a grace note: `acc` (acciaccatura) or `unacc`. */
     grace?: string;

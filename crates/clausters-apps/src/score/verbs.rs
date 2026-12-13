@@ -44,7 +44,10 @@ pub enum Action {
         #[serde(default)]
         name: Option<String>,
     },
-    /// Give the selected notes an ornament, or take it away with none.
+    /// Give the selected notes an ornament (`trill`, `mordent`, `turn`, a
+    /// glyph's name) or a fermata, which is held beside the ornament; asked
+    /// again where every note has it, it is taken away, and none takes the
+    /// ornament away.
     Ornament {
         #[serde(default)]
         name: Option<String>,
@@ -789,11 +792,28 @@ pub fn ops_over(
         }
         Action::Ornament { name } => {
             need_notes("an ornament")?;
+            // **a fermata is held beside an ornament**, and either is taken
+            // away by asking for it again where every note has it; none takes
+            // the ornament away and leaves the fermata
+            let fermata = name.as_deref() == Some("fermata");
+            let all = name.is_some()
+                && notes.iter().all(|&id| {
+                    let marks = marks_of(id);
+                    if fermata {
+                        marks.fermata
+                    } else {
+                        marks.ornament == *name
+                    }
+                });
             notes
                 .iter()
                 .map(|&id| {
                     let mut marks = marks_of(id);
-                    marks.ornament = name.clone();
+                    if fermata {
+                        marks.fermata = !all;
+                    } else {
+                        marks.ornament = if all { None } else { name.clone() };
+                    }
                     Op::SetMarks { id, marks }
                 })
                 .collect()
@@ -1207,6 +1227,42 @@ mod tests {
             super::ops(&sheet(), &[5], &slur).is_err(),
             "nothing follows the last"
         );
+    }
+
+    /// **A fermata is held beside an ornament**, and an ornament or a fermata
+    /// asked for again where every note has it is taken away.
+    #[test]
+    fn a_fermata_is_held_beside_an_ornament() {
+        let mut sheet = sheet();
+        if let Item::Note { marks, .. } = &mut sheet.staves[0].voices[0].items[0] {
+            marks.ornament = Some("trill".into());
+        }
+        let ornament = |name: Option<&str>| Action::Ornament {
+            name: name.map(str::to_string),
+        };
+        let marks_after = |sheet: &Sheet, action: &Action| -> Marks {
+            match ops(sheet, &[1], action).unwrap().as_slice() {
+                [Op::SetMarks { marks, .. }] => marks.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let held = marks_after(&sheet, &ornament(Some("fermata")));
+        assert_eq!(
+            (held.ornament.as_deref(), held.fermata),
+            (Some("trill"), true)
+        );
+        if let Item::Note { marks, .. } = &mut sheet.staves[0].voices[0].items[0] {
+            *marks = held;
+        }
+        let again = marks_after(&sheet, &ornament(Some("fermata")));
+        assert_eq!(
+            (again.ornament.as_deref(), again.fermata),
+            (Some("trill"), false)
+        );
+        let off = marks_after(&sheet, &ornament(Some("trill")));
+        assert_eq!((off.ornament.as_deref(), off.fermata), (None, true));
+        let none = marks_after(&sheet, &ornament(None));
+        assert_eq!((none.ornament.as_deref(), none.fermata), (None, true));
     }
 
     /// **An arpeggio rolls a chord**: on a note alone it is refused, and

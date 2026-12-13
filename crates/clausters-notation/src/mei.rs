@@ -91,7 +91,7 @@ pub(crate) fn key_sig(fifths: i32) -> String {
 /// |---|---|
 /// | `articulations` | `["stacc"]`, `["ten", "acc"]` -- MEI's own names |
 /// | `dynamic` | a dynamic written at this note, governing the ones after it |
-/// | `ornament` | `trill`, `mordent`, `turn`, `fermata` |
+/// | `ornament` | `trill`, `mordent`, `turn`, or `fermata` for its fermata |
 /// | `grace` | that this is a grace note: `acc`, `unacc` |
 /// | `stem` | a stem direction the writer forced: `up`, `down` |
 /// | `sounding` | how long it is *held*, in ticks, when no symbol says it |
@@ -123,7 +123,8 @@ pub struct Slot {
     /// A dynamic written at this note (`pp`, `mf`, `ff`, ...).
     #[serde(default)]
     pub dynamic: Option<String>,
-    /// An ornament on this note (`trill`, `mordent`, `turn`, `fermata`).
+    /// An ornament on this note (`trill`, `mordent`, `turn`), or `fermata`
+    /// for the note's fermata.
     #[serde(default)]
     pub ornament: Option<String>,
     /// That this is a grace note, and of which kind (`acc`, `unacc`).
@@ -1440,7 +1441,13 @@ fn attachments(
                         id("dynamic")
                     ));
                 }
-                if let Some(ornament) = &marks.ornament {
+                // a fermata beside the ornament, and an ornament named
+                // `fermata` is the fermata
+                let named_fermata = marks.ornament.as_deref() == Some("fermata");
+                if marks.fermata || named_fermata {
+                    here.push_str(&format!("<fermata{}{at}/>", id("fermata")));
+                }
+                if let Some(ornament) = marks.ornament.as_ref().filter(|_| !named_fermata) {
                     // An ornament is its own element in MEI, named for what it
                     // is; any other is an `ornam` named by its glyph, which
                     // the engraver draws from the `symbol` it holds (it draws
@@ -1847,9 +1854,10 @@ pub enum Attachment {
 
 /// The marks of an item the page draws as an element of their own, by the
 /// field of [`Marks`] each is.
-pub const MARKS: [&str; 7] = [
+pub const MARKS: [&str; 8] = [
     "dynamic",
     "ornament",
+    "fermata",
     "arpeggio",
     "breath",
     "ring",
@@ -1915,7 +1923,7 @@ pub fn attachment_id(element_id: &str) -> Option<Attachment> {
 }
 
 /// The ornaments MEI names an element for; any other is an `ornam`.
-pub const ORNAMENTS: [&str; 4] = ["trill", "mordent", "turn", "fermata"];
+pub const ORNAMENTS: [&str; 3] = ["trill", "mordent", "turn"];
 
 /// The octave lines: the spanner's kind, how far they move, and which way.
 pub const OCTAVES: [(&str, i32, &str); 4] = [
@@ -2950,6 +2958,48 @@ mod emission {
         // the second measure holds the chord's two, the third the last part's
         let third = mei.split("xml:id=\"m3\"").nth(1).unwrap();
         assert_eq!(third.matches("<lv").count(), 1, "{third}");
+    }
+
+    /// **A fermata is held beside an ornament**: a note with a trill and a
+    /// fermata writes both and reads both back, and an ornament named
+    /// `fermata` is the note's fermata.
+    #[test]
+    fn a_fermata_is_written_beside_an_ornament_and_read_back() {
+        let quarter = Ratio::new(1, 4);
+        let mut items: Vec<Item> = (1..=4).map(|id| note(Step::C, quarter, id)).collect();
+        if let Item::Note { marks, .. } = &mut items[3] {
+            marks.ornament = Some("trill".into());
+            marks.fermata = true;
+        }
+        if let Item::Note { marks, .. } = &mut items[1] {
+            marks.ornament = Some("fermata".into());
+        }
+        let mine = sheet(vec![Staff {
+            clef: "G2".into(),
+            voices: vec![voice(items)],
+            ..Staff::default()
+        }]);
+        let mei = sheet_to_mei(&mine).expect("writes");
+        assert!(mei.contains("<trill xml:id=\"a-ornament-n4\""), "{mei}");
+        assert!(mei.contains("<fermata xml:id=\"a-fermata-n4\""), "{mei}");
+        assert!(mei.contains("<fermata xml:id=\"a-fermata-n2\""), "{mei}");
+        let read = super::super::mei_to_sheet(&mei).expect("reads it");
+        let marks = |i: usize| read.staves[0].voices[0].items[i].marks().cloned().unwrap();
+        assert_eq!(
+            (marks(3).ornament.as_deref(), marks(3).fermata),
+            (Some("trill"), true)
+        );
+        assert_eq!(
+            (marks(1).ornament.as_deref(), marks(1).fermata),
+            (None, true)
+        );
+        assert_eq!(
+            attachment_id("a-fermata-n4"),
+            Some(Attachment::Mark {
+                mark: "fermata".into(),
+                item: 4
+            })
+        );
     }
 
     /// What is written beside the notes is named after what it is in the

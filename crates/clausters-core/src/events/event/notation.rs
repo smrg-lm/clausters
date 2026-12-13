@@ -97,7 +97,8 @@ pub const KEYS: &[Key] = &[
     Key {
         name: "ornament",
         holds: "an ornament on this note",
-        unit: "its name: trill, mordent, turn, fermata",
+        unit: "its name: trill, mordent, turn; fermata for a fermata, which the note's \
+               marks hold beside an ornament",
         reads: "the mark is the fact; the notes it is played as are the interpretation's",
     },
     Key {

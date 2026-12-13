@@ -428,8 +428,9 @@ export class ScoreEditor extends SequenceHandler {
     }
 
     /**
-     * Give the selected notes an ornament (`trill`, `mordent`, `turn`,
-     * `fermata`), or take it away with none.
+     * Give the selected notes an ornament (`trill`, `mordent`, `turn`) or a
+     * `fermata`, which is held beside the ornament; asked again where every
+     * note has it, it is taken away, and none takes the ornament away.
      */
     ornament(name: string | null = null): Promise<boolean> {
         return this.#act({ action: "ornament", name });

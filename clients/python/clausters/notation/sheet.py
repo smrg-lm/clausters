@@ -571,14 +571,17 @@ def _span_op(op: dict, span: dict | None) -> dict:
 
 
 def marks(*, articulations: list | None = None, dynamic: str | None = None,
-          ornament: str | None = None, grace: str | None = None,
-          stem: str | None = None, sounding=None) -> dict:
+          ornament: str | None = None, fermata: bool = False,
+          grace: str | None = None, stem: str | None = None,
+          sounding=None) -> dict:
     """What a note carries beyond its pitch and value.
 
     ``articulations`` are MEI's names (``"stacc"``, ``"acc"``, ``"ten"``,
     ``"marc"``); ``dynamic`` is written under the staff at this note
-    (``"pp"``...``"ff"``); ``ornament`` is ``"trill"``, ``"mordent"``, ``"turn"``
-    or ``"fermata"``; ``grace`` makes it a grace note (``"acc"`` for an
+    (``"pp"``...``"ff"``); ``ornament`` is ``"trill"``, ``"mordent"`` or
+    ``"turn"``; ``fermata`` holds it, beside whatever ornament it has (an
+    ``ornament`` of ``"fermata"`` is read as the fermata); ``grace`` makes it a
+    grace note (``"acc"`` for an
     acciaccatura, ``"unacc"`` for an appoggiatura); ``stem`` forces ``"up"`` or
     ``"down"``; ``sounding`` is how long it **sounds** when that is not how long
     it is written -- a staccato quarter that sounds an eighth carries both, and
@@ -595,6 +598,8 @@ def marks(*, articulations: list | None = None, dynamic: str | None = None,
                        ("grace", grace), ("stem", stem)):
         if value is not None:
             out[key] = value
+    if fermata:
+        out["fermata"] = True
     if sounding is not None:
         num, den = sounding if isinstance(sounding, (tuple, list)) else (sounding, 1)
         out["sounding"] = [num, den]

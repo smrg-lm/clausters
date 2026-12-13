@@ -1391,9 +1391,10 @@ fn apply_attachments(sheet: &mut Sheet, attached: &[Attached], elements: &[usize
                 let text = || Some(a.text.clone()).filter(|t| !t.is_empty());
                 match a.name.as_str() {
                     "dynam" => marks.dynamic = text(),
-                    "trill" | "mordent" | "turn" | "fermata" => {
+                    "trill" | "mordent" | "turn" => {
                         marks.ornament = Some(a.name.clone());
                     }
+                    "fermata" => marks.fermata = true,
                     "ornam" => {
                         marks.ornament = a.attrs.get("glyph.name").cloned().or_else(text);
                     }

@@ -797,8 +797,13 @@ export interface MarkOptions {
     articulations?: string[];
     /** A dynamic written under the staff at this note (`pp`...`ff`). */
     dynamic?: string;
-    /** An ornament: `trill`, `mordent`, `turn`, `fermata`. */
+    /**
+     * An ornament: `trill`, `mordent` or `turn` (one of `fermata` is read as
+     * the fermata).
+     */
     ornament?: string;
+    /** A fermata over the note, beside whatever ornament it has. */
+    fermata?: boolean;
     /** That this is a grace note: `acc` (acciaccatura) or `unacc`. */
     grace?: string;
     /** A forced stem direction, `up` or `down`. */
@@ -821,6 +826,7 @@ export function marks(options: MarkOptions = {}): unknown {
     for (const key of ["dynamic", "ornament", "grace", "stem"] as const) {
         if (options[key] !== undefined) out[key] = options[key];
     }
+    if (options.fermata) out.fermata = true;
     if (options.sounding !== undefined) out.sounding = ratio(options.sounding);
     return out;
 }

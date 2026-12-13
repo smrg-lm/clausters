@@ -152,9 +152,16 @@ pub struct Marks {
     /// under the staff at this note's own position.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dynamic: Option<String>,
-    /// An ornament on this note (`trill`, `mordent`, `turn`, `fermata`).
+    /// An ornament on this note (`trill`, `mordent`, `turn`, or a SMuFL
+    /// glyph's name for one MEI names no element for). `fermata` is read as
+    /// [`Marks::fermata`], which a note holds beside an ornament.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ornament: Option<String>,
+    /// **A fermata over this note**: a hold of no fixed length, written
+    /// beside whatever ornament the note has, as a trill and a fermata are on
+    /// a cadence's last note.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fermata: bool,
     /// That this is a grace note, and of which kind (`acc` for an
     /// acciaccatura, `unacc` for an appoggiatura, `unknown`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -218,6 +225,7 @@ impl Marks {
         self.articulations.is_empty()
             && self.dynamic.is_none()
             && self.ornament.is_none()
+            && !self.fermata
             && self.grace.is_none()
             && self.stem.is_none()
             && self.sounding.is_none()
