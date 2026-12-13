@@ -82,7 +82,8 @@ impl HitBox {
                 // the outline's own units per page unit, for the tolerance
                 // and the reach: verovio scales a glyph uniformly, and the
                 // smaller axis is the conservative one when it does not.
-                let scale = xf.sx.abs().min(xf.sy.abs()).max(f32::MIN_POSITIVE);
+                let (along_x, along_y) = xf.scales();
+                let scale = along_x.min(along_y).max(f32::MIN_POSITIVE);
                 let tolerance = FLATTEN / scale;
                 hit_test_path(&point(lx, ly), path.iter(), FillRule::NonZero, tolerance)
                     || (reach > 0.0 && outline_distance(path, lx, ly, tolerance) * scale <= reach)
@@ -297,18 +298,6 @@ impl ScoreData {
             self.by_id.entry(h.id.clone()).or_default().push(i as u32);
         }
         self.index_staves();
-        // each staff line id's rectangle, its lines' union: the measure of a
-        // staff, as a press between its lines finds it
-        self.staff_boxes.clear();
-        for h in &self.hits {
-            if !self.staff_ids.contains(&h.id) {
-                continue;
-            }
-            match self.staff_boxes.iter_mut().find(|(id, _)| *id == h.id) {
-                Some((_, b)) => *b = b.union(h.bounds),
-                None => self.staff_boxes.push((h.id.clone(), h.bounds)),
-            }
-        }
         self.rows = vec![Vec::new(); self.staves.len()];
         for (i, h) in self.hits.iter().enumerate() {
             let (x, y) = h.bounds.middle();

@@ -191,7 +191,7 @@ mod tests {
     fn glyph(id: &str, x: f64, y: f64) -> Prim {
         Prim::Glyph {
             cp: "E0A4".into(),
-            xf: [x, y, 1.0, 1.0],
+            xf: vec![x, y, 1.0, 1.0],
             id: Some(id.into()),
         }
     }

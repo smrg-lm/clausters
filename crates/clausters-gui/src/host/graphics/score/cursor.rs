@@ -13,8 +13,10 @@
 //! which reads the transport's position as a musical time on the client's
 //! timemap.
 
+use std::collections::HashMap;
+
 use super::tess::staff_distance;
-use super::{Affine, Entry, Prim, ScoreData, Staff};
+use super::{Affine, Bounds, Entry, Prim, ScoreData, Staff};
 
 /// One side of a row walked out from a press, as `(distance, entry)` in
 /// order of distance: an entry that `sounds` and is nearer than `best` -- or as
@@ -56,7 +58,8 @@ impl ScoreData {
     /// identical to it: a pitch position measured here and resolved there has
     /// to mean the same thing.
     pub(super) fn index_staves(&mut self) {
-        let horizontals: Vec<(f32, f32, f32, Option<&str>)> = self
+        // (length, y, stroke, id, x0)
+        let horizontals: Vec<(f32, f32, f32, Option<&str>, f32)> = self
             .prims
             .iter()
             .filter_map(|p| match p {
@@ -68,6 +71,7 @@ impl ScoreData {
                         pts[0][1],
                         *width,
                         id.as_deref(),
+                        pts[0][0].min(pts[1][0]),
                     ))
                 }
                 _ => None,
@@ -75,14 +79,24 @@ impl ScoreData {
             .collect();
         let longest = horizontals.iter().fold(0.0f32, |m, (len, ..)| m.max(*len));
         // **a staff line is what the engraver says is one**, where the page
-        // says what its ids are; a page that does not is measured
+        // says what its ids are; a page that does not is measured. The
+        // engraver draws a measure's ledger lines inside its staff, under the
+        // staff's id, so of the lines a staff measure holds its own are the
+        // ones that run its whole width: a ledger line spans one notehead.
         let kinds = &self.kinds;
-        let named = horizontals
-            .iter()
-            .any(|(.., id)| id.is_some_and(|id| kinds.get(id).is_some_and(|k| k == "staff")));
+        let staff_kind =
+            |id: Option<&str>| id.is_some_and(|id| kinds.get(id).is_some_and(|k| k == "staff"));
+        let named = horizontals.iter().any(|(_, _, _, id, _)| staff_kind(*id));
+        let mut widest: HashMap<&str, f32> = HashMap::new();
+        for (len, _, _, id, _) in &horizontals {
+            if let Some(id) = id.filter(|id| staff_kind(Some(id))) {
+                let w = widest.entry(id).or_insert(0.0);
+                *w = w.max(*len);
+            }
+        }
         let is_staff = |len: f32, id: Option<&str>| {
             if named {
-                id.is_some_and(|id| kinds.get(id).is_some_and(|k| k == "staff"))
+                staff_kind(id) && id.is_some_and(|id| len >= widest[id] - 0.5)
             } else {
                 len >= 0.5 * longest && longest > 0.0
             }
@@ -90,15 +104,32 @@ impl ScoreData {
         // **The ids of the lines that survived**, which is the staff's own
         // drawing and nothing else on the page: the same filter, so the set and
         // the staves cannot disagree about what a staff line is.
-        let staff_ids: std::collections::HashSet<String> = horizontals
-            .iter()
-            .filter(|(len, _, _, id)| is_staff(*len, *id))
-            .filter_map(|(_, _, _, id)| id.map(str::to_string))
+        let staff_lines = || {
+            horizontals
+                .iter()
+                .filter(|(len, _, _, id, _)| is_staff(*len, *id))
+        };
+        let staff_ids: std::collections::HashSet<String> = staff_lines()
+            .filter_map(|(_, _, _, id, _)| id.map(str::to_string))
             .collect();
-        let mut lines: Vec<(f32, f32)> = horizontals
-            .iter()
-            .filter(|(len, _, _, id)| is_staff(*len, *id))
-            .map(|(_, y, width, _)| (*y, *width))
+        // **each staff measure's paper**, the union of its lines: what a
+        // press between them finds and what its selection is drawn as
+        self.staff_boxes.clear();
+        for (len, y, width, id, x0) in staff_lines() {
+            let Some(id) = id else { continue };
+            let line = Bounds {
+                x0: *x0,
+                y0: y - 0.5 * width,
+                x1: x0 + len,
+                y1: y + 0.5 * width,
+            };
+            match self.staff_boxes.iter_mut().find(|(at, _)| at == id) {
+                Some((_, b)) => *b = b.union(line),
+                None => self.staff_boxes.push((id.to_string(), line)),
+            }
+        }
+        let mut lines: Vec<(f32, f32)> = staff_lines()
+            .map(|(_, y, width, _, _)| (*y, *width))
             .collect();
         self.staff_ids = staff_ids;
         lines.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -356,12 +387,12 @@ impl ScoreData {
         let s = (rect.w / self.vb_w)
             .min(rect.h / self.vb_h)
             .max(f32::MIN_POSITIVE);
-        Affine {
-            tx: rect.x + (rect.w - s * self.vb_w) * 0.5,
-            ty: rect.y + (rect.h - s * self.vb_h) * 0.5,
-            sx: s,
-            sy: s,
-        }
+        Affine::scaled(
+            rect.x + (rect.w - s * self.vb_w) * 0.5,
+            rect.y + (rect.h - s * self.vb_h) * 0.5,
+            s,
+            s,
+        )
     }
 
     /// How many **diatonic steps** a vertical drag of `dy` screen pixels

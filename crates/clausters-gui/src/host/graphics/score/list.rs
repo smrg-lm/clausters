@@ -164,11 +164,14 @@ pub fn selection(v: &Value) -> Vec<String> {
 fn parse_xf(v: Option<&Value>) -> Option<Affine> {
     let a = v?.as_array()?;
     let n = |i: usize| a.get(i).and_then(Value::as_f64).map(|f| f as f32);
+    // four numbers, and six where the map turns
     Some(Affine {
         tx: n(0)?,
         ty: n(1)?,
         sx: n(2)?,
         sy: n(3)?,
+        kx: n(4).unwrap_or(0.0),
+        ky: n(5).unwrap_or(0.0),
     })
 }
 

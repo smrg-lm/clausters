@@ -80,12 +80,15 @@ pub struct DisplayList {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "k")]
 pub enum Prim {
-    /// A SMuFL glyph placed by an affine `xf` = `[tx, ty, sx, sy]`; its outline
-    /// is looked up by `cp` in [`DisplayList::glyphs`].
+    /// A SMuFL glyph placed by an affine `xf` = `[tx, ty, sx, sy]`, or
+    /// `[tx, ty, sx, sy, kx, ky]` where it is turned (an arpeggio's wiggle is
+    /// a horizontal glyph drawn upright): a font-unit point `(x, y)` lands
+    /// at `(tx + sx x + kx y, ty + ky x + sy y)`. Its outline is looked up by
+    /// `cp` in [`DisplayList::glyphs`].
     #[serde(rename = "glyph")]
     Glyph {
         cp: String,
-        xf: [f64; 4],
+        xf: Vec<f64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
@@ -99,11 +102,12 @@ pub enum Prim {
         id: Option<String>,
     },
     /// A filled region (slur, tie, dot, notehead-free outline): the path data
-    /// `d` in its own units, placed by the affine `xf` (the host tessellates).
+    /// `d` in its own units, placed by the affine `xf`, four numbers or six
+    /// as a glyph's (the host tessellates).
     #[serde(rename = "fill")]
     Fill {
         d: String,
-        xf: [f64; 4],
+        xf: Vec<f64>,
         #[serde(skip_serializing_if = "Option::is_none")]
         id: Option<String>,
     },
@@ -235,8 +239,12 @@ pub fn svg_to_display_list(svg: &str) -> DisplayList {
 // composes them exactly, so we carry that instead of a full matrix.
 
 /// An affine as (tx, ty, sx, sy) -- the only transforms verovio emits.
-type Xf = (f64, f64, f64, f64);
-const IDENTITY: Xf = (0.0, 0.0, 1.0, 1.0);
+/// An affine map `(tx, ty, sx, sy, kx, ky)`: `(x, y)` goes to
+/// `(tx + sx x + kx y, ty + ky x + sy y)`. The engraver translates, scales
+/// and turns (a glyph it draws upright that the font draws lying down), and
+/// every one of those is this.
+type Xf = (f64, f64, f64, f64, f64, f64);
+const IDENTITY: Xf = (0.0, 0.0, 1.0, 1.0, 0.0, 0.0);
 
 /// The classes that name a *sounding element* rather than a part of one; a
 /// chord is absent on purpose, since its notes nest inside it and each one has
@@ -247,39 +255,67 @@ fn is_element_class(class: &str) -> bool {
         .any(|c| c == "note" || c == "rest" || c == "mRest")
 }
 
+/// `parent` applied after `child`.
 fn compose(parent: Xf, child: Xf) -> Xf {
-    let (ptx, pty, psx, psy) = parent;
-    let (ctx, cty, csx, csy) = child;
-    (ptx + psx * ctx, pty + psy * cty, psx * csx, psy * csy)
+    let (ptx, pty, psx, psy, pkx, pky) = parent;
+    let (ctx, cty, csx, csy, ckx, cky) = child;
+    (
+        ptx + psx * ctx + pkx * cty,
+        pty + pky * ctx + psy * cty,
+        psx * csx + pkx * cky,
+        pky * ckx + psy * csy,
+        psx * ckx + pkx * csy,
+        pky * csx + psy * cky,
+    )
 }
 
 fn apply(xf: Xf, x: f64, y: f64) -> (f64, f64) {
-    let (tx, ty, sx, sy) = xf;
-    (tx + sx * x, ty + sy * y)
+    let (tx, ty, sx, sy, kx, ky) = xf;
+    (tx + sx * x + kx * y, ty + ky * x + sy * y)
+}
+
+/// How much `xf` scales a length, whichever way it is turned.
+fn scale_of(xf: Xf) -> f64 {
+    let (_, _, sx, sy, kx, ky) = xf;
+    (sx * sy - kx * ky).abs().sqrt()
 }
 
 fn transform_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r"(translate|scale)\(\s*([-\d.eE]+)\s*[, ]?\s*([-\d.eE]+)?\s*\)").unwrap()
-    })
+    RE.get_or_init(|| Regex::new(r"(translate|scale|rotate|matrix)\(([^)]*)\)").unwrap())
 }
 
+/// An SVG `transform` list, each of its functions composed in order.
 fn parse_transform(s: Option<&str>) -> Xf {
     let Some(s) = s else { return IDENTITY };
     let mut xf = IDENTITY;
     for cap in transform_re().captures_iter(s) {
-        let kind = &cap[1];
-        let a: f64 = cap[2].parse().unwrap_or(0.0);
-        let b: f64 = match cap.get(3) {
-            Some(m) => m.as_str().parse().unwrap_or(0.0),
-            None if kind == "scale" => a,
-            None => 0.0,
-        };
-        let local = if kind == "translate" {
-            (a, b, 1.0, 1.0)
-        } else {
-            (0.0, 0.0, a, b)
+        let n: Vec<f64> = cap[2]
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|t| !t.is_empty())
+            .filter_map(|t| t.parse().ok())
+            .collect();
+        let at = |i: usize, or: f64| n.get(i).copied().unwrap_or(or);
+        let local = match &cap[1] {
+            "translate" => (at(0, 0.0), at(1, 0.0), 1.0, 1.0, 0.0, 0.0),
+            "scale" => (0.0, 0.0, at(0, 1.0), at(1, at(0, 1.0)), 0.0, 0.0),
+            // degrees, clockwise on a page whose y grows downward, about
+            // `(cx, cy)` when it is given
+            "rotate" => {
+                let (sin, cos) = at(0, 0.0).to_radians().sin_cos();
+                let (cx, cy) = (at(1, 0.0), at(2, 0.0));
+                (
+                    cx - cos * cx + sin * cy,
+                    cy - sin * cx - cos * cy,
+                    cos,
+                    cos,
+                    -sin,
+                    sin,
+                )
+            }
+            // matrix(a b c d e f): (a x + c y + e, b x + d y + f)
+            _ if n.len() == 6 => (n[4], n[5], n[0], n[3], n[2], n[1]),
+            _ => IDENTITY,
         };
         xf = compose(xf, local);
     }
@@ -375,10 +411,9 @@ fn walk(
                 glyphs.entry(cp.clone()).or_insert_with(|| (*d).to_string());
                 // fold the glyph's inner scale(1,-1) flip into a negative sy so
                 // the host maps font units -> page.
-                let (tx, ty, sx, sy) = xf;
                 prims.push(Prim::Glyph {
                     cp,
-                    xf: [r(tx, 2), r(ty, 2), r(sx, 4), r(-sy, 4)],
+                    xf: xf_list(compose(xf, (0.0, 0.0, 1.0, -1.0, 0.0, 0.0))),
                     id: nid.map(str::to_string),
                 });
             }
@@ -490,14 +525,22 @@ fn stroke_width(node: Node, xf: Xf) -> f64 {
         .attribute("stroke-width")
         .and_then(|w| w.parse::<f64>().ok())
     {
-        Some(w) => r(w * xf.2, 1),
+        Some(w) => r(w * scale_of(xf), 1),
         None => 1.0,
     }
 }
 
-fn xf_list(xf: Xf) -> [f64; 4] {
-    let (tx, ty, sx, sy) = xf;
-    [r(tx, 2), r(ty, 2), r(sx, 4), r(sy, 4)]
+/// `xf` as the display list writes it: four numbers, and six where it turns.
+fn xf_list(xf: Xf) -> Vec<f64> {
+    let (tx, ty, sx, sy, kx, ky) = xf;
+    let mut out = vec![r(tx, 2), r(ty, 2), r(sx, 4), r(sy, 4)];
+    let (kx, ky) = (r(kx, 4), r(ky, 4));
+    if kx != 0.0 || ky != 0.0 {
+        out.extend([kx, ky]);
+        // a turn leaves zeros of either sign; the list writes them as zero
+        out.iter_mut().for_each(|v| *v += 0.0);
+    }
+    out
 }
 
 /// Parse an SVG `points` list into `[(x, y), ...]` (local coordinates), dropping
@@ -557,7 +600,7 @@ fn text_prim(node: Node, xf: Xf, nid: Option<&str>) -> Option<Prim> {
     // other, which is what a title and a composer overlapping looked like.
     let placed = placement(node)?;
     let (px, py) = apply(xf, placed.0, placed.1);
-    let size = text_font_size(node) * xf.2;
+    let size = text_font_size(node) * scale_of(xf);
     Some(Prim::Text {
         s,
         x: r(px, 1),
@@ -854,7 +897,7 @@ impl DisplayList {
                 ] {
                     out.prims.push(Prim::Fill {
                         d: format!("M0 0 L{fw:.1} 0 L{fw:.1} {fh:.1} L0 {fh:.1} Z"),
-                        xf: [x, top + y, 1.0, 1.0],
+                        xf: vec![x, top + y, 1.0, 1.0],
                         id: None,
                     });
                 }
@@ -1167,15 +1210,38 @@ mod tests {
         assert!(dl.prims.iter().all(|p| p.id() != Some("stem-1")));
     }
 
+    /// **A turned glyph keeps its turn**: the engraver draws an arpeggio's
+    /// wiggle, which the font lays down, turned upright about a point, and
+    /// the glyph is placed by all six numbers of the map.
+    #[test]
+    fn a_turned_glyph_is_placed_by_the_whole_map() {
+        let xf = parse_transform(Some("rotate(-90 100,200)"));
+        let (x, y) = apply(xf, 110.0, 200.0);
+        assert!(
+            (x - 100.0).abs() < 1e-9 && (y - 190.0).abs() < 1e-9,
+            "{x} {y}"
+        );
+        let svg = SVG.replace(
+            r##"<use xlink:href="#E0A4-abc" x="0" y="0" transform="translate(500,200)scale(0.72,-0.72)"/>"##,
+            r##"<g transform="rotate(-90 500,200)"><use xlink:href="#E0A4-abc" x="0" y="0" transform="translate(500,200)scale(0.72,-0.72)"/></g>"##,
+        );
+        let dl = svg_to_display_list(&svg);
+        let glyph = dl.prims.iter().find_map(|p| match p {
+            Prim::Glyph { xf, .. } => Some(xf.clone()),
+            _ => None,
+        });
+        assert_eq!(glyph, Some(vec![500.0, 200.0, 0.0, 0.0, 0.72, -0.72]));
+    }
+
     #[test]
     fn the_glyph_flip_folds_into_a_negative_sy() {
         let dl = svg_to_display_list(SVG);
         let glyph = dl.prims.iter().find_map(|p| match p {
-            Prim::Glyph { xf, .. } => Some(*xf),
+            Prim::Glyph { xf, .. } => Some(xf.clone()),
             _ => None,
         });
         // translate(500,200) scale(0.72,-0.72), the -sy flipped back to positive
-        assert_eq!(glyph, Some([500.0, 200.0, 0.72, 0.72]));
+        assert_eq!(glyph, Some(vec![500.0, 200.0, 0.72, 0.72]));
     }
 
     #[test]
@@ -1311,7 +1377,7 @@ mod tests {
         prims.extend((0..5).map(|i| line(1300.0 + 180.0 * i as f64)));
         prims.push(Prim::Glyph {
             cp: "E0A4".into(),
-            xf: [100.0, y, 1.0, -1.0],
+            xf: vec![100.0, y, 1.0, -1.0],
             id: Some("n1".into()),
         });
         DisplayList {
@@ -1369,7 +1435,7 @@ mod tests {
             glyphs: BTreeMap::new(),
             prims: vec![Prim::Glyph {
                 cp: "E0A4".into(),
-                xf: [100.0, 200.0, 1.0, -1.0],
+                xf: vec![100.0, 200.0, 1.0, -1.0],
                 id: Some("n1".into()),
             }],
             step: 90.0,

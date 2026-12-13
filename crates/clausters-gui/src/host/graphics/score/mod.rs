@@ -44,16 +44,19 @@ use std::collections::HashMap;
 
 use clausters_gui_draw::theme::Color;
 
-/// An affine map restricted to translate + non-uniform scale -- the only
-/// transforms verovio emits (`translate(...)` and `scale(...)`, the glyph's
-/// inner `scale(1,-1)` folded into a negative `sy`). Composing two of these
-/// stays in the family, so a full matrix is unnecessary.
+/// An affine map: `(x, y)` goes to `(tx + sx x + kx y, ty + ky x + sy y)`.
+/// The engraver translates and scales (the glyph's inner `scale(1,-1)` is
+/// folded into a negative `sy`), and turns a glyph the font lays down that
+/// the page draws upright -- an arpeggio's wiggle -- which is what `kx` and
+/// `ky` hold; they are zero for everything else.
 #[derive(Clone, Copy, Debug)]
 pub struct Affine {
     pub tx: f32,
     pub ty: f32,
     pub sx: f32,
     pub sy: f32,
+    pub kx: f32,
+    pub ky: f32,
 }
 
 impl Affine {
@@ -62,34 +65,64 @@ impl Affine {
         ty: 0.0,
         sx: 1.0,
         sy: 1.0,
+        kx: 0.0,
+        ky: 0.0,
     };
+
+    /// A translation and a scale, turned by nothing.
+    pub const fn scaled(tx: f32, ty: f32, sx: f32, sy: f32) -> Affine {
+        Affine {
+            tx,
+            ty,
+            sx,
+            sy,
+            kx: 0.0,
+            ky: 0.0,
+        }
+    }
 
     /// `self` applied after `inner` (i.e. `self` after `inner`).
     pub fn then(self, inner: Affine) -> Affine {
         Affine {
-            tx: self.tx + self.sx * inner.tx,
-            ty: self.ty + self.sy * inner.ty,
-            sx: self.sx * inner.sx,
-            sy: self.sy * inner.sy,
+            tx: self.tx + self.sx * inner.tx + self.kx * inner.ty,
+            ty: self.ty + self.ky * inner.tx + self.sy * inner.ty,
+            sx: self.sx * inner.sx + self.kx * inner.ky,
+            sy: self.ky * inner.kx + self.sy * inner.sy,
+            kx: self.sx * inner.kx + self.kx * inner.sy,
+            ky: self.ky * inner.sx + self.sy * inner.ky,
         }
     }
 
     #[inline]
     pub fn apply(self, x: f32, y: f32) -> [f32; 2] {
-        [self.tx + self.sx * x, self.ty + self.sy * y]
+        [
+            self.tx + self.sx * x + self.kx * y,
+            self.ty + self.ky * x + self.sy * y,
+        ]
     }
 
-    /// The inverse map, or `None` when a scale collapsed to zero (a degenerate
+    /// How much a unit along x and a unit along y are each stretched: the
+    /// lengths of the map's columns, which are `|sx|` and `|sy|` when it turns
+    /// nothing.
+    pub fn scales(self) -> (f32, f32) {
+        (self.sx.hypot(self.ky), self.kx.hypot(self.sy))
+    }
+
+    /// The inverse map, or `None` when it collapses a dimension (a degenerate
     /// transform has no point to map back to).
     pub fn invert(self) -> Option<Affine> {
-        if self.sx == 0.0 || self.sy == 0.0 {
+        let det = self.sx * self.sy - self.kx * self.ky;
+        if det == 0.0 || !det.is_finite() {
             return None;
         }
+        let (sx, sy, kx, ky) = (self.sy / det, self.sx / det, -self.kx / det, -self.ky / det);
         Some(Affine {
-            tx: -self.tx / self.sx,
-            ty: -self.ty / self.sy,
-            sx: 1.0 / self.sx,
-            sy: 1.0 / self.sy,
+            tx: -(sx * self.tx + kx * self.ty),
+            ty: -(ky * self.tx + sy * self.ty),
+            sx,
+            sy,
+            kx,
+            ky,
         })
     }
 }
@@ -109,18 +142,28 @@ impl Bounds {
         (0.5 * (self.x0 + self.x1), 0.5 * (self.y0 + self.y1))
     }
 
-    /// The box `xf` maps this one onto -- still axis-aligned, since `xf` only
-    /// translates and scales; a negative scale flips it, so the corners are
-    /// re-ordered.
+    /// The axis-aligned box that holds what `xf` maps this one onto: its four
+    /// corners mapped, since a flip re-orders them and a turn moves each.
     fn transformed(self, xf: Affine) -> Bounds {
-        let [ax, ay] = xf.apply(self.x0, self.y0);
-        let [bx, by] = xf.apply(self.x1, self.y1);
-        Bounds {
-            x0: ax.min(bx),
-            y0: ay.min(by),
-            x1: ax.max(bx),
-            y1: ay.max(by),
+        let corners = [
+            xf.apply(self.x0, self.y0),
+            xf.apply(self.x1, self.y0),
+            xf.apply(self.x0, self.y1),
+            xf.apply(self.x1, self.y1),
+        ];
+        let mut out = Bounds {
+            x0: f32::MAX,
+            y0: f32::MAX,
+            x1: f32::MIN,
+            y1: f32::MIN,
+        };
+        for [x, y] in corners {
+            out.x0 = out.x0.min(x);
+            out.y0 = out.y0.min(y);
+            out.x1 = out.x1.max(x);
+            out.y1 = out.y1.max(y);
         }
+        out
     }
 
     fn contains(&self, x: f32, y: f32) -> bool {

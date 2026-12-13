@@ -494,17 +494,36 @@ impl ScoreData {
     /// staff, or it left no measurable mark.
     fn drag_ledgers(&self) -> Option<Ledgers> {
         let drag = self.drag.as_ref()?;
-        // the element's first primitive is its notehead (verovio draws it
+        // an element's first primitive is its notehead (verovio draws it
         // before the stem), which is what a ledger line is centred on and sized
         // from -- the stem and flag would stretch the box out of shape.
-        let head = self.boxes_of(&drag.id).next()?.bounds;
+        let head_of = |id: &str| self.boxes_of(id).next().map(|b| b.bounds);
+        let head = head_of(&drag.id)?;
         let y = 0.5 * (head.y0 + head.y1);
         let staff = self.staff_at(y)?;
+        let mut ys = self.ledger_ys(staff, y - drag.steps as f32 * self.step);
+        // **the column's ledger lines are drawn again whole**: the engraved
+        // ones over the notehead's column are dropped (`covers`), and those
+        // are also the ones the other noteheads of the column stand on (a
+        // chord's other notes), so theirs are derived again beside the moved
+        // one's, by the same rule
+        let (mut x0, mut x1) = (head.x0, head.x1);
+        for id in self.elements.iter().filter(|id| **id != drag.id) {
+            let Some(other) = head_of(id) else { continue };
+            let oy = 0.5 * (other.y0 + other.y1);
+            if other.x0 < head.x1 && other.x1 > head.x0 && self.staff_at(oy) == Some(staff) {
+                ys.extend(self.ledger_ys(staff, oy));
+                x0 = x0.min(other.x0);
+                x1 = x1.max(other.x1);
+            }
+        }
+        ys.sort_by(f32::total_cmp);
+        ys.dedup_by(|a, b| (*a - *b).abs() < 0.5);
         let pad = LEDGER_OVERHANG * (head.x1 - head.x0);
         Some(Ledgers {
-            ys: self.ledger_ys(staff, y - drag.steps as f32 * self.step),
-            x0: head.x0 - pad,
-            x1: head.x1 + pad,
+            ys,
+            x0: x0 - pad,
+            x1: x1 + pad,
             width: staff.width * LEDGER_WEIGHT,
             staff,
         })
@@ -570,5 +589,5 @@ fn intersect(rect: Rect, clip: Option<Rect>) -> Rect {
 /// the same on-screen size. A fill is flattened in the path's own coordinates
 /// and then mapped, so its tolerance must be pre-divided by the local scale.
 pub(super) fn xf_shrink(xf: Affine) -> f32 {
-    1.0 / xf.sx.abs().max(f32::MIN_POSITIVE)
+    1.0 / xf.scales().0.max(f32::MIN_POSITIVE)
 }

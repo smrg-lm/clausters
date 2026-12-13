@@ -21,22 +21,44 @@ const INK: ScoreColors = ScoreColors {
 
 #[test]
 fn affine_composition_matches_manual() {
-    let a = Affine {
-        tx: 10.0,
-        ty: 20.0,
-        sx: 2.0,
-        sy: -2.0,
-    };
-    let b = Affine {
-        tx: 1.0,
-        ty: 1.0,
-        sx: 0.5,
-        sy: 0.5,
-    };
+    let a = Affine::scaled(10.0, 20.0, 2.0, -2.0);
+    let b = Affine::scaled(1.0, 1.0, 0.5, 0.5);
     let c = a.then(b);
     // c should map (4,4) the same as a(b(4,4))
     let manual = a.apply(b.apply(4.0, 4.0)[0], b.apply(4.0, 4.0)[1]);
     assert_eq!(c.apply(4.0, 4.0), manual);
+}
+
+/// **A turned map composes, inverts and boxes as a map**: a glyph the
+/// engraver turns upright (an arpeggio's wiggle) is placed by six numbers,
+/// its box holds it turned, and a press is mapped back into it.
+#[test]
+fn a_turned_map_composes_inverts_and_boxes() {
+    // a quarter turn: x along the page's -y, y along its +x
+    let turn = Affine {
+        tx: 100.0,
+        ty: 50.0,
+        sx: 0.0,
+        sy: 0.0,
+        kx: 2.0,
+        ky: -2.0,
+    };
+    let b = Affine::scaled(1.0, 3.0, 0.5, 0.5);
+    let [x, y] = turn.then(b).apply(4.0, 6.0);
+    let [mx, my] = b.apply(4.0, 6.0);
+    assert_eq!([x, y], turn.apply(mx, my));
+    let back = turn.invert().unwrap().apply(x, y);
+    assert!((back[0] - mx).abs() < 1e-4 && (back[1] - my).abs() < 1e-4);
+    let boxed = Bounds {
+        x0: 0.0,
+        y0: 0.0,
+        x1: 10.0,
+        y1: 1.0,
+    }
+    .transformed(turn);
+    // ten along x stands twenty tall, one along y lies two wide
+    assert_eq!((boxed.x1 - boxed.x0, boxed.y1 - boxed.y0), (2.0, 20.0));
+    assert_eq!(turn.scales(), (2.0, 2.0));
 }
 
 #[test]
@@ -784,6 +806,44 @@ fn a_narrow_measure_has_staff_lines_where_the_page_says_so() {
     assert!(data.staff_ids.contains("m2s1"), "{:?}", data.staff_ids);
     assert_eq!(data.hit(ONE, 850.0, 220.0, 6.0), Some("m2s1"));
     assert_eq!(data.hit(ONE, 400.0, 220.0, 6.0), Some("m1s1"));
+}
+
+/// **A ledger line is not the staff it is drawn under.** The engraver draws
+/// a measure's ledger lines inside its staff, under the staff's id and kind:
+/// the staff still ends at its last line, a press below the ledger lines
+/// names no measure, and a notehead dragged under the staff gets ledger lines
+/// counted from that last line.
+#[test]
+fn a_ledger_line_under_a_staff_s_id_is_not_the_staff() {
+    let mut prims: Vec<String> = (0..5)
+        .map(|i| {
+            let y = 200 + 20 * i;
+            format!(r#"{{"k": "line", "pts": [[0, {y}], [800, {y}]], "w": 2, "id": "m1s1"}}"#)
+        })
+        .collect();
+    for y in [300, 320, 340] {
+        prims.push(format!(
+            r#"{{"k": "line", "pts": [[400, {y}], [430, {y}]], "w": 3, "id": "m1s1"}}"#
+        ));
+    }
+    let props: Map<String, Value> = serde_json::from_str(&format!(
+        r#"{{"vb": [1000, 400], "step": 10, "glyphs": {{}}, "prims": [{}],
+            "kinds": {{"m1s1": "staff"}}}}"#,
+        prims.join(",")
+    ))
+    .unwrap();
+    let data = ScoreData::parse(&props);
+    assert_eq!(data.staves.len(), 1);
+    let staff = data.staves[0];
+    assert_eq!((staff.y0, staff.y1), (200.0, 280.0));
+    let (_, paper) = &data.staff_boxes[0];
+    assert!(
+        paper.y1 < 290.0 && paper.x0 < 1.0 && paper.x1 > 799.0,
+        "{paper:?}"
+    );
+    assert_eq!(data.hit(ONE, 600.0, 330.0, 0.0), None);
+    assert_eq!(data.hit(ONE, 600.0, 285.0, 0.0), Some("m1s1"));
+    assert_eq!(data.ledger_ys(staff, 320.0), vec![300.0, 320.0]);
 }
 
 /// **The grid finds what it indexed, across its cells.** A press far from a
