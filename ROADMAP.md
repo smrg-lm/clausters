@@ -85,15 +85,17 @@ nobody took. That is written down, as an open item, and the bug is not. Closing
 a checkbox that was **already** open is the other case and stays right: that
 entry was pending, and it keeps the record of what was wrong.
 
-The three sections, and the line between them:
+The sections, and the line between them:
 
 1. **Fixes** — something is wrong, missing or duplicated, and what to do about
    it is already known. No decision stands in front of the work.
-2. **Tests and reviews pending** — work that is not a change to the tree at all:
-   somebody has to run something and watch it. It is separate because it is the
-   one kind of work nothing in CI does and nothing in a plan's checkbox implies.
-3. **Milestones left hanging** — numbered milestones in a plan whose track is
+2. **Milestones left hanging** — numbered milestones in a plan whose track is
    otherwise closed, split by whether a decision comes first.
+
+A **test or a review pending** — work that is not a change to the tree at all,
+somebody running something and watching it — takes a section of its own
+between the two while there is one, because it is the one kind of work nothing
+in CI does and nothing in a plan's checkbox implies. There is none now.
 
 ## 1. Fixes
 
@@ -106,27 +108,7 @@ already carry it.
   *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
   either runs, and nothing to do before one starts.
 
-## 2. Tests and reviews pending
-
-Nothing here is a change to the tree. Each is somebody running something and
-watching it, which is the one kind of verification this project has no automation
-for — CI runs no example, and a plan's checkbox says a thing shipped, never that
-a person saw it work.
-
-- ⬜ **Nobody has watched the release gate stop anything** *(`crates/clausters-server/PLAN.md`,
-  `R12`, the `⚠` clause)*. `R12` shipped: `verify` runs the full feature matrix
-  and the tests, `build` and both `publish-*` jobs `needs:` it, and a
-  `workflow_dispatch` rehearsal has been watched go green with the publish jobs
-  skipped. What is unverified is the behaviour that is the gate's whole purpose —
-  that a *failing* `verify` stops the run — and the obvious test is unsafe,
-  because if the gate is misconfigured the run continues into PyPI and npm, which
-  cannot be taken back. The plan carries the safe procedure (a fork or scratch
-  repository, a deliberately broken tree, a `v*` tag) and says what does not
-  count as proof. **Related:** it is filed here rather than in section 3 because
-  the milestone's *code* is done; what is left is somebody watching it fail.
-
-
-## 3. Milestones left hanging
+## 2. Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
 its plan; the plan is where its acceptance is read.
