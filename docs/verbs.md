@@ -83,8 +83,7 @@ The verdict is one of three:
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
 | `audio` | `view_both` | `AudioEditor.view_both` | `AudioEditor.viewBoth` | **api** |
-| `audio` | `layer_take` | `AudioEditor.layer` | `AudioEditor.layer` | **api** — `layer = "take"` |
-| `audio` | `show_envelope` | `AudioEditor.show_envelope` | `AudioEditor.showEnvelope` | **api** |
+| `audio` | `envelope` | `AudioEditor.show_envelope` | `AudioEditor.showEnvelope` | **api** — the gain curve over the take and its panel beside it; `verb("envelope")` puts them away |
 | `audio` | `apply` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** — the one effect today is the gain envelope |
 | `audio` | `apply_envelope` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |

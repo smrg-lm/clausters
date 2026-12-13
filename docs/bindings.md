@@ -925,7 +925,8 @@ skips it.
 
 
 The existing editing JSON door also carries audio gain curves: `envelope`
-reads seconds-based quads, `show_envelope` selects the curve body, and
+reads seconds-based quads, `show_envelope` selects the curve body and
+shows its panel, and
 `setautomation` / `apply_envelope` run through `Editing::act` to record the
 same undo order as host gestures. The window request accepts the caller-owned
 `envelope` widget id beside `widget` and `pane`. These are JSON payloads over

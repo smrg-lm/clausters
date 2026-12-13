@@ -597,7 +597,8 @@ class AudioEditor(HostedEditor):
         return self._edit("setautomation", points=[float(p) for p in points])
 
     def show_envelope(self) -> None:
-        """Show and select the gain curve over the take."""
+        """Show and select the gain curve over the take, and its panel
+        beside it; `verb("envelope")` puts both away."""
         self._view("show_envelope")
 
     def apply_envelope(self) -> bool:

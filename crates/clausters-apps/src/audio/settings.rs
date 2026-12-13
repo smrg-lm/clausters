@@ -19,11 +19,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// How wide the panel's column is.
-pub const WIDTH: f64 = 220.0;
-
 /// What the panel is called, as the View menu names it.
 pub const TITLE: &str = "Spectrogram settings";
+
+/// How wide its section asks the column it stands in to be.
+pub const WIDTH: f64 = 220.0;
 
 /// The prefix the panel's widgets are named under.
 pub const PREFIX: &str = "settings";
@@ -280,9 +280,10 @@ impl Settings {
         })
     }
 
-    /// **The panel**, its widgets showing these settings, or `None` when the
-    /// caller numbered none of them.
-    pub fn panel(&self, ids: &Ids) -> Option<Value> {
+    /// **The settings' section**, its widgets showing these settings, for
+    /// the column beside the take it stands in; `None` when the caller
+    /// numbered none of them.
+    pub fn section(&self, ids: &Ids) -> Option<Value> {
         let id = |name: &str| ids.get(&format!("{PREFIX}:{name}")).copied();
         let choice = |name: &str, label: &str, options: Vec<&str>, index: usize| {
             id(name).map(|id| {
@@ -360,7 +361,7 @@ impl Settings {
             .into_iter()
             .map(|(title, widgets)| (title, widgets.into_iter().flatten().collect()))
             .collect();
-        crate::panels::parted(TITLE, parts, WIDTH)
+        crate::panels::parted_section(TITLE, parts)
     }
 }
 
@@ -380,6 +381,11 @@ fn named<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The settings' section in a column of its own, as a window stands it.
+    fn column_of(s: &Settings, ids: &Ids) -> Option<Value> {
+        crate::panels::column(vec![s.section(ids)?], WIDTH)
+    }
 
     fn ids() -> Ids {
         names()
@@ -443,7 +449,7 @@ mod tests {
     /// and parted by a line -- not two panels folded apart.
     #[test]
     fn the_settings_are_one_panel_of_two_parts() {
-        let panel = Settings::default().panel(&ids()).expect("a panel");
+        let panel = column_of(&Settings::default(), &ids()).expect("a panel");
         let sections = panel["children"].as_array().unwrap();
         assert_eq!(sections.len(), 1, "{panel}");
         assert_eq!(sections[0]["title"], "Spectrogram settings");
@@ -459,7 +465,7 @@ mod tests {
     #[test]
     fn the_panel_shows_the_settings_and_a_report_is_read_as_a_request() {
         let mut s = Settings::default();
-        let panel = s.panel(&ids()).expect("a panel");
+        let panel = column_of(&s, &ids()).expect("a panel");
         assert_eq!(panel["type"], "plane");
         let parts = crate::panels::parts_of(&panel);
         let (analysis, display) = (&parts[0].1, &parts[1].1);
@@ -500,6 +506,6 @@ mod tests {
             .unwrap();
         assert_eq!(s.shape, "blackman");
         // a window that numbered none has no panel
-        assert!(s.panel(&Ids::new()).is_none());
+        assert!(column_of(&s, &Ids::new()).is_none());
     }
 }

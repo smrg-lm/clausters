@@ -236,14 +236,13 @@ is empty, || `editor.file()` resolves to `null`, `editor.files()` to an empty li
 The audio editor's View menu selects waveform (`W`), spectrogram (`S`) or both (`B`); the same actions are `{{api editor.view_wave}}()`, `{{api editor.view_spectrogram}}()` and `{{api editor.view_both}}()`. {{alt `editor.layers` reads the stack and accepts || `await editor.layers()` reads the stack and `editor.setLayers(stack)` accepts}} names (`peak`, `rms`, `signal`, `momentary`, `short`, `spectrogram`) or layer objects with `draw`, `visible`, `solo`, `alpha` and `y`. `{{api show_layer}}(name)` and `{{api hide_layer}}(name)` keep a layer's place and settings; `{{api solo_layer}}(name)` toggles solo without changing visibility, and `{{api layer_alpha}}(name, alpha)` sets its opacity in `[0, 1]`. Waveform and spectrogram are two **views** of the take: one replaces the other in the take's lane, and both (`B`) stacks them, the waveform in the take's lane and the spectrogram in a lane under it, on one time axis with one selection and play cursor and a vertical each. The layers of {{alt `editor.layers` || `editor.layers()`}} are the **visualization layers** of the view in the take's lane; a frequency layer and an amplitude layer cannot both claim its vertical, and a stack can still superpose them with one of the two in boxes of its own. The menu's views are the defaults, not the only ones. The gain envelope is an **edit layer** over the take, superposed on whichever view is in its lane. Changing visualization leaves the take and its history intact. The vertical ruler is in the units of the layer that claims the axis, and each quantity keeps its own vertical zoom: a spectrogram opens no further than its whole frequency range, and returning to the waveform finds the amplitude zoom where it was left.
 
 The picture now stands in a `pane`: one time ruler, selection and playhead
-shared by its bodies. {{alt `editor.layer = "take"` || `editor.setLayer("take")`}} puts the take body in hand, the
-same action as View → Edit audio. This edit body is separate from
+shared by its bodies. {{alt `editor.layer = "take"` || `editor.setLayer("take")`}} puts the take body in hand. This edit body is separate from
 {{alt `editor.layers`, || `editor.layers()`,}} which chooses pictures of the samples. `pane(...)` also
 accepts curve bodies; its `layer` property names the active body (`points`,
 `points:1`, etc.), and `hidden` excludes named bodies from drawing and editing.
 
-`{{api editor.show_envelope}}()` (Process → Edit gain envelope) shows and selects the gain
-curve. {{alt `editor.envelope` || `await editor.envelope()`}} reads its flat `time, value, shape, curve` quads in
+`{{api editor.show_envelope}}()` (Process → Gain envelope) shows and selects the gain
+curve, and opens its panel beside the take; the same entry, or `editor.verb("envelope")`, puts both away. {{alt `editor.envelope` || `await editor.envelope()`}} reads its flat `time, value, shape, curve` quads in
 seconds; `{{api editor.set_envelope}}([...])` records a curve edit in the same undo
 order as sample edits. The header names the gain scale: zero to one, where one is unity, and the
 vertical ruler and the read-out under the pointer measure gain while the curve
@@ -252,8 +251,8 @@ segment takes its shape and curvature from its first point, using the same
 shapes as an envelope. Values before the first point and after the last hold.
 The curve stays on the take's time axis when sample spans are cut or pasted.
 
-`{{api editor.apply_envelope}}()` (Process → Apply gain envelope) renders that gain into
-a new take and resets the curve to unity. Undo restores both the original
+`{{api editor.apply_envelope}}()` (Process → Apply gain envelope, or the panel's Apply) renders that gain into
+a new take, resets the curve to unity and puts it away. Undo restores both the original
 take and the unapplied curve; redo restores the rendered take without applying
 gain a second time. Curve edits alone leave the samples unchanged.
 

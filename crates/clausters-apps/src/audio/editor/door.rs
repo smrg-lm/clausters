@@ -269,7 +269,8 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 ///   other; `view_both`: both, stacked in two lanes ([`Views`]). An outcome
 ///   with `restructure` asks the client to draw the window again.
 /// - `layer` -- optional `name`: the active edit body and its correction.
-/// - `envelope` -- seconds-based gain quads. `show_envelope` shows the body.
+/// - `envelope` -- seconds-based gain quads. `show_envelope` shows the
+///   curve over the take and its panel beside it.
 /// - `setautomation` -- `points`, gain quads; `apply_envelope` renders them.
 /// - `markers` -- `{"markers": [[seconds, name]]}`, the take's markers in the
 ///   order of their times; `setmarkers` with `markers` in that shape sets
@@ -413,6 +414,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             let mut names = dialogs::names();
             names.extend(crate::audio::settings::names());
             names.extend(crate::effects::names());
+            names.extend(super::envelope::names());
             names.extend(crate::inspector::names());
             json!({"dialogs": names})
         }
@@ -563,7 +565,6 @@ const TURN_VERBS: &[&str] = &[
     "view_spectrogram",
     "view_both",
     "layer",
-    "layer_take",
     "show_spectrogram_settings",
     "hide_spectrogram_settings",
     "toggle_spectrogram_settings",
@@ -632,12 +633,8 @@ impl AudioEditor {
                     outcome
                 })
             }
-            "layer" | "layer_take" => {
-                let name = if verb == "layer_take" {
-                    Some("take")
-                } else {
-                    request.get("name").and_then(Value::as_str)
-                };
+            "layer" => {
+                let name = request.get("name").and_then(Value::as_str);
                 name.map(|name| self.edit_layer(name))
                     .transpose()
                     .map(|corrections| Outcome {
@@ -703,7 +700,7 @@ impl AudioEditor {
             | "view_spectrogram" | "view_both" => {
                 value["measure"] = json!(self.file.presentation.layers.to_wire());
             }
-            "layer" | "layer_take" => value["layer"] = json!(self.file.presentation.edit_layer),
+            "layer" => value["layer"] = json!(self.file.presentation.edit_layer),
             _ => {}
         }
     }

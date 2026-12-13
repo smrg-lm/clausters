@@ -34,6 +34,10 @@ opens a panel to change how it is analyzed (the analysis window and its
 overlap) and drawn (the colours, the range of levels, smooth or not). The settings are the
 window's, whatever file is shown.
 
+The panels stand in one column to the right of the take, each a section that
+folds on its title: the spectrogram's settings, the processes and the gain
+curve, whichever are shown, one under the other.
+
 Each view keeps its own vertical: the wheel over the value ruler zooms the
 amplitude or the frequency, and a drag there moves it. The time axis is shared:
 the wheel over the take zooms it, and with `Shift` scrolls it.
@@ -79,8 +83,10 @@ writes the markers back into the file as its cue points, each with its name
 
 ## The gain curve
 
-Process → Edit gain envelope shows a gain curve over the take, and puts it in
-your hand: the take cannot be edited until Process → Edit audio takes it back.
+Process → Gain envelope shows a gain curve over the take, puts it in your
+hand, and opens its panel in the column beside the take; the same entry puts the curve and
+the panel away, and the hand edits the take again. A curve put away unapplied
+is the one shown the next time.
 
 | Gesture on the curve | What it does |
 |---|---|
@@ -89,16 +95,17 @@ your hand: the take cannot be edited until Process → Edit audio takes it back.
 | Drag a point | moves it |
 | Vertical drag on a segment | bends the segment |
 
-The curve changes nothing until **Process → Apply gain envelope**, which writes
-it into the samples and puts the curve back at unity, hidden. One undo brings
-the curve back.
+The curve changes nothing until it is applied, by the panel's **Apply** or
+**Process → Apply gain envelope**, which writes it into the samples and puts
+the curve back at unity, hidden, its panel with it. One undo brings the curve
+back.
 
 **Process → Reverse** reverses the selection, or the whole take when nothing is
 selected.
 
 ## Processes
 
-**Process → Processes** opens a panel to the right of the take: the same
+**Process → Processes** opens a panel in the column right of the take: the same
 browser and chain the multitrack's effects panel shows, over a list of effects
 in your hand. Insert, reorder, bypass and set them there; the list changes
 nothing in the take until **Process → Apply processes**, which renders the

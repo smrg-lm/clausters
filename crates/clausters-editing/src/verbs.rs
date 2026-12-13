@@ -322,9 +322,10 @@ pub const AUDIO: &[Verb] = &[
     verb("new_file", &["Ctrl+N"], "New..."),
     verb("show_all_channels", &[], "Show all channels"),
     choice("views", "view_wave", &["W"], "Waveform"),
-    choice("layer", "layer_take", &[], "Edit audio"),
-    choice("layer", "show_envelope", &[], "Edit gain envelope"),
     verb("apply", &[], "Apply effect"),
+    // the gain curve: its panel, which shows the curve over the take and
+    // holds its Apply and Reset, and the curve rendered into the take
+    toggle("envelope", &[], "Gain envelope"),
     verb("apply_envelope", &[], "Apply gain envelope"),
     verb("reverse", &[], "Reverse"),
     // the take's processes: their panel, and the list in it rendered over

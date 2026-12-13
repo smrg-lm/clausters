@@ -576,6 +576,9 @@ impl Converse for AudioEditor {
             if let Some(said) = self.processes_event(&name, tag, values, out) {
                 return said;
             }
+            if let Some(said) = self.envelope_panel_event(&name, tag, out) {
+                return said;
+            }
             return self.form_event(&name, tag, values, out);
         }
         if !self.open_files.open {
@@ -648,7 +651,7 @@ impl Converse for AudioEditor {
         }
         if matches!(
             message.tag.as_str(),
-            "toggle_files" | "spectrogram_settings" | "processes" | "close_file"
+            "toggle_files" | "spectrogram_settings" | "processes" | "envelope" | "close_file"
         ) {
             out.turn = Kind::Route;
             let mut asked = (None, Vec::new());
@@ -662,6 +665,8 @@ impl Converse for AudioEditor {
                 let shown = !self.window_state.processes_visible;
                 self.show_processes(shown);
                 out.restructure = true;
+            } else if message.tag == "envelope" {
+                asked = self.show_envelope(!self.envelope_panel(), out);
             } else {
                 // by the rule a close asks by
                 asked = crate::closing::change_file(self, crate::closing::FileChange::Close, out);
@@ -715,8 +720,6 @@ impl Converse for AudioEditor {
             "view_wave"
                 | "view_spectrogram"
                 | "view_both"
-                | "layer_take"
-                | "show_envelope"
                 | "apply_envelope"
                 | "apply"
                 | "reverse"
@@ -1745,8 +1748,7 @@ impl AudioEditor {
             value_rulers: self.window_state.value_rulers,
         });
         self.compose_envelope(&mut tree);
-        self.compose_settings(&mut tree);
-        self.compose_processes(&mut tree);
+        self.compose_column(&mut tree);
         self.refresh_files();
         self.compose_files(&mut tree);
         if let Some(root) = tree.as_object_mut() {
@@ -1755,20 +1757,26 @@ impl AudioEditor {
         tree
     }
 
-    /// **The spectrogram's settings panel, beside the take**, when it is
-    /// shown and the window numbered its widgets.
-    fn compose_settings(&self, tree: &mut Value) {
-        if !self.window_state.settings_visible || !self.open_files.open {
-            return;
+    /// **The column right of the take**: the spectrogram's settings, the
+    /// processes' list and the gain envelope, whichever are shown, one
+    /// section under the other, as the multitrack's column right of its
+    /// tracks; `None` when none is.
+    fn compose_column(&self, tree: &mut Value) {
+        let settings = (self.window_state.settings_visible && self.open_files.open)
+            .then(|| {
+                self.window_state
+                    .settings
+                    .section(&self.window_state.dialogs.ids)
+            })
+            .flatten();
+        let sections: Vec<Value> = [settings, self.processes_section(), self.envelope_section()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let width = settings::WIDTH.max(crate::effects::WIDTH);
+        if let Some(column) = crate::panels::column(sections, width) {
+            Self::compose_beside(tree, column);
         }
-        let Some(panel) = self
-            .window_state
-            .settings
-            .panel(&self.window_state.dialogs.ids)
-        else {
-            return;
-        };
-        Self::compose_beside(tree, panel);
     }
 
     /// **`panel` beside the take**, at the right of what the window gives
@@ -1832,7 +1840,7 @@ impl AudioEditor {
             && let Some(column) = self
                 .window_state
                 .settings
-                .panel(&self.window_state.dialogs.ids)
+                .section(&self.window_state.dialogs.ids)
         {
             let mut stack = vec![column];
             while let Some(node) = stack.pop() {
@@ -2139,7 +2147,7 @@ mod layer_tests {
         );
         assert_eq!(out["answer"]["docVersion"], 4);
         assert_eq!(
-            call(&mut editor, json!({"verb":"layer_take"}))["layer"],
+            call(&mut editor, json!({"verb":"layer","name":"take"}))["layer"],
             "take"
         );
         assert!(

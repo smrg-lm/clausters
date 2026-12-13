@@ -716,7 +716,10 @@ export class AudioEditor extends HostedEditor {
         return this.editAct("setautomation", { points: [...points].map(Number) });
     }
 
-    /** Show and select the gain curve over the take. */
+    /**
+     * Show and select the gain curve over the take, and its panel beside
+     * it; `verb("envelope")` puts both away.
+     */
     async showEnvelope(): Promise<void> {
         await this.view("show_envelope");
     }

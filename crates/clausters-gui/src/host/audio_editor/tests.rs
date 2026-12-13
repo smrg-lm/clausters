@@ -1051,20 +1051,87 @@ fn an_applied_envelope_leaves_the_window_editing_the_take() {
         ask(host, def_id, json!({"do": {"verb": "act", "call": call}}));
     };
     let prop = |host: &Host, key: &str| host.registry.get(pane).unwrap().props[key].clone();
+    // the panel's Apply, the one button of the window that says so
+    let button = |host: &Host| {
+        host.registry.kinds().iter().find_map(|(id, kind)| {
+            (*kind == "button"
+                && host.registry.get(*id).unwrap().props.get("label") == Some(&json!("Apply")))
+            .then_some(*id)
+        })
+    };
+    let apply = |host: &Host| button(host).is_some();
+    assert!(!apply(&host), "no panel while the curve is away");
     act(&mut host, json!({"verb": "show_envelope"}));
     until(&mut host, "the curve was never shown", |h| {
         prop(h, "layer") == "points"
     });
     assert_eq!(prop(&host, "hidden"), "");
+    until(&mut host, "the envelope's panel never stood", |h| apply(h));
     act(
         &mut host,
         json!({"verb": "setautomation", "points": [0, 0, 1, 0, 0.5, 1, 1, 0]}),
     );
-    act(&mut host, json!({"verb": "apply_envelope"}));
+    // the panel's Apply, clicked: the curve rendered into a file the take
+    // then reads
+    let click = host.event_message(
+        button(&host).unwrap(),
+        7,
+        vec![OscType::String("click".into())],
+    );
+    assert!(host.deliver(def_id, &click));
     until(&mut host, "the window never went back to the take", |h| {
         prop(h, "layer") == "take"
     });
     assert_eq!(prop(&host, "hidden"), "points", "the curve is put away");
+    until(&mut host, "the envelope's panel never went", |h| !apply(h));
+    let rendered = parts(&mut host, def_id)[0]["path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(rendered.ends_with("gain.w64"), "{rendered}");
+    assert!(
+        std::path::Path::new(&rendered).exists(),
+        "the render was written"
+    );
+    // and one undo takes it back
+    let history = ask(&mut host, def_id, json!({"query": "history"}));
+    assert_eq!(history["canUndo"], true, "{history}");
+    let undo = host.event_message(def_id, 8, vec![OscType::String("undo".into())]);
+    assert!(host.deliver(def_id, &undo));
+    until(&mut host, "the undo never took the render back", |h| {
+        parts(h, def_id)[0]["path"].as_str() != Some(rendered.as_str())
+    });
+    // **the picture reads the take as the undo left it**, and only the
+    // pictures are told a list: a list told to any other widget is named
+    // by it after the host let go of it
+    let held = |h: &Host| -> Vec<(String, Result<Vec<String>, String>)> {
+        h.registry
+            .kinds()
+            .into_iter()
+            .filter_map(|(id, kind)| {
+                let said = h.registry.get(id)?.props.get("segments")?;
+                let read = crate::host::disk::List::parse(said).map(|list| {
+                    list.tree
+                        .to_vec()
+                        .iter()
+                        .map(|p| list.files[&p.source.source].path.to_string())
+                        .collect()
+                });
+                Some((kind, read))
+            })
+            .collect()
+    };
+    let original = path.clone();
+    until(&mut host, "the picture never read the take again", |h| {
+        held(h).iter().any(|(_, read)| {
+            read.as_ref()
+                .is_ok_and(|paths| paths == std::slice::from_ref(&original))
+        })
+    });
+    for (kind, read) in held(&host) {
+        assert_eq!(kind, "signal", "only a picture holds a list");
+        assert!(read.is_ok(), "{read:?}");
+    }
     let _ = std::fs::remove_file(&path);
 }
 
@@ -2078,8 +2145,7 @@ fn the_audio_editors_switches_read_as_checks_in_its_menus() {
     };
     assert_eq!(kind(&entries, "view_wave"), radio("views", true));
     assert_eq!(kind(&entries, "view_both"), radio("views", false));
-    assert_eq!(kind(&entries, "layer_take"), radio("layer", true));
-    assert_eq!(kind(&entries, "show_envelope"), radio("layer", false));
+    assert_eq!(kind(&entries, "envelope"), EntryKind::Check(false));
     for verb in ["hide_files", "view_both"] {
         ask(
             &mut host,

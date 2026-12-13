@@ -138,16 +138,17 @@ impl AudioEditor {
         self.window_state.fx.catalog = catalog;
     }
 
-    /// **The processes' panel, beside the take**, when it is shown and the
-    /// window numbered its widgets: the effects' browser and chain the
-    /// multitrack's panel shows ([`crate::effects`]), over the list in hand.
-    pub(super) fn compose_processes(&self, tree: &mut serde_json::Value) {
+    /// **The processes' section of the process panel**, when it is shown
+    /// and the window numbered its widgets: the effects' browser and chain
+    /// the multitrack's panel shows ([`crate::effects`]), over the list in
+    /// hand.
+    pub(super) fn processes_section(&self) -> Option<serde_json::Value> {
         let ids = &self.window_state.dialogs.ids;
         if !self.window_state.processes_visible
             || !self.open_files.open
             || !ids.contains_key(crate::effects::names()[0].as_str())
         {
-            return;
+            return None;
         }
         let parts = self.window_state.fx.sections(
             ids,
@@ -159,9 +160,7 @@ impl AudioEditor {
             .iter()
             .map(|(title, widgets)| (title.as_str(), widgets.clone()))
             .collect();
-        if let Some(panel) = crate::panels::parted("Processes", parts, crate::effects::WIDTH) {
-            Self::compose_beside(tree, panel);
-        }
+        crate::panels::parted_section("Processes", parts)
     }
 
     /// **A widget of the processes' panel spoke**: the list in hand edited,

@@ -196,6 +196,10 @@ impl AudioEditor {
         if (analyze && tag == "click") || (is_window && tag == "analyze") {
             return Some(Command::Analyze);
         }
+        // the envelope panel's Apply renders as the menu's does
+        if tag == "click" && self.dialog_name(widget).as_deref() == Some(super::envelope::APPLY) {
+            return Some(Command::Edit(event.clone()));
+        }
         match tag {
             // the list in hand, rendered: the defs it names are the
             // context's to read ([`crate::editing::Editing`])

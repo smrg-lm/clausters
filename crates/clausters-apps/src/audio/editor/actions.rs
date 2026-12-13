@@ -24,11 +24,6 @@ impl AudioEditor {
             Views::Spectrogram => "view_spectrogram",
             Views::Stacked => "view_both",
         };
-        let layer = if view.edit_layer.starts_with("points") {
-            "show_envelope"
-        } else {
-            "layer_take"
-        };
         let selected = view.selection.is_some_and(|(a, b)| b > a);
         let document = ActionTarget::Document {
             member,
@@ -53,7 +48,6 @@ impl AudioEditor {
                 let mut state = ActionState::new(verb, target);
                 state.value = match verb.group {
                     Some("views") => Some(views.into()),
-                    Some("layer") => Some(layer.into()),
                     _ => None,
                 };
                 state.checked = match name {
@@ -61,6 +55,7 @@ impl AudioEditor {
                     "toggle_files" => Some(self.window_state.files_visible),
                     "spectrogram_settings" => Some(self.window_state.settings_visible),
                     "processes" => Some(self.window_state.processes_visible),
+                    "envelope" => Some(self.envelope_panel()),
                     _ if crate::ruler::Unit::of_verb(name).is_some() => {
                         self.window_state.ruler_unit.chosen_by(name)
                     }
@@ -72,7 +67,7 @@ impl AudioEditor {
                 match name {
                     "undo" if !undo => state.refuse("the file in focus has nothing to undo"),
                     "redo" if !redo => state.refuse("the file in focus has nothing to redo"),
-                    "show_envelope" if self.window_state.envelope_widget.is_none() => {
+                    "envelope" if self.window_state.envelope_widget.is_none() => {
                         state.refuse("this window has no envelope body");
                     }
                     "ruler_beats" => state.refuse(super::NO_BEATS),

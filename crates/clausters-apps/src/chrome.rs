@@ -538,9 +538,9 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         sub("Transport", transport),
     ];
     if app == App::Audio {
-        // what renders into new samples: the selection reversed, and the
-        // gain curve, with the choice of the body the hand edits beside the
-        // curve it chooses
+        // what renders into new samples: the selection reversed, the
+        // processes' list and the gain curve, each a panel beside the take
+        // and the render of what it holds
         bar.push(sub(
             "Process",
             vec![
@@ -551,8 +551,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 sep(),
                 entry(app, "analyze"),
                 sep(),
-                entry(app, "layer_take"),
-                entry(app, "show_envelope"),
+                entry(app, "envelope"),
                 entry(app, "apply_envelope"),
             ],
         ));
@@ -1135,8 +1134,7 @@ pub(crate) mod tests {
                 "processes",
                 "process",
                 "analyze",
-                "layer_take",
-                "show_envelope",
+                "envelope",
                 "apply_envelope"
             ]
         );

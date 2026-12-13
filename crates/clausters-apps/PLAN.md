@@ -3544,9 +3544,13 @@ holds what is open.
   application's verbs; the spectrogram settings are the first one the
   View menu shows and hides. *Since 2026-12-09 (`X65`)* a process's
   options have a panel: Process > Processes docks the effects' browser and
-  chain beside the take, its list applied by *Apply processes*. The gain
-  envelope is not in it yet: its curve, its preview and its Cancel are
-  this entry's still.
+  chain beside the take, its list applied by *Apply processes*. *Since
+  2026-12-13* the gain envelope has a section in the same column beside
+  the take, where the spectrogram's settings and the processes stand too,
+  as the multitrack's column right of its tracks: Process > Gain envelope
+  shows the curve and the section, which holds its Apply. Its preview,
+  its Reset and its Cancel are this entry's still, and the shape is
+  provisional: the user means to revisit it.
 
 - ⬜ **Application crash recovery and persistent undo** *(ownership audit,
   2026-10-18; widened by the user, 2026-10-25, withdrawing the audio
@@ -3595,6 +3599,9 @@ holds what is open.
   (`X65`)* Process also holds *Processes* and *Apply processes*, an Apply
   for a list of effects in a panel; whether the gain envelope becomes a
   process of that list, so one Apply renders both, is what is left.
+  *Since 2026-12-13* *Edit audio* and *Edit gain envelope* are one switch,
+  *Gain envelope*, which shows the curve and its section of the panel,
+  and the section's Apply is the menu's *Apply gain envelope*.
 
 - ⬜ **A roll may need its tempo and its barlines as parameters** *(the
   user, 2026-10-06, hearing the page of a sequence against the rolls over

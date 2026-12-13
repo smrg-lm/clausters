@@ -51,7 +51,7 @@ impl AudioEditor {
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         if tag == "show_envelope" {
-            return self.show_envelope();
+            return self.show_envelope(true, out);
         }
         if tag == "markers" {
             return self.markers_event(values, out);
@@ -79,12 +79,6 @@ impl AudioEditor {
                 Some(Ok(corrections)) => (None, corrections),
                 Some(Err(reason)) => (Some(reason), Vec::new()),
                 None => (Some("layer needs a body name".into()), Vec::new()),
-            };
-        }
-        if tag == "layer_take" {
-            return match self.edit_layer("take") {
-                Ok(corrections) => (None, corrections),
-                Err(reason) => (Some(reason), Vec::new()),
             };
         }
         if matches!(tag, "view_wave" | "view_spectrogram" | "view_both") {
