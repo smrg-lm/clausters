@@ -253,7 +253,8 @@ Named, not enumerated: each is written where it belongs and is read there.
   boxes; the host keeping the pile; a document file that
   names the defs it plays and can carry them; and, among its open
   decisions, what a version means across a load), and the applications'
-  (a process edited in
+  (an application's panels
+  as panels of a dock of its own; a process edited in
   a panel of its own, the gain envelope first, which
   needs planning to be general; what a bare window leaves to its handle; a
   roll's tempo and barlines as

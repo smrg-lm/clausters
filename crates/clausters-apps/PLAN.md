@@ -3776,6 +3776,95 @@ holds what is open.
   not state. The integrated loudness and the range of a pass need a reset
   where the pass starts and a reading the window asks for at its end.
 
+- ⬜ **An application's panels as panels of a dock of its own** *(designed
+  with the user, 2026-12-13; not yet a milestone)*. What is today a column
+  of folding sections beside an application's work (the audio editor's
+  Spectrogram settings, Processes and Gain envelope; the score editor's
+  palettes; the multitrack's column and its mixer) becomes the panels of a
+  dock, as the code editor's windows are, keeping the fold and the bar's
+  look as it is in a dock today. The same for every application.
+  - **Only the applications' panels change behavior.** The host's own dock
+    (a `plot` beside the documentation and the post window, the code
+    editor's panes) behaves as it does now, checked by the dock's suites
+    passing unedited and by captures compared byte for byte.
+  - **The dock is one element, with one implementation.** Its logic
+    (`host::dock::tree`, `Dock`: the layout, its measures, the hand, the
+    bar, the fold) already names no window and no device; what ties it to
+    `--dock` is that its leaves are whole windows, each drawn into a
+    texture and composed (`Composer`). Its leaves become of two kinds: a
+    subtree of one window (an application's work and its panels) or a
+    whole window (the host's `--dock`, which becomes that element at the
+    root). An application declares a dock or not when it is written,
+    whatever the host was started with. Two docks, one per kind of leaf,
+    are the defect this rules out.
+  - **A panel is layout, never content.** A panel shows one widget, and
+    what that widget is does not make it another kind of panel: the code
+    editor's panel shows tabs of documents, the documentation's a browser,
+    the post window's its buttons, an application's a form of settings.
+    So `clausters_apps::panels` splits along that line: what places a
+    panel becomes the dock element's, and every application that calls it
+    changes at once; what builds a panel's contents (`parted`, a form in
+    parts) stays content, and its fold is the panel's, no longer a
+    section's.
+  - **Two kinds of panel, `beside` and `band`, the same panel otherwise.**
+    A `beside` panel takes its place in the layout, and what stands next
+    to it gives up the room, as every panel of a dock does: the column
+    beside an application's work is this, the dock's own arrangement, so
+    the functions `panels::column` and `panels::beside` go. A `band` panel
+    takes no room: it is hidden, or shown over the work from an edge, the
+    work keeping its size under it. Both have the bar, the tabs and the
+    fold, and several panels in one place are tabs of one group. **The
+    multitrack's mixer, routing and groups become a `band`**: today they
+    are placed under the work, which gives way to them (`panels::band`
+    with `Side::Below`, and the rule "A panel under the work is seen at
+    its whole height" in `docs/app-behavior.md`), which the user says it
+    should never have done; that rule is rewritten when this lands.
+  - **A panel belongs to its dock and moves only inside it.** The gain
+    envelope's panel means nothing in a multitrack or in the code editor.
+    Nesting then asks nothing: an application's dock is a container of its
+    window, and the host's dock moves whole windows without seeing inside
+    them. An application goes elsewhere whole, by its window's `undock`.
+  - **One header per panel.** A window whose contents are a dock shows no
+    bar of its own as a pane of the host's dock. Today a panel of the dock
+    always has a bar, which no window turns off: the only panes drawn
+    without one are an application's on its own page, whose menu is the
+    dock's bar, and the panes along an edge (`dock_edge`), which are no
+    panels.
+  - **The panels fold** through `dock_fold`, with the bar the sections and
+    the dock already share (`host/graphics/bar.rs`).
+  - **Closing is not folding.** Closing the last panel of a column closes
+    the column, as closing the code editor's post window or its
+    documentation, alone in theirs, does. A folded panel stays, as its
+    bar.
+  - **Whether the last open panel of a column folds is a prop of the dock
+    element, `dock_fold_last`.** By default it does not (the dock's rule
+    today, its fold mark quiet); set, it folds and the room under the bars
+    stays empty, which keeps the score editor's palettes as they behave
+    today.
+  - **A panel has a title and a name.** Its `title` is what its bar says,
+    and may change; its `name`, the prop every widget already has, is what
+    stays: the layout kept with the project (where it stood, folded or
+    not, its size), the verbs and the dock's calls read it. Never its
+    numeric id, which a window composed again gives anew, and never a name
+    made of its title, as a section's kept state is today (`"Processes
+    panel"`). Names such as `spectrogram_settings`, `processes`,
+    `gain_envelope`, `mixer`.
+  - **Three verbs over every panel, by its name**: `show_panel`,
+    `hide_panel` and `toggle_panel`, the same in both clients and in every
+    application, which the View menu's entries call. They replace the
+    verbs of one panel each (`show_processes`, `hide_spectrogram_settings`,
+    `show_files`...), every caller moved and the old verbs deleted in the
+    same change.
+  - **The panels' layout is kept as the code editor keeps its own.** The
+    code editor reads the dock's layout as it quits, renames every pane by
+    its role (`clausters_editor::arrangement::rename`), and keeps it in its
+    entry of the project (`/gui_keep`, under its key) or in its settings
+    outside one, restoring it as it opens (`restore`). An application's
+    dock does the same by its panels' names, in what the host already
+    keeps of the application's window over the project (the `host` entry's
+    `kept`), so the renaming moves to where both read it rather than being
+    written again.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
