@@ -1748,8 +1748,9 @@ pub enum Held<'a> {
 /// tree is `Clone` (a def is rebuilt by replacement, and the frame copies out
 /// of it), so a boxed element has to be too.
 ///
-/// Every method but [`set`](Element::set), [`draw`](Element::draw) and
-/// `clone_box` has a default, so the smallest element is three methods.
+/// Every method but [`set`](Element::set), [`draw`](Element::draw),
+/// [`kept`](Element::kept) and `clone_box` has a default, so the smallest
+/// element is those.
 pub trait Element: fmt::Debug {
     /// Applies one `/gui_set` key/value, returning whether the key was this
     /// element's. A key it does not know must return `false` -- the host logs

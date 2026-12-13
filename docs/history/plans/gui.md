@@ -5997,6 +5997,152 @@ before, since the ruler's markers are the host's.)*
   its event and the three copies are gone; the applications keep only
   what the colour in the document asks of their scripts' reads.
 
+## K track — the widget API: its design, and Part C
+
+*Section opened 2026-08-09 from an audit of the crate read as a general UI library; **rewritten 2026-08-10** after the seam landed, one leaf ported and the next one stopped against the surface. The rewrite is not a change of goal — it is the same goal with the right diagnosis behind it, and the earlier entries `K1a`/`K1b` (added and superseded the same day) are folded into K3–K5 below.*
+
+The track's purpose, in one line: **adding a widget should be writing one file, not editing eight** — and the way to get there is not to shorten the eight, it is to give a widget a self.
+
+### The diagnosis: a widget has no self
+
+The audit's first reading was that the crate is general everywhere around the element and closed in the element itself: no `trait Widget`, so a leaf is an arm in each of eight passes. That was true and it was the shallow half. Porting one leaf showed the deep half, and it is the finding the whole track now rests on.
+
+**A widget's state does not live in the widget.** It cannot: a `WidgetKind` arm is data the host matches on, not an object that owns anything. So every piece of a widget that is not a plain prop has been rehoused somewhere in the host, and each rehousing needed its own routing:
+
+| Where a widget's self ended up | How much | What it is |
+|---|---|---|
+| `WidgetKind::` matches across the crate | **389 mentions** | the eight passes: build, apply, size, the frame's draw, the query, the hit-test, the press, the tree collectors |
+| `gestures::Drag` variants | **25** | the *geometry and snapshot* of a drag in flight — a slider's body, a knob's last y, a note's press-time span — held by the machine because the widget cannot hold it |
+| `interact::edit` doors + `interact::read` readers | **27 + 12** | one mutation door and one payload reader per widget, routed by kind from outside |
+| `FrameInputs` fields | **5 of 13** | `active_button`, `focused_text`, `menu_popup`, `marquee`, `wiring` — one widget's *interaction state*, fed back into the frame so that widget can draw itself mid-gesture |
+
+Those four rows are one bug with four symptoms. A button is drawn pressed by passing `active_button` down the frame because the button does not know it is held. A slider's groove is remembered in `Drag::Slider` because the slider does not know it is being dragged. A menu's open list is a `FrameInputs` field and a `MenuOpen` in the gesture machine because the menu does not know it is open. Give the widget an object and all of it comes home — which is why this track is a *simplification* with an extension point falling out of it, and not an extension point bolted onto the existing shape.
+
+The published claim "a widget is added by extension, never by protocol change" stays true **of the protocol** and is the opposite of true of the code. That gap is what closes here.
+
+### What the API is: three things in, two things out
+
+The temptation, once a leaf is an object, is one god-context carrying everything the host knows — which is the 389 matches with an indirection added. The boundary is deliberately narrow, and it is narrow because of what the diagnosis says: **most of what looks like "what a widget needs from the host" is the widget's own state coming back to it.** Once that state stays home, what genuinely crosses the boundary is small and it does not grow per widget.
+
+**Three things in.**
+
+1. **The roles** — `Draw`: the one mesh, the theme's colour roles and the placement's size table. Exists today, unchanged. No element names a literal number or an RGBA.
+2. **The world** — read-only per-frame facts *no widget owns*: the bus source, the queried node trees, the sample rate, the sample clock, whether a server is attached, the pointer. One `&World`, identical for every element and every frame. This is K3.
+3. **The container's coordinate system** — a leaf placed on a lane's time axis needs that lane's window; a leaf in a plane needs the plane's zoom. Already modelled as `interact::Coords` / `TimeAxis` on the hit chain and `Placed::time` on the placement; the trait takes it, it does not invent it.
+
+**Two things out.**
+
+4. **Effects** — `GestureEffect` (emit, redraw): what the element asks the front to do. Exists today.
+5. **Declarations** — what the element *is* and what it *needs*: its value, its `/gui_query` fields, the buses it reads, the bulk it wants loaded, the GPU slot it claims. One `Needs` + `info` + `value`. This is what the tree collectors read instead of matching on a kind.
+
+Everything else — the drag's geometry, the caret, the open list, the held key, the selection, the marquee — is **state, and state lives in the element**.
+
+### One trait, not a family of them
+
+`Element` stays a single object-safe trait with defaults on every method but two. Splitting it into `Element` + `Interactive` + `Fed` would force the schema to ask, at every pass, whether this element also implements that one — which `dyn` cannot answer without upcasting gymnastics, and which would put the branching back exactly where the track is removing it. **The smallest element is two methods** (`set`, `draw`); every capability past that is a method you may override, and not overriding it is the same as not having the arm today.
+
+The surface, with the milestone each part lands in:
+
+| The pass a built-in spells as an arm | The element spells as | Lands in |
+|---|---|---|
+| a `build.rs` arm | a registered `Constructor` keyed by the wire's `type` | ✅ K1 |
+| an `apply.rs` arm | `set(&mut self, key, v) -> bool` | ✅ K1 |
+| a `size.rs` arm | `natural(&self, m, scale) -> Natural` | ✅ K1 |
+| `frame/items.rs` + `frame/draw.rs` | `draw(&self, d, ctx)`, or a declared GPU slot | ✅ K1 / K3 |
+| the `is_bare_surface` query | `is_bare_surface(&self)` | ✅ K1 |
+| `FrameInputs`' live reads | `ctx.world` — one read-only context | ✅ K3 |
+| a `gestures/press.rs` arm + a `Drag` variant + a `drag.rs` arm + a `release` arm + the `interact` sub-hit | `press` / `drag` / `release` / `wheel`, with the drag's state **inside the element** | ✅ K4 |
+| the `interact::read` payload readers | the gesture's own `Events` (K4); the non-gesture read has no consumer | ✅ K5 |
+| the `gestures/keys.rs` arms + `focused_text` | `accepts_focus` / `key` | ✅ K6 |
+| the tree collectors (live buses, taps, node groups, GPU slots) | `needs(&self) -> Needs` — the whole declaration | ✅ K3 (bulk with `signal`, ✅ K7) |
+| a widget that draws **outside its rect** (a menu's open list) | `overlay_rect` + `overlay(&self, d, ctx)` | ✅ K4 |
+| a container recognizing one of its **bodies** by matching the leaf's variant | `body_role(&self) -> Option<BodyRole>`, with the container's axis arriving in `Ctx`/`Input` | ✅ K5 |
+| a workspace measuring a child's content by matching its variant | `content_size(&self) -> Option<(f32, f32)>` | ✅ K7 |
+
+### What stays in the enum, and why that is not a compromise
+
+`WidgetKind` keeps the **containers**: `window`, `layout` (with its stack flow), `plane`, `field` (the lane, the ruler strip and the clip). A container is not a drawing, it is a **coordinate system** — the layout pass has to know how it places into it, the hit chain has to know what system it gives its contents, and a gesture's plan (pan / select / locate) is a property of that system rather than of anything inside it. Promising a third-party coordinate system is a different and much larger piece of work, and pretending otherwise would make the trait carry a container's obligations for every leaf that has none.
+
+So the boundary is: **a container arranges and defines a space; an element draws in one.** K8 makes that a test rather than a convention.
+
+### Five constraints on every milestone
+
+Unchanged from the track's opening, and none of them is relitigated per milestone.
+
+- **wasm parity is not negotiable.** `check-wasm.sh` gates each milestone. Anything that cannot compile for `wasm32` goes behind the platform seam's traits or behind a Cargo feature the browser build turns off; a capability that exists natively and not in a page is a **degradation of one build**, never a fork of the core. The core stays single-threaded, so nothing here needs `Send`/`Sync` — which is what makes `Box<dyn Element>` cheap in the first place.
+- **The GuiDef → HTML element path keeps working.** `<clausters-bundle>` mounting a GuiDef into a page (`clients/web/src/elements.ts`) is a shipped product surface, not a demo. Every milestone that reshapes the wasm-bindgen surface ships its web half **in the same commit**.
+- **The cost rule is unchanged**: one mesh upload and one draw call per window, plus the heavy views' own pipelines. A capability that needs a second pipeline earns it **once per window** and only in the builds that compiled it in.
+- **Weight is a feature, not a default.** The reason the GUI is a separate crate is that the GPU/windowing stack should not bloat a headless install; the same argument applies inside the crate, to a font rasterizer and to element families.
+- **The packages move together.** A wire change ports `docs/gui-protocol.md`, both builders and the books in its own commit; a Python signature change re-runs `pyright`; a web change re-runs `./build.sh && ./test.sh`.
+
+### Build order, and the one lesson that reordered it
+
+The original order was "seam, then port the leaves easiest-first, then the capabilities". Porting `label` — the easiest leaf there is — validated nothing, because the easiest leaf exercises the smallest possible surface: it draws from its own props and its press is a click. `meter` stopped on the world seam and `slider` on the drag seam, both immediately.
+
+**So the surface is designed against the hardest leaves and landed against the easiest ones**, and those are two different orders that were previously conflated:
+
+- **Designed against** `slider` (a drag with geometry), `meter` (a live world read), `text` (focus, a caret, a keyboard) and `patch` (a canvas, a multi-selection, two drags and a marquee). If the trait expresses those four it expresses everything; if it expresses `label`, it expresses `label`.
+- **Landed against** the catalog in increasing order of what it touches, one leaf per commit, so a mistake in the surface is found on leaf three rather than leaf fifteen.
+
+K3–K6 complete the surface, one seam each, each with the leaf that proves it. K7 is the port, against a finished surface. K8 locks the boundary. K9–K12 are the general capabilities, unchanged in substance from the original track and now cheaper: they land on one file per widget instead of eight passes. K13 and K16 make the whole thing someone else's; K14–K15 are the pass over where the code sits that Part A's port left owed.
+
+One ordering detail worth stating because it was previously a known cost: **the keyboard (K6) comes before the port (K7)**, so `text` — 479 lines of real editing, today a parallel path through `Host::focused_text` — is ported once, into `key`, instead of being ported and then rewritten.
+
+*Part A (the widget API) and Part B (the general capabilities) shipped whole
+and are in [`docs/history/plans/gui.md`](../../docs/history/plans/gui.md), as "K track, Part A" and "K track,
+Part B".*
+
+---
+
+### Part C — making it someone else's
+
+- ✅ **K13 — The crate's features: what a build pays for.** It had `midi`, `standalone`, `standalone-faust` and — since K10 — `font-atlas`, and no axis at all through the *catalogue*: a program linking this crate for its controls compiled the engraver, `lyon` and the patcher whether or not any def ever names one. It now has `notation` (the `score` element and `lyon`) and `patcher` (the `plane`-with-boxes graph view), both **on by default**, because a feature exists so a build can *drop* a family and never so it has to ask for one — which is also why `font-atlas` and `standalone` default the other way.
+
+  **The protocol invariant is what made this three files rather than a refactor**, exactly as the entry predicted: a family compiled out drops its rows from `elements::builtin`, a lookup that misses both the table and the registry is `Unknown`, and `Unknown` is laid out and not painted. A slim build therefore degrades the way a host older than the def already does, with no new rule and no new failure mode. `patcher` has the one exception worth naming, and it is a property of the wire rather than of the feature: `plane` is the patcher's name *and* the workspace's, told apart by the presence of `boxes`/`cords`, so without the family that fork is not compiled and a patcher node reads as the workspace it also is — degrading to something real rather than to nothing.
+
+  **What the milestone found is why it exists.** `--no-default-features` did not compile, and had not for some time (its own commit, and its entry under "Found by use"): three `use` lines carried a `midi` gate that belonged to none of them. Then the first matrix run failed twice more — six *tests* that exercise a dropped family, which clippy cannot catch because it type-checks test code and never runs it, and one rustdoc link into a module a configuration compiles out. That third one is the reason the doc build walks the matrix at all, and it is the same lesson the server crate already wrote down: a doc comment naming an item across a feature seam names it in **backticks**, never as a link.
+
+  **`crates/clausters-gui/check-features.sh`** is the runner, the sibling of `.agents/skills/feature-matrix/check.sh`: seventeen configurations — clippy over the floor, each family alone, `font-atlas` both ways and both `standalone`s; the wasm gate over the floor, the default set and the profile `clients/web/build.sh` ships; rustdoc over the default set and the floor; and **the suite** over both ends, which is the row the server's matrix does not have and the one that caught the six tests. The server's matrix now runs it as a single row (and dropped the two it used to spend on this crate, which are two of these seventeen), so one command still answers "is the tree committable?". Named in `docs/contributing.md` and in the `clausters-gui` skill beside `check-wasm.sh`.
+
+  **What is not here, and it is not a Cargo.toml line.** The entry also named `timeline` and `signal` as families; they are not, yet, and the measurement is worth keeping rather than re-deriving. `notation` is named outside its own modules in **two** places (a `mod` line and a `builtin` row) and `patcher` in four; `signal` is named in twenty-nine files and the timeline family in nineteen — and not at the edges: `frame/mod.rs` is *built around* `WaveformSlot`/`SpectrogramSlot`, `view::Renderers` holds both heavy pipelines, `bulk.rs` and the server leg resolve into them, and the timeline's navigation groups live on the `Host` while its time containers are placements in `layout.rs`. Gating those means the frame's slot machinery, the bulk path and the navigation model must each compile with no heavy view at all — a structural pass of K7's size, with its own milestone's worth of decisions (what a `clip` is without a take, what `Renderers` is when it holds nothing). Landing it half-way would leave a matrix that does not build, which is worse than an axis that does not exist. So the two families stay compiled in, the seam that would carry them (`elements::builtin` → `Unknown`) is already proven by the two that landed, and the work is recorded under "Future directions" instead of pretended here.
+
+- ✅ **K14 — Where a leaf's two halves live.** The port gave every leaf an `impl Element`, and left the other half of it where it already was: a flat module in `host/`. So `host/` is thirty-nine loose files that are four different things — the protocol and its state, the drawing toolkit every widget reads, the passes, and the **models** an element draws through — with the platform seam (agnostic core / native shell / wasm) as the only grouping `mod.rs` states. Nothing is wrong; nothing says where a new file goes either, which is how `elements/patch.rs` and `host/patch.rs` come to sit two levels apart with no line naming the difference between them.
+
+  **The line exists and the code already says it**, in `elements/score.rs`: *"the page itself and all of that reading stay in `host::score`, which is the model; this file is only how the passes reach it."* An **element** is the surface the passes see — one method per question the frame, the gesture machine or a `/gui_query` puts to it. A **model** is what that element knows: the data shape, the geometry, the drawing over a `Draw`, the hit-test primitives that invert it. The boundary is stated negatively, and that is what makes it worth having: a model names no `Host`, no trait, no props map, no OSC and no device, which is why every one of them unit-tests without a window.
+
+  **Why a parallel tree and not a package per element.** The obvious move — a leaf's two halves in one directory, the shape `signal/` already had — does not generalize, and the counting is the argument rather than a preference: `controls` draws eight elements, `pianoroll` draws the `notes` leaf *and* a clip's roll body, `bpf` the `curve` leaf *and* a clip's automation body, `textedit` serves the `text` leaf and `controls`, and `track`/`timeline` serve containers and no element at all. A model with several owners has no directory to live in. So elements and models are two trees, the dependency runs one way (an element reads its model, never the reverse), and an element is a **file, or a directory when it needs one** — which is what `signal/` turns out to be rather than an inconsistency.
+
+  The name is `graphics/`: `views/` collides with a live type (`timeline::View`, `ScrollView`, `crate::view`), and three of these modules already open on the word — *"the piano keyboard's graphic primitives"*, *"the piano-roll graphic primitives"*, *"the multitrack graphic unit"*.
+
+  - ✅ **K14a — The signal element, split by the rule it prompted.** `host/signal/` was ten files and read as the one leaf that had already been packaged; measured against the rule it is the opposite — eight of the ten answer trait questions and are the *element*, and only the drawing is the model. So `elements/signal/` keeps `apply`/`bulk`/`slot`/`live`/`freq`/`chrome`/`body`/`element` and the taxonomy the wire is read into, and `graphics/signal/` takes the pictures: `trace` (the one min/max-per-column answer every signal drawing reads), and `plot`, `spectrum`, `phasescope` and `waterfall`, which were four top-level modules in `host/` and are consumed by nothing but this element — 1847 lines that had no owner named anywhere. The seventeen-configuration matrix is clean and the 686 tests pass; `docs/architecture.md`, both GUI skills and `test_gui_props.py`'s element-directory table follow the move in the same commit.
+  - ✅ **K14b — The remaining models into `graphics/`.** `controls`, `meters`, `textedit`, `nodetree`, `piano`, `pianoroll`, `bpf`, `patch`, `track` and `score/`, all ten by the same rule. Mechanical but wide — thirty-odd files change an import — and the payoff is what `host/mod.rs` can now say: the agnostic core is fifteen modules instead of thirty, and they group into four families the file names for the first time (the protocol and its tree, the models, the drawing vocabulary, the passes), with the placement rule written beside them — a module stays flat when the *whole host* reads it and goes in a directory when only its own consumers do, which is why `paint` and `metrics` are files while the models are a tree.
+  - ✅ **K14c — `host/canvas.rs` is not a model.** It is the WGSL pipeline a script's shader runs on, consumed by `frame`, `gui/` and `web/` — the third of the crate's heavy renderers, and the other two (`crate::waveform`, `crate::spectrogram`) already lived at the crate root. It moved beside them, so the three pipelines are one row of the crate and `host/` holds none.
+
+- ✅ **K15 — What still reaches a model without going through the element.** The entry opened on a wrong premise, and correcting it is the first thing the milestone found: **`gestures/` is clean.** The calls it was accused of — `patch::obj_rect`, the keyboard's geometry — are in `gestures/tests.rs`, and a test asserting a model's geometry directly is the model doing its job, not a leak. The audit that opened this had grepped the directory without separating the test file from the machine.
+
+  What the measurement did turn up is four things, and only one of them is the shape the entry guessed:
+
+  - **A model that names the wire.** `graphics/piano.rs` carried `voice_on_msg`/`voice_off_msg` — it *built OSC*, which is the one thing the models' own negative test forbids. And they were never the keyboard's: a voice is declared by any element (`Element::voice`) and allocated, sent, remembered and released by the `Host`, which already held the map, the counter and the id window. They are `host/voices.rs` now, with those two constants, and the keyboard is geometry again.
+  - **Four parse helpers with one caller each.** `parse_notes`/`parse_osc` (only `elements/notes.rs`) and `parse_patch`/`parse_ports` (only `elements/patch.rs`) sat in the schema's shared `widget/parse.rs` and returned `graphics::` types, so the schema declared a dependency on three models it does not use. They moved into their elements. `widget/parse.rs` also stops holding the crate's one `#[cfg(feature = "patcher")]` island.
+  - **A control's size lived apart from its drawing.** `slider_thick`, `slider_across`, `knob_h` and `field_h` were in `widget/size.rs` and read `controls::readout_h` from there — which is why a *pass* imported a model at all. How tall a slider wants to be and how a slider is drawn are one fact (the read-out strip is the same number twice), so they are one section of `graphics/controls.rs` now and an element's `natural` calls straight into it. `widget/size.rs` keeps the vocabulary every widget composes from (`control_box`, `label_strip`, `text_box`, `body_inset`), which is what it is for.
+  - **A corner shared by four callers, filed under whoever wrote it first.** `meters::value_text` draws a short string in a body's top-right — the scope's `lock`/`free`, the spectral views' scale tag, the frame's overlay. It is `graphics::corner_text`, at the models' root, so the frame's draw pass stops naming the meter's module for a generic helper.
+
+  **And the rest is a rule, not a debt.** Every edge left runs into `graphics::track` (from `layout`, `interact`, `frame`, `timeline`, `widget`) or into `graphics::nodetree::NodeTree` (from `world`), and both are the boundary working as designed: `Track` and `Clip` are **containers**, kept in `WidgetKind` precisely because the layout pass has to know every coordinate system it places into, so there is no element to route through; and the world holds a document the client leg queried, whose type has to live with its model. `Header` stays in `graphics/track.rs` for the same reason and one more — it carries `width`, its own natural size, and splitting the data from the geometry to satisfy a tree would cost more than it states.
+
+  Seventeen configurations clean, 686 tests pass. `docs/architecture.md` gains the `voices.rs` row and the `keys` row says whose the voices are.
+
+- ✅ **K16 — The host's own documentation.** *(Done 2026-12-13: two chapters of the workspace's book, under "Library & Embedding", K16b and K16d below.)* With Part A done the extension recipe stops being lore in `docs/architecture.md` (its one home since `G54`, which the `gui-widgets` skill links to) and becomes a **public API** — which is more than the chapter this milestone originally named. Today the host's documentation does not live anywhere as a whole: the wire is a page of the *server*'s book (`docs/gui-protocol.md`, `docs/gui-props.md`), how a script drives one is a chapter of the *Python* book, the component is a chapter of the *web* book, and how the host itself is built is `docs/architecture.md`, a development doc. A reader who wants to *write an element* has no book to open, and after K13 a program that merely links the crate is a supported user with no entry point at all.
+  So the milestone is split, and **the first part is the planning**, because the rest of the split follows from its answer and cannot be decided before it.
+
+  - ✅ **K16a — Decide whether the GUI host earns a book of its own, and what is in it.** *(Decided 2026-12-13: no book of its own.)* The host's pages go in the workspace's book, under "Library & Embedding", beside `using-as-a-library.md` and `ipc.md`: that part is already for a program that links a crate of the workspace, the wire reference stays where it is and is linked inside one book, and what has no home (K16b and K16d) is a section's worth, not a book's. The client books keep their GUI chapters, and the Python client's book the host's configuration page. Nothing changes in `AGENTS.md` or the `documentation` skill. The why is `docs/decisions/project.md`, "The GUI host is documented in the workspace's book, not in a book of its own".
+  - ✅ **K16b — The widget author's guide.** *(Done 2026-12-13: `docs/gui-elements.md`, "Writing an element". Writing it found two things the recipe said wrong: `kept` is required beside `set`, `draw` and `clone_box`, which the trait's doc comment and `docs/architecture.md` still left out, and both now name it; and `custom_element.rs` claimed its events reach whoever listens, when a window defined before the loop has no client and its events go to nobody, which its docstring now says, with the window's `layout` prop, which no window reads, made the `flow` it meant.)* What an element is; the trait's methods and which pass each one replaces; what the world context carries and what it deliberately does not; how a drag is owned by the element and sequenced by the machine; how an element fills a container's body role and is handed that container's axis; how an edit travels back in the owner's terms; how a registration is named on the wire; and where the line between an element and a container is drawn and why. A page of the workspace's book, under "Library & Embedding" (K16a).
+  - ✅ **K16c — The smallest complete proof that a third party can do it.** *(Done 2026-10-07: `crates/clausters-gui/examples/custom_element.rs` registers a `step_pad` — a bar of cells a press lights one at a time — builds a window with `tree` and opens it with `host::gui::run`. It compiled against the public surface as it stands, with nothing made public for it: the trait, `Ctx`, `Input` and `Claim` through `clausters_gui::element`, `Draw`, `Metrics` and `Rect` through `host`. One thing an outside implementer meets: `Element::natural` answers a `Natural`, an alias in a `pub(crate)` module, so the example writes the tuple it stands for. Launched, the window opens under its title and the process runs until closed; what it draws and what a press does are still to be looked at by eye.)* `examples/custom_element.rs` in the crate: registers one element, builds a window with K2's builder and opens it — no Python, no OSC, no JSON. It is also the manual test of the public door, which nothing else exercises end to end.
+  - ✅ **K16d — Linking the host.** *(Done 2026-12-13: `docs/gui-host-linking.md`, "Linking the GUI host": the features, a window from Rust, hearing its events through `run_local`, an audio server behind the host, no display, and the page. The bundle boot is the binary's `--standalone`, which the chapter points at rather than restating; a library call for it is not part of the public surface.)* A page beside K16b's for a program that links `clausters-gui` without writing an element: the dependency and its features (what each family adds, which are on by default and why a build drops one), opening a window from a tree with `host::gui::run`, and running it as the standalone application. It points at K16b for writing an element and at the GUI protocol for driving a host over the wire, and restates neither.
+
+### What stays out of the track
+
+Recorded so no milestone reopens it: a styling language, selectors or a cascade (the role overlay is the only cascade, and it cascades role tables, never per-part rules); a constraint solver; an accessibility tree (K6); a third-party **container** (a coordinate system is a much larger promise than a drawing — K8 draws that line and tests it); and the catalog growing a new name where a product of the existing ones would do — the `signal` rule, which is the only thing that has kept the enum from doubling and which Part A makes structural rather than habitual.
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

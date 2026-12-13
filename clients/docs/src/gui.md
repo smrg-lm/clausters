@@ -472,6 +472,12 @@ share one time axis without any of them owning it. And an **element's
 capabilities are props**: whether a view navigates, carries a selection or
 edits back is a choice over any presentation, not a different kind of widget.
 
+A `type` the host does not ship can still be named: an element a Rust program
+that links the host registered under that name. A {{alt script || page}} builds
+it with the generic `node` builder, the type and its own props, and the server
+book's [Writing an element](https://clausters.readthedocs.io/en/latest/gui-elements.html)
+is how one is written.
+
 From here on the snippets are **trees**, not whole {{alt scripts || programs}}: each one is
 something you `open()` on the host you already booted, wrapped in `view(...)`
 when the window's own properties matter.

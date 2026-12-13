@@ -18,6 +18,8 @@
 
 - [Using Clausters as a library](using-as-a-library.md)
 - [Local transports & embedding](ipc.md)
+- [Linking the GUI host](gui-host-linking.md)
+- [Writing an element](gui-elements.md)
 - [Clients & language bindings](clients.md)
 
 # Developer Guide

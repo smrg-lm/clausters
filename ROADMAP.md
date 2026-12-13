@@ -146,7 +146,7 @@ a person saw it work.
   To look at, natively and in a page: the drop at the seam, the fades meeting
   when zoomed into it, and single samples read under a deep zoom.
 
-- ⬜ **Nobody has looked at `custom_element`** *(`crates/clausters-gui/PLAN.md`,
+- ⬜ **Nobody has looked at `custom_element`** *(`docs/history/plans/gui.md`,
   `K16c`)*. It compiles against the public surface and opens; what it draws
   and what a press does are still to be looked at by eye.
 
@@ -236,14 +236,6 @@ its plan; the plan is where its acceptance is read.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
-
-- ⬜ **`K16` — the host's own documentation, `K16b` and `K16d`**
-  *(`crates/clausters-gui/PLAN.md`, K track, Part C)*. Its decision is taken
-  (`K16a`): the host's pages are a section of the workspace's book, under
-  "Library & Embedding". What is left is writing them: the widget author's
-  guide and the page on linking the host. They are taken now because the
-  extension surface is public and nobody who links the crate has a page to
-  start from.
 
 - ⬜ **From a performance to a page, the `Q` track**
   *(`crates/clausters-notate/PLAN.md`)*. A module of its own: beats,

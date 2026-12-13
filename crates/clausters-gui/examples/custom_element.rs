@@ -15,8 +15,10 @@
 //! the five questions every element is asked -- what a prop means (`set`), how
 //! big it wants to be (`natural`), what it looks like (`draw`), what a press
 //! does (`press`) and what of it is kept when its window goes (`kept`) -- and
-//! reports its count as its value, so whoever listens to the window hears
-//! `/gui_event <id> <count>` at each press.
+//! reports its count as its value, which `/gui_query` reads back. The window
+//! is defined before the loop, so no script owns it and its events go to
+//! nobody; a program that wants to hear them is the window's client through
+//! `host::gui::run_local` instead (`docs/gui-host-linking.md`).
 //!
 //! What it leaves out is everything it does not need, which is the point of
 //! the trait's defaults: no axis, no samples, no keys, no drag.
@@ -149,7 +151,7 @@ fn main() -> Result<(), String> {
             .prop("title", "A registered element")
             .prop("w", 420)
             .prop("h", 160)
-            .prop("layout", "col")
+            .prop("flow", "col")
             .prop("remember", "step_pads")
             .child(tree::node("label").id(2).prop("text", "press a pad"))
             .child(

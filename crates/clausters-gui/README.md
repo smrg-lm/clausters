@@ -127,6 +127,8 @@ widget — is in the developer guide (below), not here.
 | What you want | Where it lives |
 | --- | --- |
 | The wire: `/gui_*` commands, the GuiDef document, props, edit-back events | [`docs/gui-protocol.md`](../../docs/gui-protocol.md) |
+| Linking the host into a Rust program: the crate's features, a window from Rust, hearing its events | [`docs/gui-host-linking.md`](../../docs/gui-host-linking.md) |
+| Writing an element of one's own: the `Element` trait, its registration, what the host asks and gives | [`docs/gui-elements.md`](../../docs/gui-elements.md) |
 | Development: the host's structure, module map, how to add a widget | [`docs/architecture.md`](../../docs/architecture.md), "The GUI host" |
 | Usage from Python: the arrangement and the multitrack editor | the [Python client book](https://clausters-python.readthedocs.io/), the document chapter |
 | Crate API reference | `cargo doc --no-deps` |
