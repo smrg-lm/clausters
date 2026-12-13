@@ -405,12 +405,12 @@ mdbook test      # type-checks Rust code snippets
 curl -sSL https://github.com/rust-lang/mdBook/releases/download/v0.4.40/mdbook-v0.4.40-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C ~/.local/bin
 ```
 
-The Python client's book is a second, separate mdBook in `clients/python/docs/`, built by `clients/python/docs/build.sh`. Its API-reference page is **generated** from the package docstrings by pydoc-markdown, so it needs that tool as well — installed in user space, pinned to Python 3.12 because its dependencies lag the newest CPython and 3.12 is also what Read the Docs builds with:
+The Python client's book is a separate mdBook in `clients/python/docs/`, built by `clients/python/docs/build.sh`. Its API-reference page is **generated** from the package docstrings by pydoc-markdown, so it needs that tool as well — installed in user space, pinned to Python 3.12 because its dependencies lag the newest CPython and 3.12 is also what Read the Docs builds with:
 
 ```sh
 uv tool install --python 3.12 pydoc-markdown
 ```
 
-The web client's book is a third, in `clients/web/docs/`, and the chapters the two client books share are written once in `clients/docs/src/`, each example in both languages, and built into each by a preprocessor (`clients/docs/README.md` has the markers). Building a client book therefore needs `python3` on the path as well.
+The web client's book is in `clients/web/docs/`, and the chapters the client books share are written once in `clients/docs/src/`, each example in both languages, and built into each by a preprocessor (`clients/docs/README.md` has the markers). Building a client book therefore needs `python3` on the path as well.
 
-Both books have to stay current: a change that touches the server and the client surfaces belongs in both. See [`clients/python/README.md`](https://github.com/smrg-lm/clausters/blob/main/clients/python/README.md) for the alternatives to `uv` (`uvx`, or a plain `pip install` in an environment that is not externally managed).
+The books have to stay current: a change that touches the server and the client surfaces belongs in each book it reaches. See [`clients/python/README.md`](https://github.com/smrg-lm/clausters/blob/main/clients/python/README.md) for the alternatives to `uv` (`uvx`, or a plain `pip install` in an environment that is not externally managed).
