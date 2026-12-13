@@ -78,6 +78,12 @@ pub(super) enum Found {
     Fold(i32, bool),
     Bar(BarDrag),
     Split(Split),
+    /// A dock's chrome: a divider, with whether it stands upright, or a
+    /// part of a panel's bar.
+    Dock {
+        id: i32,
+        divider: Option<bool>,
+    },
 }
 
 impl Found {
@@ -87,6 +93,15 @@ impl Found {
         match self {
             Found::Split(split) if split.row => Pointer::ColResize,
             Found::Split(_) => Pointer::RowResize,
+            Found::Dock {
+                divider: Some(true),
+                ..
+            } => Pointer::ColResize,
+            Found::Dock {
+                divider: Some(false),
+                ..
+            } => Pointer::RowResize,
+            Found::Dock { .. } => Pointer::Default,
             Found::Close(_) | Found::Fold(..) | Found::Bar(_) => Pointer::Default,
         }
     }
@@ -99,6 +114,12 @@ pub(super) fn found_at(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<
     let placed = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)?;
     let from = chrome::modal_start(&placed).unwrap_or(0);
     let mine = &placed[from..];
+    // a dock's chrome, unless a dialog is up over it
+    if from == 0
+        && let Some((id, divider)) = super::dock::chrome_at(host, ctx, x, y)
+    {
+        return Some(Found::Dock { id, divider });
+    }
     if let Some(id) = chrome::close_at(mine, x, y) {
         return Some(Found::Close(id));
     }
@@ -332,6 +353,11 @@ impl Gestures {
                 out.push(GestureEffect::Redraw(def_id));
             }
             Found::Split(split) => self.drag = Some(Drag::Split(split)),
+            Found::Dock { id, .. } => {
+                if super::dock::press(host, ctx, id, at, out) {
+                    self.drag = Some(Drag::Dock(id));
+                }
+            }
         }
     }
 

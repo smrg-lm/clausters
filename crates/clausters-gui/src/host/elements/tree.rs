@@ -43,6 +43,109 @@ impl Widget {
         }
     }
 
+    /// **A dock is handed its leaves**, its children once they are built:
+    /// the first its work, the others its panels, each with what its bar
+    /// shows, the name it keeps under, its kind (`panel`: `beside`, the
+    /// default, or `band`), the side of the work it stands on at first
+    /// (`side`: right by default, a band's the bottom), how long it would be
+    /// across it (its `w`, or its `h` above or under the work) and, for a
+    /// band, how long what it shows is. A group among them draws no strip of
+    /// its own: its title is its panel's bar.
+    fn seed_dock(widget: &mut Widget, node: &GuiNode) {
+        use crate::host::dock::{
+            PaneLook, Side,
+            within::{Kind, Leaf},
+        };
+
+        let WidgetKind::Dock { dock } = &mut widget.kind else {
+            return;
+        };
+        let Some(dock) = crate::host::dock::within::of_mut(dock.as_mut()) else {
+            return;
+        };
+        let mut leaves = Vec::new();
+        let logical = clausters_gui_draw::metrics::Metrics::default();
+        for (at, (child, n)) in widget.children.iter_mut().zip(&node.children).enumerate() {
+            let props = &n.props;
+            let kind = props
+                .get("panel")
+                .and_then(Value::as_str)
+                .and_then(Kind::named)
+                .filter(|_| at > 0)
+                .unwrap_or_default();
+            let side = props
+                .get("side")
+                .and_then(Value::as_str)
+                .and_then(Side::named)
+                .unwrap_or(match kind {
+                    Kind::Band => Side::Bottom,
+                    Kind::Beside => Side::Right,
+                });
+            let (content_w, content_h) = child.hug_size(&logical, 1.0);
+            let text = |key: &str| {
+                props
+                    .get(key)
+                    .and_then(Value::as_str)
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string)
+            };
+            let flag =
+                |key: &str, default: bool| props.get(key).and_then(truthy).unwrap_or(default);
+            leaves.push(Leaf {
+                key: docked::leaf_key(child.id, at),
+                name: child.remember.as_ref().map(|r| r.name.clone()),
+                look: PaneLook {
+                    title: text("title"),
+                    tab: flag("dock_tab", false),
+                    fold: flag("dock_fold", false),
+                    closable: flag("closable", true),
+                    tip: text("dock_tip"),
+                    ..PaneLook::default()
+                },
+                shown: child.place.shown,
+                kind,
+                side,
+                length: props
+                    .get(if side.row() { "w" } else { "h" })
+                    .and_then(Value::as_f64)
+                    .map(|v| v as f32),
+                content: if side.row() { content_w } else { content_h },
+            });
+            if let WidgetKind::Panel { group, .. } = &mut child.kind {
+                group.docked = true;
+            }
+        }
+        dock.seed(leaves);
+    }
+
+    /// **Every dock of the tree told what its leaves say now**: each
+    /// shown or hidden as its `shown` says, with its title. What a set that
+    /// changed a leaf's props is followed by. Answers whether a layout moved.
+    pub(crate) fn sync_docks(&mut self) -> bool {
+        let mut changed = false;
+        if let WidgetKind::Dock { dock } = &mut self.kind
+            && let Some(dock) = crate::host::dock::within::of_mut(dock.as_mut())
+        {
+            let leaves: Vec<(i32, bool, Option<String>)> = self
+                .children
+                .iter()
+                .enumerate()
+                .map(|(at, c)| {
+                    let title = match &c.kind {
+                        WidgetKind::Panel { group, .. } => group.title.clone(),
+                        _ => None,
+                    };
+                    (docked::leaf_key(c.id, at), c.place.shown, title)
+                })
+                .collect();
+            changed |= dock.sync(&leaves);
+        }
+        for child in &mut self.children {
+            changed |= child.sync_docks();
+        }
+        changed
+    }
+
     pub(crate) fn build(
         id: Option<i32>,
         node: &GuiNode,
@@ -65,6 +168,7 @@ impl Widget {
             | WidgetKind::Panel { .. }
             | WidgetKind::Scroll { .. }
             | WidgetKind::Stack { .. }
+            | WidgetKind::Dock { .. }
             | WidgetKind::Pane { .. } => node
                 .children
                 .iter()
@@ -127,6 +231,7 @@ impl Widget {
             children,
         };
         widget.bind_pane();
+        Self::seed_dock(&mut widget, node);
         // The active **edit layer**, last: it is named by what the container
         // holds, so it can only be resolved once the bodies are built. A name
         // nothing answers to leaves the placement active, the way an unknown

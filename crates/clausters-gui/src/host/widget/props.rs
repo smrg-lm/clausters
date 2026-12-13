@@ -1091,6 +1091,9 @@ pub struct Group {
     /// its `open` is set. A dialog says nothing of it is up, as it always
     /// was: from the moment it is defined.
     pub closed: bool,
+    /// **A panel of a dock**: its title is its panel's bar, which the dock
+    /// draws, so the group draws no strip of its own.
+    pub docked: bool,
 }
 
 impl Group {
@@ -1111,6 +1114,7 @@ impl Group {
             wide: props.get("wide").and_then(truthy).unwrap_or(false),
             large: props.get("large").and_then(truthy).unwrap_or(false),
             closed: !props.get("open").and_then(truthy).unwrap_or(true),
+            docked: false,
         }
     }
 
@@ -1144,7 +1148,7 @@ impl Group {
     /// group with no title. A dialog has none: its title is part of its
     /// header, inside its card ([`crate::host::chrome::Head`]).
     pub fn strip_h(&self, m: &clausters_gui_draw::metrics::Metrics) -> f32 {
-        if self.title.is_some() && !self.modal {
+        if self.title.is_some() && !self.modal && !self.docked {
             crate::host::widget::size::control_box(crate::host::graphics::bar::text_size(m), m)
         } else {
             0.0
@@ -1153,7 +1157,7 @@ impl Group {
 
     /// Whether the group is folded to its title strip.
     pub fn folded(&self) -> bool {
-        self.title.is_some() && self.collapsed == Some(true)
+        self.title.is_some() && self.collapsed == Some(true) && !self.docked
     }
 
     pub fn info(&self) -> Vec<(String, serde_json::Value)> {

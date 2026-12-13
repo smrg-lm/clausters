@@ -91,7 +91,7 @@ impl Dock {
     /// **What each page's tab draws**: its label ([`Self::page_labels`]),
     /// led on an application's page by the icon its window names
     /// (`dock_icon`).
-    pub(super) fn page_texts(&self) -> Vec<String> {
+    pub(crate) fn page_texts(&self) -> Vec<String> {
         self.page_labels()
             .into_iter()
             .enumerate()
@@ -189,7 +189,7 @@ impl Dock {
 
     /// **Page `at` goes**, the one before it shown if it was: what its
     /// tree holds stays a pane, on no page.
-    pub(super) fn drop_page(&mut self, at: usize) {
+    pub(crate) fn drop_page(&mut self, at: usize) {
         if self.pages.len() == 1 || at >= self.pages.len() {
             return;
         }
@@ -207,7 +207,7 @@ impl Dock {
     }
 
     /// The layout of page `at`: the shown one's as it stands.
-    pub(super) fn page_tree(&self, at: usize) -> Option<&Node> {
+    pub(crate) fn page_tree(&self, at: usize) -> Option<&Node> {
         if at == self.page {
             Some(&self.tree)
         } else {
@@ -222,7 +222,7 @@ impl Dock {
     }
 
     /// The page pane `pane` is on (the first, for a panel on several).
-    pub(super) fn page_of(&self, pane: i32) -> Option<usize> {
+    pub(crate) fn page_of(&self, pane: i32) -> Option<usize> {
         (0..self.pages.len()).find(|&i| {
             self.page_tree(i)
                 .is_some_and(|tree| tree.group_of(pane).is_some())
@@ -237,7 +237,7 @@ impl Dock {
     /// **A new page for an application, named `name`** (or `name 2`, and
     /// on), shown: the dock's one page instead, renamed, while it holds
     /// nothing.
-    pub(super) fn open_app_page(&mut self, name: &str) {
+    pub(crate) fn open_app_page(&mut self, name: &str) {
         let free = std::iter::once(name.to_string())
             .chain((2..).map(|n| format!("{name} {n}")))
             .find(|n| !self.pages.iter().any(|(p, _)| p == n))
@@ -254,7 +254,7 @@ impl Dock {
     /// **A panel never opens on an application's page**: with one shown,
     /// the first page that is not an application's is shown instead, made
     /// when there is none.
-    pub(super) fn leave_app_page(&mut self) {
+    pub(crate) fn leave_app_page(&mut self) {
         if self.page_app(self.page).is_none() {
             return;
         }
@@ -301,7 +301,7 @@ impl Dock {
 
     /// Pane `pane` leaves the page shown for page `to` (a new one past the
     /// last), as a column of its own there.
-    pub(super) fn move_to_page(&mut self, pane: i32, to: usize) {
+    pub(crate) fn move_to_page(&mut self, pane: i32, to: usize) {
         if to == self.page || self.apps.contains_key(&pane) || self.page_app(to).is_some() {
             return;
         }
@@ -324,7 +324,7 @@ impl Dock {
 
     /// **Page `to` shown in place of the one shown**: its layout measured,
     /// the keyboard on a pane it shows.
-    pub(super) fn switch_to(&mut self, to: usize) -> bool {
+    pub(crate) fn switch_to(&mut self, to: usize) -> bool {
         if to == self.page || to >= self.pages.len() {
             return false;
         }
@@ -364,7 +364,7 @@ impl Dock {
 
     /// Whether page `at`'s tab has a cross: every page's but the first,
     /// which is the dock's own.
-    pub(super) fn page_closable(&self, at: usize) -> bool {
+    pub(crate) fn page_closable(&self, at: usize) -> bool {
         at > 0
     }
 
@@ -444,7 +444,7 @@ impl Dock {
     }
 
     /// The part of the page strip at `(x, y)`.
-    pub(super) fn page_at(&self, x: f64, y: f64) -> Option<PagePart> {
+    pub(crate) fn page_at(&self, x: f64, y: f64) -> Option<PagePart> {
         if !self.page_strip().contains(x, y) {
             return None;
         }
@@ -457,7 +457,7 @@ impl Dock {
     /// **A press on the page strip**: a page's tab shows it, its cross
     /// closes it ([`Dock::close_page`]), and the tab the others gather
     /// behind shows them one after another.
-    pub(super) fn press_page(&mut self, part: PagePart) {
+    pub(crate) fn press_page(&mut self, part: PagePart) {
         let n = self.pages.len();
         match part {
             PagePart::Tab(i) => {
@@ -482,7 +482,7 @@ impl Dock {
 
     /// **Where a tab dragged onto the page strip lands**: on another page's
     /// tab, that page -- never an application's, which holds it alone.
-    pub(super) fn page_landing(&self, x: f64, y: f64) -> Option<(Landing, Rect)> {
+    pub(crate) fn page_landing(&self, x: f64, y: f64) -> Option<(Landing, Rect)> {
         match self.page_at(x, y)? {
             PagePart::Tab(i) | PagePart::Close(i)
                 if i != self.page && self.page_app(i).is_none() =>
@@ -512,7 +512,7 @@ impl Dock {
     /// **The pages put back** from `{"pages": [{"name", "layout"}...],
     /// "page": name}`, or the page shown's layout from a layout alone. A pane
     /// no page names after it goes on the page shown.
-    pub(super) fn restore_pages(&mut self, value: &Value) -> Result<(), String> {
+    pub(crate) fn restore_pages(&mut self, value: &Value) -> Result<(), String> {
         let members = self.members.clone();
         if let Some(pages) = value.get("pages") {
             let pages = pages.as_array().ok_or("`pages` is a list")?;

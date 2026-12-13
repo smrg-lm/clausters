@@ -66,7 +66,7 @@ pub struct PaneFloat<'a> {
 
 /// What one pane draws over the dock, as the last picture placed it.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Float {
+pub(crate) struct Float {
     pub pane: i32,
     /// What it covers, in the surface's pixels.
     pub rect: Rect,
@@ -108,7 +108,7 @@ impl Dock {
     }
 
     /// Where the edge pane `def_id` is.
-    pub(super) fn edge_rect(&self, def_id: i32) -> Option<PaneRect> {
+    pub(crate) fn edge_rect(&self, def_id: i32) -> Option<PaneRect> {
         self.edge_places
             .iter()
             .find(|(id, _)| *id == def_id)
@@ -116,7 +116,7 @@ impl Dock {
     }
 
     /// The edge panes as measured, with the edge each stands along.
-    pub(super) fn edge_placed(&self) -> impl Iterator<Item = (i32, Edge, PaneRect)> + '_ {
+    pub(crate) fn edge_placed(&self) -> impl Iterator<Item = (i32, Edge, PaneRect)> + '_ {
         self.edge_places
             .iter()
             .filter_map(|&(id, r)| self.edge_of(id).map(|e| (id, e, r)))
@@ -124,7 +124,7 @@ impl Dock {
 
     /// What the panes along `edge` take of the dock's height, a divider
     /// after each.
-    pub(super) fn edges_h(&self, edge: Edge) -> u32 {
+    pub(crate) fn edges_h(&self, edge: Edge) -> u32 {
         let divider = (self.metrics.divider_w.round() as u32).max(1);
         self.edges
             .iter()
@@ -137,7 +137,7 @@ impl Dock {
     /// **Measures the edge panes**: the top ones stacked from the top, the
     /// bottom ones from the bottom, a divider between each and what it
     /// borders. Answers what the two edges take.
-    pub(super) fn place_edges(&mut self, divider: u32) -> (u32, u32) {
+    pub(crate) fn place_edges(&mut self, divider: u32) -> (u32, u32) {
         let (w, h) = self.size;
         let (mut top, mut bottom) = (0u32, 0u32);
         let mut places = Vec::with_capacity(self.edges.len());
@@ -180,7 +180,7 @@ impl Dock {
 
     /// The pane whose popups cover the point `(x, y)` of the surface: the
     /// one a list the keyboard walks belongs to first.
-    pub(super) fn overlay_at(&self, x: f64, y: f64) -> Option<i32> {
+    pub(crate) fn overlay_at(&self, x: f64, y: f64) -> Option<i32> {
         let mut over = self.overlays.iter().filter(|o| o.rect.contains(x, y));
         let first = over.clone().find(|o| o.keys);
         let dialog = over.clone().find(|o| o.dialog);
@@ -190,7 +190,7 @@ impl Dock {
     /// **A press that went to `to`** (a pane, or the dock's chrome with
     /// `None`): every other pane's open list goes down, as a press beside a
     /// list does in a window of its own. The pane pressed handles its own.
-    pub(super) fn dismiss_lists(&mut self, to: Option<i32>) {
+    pub(crate) fn dismiss_lists(&mut self, to: Option<i32>) {
         let gone: Vec<i32> = self
             .overlays
             .iter()

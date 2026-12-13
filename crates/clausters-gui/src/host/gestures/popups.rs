@@ -180,6 +180,7 @@ fn report_in(
         | Owner::Own(_)
         | Owner::Keys
         | Owner::Dock
+        | Owner::Panel { .. }
         | Owner::Status
         | Owner::Server
         | Owner::StatusSections => return,
@@ -323,6 +324,13 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         }
         // a sheet is read, and nothing on it is picked; the dock's menu is
         // never a window's
+        // **a panel's menu is its dock's**: a move of its layout, or a
+        // panel closed
+        Owner::Panel { dock, pane } => {
+            if let Some(verb) = verb {
+                super::dock::picked(host, ctx, out, dock, pane, &verb);
+            }
+        }
         Owner::Keys | Owner::Dock | Owner::Status | Owner::Server => {}
     }
 }
@@ -855,6 +863,11 @@ impl Gestures {
         // A list already open is dismissed by any press, this one included.
         let closed = host.close_popup(def_id);
         let mut out = Vec::new();
+        // **a panel's bar opens its menu**
+        if super::dock::context(host, ctx, (cx, cy), &mut out) {
+            out.push(GestureEffect::Redraw(def_id));
+            return Some(out);
+        }
         // **the status bar lists its sections**, each with its check
         let on_bar = host
             .status_bar_rect(def_id, ctx.fb_w, ctx.fb_h)

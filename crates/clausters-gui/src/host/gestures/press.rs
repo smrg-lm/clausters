@@ -861,6 +861,10 @@ impl Gestures {
             out.push(GestureEffect::Redraw(ctx.def_id));
             return out;
         }
+        // on a dock's tab it closes that panel
+        if super::dock::middle(host, ctx, (cx, cy), &mut out) {
+            return out;
+        }
         let Some(Hit {
             id,
             rect,

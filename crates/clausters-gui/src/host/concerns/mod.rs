@@ -13,6 +13,7 @@ mod activity;
 mod bind;
 mod diag;
 mod disk;
+mod dock;
 mod files;
 mod kept;
 mod look;

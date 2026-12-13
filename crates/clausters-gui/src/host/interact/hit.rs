@@ -69,7 +69,10 @@ pub(crate) fn hit(
             && p.widget.id.is_some()
             && !matches!(
                 p.widget.kind,
-                WidgetKind::Window { .. } | WidgetKind::Panel { .. } | WidgetKind::Stack { .. }
+                WidgetKind::Window { .. }
+                    | WidgetKind::Panel { .. }
+                    | WidgetKind::Stack { .. }
+                    | WidgetKind::Dock { .. }
             )
         {
             found = Some(i);
@@ -255,9 +258,10 @@ fn chain_of(
     while let Some(j) = at {
         let p = placed[j];
         let coords = match &p.widget.kind {
-            WidgetKind::Window { .. } | WidgetKind::Panel { .. } | WidgetKind::Stack { .. } => {
-                Some(Coords::Layout)
-            }
+            WidgetKind::Window { .. }
+            | WidgetKind::Panel { .. }
+            | WidgetKind::Stack { .. }
+            | WidgetKind::Dock { .. } => Some(Coords::Layout),
             WidgetKind::Scroll { view, .. } => Some(Coords::Plane(*view)),
             // Where the body begins is the **group's** call, not this widget's:
             // every member of one axis starts it at the same x, and the layout

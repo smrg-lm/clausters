@@ -196,6 +196,7 @@ impl Gestures {
                 self.split_to(host, ctx, &split, at, &mut out);
             }
             Drag::Bar(bar) => self.bar_to(host, ctx, &bar, (cx, cy), &mut out),
+            Drag::Dock(id) => super::dock::drag(host, ctx, id, (cx, cy), &mut out),
             Drag::ScrollPan {
                 id,
                 area,
@@ -631,6 +632,11 @@ impl Gestures {
         }
         // A divider reports where it was left, once, at the end -- what moved
         // on the way was the picture, and one gesture is one report.
+        if let Some(Drag::Dock(id)) = self.drag {
+            self.drag = None;
+            super::dock::release(host, ctx, id, (cx, cy), &mut out);
+            return out;
+        }
         if let Some(Drag::Split(split)) = self.drag.clone() {
             self.drag = None;
             let at = if split.row { cx } else { cy };

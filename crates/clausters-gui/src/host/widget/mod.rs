@@ -50,6 +50,7 @@ use super::guidef::GuiNode;
 
 mod apply;
 mod axes;
+pub mod docked;
 pub mod element;
 pub mod in_place;
 pub mod kept;
@@ -269,6 +270,11 @@ pub enum WidgetKind {
     /// transport, as a lane's own ruler strip does. Its thickness is the `h`
     /// place prop, like any other widget's -- the builders default it.
     TimeRuler { editor: EditorProps },
+    /// **A dock**: its children are its leaves (the first the work, with
+    /// no bar, the others its panels), each placed in the rectangle the
+    /// dock measures for it, and shown, folded or behind another's tab as
+    /// the dock's hand leaves it ([`docked::Docked`], `host::dock`).
+    Dock { dock: Box<dyn docked::Docked> },
     /// A shared time axis with superimposed editable bodies.
     Pane {
         editor: EditorProps,

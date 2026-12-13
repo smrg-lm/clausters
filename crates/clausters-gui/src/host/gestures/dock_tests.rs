@@ -1,0 +1,374 @@
+//! **A dock inside a window** (`dock` in a GuiDef): where its leaves stand,
+//! and what a hand does to its panels (a divider moved, a panel folded,
+//! dragged among another's tabs, closed and shown again where it stood),
+//! with no window of the platform.
+
+use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+use clausters_gui_draw::rect::Rect;
+
+use super::super::Host;
+use super::super::protocol::{ClientId, GUI_DEF, GUI_SET};
+use super::*;
+
+fn from() -> ClientId {
+    ClientId::Udp(std::net::SocketAddr::from((
+        std::net::Ipv4Addr::LOCALHOST,
+        9000,
+    )))
+}
+
+fn send(host: &mut Host, addr: &str, args: Vec<OscType>) {
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: addr.into(),
+            args,
+        }),
+        from(),
+    );
+}
+
+/// The window: a work and three panels, two on its right in a column and
+/// one on its left.
+const WINDOW: &str = r#"{"type":"window","w":800,"h":500,"margin":0,"status":0,"children":[
+    {"id":5,"type":"dock","children":[
+        {"id":10,"type":"label","text":"work"},
+        {"id":11,"type":"layout","title":"Settings","w":180,"dock_fold":1,
+         "remember":"settings","children":[{"id":21,"type":"toggle"}]},
+        {"id":12,"type":"layout","title":"Processes","w":180,"dock_fold":1,
+         "remember":"processes","children":[{"id":22,"type":"button"}]},
+        {"id":13,"type":"layout","title":"Files","side":"left","w":140,
+         "remember":"files","children":[{"id":23,"type":"label","text":"a"}]}]}]}"#;
+
+fn window() -> Host {
+    let mut host = Host::new();
+    send(
+        &mut host,
+        GUI_DEF,
+        vec![OscType::Int(1), OscType::String(WINDOW.into())],
+    );
+    host
+}
+
+fn ctx() -> GestureCtx {
+    GestureCtx::new(1, 800, 500)
+}
+
+/// Where widget `id` stands, `None` when it is not placed.
+fn rect(host: &Host, id: i32) -> Option<Rect> {
+    host.layout_window(1, 800, 500)?
+        .iter()
+        .find(|p| p.widget.id == Some(id))
+        .map(|p| p.rect)
+}
+
+/// A press at `a`, carried to `b` in steps, let go there.
+fn drag(g: &mut Gestures, host: &mut Host, a: (f64, f64), b: (f64, f64)) -> Vec<GestureEffect> {
+    let ctx = ctx();
+    let mut out = g.motion(host, &ctx, a.0, a.1);
+    out.extend(g.press(host, &ctx, a.0, a.1));
+    for i in 1..=6 {
+        let t = f64::from(i) / 6.0;
+        out.extend(g.drag_to(host, &ctx, a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
+    }
+    out.extend(g.release(host, &ctx, b.0, b.1));
+    out
+}
+
+fn click(g: &mut Gestures, host: &mut Host, at: (f64, f64)) -> Vec<GestureEffect> {
+    drag(g, host, at, at)
+}
+
+fn emitted(effects: &[GestureEffect], widget: i32) -> Vec<Vec<OscType>> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            GestureEffect::Emit {
+                widget_id, args, ..
+            } if *widget_id == widget => Some(args.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// **The leaves stand where the dock measures them**: the work between the
+/// panels, each column as wide as its panels ask, a panel's body under its
+/// bar, the two on the right one over the other.
+#[test]
+fn a_docks_leaves_stand_where_it_measures_them() {
+    let host = window();
+    let work = rect(&host, 10).unwrap();
+    let settings = rect(&host, 11).unwrap();
+    let processes = rect(&host, 12).unwrap();
+    let files = rect(&host, 13).unwrap();
+    assert_eq!(files.x, 0.0);
+    assert!((files.w - 140.0).abs() <= 1.0, "{files:?}");
+    assert!((settings.w - 180.0).abs() <= 1.0, "{settings:?}");
+    assert_eq!(settings.x + settings.w, 800.0);
+    assert_eq!(settings.x, processes.x, "one column");
+    assert!(processes.y > settings.y + settings.h, "one over the other");
+    assert!(work.x > files.x + files.w && work.x + work.w < settings.x);
+    assert!(settings.y > 0.0, "under its bar");
+    assert_eq!((work.y, work.h), (0.0, 500.0), "the work has no bar");
+}
+
+/// **A divider a hand moves gives the room to one side and takes it from
+/// the other**, and a window composed again keeps it there.
+#[test]
+fn a_divider_moved_stays_where_it_was_left() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let files = rect(&host, 13).unwrap();
+    let line = f64::from(files.x + files.w) + 0.5;
+    drag(&mut g, &mut host, (line, 200.0), (line + 100.0, 200.0));
+    let moved = rect(&host, 13).unwrap();
+    assert!(
+        (moved.w - files.w - 100.0).abs() <= 2.0,
+        "{files:?} -> {moved:?}"
+    );
+    send(
+        &mut host,
+        GUI_DEF,
+        vec![OscType::Int(1), OscType::String(WINDOW.into())],
+    );
+    assert_eq!(
+        rect(&host, 13),
+        Some(moved),
+        "a window composed again keeps it"
+    );
+}
+
+/// **A panel folds to its bar** by its fold mark: nothing of it is placed,
+/// and the panel under it takes the room.
+#[test]
+fn a_panel_folds_to_its_bar() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let settings = rect(&host, 11).unwrap();
+    let before = rect(&host, 12).unwrap();
+    // the fold mark stands after the grip, at the bar's start
+    let bar = f64::from(settings.y) * 0.5;
+    let mark = f64::from(settings.x) + 36.0;
+    click(&mut g, &mut host, (mark, bar));
+    assert_eq!(rect(&host, 11), None, "folded, its body is not placed");
+    let after = rect(&host, 12).unwrap();
+    assert!(after.h > before.h, "{before:?} -> {after:?}");
+}
+
+/// **A panel dragged by its grip onto another's bar joins its tabs**: one
+/// is shown, the other is not placed.
+#[test]
+fn a_panel_dragged_onto_another_joins_its_tabs() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let settings = rect(&host, 11).unwrap();
+    let processes = rect(&host, 12).unwrap();
+    let grip = (f64::from(processes.x) + 8.0, f64::from(processes.y) - 10.0);
+    let onto = (
+        f64::from(settings.x + settings.w * 0.5),
+        f64::from(settings.y) * 0.5,
+    );
+    drag(&mut g, &mut host, grip, onto);
+    let shown = [rect(&host, 11), rect(&host, 12)];
+    assert_eq!(shown.iter().filter(|r| r.is_some()).count(), 1, "{shown:?}");
+    let body = shown.iter().flatten().next().unwrap();
+    assert!(body.h > settings.h, "the tabs take the whole column");
+}
+
+/// **Nothing leaves the dock**: a panel let go past the window's edge stays
+/// where it stood.
+#[test]
+fn a_panel_let_go_outside_stays_in_its_dock() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let processes = rect(&host, 12).unwrap();
+    let grip = (f64::from(processes.x) + 8.0, f64::from(processes.y) - 10.0);
+    drag(&mut g, &mut host, grip, (900.0, 600.0));
+    assert_eq!(rect(&host, 12), Some(processes));
+}
+
+/// **Closing a panel hides it and says so**, from its leaf, as its `shown`
+/// turned off; `shown` set again puts it back where it stood.
+#[test]
+fn a_closed_panel_comes_back_where_it_stood() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let processes = rect(&host, 12).unwrap();
+    let close = (
+        f64::from(processes.x + processes.w) - 12.0,
+        f64::from(processes.y) - 10.0,
+    );
+    let out = click(&mut g, &mut host, close);
+    assert_eq!(rect(&host, 12), None, "hidden");
+    assert_eq!(
+        emitted(&out, 12),
+        vec![vec![OscType::String("shown".into()), OscType::Int(0)]]
+    );
+    let settings = rect(&host, 11).unwrap();
+    assert!(settings.h > processes.h, "the column is the other's");
+    send(
+        &mut host,
+        GUI_SET,
+        vec![
+            OscType::Int(12),
+            OscType::String("shown".into()),
+            OscType::Int(1),
+        ],
+    );
+    assert_eq!(rect(&host, 12), Some(processes), "where it stood");
+}
+
+/// A window whose work has a band under it: a mixer as tall as its strip,
+/// and a panel beside.
+const BANDED: &str = r#"{"type":"window","w":800,"h":500,"margin":0,"status":0,"children":[
+    {"id":5,"type":"dock","children":[
+        {"id":10,"type":"label","text":"work"},
+        {"id":11,"type":"layout","title":"Settings","w":180,"remember":"settings",
+         "children":[{"id":21,"type":"toggle"}]},
+        {"id":14,"type":"layout","title":"Mixer","panel":"band","dock_fold":1,
+         "remember":"mixer","hug":1,
+         "children":[{"id":24,"type":"button","h":120}]}]}]}"#;
+
+fn banded(json: &str) -> Host {
+    let mut host = Host::new();
+    send(
+        &mut host,
+        GUI_DEF,
+        vec![OscType::Int(1), OscType::String(json.into())],
+    );
+    host
+}
+
+/// What widget `id` is clipped to.
+fn clip(host: &Host, id: i32) -> Option<Rect> {
+    host.layout_window(1, 800, 500)?
+        .iter()
+        .find(|p| p.widget.id == Some(id))
+        .and_then(|p| p.clip)
+}
+
+/// **A band takes no room**: the work keeps its rectangle with the band
+/// shown or hidden, and what the band covers of it is clipped away; the band
+/// is as tall as what it shows, under its bar, along the work's foot.
+#[test]
+fn a_band_stands_over_the_work_and_takes_no_room() {
+    let mut host = banded(BANDED);
+    let work = rect(&host, 10).unwrap();
+    let mixer = rect(&host, 14).unwrap();
+    assert_eq!(mixer.x, work.x);
+    assert_eq!(mixer.w, work.w, "across the whole work");
+    assert_eq!(mixer.y + mixer.h, work.y + work.h, "along its foot");
+    assert!(
+        mixer.h >= 120.0 && mixer.h < 200.0,
+        "as tall as it shows: {mixer:?}"
+    );
+    let clipped = clip(&host, 10).unwrap();
+    assert!(
+        clipped.y + clipped.h <= mixer.y,
+        "{clipped:?} over {mixer:?}"
+    );
+    send(
+        &mut host,
+        GUI_SET,
+        vec![
+            OscType::Int(14),
+            OscType::String("shown".into()),
+            OscType::Int(0),
+        ],
+    );
+    assert_eq!(rect(&host, 14), None, "hidden");
+    assert_eq!(
+        rect(&host, 10),
+        Some(work),
+        "the work's rectangle is its own"
+    );
+    assert_eq!(clip(&host, 10), None, "and nothing of it is covered");
+}
+
+/// **A band's inner edge sizes it**, and nothing else moves.
+#[test]
+fn a_bands_edge_dragged_sizes_the_band() {
+    let mut host = banded(BANDED);
+    let mut g = Gestures::default();
+    let work = rect(&host, 10).unwrap();
+    let mixer = rect(&host, 14).unwrap();
+    let settings = rect(&host, 11).unwrap();
+    // the divider stands over the band's bar, as tall as the panel's
+    let bar = f64::from(settings.y);
+    let edge = f64::from(mixer.y) - bar - 0.5;
+    let x = f64::from(work.x + work.w * 0.5);
+    drag(&mut g, &mut host, (x, edge), (x, edge - 80.0));
+    let taller = rect(&host, 14).unwrap();
+    assert!(
+        (taller.h - mixer.h - 80.0).abs() <= 2.0,
+        "{mixer:?} -> {taller:?}"
+    );
+    assert_eq!(rect(&host, 10), Some(work));
+    assert_eq!(rect(&host, 11), Some(settings));
+}
+
+/// **A panel moves only among the places of its kind**: the band dragged
+/// beside the work stays a band, and a panel beside dragged onto the band
+/// stays beside.
+#[test]
+fn a_panel_moves_only_among_its_kind() {
+    let mut host = banded(BANDED);
+    let mut g = Gestures::default();
+    let work = rect(&host, 10).unwrap();
+    let mixer = rect(&host, 14).unwrap();
+    let settings = rect(&host, 11).unwrap();
+    let band_grip = (f64::from(mixer.x) + 8.0, f64::from(mixer.y) - 10.0);
+    drag(
+        &mut g,
+        &mut host,
+        band_grip,
+        (f64::from(work.x) + 20.0, 100.0),
+    );
+    assert_eq!(rect(&host, 14), Some(mixer));
+    let grip = (f64::from(settings.x) + 8.0, f64::from(settings.y) - 10.0);
+    drag(
+        &mut g,
+        &mut host,
+        grip,
+        (
+            f64::from(mixer.x + mixer.w * 0.5),
+            f64::from(mixer.y) + 20.0,
+        ),
+    );
+    assert_eq!(rect(&host, 11), Some(settings));
+    assert_eq!(rect(&host, 14), Some(mixer));
+}
+
+/// **The last open panel of a column folds only where the dock says
+/// `dock_fold_last`**, and then the room under the bars stays empty.
+#[test]
+fn the_last_open_panel_folds_only_where_the_dock_says_so() {
+    let column = |fold_last: u8| {
+        format!(
+            r#"{{"type":"window","w":800,"h":500,"margin":0,"status":0,"children":[
+            {{"id":5,"type":"dock","dock_fold_last":{fold_last},"children":[
+                {{"id":10,"type":"label","text":"work"}},
+                {{"id":11,"type":"layout","title":"A","w":180,"dock_fold":1,
+                 "children":[{{"id":21,"type":"toggle"}}]}},
+                {{"id":12,"type":"layout","title":"B","w":180,"dock_fold":1,
+                 "children":[{{"id":22,"type":"toggle"}}]}}]}}]}}"#
+        )
+    };
+    for fold_last in [0, 1] {
+        let mut host = banded(&column(fold_last));
+        let mut g = Gestures::default();
+        let fold = |host: &Host, id: i32| {
+            let r = rect(host, id).unwrap();
+            (f64::from(r.x) + 36.0, f64::from(r.y) - 10.0)
+        };
+        let a = fold(&host, 11);
+        click(&mut g, &mut host, a);
+        assert_eq!(rect(&host, 11), None, "the first folds either way");
+        let b = fold(&host, 12);
+        click(&mut g, &mut host, b);
+        assert_eq!(
+            rect(&host, 12).is_none(),
+            fold_last == 1,
+            "the last open one folds only with dock_fold_last"
+        );
+    }
+}

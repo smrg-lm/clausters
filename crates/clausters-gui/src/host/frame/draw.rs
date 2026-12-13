@@ -1299,6 +1299,28 @@ pub(super) fn draw_bars(
     over.set_clip(None);
 }
 
+/// Draws **what the hand is doing over each dock** of the window: the
+/// divider it is on, where a dragged panel would land, a tab's tip, over
+/// the leaves.
+pub(super) fn draw_docks(over: &mut Mesh, placed: &[layout::Placed], theme: &Theme) {
+    for p in placed {
+        let WidgetKind::Dock { dock } = &p.widget.kind else {
+            continue;
+        };
+        let Some(dock) = crate::host::dock::within::of(dock.as_ref()) else {
+            continue;
+        };
+        let th = p.widget.theme.as_deref().unwrap_or(theme);
+        over.set_clip(p.clip);
+        over.set_ink(super::ink_of(p));
+        let dock = dock.at_area(crate::host::dock::within::pane_rect(p.rect), p.metrics);
+        dock.draw_hand(&mut clausters_gui_draw::draw::Draw::new(
+            over, &p.metrics, th,
+        ));
+    }
+    over.set_clip(None);
+}
+
 /// Draws the **popup layer**: every open list of the window's stack, first to
 /// last, and the tip.
 ///

@@ -28,6 +28,14 @@
 //!
 //! A pane behind another's tab is not drawn and is told it is not seen, as a
 //! covered window is; it keeps its def, its state and whatever it plays.
+//!
+//! **One dock, two kinds of leaf** ([`Leaves`]). Nothing above names a
+//! window: what ties a dock to whole windows is only that its leaves are
+//! windows, each drawn into a texture and composed. The same dock stands
+//! inside one window as a container (`dock` in a GuiDef), its leaves the
+//! subtrees of that window (an application's work and its panels),
+//! laid out in the rectangles it measures and drawn by the window's own
+//! frame. The host's `--dock` is this element at the root, over windows.
 
 use std::collections::{HashMap, HashSet};
 
@@ -46,11 +54,12 @@ mod bar;
 pub mod call;
 mod chrome;
 mod edges;
-mod menus;
 mod pages;
 pub mod tree;
+pub mod within;
 
 pub use crate::host::graphics::bar::Part as BarPart;
+pub use bar::{MenuAt, Target as MenuTarget};
 pub use edges::{DialogPlace, Edge, Overlay, PaneFloat};
 pub use pages::PagePart;
 pub use tree::{Group, Node, Path, Side};
@@ -102,7 +111,7 @@ pub struct Motion {
 }
 
 /// What changed in the dock since a front last asked ([`Dock::take_dirty`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Dirty {
     /// Where the panes are, or which of them are shown: every pane is put at
     /// its place again, and the dock is drawn.
@@ -126,6 +135,10 @@ pub struct Dirty {
     /// The dock's own menu opened: the last floating thing opened wins, so
     /// the front takes down what the panes float.
     pub floated: bool,
+    /// **The menu of a panel of a dock inside a window**, asked for: the
+    /// pane it is about and where it opens, for the window's popup layer
+    /// to show ([`Dock::pane_menu`]).
+    pub menu: Option<(i32, bar::MenuAt)>,
 }
 
 /// **Which shell** a front means: the dock's, or the floating panel of a
@@ -267,9 +280,37 @@ const TIP_MS: f64 = 600.0;
 /// rather than joining it.
 const EDGE: f32 = 0.25;
 
+/// **What a dock's leaves are.**
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Leaves {
+    /// Whole windows, each drawn into a texture of its own and composed:
+    /// the host's dock (`--dock`), with its pages, its edges and windows
+    /// taken out of it.
+    #[default]
+    Windows,
+    /// Subtrees of one window, laid out in the rectangles the dock measures
+    /// inside that window's own frame: an application's work and its
+    /// panels. A panel belongs to its dock, so there is no page, no edge
+    /// and no way out of it.
+    Subtrees,
+}
+
 /// **The arrangement of the panes, and where the hand is among them.**
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Dock {
+    /// What its leaves are.
+    leaves: Leaves,
+    /// Where its area starts in the surface it is drawn on: the window's
+    /// corner for the host's dock, the container's corner for a dock inside
+    /// a window.
+    origin: (u32, u32),
+    /// **The leaves drawn with no bar**: the work of a dock inside a window,
+    /// which is no panel: it neither folds nor closes, is never dragged,
+    /// and nothing joins its group.
+    bare: HashSet<i32>,
+    /// What a dock inside a window keeps of its leaves beside the layout
+    /// ([`within`]).
+    within: within::Within,
     /// The shown page's layout: splits and groups of tabs ([`tree`]).
     tree: Node,
     /// **The pages**: each a name and its layout. The shown one's layout is
@@ -357,6 +398,10 @@ impl Dock {
     /// the dock's density).
     pub fn new(size: (u32, u32), metrics: Metrics) -> Self {
         Self {
+            leaves: Leaves::Windows,
+            origin: (0, 0),
+            bare: HashSet::new(),
+            within: Default::default(),
             tree: Node::default(),
             pages: vec![(FIRST_PAGE.to_string(), Node::default())],
             page: 0,
@@ -402,6 +447,63 @@ impl Dock {
             floating: true,
             ..Self::new(size, metrics)
         }
+    }
+
+    /// **A dock inside a window**, over subtrees of it ([`Leaves::Subtrees`]),
+    /// laid out with `metrics`; its area is given as the window places it
+    /// ([`Dock::set_area`]).
+    pub fn within(metrics: Metrics) -> Self {
+        Self {
+            leaves: Leaves::Subtrees,
+            ..Self::new((0, 0), metrics)
+        }
+    }
+
+    /// What its leaves are.
+    pub fn leaves(&self) -> Leaves {
+        self.leaves
+    }
+
+    /// **The dock's area**, in the surface's pixels: where it starts and its
+    /// size. Answers whether either changed, and measures the layout again
+    /// when one did.
+    pub fn set_area(&mut self, area: PaneRect) -> bool {
+        let (origin, size) = ((area.x, area.y), (area.w, area.h));
+        if self.origin == origin && self.size == size {
+            return false;
+        }
+        self.origin = origin;
+        self.size = size;
+        self.arrange();
+        true
+    }
+
+    /// The dock's area as a rectangle of the surface.
+    pub fn area(&self) -> Rect {
+        Rect::new(
+            self.origin.0 as f32,
+            self.origin.1 as f32,
+            self.size.0 as f32,
+            self.size.1 as f32,
+        )
+    }
+
+    /// **Says whether leaf `def_id` is drawn with no bar** (the work of a
+    /// dock inside a window).
+    pub fn set_bare(&mut self, def_id: i32, bare: bool) {
+        let changed = if bare {
+            self.bare.insert(def_id)
+        } else {
+            self.bare.remove(&def_id)
+        };
+        if changed {
+            self.arrange();
+        }
+    }
+
+    /// Whether leaf `def_id` is drawn with no bar ([`Dock::set_bare`]).
+    pub fn is_bare(&self, def_id: i32) -> bool {
+        self.bare.contains(&def_id)
     }
 
     /// Whether this is a floating panel's ([`Dock::floating`]).
@@ -536,7 +638,7 @@ impl Dock {
     }
 
     /// Whether pane `def_id`'s work has changes not kept.
-    pub(super) fn is_modified(&self, def_id: i32) -> bool {
+    pub(crate) fn is_modified(&self, def_id: i32) -> bool {
         self.modified.contains(&def_id)
     }
 
@@ -569,8 +671,8 @@ impl Dock {
         }
         self.dirty.chrome = true;
         if !fold
-            && let Some(path) = self.tree.group_of(def_id)
-            && self.tree.fold(&path, false)
+            && let Some(path) = self.group_path(def_id)
+            && self.fold_at(&path, false)
         {
             self.arrange();
         }
@@ -578,13 +680,13 @@ impl Dock {
 
     /// **Whether `group`'s bar shows the fold mark**: its shown pane says
     /// it may fold (`dock_fold`) and it stands in a column.
-    pub(super) fn shows_fold(&self, group: &GroupPlace) -> bool {
+    pub(crate) fn shows_fold(&self, group: &GroupPlace) -> bool {
         !self.floating
             && group
                 .panes
                 .get(group.active)
                 .is_some_and(|p| self.folds.contains(p))
-            && self.tree.in_column(&group.path)
+            && self.in_column_at(&group.path)
     }
 
     /// Whether pane `def_id` may be closed ([`Dock::set_closable`]).
@@ -593,7 +695,7 @@ impl Dock {
     }
 
     /// Whether pane `def_id` fills its panel's header ([`Dock::set_header`]).
-    pub(super) fn is_headed(&self, def_id: i32) -> bool {
+    pub(crate) fn is_headed(&self, def_id: i32) -> bool {
         self.headed.contains(&def_id)
     }
 
@@ -619,7 +721,7 @@ impl Dock {
 
     /// Whether a panel holding `panes` shows them as tabs: several, or one
     /// that is a document.
-    pub(super) fn shows_tabs(&self, panes: &[i32]) -> bool {
+    pub(crate) fn shows_tabs(&self, panes: &[i32]) -> bool {
         panes.len() > 1 || panes.iter().any(|p| self.tabbed.contains(p))
     }
 
@@ -689,7 +791,7 @@ impl Dock {
 
     /// The tab whose tip shows, and what it says: an application's, on its
     /// page's tab, says the application and its file's path.
-    pub(super) fn shown_tip(&self) -> Option<(i32, String)> {
+    pub(crate) fn shown_tip(&self) -> Option<(i32, String)> {
         let pane = self.tip?;
         let tip = self.tips.get(&pane).filter(|t| !t.is_empty())?;
         Some(match self.apps.get(&pane) {
@@ -771,6 +873,7 @@ impl Dock {
         self.edges.retain(|&(p, ..)| p != def_id);
         self.overlays.retain(|o| o.pane != def_id);
         self.tree.remove(def_id);
+        self.drop_from_bands(def_id);
         for (_, tree) in &mut self.pages {
             tree.remove(def_id);
         }
@@ -779,6 +882,7 @@ impl Dock {
         self.headed.remove(&def_id);
         self.fixed.remove(&def_id);
         self.folds.remove(&def_id);
+        self.bare.remove(&def_id);
         self.modified.remove(&def_id);
         self.tips.remove(&def_id);
         if self.tip == Some(def_id) {
@@ -800,9 +904,8 @@ impl Dock {
 
     /// Whether the layout shows `pane`, measured or not.
     fn tree_shows(&self, pane: i32) -> bool {
-        self.tree
-            .group_of(pane)
-            .and_then(|path| self.tree.group(&path))
+        self.group_path(pane)
+            .and_then(|path| self.group_at(&path))
             .filter(|g| !g.folded)
             .and_then(Group::shown)
             == Some(pane)
@@ -1288,16 +1391,15 @@ impl Dock {
     /// others, or the last open part of its column).
     pub fn fold(&mut self, def_id: i32, folded: bool) -> Result<(), String> {
         let path = self
-            .tree
-            .group_of(def_id)
+            .group_path(def_id)
             .ok_or_else(|| format!("no pane {def_id} on the page shown"))?;
         if folded && !self.folds.contains(&def_id) {
             return Err("this panel does not fold: its window does not say dock_fold".into());
         }
-        if folded && !self.tree.foldable(&path) {
+        if folded && !self.foldable_at(&path) {
             return Err("this panel has nothing to give its room to".into());
         }
-        if self.tree.fold(&path, folded) {
+        if self.fold_at(&path, folded) {
             self.arrange();
         }
         Ok(())
@@ -1351,12 +1453,12 @@ impl Dock {
         if !self.holds(def_id) {
             return Err(format!("no pane {def_id}"));
         }
-        if self.tree.group_of(def_id).is_none()
+        if self.group_path(def_id).is_none()
             && let Some(page) = self.page_of(def_id)
         {
             self.switch_to(page);
         }
-        if self.tree.select(def_id) {
+        if self.select_leaf(def_id) {
             self.arrange();
         }
         self.focus = Some(def_id);
@@ -1379,11 +1481,11 @@ impl Dock {
         self.land(first, landing)?;
         for &p in rest {
             match landing {
-                Landing::Join { of, .. } => self.tree.join(p, of, None)?,
-                _ => self.tree.join(p, first, None)?,
+                Landing::Join { of, .. } => self.join_leaf(p, of, None)?,
+                _ => self.join_leaf(p, first, None)?,
             }
         }
-        self.tree.select(shown);
+        self.select_leaf(shown);
         self.focus = Some(shown);
         self.arrange();
         Ok(())
@@ -1398,7 +1500,7 @@ impl Dock {
             return Err("an application is alone on its page".into());
         }
         match landing {
-            Landing::Join { of, at } => self.tree.join(pane, of, at)?,
+            Landing::Join { of, at } => self.join_leaf(pane, of, at)?,
             Landing::Split { of, side } => self.tree.split(pane, side, of)?,
             Landing::Out => return Err("a pane is taken out by the front that holds it".into()),
             Landing::Page(to) => {
@@ -1439,6 +1541,27 @@ impl Dock {
         Ok(())
     }
 
+    /// **What of the dock's own chrome is at `(x, y)`**: a divider, with
+    /// whether it stands upright (`Some(Some(row))`), or a part of a panel's
+    /// bar (`Some(None)`); `None` over a leaf, where the press is the leaf's.
+    pub fn chrome_at(&self, x: f64, y: f64) -> Option<Option<bool>> {
+        if let Some(i) = self.divider_at(x, y) {
+            return Some(Some(self.dividers[i].row));
+        }
+        self.bar_at(x, y).map(|_| None)
+    }
+
+    /// Whether a press on the dock's chrome is held: a divider, a panel's
+    /// grip or a tab.
+    pub fn holding(&self) -> bool {
+        matches!(self.grip, Some(Grip::Divider { .. } | Grip::Tab { .. }))
+    }
+
+    /// Whether the pointer is over the dock, as it last moved.
+    pub fn hovered(&self) -> bool {
+        self.at.is_some()
+    }
+
     /// The divider whose gap, with the hit slop around it, holds `(x, y)`.
     fn divider_at(&self, x: f64, y: f64) -> Option<usize> {
         let slop = self.metrics.hit_slop;
@@ -1474,6 +1597,10 @@ impl Dock {
     /// tab strip and a little.
     fn drag_divider(&mut self, place: &DividerPlace, from: f64, x: f64, y: f64) {
         let travel = (if place.row { x } else { y }) - from;
+        // a band's inner edge sizes the band
+        if self.drag_band(place, travel) {
+            return;
+        }
         let i = place.before;
         let (a, b) = (place.lengths[i], place.lengths[i + 1]);
         let least = 2.0 * self.strip_h() as f32;
@@ -1496,10 +1623,23 @@ impl Dock {
     /// tabs from the middle; past the dock's edge, out of it, the pane it
     /// leaves lit. Nowhere when the move would change nothing.
     fn landing_at(&self, pane: i32, group: bool, x: f64, y: f64) -> Option<(Landing, Rect)> {
+        // a band lands only among a band's tabs
+        if self.is_band(pane) {
+            return self.band_landing(pane, group, x, y);
+        }
         let source = self.groups.iter().find(|g| g.panes.contains(&pane))?;
-        let (w, h) = self.size;
-        if x < 0.0 || y < 0.0 || x >= f64::from(w) || y >= f64::from(h) {
-            return Some((Landing::Out, source.body.rect()));
+        // nothing lands through a band: it covers what is under it
+        if self
+            .groups
+            .iter()
+            .any(|g| within::band_index(&g.path).is_some() && g.whole.contains(x, y))
+        {
+            return None;
+        }
+        let area = self.area();
+        if !area.contains(x, y) {
+            // a panel belongs to its dock: only a window leaves it
+            return (self.leaves == Leaves::Windows).then(|| (Landing::Out, source.body.rect()));
         }
         if self.page_strip().contains(x, y) {
             return self.page_landing(x, y);
@@ -1509,9 +1649,12 @@ impl Dock {
         let group = self
             .groups
             .iter()
+            .filter(|g| within::band_index(&g.path).is_none())
             .find(|g| g.strip.contains(x, y) || g.body.contains(x, y))?;
         let of = group.panes[group.active];
         let same = group.path == source.path;
+        // nothing joins a leaf with no bar: a panel stands beside it
+        let bare = self.is_bare(of);
         if group.strip.contains(x, y) {
             let at = self
                 .bar_parts(group)
@@ -1536,7 +1679,7 @@ impl Dock {
             .into_iter()
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap_or((1.0, Side::Left));
-        if near < EDGE {
+        if near < EDGE || bare {
             if same && alone {
                 return None;
             }
@@ -1568,7 +1711,7 @@ impl Dock {
     /// strip that offers no choice is a band of dead room -- or in a
     /// floating panel. A second page comes with an application, or from a
     /// panel's menu, and the strip appears with it.
-    pub(super) fn page_strip_h(&self) -> u32 {
+    pub(crate) fn page_strip_h(&self) -> u32 {
         if self.floating || self.pages.len() <= 1 {
             0
         } else {
@@ -1579,36 +1722,11 @@ impl Dock {
     /// **The layout measured at this size**: every group's strip and body,
     /// every divider; and what that changed marked for the fronts.
     fn arrange(&mut self) {
-        let mut groups = Vec::new();
-        let mut dividers = Vec::new();
-        let (w, h) = self.size;
         let divider = (self.metrics.divider_w.round() as u32).max(1);
         // the panes along the edges first, then the page's layout between
         // them, over the page strip
         let (top, bottom) = self.place_edges(divider);
-        let strip = self.page_strip_h().min(h.saturating_sub(1 + top + bottom));
-        let whole = PaneRect {
-            x: 0,
-            y: top,
-            w,
-            h: h.saturating_sub(top + bottom + strip),
-        };
-        // an application's page shows it with no panel's bar over it: its
-        // menu is the dock's bar
-        let bar = if self.page_app(self.page).is_some() {
-            0
-        } else {
-            self.strip_h()
-        };
-        measure(
-            &self.tree,
-            whole,
-            divider,
-            bar,
-            &mut Vec::new(),
-            &mut groups,
-            &mut dividers,
-        );
+        let (groups, dividers) = self.measured(top, bottom);
         if groups != self.groups || dividers != self.dividers {
             self.dirty.layout = true;
         }
@@ -1619,6 +1737,67 @@ impl Dock {
         {
             self.hot = None;
         }
+    }
+
+    /// **The page's layout measured in the dock's area**, between `top` and
+    /// `bottom` taken by the edges: every group's strip and body, every
+    /// divider. What [`arrange`](Self::arrange) keeps, and what a window
+    /// places a dock's leaves by ([`Dock::placed_in`]).
+    fn measured(&self, top: u32, bottom: u32) -> (Vec<GroupPlace>, Vec<DividerPlace>) {
+        let mut groups = Vec::new();
+        let mut dividers = Vec::new();
+        let (w, h) = self.size;
+        let divider = (self.metrics.divider_w.round() as u32).max(1);
+        let strip = self.page_strip_h().min(h.saturating_sub(1 + top + bottom));
+        let whole = PaneRect {
+            x: self.origin.0,
+            y: self.origin.1 + top,
+            w,
+            h: h.saturating_sub(top + bottom + strip),
+        };
+        // an application's page shows it with no panel's bar over it: its
+        // menu is the dock's bar
+        let bar = if self.page_app(self.page).is_some() {
+            0
+        } else {
+            self.strip_h()
+        };
+        // and a leaf with no bar has none
+        let bar_of = |g: &Group| {
+            if g.panes.iter().any(|p| self.bare.contains(p)) {
+                0
+            } else {
+                bar
+            }
+        };
+        measure(
+            &self.tree,
+            whole,
+            divider,
+            &bar_of,
+            &mut Vec::new(),
+            &mut groups,
+            &mut dividers,
+        );
+        if self.leaves == Leaves::Subtrees {
+            self.measure_bands(&mut groups, &mut dividers);
+        }
+        (groups, dividers)
+    }
+
+    /// **This dock laid out in `area`** with `metrics`: itself when it is
+    /// already, else a copy measured there: what a frame draws a dock
+    /// inside a window with, before any hand reached it at that size.
+    pub fn at_area(&self, area: PaneRect, metrics: Metrics) -> std::borrow::Cow<'_, Dock> {
+        if (self.origin, self.size) == ((area.x, area.y), (area.w, area.h))
+            && self.metrics == metrics
+            && self.within.to_size.is_empty()
+        {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut at = self.clone();
+        at.fit(area, metrics);
+        std::borrow::Cow::Owned(at)
     }
 }
 
@@ -1632,7 +1811,7 @@ fn measure(
     node: &Node,
     rect: PaneRect,
     divider: u32,
-    strip_h: u32,
+    bar_of: &dyn Fn(&Group) -> u32,
     path: &mut Path,
     groups: &mut Vec<GroupPlace>,
     dividers: &mut Vec<DividerPlace>,
@@ -1641,6 +1820,7 @@ fn measure(
         // an empty dock (or page) has no panel, and so no bar to draw
         Node::Tabs(g) if g.panes.is_empty() => {}
         Node::Tabs(g) => {
+            let strip_h = bar_of(g);
             // a folded group is its bar and nothing under it
             let strip = if g.folded {
                 strip_h.min(rect.h)
@@ -1674,24 +1854,32 @@ fn measure(
             // a folded group is its bar tall, and the open parts share the
             // rest by their shares
             let folded = |p: &Node| !*row && p.folded();
-            let bars = parts.iter().filter(|(_, p)| folded(p)).count() as u32;
+            let bar_h = |p: &Node| match p {
+                Node::Tabs(g) => bar_of(g),
+                Node::Split { .. } => 0,
+            };
+            let bars: u32 = parts
+                .iter()
+                .filter(|(_, p)| folded(p))
+                .map(|(_, p)| bar_h(p))
+                .sum();
             let open: f32 = parts
                 .iter()
                 .filter(|(_, p)| !folded(p))
                 .map(|(s, _)| *s)
                 .sum();
-            let free = room.saturating_sub(bars * strip_h);
+            let free = room.saturating_sub(bars);
             // each part starts after the bars folded before it and its
             // open neighbours' shares of the rest, rounded where it starts,
             // so the rounding spreads as it always did
             let mut starts = Vec::with_capacity(parts.len() + 1);
             let (mut bars_before, mut open_before) = (0u32, 0.0f32);
             for (share, p) in parts {
-                let at = bars_before * strip_h
+                let at = bars_before
                     + (free as f32 * open_before / open.max(f32::EPSILON)).round() as u32;
                 starts.push(at.min(room));
                 if folded(p) {
-                    bars_before += 1;
+                    bars_before += bar_h(p);
                 } else {
                     open_before += share;
                 }
@@ -1718,7 +1906,7 @@ fn measure(
                     }
                 };
                 path.push(i);
-                measure(part, inner, divider, strip_h, path, groups, dividers);
+                measure(part, inner, divider, bar_of, path, groups, dividers);
                 path.pop();
                 // a folded part's edges are not dragged: it is its bar tall
                 let fixed = folded(part) || parts.get(i + 1).is_some_and(|(_, p)| folded(p));

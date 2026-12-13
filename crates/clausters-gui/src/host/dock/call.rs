@@ -10,7 +10,7 @@
 use serde_json::{Value, json};
 
 use super::{Dock, Landing, Side};
-use crate::host::PointerKind;
+use crate::host::protocol::PointerKind;
 
 /// One call of the dock's door.
 #[derive(Clone, Debug, PartialEq)]
@@ -341,7 +341,7 @@ pub fn reply(
         Err((kind, message)) => json!({"error": {"type": kind, "message": message}}),
     };
     OscMessage {
-        addr: crate::host::GUI_DOCK_REPLY.into(),
+        addr: crate::host::protocol::GUI_DOCK_REPLY.into(),
         args: vec![OscType::Int(seq), OscType::String(doc.to_string())],
     }
 }

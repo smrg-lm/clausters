@@ -236,6 +236,18 @@ impl Node {
         changed
     }
 
+    /// **Folds the group at `path` to its bar, or opens it**, whatever its
+    /// neighbours: what a dock whose last panel of a column folds too
+    /// (`dock_fold_last`) asks. Answers whether that changed anything.
+    pub fn set_folded(&mut self, path: &[usize], folded: bool) -> bool {
+        let Some(g) = self.group_mut(path) else {
+            return false;
+        };
+        let changed = g.folded != folded;
+        g.folded = folded;
+        changed
+    }
+
     /// **Whether the group at `path` may fold, or is folded**: a group in a
     /// column, beside a part that is not a folded group, which takes the
     /// room it gives up.

@@ -93,6 +93,8 @@ impl Gestures {
             .unwrap_or_default();
         changed |= host.set_close_hover(def_id, close);
         changed |= host.set_fold_hover(def_id, fold);
+        // a dock lights the part of its chrome under the hand
+        super::dock::hover(host, ctx, at_tree, &mut out);
         self.rest_moved(host, ctx, at, &mut out);
         if at.is_none() {
             changed |= host.set_bar_hover(def_id, None);

@@ -257,6 +257,10 @@ impl Host {
             if styled {
                 widget::resolve_style(tree, &Arc::new(self.theme.clone()));
             }
+            // a leaf of a dock shown, hidden or retitled is the dock's to place
+            if changed {
+                tree.sync_docks();
+            }
             if changed {
                 effects.push(if live && !styled {
                     HostEffect::RedrawLive(root)

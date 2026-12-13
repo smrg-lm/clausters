@@ -216,6 +216,15 @@ pub(super) fn collect_widgets(
         // accent), resolved at mutation points -- one reference per widget.
         let th = p.widget.theme.as_deref().unwrap_or(theme);
         match &p.widget.kind {
+            // **A dock's ground, its dividers and its panels' bars**: what
+            // stands beside its leaves, drawn before them
+            WidgetKind::Dock { dock } => {
+                if let Some(dock) = crate::host::dock::within::of(dock.as_ref()) {
+                    let dock = dock.at_area(crate::host::dock::within::pane_rect(p.rect), *m);
+                    dock.draw_ground(&mut Draw::new(mesh, m, th));
+                    dock.draw_panels(&mut Draw::new(mesh, m, th));
+                }
+            }
             WidgetKind::Panel { group, .. } => {
                 let lit = |of: fn(&crate::host::popup::Popups) -> Option<i32>| {
                     p.widget.id.is_some() && p.widget.id == inputs.popups.and_then(of)

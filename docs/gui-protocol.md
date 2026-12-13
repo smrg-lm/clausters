@@ -763,6 +763,53 @@ What a container shows of itself is props of the containers there are — no new
 - **`divide`** on a `col`. A **list of rows**: a line in the `separator` role between each two children, across the whole list, each child at least `list_row_h` tall and no gap of their own unless `gap` names one; with `frame` it is the design system's bordered list (the edge rounded inside a dialog).
 - **`modal`** on a `layout` — a **dialog**, drawn as the design system's: a card of the `popup` ground with the extra large corner (`radius_xl`), a faint ring and the large shadow, inset by `dialog_inset`, its parts `dialog_gap` apart. It is placed over the window, centred — over the **whole dock**, for a window docked in one, as its lists are — instead of by its parent's flow, and takes no room in that flow. It is as wide as a dialog is (`dialog_w`; with **`wide`**, a dialog of settings, `dialog_wide_w`; an alert dialog `alert_w`), or as its `w` or its content needs where that is wider, and never wider than the window; as tall as its `h`, else as its content at that width (a wrapped `label` counts its lines). With **`large`**, a dialog that holds a browser (a file dialog), it takes the window less `dialog_margin` on each side, up to `dialog_large_w` by `dialog_large_h`, and what in it carries a `weight` shares the height it gets, so a smaller window shortens that part (a list) rather than cutting the dialog; it is never smaller than its content's floor. Its **header** is its `title` in the interface's medium weight and, `dialog_title_gap` under it, its **`description`**, a sentence in the quiet text wrapped to the card; its **close button** stands `dialog_close` from the top right corner. The window behind it is dimmed by the `scrim` and **out of reach**: nothing behind it is hit, the tab ring is the dialog's alone and comes round inside it, and a press off it, its close button and Escape all ask it to go, reporting `"cancel"` from it — never closing the window behind it. As it comes up the keyboard goes to its first field that takes text, else to its button marked **`default`**, which **Enter in a single-line field** (a `text` that is not `multiline`, a `number`) also presses, after the field's own report, as a form submits; as it goes the keyboard goes back to what had it. **`alert`** makes it an **alert dialog**, which asks before something is done: its title is larger, it has no close button, and a press off it does nothing, so only Escape and its own buttons answer it. It is up from the moment it is defined until it is **freed** or its **`open`** is set false. A texture view inside one (a spectrogram, a shader `canvas`) is drawn over its card, in a window of its own and in a docked pane alike, where the dialog stands over the whole dock. **A dialog in another's own tree stands over it**: placed over the window too, with a scrim of its own over the one it is in, which is out of reach while it is up, as the window is; what it asks is words and controls, a texture view not being drawn in it. Two dialogs side by side in a tree are not one over the other. **`"open": false` defines a dialog closed**: it is in the tree, numbered and corrected like any widget, and nothing places it — it is not drawn, not hit, not in the tab ring — until its `open` is set true, when it comes up over the window, centred, as one defined there is, and setting it false takes it down again. That is how a window brings up a dialog it was defined with — by a `/gui_set`, with no node defined and none freed — and how an owner that answers with props, never with nodes, opens one: each dialog is a child of the window, closed, beside the window's contents. Open or closed, a dialog takes no room in its parent's flow and no gap, so a window holds every dialog it may ask in without giving up a pixel of its contents.
 
+### A dock inside a window
+
+A `dock` is the host's dock as a container of one window: the same layout,
+the same hand and the same bar, its leaves the window's own subtrees rather
+than whole windows. Its **first child is the work** (no bar, never folded,
+closed or dragged, and nothing joins its tabs) and **each other child is a
+panel** under a bar that says its **`title`**: a grip to drag it by, the fold
+mark where it may fold, a button for its menu and a close mark. A hand drags
+the line between two parts to move it, drags a panel by its grip (or a tab)
+onto another panel's bar to join its tabs, or near an edge of another part to
+stand beside it, the place it would land shown as the host's dock shows it;
+the secondary button on a bar, or its menu button, opens the panel's menu
+(its tabs, Split Right, Split Down, Close Other Tabs, Close) in the window's
+popup layer, and the middle button on a tab closes that panel. **A panel
+belongs to its dock**: nothing a hand does takes it out, to a page or to a
+window of its own.
+
+What a panel says of itself is its own props. **`panel`** is its kind, the
+same panel otherwise: `beside` (the default) takes its place in the layout,
+and what stands next to it gives up the room; `band` takes **no room**: shown,
+it stands over the work from its edge, the work keeping its rectangle under it
+and clipped to what the band leaves uncovered, a texture view included. A band
+is as tall (or as wide, on a side) as what it shows, under its bar, never more
+than the work, until a hand drags the divider along its inner side; the bands
+of one edge are tabs of one panel. **A panel moves only among the places of
+its kind**: a band among a band's tabs, a panel beside among the splits and
+groups, and nothing lands through a band. **`side`** is the side of the work
+it stands on at first, `right` (a band's `bottom`), `left`, `top` or `bottom`;
+the panels of one side stand one after another across it, in the order they
+come. **`w`** (beside the work) or **`h`** (above or under it) is how long it
+is across its side the first time the dock is laid out at a size, in logical
+pixels. **`dock_fold`** lets it fold to its bar where it stands in a column (a band
+always), as on a window of the host's dock; the last open panel of a column
+stays open, its fold mark quiet, unless the dock says **`dock_fold_last`**,
+when it folds too and the room under the bars stays empty. **`closable`** off leaves it no close
+mark. **`shown`** off hides it (it leaves the layout, and what stood beside
+it takes the room), and on again puts it back where it stood: among the same
+tabs, or beside the same part with the share it had. **A close mark hides the
+panel** and reports it from the panel as its `shown` turned off, `/gui_event
+<panel> <seq> <version> "shown" 0`, for the window's owner to know; nothing
+is freed. **`remember`** is the name a panel is known by: a window composed
+again (a `/gui_def` over the one shown) keeps the arrangement a hand left
+(where each panel stands, its tabs, its fold, the shares), matching its panels
+by that name, or else by id; a panel the new def adds stands on its side, and
+one it leaves out goes. A `layout` among the panels draws no title strip of its
+own: its `title` is its panel's bar.
+
 ## The model: containers, axes and elements
 
 This is what a `type` names. The wire's shape has not changed — a node is
@@ -772,7 +819,7 @@ left is the model they were points of.
 
 | Kind | What it is | Types |
 |---|---|---|
-| **Container** | owns 0, 1 or 2 **axes**, and so a coordinate system its children are placed in | `window`, `layout`, `plane`, `field` |
+| **Container** | owns 0, 1 or 2 **axes**, and so a coordinate system its children are placed in | `window`, `layout`, `dock`, `plane`, `field` |
 | **Element** | draws against the axes of the container holding it; owns no navigation | `signal`, `notes`, `curve`, `score`, `keys`, `nodes`, `meter`, `canvas`, `label`, `separator`, `progress`, `post`, `code`, `docs`, `table`, `files` |
 | **Control** | an element with no axis and a value | `slider`, `knob`, `number`, `button`, `toggle`, `text`, `choice` |
 
@@ -789,6 +836,7 @@ A node saying `type: "menu"` is an unknown type, like every retired name.
 |---|---|---|---|
 | `window` | 0 | a root; `title`, `w`, `h`, `flow`, `margin`, `gap`, `cols`, `hug`, `split`, `pack`, `status`, `status_items`, `menu`, `main`, `glyphs`, `plays`, `keys`, `verbs`, `ask_close`, `activation`, `history`, `dock_page`, `dock_edge`, `dock_tab`, `dock_fold`, `dock_tip`, `dock_icon`, `remember`, `header`, `closable`, `modified`, `progress`, `progress_label`, `theme` | `window` |
 | `layout` | 0 | children arranged by **`flow`** — `row`, `col`, `grid`, `free` or **`stack`** (one child at a time, the one at `index`) — plus `margin`, `gap`, `cols`, `hug`, `theme`, and what the container shows of itself: `title`, `frame`, `collapsed`, `split`, `pack`, `divide`, `modal`, and on a dialog `description`, `alert`, `wide` and `open` (see [Container chrome](#container-chrome-groups-dividers-scroll-bars-and-a-dialog)) | `panel`, `box`, `stack` |
+| `dock` | 0 | **a dock inside a window**: its first child is the **work**, with no bar, and each other child a **panel** placed as the host's dock places windows (see [A dock inside a window](#a-dock-inside-a-window)); `dock_fold_last`; a panel's own `title`, `panel`, `side`, `w`/`h`, `dock_fold`, `closable`, `shown`, `remember` | — |
 | `plane` | 2, **locked to one scale** | a pannable, zoomable plane in content units: `axis`, `zoom`, `content_w`/`content_h`, `view_x`/`view_y`/`view_zoom`, `bars`; with `boxes`/`cords`, the patcher | `scroll`, `patch` |
 | `field` | 2, **independent** | the **free-standing ruler**: with an `x` axis the time ruler of a navigation group, with `y.rules` the value ruler of one view — an `axes` pair and nothing placed on it. It was three things told apart by what was on them — a track, a clip, this — and the first two are `multitrack` props now: a track cannot sit in a void, so it is always inside the view that owns it | `timeruler` |
 | `pane` | shared time, body-specific vertical | [superimposed edit bodies](#a-pane-and-its-edit-bodies), `axes`, `link`, `layer`, `hidden`, `label` | `pane` |

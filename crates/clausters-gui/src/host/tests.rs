@@ -2454,6 +2454,7 @@ fn a_change_of_project_asks_about_the_quitter_s_files() {
 
 /// **A bundle mounted by the host** draws its ids from the host's own
 /// tables (`host::bundle`, the mount).
+mod dock;
 mod frame;
 mod reconcile;
 

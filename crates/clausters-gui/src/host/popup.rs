@@ -75,6 +75,9 @@ pub enum Owner {
     /// dock's surface rather than a window's, and answered by the dock
     /// ([`crate::host::dock`]).
     Dock,
+    /// **The menu of a panel of a dock inside the window**: the dock
+    /// widget's `dock`, about its leaf `pane`, answered by that dock.
+    Panel { dock: i32, pane: i32 },
 }
 
 /// Where the first list of a stack hangs.
@@ -164,6 +167,7 @@ impl Stack {
             Owner::Bar(_)
             | Owner::Keys
             | Owner::Dock
+            | Owner::Panel { .. }
             | Owner::Status
             | Owner::Server
             | Owner::StatusSections => None,
@@ -1189,7 +1193,12 @@ pub fn owner_rect(
             .find(|p| p.widget.id == Some(id))
             .map(|p| p.rect),
         // the bar's lists hang where they were opened, on the bar
-        Owner::Keys | Owner::Dock | Owner::Status | Owner::Server | Owner::StatusSections => None,
+        Owner::Keys
+        | Owner::Dock
+        | Owner::Panel { .. }
+        | Owner::Status
+        | Owner::Server
+        | Owner::StatusSections => None,
     }
 }
 

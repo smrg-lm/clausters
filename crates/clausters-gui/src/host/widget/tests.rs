@@ -1155,6 +1155,9 @@ fn the_enum_is_the_containers_plus_the_two_that_are_not_widgets() {
             "Stack",
             "Scroll",
             "TimeRuler",
+            // The dock: its leaves stand in the rectangles it measures, which
+            // the layout pass has to know as it knows a stack's page.
+            "Dock",
             "Pane",
             // ...and the two that are not a kind of widget at all: whatever
             // this build renders through the trait, and whatever it does not

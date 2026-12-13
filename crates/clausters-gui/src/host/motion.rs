@@ -61,7 +61,7 @@ pub enum Part {
 /// and the front ends the frame ([`end`](Self::end)), which forgets the
 /// parts a whole frame did not draw. Asking takes a shared reference, since
 /// the frame reads its inputs through one.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Entrance {
     /// Each part drawn, when its first frame was, and whether this frame
     /// drew it.

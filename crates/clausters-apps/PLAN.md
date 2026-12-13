@@ -3576,7 +3576,7 @@ itself, and its last milestone counts what went.
 
 **The milestones**, in the order they are taken:
 
-- ⬜ **X76 - The dock is one element, with two kinds of leaf.** The
+- ✅ **X76 - The dock is one element, with two kinds of leaf.** The
   dock's logic (`host::dock` and `host/dock/`: the tree, its measures, the
   hand, the bar, the fold, the tabs, the pages, the edges) is written once
   for a leaf that is either a subtree of one window or a whole window.
@@ -3600,8 +3600,20 @@ itself, and its last milestone counts what went.
   group, a fold) with no window of the platform; `scripts/check-wasm.sh
   gui` clean. The commit names the module that was considered for the
   subtree leaf and why it was extended rather than written beside.
+  *(Done 2026-12-13, with `X77`: `host::dock` moved to the elements' layer
+  (its window menus to `host::concerns::dock`, its two composition tests
+  to `host/tests/dock.rs`, unedited), `Dock` with `Leaves::{Windows,
+  Subtrees}`, an area's origin and a leaf with no bar; `dock::within` (the
+  seed, a panel hidden and shown where it stood, the carry across a
+  definition by `remember` name, the first lengths); the tree holds it as
+  `WidgetKind::Dock` through `widget::docked::Docked`, the layout places
+  its leaves, the frame draws its ground, bars and hand, and
+  `gestures::dock` hands it the window's hand (a panel's menu in the
+  window's popup layer, `Owner::Panel`); a panel's `side`, `w`/`h`,
+  `shown`, and `"shown" 0` reported by a close mark. Eleven captures of
+  the host's dock equal byte for byte before and after.)*
 
-- ⬜ **X77 - Two kinds of panel, and the last one's fold.** A panel of
+- ✅ **X77 - Two kinds of panel, and the last one's fold.** A panel of
   an application's dock is `beside` or `band` (the design above): a
   `beside` panel takes its room in the layout; a `band` panel is hidden,
   or drawn over the work from the edge it names, as tall as what it shows
@@ -3622,6 +3634,11 @@ itself, and its last milestone counts what went.
   scripted pointer of a band shown and moved, a beside panel folded,
   closed and shown again; the host's own dock still byte for byte as
   `X76` left it.
+  *(Done 2026-12-13, with `X76`, whose prop check asked for the dock's own
+  prop: a panel's `panel` (`beside`, `band`), the bands measured over the
+  work and the work clipped to what they leave (a spectrogram's texture
+  included), a band's divider, landings refused across kinds and through
+  a band, `dock_fold_last`.)*
 
 - ⬜ **X78 - A panel's name, and three verbs over every panel.** Every
   panel of every application carries a stable `name`

@@ -21,8 +21,29 @@ use crate::host::graphics::choice;
 use crate::host::popup::Tip;
 
 impl Dock {
-    /// **The dock's chrome**, into `d`.
+    /// **The dock's chrome**, into `d`: its panels' bars and its pages,
+    /// then what the hand is doing over them.
     pub fn draw(&self, d: &mut Draw) {
+        self.draw_panels(d);
+        self.draw_hand(d);
+    }
+
+    /// **The ground of a dock inside a window**: its area in the window's
+    /// background, and the dividers between its parts in the color the
+    /// host's dock clears its surface to ([`super::divider_color`]), so the
+    /// two read alike.
+    pub fn draw_ground(&self, d: &mut Draw) {
+        let (mesh, _, theme) = d.parts();
+        mesh.rect(self.area(), theme.background);
+        let line = clausters_gui_draw::theme::over(theme.separator, theme.background);
+        for divider in self.dividers() {
+            mesh.rect(divider.rect, line);
+        }
+    }
+
+    /// **The panels' bars and the page strip**: what stands beside the
+    /// leaves, which nothing a leaf draws covers.
+    pub fn draw_panels(&self, d: &mut Draw) {
         // an application's page has no panel's bar
         for group in self.groups().iter().filter(|g| g.strip.h > 0.0) {
             self.draw_bar(d, group);
@@ -31,6 +52,12 @@ impl Dock {
         if self.page_strip_h() > 0 {
             self.draw_pages(d);
         }
+    }
+
+    /// **What the hand is doing over the dock**: the divider it is on, where
+    /// a dragged panel would land, where a carry would open a tab, the
+    /// dock's menu and a tab's tip, over the leaves.
+    pub fn draw_hand(&self, d: &mut Draw) {
         // the divider under the hand, in the ring's role
         if let Some(divider) = self.lit_divider() {
             d.mesh.rect(divider.rect, d.theme.focus);
@@ -74,7 +101,7 @@ impl Dock {
                 fill: None,
                 at_once: false,
             };
-            let work = Rect::new(0.0, 0.0, self.size.0 as f32, self.size.1 as f32);
+            let work = self.area();
             let (mesh, m, theme) = d.parts();
             draw_tip(mesh, &tip, work, Some(&self.entrance), m, theme);
         }

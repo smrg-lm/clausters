@@ -1299,6 +1299,51 @@ export function layout(
     });
 }
 
+/** What a {@link dock} says of itself. */
+export interface DockOptions {
+    id?: number;
+    /** The last open panel of a column folds too. */
+    dockFoldLast?: boolean;
+}
+
+/**
+ * A **dock** inside a window: the work and its **panels** beside it, laid
+ * out as the dock of the host lays out windows.
+ *
+ * The first child is the work: it has no bar, and it neither folds nor
+ * closes. Each other child is a panel, under a **bar** that says its `title`
+ * and carries a grip, a menu and a close mark: a hand drags the line between
+ * two parts to move it, drags a panel by its grip onto another's bar to join
+ * its tabs or near an edge of another to stand beside it, and nothing leaves
+ * the dock. What a panel says of itself is its own props: `title`; `panel`,
+ * its kind, `"beside"` (the default), which takes its place in the layout, or
+ * `"band"`, which takes no room (shown over the work from its edge, the work
+ * keeping its size under it, as tall as what it shows until a hand drags its
+ * inner edge), a panel moving only among the places of its kind and the bands
+ * of one edge being tabs of one panel; `side`, the side of the work it stands
+ * on at first (`"right"`, a band's default `"bottom"`, `"left"`, `"top"` or
+ * `"bottom"`), the panels of one side standing one after another across it;
+ * `w` (beside the work) or `h` (above or under it), how long it is across its
+ * side the first time it is laid out; `dock_fold`, its panel may fold to its
+ * bar; `closable`, off for no close mark; `shown`, off to hide it, on again to
+ * have it stand where it stood (a close mark hides it and reports
+ * `("shown", 0)` from it); `remember`, the name it is known by when the window
+ * is composed again, which keeps where a hand left it.
+ *
+ * `dockFoldLast` lets the last open panel of a column fold too, the room under
+ * the bars left empty; by default it stays open. A window composed again
+ * keeps the arrangement a hand left.
+ */
+
+export function dock(options: DockOptions = {}, ...children: GuiNode[]): View {
+    const { dockFoldLast, ...rest } = options;
+    return node("dock", {
+        ...rest,
+        ...drop([["dock_fold_last", flag(dockFoldLast)]]),
+        children,
+    });
+}
+
 /**
  * A container with **two axes locked to one scale**: a pannable, zoomable
  * plane in content units. `axis`/`zoom` constrain it (see `scroll`), and with

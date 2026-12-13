@@ -434,6 +434,27 @@ fn place<'a>(
         WidgetKind::Scroll { .. } => {
             return place_scrolled(area, widget, clip, space, ctx, me, out, modals);
         }
+        // **A dock places each shown leaf in the rectangle it measures for
+        // it**; a leaf behind another's tab, or in a folded panel, is not
+        // placed, as a stack's hidden pages are not.
+        WidgetKind::Dock { dock } => {
+            // in the dock's order: a band over the work after it
+            for (key, rect, within) in dock.placed_in(area, &space.metrics) {
+                let child = widget
+                    .children
+                    .iter()
+                    .enumerate()
+                    .find(|(at, c)| super::widget::docked::leaf_key(c.id, *at) == key);
+                if let Some((_, child)) = child {
+                    let clip = match (clip, within) {
+                        (Some(c), Some(w)) => Some(c.intersect(w)),
+                        (c, w) => c.or(w),
+                    };
+                    place(rect, child, clip, space, ctx, Some(me), out, None, modals);
+                }
+            }
+            return;
+        }
         // One child at a time: the shown page fills the container, and the
         // hidden ones are not placed at all -- no rectangle, so nothing draws
         // them and nothing hits them. They keep their place in the *tree*

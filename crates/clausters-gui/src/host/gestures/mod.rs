@@ -350,6 +350,10 @@ enum Drag {
     /// Dragging a plane's scroll bar: the view follows the thumb, absolutely
     /// from the press ([`chrome`]).
     Bar(chrome::BarDrag),
+    /// **A press on a dock's chrome** inside the window (a divider, a
+    /// panel's grip or tab), which that dock's own hand holds until the
+    /// release ([`dock`]).
+    Dock(i32),
     /// **Dragging a list's scroll bar**: list `level` of the open stack, or
     /// the list element `own` shows of its own accord (a code editor's
     /// completions), with its thumb in hand.
@@ -548,6 +552,7 @@ impl Gestures {
 mod card;
 mod carry;
 mod chrome;
+mod dock;
 mod drag;
 mod effects;
 mod element;
@@ -590,6 +595,8 @@ pub(crate) fn report(
 
 #[cfg(test)]
 mod command_tests;
+#[cfg(test)]
+mod dock_tests;
 #[cfg(test)]
 mod panel_tests;
 #[cfg(test)]

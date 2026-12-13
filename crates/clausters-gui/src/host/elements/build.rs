@@ -131,6 +131,21 @@ pub(super) fn build_kind(
         // -- a lane, a clip placed on its parent's axis, or this -- and the
         // first two are `multitrack` props now: a lane cannot sit in a
         // void, so it is always inside the view that owns it.
+        // **A dock**: its leaves are its children, which the tree hands it
+        // once they are built ([`super::tree`]).
+        "dock" => {
+            let mut dock =
+                crate::host::dock::Dock::within(clausters_gui_draw::metrics::Metrics::default());
+            dock.set_fold_last(
+                props
+                    .get("dock_fold_last")
+                    .and_then(truthy)
+                    .unwrap_or(false),
+            );
+            WidgetKind::Dock {
+                dock: Box::new(dock),
+            }
+        }
         "pane" => WidgetKind::Pane {
             editor: EditorProps::parse(props, RulerY::Off),
             label: label(props),

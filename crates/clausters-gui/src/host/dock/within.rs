@@ -1,0 +1,1070 @@
+//! **A dock inside a window** ([`Leaves::Subtrees`]): its leaves are the
+//! subtrees of a `dock` container, the first its work and the others its
+//! panels, each standing at first on the side of the work it names. What is
+//! here is only what such a dock adds to the one dock: how it is built from
+//! its children, a panel hidden and shown again where it stood, how it
+//! carries its arrangement across a definition of its window, the size a
+//! panel asks for the first time it is laid out, and what the window's tree
+//! asks of it ([`Docked`]).
+
+use std::any::Any;
+use std::collections::{HashMap, HashSet};
+
+use clausters_gui_draw::metrics::Metrics;
+use clausters_gui_draw::rect::Rect;
+
+use super::{DividerPlace, Dock, Group, GroupPlace, Leaves, Node, PaneLook, PaneRect, Path, Side};
+use crate::host::widget::docked::Docked;
+
+/// **What a dock inside a window is told of one of its leaves** as its
+/// window is built: its key, the name it keeps under, what its bar shows,
+/// whether it is shown (`shown`), its kind, the side of the work it stands
+/// on at first and how long it would be across that side, in logical
+/// pixels: the length it asks for, and for a band the length of what it
+/// shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Leaf {
+    pub key: i32,
+    pub name: Option<String>,
+    pub look: PaneLook,
+    pub shown: bool,
+    pub kind: Kind,
+    pub side: Side,
+    pub length: Option<f32>,
+    pub content: Option<f32>,
+}
+
+/// **The two kinds of panel**, the same panel otherwise: both have the bar,
+/// the tabs and the fold.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    /// It takes its place in the layout, and what stands next to it gives
+    /// up the room.
+    #[default]
+    Beside,
+    /// It takes no room: hidden, or shown over the work from an edge, the
+    /// work keeping its size under it.
+    Band,
+}
+
+impl Kind {
+    /// The kind a word names: `beside` or `band`.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "beside" => Some(Self::Beside),
+            "band" => Some(Self::Band),
+            _ => None,
+        }
+    }
+}
+
+/// **A band**: the panels shown over the work from one edge, as tabs of one
+/// group, and how long across that edge a hand left it, in device pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Band {
+    pub side: Side,
+    pub group: Group,
+    pub length: Option<u32>,
+}
+
+/// The paths of the bands' groups start past every split's parts: a band is
+/// no part of the layout.
+const BAND: usize = usize::MAX / 2;
+
+/// The band a group's path names, when it names one.
+pub(crate) fn band_index(path: &[usize]) -> Option<usize> {
+    match path {
+        [first] if *first >= BAND => Some(first - BAND),
+        _ => None,
+    }
+}
+
+/// **Where a hidden panel stood**, to stand there again: among the tabs of
+/// `with`, or on a side of `beside`, with the share it had there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Stood {
+    with: Option<i32>,
+    beside: Option<(i32, Side)>,
+    share: f32,
+}
+
+/// What a dock inside a window keeps of its leaves beside the layout.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Within {
+    /// Each leaf's name, where it has one: what the arrangement is carried
+    /// by when a window composed again numbers a leaf anew.
+    pub names: HashMap<i32, String>,
+    /// The side of the work each panel stands on at first.
+    pub sides: HashMap<i32, Side>,
+    /// How long each panel would be across its side, in logical pixels.
+    pub lengths: HashMap<i32, f32>,
+    /// The panels not laid out at a size yet: the first time the dock has
+    /// one, the split each opened takes the length it asks for.
+    pub to_size: HashSet<i32>,
+    /// The panels hidden (`shown` off), out of the layout.
+    pub hidden: HashSet<i32>,
+    /// Where each hidden panel stood.
+    pub stood: HashMap<i32, Stood>,
+    /// The panels that are bands ([`Kind::Band`]).
+    pub bands_of: HashSet<i32>,
+    /// The bands, one per edge that has one.
+    pub bands: Vec<Band>,
+    /// How long what each band panel shows is across its edge, in logical
+    /// pixels: the band's length until a hand sizes it.
+    pub contents: HashMap<i32, f32>,
+    /// Whether the last open panel of a column folds too
+    /// (`dock_fold_last`), the room under the bars left empty.
+    pub fold_last: bool,
+}
+
+impl Dock {
+    /// **The dock built from its `leaves`**, the first its work: each panel
+    /// on the side of the work it names, after the last one there, and out
+    /// of the layout when it is not shown.
+    pub fn seed(&mut self, leaves: Vec<Leaf>) {
+        let Some((work, panels)) = leaves.split_first() else {
+            return;
+        };
+        self.add(work.key);
+        self.set_bare(work.key, true);
+        self.take_leaf(work);
+        for leaf in panels {
+            self.take_leaf(leaf);
+            if leaf.kind == Kind::Band {
+                self.members.push(leaf.key);
+                self.put_in_band(leaf.key);
+                continue;
+            }
+            self.add(leaf.key);
+            self.put_by_side(leaf.key);
+            self.within.to_size.insert(leaf.key);
+        }
+        for leaf in panels.iter().filter(|l| !l.shown) {
+            self.hide_leaf(leaf.key);
+        }
+        self.focus = None;
+        self.arrange();
+        self.take_dirty();
+    }
+
+    /// What the dock keeps of `leaf` beside the layout.
+    fn take_leaf(&mut self, leaf: &Leaf) {
+        self.describe(leaf.key, leaf.look.clone());
+        if let Some(name) = &leaf.name {
+            self.within.names.insert(leaf.key, name.clone());
+        }
+        self.within.sides.insert(leaf.key, leaf.side);
+        if let Some(length) = leaf.length {
+            self.within.lengths.insert(leaf.key, length);
+        }
+        if let Some(content) = leaf.content {
+            self.within.contents.insert(leaf.key, content);
+        }
+        if leaf.kind == Kind::Band {
+            self.within.bands_of.insert(leaf.key);
+        }
+    }
+
+    /// **Puts band panel `key` among the tabs of the band on its edge**, a
+    /// band of its own where that edge has none.
+    fn put_in_band(&mut self, key: i32) {
+        let side = self.within.sides.get(&key).copied().unwrap_or(Side::Bottom);
+        match self.within.bands.iter_mut().find(|b| b.side == side) {
+            Some(band) => {
+                band.group.panes.push(key);
+                band.group.active = band.group.panes.len() - 1;
+            }
+            None => self.within.bands.push(Band {
+                side,
+                group: Group {
+                    panes: vec![key],
+                    ..Group::default()
+                },
+                length: None,
+            }),
+        }
+    }
+
+    /// Takes `key` out of whichever band holds it. Answers whether one did.
+    pub(crate) fn drop_from_bands(&mut self, key: i32) -> bool {
+        let mut found = false;
+        for band in &mut self.within.bands {
+            if let Some(at) = band.group.panes.iter().position(|&p| p == key) {
+                band.group.panes.remove(at);
+                if at < band.group.active || band.group.active >= band.group.panes.len() {
+                    band.group.active = band.group.active.saturating_sub(1);
+                }
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// **Whether the last open panel of a column folds too**
+    /// (`dock_fold_last`), the room under the bars left empty.
+    pub fn set_fold_last(&mut self, fold_last: bool) {
+        self.within.fold_last = fold_last;
+    }
+
+    /// Whether leaf `key` is a band panel.
+    pub fn is_band(&self, key: i32) -> bool {
+        self.within.bands_of.contains(&key)
+    }
+
+    /// The work: the leaf with no bar.
+    fn work(&self) -> Option<i32> {
+        self.members.iter().copied().find(|p| self.bare.contains(p))
+    }
+
+    /// **Puts panel `key`, already in the layout, on its side of the work**:
+    /// after the last panel standing there, across the side from it, or
+    /// beside the work when it is the first.
+    fn put_by_side(&mut self, key: i32) {
+        let side = self.within.sides.get(&key).copied().unwrap_or(Side::Right);
+        let Some(work) = self.work() else {
+            return;
+        };
+        let last = self
+            .tree
+            .panes()
+            .into_iter()
+            .rev()
+            .find(|p| *p != key && *p != work && self.within.sides.get(p) == Some(&side));
+        let (of, side) = match last {
+            // panels on one side stand one after another across it
+            Some(last) if side.row() => (last, Side::Bottom),
+            Some(last) => (last, Side::Right),
+            None => (work, side),
+        };
+        let _ = self.tree.split(key, side, of);
+    }
+
+    /// **Hides panel `key`**: it leaves the layout, and where it stood is
+    /// kept for it to stand there again ([`show_leaf`](Self::show_leaf)).
+    /// The work is never hidden. Answers whether it was shown.
+    pub fn hide_leaf(&mut self, key: i32) -> bool {
+        if self.is_bare(key) || !self.within.hidden.insert(key) {
+            return false;
+        }
+        if self.is_band(key) {
+            let with = self
+                .band_holding(key)
+                .and_then(|b| b.group.panes.iter().copied().find(|&p| p != key));
+            self.within.stood.insert(
+                key,
+                Stood {
+                    with,
+                    beside: None,
+                    share: 1.0,
+                },
+            );
+            self.drop_from_bands(key);
+            self.arrange();
+            return true;
+        }
+        if let Some(stood) = self.stood_of(key) {
+            self.within.stood.insert(key, stood);
+        }
+        if self.tree.remove(key) {
+            self.arrange();
+        }
+        true
+    }
+
+    /// The band holding `key`.
+    fn band_holding(&self, key: i32) -> Option<&Band> {
+        self.within
+            .bands
+            .iter()
+            .find(|b| b.group.panes.contains(&key))
+    }
+
+    /// Where panel `key` stands in the layout now.
+    fn stood_of(&self, key: i32) -> Option<Stood> {
+        let path = self.tree.group_of(key)?;
+        let group = self.tree.group(&path)?;
+        let with = group.panes.iter().copied().find(|&p| p != key);
+        let alone = Stood {
+            with,
+            beside: None,
+            share: 1.0,
+        };
+        let Some((&own, parent)) = path.split_last() else {
+            return Some(alone);
+        };
+        let Some(Node::Split { row, parts }) = self.tree.at(parent) else {
+            return Some(alone);
+        };
+        let share = parts.get(own).map_or(0.5, |(s, _)| *s);
+        let (before, after) = if *row {
+            (Side::Left, Side::Right)
+        } else {
+            (Side::Top, Side::Bottom)
+        };
+        let prev = own.checked_sub(1).and_then(|i| parts.get(i));
+        let beside = match (parts.get(own + 1), prev) {
+            (Some((_, next)), _) => next.panes().first().map(|&p| (p, before)),
+            (None, Some((_, prev))) => prev.panes().last().map(|&p| (p, after)),
+            _ => None,
+        };
+        Some(Stood {
+            with,
+            beside,
+            share,
+        })
+    }
+
+    /// **Shows panel `key` again where it stood**: among the tabs it was
+    /// among, or beside what it stood beside with the share it had, or, when
+    /// neither is there, on its side of the work. Answers whether it was
+    /// hidden.
+    pub fn show_leaf(&mut self, key: i32) -> bool {
+        if !self.within.hidden.remove(&key) {
+            return false;
+        }
+        let stood = self.within.stood.remove(&key);
+        if self.is_band(key) {
+            match stood.and_then(|s| s.with).and_then(|w| {
+                let at = self
+                    .within
+                    .bands
+                    .iter()
+                    .position(|b| b.group.panes.contains(&w))?;
+                Some((at, w))
+            }) {
+                Some((at, w)) => {
+                    let g = &mut self.within.bands[at].group;
+                    let i = g.panes.iter().position(|&p| p == w).map_or(0, |i| i + 1);
+                    g.panes.insert(i, key);
+                    g.active = i;
+                }
+                None => self.put_in_band(key),
+            }
+            self.arrange();
+            return true;
+        }
+        let here = self.tree.panes();
+        self.tree.add(key);
+        let placed = match stood {
+            Some(Stood {
+                with: Some(with), ..
+            }) if here.contains(&with) => self.tree.join(key, with, None).is_ok(),
+            Some(Stood {
+                beside: Some((of, side)),
+                share,
+                ..
+            }) if here.contains(&of) => {
+                let ok = self.tree.split(key, side, of).is_ok();
+                if ok {
+                    self.restore_share(key, of, share);
+                }
+                ok
+            }
+            _ => false,
+        };
+        if !placed {
+            self.put_by_side(key);
+        }
+        self.arrange();
+        true
+    }
+
+    /// The part holding `key` takes `share` of its split again, from the
+    /// part holding `of` beside it.
+    fn restore_share(&mut self, key: i32, of: i32, share: f32) {
+        let (Some(a), Some(b)) = (self.tree.group_of(key), self.tree.group_of(of)) else {
+            return;
+        };
+        let Some((&i, parent)) = a.split_last() else {
+            return;
+        };
+        if b.len() <= parent.len() || b[..parent.len()] != *parent {
+            return;
+        }
+        let j = b[parent.len()];
+        let Some(mut shares) = self.tree.shares(parent) else {
+            return;
+        };
+        let pair = shares[i] + shares[j];
+        shares[i] = share.min(pair * 0.9);
+        shares[j] = pair - shares[i];
+        self.tree.set_shares(parent, &shares);
+    }
+
+    /// **The leaves as the window's tree says they are now**: each shown or
+    /// hidden as its `shown` says, and its bar's title. Answers whether the
+    /// layout changed.
+    pub fn sync(&mut self, leaves: &[(i32, bool, Option<String>)]) -> bool {
+        let mut changed = false;
+        for (key, shown, title) in leaves {
+            if !self.members.contains(key) {
+                continue;
+            }
+            changed |= if *shown {
+                self.show_leaf(*key)
+            } else {
+                self.hide_leaf(*key)
+            };
+            if let Some(title) = title {
+                self.set_title(*key, title.clone());
+            }
+        }
+        changed
+    }
+
+    /// **This dock's arrangement carried over from `was`**, the dock its
+    /// window held before it was composed again: the layout and where the
+    /// hand left it, a leaf known by its name or else by its key. A leaf
+    /// `was` did not have stands where this one put it; one it had and this
+    /// one has not goes; each is shown or hidden as this one says.
+    pub fn carry(&mut self, was: &Dock) {
+        let now: Vec<i32> = self.members.clone();
+        let by_name: HashMap<&str, i32> = self
+            .within
+            .names
+            .iter()
+            .map(|(k, n)| (n.as_str(), *k))
+            .collect();
+        // each leaf of `was` as it is known now
+        let to = |old: i32| -> Option<i32> {
+            match was.within.names.get(&old) {
+                Some(name) => by_name.get(name.as_str()).copied(),
+                None => now.contains(&old).then_some(old),
+            }
+        };
+        let tree = renamed(&was.tree, &to);
+        let work = self.work();
+        if work.is_none_or(|w| !tree.panes().contains(&w)) {
+            return;
+        }
+        let hidden_now = std::mem::take(&mut self.within.hidden);
+        let mut stood = std::mem::take(&mut self.within.stood);
+        self.tree = tree;
+        // where each panel `was` hid stood
+        for &old in &was.within.hidden {
+            if let Some(key) = to(old) {
+                self.within.hidden.insert(key);
+                if let Some(s) = was.within.stood.get(&old) {
+                    let with = s.with.and_then(to);
+                    let beside = s.beside.and_then(|(p, side)| to(p).map(|p| (p, side)));
+                    stood.insert(
+                        key,
+                        Stood {
+                            with,
+                            beside,
+                            share: s.share,
+                        },
+                    );
+                }
+            }
+        }
+        self.within.stood = stood;
+        self.within.to_size = was.within.to_size.iter().filter_map(|&p| to(p)).collect();
+        // the bands as a hand left them: their tabs, their fold, their length
+        let mut bands: Vec<Band> = was
+            .within
+            .bands
+            .iter()
+            .map(|b| {
+                let shown = b.group.shown().and_then(to);
+                let panes: Vec<i32> = b
+                    .group
+                    .panes
+                    .iter()
+                    .filter_map(|&p| to(p))
+                    .filter(|p| self.within.bands_of.contains(p))
+                    .collect();
+                let active = shown
+                    .and_then(|s| panes.iter().position(|&p| p == s))
+                    .unwrap_or(0);
+                Band {
+                    side: b.side,
+                    group: Group {
+                        panes,
+                        active,
+                        folded: b.group.folded,
+                    },
+                    length: b.length,
+                }
+            })
+            .filter(|b| !b.group.panes.is_empty())
+            .collect();
+        std::mem::swap(&mut self.within.bands, &mut bands);
+        let banded: Vec<i32> = self
+            .within
+            .bands
+            .iter()
+            .flat_map(|b| b.group.panes.clone())
+            .collect();
+        for p in bands.iter().flat_map(|b| b.group.panes.clone()) {
+            if !banded.contains(&p) && !self.within.hidden.contains(&p) {
+                self.put_in_band(p);
+            }
+        }
+        // a leaf `was` did not have stands where this one put it
+        let known = self.tree.panes();
+        let fresh: Vec<i32> = now
+            .iter()
+            .copied()
+            .filter(|p| !known.contains(p) && !self.within.hidden.contains(p) && !self.is_band(*p))
+            .collect();
+        for p in fresh {
+            self.tree.add(p);
+            self.put_by_side(p);
+            self.within.to_size.insert(p);
+        }
+        // each shown or hidden as this one says
+        for &p in &now {
+            if hidden_now.contains(&p) {
+                self.hide_leaf(p);
+            } else {
+                self.show_leaf(p);
+            }
+        }
+        self.origin = was.origin;
+        self.size = was.size;
+        self.metrics = was.metrics;
+        self.arrange();
+        self.fit_lengths();
+        self.take_dirty();
+    }
+
+    /// **The panels not laid out at a size yet take their length**: the part
+    /// of each split that holds one, and not the work, as long across the
+    /// split as the longest such panel asks, the other parts sharing the
+    /// rest as they did. Outer splits first, since an inner one's length is
+    /// what the outer gave it.
+    pub(crate) fn fit_lengths(&mut self) {
+        if self.within.to_size.is_empty() || self.size.0 == 0 || self.size.1 == 0 {
+            return;
+        }
+        let scale = self.metrics.ui_scale.max(0.01);
+        let work: Vec<i32> = self.bare.iter().copied().collect();
+        let deepest = self.dividers.iter().map(|d| d.split.len()).max();
+        for depth in 0..=deepest.unwrap_or(0) {
+            let mut seen: Vec<super::Path> = Vec::new();
+            let splits: Vec<super::DividerPlace> = self
+                .dividers
+                .iter()
+                .filter(|d| d.split.len() == depth)
+                .filter(|d| {
+                    let new = !seen.contains(&d.split);
+                    seen.push(d.split.clone());
+                    new
+                })
+                .cloned()
+                .collect();
+            for d in splits {
+                let Some(Node::Split { parts, .. }) = self.tree.at(&d.split) else {
+                    continue;
+                };
+                let total: f32 = d.lengths.iter().sum();
+                if total <= 0.0 {
+                    continue;
+                }
+                let wants: Vec<Option<f32>> = parts
+                    .iter()
+                    .map(|(_, p)| {
+                        let panes = p.panes();
+                        if panes.iter().any(|q| work.contains(q))
+                            || !panes.iter().any(|q| self.within.to_size.contains(q))
+                        {
+                            return None;
+                        }
+                        panes
+                            .iter()
+                            .filter_map(|q| self.within.lengths.get(q))
+                            .fold(None, |a: Option<f32>, &l| Some(a.map_or(l, |a| a.max(l))))
+                            .map(|l| (l * scale).min(total * 0.5))
+                    })
+                    .collect();
+                if wants.iter().all(Option::is_none) {
+                    continue;
+                }
+                let fixed: f32 = wants.iter().flatten().sum();
+                let rest: f32 = d
+                    .lengths
+                    .iter()
+                    .zip(&wants)
+                    .filter(|(_, w)| w.is_none())
+                    .map(|(l, _)| *l)
+                    .sum();
+                let room = (total - fixed).max(0.0);
+                let shares: Vec<f32> = d
+                    .lengths
+                    .iter()
+                    .zip(&wants)
+                    .map(|(l, w)| match w {
+                        Some(w) => *w / total,
+                        None if rest > 0.0 => l * room / rest / total,
+                        None => 0.0,
+                    })
+                    .collect();
+                self.tree.set_shares(&d.split, &shares);
+            }
+            self.arrange();
+        }
+        self.within.to_size.clear();
+    }
+
+    /// **The dock laid out in `area`** with `metrics`, sized as its panels
+    /// ask: what a window places its leaves by and draws its chrome with.
+    /// Answers whether the layout moved.
+    pub(crate) fn fit(&mut self, area: PaneRect, metrics: Metrics) -> bool {
+        let mut changed = false;
+        if self.metrics != metrics {
+            self.metrics = metrics;
+            changed = true;
+        }
+        changed |= self.set_area(area);
+        if changed {
+            self.arrange();
+        }
+        if !self.within.to_size.is_empty() {
+            self.fit_lengths();
+            changed = true;
+        }
+        changed
+    }
+
+    /// The name leaf `key` keeps under, or its key as text.
+    pub fn leaf_name(&self, key: i32) -> String {
+        self.within
+            .names
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| key.to_string())
+    }
+
+    /// Whether panel `key` is hidden.
+    pub fn is_hidden(&self, key: i32) -> bool {
+        self.within.hidden.contains(&key)
+    }
+}
+
+/// **The dock's moves over a group, wherever it stands**: in the layout, or
+/// a band over the work. For a dock with no band (every dock of the host's)
+/// each is the layout's own.
+impl Dock {
+    /// The path of the group holding leaf `key`.
+    pub(crate) fn group_path(&self, key: i32) -> Option<Path> {
+        self.tree.group_of(key).or_else(|| {
+            self.within
+                .bands
+                .iter()
+                .position(|b| b.group.panes.contains(&key))
+                .map(|i| vec![BAND + i])
+        })
+    }
+
+    /// The group at `path`.
+    pub(crate) fn group_at(&self, path: &[usize]) -> Option<&Group> {
+        match band_index(path) {
+            Some(i) => self.within.bands.get(i).map(|b| &b.group),
+            None => self.tree.group(path),
+        }
+    }
+
+    /// **Whether the group at `path` may fold, or is folded**: a band
+    /// always, and with `dock_fold_last` the last open panel of a column
+    /// too.
+    pub(crate) fn foldable_at(&self, path: &[usize]) -> bool {
+        match band_index(path) {
+            Some(_) => true,
+            None => {
+                self.tree.foldable(path) || (self.within.fold_last && self.tree.in_column(path))
+            }
+        }
+    }
+
+    /// Whether the group at `path` shows the fold mark where its panel may
+    /// fold: in a column, or a band.
+    pub(crate) fn in_column_at(&self, path: &[usize]) -> bool {
+        band_index(path).is_some() || self.tree.in_column(path)
+    }
+
+    /// **Folds the group at `path`, or opens it.** Answers whether that
+    /// changed anything.
+    pub(crate) fn fold_at(&mut self, path: &[usize], folded: bool) -> bool {
+        if let Some(i) = band_index(path) {
+            return self.within.bands.get_mut(i).is_some_and(|b| {
+                let changed = b.group.folded != folded;
+                b.group.folded = folded;
+                changed
+            });
+        }
+        if folded && self.within.fold_last && self.tree.in_column(path) {
+            return self.tree.set_folded(path, true);
+        }
+        self.tree.fold(path, folded)
+    }
+
+    /// **Shows leaf `key`** in its group. Answers whether that changed what
+    /// is shown.
+    pub(crate) fn select_leaf(&mut self, key: i32) -> bool {
+        if let Some(band) = self
+            .within
+            .bands
+            .iter_mut()
+            .find(|b| b.group.panes.contains(&key))
+        {
+            let at = band.group.panes.iter().position(|&p| p == key).unwrap_or(0);
+            let changed = band.group.active != at || band.group.folded;
+            band.group.active = at;
+            band.group.folded = false;
+            return changed;
+        }
+        self.tree.select(key)
+    }
+
+    /// **Puts leaf `key` among the tabs of the group holding `of`**: a band's
+    /// among a band's, the layout's among the layout's.
+    pub(crate) fn join_leaf(&mut self, key: i32, of: i32, at: Option<usize>) -> Result<(), String> {
+        let to = self
+            .within
+            .bands
+            .iter()
+            .position(|b| b.group.panes.contains(&of));
+        if self.is_band(key) != to.is_some() {
+            return Err("a panel moves only among the places of its kind".into());
+        }
+        let Some(to) = to else {
+            return self.tree.join(key, of, at);
+        };
+        self.drop_from_bands(key);
+        let g = &mut self.within.bands[to].group;
+        let i = at.unwrap_or(g.panes.len()).min(g.panes.len());
+        g.panes.insert(i, key);
+        g.active = i;
+        self.within.bands.retain(|b| !b.group.panes.is_empty());
+        Ok(())
+    }
+
+    /// **The bands measured over the work**: each band's group as tall (or
+    /// as wide) as what it shows, or as a hand left it, never more than the
+    /// work, from its edge of the work, its bar on its inner side; and the
+    /// divider along that side. A folded band is its bar.
+    pub(crate) fn measure_bands(
+        &self,
+        groups: &mut Vec<GroupPlace>,
+        dividers: &mut Vec<DividerPlace>,
+    ) {
+        let Some(work) = groups
+            .iter()
+            .find(|g| g.panes.iter().any(|p| self.bare.contains(p)))
+            .map(|g| g.body)
+        else {
+            return;
+        };
+        let divider = (self.metrics.divider_w.round() as u32).max(1);
+        let strip = self.strip_h();
+        let scale = self.metrics.ui_scale.max(0.01);
+        for (i, band) in self.within.bands.iter().enumerate() {
+            if band.group.panes.is_empty() {
+                continue;
+            }
+            let row = band.side.row();
+            let across = if row { work.w } else { work.h };
+            let content = band
+                .group
+                .panes
+                .iter()
+                .filter_map(|p| self.within.contents.get(p))
+                .fold(0.0f32, |a, &c| a.max(c));
+            let want = band
+                .length
+                .unwrap_or_else(|| strip + (content * scale).round() as u32);
+            let length = if band.group.folded {
+                strip
+            } else {
+                want.max(strip)
+            }
+            .min(across.saturating_sub(divider));
+            let total = length + divider;
+            let whole = match band.side {
+                Side::Bottom => PaneRect {
+                    y: work.y + work.h - total,
+                    h: total,
+                    ..work
+                },
+                Side::Top => PaneRect { h: total, ..work },
+                Side::Right => PaneRect {
+                    x: work.x + work.w - total,
+                    w: total,
+                    ..work
+                },
+                Side::Left => PaneRect { w: total, ..work },
+            };
+            // the divider along its inner side, then the bar, then the body
+            let (line, panel) = match band.side {
+                Side::Bottom => (
+                    clausters_gui_draw::rect::Rect::new(
+                        whole.x as f32,
+                        whole.y as f32,
+                        whole.w as f32,
+                        divider as f32,
+                    ),
+                    PaneRect {
+                        y: whole.y + divider,
+                        h: length,
+                        ..whole
+                    },
+                ),
+                Side::Top => (
+                    clausters_gui_draw::rect::Rect::new(
+                        whole.x as f32,
+                        (whole.y + length) as f32,
+                        whole.w as f32,
+                        divider as f32,
+                    ),
+                    PaneRect { h: length, ..whole },
+                ),
+                Side::Right => (
+                    clausters_gui_draw::rect::Rect::new(
+                        whole.x as f32,
+                        whole.y as f32,
+                        divider as f32,
+                        whole.h as f32,
+                    ),
+                    PaneRect {
+                        x: whole.x + divider,
+                        w: length,
+                        ..whole
+                    },
+                ),
+                Side::Left => (
+                    clausters_gui_draw::rect::Rect::new(
+                        (whole.x + length) as f32,
+                        whole.y as f32,
+                        divider as f32,
+                        whole.h as f32,
+                    ),
+                    PaneRect { w: length, ..whole },
+                ),
+            };
+            let bar = strip.min(panel.h);
+            groups.push(GroupPlace {
+                path: vec![BAND + i],
+                strip: clausters_gui_draw::rect::Rect::new(
+                    panel.x as f32,
+                    panel.y as f32,
+                    panel.w as f32,
+                    bar as f32,
+                ),
+                body: PaneRect {
+                    y: panel.y + bar,
+                    h: (panel.h - bar).max(1),
+                    ..panel
+                },
+                whole: panel,
+                panes: band.group.panes.clone(),
+                active: band.group.active,
+                folded: band.group.folded,
+            });
+            if !band.group.folded {
+                let work_len = across.saturating_sub(total) as f32;
+                let lengths = match band.side {
+                    Side::Bottom | Side::Right => vec![work_len, length as f32],
+                    Side::Top | Side::Left => vec![length as f32, work_len],
+                };
+                dividers.push(DividerPlace {
+                    split: vec![BAND + i],
+                    before: 0,
+                    rect: line,
+                    row,
+                    lengths,
+                });
+            }
+        }
+    }
+
+    /// **A band's inner edge dragged `travel` pixels**: the band is as long
+    /// as the hand leaves it, from its bar to the whole work. Answers whether
+    /// the divider was a band's.
+    pub(crate) fn drag_band(&mut self, place: &DividerPlace, travel: f64) -> bool {
+        let Some(i) = band_index(&place.split) else {
+            return false;
+        };
+        let strip = self.strip_h() as f32;
+        let total: f32 = place.lengths.iter().sum();
+        let Some(band) = self.within.bands.get_mut(i) else {
+            return true;
+        };
+        let (was, grows) = match band.side {
+            Side::Bottom | Side::Right => (place.lengths[1], -1.0),
+            Side::Top | Side::Left => (place.lengths[0], 1.0),
+        };
+        let length = (was + grows * travel as f32).clamp(strip, total.max(strip));
+        band.length = Some(length.round() as u32);
+        self.arrange();
+        true
+    }
+
+    /// **The panels' shown leaves with what each is clipped to**: a band's
+    /// panels last, so they stand over the work, and the work clipped to
+    /// what no band covers.
+    pub(crate) fn placed_clipped(
+        &self,
+    ) -> Vec<(i32, PaneRect, Option<clausters_gui_draw::rect::Rect>)> {
+        let covered: Vec<PaneRect> = self
+            .groups
+            .iter()
+            .filter(|g| band_index(&g.path).is_some())
+            .map(|g| g.whole)
+            .chain(
+                self.dividers
+                    .iter()
+                    .filter(|d| band_index(&d.split).is_some())
+                    .map(|d| super::within::pane_rect(d.rect)),
+            )
+            .collect();
+        let mut out: Vec<(i32, PaneRect, Option<clausters_gui_draw::rect::Rect>)> = Vec::new();
+        let (mut main, mut bands): (Vec<_>, Vec<_>) =
+            self.placed().partition(|(p, _)| !self.is_band(*p));
+        for (p, r) in main.drain(..) {
+            let clip = (self.bare.contains(&p) && !covered.is_empty())
+                .then(|| uncovered(r, &covered).rect());
+            out.push((p, r, clip));
+        }
+        for (p, r) in bands.drain(..) {
+            out.push((p, r, None));
+        }
+        out
+    }
+
+    /// **Where a band panel `pane` dragged to `(x, y)` would land**: among
+    /// the tabs of a band under it; anywhere else, nowhere.
+    pub(crate) fn band_landing(
+        &self,
+        pane: i32,
+        group: bool,
+        x: f64,
+        y: f64,
+    ) -> Option<(super::Landing, clausters_gui_draw::rect::Rect)> {
+        let source = self.groups.iter().find(|g| g.panes.contains(&pane))?;
+        let alone = group || source.panes.len() == 1;
+        let target = self
+            .groups
+            .iter()
+            .filter(|g| band_index(&g.path).is_some())
+            .find(|g| g.whole.contains(x, y))?;
+        if target.path == source.path && alone {
+            return None;
+        }
+        let of = target.panes[target.active];
+        Some((super::Landing::Join { of, at: None }, target.whole.rect()))
+    }
+}
+
+/// **What of `r` no band covers**: `r` less each band along one of its
+/// edges.
+fn uncovered(r: PaneRect, covered: &[PaneRect]) -> PaneRect {
+    let (mut x0, mut y0, mut x1, mut y1) = (r.x, r.y, r.x + r.w, r.y + r.h);
+    for c in covered {
+        let (cx0, cy0, cx1, cy1) = (c.x, c.y, c.x + c.w, c.y + c.h);
+        if cx0 <= x0 && cx1 >= x1 {
+            // across the whole width: from the top or from the bottom
+            if cy0 <= y0 {
+                y0 = y0.max(cy1);
+            } else {
+                y1 = y1.min(cy0);
+            }
+        } else if cy0 <= y0 && cy1 >= y1 {
+            if cx0 <= x0 {
+                x0 = x0.max(cx1);
+            } else {
+                x1 = x1.min(cx0);
+            }
+        }
+    }
+    PaneRect {
+        x: x0,
+        y: y0,
+        w: x1.saturating_sub(x0),
+        h: y1.saturating_sub(y0),
+    }
+}
+
+/// `tree` with every pane renamed by `to`, those it has no name for left
+/// out (a group they empty goes, and a split left with one part is that
+/// part).
+fn renamed(tree: &Node, to: &dyn Fn(i32) -> Option<i32>) -> Node {
+    let mut node = rename(tree, to);
+    node.normalize();
+    node
+}
+
+fn rename(tree: &Node, to: &dyn Fn(i32) -> Option<i32>) -> Node {
+    match tree {
+        Node::Tabs(g) => {
+            let mut g = g.clone();
+            let shown = g.shown();
+            g.panes = g.panes.iter().filter_map(|&p| to(p)).collect();
+            g.active = shown
+                .and_then(to)
+                .and_then(|s| g.panes.iter().position(|&p| p == s))
+                .unwrap_or(0);
+            Node::Tabs(g)
+        }
+        Node::Split { row, parts } => Node::Split {
+            row: *row,
+            parts: parts.iter().map(|(s, p)| (*s, rename(p, to))).collect(),
+        },
+    }
+}
+
+/// A rectangle of the layout as the dock measures one: whole pixels.
+pub fn pane_rect(r: Rect) -> PaneRect {
+    let x = r.x.max(0.0).round();
+    let y = r.y.max(0.0).round();
+    PaneRect {
+        x: x as u32,
+        y: y as u32,
+        w: ((r.x + r.w).round() - x).max(0.0) as u32,
+        h: ((r.y + r.h).round() - y).max(0.0) as u32,
+    }
+}
+
+impl Docked for Dock {
+    fn carry(&mut self, was: &dyn Docked) {
+        if let Some(was) = of(was) {
+            Dock::carry(self, was);
+        }
+    }
+
+    fn placed_in(&self, area: Rect, metrics: &Metrics) -> Vec<(i32, Rect, Option<Rect>)> {
+        self.at_area(pane_rect(area), *metrics)
+            .placed_clipped()
+            .into_iter()
+            .map(|(k, r, clip)| (k, r.rect(), clip))
+            .collect()
+    }
+
+    fn clone_box(&self) -> Box<dyn Docked> {
+        Box::new(self.clone())
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn as_any_mut(&mut self) -> &mut dyn Any {
+        self
+    }
+}
+
+/// The dock a window's tree holds as `docked`.
+pub fn of(docked: &dyn Docked) -> Option<&Dock> {
+    docked
+        .as_any()
+        .downcast_ref::<Dock>()
+        .filter(|d| d.leaves() == Leaves::Subtrees)
+}
+
+/// The dock a window's tree holds as `docked`, mutably.
+pub fn of_mut(docked: &mut dyn Docked) -> Option<&mut Dock> {
+    docked
+        .as_any_mut()
+        .downcast_mut::<Dock>()
+        .filter(|d| d.leaves() == Leaves::Subtrees)
+}

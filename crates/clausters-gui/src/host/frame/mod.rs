@@ -1383,6 +1383,7 @@ pub(crate) fn picture(
     // an element's reading, else the time view's under the pointer
     let reading = draw_element_overlays(&mut over, base, inputs, theme).or(timeline_reading);
     draw_bars(&mut over, base, inputs, theme);
+    draw_docks(&mut over, base, theme);
     // **What moves, apart**: the window's live layers, kept by the placements
     // they were drawn in so the next tick can draw them alone.
     let places = live_places(&placed, 0..base.len());
@@ -1456,6 +1457,7 @@ pub(crate) fn picture(
         draw_static_meshes(&mut under, &mut above, &inside, inputs, theme, tree, &empty);
         draw_element_overlays(&mut above, dialog, inputs, theme);
         draw_bars(&mut above, dialog, inputs, theme);
+        draw_docks(&mut above, dialog, theme);
         draw_timeline_heads(&mut above, &inside, waveforms, spectrograms, inputs, theme);
         let within = live_places(&placed, base.len()..end);
         draw_live_places(

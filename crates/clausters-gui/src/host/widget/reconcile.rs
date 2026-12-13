@@ -300,6 +300,14 @@ fn carry<'a>(
     {
         now.clone_from(was);
     }
+    // **A dock keeps its arrangement**: where the hand left its panels,
+    // folded or not, how wide: the host's, as a zoom is, and stated by no
+    // def. Its leaves are matched by the names they keep under, else by key.
+    if let (WidgetKind::Dock { dock: was }, WidgetKind::Dock { dock: now }) =
+        (&held.kind, &mut fresh.kind)
+    {
+        now.carry(was.as_ref());
+    }
     if !says.contains_key("layer") {
         fresh.layer = held.layer;
     }

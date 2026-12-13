@@ -2,8 +2,8 @@
 //! the host's side of [`crate::host::menubar`], kept with the dock because
 //! it reads the dock's panes, its edges and its focus.
 
-use super::{Dock, Edge};
 use crate::host::Host;
+use crate::host::dock::{Dock, Edge};
 use crate::host::gestures::GestureEffect;
 use crate::host::menu::Entry;
 use crate::host::menubar::{MenuShown, entries_of, own_entries, shown_from};

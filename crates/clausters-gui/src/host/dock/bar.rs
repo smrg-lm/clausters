@@ -23,7 +23,7 @@
 use crate::host::graphics::bar;
 use clausters_gui_draw::rect::Rect;
 
-use super::{BarPart, Dock, Grip, GroupPlace, Landing, Side};
+use super::{BarPart, Dock, Grip, GroupPlace, Landing, Leaves, Side};
 use crate::host::menu::{Entry, EntryKind};
 use crate::host::popup::{self, Anchor, Owner, Stack};
 
@@ -54,7 +54,7 @@ impl Dock {
     /// buttons, no grip, no fold. A panel of several windows or of a
     /// document shows a tab each; over a pane that fills the header the
     /// middle is the pane's, and its tabs keep to half of it.
-    pub(super) fn bar_of(&self, group: &GroupPlace) -> bar::Bar {
+    pub(crate) fn bar_of(&self, group: &GroupPlace) -> bar::Bar {
         let shown = group.panes.get(group.active).copied();
         let headed = shown.is_some_and(|p| self.is_headed(p));
         let single = self.floating || !self.shows_tabs(&group.panes);
@@ -82,13 +82,15 @@ impl Dock {
             grip: !self.floating,
             fold: self.shows_fold(group).then(|| bar::Fold {
                 folded: group.folded,
-                enabled: self.tree.foldable(&group.path),
+                enabled: self.foldable_at(&group.path),
             }),
             middle,
             menu: true,
             // with tabs, each has its own close mark
             close: single && shown.is_some_and(|p| self.closable(p)),
-            focused: self.focus().is_some_and(|f| shown == Some(f)),
+            // inside a window, the keyboard is the window's to show
+            focused: self.leaves == Leaves::Windows
+                && self.focus().is_some_and(|f| shown == Some(f)),
             // the dock's divider parts a panel from the one above
             line_top: false,
         }
@@ -103,7 +105,7 @@ impl Dock {
     }
 
     /// Where pane `pane`'s tab is, when its panel shows tabs.
-    pub(super) fn tab_rect(&self, pane: i32) -> Option<Rect> {
+    pub(crate) fn tab_rect(&self, pane: i32) -> Option<Rect> {
         let group = self.groups.iter().find(|g| g.panes.contains(&pane))?;
         let i = group.panes.iter().position(|&p| p == pane)?;
         self.bar_parts(group)
@@ -114,12 +116,12 @@ impl Dock {
 
     /// **The middle of `group`'s bar**, as x: what a pane filling the
     /// header draws its tools in ([`bar::slot`]).
-    pub(super) fn slot(&self, group: &GroupPlace) -> (f32, f32) {
+    pub(crate) fn slot(&self, group: &GroupPlace) -> (f32, f32) {
         bar::slot(&self.bar_parts(group), group.strip)
     }
 
     /// The panel whose bar holds `(x, y)`, and the part of it there.
-    pub(super) fn bar_at(&self, x: f64, y: f64) -> Option<(usize, BarPart)> {
+    pub(crate) fn bar_at(&self, x: f64, y: f64) -> Option<(usize, BarPart)> {
         let at = self.groups.iter().position(|g| g.strip.contains(x, y))?;
         self.bar_parts(&self.groups[at])
             .into_iter()
@@ -131,7 +133,7 @@ impl Dock {
     /// in hand, the fold mark folds it to its bar or opens it, a tab shows
     /// its window (opening a folded panel) and takes it in hand, a close
     /// mark closes its window, the menu button opens the panel's menu.
-    pub(super) fn press_bar(&mut self, group: usize, part: BarPart, at: (f64, f64)) {
+    pub(crate) fn press_bar(&mut self, group: usize, part: BarPart, at: (f64, f64)) {
         let g = &self.groups[group];
         let shown = g.panes[g.active];
         match part {
@@ -148,7 +150,7 @@ impl Dock {
             }
             BarPart::Tab(i) => {
                 let pane = g.panes[i];
-                if self.tree.select(pane) {
+                if self.select_leaf(pane) {
                     self.arrange();
                 }
                 self.focus = Some(pane);
@@ -162,7 +164,7 @@ impl Dock {
             }
             BarPart::Fold => {
                 let (path, folded) = (g.path.clone(), g.folded);
-                if self.tree.fold(&path, !folded) {
+                if self.fold_at(&path, !folded) {
                     self.arrange();
                 }
             }
@@ -191,27 +193,35 @@ impl Dock {
         let Some(menu) = &self.menu else {
             return Vec::new();
         };
-        let (w, h) = self.size;
-        popup::layout(
-            &menu.stack,
-            None,
-            Rect::new(0.0, 0.0, w as f32, h as f32),
-            self.metrics(),
-        )
+        popup::layout(&menu.stack, None, self.area(), self.metrics())
     }
 
     /// **Opens the menu of pane `pane`'s panel**, about that pane.
     pub fn open_pane_menu(&mut self, pane: i32, at: MenuAt) {
-        let Some(g) = self.groups.iter().find(|g| g.panes.contains(&pane)) else {
+        // inside a window, the window's own popup layer shows it
+        if self.leaves == Leaves::Subtrees {
+            if self.pane_menu(pane).is_some() {
+                self.dirty.menu = Some((pane, at));
+            }
             return;
-        };
+        }
+        if let Some(entries) = self.pane_menu(pane) {
+            self.open_menu(entries, at, Target::Pane(pane));
+        }
+    }
+
+    /// **The entries of the menu of pane `pane`'s panel**: its tabs, its
+    /// splits, the pages and its own window for a window of the host's
+    /// dock, and its close. `None` for a pane no panel shows.
+    pub fn pane_menu(&self, pane: i32) -> Option<Vec<Entry>> {
+        let g = self.groups.iter().find(|g| g.panes.contains(&pane))?;
         if self.floating {
             let mut entries = vec![Entry::action("Back into the Dock", "dock")];
             if self.closable(pane) {
                 entries.push(Entry::separator());
                 entries.push(Entry::action("Close", "close"));
             }
-            return self.open_menu(entries, at, Target::Pane(pane));
+            return Some(entries);
         }
         let several = g.panes.len() > 1;
         let mut entries = Vec::new();
@@ -232,6 +242,24 @@ impl Dock {
         };
         entries.push(split("Split Right", "split:right"));
         entries.push(split("Split Down", "split:bottom"));
+        // a panel belongs to its dock: no page and no window of its own
+        if self.leaves == Leaves::Windows {
+            entries.extend(self.away_entries());
+        }
+        entries.push(Entry::separator());
+        let others = Entry::action("Close Other Tabs", "close_others");
+        let any = g.panes.iter().any(|&p| p != pane && self.closable(p));
+        entries.push(if any { others } else { others.disabled() });
+        if self.closable(pane) {
+            entries.push(Entry::action("Close", "close"));
+        }
+        Some(entries)
+    }
+
+    /// The entries that take a window elsewhere: to another page, a new
+    /// one, or a window of its own.
+    fn away_entries(&self) -> Vec<Entry> {
+        let mut entries = Vec::new();
         let mut pages: Vec<Entry> = self
             .page_names()
             .iter()
@@ -245,14 +273,7 @@ impl Dock {
         pages.push(Entry::action("New Page", "page:new"));
         entries.push(submenu("Move to Page", pages));
         entries.push(Entry::action("Move to Its Own Window", "undock"));
-        entries.push(Entry::separator());
-        let others = Entry::action("Close Other Tabs", "close_others");
-        let any = g.panes.iter().any(|&p| p != pane && self.closable(p));
-        entries.push(if any { others } else { others.disabled() });
-        if self.closable(pane) {
-            entries.push(Entry::action("Close", "close"));
-        }
-        self.open_menu(entries, at, Target::Pane(pane));
+        entries
     }
 
     fn open_menu(&mut self, entries: Vec<Entry>, at: MenuAt, target: Target) {
@@ -283,7 +304,7 @@ impl Dock {
 
     /// The pointer over the menu at `(x, y)`: the row under it lit, a
     /// submenu's opened. Answers whether the picture changed.
-    pub(super) fn menu_moved(&mut self, x: f64, y: f64) -> bool {
+    pub(crate) fn menu_moved(&mut self, x: f64, y: f64) -> bool {
         let placed = self.menu_placed();
         let Some(menu) = self.menu.as_mut() else {
             return false;
@@ -296,7 +317,7 @@ impl Dock {
 
     /// **A press with the menu open**: a row is picked and the menu closes;
     /// a submenu's row opens it; a press off every list closes the menu.
-    pub(super) fn menu_pressed(&mut self, x: f64, y: f64) {
+    pub(crate) fn menu_pressed(&mut self, x: f64, y: f64) {
         let placed = self.menu_placed();
         let Some(menu) = self.menu.as_mut() else {
             return;
