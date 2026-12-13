@@ -200,20 +200,6 @@ its plan; the plan is where its acceptance is read.
   which means rewriting a queue on the audio thread — an RT-safety cost against a
   case nothing currently hits.
 
-- ⬜ **`K16` — the host's own documentation**, and its parts `K16a`/`K16b`/`K16c`
-  *(`crates/clausters-gui/PLAN.md`, K track, Part C)*. With Part A done, the extension
-  recipe is a public API and has no book to live in: the wire is a page of the
-  server's book, driving a host is a chapter of the Python book, the component is
-  a chapter of the web book, and how the host is built is a development doc. A
-  reader who wants to *write an element* has nowhere to start.
-  **The decision is `K16a` and the rest follows from it:** whether the GUI host
-  earns a **book of its own** or a section in one that exists — is the host a
-  platform; what moves and what must not; what one more `book.toml`, ReadTheDocs
-  project and generated reference cost; and what it is called, named by role as
-  the code editor's manual already is. `K16b` (the widget author's guide) and `K16c` (`examples/
-  custom_element.rs`, the smallest proof a third party can do it) are clear
-  whichever way it goes; only their home is not.
-
 - ⬜ **`C18` — cross-platform precise MIDI timing via in-band MIDI 2.0**
   *(`docs/history/plans/python.md`, "Future milestones")*. **The decision is already taken, with the user,
   and it is to defer:** live OS MIDI output stays best-effort, and the
@@ -250,6 +236,14 @@ its plan; the plan is where its acceptance is read.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
+
+- ⬜ **`K16` — the host's own documentation, `K16b` and `K16d`**
+  *(`crates/clausters-gui/PLAN.md`, K track, Part C)*. Its decision is taken
+  (`K16a`): the host's pages are a section of the workspace's book, under
+  "Library & Embedding". What is left is writing them: the widget author's
+  guide and the page on linking the host. They are taken now because the
+  extension surface is public and nobody who links the crate has a page to
+  start from.
 
 - ⬜ **From a performance to a page, the `Q` track**
   *(`crates/clausters-notate/PLAN.md`)*. A module of its own: beats,

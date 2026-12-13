@@ -395,3 +395,4 @@ quoted title lands here, on the link to the entry.
 - [A sequence for the server has a file of its own, and no save converts (2026-12-04)](decisions/project.md#a-sequence-for-the-server-has-a-file-of-its-own-and-no-save-converts-2026-12-04)
 - [The project's folder is listed again, not watched, and the disk keeps what is in it (2026-12-04)](decisions/project.md#the-projects-folder-is-listed-again-not-watched-and-the-disk-keeps-what-is-in-it-2026-12-04)
 - [A page keeps its defs at its storage's root, and its engine keeps them through a copy in memory (2026-12-04)](decisions/project.md#a-page-keeps-its-defs-at-its-storages-root-and-its-engine-keeps-them-through-a-copy-in-memory-2026-12-04)
+- [The GUI host is documented in the workspace's book, not in a book of its own (2026-12-13)](decisions/project.md#the-gui-host-is-documented-in-the-workspaces-book-not-in-a-book-of-its-own-2026-12-13)

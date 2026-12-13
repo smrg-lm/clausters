@@ -744,3 +744,34 @@ page, would otherwise depend on a race.
 **A folder leaves the page as a zip with its files stored as they are**: a
 browser's download is one file, and what a project weighs is its sounds, which
 deflate hardly makes smaller.
+
+## The GUI host is documented in the workspace's book, not in a book of its own (2026-12-13)
+
+With its element trait, registry and tree builder public, the GUI host has
+readers of its own: a program that links `clausters-gui`, and an author who
+writes an element for it. Their material had no book: the wire is in the
+workspace's book, how a script drives a host is in the client books, and how
+the host is built is `docs/architecture.md`, which is development
+documentation.
+
+**It goes in the workspace's book, under "Library & Embedding"**, beside
+`using-as-a-library.md` and `ipc.md`. That part is already for a program that
+links a crate of the workspace, and an element's author is that reader: the
+host not being a language client does not matter, since the book was never
+only the server's. The wire reference stays where it is, and the author's
+guide links it inside one book rather than across two.
+
+**Not a book of its own, for what it would hold.** What has no home is the
+author's guide and a page on linking the host (its features, `standalone`,
+opening a window). A book needs its own `book.toml`, ReadTheDocs project and
+entry point in the code editor's documentation viewer, and a book that thin
+reads worse than a section. The editor's manual is a book named by what it
+documents, so a host book would break no rule; it is not one because the
+manual has a chapter per application and a reader of its own, and this
+material has neither yet.
+
+**A section can become a book later; a book is not cheaply folded back**,
+since its published URLs go with it. If the host's own pages grow, they move
+out then. The client books keep their GUI chapters, and the host's
+configuration page stays in the Python client's book, where a script's reader
+finds it.
