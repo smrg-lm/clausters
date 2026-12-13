@@ -347,6 +347,12 @@ class ScoreEditor(SequenceHandler):
         already there."""
         return self._act({"action": "scale", "factor": [int(numerator), int(denominator)]})
 
+    def tuplet(self, count: int = 3) -> bool:
+        """Divide each selected item into ``count`` in its own time -- three
+        is a triplet: the first keeps its pitches and its marks, the others are
+        rests, and nothing after it moves."""
+        return self._act({"action": "tuplet", "count": int(count)})
+
     def articulation(self, name: str) -> bool:
         """Give the selected notes an articulation (by its MEI name: ``stacc``,
         ``acc``, ``ten``, ``marc``...), or take it away when all of them have

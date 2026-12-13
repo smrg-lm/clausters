@@ -1867,11 +1867,9 @@ impl ScoreEditor {
         let before = self.held().mei();
         {
             let mut held = self.held();
-            for op in ops {
-                if let Err(why) = held.try_apply(op) {
-                    held.load(&before);
-                    return Err(format!("{label}: {why}"));
-                }
+            if let Err(why) = held.try_apply_all(ops) {
+                held.load(&before);
+                return Err(format!("{label}: {why}"));
             }
         }
         self.recorded(before, label, out);

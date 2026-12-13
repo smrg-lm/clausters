@@ -184,8 +184,8 @@ fn groups() -> Vec<Group> {
                     "triplet",
                     "3",
                     Some("E883"),
-                    "Tuplet: three notes in the time of two",
-                    json!({"action": "scale", "factor": [2, 3]}),
+                    "Triplet: the note divided into three in its own time",
+                    json!({"action": "tuplet", "count": 3}),
                 ),
                 entry(
                     "acc",

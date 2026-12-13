@@ -406,6 +406,15 @@ export class ScoreEditor extends SequenceHandler {
     }
 
     /**
+     * Divide each selected item into `count` in its own time -- three is a
+     * triplet: the first keeps its pitches and its marks, the others are rests,
+     * and nothing after it moves.
+     */
+    tuplet(count = 3): Promise<boolean> {
+        return this.#act({ action: "tuplet", count: Math.trunc(count) });
+    }
+
+    /**
      * Give the selected notes an articulation (by its MEI name: `stacc`, `acc`,
      * `ten`, `marc`...), or take it away when all of them have it.
      */

@@ -32,6 +32,10 @@ pub enum Action {
     /// Scale the selected items' written values by `factor` (`[2, 1]` is twice
     /// as long), against the barlines already there.
     Scale { factor: Ratio },
+    /// **Divide each selected item into `count` in its own time** -- a
+    /// triplet is three: the first keeps its pitches and its marks, the rest
+    /// are rests, and nothing after it moves.
+    Tuplet { count: u32 },
     /// Give the selected notes an articulation (by its MEI name), or take it
     /// away when every one of them already has it.
     Articulation { name: String },
@@ -238,6 +242,7 @@ impl Action {
             Action::Move { steps } if *steps > 0 => "move up".into(),
             Action::Move { .. } => "move down".into(),
             Action::Scale { .. } => "change the length".into(),
+            Action::Tuplet { .. } => "tuplet".into(),
             Action::Articulation { name } => format!("articulation {name}"),
             Action::Dynamic { .. } => "dynamic".into(),
             Action::Ornament { .. } => "ornament".into(),
@@ -731,6 +736,32 @@ pub fn ops_over(
                     })
                 })
                 .collect()
+        }
+        Action::Tuplet { count } => {
+            if *count < 2 {
+                return Err("a tuplet divides a note into two or more".into());
+            }
+            let parts = Ratio::new(i64::from(*count), 1);
+            let mut out = Vec::new();
+            for &id in &ids {
+                let Some(at) = locate(sheet, id) else {
+                    continue;
+                };
+                let part = at.item.dur() / parts;
+                out.push(Op::SetDur { id, dur: part });
+                // the rests of the division, each right after the first
+                for _ in 1..*count {
+                    out.push(Op::Insert {
+                        after: Some(id),
+                        pitches: Vec::new(),
+                        position: None,
+                        dur: part,
+                        staff: at.staff,
+                        voice: at.voice,
+                    });
+                }
+            }
+            out
         }
         Action::Articulation { name } => {
             need_notes("an articulation")?;

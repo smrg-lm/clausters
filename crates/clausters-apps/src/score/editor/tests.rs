@@ -777,6 +777,28 @@ fn a_press_on_a_staff_selects_its_measure_where_entry_is_off() {
     assert_eq!(editor.items(), vec![1, 2, 3, 4]);
 }
 
+/// **A triplet divides the note in its own time**: the first of three keeps
+/// the pitch, the other two are rests, and nothing after it moves.
+#[test]
+fn a_triplet_divides_the_note_in_its_own_time() {
+    let mut editor = opened();
+    editor.event(&gesture("element", &[json!("n2")]), 1);
+    let out = editor.act(&json!({"action": "tuplet", "count": 3}), 1);
+    assert!(out.changed, "{:?}", out.refused);
+    let (quarter, third) = (Ratio::new(1, 4), Ratio::new(1, 12));
+    assert_eq!(
+        shape(&editor),
+        [
+            (quarter, true),
+            (third, true),
+            (third, false),
+            (third, false),
+            (quarter, true),
+            (quarter, true)
+        ]
+    );
+}
+
 /// **A notehead of a chord is that note**: pressed alone, a move, an
 /// accidental and a delete act on that pitch and the chord keeps the rest;
 /// the chord's stem names the chord whole.

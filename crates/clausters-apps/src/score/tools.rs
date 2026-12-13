@@ -419,7 +419,7 @@ pub fn read(name: &str, tag: &str) -> Option<Tool> {
         }
         return Some(Tool::Act(match name {
             "tie" => json!({"action": "tie"}),
-            "tuplet" => json!({"action": "scale", "factor": [2, 3]}),
+            "tuplet" => json!({"action": "tuplet", "count": 3}),
             articulation => json!({"action": "articulation", "name": articulation}),
         }));
     }

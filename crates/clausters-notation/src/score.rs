@@ -437,10 +437,20 @@ impl<E: Engraver> Score<E> {
     /// across a barline), or that there is no model or the engraver could not
     /// read what the operation produced. What an editor tells the hand.
     pub fn try_apply(&mut self, op: &Op) -> Result<(), String> {
+        self.try_apply_all(std::slice::from_ref(op))
+    }
+
+    /// **Several operations as one edit**, engraved once: each applied to
+    /// what the one before it left, and only the last state written and
+    /// drawn -- so a step whose operations pass through a state the page
+    /// cannot write (a note shortened into a tuplet before the rests that
+    /// complete it are written) is still one edit. A refusal of any of them
+    /// leaves the score as it was, with its reason.
+    pub fn try_apply_all(&mut self, ops: &[Op]) -> Result<(), String> {
         let Some(sheet) = self.sheet.clone() else {
             return Err("this document has no model to edit".into());
         };
-        let edited = apply(sheet, op)?;
+        let edited = ops.iter().try_fold(sheet, apply)?;
         let mei = sheet_to_mei(&edited)?;
         let _guard = self.engraver.lock();
         let before = self.mei_locked();
