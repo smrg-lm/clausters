@@ -29,14 +29,13 @@ squarer, where C's <code>pow</code> gave a NaN for every negative half.
 <code>.fold(-0.6, 0.6)</code> folds the driven tone between two bounds -- the
 general form of <code>fold2</code> -- and an LFO moves the drive, so the folds
 come and go. <code>.hanwindow()</code> reads a ramp as a Hann window, shaping
-a tremolo into soft pulses; and <code>.rand2()</code> draws a new value every
-sample from the node's own seeded stream, a breath of noise that follows the
-envelope.
+a tremolo into soft pulses.
 
 <b>On the values</b>, the score. The degrees are a <code>scramble</code> of a
 major triad's and sixth's, turned into keys with <code>degkey</code>; each
 note's length is an <code>exprand</code> (equal chances per octave of
-duration), and its level a <code>wchoose</code>. All of it draws from the
+duration), and its level a <code>wchoose</code> nudged by a <code>rand2</code>,
+uniform within 0.02 either way. All of it draws from the
 session's random context, so <code>session.seed</code> replays the same phrase
 on every run and in both clients.</div>
 
@@ -65,7 +64,7 @@ on every run and in both clients.</div>
     -->
     <script type="module">
       import {
-        Buffer, Routine, Server, Session, Synth, SynthDef, builtins, exprand, play, scramble, wchoose,
+        Buffer, Routine, Server, Session, Synth, SynthDef, builtins, exprand, play, rand2, scramble, wchoose,
       } from "../../dist/index.js";
       import { opfs } from "../../dist/page.js";
       import { DoneAction, Env, control, envGen, out, sine } from "../../dist/defs/index.js";
@@ -96,11 +95,8 @@ on every run and in both clients.</div>
 
         const fade = envGen(Env.asr(0.02, 1.0, 0.3),
           { gate, doneAction: DoneAction.FREE_SELF });
-        // A breath that follows the envelope: a new draw in -0.02..0.02 of
-        // the fade every sample.
-        const breath = fade.mul(0.02).rand2();
 
-        const sig = bright.mul(pulses).mul(amp).add(breath).mul(fade);
+        const sig = bright.mul(pulses).mul(amp).mul(fade);
         return new SynthDef(name, out(0.0, sig), out(1.0, sig));
       }
 
@@ -118,7 +114,7 @@ on every run and in both clients.</div>
         const degrees = scramble([0, 2, 4, 5, 7, 9]);
         const notes = degrees.map((d) => 69.0 + builtins.degkey(d, MAJOR));
         const lengths = notes.map(() => exprand(0.5, 2.0));
-        const levels = notes.map(() => wchoose([0.12, 0.2, 0.28], [1.0, 2.0, 1.0]));
+        const levels = notes.map(() => wchoose([0.12, 0.2, 0.28], [1.0, 2.0, 1.0]) + rand2(0.02));
         log(`notes ${JSON.stringify(notes)}`);
 
         new Routine(function* sequence() {

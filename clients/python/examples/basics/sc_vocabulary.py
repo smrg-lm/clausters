@@ -15,15 +15,14 @@ scsynth's: a bipolar signal stays bipolar and comes out squarer, where C's
 ``pow`` gave a NaN for every negative half. ``.fold(-0.6, 0.6)`` folds the
 driven tone between two bounds -- the general form of ``fold2`` -- and an LFO
 moves the drive, so the folds come and go. ``.hanwindow()`` reads a ramp as a
-Hann window, shaping a tremolo into soft pulses; and ``.rand2()`` draws a new
-value every sample from the node's own seeded stream, a breath of noise that
-follows the envelope.
+Hann window, shaping a tremolo into soft pulses.
 
 **On the values**, the score. The degrees are a ``scramble`` of a major
 triad's and sixth's, turned into keys with ``degkey``; each note's length is an
 ``exprand`` (equal chances per octave of duration), and its level a
-``wchoose``. All of it draws from the session's random context, so
-``session.seed`` replays the same phrase on every run and in both clients.
+``wchoose`` nudged by a ``rand2``, uniform within 0.02 either way. All of it
+draws from the session's random context, so ``session.seed`` replays the
+same phrase on every run and in both clients.
 
 This file is organized as ``# %%`` cells (the VS Code / Jupyter convention).
 Offline does not mean run-once: change a bound or a seed and re-render in the
@@ -34,7 +33,7 @@ next cell.
 import pathlib
 import sys
 
-from clausters import Session, builtins, exprand, scramble, wchoose
+from clausters import Session, builtins, exprand, rand2, scramble, wchoose
 from clausters.base import Routine
 from clausters.defs import (DoneAction, Env, SynthDef, Synth, control, env_gen,
                             out, sine)
@@ -71,11 +70,8 @@ def folded(name: str = "folded") -> SynthDef:
 
     fade = env_gen(Env.asr(0.02, 1.0, 0.3), gate=gate,
                    done_action=DoneAction.FREE_SELF)
-    # A breath that follows the envelope: a new draw in -0.02..0.02 of the
-    # fade every sample.
-    breath = (fade * 0.02).rand2()
 
-    sig = (bright * pulses * amp + breath) * fade
+    sig = bright * pulses * amp * fade
     return SynthDef(name, out(0.0, sig), out(1.0, sig))
 
 
@@ -94,7 +90,7 @@ lead = Synth("folded", {"note": 69.0, "amp": 0.2})
 degrees = scramble([0, 2, 4, 5, 7, 9])
 notes = [69.0 + builtins.degkey(d, MAJOR) for d in degrees]
 lengths = [exprand(0.5, 2.0) for _ in notes]
-levels = [wchoose([0.12, 0.2, 0.28], [1.0, 2.0, 1.0]) for _ in notes]
+levels = [wchoose([0.12, 0.2, 0.28], [1.0, 2.0, 1.0]) + rand2(0.02) for _ in notes]
 print("notes", notes)
 
 

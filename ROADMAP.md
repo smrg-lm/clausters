@@ -133,13 +133,6 @@ a person saw it work.
   where its notes are joined and re-attacking where they are not, the
   counter-line beside it -- has not been heard in either.
 
-- ⬜ **Nobody has listened to `basics/sc_vocabulary`**
-  *(`docs/history/plans/python.md`, `C69`)*. The numeric builtins arc closed with one example in two languages as
-  its manual check; the Python render was run and the web calls draw the same
-  phrase, but what each claims is audible -- the squared-off signed `pow`, the
-  folds coming and going, the Hann pulses, the breath -- has not been heard in
-  either. **Related:** the arc's measurements are in the plan.
-
 ## 3. Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
