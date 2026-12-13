@@ -171,7 +171,7 @@ that same commit:
   declared as the `dev` group in its `pyproject.toml`
   (`pip install --group ./clients/python/pyproject.toml:dev`); the package
   itself has none. On Linux the staging step also needs **patchelf**.
-- **docs** — `scripts/check-docs.sh`: the four mdBooks and their code
+- **docs** — `scripts/check-docs.sh`: the mdBooks and their code
   blocks, with the same mdBook version Read the Docs uses, each with its own generated API pages: pydoc-markdown for the Python
   client book, TypeDoc for the web client book, and none for the editor's
   manual, which is plain Markdown. Each is built the way its own
@@ -322,7 +322,7 @@ that same commit:
   trusted publishing (OIDC) from the `npm` environment, allowed to stage
   only, so no token is stored; provenance comes with it. The procedure and
   the local rehearsal are in `clients/web/BUILD.md`, "Publishing".
-- **Read the Docs** hosts the four books as four projects pointing at the same
+- **Read the Docs** hosts each book as a project of its own, all pointing at the same
   repository, each selecting its config under *Settings → Advanced → Path to
   configuration file*: the server/workspace book uses the repo-root
   `.readthedocs.yaml`, the Python client book
@@ -343,7 +343,7 @@ Domain knowledge lives in `.agents/skills/`: `realtime-audio` (RT thread rules, 
 
 One skill is a workflow rather than knowledge: `feature-matrix` runs the fmt + clippy configurations of the commit workflow, including the three the CI never builds (`--no-default-features`, and each def family alone). Run it whenever a change touches feature-gated code.
 
-Its counterpart for the documentation is `scripts/check-docs.sh`, which builds the four books exactly as CI's `docs` job does. Run it whenever a change touches a book's pages, a Python docstring or a TSDoc comment.
+Its counterpart for the documentation is `scripts/check-docs.sh`, which builds the books exactly as CI's `docs` job does. Run it whenever a change touches a book's pages, a Python docstring or a TSDoc comment.
 
 ## The commit hook
 

@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: How to write and place any Clausters documentation — first the user-vs-development split, then Diataxis as an internal lens for the user docs (tutorial / explanation / reference; how-to only on explicit request) across the four mdBooks, the generated API references (rustdoc + pydoc-markdown), and the development docs (architecture as C4, contributing as governance, ADR-style records in docs/decisions.md, roadmaps in the PLAN.md set). Consult before adding, moving or restructuring any doc page, docstring or example.
+description: How to write and place any Clausters documentation — first the user-vs-development split, then Diataxis as an internal lens for the user docs (tutorial / explanation / reference; how-to only on explicit request) across the mdBooks, the generated API references (rustdoc + pydoc-markdown), and the development docs (architecture as C4, contributing as governance, ADR-style records in docs/decisions.md, roadmaps in the PLAN.md set). Consult before adding, moving or restructuring any doc page, docstring or example.
 ---
 
 # Documentation: user vs development, then Diataxis
@@ -23,7 +23,7 @@ internals *to inform use*; those stay user docs, but keep the usage contract
 Decide the audience, then (for user docs) the Diataxis quadrant, *before*
 writing. Then place the page.
 
-## The doc map (where things live)
+## The current doc map (where things live)
 
 - **Server / workspace book** — mdBook in `docs/` (`docs/SUMMARY.md` is the ToC,
   the repo-root `book.toml` the config, `README.md` the front door). Build with
@@ -33,7 +33,7 @@ writing. Then place the page.
   and `src/`). Build with `clients/python/docs/build.sh`.
 - **Web client book** — mdBook in `clients/web/docs/` (its own `book.toml` and
   `src/`). Build with `clients/web/docs/build.sh`.
-- **The chapters the two client books share** — `clients/docs/src/`, written
+- **The chapters the client books share** — `clients/docs/src/`, written
   once with each example in both languages; each book's page of the same name
   is one `{{#include}}` line, and `clients/docs/shared_book.py` (a
   preprocessor both books run) keeps the book's own language, platform prose
@@ -101,8 +101,8 @@ Three rules hold across *all* of the above (repeat them to yourself):
    (shell `kill`, `subprocess.terminate()`, POSIX "the kernel kills the
    process", upstream symbols cited verbatim).
 
-The books cross-link each other by their ReadTheDocs URLs — all four are
-published, so a new page links the other two rather than describing them. Each
+The books cross-link each other by their ReadTheDocs URLs: in the published
+books, a new page links the others rather than describing them. Each
 carries a `.readthedocs.yaml` driving the build with `build.commands`, since RTD
 has no native mdBook builder.
 
@@ -321,7 +321,7 @@ documentation side:
   already explains it, and extend that one. A new page says in its commit
   which existing one was considered and why it was not extended; a
   development concept new to the project adds its row to that table.
-- The right Diataxis page in each book the feature reaches, the four books
-  renaming together.
-- Then `scripts/check-docs.sh` builds all four books, or the affected ones
+- The right Diataxis page in each book the feature reaches, the books
+  renamed together.
+- Then `scripts/check-docs.sh` builds every book, or the affected ones
   with its `server`/`python`/`web`/`editor` arguments.

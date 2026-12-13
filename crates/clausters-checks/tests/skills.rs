@@ -27,7 +27,7 @@ const TOPS: &[&str] = &[
 ];
 
 /// The cited paths that name no one file or directory, with why.
-const NOT_PATHS: &[(&str, &str)] = &[("docs/src", "the three books' trees, named together")];
+const NOT_PATHS: &[(&str, &str)] = &[("docs/src", "the books' trees, named together")];
 
 /// The words shaped like a milestone's label that are not one, with why.
 const NOT_LABELS: &[(&str, &str)] = &[
