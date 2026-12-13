@@ -140,12 +140,6 @@ a person saw it work.
   folds coming and going, the Hann pulses, the breath -- has not been heard in
   either. **Related:** the arc's measurements are in the plan.
 
-- ⬜ **Nobody has looked at `views/segments`**
-  *(`docs/history/plans/gui.md`, `G45`)*. The host draws a list of segments over files; the pair renders a
-  swelling tone with its peaks and draws it whole and with its halves swapped.
-  To look at, natively and in a page: the drop at the seam, the fades meeting
-  when zoomed into it, and single samples read under a deep zoom.
-
 ## 3. Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
