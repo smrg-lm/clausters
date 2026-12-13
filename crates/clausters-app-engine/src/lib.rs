@@ -560,7 +560,7 @@ impl AppEngine {
     /// saves it (`/plugin_saveState`): what its controls do not say, which
     /// a save of the document that holds it keeps. `node` may be a group
     /// the plugin is in (an effect's slot). Waits for the plugin's answer,
-    /// serving the engine meanwhile, at most [`STATE_WAIT`].
+    /// serving the engine meanwhile, at most two seconds (`STATE_WAIT`).
     pub fn plugin_state(&mut self, node: i32) -> Result<Vec<u8>, String> {
         use clausters_core::wire::osc::OscType;
         let node = self
