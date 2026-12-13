@@ -795,12 +795,16 @@ pub fn ops_over(
             // **a fermata is held beside an ornament**, and either is taken
             // away by asking for it again where every note has it; none takes
             // the ornament away and leaves the fermata
+            // (an ornament named `fermata`, as a client's data may say, is
+            // the note's fermata)
             let fermata = name.as_deref() == Some("fermata");
+            let held =
+                |marks: &Marks| marks.fermata || marks.ornament.as_deref() == Some("fermata");
             let all = name.is_some()
                 && notes.iter().all(|&id| {
                     let marks = marks_of(id);
                     if fermata {
-                        marks.fermata
+                        held(&marks)
                     } else {
                         marks.ornament == *name
                     }
@@ -809,6 +813,10 @@ pub fn ops_over(
                 .iter()
                 .map(|&id| {
                     let mut marks = marks_of(id);
+                    if marks.ornament.as_deref() == Some("fermata") {
+                        marks.ornament = None;
+                        marks.fermata = true;
+                    }
                     if fermata {
                         marks.fermata = !all;
                     } else {
@@ -1263,6 +1271,15 @@ mod tests {
         assert_eq!((off.ornament.as_deref(), off.fermata), (None, true));
         let none = marks_after(&sheet, &ornament(None));
         assert_eq!((none.ornament.as_deref(), none.fermata), (None, true));
+        // an ornament named fermata is the fermata, and is taken away as one
+        if let Item::Note { marks, .. } = &mut sheet.staves[0].voices[0].items[0] {
+            *marks = Marks {
+                ornament: Some("fermata".into()),
+                ..Marks::default()
+            };
+        }
+        let named = marks_after(&sheet, &ornament(Some("fermata")));
+        assert_eq!((named.ornament.as_deref(), named.fermata), (None, false));
     }
 
     /// **An arpeggio rolls a chord**: on a note alone it is refused, and

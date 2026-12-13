@@ -238,12 +238,13 @@ impl Widget {
             // than it was given.
             WidgetKind::Scroll {
                 layout, flow, view, ..
-            } if view.axis != super::Axis::Both && matches!(layout, Layout::Row | Layout::Col) => {
+            } if view.axis != super::Axis::Both => {
                 let given = match view.axis {
                     super::Axis::X => self.place.h,
                     _ => self.place.w,
                 };
-                let (w, h) = if given.is_some() {
+                let flows = matches!(layout, Layout::Row | Layout::Col);
+                let (w, h) = if given.is_some() && flows {
                     compose_min(&self.flow_children(), *layout, *flow, m, scale)
                 } else {
                     let (w, h) = self.flowed_content(m, scale);
