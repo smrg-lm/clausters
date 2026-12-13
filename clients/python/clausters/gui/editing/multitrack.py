@@ -737,7 +737,7 @@ class MultitrackEditor(Marking, HostedEditor):
         refuses them, saying so.
 
         With ``place`` off the files are only the multitrack's sources, on
-        no track: its list of sources (`sources_panel`) shows them, to be
+        no track: its list of sources (the ``sources`` panel) shows them, to be
         placed later with `place` or by dragging them onto the tracks.
 
         Answers the sources the files became, in order, once they are
@@ -787,68 +787,6 @@ class MultitrackEditor(Marking, HostedEditor):
 
 
     # ---- the sources ----
-
-    @property
-    def sources_panel(self) -> bool:
-        """**Whether the list of the multitrack's sources is shown**, left
-        of the tracks: every take of its table with how many regions read
-        it and its shape, and the inspector of the one chosen under it. Its
-        rows are dragged onto the tracks to place them, and a double click
-        opens the file in the audio editor. View > Sources shows and hides
-        it, and setting it is no edit: ``editor.sources_panel = True``."""
-        return bool(self._call("sources_panel").get("shown", False))
-
-    @sources_panel.setter
-    def sources_panel(self, on: bool) -> None:
-        if bool(on) != self.sources_panel:
-            self.verb("sources_panel")
-
-    @property
-    def inspector_panel(self) -> bool:
-        """**Whether the inspector of the boxes held is shown**, right of
-        the tracks: where they are and how long, their level, pan, fades,
-        mute and color, each field what the boxes held share or marked as
-        varying. A value typed there moves each box held by what the shown
-        value moved, or with *Relative* off is set on every one, in one
-        entry of the history. View > Inspector shows and hides it, and
-        setting it is no edit: ``editor.inspector_panel = True``."""
-        return bool(self._call("inspector_panel").get("shown", False))
-
-    @inspector_panel.setter
-    def inspector_panel(self, on: bool) -> None:
-        if bool(on) != self.inspector_panel:
-            self.verb("inspector_panel")
-
-    @property
-    def effects_panel(self) -> bool:
-        """**Whether the effects' panel is shown**, right of the tracks: the
-        browser over the engine's defs, by kind, tag, family and name; the
-        chain of the master, a track or the box held; and the controls of
-        the effect chosen in it. View > Effects (Alt+E) shows and hides it,
-        and setting it is no edit: ``editor.effects_panel = True``."""
-        return bool(self._call("effects_panel").get("shown", False))
-
-    @effects_panel.setter
-    def effects_panel(self, on: bool) -> None:
-        if bool(on) != self.effects_panel:
-            self.verb("effects_panel")
-
-    @property
-    def arrange_panel(self) -> bool:
-        """**Whether the arrangement's panel is shown**, right of the tracks:
-        the sections and the chain, the mix snapshots and the take lanes of
-        the track held, each list with buttons over the row chosen in it,
-        which call the verbs of this handler (``copy_section``,
-        ``set_chain``, ``flatten_chain``, ``take_snapshot``,
-        ``recall_snapshot``, ``play_lane``, ``promote`` ...). View > Arrange
-        shows and hides it, and setting it is no edit:
-        ``editor.arrange_panel = True``."""
-        return bool(self._call("arrange_panel").get("shown", False))
-
-    @arrange_panel.setter
-    def arrange_panel(self, on: bool) -> None:
-        if bool(on) != self.arrange_panel:
-            self.verb("arrange_panel")
 
     def _effects_verb(self, verb: str, owner=None, **numbers) -> bool:
         """**One verb over a chain**, as the effects' panel does it, over the
@@ -916,33 +854,7 @@ class MultitrackEditor(Marking, HostedEditor):
         return self._effects_verb("open_effect_editor", owner, effect=int(effect))
 
     def _mixer(self) -> dict:
-        return self._call("mixer_panel")
-
-    @property
-    def mixer_panel(self) -> bool:
-        """**Whether the mixer is shown**, under the tracks: a strip per
-        track (its input, its inserts, its sends at their taps, its pan,
-        its fader and meter, its mute, solo and solo safe, its output) and
-        the master's, the same state the headers draw. View > Mixer (Alt+M)
-        shows and hides it, and setting it is no edit."""
-        return bool(self._mixer().get("shown", False))
-
-    @mixer_panel.setter
-    def mixer_panel(self, on: bool) -> None:
-        if bool(on) != self.mixer_panel:
-            self.verb("mixer_panel")
-
-    @property
-    def routing_panel(self) -> bool:
-        """**Whether the mixer shows the routing grid**: the tracks against
-        the master and the buses, a cell on where the track reaches that
-        destination. View > Routing (Alt+R); no edit."""
-        return bool(self._mixer().get("routing", False))
-
-    @routing_panel.setter
-    def routing_panel(self, on: bool) -> None:
-        if bool(on) != self.routing_panel:
-            self.verb("routing_panel")
+        return self._call("mixer")
 
     @property
     def solo_exclusive(self) -> bool:
@@ -1514,7 +1426,7 @@ class MultitrackEditor(Marking, HostedEditor):
     def lanes_shown(self) -> list:
         """**The tracks whose take lanes this window shows** as rows, as the
         `clausters.document.Track` of each, in the multitrack's order."""
-        ids = set(self._call("arrange_panel").get("lanes_shown", []))
+        ids = set(self._call("lanes").get("lanes_shown", []))
         if self.multitrack is None:
             return []
         return [t for t in self.multitrack.tracks if int(t._id) in ids]

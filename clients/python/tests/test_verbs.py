@@ -38,6 +38,7 @@ SCOPES = {"AUDIO": "audio", "WINDOW": "window", "MULTITRACK": "multitrack", "NOT
 #: Where each class a row may name lives, in each client.
 CLASSES = {
     "Editor": ("clausters.gui.editing.editor", "gui/editing/editor.ts"),
+    "HostedEditor": ("clausters.gui.editing.hosted", "gui/editing/hosted.ts"),
     "MultitrackEditor": ("clausters.gui.editing.multitrack", "gui/editing/multitrack.ts"),
     "MultitrackTransport": ("clausters.gui.editing.hosted", "gui/editing/hosted.ts"),
     "AudioEditor": ("clausters.gui.editing.audio", "gui/editing/audio.ts"),
@@ -60,14 +61,14 @@ def table() -> set:
     source = TABLE.read_text()
     # a row several scopes share is a constant of its own, named in each
     shared = dict(re.findall(
-        r'pub const ([A-Z_]+): Verb = (?:verb|toggle)\(\s*"([a-z0-9_]+)"', source))
+        r'pub const ([A-Z_]+): Verb = (?:verb|toggle)\(\s*"([a-z0-9_:]+)"', source))
     rows = set()
     for const, scope in SCOPES.items():
         body = re.search(rf"pub const {const}: &\[Verb\] = &\[(.*?)\n\];", source, re.S)
         assert body, f"no {const} in {TABLE.name}"
         # a row is `verb(name, ..)`, `toggle(name, ..)` or `choice(group, name, ..)`
         rows |= {(scope, verb) for verb in re.findall(
-            r'(?:verb|toggle|choice\(\s*"[a-z_]+",)\(?\s*"([a-z0-9_]+)"', body[1])}
+            r'(?:verb|toggle|choice\(\s*"[a-z_]+",)\(?\s*"([a-z0-9_:]+)"', body[1])}
         rows |= {(scope, shared[name]) for name in re.findall(r"^\s*([A-Z_]+),$", body[1], re.M)}
     return rows
 

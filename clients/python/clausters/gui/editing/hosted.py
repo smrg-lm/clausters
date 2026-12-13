@@ -445,6 +445,34 @@ class HostedEditor(WindowVerbs):
         # with no window the verb itself refuses
         return str(path) if self.host is None else self.host._sent(path)
 
+    # ---- its panels ----
+
+    @property
+    def panels(self) -> dict:
+        """**The window's panels**, by name, each with whether it is shown:
+        the audio editor's ``files``, ``spectrogram_settings``, ``processes``
+        and ``gain_envelope``; the multitrack's ``sources``, ``inspector``,
+        ``effects``, ``arrange``, ``mixer`` and ``routing``; the roll's
+        ``events`` and ``display``."""
+        return dict(self._call("panels"))
+
+    def show_panel(self, name: str) -> bool:
+        """**Show the panel** ``name`` (`panels`), as its View menu entry
+        does; no edit. Answers once the window is drawn with it, and raises
+        `ValueError` with the reason when the window has no panel by that
+        name."""
+        return self.verb(f"show_panel:{name}")
+
+    def hide_panel(self, name: str) -> bool:
+        """**Hide the panel** ``name``, as its close mark does; no edit.
+        Raises `ValueError` when the window has no panel by that name."""
+        return self.verb(f"hide_panel:{name}")
+
+    def toggle_panel(self, name: str) -> bool:
+        """**Show the panel** ``name`` **if it is hidden, hide it if it is
+        shown**: what its View menu entry and its key do; no edit."""
+        return self.verb(f"toggle_panel:{name}")
+
     # ---- the history its window walks ----
 
     def undo(self) -> bool:

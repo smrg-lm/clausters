@@ -94,7 +94,7 @@ session.gui()          # the host, which holds the multitrack
 editor = open_app(saved, title="sources")
 
 tone = editor.import_audio([TONE, CHORD], place=False)[0]
-editor.sources_panel = True
+editor.show_panel("sources")
 
 # %% [markdown]
 # ## Placed, and inspected

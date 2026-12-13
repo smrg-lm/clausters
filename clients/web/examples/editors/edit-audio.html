@@ -282,9 +282,9 @@ behind the dialog; in its name field it undoes the typing.
         $("focus-first").disabled = false;
         $("focus-first").onclick = () => editor.focusFile(0);
         $("hide-files").disabled = false;
-        $("hide-files").onclick = () => editor.hideFiles();
+        $("hide-files").onclick = () => editor.hidePanel("files");
         $("show-files").disabled = false;
-        $("show-files").onclick = () => editor.showFiles();
+        $("show-files").onclick = () => editor.showPanel("files");
         $("close-file").disabled = false;
         $("close-file").onclick = () => editor.closeFile();
 

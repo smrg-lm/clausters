@@ -602,7 +602,7 @@ mod tests {
         assert!(panel(&mut e));
         // **one column beside the take**: the processes' section and the
         // envelope's, one under the other, as the multitrack's
-        e.turn_verb(&json!({"verb": "show_processes"}), 1)
+        e.turn_verb(&json!({"verb": "show_panel:processes"}), 1)
             .unwrap()
             .unwrap();
         let tree: Value = serde_json::from_str(&call_json(&mut e, &window)).unwrap();
@@ -623,7 +623,7 @@ mod tests {
         let mut found = Vec::new();
         columns(&tree, &mut found);
         assert_eq!(found, [vec!["Processes".to_string(), PANEL.to_string()]]);
-        e.turn_verb(&json!({"verb": "hide_processes"}), 1)
+        e.turn_verb(&json!({"verb": "hide_panel:processes"}), 1)
             .unwrap()
             .unwrap();
         e.act(

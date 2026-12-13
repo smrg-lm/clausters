@@ -334,7 +334,7 @@ file into the multitrack's `audio/` folder first.
 
 ```python
 sources = editor.import_audio(["pad.wav", "voice.wav"], place=False)
-editor.sources_panel = True
+editor.show_panel("sources")
 editor.place(sources, at=16.0)          # each on a new track
 editor.import_midi(["line.mid"], at=0.0)
 print(editor.file_info(sources[0]))     # what the inspector shows
@@ -343,7 +343,7 @@ print(editor.analyze(sources[0]))       # Process → Analyze statistics
 
 ```javascript
 const sources = await editor.importAudio(["pad.wav", "voice.wav"], { place: false });
-await editor.setSourcesPanel(true);
+await editor.showPanel("sources");
 await editor.place(sources, { at: 16.0 });       // each on a new track
 await editor.importMidi(["line.mid"], { at: 0.0 });
 console.log(await editor.fileInfo(sources[0]));  // what the inspector shows
@@ -424,7 +424,7 @@ The window's own verbs do what the effects panel does, over the chain of
 `owner` (`"master"`, a track or a region) or the one the panel shows:
 
 ```python
-editor.effects_panel = True
+editor.show_panel("effects")
 editor.insert_effect("verb", owner=track)
 editor.set_effect(verb, "room", 0.8, owner=track)
 editor.bypass_effect(verb, owner=track)
@@ -433,7 +433,7 @@ editor.open_effect_editor(verb, owner=track)   # a plugin's own window
 ```
 
 ```javascript
-await editor.setEffectsPanel(true);
+await editor.showPanel("effects");
 await editor.insertEffect("verb", { owner: track });
 await editor.setEffect(verb, "room", 0.8, { owner: track });
 await editor.bypassEffect(verb, undefined, { owner: track });
@@ -476,7 +476,7 @@ multitrack.master.level = 0.8;
 The window's own verbs do what the mixer does:
 
 ```python
-editor.mixer_panel = True
+editor.show_panel("mixer")
 editor.new_bus(track, name="Reverb")
 editor.add_send(other, bus, tap="pre_fader", level=0.7)
 editor.set_output(other, bus)
@@ -486,7 +486,7 @@ editor.fold()
 ```
 
 ```javascript
-await editor.setMixerPanel(true);
+await editor.showPanel("mixer");
 await editor.newBus(track, { name: "Reverb" });
 await editor.addSend(other, bus, { tap: "pre_fader", level: 0.7 });
 await editor.setOutput(other, bus);
@@ -635,7 +635,7 @@ editor.show_lanes(track)                            # its lanes as rows
 editor.promote(track.take_lanes[1], 2.0, 4.0)       # into the comp
 editor.play_lane(track.take_lanes[1])
 editor.next_alternate(box)                          # the next take of its span
-editor.arrange_panel = True                         # View > Arrange
+editor.show_panel("arrange")                       # View > Arrange
 editor.explode_lanes(track)
 editor.save_template(track, "vocal.cltrack")
 editor.add_from_template("vocal.cltrack", name="vocal 2")
@@ -659,7 +659,7 @@ await editor.showLanes(track);
 await editor.promote(track.takeLanes.item(1), 2.0, 4.0);
 await editor.playLane(track.takeLanes.item(1));
 await editor.nextAlternate(box);
-await editor.setArrangePanel(true);
+await editor.showPanel("arrange");
 await editor.explodeLanes(track);
 await editor.saveTemplate(track, "vocal.cltrack");
 await editor.addFromTemplate("vocal.cltrack", { name: "vocal 2" });
@@ -714,15 +714,14 @@ Beside the members every application shares
 | `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
-| `sources_panel`, `analyze(source)`, `file_info(source)` | `sourcesPanel()`, ... | the list of sources |
-| `inspector_panel` | `inspectorPanel()`, `setInspectorPanel(on)` | the inspector of the boxes held |
+| `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `sources`, `inspector`, `effects`, `arrange`, `mixer`, `routing` |
 | `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |
 | `add_section`, `copy_section`, `delete_section`, `set_chain`, `flatten_chain` | `addSection`, ... | sections and the chain |
 | `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `save_template`, `add_from_template` | `takeSnapshot`, ... | mix snapshots and track templates |
-| `arrange_panel` | `arrangePanel()`, `setArrangePanel(on)` | the panel of sections, the chain, snapshots and take lanes |
-| `effects_panel`, `show_effects(owner, processes=False)` | `effectsPanel()`, `setEffectsPanel(on)`, `showEffects(owner, { processes })` | the effects panel, and the chain it shows: a box's processes with `processes` |
+| `show_effects(owner, processes=False)` | `showEffects(owner, { processes })` | the effects panel, and the chain it shows: a box's processes with `processes` |
 | `render(...)`, `mixdown(path)`, `stems(folder)`, `render_in_place(regions)`, `glue(regions)` | `render({...})`, `mixdown`, `stems`, `renderInPlace`, `glue` | renders: File → Export, Edit, Process → Render... |
 | `freeze(track)`, `unfreeze(track)` | the same | a track played from a render of itself |
 | `process(region, processes)`, `clear_processes(region)` | `process`, `clearProcesses` | a box's processes, applied offline |

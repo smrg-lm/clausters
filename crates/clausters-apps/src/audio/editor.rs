@@ -649,28 +649,24 @@ impl Converse for AudioEditor {
             ));
             return true;
         }
-        if matches!(
-            message.tag.as_str(),
-            "toggle_files" | "spectrogram_settings" | "processes" | "envelope" | "close_file"
-        ) {
+        if let Some(asked) = crate::panels::turn(self, &message.tag, out) {
             out.turn = Kind::Route;
-            let mut asked = (None, Vec::new());
-            if message.tag == "toggle_files" {
-                self.window_state.files_visible = !self.window_state.files_visible;
-                out.restructure = true;
-            } else if message.tag == "spectrogram_settings" {
-                self.window_state.settings_visible = !self.window_state.settings_visible;
-                out.restructure = true;
-            } else if message.tag == "processes" {
-                let shown = !self.window_state.processes_visible;
-                self.show_processes(shown);
-                out.restructure = true;
-            } else if message.tag == "envelope" {
-                asked = self.show_envelope(!self.envelope_panel(), out);
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                asked.0,
+                asked.1,
+            ));
+            return true;
+        }
+        if matches!(message.tag.as_str(), "envelope" | "close_file") {
+            out.turn = Kind::Route;
+            let asked = if message.tag == "envelope" {
+                self.show_envelope(!self.envelope_panel(), out)
             } else {
                 // by the rule a close asks by
-                asked = crate::closing::change_file(self, crate::closing::FileChange::Close, out);
-            }
+                crate::closing::change_file(self, crate::closing::FileChange::Close, out)
+            };
             out.answer = Some(conversation::answer(
                 message.seq,
                 out.version,
@@ -839,17 +835,63 @@ pub struct Follow {
 
 /// **Whether `verb` is the window's own**, which an editor with no file open
 /// still answers: every application's
-/// ([`NEEDS_NO_FILE`](crate::chrome::NEEDS_NO_FILE)), its ruler, its file
-/// list and its settings.
+/// ([`NEEDS_NO_FILE`](crate::chrome::NEEDS_NO_FILE)), its ruler, and its
+/// panels that need no file: the file list and the settings.
 fn is_window_s(verb: &str) -> bool {
-    const ALSO: &[&str] = &[
-        "ruler_beats",
-        "ruler_time",
-        "ruler_samples",
-        "toggle_files",
-        "spectrogram_settings",
-    ];
-    crate::chrome::NEEDS_NO_FILE.contains(&verb) || ALSO.contains(&verb)
+    const ALSO: &[&str] = &["ruler_beats", "ruler_time", "ruler_samples"];
+    crate::chrome::NEEDS_NO_FILE.contains(&verb)
+        || ALSO.contains(&verb)
+        || [
+            crate::panels::SHOW,
+            crate::panels::HIDE,
+            crate::panels::TOGGLE,
+        ]
+        .contains(&verb)
+        || crate::panels::asked(verb).is_some_and(|a| WINDOW_PANELS.contains(&a.name))
+}
+
+/// The panels an editor with no file open still shows and hides.
+const WINDOW_PANELS: &[&str] = &[FILES_PANEL, SETTINGS_PANEL];
+
+/// The file list's panel, beside the editing view.
+pub const FILES_PANEL: &str = "files";
+/// The spectrogram's settings beside the take.
+pub const SETTINGS_PANEL: &str = "spectrogram_settings";
+/// The processes' panel beside the take.
+pub const PROCESSES_PANEL: &str = "processes";
+/// The gain curve's panel, shown with the curve over the take.
+pub const ENVELOPE_PANEL: &str = "gain_envelope";
+
+/// **The audio editor's panels**: the file list, the spectrogram's
+/// settings, the processes and the gain curve's.
+impl crate::panels::Panels for AudioEditor {
+    type Out = Outcome;
+
+    fn panels(&self) -> Vec<(&'static str, bool)> {
+        vec![
+            (FILES_PANEL, self.window_state.files_visible),
+            (SETTINGS_PANEL, self.window_state.settings_visible),
+            (PROCESSES_PANEL, self.window_state.processes_visible),
+            (ENVELOPE_PANEL, self.envelope_panel()),
+        ]
+    }
+
+    fn show_panel(
+        &mut self,
+        name: &str,
+        shown: bool,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        match name {
+            FILES_PANEL => self.window_state.files_visible = shown,
+            SETTINGS_PANEL => self.window_state.settings_visible = shown,
+            PROCESSES_PANEL => self.set_processes_shown(shown),
+            ENVELOPE_PANEL => return self.show_envelope(shown, out),
+            _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
+        }
+        out.restructure = true;
+        (None, Vec::new())
+    }
 }
 
 /// Why a take's ruler counts no bars and beats.
@@ -870,14 +912,9 @@ const EMPTY_VERBS: &[&str] = &[
     "open_file",
     "focus_file",
     "close_file",
-    "show_files",
-    "hide_files",
-    "toggle_files",
     "spectrogram",
     "set_spectrogram",
-    "show_spectrogram_settings",
-    "hide_spectrogram_settings",
-    "toggle_spectrogram_settings",
+    "panels",
     "playing",
     "props",
     "event",

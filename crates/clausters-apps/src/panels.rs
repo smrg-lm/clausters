@@ -16,7 +16,144 @@
 //! menu's groups are. The score's palettes are a column of palettes, each
 //! its own section.
 
+use clausters_editing::conversation::Correction;
 use serde_json::{Map, Value, json};
+
+/// **The verb that shows a panel**, by its name: `show_panel:<name>` as a
+/// window's verb (a script's `show_panel(name)`, which reaches the window
+/// as its key or its menu entry would).
+pub const SHOW: &str = "show_panel";
+
+/// The verb that hides a panel, by its name: `hide_panel:<name>`.
+pub const HIDE: &str = "hide_panel";
+
+/// **The verb that shows a panel or hides it**, by its name:
+/// `toggle_panel:<name>`, what a View menu's entry for the panel and its key
+/// name ([`entry`]).
+pub const TOGGLE: &str = "toggle_panel";
+
+/// **An application's panels, by name**: what the three verbs over every
+/// panel ask of an application, and all they ask. The verbs themselves are
+/// [`turn`], written once; an application says which panels its window
+/// has and shows or hides one.
+pub trait Panels {
+    /// What a window's turn carries back besides the answer.
+    type Out;
+
+    /// **The window's panels**, each name with whether it is shown, in the
+    /// order its View menu lists them.
+    fn panels(&self) -> Vec<(&'static str, bool)>;
+
+    /// **Panel `name` shown, or hidden**: one of [`Panels::panels`], and
+    /// only asked when that changes it. The window's own state: no edit.
+    fn show_panel(
+        &mut self,
+        name: &str,
+        shown: bool,
+        out: &mut Self::Out,
+    ) -> (Option<String>, Vec<Correction>);
+}
+
+/// **A panel verb performed**: `show_panel:<name>`, `hide_panel:<name>` or
+/// `toggle_panel:<name>`, from a key, a menu entry or a script. `None` when
+/// `verb` is no panel verb; refused with the reason when the window has no
+/// panel by that name, and nothing changed when it already stands so.
+pub fn turn<P: Panels + ?Sized>(
+    app: &mut P,
+    verb: &str,
+    out: &mut P::Out,
+) -> Option<(Option<String>, Vec<Correction>)> {
+    let asked = asked(verb)?;
+    let Some(shown) = shown(app, asked.name) else {
+        return Some((Some(no_panel(asked.name)), Vec::new()));
+    };
+    let (now, changed) = asked.of(shown);
+    if !changed {
+        return Some((None, Vec::new()));
+    }
+    Some(app.show_panel(asked.name, now, out))
+}
+
+/// Whether panel `name` is shown; `None` when the window has none by that
+/// name.
+pub fn shown<P: Panels + ?Sized>(app: &P, name: &str) -> Option<bool> {
+    app.panels()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, shown)| shown)
+}
+
+/// **What a panel's entry reads as checked**: the panel shown, for the verb
+/// of its View menu entry ([`entry`]); `None` for any other verb.
+pub fn checked<P: Panels + ?Sized>(app: &P, verb: &str) -> Option<bool> {
+    shown(app, entry_of(verb)?)
+}
+
+/// **The window's panels as a client reads them**: each name with whether
+/// it is shown.
+pub fn read<P: Panels + ?Sized>(app: &P) -> Value {
+    Value::Object(
+        app.panels()
+            .into_iter()
+            .map(|(name, shown)| (name.to_string(), Value::Bool(shown)))
+            .collect(),
+    )
+}
+
+/// The read a client asks a window's panels by (`HostedEditor.panels`).
+pub const READ: &str = "panels";
+
+/// **What a panel verb asks**: the panel it names, and whether it is to be
+/// shown, hidden or switched (`None`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asked<'a> {
+    pub name: &'a str,
+    pub shown: Option<bool>,
+}
+
+impl Asked<'_> {
+    /// **The panel's state after it**, from `shown` before. Answers the
+    /// state, and whether it changed.
+    #[must_use]
+    pub fn of(&self, shown: bool) -> (bool, bool) {
+        let now = self.shown.unwrap_or(!shown);
+        (now, now != shown)
+    }
+}
+
+/// **The panel verb `verb` names**, as a window's verb carries it: `None`
+/// for any other verb.
+#[must_use]
+pub fn asked(verb: &str) -> Option<Asked<'_>> {
+    let (head, name) = verb.split_once(':')?;
+    let shown = match head {
+        SHOW => Some(true),
+        HIDE => Some(false),
+        TOGGLE => None,
+        _ => return None,
+    };
+    (!name.is_empty()).then_some(Asked { name, shown })
+}
+
+/// **The verb of panel `name`'s entry**: what its View menu entry and its
+/// key perform, and what the window's actions say it checked by.
+#[must_use]
+pub fn entry(name: &str) -> String {
+    format!("{TOGGLE}:{name}")
+}
+
+/// **Whether `verb` is a panel's entry**, and which panel's: what reads a
+/// window's actions asks of it.
+#[must_use]
+pub fn entry_of(verb: &str) -> Option<&str> {
+    verb.strip_prefix(TOGGLE)?.strip_prefix(':')
+}
+
+/// Why a panel verb is refused when the window has no panel of that name.
+#[must_use]
+pub fn no_panel(name: &str) -> String {
+    format!("this window has no panel named {name}")
+}
 
 /// **Whether a button's report is its command.** A button says two things
 /// for each press: its value, a control signal that rises and falls with

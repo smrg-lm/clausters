@@ -164,7 +164,7 @@ the folders does it to every folder), no edit and nothing heard otherwise.</div>
         log(`buses: ${JSON.stringify(editor.multitrack.buses)}`);
         log(`sends: ${JSON.stringify(first.sends)} ${JSON.stringify(second.sends)} bus track fed by ${busTrack.feed}`);
 
-        await editor.setMixerPanel(true);
+        await editor.showPanel("mixer");
         await editor.transport.play();
 
         // ---- a solo keeps its path ----

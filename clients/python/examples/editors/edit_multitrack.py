@@ -324,7 +324,7 @@ session = Session.live()
 session.gui()          # the host, which holds the multitrack
 editor = open_app(saved, title="multitrack")
 #: **The inspector of the boxes held**, right of the tracks: select a box.
-editor.inspector_panel = True
+editor.show_panel("inspector")
 
 # %% [markdown]
 # ## The script's multitrack is the window's

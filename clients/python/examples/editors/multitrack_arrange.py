@@ -151,8 +151,8 @@ print("level:", track.level)
 editor.save_template(track, os.path.join(OUT, "multitrack_arrange.cltrack"))
 editor.automation_mode("touch", [track])
 
-editor.arrange_panel = True
-editor.mixer_panel = True
+editor.show_panel("arrange")
+editor.show_panel("mixer")
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):

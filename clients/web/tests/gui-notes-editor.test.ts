@@ -229,10 +229,8 @@ test("the transport, the grid and the verbs are calls to the application", async
     assert.equal(await editor.monophonic(), false);
     await editor.setMonophonic(true);
     assert.ok(host.calls.some((c) => c.do?.verb === "set" && c.do.call.monophonic === true));
-    assert.equal(await editor.eventsPanel(), false);
-    await editor.setEventsPanel(true);
-    assert.equal(await editor.displayPanel(), false);
-    await editor.setDisplayPanel(true);
+    await editor.showPanel("events");
+    await editor.togglePanel("display");
     await editor.setDisplay({ slurs: "band" });
     assert.ok(host.calls.some((c) => c.do?.verb === "set" && c.do.call.display?.slurs === "band"));
     assert.equal(await editor.split(), true);
@@ -240,7 +238,7 @@ test("the transport, the grid and the verbs are calls to the application", async
     assert.equal((await editor.stepUp()) && (await editor.stepDown()) && (await editor.octaveUp()) && (await editor.octaveDown()), true);
     assert.equal((await editor.selectPitch()) && (await editor.selectChannel()) && (await editor.selectVoice()) && (await editor.selectStaff()), true);
     assert.deepEqual(host.verbs, [
-        "events_panel", "display_settings", "split", "unjoin", "step_up", "step_down", "octave_up", "octave_down",
+        "show_panel:events", "toggle_panel:display", "split", "unjoin", "step_up", "step_down", "octave_up", "octave_down",
         "select_pitch", "select_channel", "select_voice", "select_staff",
     ]);
     await editor.close();

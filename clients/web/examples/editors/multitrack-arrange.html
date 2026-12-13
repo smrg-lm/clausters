@@ -177,8 +177,8 @@ Ctrl+Z takes back each.</div>
         await editor.saveTemplate(track, "out/multitrack_arrange.cltrack");
         await editor.automationMode("touch", [track]);
 
-        await editor.setArrangePanel(true);
-        await editor.setMixerPanel(true);
+        await editor.showPanel("arrange");
+        await editor.showPanel("mixer");
 
         log("play, and move the fader in Touch");
         // The script's ending: there `wait()` blocks so the process stays alive

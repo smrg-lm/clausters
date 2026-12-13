@@ -819,7 +819,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * with a folder: an untitled one outside a project refuses them, saying so.
      *
      * With `place: false` the files are only the multitrack's sources, on no
-     * track: its list of sources ({@link sourcesPanel}) shows them, to be
+     * track: its list of sources (the `sources` panel) shows them, to be
      * placed later with {@link place} or by dragging them onto the tracks.
      *
      * Resolves to the sources the files became, in order, once they are
@@ -874,72 +874,6 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     // ---- the sources ----
-
-    /**
-     * **Whether the list of the multitrack's sources is shown**, left of the
-     * tracks: every take of its table with how many regions read it and its
-     * shape, and the inspector of the one chosen under it. Its rows are
-     * dragged onto the tracks to place them, and a double click opens the
-     * file in the audio editor. View > Sources shows and hides it, and
-     * setting it is no edit.
-     */
-    async sourcesPanel(): Promise<boolean> {
-        return Boolean((await this.coreCall("sources_panel")).shown ?? false);
-    }
-
-    /** Shows or hides the list of the sources: no edit. */
-    async setSourcesPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.sourcesPanel())) await this.verb("sources_panel");
-    }
-
-    /**
-     * **Whether the inspector of the boxes held is shown**, right of the
-     * tracks: where they are and how long, their level, pan, fades, mute and
-     * color, each field what the boxes held share or marked as varying. A
-     * value typed there moves each box held by what the shown value moved, or
-     * with *Relative* off is set on every one, in one entry of the history.
-     * View > Inspector shows and hides it.
-     */
-    async inspectorPanel(): Promise<boolean> {
-        return Boolean((await this.coreCall("inspector_panel")).shown ?? false);
-    }
-
-    /** Shows or hides the inspector of the boxes held: no edit. */
-    async setInspectorPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.inspectorPanel())) await this.verb("inspector_panel");
-    }
-
-    /**
-     * **Whether the effects' panel is shown**, right of the tracks: the
-     * browser over the engine's defs, by kind, tag, family and name; the
-     * chain of the master, a track or the box held; and the controls of the
-     * effect chosen in it. View > Effects (Alt+E) shows and hides it.
-     */
-    async effectsPanel(): Promise<boolean> {
-        return Boolean((await this.coreCall("effects_panel")).shown ?? false);
-    }
-
-    /** Shows or hides the effects' panel: no edit. */
-    async setEffectsPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.effectsPanel())) await this.verb("effects_panel");
-    }
-
-    /**
-     * **Whether the arrangement's panel is shown**, right of the tracks: the
-     * sections and the chain, the mix snapshots and the take lanes of the
-     * track held, each list with buttons over the row chosen in it, which
-     * call the verbs of this handler (`copySection`, `setChain`,
-     * `flattenChain`, `takeSnapshot`, `recallSnapshot`, `playLane`,
-     * `promote` ...). View > Arrange shows and hides it.
-     */
-    async arrangePanel(): Promise<boolean> {
-        return Boolean((await this.coreCall("arrange_panel")).shown ?? false);
-    }
-
-    /** Shows or hides the arrangement's panel: no edit. */
-    async setArrangePanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.arrangePanel())) await this.verb("arrange_panel");
-    }
 
     /**
      * **One verb over a chain**, as the effects' panel does it, over the
@@ -1021,36 +955,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     private async mixer(): Promise<Record<string, unknown>> {
-        return (await this.coreCall("mixer_panel")) as Record<string, unknown>;
-    }
-
-    /**
-     * **Whether the mixer is shown**, under the tracks: a strip per track (its
-     * input, its inserts, its sends at their taps, its pan, its fader and
-     * meter, its mute, solo and solo safe, its output) and the master's, the
-     * same state the headers draw. View > Mixer (Alt+M) shows and hides it.
-     */
-    async mixerPanel(): Promise<boolean> {
-        return Boolean((await this.mixer()).shown ?? false);
-    }
-
-    /** Shows or hides the mixer: no edit. */
-    async setMixerPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.mixerPanel())) await this.verb("mixer_panel");
-    }
-
-    /**
-     * **Whether the mixer shows the routing grid**: the tracks against the
-     * master and the buses, a cell on where the track reaches that
-     * destination. View > Routing (Alt+R).
-     */
-    async routingPanel(): Promise<boolean> {
-        return Boolean((await this.mixer()).routing ?? false);
-    }
-
-    /** Shows or hides the routing grid: no edit. */
-    async setRoutingPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.routingPanel())) await this.verb("routing_panel");
+        return (await this.coreCall("mixer")) as Record<string, unknown>;
     }
 
     /**
@@ -1761,7 +1666,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * {@link Track} of each, in the multitrack's order.
      */
     async lanesShown(): Promise<Track[]> {
-        const ids = new Set(((await this.coreCall("arrange_panel")).lanes_shown as number[] | undefined) ?? []);
+        const ids = new Set(((await this.coreCall("lanes")).lanes_shown as number[] | undefined) ?? []);
         if (this.multitrack === null) return [];
         return [...this.multitrack.tracks].filter((t) => ids.has(t.ident));
     }

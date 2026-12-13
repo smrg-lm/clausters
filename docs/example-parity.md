@@ -124,7 +124,6 @@ to.
 | — | `setLayer` | `idiom` — the layer an audio editor's hand edits. A script assigns the property (`editor.layer = "take"`), which is no call; in a page the setter reaches the application and has to be awaited, so the same act is a method, as `setSpan` is |
 | — | `setTool` | `idiom` — the tool a roll's plain press uses. A script assigns the property (`editor.tool = "draw"`), which is no call; in a page the setter reaches the application and has to be awaited, so the same act is a method, as `setLayer` is |
 | — | `tool` | `idiom` — the tool a roll's plain press uses: a read of the application the GUI host holds. A script reads the property, which asks the application and blocks for the answer; a page awaits it, so the same read is a method (`bindings.md`, the client surface's two shapes) |
-| — | `setDisplayPanel` | `idiom` — the roll's display panel shown or hidden. A script assigns the property (`roll.display_panel = True`), which is no call; in a page the setter reaches the application and has to be awaited, so the same act is a method, as `setLayer` is |
 
 ## What one side of a pair says alone
 

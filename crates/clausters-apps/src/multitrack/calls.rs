@@ -34,16 +34,13 @@ pub enum Call {
     Settle,
     Announce,
     Acknowledge(i64, Option<String>),
-    /// Whether the list of the sources is shown.
-    SourcesPanel,
-    /// Whether the inspector of the boxes held is shown.
-    InspectorPanel,
-    /// Whether the effects' panel is shown.
-    EffectsPanel,
-    /// Whether the arrangement's panel is shown.
-    ArrangePanel,
-    /// Whether the mixer, its routing grid and an exclusive solo are on.
-    MixerPanel,
+    /// The window's panels, each with whether it is shown.
+    Panels,
+    /// The tracks whose take lanes the window shows.
+    Lanes,
+    /// The mixer's own state: an exclusive solo, the folders folded, a
+    /// quick link.
+    Mixer,
     /// What the inspector shows of a source, and its statistics.
     FileInfo(SourceId),
     Unknown,
@@ -134,11 +131,9 @@ impl Call {
                     .filter(|(a, b)| b > a),
             ),
             "settle" => Self::Settle,
-            "sources_panel" => Self::SourcesPanel,
-            "inspector_panel" => Self::InspectorPanel,
-            "effects_panel" => Self::EffectsPanel,
-            "arrange_panel" => Self::ArrangePanel,
-            "mixer_panel" => Self::MixerPanel,
+            crate::panels::READ => Self::Panels,
+            "lanes" => Self::Lanes,
+            "mixer" => Self::Mixer,
             "file_info" => Self::FileInfo(SourceId(get("source").as_u64().unwrap_or(u64::MAX))),
             "announce" => Self::Announce,
             "acknowledge" => {
@@ -153,6 +148,7 @@ impl Call {
         match self {
             Self::Sync(sync) => sync.multitrack.is_none(),
             Self::Grid
+            | Self::Panels
             | Self::Policies
             | Self::Dialogs
             | Self::Clock(_)
@@ -255,16 +251,11 @@ impl Call {
                 serde_json::to_value(editor.acknowledge(*seq, version, reason.clone()))
                     .unwrap_or(Value::Null)
             }
-            Self::SourcesPanel => json!({"shown": editor.sources_panel()}),
-            Self::InspectorPanel => json!({"shown": editor.inspector_panel()}),
-            Self::EffectsPanel => json!({"shown": editor.effects_panel()}),
-            Self::ArrangePanel => json!({
-                "shown": editor.arrange_panel(),
+            Self::Panels => crate::panels::read(editor),
+            Self::Lanes => json!({
                 "lanes_shown": editor.lanes_shown().iter().map(|id| id.0).collect::<Vec<_>>(),
             }),
-            Self::MixerPanel => json!({
-                "shown": editor.mixer_panel(),
-                "routing": editor.routing_panel(),
+            Self::Mixer => json!({
                 "solo_exclusive": editor.solo_exclusive(),
                 "folded": editor.folded().iter().map(|id| id.0).collect::<Vec<_>>(),
                 "quick_link": editor.quick_link().is_some(),

@@ -16,8 +16,8 @@ use clausters_core::analysis::statistics::Report;
 use clausters_document::multitrack::import::Imported;
 use clausters_document::timebase::Second;
 
-/// The verb that shows and hides the list, View > Sources.
-pub const SOURCES_PANEL_VERB: &str = "sources_panel";
+/// The list of the sources, View > Sources.
+pub const SOURCES_PANEL: &str = "sources";
 /// The verb that measures the chosen source's statistics.
 pub const ANALYZE_VERB: &str = "analyze";
 /// The list's name among the window's widgets.
@@ -403,15 +403,6 @@ impl MultitrackEditor {
     }
 
     /// **The list shown or hidden**: the window is drawn again with it.
-    pub(super) fn toggle_sources(
-        &mut self,
-        out: &mut Outcome,
-    ) -> (Option<String>, Vec<Correction>) {
-        self.sources_panel = !self.sources_panel;
-        out.restructure = true;
-        (None, Vec::new())
-    }
-
     /// **A carry let go over the tracks** (`"dropped" kind items place`):
     /// the multitrack's own sources, placed; files, imported there. The
     /// track is named by its id, `null` under the last one.

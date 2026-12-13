@@ -238,7 +238,7 @@ roll.grid = 0.5                 # an eighth
 roll.snap_to_grid = True
 roll.monophonic = True          # one note at a time in a line
 roll.channel = 0                # the channel a drawn note lands on
-roll.events_panel = True        # the inspector and the list of events
+roll.show_panel("events")      # the inspector and the list of events
 ```
 
 ```javascript
@@ -247,10 +247,10 @@ await roll.setGrid(0.5);        // an eighth
 await roll.setSnapToGrid(true);
 await roll.setMonophonic(true); // one note at a time in a line
 await roll.setChannel(0);       // the channel a drawn note lands on
-await roll.setEventsPanel(true);   // the inspector and the list of events
+await roll.showPanel("events");   // the inspector and the list of events
 ```
 
-`display_panel` and `set_display(...)` say how the roll draws what the
+The `display` panel and `set_display(...)` say how the roll draws what the
 sequence holds beyond its boxes (slurs, marks, the lanes under it).
 
 ## Files and history
@@ -299,7 +299,8 @@ Beside the members every application shares
 | `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
 | `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
 | `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)` | the conversions, as copies |
-| `events_panel`, `display_panel`, `display`, `set_display(...)` | the panels and the display settings |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | the panels, by name: `events`, `display` |
+| `display`, `set_display(...)` | the display settings |
 | `new_file()`, `open_file(path)`, `close_file()`, `save(path)` | the File menu |
 
 JavaScript calls `x()` to read a property and `setX(v)` to set it.

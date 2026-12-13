@@ -51,10 +51,10 @@ impl AudioEditor {
                     _ => None,
                 };
                 state.checked = match name {
+                    _ if crate::panels::entry_of(name).is_some() => {
+                        crate::panels::checked(self, name)
+                    }
                     "loop" => Some(view.looping),
-                    "toggle_files" => Some(self.window_state.files_visible),
-                    "spectrogram_settings" => Some(self.window_state.settings_visible),
-                    "processes" => Some(self.window_state.processes_visible),
                     "envelope" => Some(self.envelope_panel()),
                     _ if crate::ruler::Unit::of_verb(name).is_some() => {
                         self.window_state.ruler_unit.chosen_by(name)

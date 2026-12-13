@@ -489,8 +489,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "view_wave"),
             entry(app, "view_spectrogram"),
             entry(app, "view_both"),
-            entry(app, "toggle_files"),
-            entry(app, "spectrogram_settings"),
+            entry(app, "toggle_panel:files"),
+            entry(app, "toggle_panel:spectrogram_settings"),
         ]);
     }
     if app != App::Audio {
@@ -502,18 +502,18 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         view.push(entry(app, "grid_relative"));
     }
     if app == App::Notes {
-        view.push(entry(app, "events_panel"));
-        view.push(entry(app, "display_settings"));
+        view.push(entry(app, "toggle_panel:events"));
+        view.push(entry(app, "toggle_panel:display"));
     }
     if app == App::Multitrack {
         view.extend([
             sep(),
-            entry(app, "sources_panel"),
-            entry(app, "inspector_panel"),
-            entry(app, "effects_panel"),
-            entry(app, "arrange_panel"),
-            entry(app, "mixer_panel"),
-            entry(app, "routing_panel"),
+            entry(app, "toggle_panel:sources"),
+            entry(app, "toggle_panel:inspector"),
+            entry(app, "toggle_panel:effects"),
+            entry(app, "toggle_panel:arrange"),
+            entry(app, "toggle_panel:mixer"),
+            entry(app, "toggle_panel:routing"),
             entry(app, "reset_heights"),
             entry(app, "compact_tracks"),
         ]);
@@ -546,7 +546,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             vec![
                 entry(app, "reverse"),
                 sep(),
-                entry(app, "processes"),
+                entry(app, "toggle_panel:processes"),
                 entry(app, "process"),
                 sep(),
                 entry(app, "analyze"),
@@ -1131,7 +1131,7 @@ pub(crate) mod tests {
             processes,
             [
                 "reverse",
-                "processes",
+                "toggle_panel:processes",
                 "process",
                 "analyze",
                 "envelope",

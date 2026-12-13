@@ -27,11 +27,11 @@ reached from its menu bar or its toolbar:
   it **one lane** -- the velocities, or a curve -- with the **tabs that
   choose it right over it**, and the strip of OSC markers;
 - the **events panel** beside the roll (View > *Events and inspector*,
-  ``editor.events_panel = True``): the selected notes' time, length, pitch,
+  ``editor.show_panel("events")``): the selected notes' time, length, pitch,
   velocity and channel, which a value typed changes on all of them at once,
   and the list of every event, whose rows select their notes;
 - the **display panel** beside it (View > *Display settings*,
-  ``editor.display_panel = True``): how the roll draws what is beyond its
+  ``editor.show_panel("display")``): how the roll draws what is beyond its
   boxes -- slurs, marks, the pitch line, the notes' curves -- and which
   lanes the tabs offer;
 - the **status band** at the bottom: what a verb said, and what is under
@@ -316,7 +316,7 @@ def drawn():
     roll = phrased if phrased is not None else phrase()
     roll.select(roll.sequence.events[:3])
     roll.slur()
-    roll.display_panel = True
+    roll.show_panel("display")
     roll.set_display(slurs="band", marks="stacked", marks_place="inside")
     return roll
 

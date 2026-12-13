@@ -126,7 +126,7 @@ editor.copy_effects("master", owner=track)
 print([e.def_name for e in track.effects], [e.def_name for e in box.effects],
       [e.def_name for e in editor.multitrack.master.effects])
 
-editor.effects_panel = True
+editor.show_panel("effects")
 editor.show_effects(track)
 editor.transport.play()
 

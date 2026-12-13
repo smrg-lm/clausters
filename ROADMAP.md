@@ -171,11 +171,10 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **An application's panels in a dock of its own, `X78`-`X80`**
+- ⬜ **An application's panels in a dock of its own, `X79`-`X80`**
   *(`crates/clausters-apps/PLAN.md`, "An application's panels: a dock of
-  its own")*. Taken first: a panel's name and the three verbs over every
-  panel, every application moved at once, and the layout kept with the
-  project.
+  its own")*. Taken first: every application moved at once, and the layout
+  kept with the project.
 
 - ⬜ **The multitrack's open entries, each with the pass that touches it**
   *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,

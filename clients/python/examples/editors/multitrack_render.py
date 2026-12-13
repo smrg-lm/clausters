@@ -128,7 +128,7 @@ print([(e.def_name, e.values) for e in box.processes])
 editor.freeze(track)
 print("frozen:", track.frozen)
 
-editor.effects_panel = True
+editor.show_panel("effects")
 editor.show_effects(box, processes=True)   # the box's processes, as the hand chooses them
 
 # %% [markdown]
@@ -139,7 +139,7 @@ editor.show_effects(box, processes=True)   # the box's processes, as the hand ch
 # %%
 audio = open_app(SoundFile.open(MIX), title="mixdown")
 audio.process([Effect("darken")])
-audio.show_processes()
+audio.show_panel("processes")
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):

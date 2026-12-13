@@ -3087,7 +3087,7 @@ fn sources_dropped_on_the_tracks_are_placed_and_one_undo_takes_them() {
     let measured = f.open("drop", 2);
     f.land(measured.run, Ok(()));
     let ids = f.windowed(true);
-    let shown = f.gesture(39, 1, "sources_panel", json!([]));
+    let shown = f.gesture(39, 1, "toggle_panel:sources", json!([]));
     assert!(
         shown.effects.iter().any(|e| e["kind"] == "publish"),
         "the window is drawn again with the list: {shown:?}"
@@ -3208,7 +3208,7 @@ fn sound_files_dropped_on_the_sources_list_go_into_the_sources_only() {
     let measured = f.open("listed", 1);
     f.land(measured.run, Ok(()));
     let ids = f.windowed(true);
-    f.gesture(39, 1, "sources_panel", json!([]));
+    f.gesture(39, 1, "toggle_panel:sources", json!([]));
     let window = f.editor().clone().window(40, 41);
     fn find(tree: &Value, id: i32) -> Option<&Value> {
         if tree["id"] == id {
@@ -3302,7 +3302,7 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
     let ids = f.windowed(true);
     let items = json!([{"source": 1, "seconds": 0.1}, {"source": 2, "seconds": 0.1}]);
     f.drop(1, "sources", items, json!({"at": 1.0, "track": null}));
-    f.gesture(39, 2, "inspector_panel", json!([]));
+    f.gesture(39, 2, "toggle_panel:inspector", json!([]));
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(
         window.contains(r#""tell_marks":1"#),
@@ -3357,7 +3357,7 @@ fn a_plugin_s_effect_makes_its_def_where_it_is_missing() {
     let items = json!([{"source": 1, "seconds": 0.1}]);
     f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
     PLUGIN_HELD.store(true, Ordering::Relaxed);
-    f.gesture(39, 2, "effects_panel", json!([]));
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
     let track = f.editor().multitrack().tracks[0].id;
     f.gesture(
         39,
@@ -3391,7 +3391,7 @@ fn the_effects_panel_follows_the_defs_sent() {
     let measured = f.open("follow", 1);
     f.land(measured.run, Ok(()));
     f.windowed(true);
-    f.gesture(39, 2, "effects_panel", json!([]));
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
     assert!(f.editor().effects_panel());
     f.editing.follow_defs(&mut f.ids);
     assert!(
@@ -3405,7 +3405,7 @@ fn the_effects_panel_follows_the_defs_sent() {
         "drawn again"
     );
     assert!(f.editing.follow_defs(&mut f.ids).is_empty());
-    f.gesture(39, 3, "effects_panel", json!([]));
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
     assert!(!f.editor().effects_panel());
     DEF_STAMP.fetch_add(1, Ordering::Relaxed);
     assert!(
@@ -3426,7 +3426,7 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     let ids = f.windowed(true);
     let items = json!([{"source": 1, "seconds": 0.1}]);
     f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
-    let shown = f.gesture(39, 2, "effects_panel", json!([]));
+    let shown = f.gesture(39, 2, "toggle_panel:effects", json!([]));
     assert!(json!(shown.effects).to_string().contains("publish"));
     assert!(f.editor().effects_panel());
     let window = f.editor().clone().window(40, 41).to_string();
@@ -3495,7 +3495,7 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
         "insert_effect",
         json!([{"owner": {"track": track.0}, "def": "verb"}]),
     );
-    f.gesture(39, 3, "effects_panel", json!([]));
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
     f.gesture(
         39,
         4,
@@ -3727,7 +3727,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
     let (a, b) = (tracks(&f)[0].id, tracks(&f)[1].id);
 
-    f.gesture(39, 3, "mixer_panel", json!([]));
+    f.gesture(39, 3, "toggle_panel:mixer", json!([]));
     assert!(f.editor().mixer_panel());
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["mx:0:level"])));
@@ -3735,7 +3735,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     // **a strip under the tracks, scrolled sideways only**: the mixer, the
     // routing and the groups as tabs over one stack, the master's strip
     // first; the routing shown is the tab in view
-    f.gesture(39, 30, "routing_panel", json!([]));
+    f.gesture(39, 30, "toggle_panel:routing", json!([]));
     let window = f.editor().clone().window(40, 41);
     let band = find(&window, &|n| n["type"] == "plane" && n["axis"] == "x").expect("the band");
     assert_eq!(band["flow"], "row");
@@ -3756,7 +3756,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         told.contains(&format!(r#""widget":{}"#, ids["mx:pages"])) && told.contains(r#""index":2"#),
         "{told}"
     );
-    f.gesture(39, 31, "routing_panel", json!([]));
+    f.gesture(39, 31, "toggle_panel:routing", json!([]));
 
     // a bus from a send of the first track, by a script
     f.gesture(39, 4, "new_bus", json!([{"track": a.0, "name": "Reverb"}]));
@@ -3775,7 +3775,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     // **a strip's sends are added from a menu**, its caption no entry of it:
     // a new bus, or the bus there is; the strip says what it reads and
     // where it goes
-    f.gesture(39, 40, "routing_panel", json!([]));
+    f.gesture(39, 40, "toggle_panel:routing", json!([]));
     let window = f.editor().clone().window(40, 41);
     let adds = find(&window, &|n| n["id"] == ids["mx:1:send"]).expect("the send's button");
     assert_eq!(adds["type"], "button");
@@ -3807,7 +3807,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         find(&window, &|n| n["id"] == ids["mx:r2:1"]).is_none(),
         "no cell to itself"
     );
-    f.gesture(39, 41, "routing_panel", json!([]));
+    f.gesture(39, 41, "toggle_panel:routing", json!([]));
 
     // the second track's send, before the fader, from its menu
     f.gesture(ids["mx:1:send"], 5, "menu", json!(["send_to:0"]));
@@ -3888,7 +3888,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     // **the routing says where a track is heard**: a track the group sums
     // goes to the group's bus, its output and its cell say so, and the
     // master is reached by taking it out of the group, never by a cell
-    f.gesture(39, 26, "routing_panel", json!([]));
+    f.gesture(39, 26, "toggle_panel:routing", json!([]));
     let window = f.editor().clone().window(40, 41);
     let output = find(&window, &|n| n["id"] == ids["mx:1:output"]).expect("an output");
     assert_eq!(
@@ -3914,7 +3914,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
             .to_string()
             .contains("take it out of the group")
     );
-    f.gesture(39, 29, "routing_panel", json!([]));
+    f.gesture(39, 29, "toggle_panel:routing", json!([]));
 
     // folded by a script and unfolded by its header's toggle: the window's
     // state, so no edit, and the multitrack is told which
@@ -4100,7 +4100,7 @@ fn links_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     f.drop(3, "sources", items, json!({"at": 0.0, "track": null}));
     let tracks = |f: &Fixture| f.editor().multitrack().tracks.clone();
     let (a, b, c) = (tracks(&f)[0].id, tracks(&f)[1].id, tracks(&f)[2].id);
-    f.gesture(39, 4, "mixer_panel", json!([]));
+    f.gesture(39, 4, "toggle_panel:mixer", json!([]));
 
     // a link of the first two, by a script; the second's fader at half
     f.gesture(
@@ -4786,7 +4786,7 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
     curve.points = vec![flat(0.0), flat(10.0)];
     tracks[0].automation.push(curve);
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    f.gesture(39, 2, "mixer_panel", json!([]));
+    f.gesture(39, 2, "toggle_panel:mixer", json!([]));
     let window = f.editor().clone().window(40, 41);
     let fader = find(&window, &|n| n["id"] == ids["mx:0:level"]).expect("a fader");
     assert!(fader["reads"].is_i64(), "it reads the curve's bus: {fader}");
@@ -4872,14 +4872,14 @@ fn a_write_mode_records_a_hold_on_a_send_and_an_effect() {
         tracks[0].automation.push(curve);
     }
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    f.gesture(39, 4, "effects_panel", json!([]));
+    f.gesture(39, 4, "toggle_panel:effects", json!([]));
     f.gesture(
         39,
         5,
         "show_effects",
         json!([{"owner": {"track": track.0}}]),
     );
-    f.gesture(39, 6, "mixer_panel", json!([]));
+    f.gesture(39, 6, "toggle_panel:mixer", json!([]));
     let curve_at = |f: &Fixture, target: &CurveTarget, trim: bool, at: f64| {
         let tracks = mt(f).tracks;
         let curve = tracks[0]
@@ -4987,14 +4987,14 @@ fn a_switch_over_a_curve_latches_while_it_plays() {
         tracks[0].automation.push(curve);
     }
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    f.gesture(39, 3, "effects_panel", json!([]));
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
     f.gesture(
         39,
         4,
         "show_effects",
         json!([{"owner": {"track": track.0}}]),
     );
-    f.gesture(39, 5, "mixer_panel", json!([]));
+    f.gesture(39, 5, "toggle_panel:mixer", json!([]));
     let window = f.editor().clone().window(40, 41);
     for (name, kind) in [
         ("fx:ctl:1", "toggle"),
@@ -5070,7 +5070,7 @@ fn the_arrange_panel_s_buttons_are_the_timeline_s_verbs() {
     let items = json!([{"source": 1, "seconds": 0.1}]);
     f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
     let mt = |f: &Fixture| f.editor().multitrack().clone();
-    f.gesture(39, 2, "arrange_panel", json!([]));
+    f.gesture(39, 2, "toggle_panel:arrange", json!([]));
     assert!(f.editor().arrange_panel());
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["arrange:snapshots"])));
@@ -5241,7 +5241,7 @@ fn an_undone_insert_takes_its_row_from_the_effects_panel() {
     f.windowed(true);
     let items = json!([{"source": 1, "seconds": 0.1}]);
     f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
-    f.gesture(39, 2, "effects_panel", json!([]));
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
     f.gesture(
         39,
         3,
@@ -5355,4 +5355,46 @@ fn a_track_is_renamed_and_an_empty_name_gives_its_default() {
     assert_eq!(tracks(&f)[1].name.as_deref(), Some("Folder 1"), "no edit");
     f.import(json!({"verb": "undo"}));
     assert_eq!(tracks(&f).len(), 2, "the folder undone");
+}
+
+/// **The three verbs over the multitrack's panels**, by name: shown,
+/// hidden, switched, read by a client, and a name it has not refused with
+/// the window as it was. Showing the routing shows the mixer with it.
+#[test]
+fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
+    let mut f = Fixture::new();
+    let measured = f.open("panels", 2);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let read = |f: &Fixture, name: &str| {
+        crate::panels::shown(f.editor(), name).unwrap_or_else(|| panic!("{name}"))
+    };
+    let mut seq = 1;
+    for name in [
+        "sources",
+        "inspector",
+        "effects",
+        "arrange",
+        "mixer",
+        "routing",
+    ] {
+        let before = read(&f, name);
+        f.gesture(39, seq, &format!("toggle_panel:{name}"), json!([]));
+        assert_eq!(read(&f, name), !before, "{name}");
+        f.gesture(39, seq + 1, &format!("show_panel:{name}"), json!([]));
+        assert!(read(&f, name), "{name}");
+        f.gesture(39, seq + 2, &format!("hide_panel:{name}"), json!([]));
+        assert!(!read(&f, name), "{name}");
+        seq += 3;
+    }
+    f.gesture(39, seq, "show_panel:routing", json!([]));
+    assert!(read(&f, "mixer"), "the routing is a tab of the mixer");
+    let refused = f.gesture(39, seq + 1, "show_panel:events", json!([]));
+    assert!(
+        format!("{refused:?}").contains("no panel named events"),
+        "{refused:?}"
+    );
+    let panels = crate::panels::read(f.editor());
+    assert_eq!(panels["routing"], true);
+    assert_eq!(panels["sources"], false);
 }

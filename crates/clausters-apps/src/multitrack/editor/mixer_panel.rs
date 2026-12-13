@@ -23,11 +23,11 @@ use clausters_document::multitrack::routing::{self, mint_send};
 use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
 
-/// The verb that shows and hides the mixer, View > Mixer.
-pub const MIXER_PANEL_VERB: &str = "mixer_panel";
+/// The mixer, View > Mixer.
+pub const MIXER_PANEL: &str = "mixer";
 
-/// The verb that shows and hides the routing grid in the mixer.
-pub const ROUTING_VERB: &str = "routing_panel";
+/// The routing grid in the mixer, View > Routing.
+pub const ROUTING_PANEL: &str = "routing";
 
 /// The verb that makes a solo exclusive: a track soloed lets go of every
 /// other solo.
@@ -69,14 +69,11 @@ pub const SET_FOLDER_VERB: &str = "set_folder";
 /// them, and has no strip.
 pub const FOLDER_SUM_VERB: &str = "folder_sum";
 
-/// **The mixer's verbs**, by name: the panel, the grid and the solo's mode
-/// shown or chosen, the folders folded, and each edit of the routing, of
+/// **The mixer's verbs**, by name: the solo's mode chosen, the folders folded, and each edit of the routing, of
 /// where a strip is metered and of the master's width, which a script names
 /// with its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
 /// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`).
 pub const MIXER_VERBS: &[&str] = &[
-    MIXER_PANEL_VERB,
-    ROUTING_VERB,
     SOLO_EXCLUSIVE_VERB,
     "add_bus",
     "set_output",
@@ -310,6 +307,18 @@ impl MultitrackEditor {
     #[must_use]
     pub fn routing_panel(&self) -> bool {
         self.routing_panel
+    }
+
+    /// **The routing grid shown or hidden**: shown, it is the mixer's tab
+    /// in view, the mixer shown with it; hidden, the mixer's is.
+    pub(super) fn show_routing(&mut self, shown: bool) {
+        self.routing_panel = shown;
+        if shown {
+            self.mixer_panel = true;
+            self.mixer_tab = ROUTING_TAB;
+        } else if self.mixer_tab == ROUTING_TAB {
+            self.mixer_tab = MIXER_TAB;
+        }
     }
 
     /// **The panel's tabs**, by the name each shows: the routing's only
@@ -1688,23 +1697,6 @@ impl MultitrackEditor {
         }
         let args: Args = verb_args(values).unwrap_or_default();
         match tag {
-            MIXER_PANEL_VERB => {
-                self.mixer_panel = !self.mixer_panel;
-                out.restructure = true;
-                return (None, Vec::new());
-            }
-            ROUTING_VERB => {
-                self.routing_panel = !self.routing_panel;
-                // shown, it is the tab in view; hidden, the mixer's is
-                if self.routing_panel {
-                    self.mixer_panel = true;
-                    self.mixer_tab = ROUTING_TAB;
-                } else if self.mixer_tab == ROUTING_TAB {
-                    self.mixer_tab = MIXER_TAB;
-                }
-                out.restructure = true;
-                return (None, Vec::new());
-            }
             SOLO_EXCLUSIVE_VERB => {
                 self.solo_exclusive = !self.solo_exclusive;
                 return (None, Vec::new());

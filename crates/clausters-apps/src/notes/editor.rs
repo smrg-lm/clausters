@@ -293,13 +293,40 @@ pub struct NotesEditor {
 /// numbers it with: a window composed whole has it over the roll.
 pub const RULER: &str = "ruler";
 
-/// **The panel's switch**, as the window asks for it: the View menu's
-/// entry, or a client's `verb("events_panel")`.
-pub const PANEL_VERB: &str = "events_panel";
+/// **The panel of the events**: the inspector of the selected notes and
+/// the list of the sequence's events, beside the roll.
+pub const EVENTS_PANEL: &str = "events";
 
-/// **The display panel's switch**, as the window asks for it: the View
-/// menu's entry, or a client's `verb("display_settings")`.
-pub const DISPLAY_VERB: &str = "display_settings";
+/// **The display panel**: how the roll draws what the sequence holds
+/// beyond its boxes.
+pub const DISPLAY_PANEL: &str = "display";
+
+/// **The notes editor's panels**: the events and the display settings.
+impl crate::panels::Panels for NotesEditor {
+    type Out = Outcome;
+
+    fn panels(&self) -> Vec<(&'static str, bool)> {
+        vec![
+            (EVENTS_PANEL, self.panel),
+            (DISPLAY_PANEL, self.display_panel),
+        ]
+    }
+
+    fn show_panel(
+        &mut self,
+        name: &str,
+        shown: bool,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        match name {
+            EVENTS_PANEL => self.panel = shown,
+            DISPLAY_PANEL => self.display_panel = shown,
+            _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
+        }
+        out.restructure = true;
+        (None, Vec::new())
+    }
+}
 
 /// What a notes editor is opened with, as the context's door reads it.
 #[derive(Deserialize)]
@@ -626,8 +653,7 @@ impl NotesEditor {
             &|verb| match verb {
                 SNAP_VERB => Some(self.snap),
                 MONOPHONIC_VERB => Some(self.editing.monophonic),
-                PANEL_VERB => Some(self.panel),
-                DISPLAY_VERB => Some(self.display_panel),
+                _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
                 "loop" => Some(self.looping),
                 "show_system" => Some(self.editing.scope == Scope::System),
                 "show_part" => Some(matches!(self.editing.scope, Scope::Part(_))),
@@ -1763,21 +1789,15 @@ impl Converse for NotesEditor {
             out.answer = Some(conversation::answer(message.seq, out.version, why, shown));
             return true;
         }
-        // **The panel shown or hidden**: the window is drawn again, with it
+        // **A panel shown or hidden**: the window is drawn again, with it
         // or without it
-        if message.tag == PANEL_VERB || message.tag == DISPLAY_VERB {
-            if message.tag == PANEL_VERB {
-                self.panel = !self.panel;
-            } else {
-                self.display_panel = !self.display_panel;
-            }
+        if let Some((reason, corrections)) = crate::panels::turn(self, &message.tag, out) {
             out.turn = Kind::Route;
-            out.restructure = true;
             out.answer = Some(conversation::answer(
                 message.seq,
                 out.version,
-                None,
-                Vec::new(),
+                reason,
+                corrections,
             ));
             return true;
         }
@@ -1894,13 +1914,15 @@ pub fn shared_of(request: &str) -> Shared {
 ///   draws, [`display::Display::set`]: answered `{"refused": why}` for a
 ///   value none of the settings takes, changing nothing), `domain`,
 ///   `title`, `w`, `h`: `{}`.
+/// - `panels` -- each of the window's panels with whether it is shown
+///   ([`crate::panels::read`]).
 /// - `grid` -- `{"grid": beats, "snap": bool}`: the grid a note lands on, and
 ///   whether a hand snaps to it.
 /// - `editing` -- how the roll edits ([`Editing`]): `{"monophonic", "mode",
-///   "scope", "voice", "channel", "color_by"}`, `panel`, whether the panel is shown,
+///   "scope", "voice", "channel", "color_by"}`,
 ///   `tool`, what a plain press on the grid does,
-///   `display` and `display_panel`, how the roll draws what is beyond its boxes
-///   ([`display`]) and whether its panel is shown, and `format`, what the
+///   `display`, how the roll draws what is beyond its boxes
+///   ([`display`]), and `format`, what the
 ///   sequence is written as ([`events::Format::name`]). The mode is the
 ///   format's: no verb changes it, and a conversion makes a copy
 ///   ([`CONVERSIONS`]).
@@ -2052,13 +2074,12 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
         "state" => serde_json::to_string(&*editor.held()).unwrap_or_else(|_| "{}".into()),
         "range" => json!({ "range": editor.range }).to_string(),
         "grid" => json!({ "grid": editor.grid, "snap": editor.snap }).to_string(),
+        crate::panels::READ => crate::panels::read(editor).to_string(),
         "editing" => {
             let mut said = json!(editor.editing());
             said["format"] = json!(editor.held().format().name());
-            said["panel"] = json!(editor.panel);
             said["lane"] = json!(editor.lane_shown());
             said["display"] = json!(editor.display);
-            said["display_panel"] = json!(editor.display_panel);
             said["tool"] = json!(editor.tool);
             said.to_string()
         }

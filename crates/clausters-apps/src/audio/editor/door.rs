@@ -294,13 +294,14 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 ///   restore its state or free it. Closing without either names the focused file.
 ///   Closing the last one leaves the editor open with none (`"empty": true`,
 ///   `binding` null); the window is drawn again and offers adding a file.
-/// - `show_files`, `hide_files`, `toggle_files` -- the independent left list.
+/// - `show_panel:<name>`, `hide_panel:<name>`, `toggle_panel:<name>` -- a
+///   panel shown or hidden ([`crate::panels::turn`]): `files`, the list of
+///   the open files; `spectrogram_settings`; `processes`; `gain_envelope`.
+///   `panels` reads each with whether it is shown.
 /// - `spectrogram`: the spectrogram's settings. `set_spectrogram`: the
 ///   settings a request names (`window`, `shape`, `overlap`, `scale`,
 ///   `tuning`, `colormap`, `range`, `gain`, `interpolate`, `normalize`), as
 ///   an action.
-///   `show_spectrogram_settings`, `hide_spectrogram_settings` and
-///   `toggle_spectrogram_settings`: their panel beside the take.
 /// - `span` -- `span`: `[start, end]` in seconds, or `null`: the time range
 ///   the space bar plays, as a sweep leaves it. Answers `{"sel_start",
 ///   "sel_len"}`, the band the window draws, in frames.
@@ -419,6 +420,7 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             json!({"dialogs": names})
         }
         "spectrogram" => json!({"spectrogram": editor.spectrogram()}),
+        crate::panels::READ => crate::panels::read(editor),
         "folded" => json!({"folded": editor.folded()}),
         // what the inspector shows of the file in focus, and its statistics
         // when a measure ran over the take as it is
@@ -565,15 +567,6 @@ const TURN_VERBS: &[&str] = &[
     "view_spectrogram",
     "view_both",
     "layer",
-    "show_spectrogram_settings",
-    "hide_spectrogram_settings",
-    "toggle_spectrogram_settings",
-    "show_processes",
-    "hide_processes",
-    "toggle_processes",
-    "show_files",
-    "hide_files",
-    "toggle_files",
     "focus_file",
     "close_file",
     "open_file",
@@ -588,15 +581,19 @@ const TURN_VERBS: &[&str] = &[
     "event",
 ];
 
-/// Whether `verb` comes to an outcome.
+/// Whether `verb` comes to an outcome: one of [`TURN_VERBS`], or a panel's
+/// ([`crate::panels::turn`]).
 pub(crate) fn turns(verb: &str) -> bool {
-    TURN_VERBS.contains(&verb)
+    TURN_VERBS.contains(&verb) || crate::panels::asked(verb).is_some()
 }
 
 /// **Why `verb` is refused by an editor**, if it is: a verb that acts on a
 /// file, with none open.
 pub(crate) fn refusal(editor: &AudioEditor, verb: &str) -> Option<&'static str> {
-    (!editor.open_files.open && !EMPTY_VERBS.contains(&verb)).then_some(NO_FILE_OPEN)
+    // a panel of the window's own (the file list, the settings) needs none
+    let window_panel = crate::panels::asked(verb).is_some() && super::is_window_s(verb);
+    (!editor.open_files.open && !EMPTY_VERBS.contains(&verb) && !window_panel)
+        .then_some(NO_FILE_OPEN)
 }
 
 impl AudioEditor {
@@ -647,32 +644,17 @@ impl AudioEditor {
                         ..route(false)
                     })
             }
-            "show_spectrogram_settings"
-            | "hide_spectrogram_settings"
-            | "toggle_spectrogram_settings" => {
-                self.window_state.settings_visible = match verb {
-                    "show_spectrogram_settings" => true,
-                    "hide_spectrogram_settings" => false,
-                    _ => !self.window_state.settings_visible,
-                };
-                Ok(route(true))
-            }
-            "show_processes" | "hide_processes" | "toggle_processes" => {
-                let shown = match verb {
-                    "show_processes" => true,
-                    "hide_processes" => false,
-                    _ => !self.window_state.processes_visible,
-                };
-                self.show_processes(shown);
-                Ok(route(true))
-            }
-            "show_files" | "hide_files" | "toggle_files" => {
-                self.window_state.files_visible = match verb {
-                    "show_files" => true,
-                    "hide_files" => false,
-                    _ => !self.window_state.files_visible,
-                };
-                Ok(route(true))
+            _ if crate::panels::asked(verb).is_some() => {
+                let mut out = route(false);
+                match crate::panels::turn(self, verb, &mut out) {
+                    Some((Some(reason), _)) => Err(reason),
+                    Some((None, corrections)) => {
+                        out.version = version;
+                        out.answer = Some(conversation::answer(0, version, None, corrections));
+                        Ok(out)
+                    }
+                    None => return None,
+                }
             }
             "focus_file" => self.file_verb(FileVerb::FocusFile, FileAt::of(request)),
             "close_file" => self.file_verb(FileVerb::CloseFile, FileAt::of(request)),

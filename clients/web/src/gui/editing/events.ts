@@ -496,37 +496,6 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
-     * **Whether the panel beside the roll is shown**: the inspector of the
-     * selected notes and the list of the sequence's events, which follow the
-     * roll's selection both ways. A value typed in the inspector is written on
-     * every selected note as the roll writes it, one entry of the history; a
-     * row chosen in the list selects its note. The View menu's entry shows and
-     * hides it.
-     */
-    async eventsPanel(): Promise<boolean> {
-        return Boolean((await this.coreCall("editing")).panel ?? false);
-    }
-
-    /** Shows or hides the panel beside the roll: no edit. */
-    async setEventsPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.eventsPanel())) await this.verb("events_panel");
-    }
-
-    /**
-     * **Whether the display panel beside the roll is shown**: how the roll
-     * draws what the sequence holds beyond its boxes ({@link display}). The
-     * View menu's entry shows and hides it, and setting it is no edit.
-     */
-    async displayPanel(): Promise<boolean> {
-        return Boolean((await this.coreCall("editing")).display_panel ?? false);
-    }
-
-    /** Shows or hides the display panel beside the roll: no edit. */
-    async setDisplayPanel(on: boolean): Promise<void> {
-        if (Boolean(on) !== (await this.displayPanel())) await this.verb("display_settings");
-    }
-
-    /**
      * **How the roll draws what the sequence holds beyond its boxes**, the
      * window's own and no edit: `slurs` (`"none"`, `"arc"`, `"dashed"` -- an
      * arc dashed where the slur attacks its notes -- `"bracket"` or `"band"`),

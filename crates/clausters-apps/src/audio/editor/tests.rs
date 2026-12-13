@@ -1214,7 +1214,13 @@ fn an_editor_opens_with_no_file_and_answers_only_the_window_s_verbs() {
     assert_eq!(picked["openFile"], json!({"paths": ["/a.wav"]}));
 
     let actions = editor.actions(1, ServerInstance::default(), false, false, false, false);
-    for verb in ["new_file", "open_file", "close", "keys", "toggle_files"] {
+    for verb in [
+        "new_file",
+        "open_file",
+        "close",
+        "keys",
+        "toggle_panel:files",
+    ] {
         assert!(actions[verb].enabled, "{verb}");
     }
     for verb in ["save", "cut", "close_file", "play"] {
@@ -1475,7 +1481,10 @@ fn the_spectrogram_settings_panel_sets_the_pictures_props() {
         window.to_string().contains("\"window_size\":1024"),
         "the picture carries the settings"
     );
-    let shown = event(&mut editor, json!([900, 1, 0, "spectrogram_settings"]));
+    let shown = event(
+        &mut editor,
+        json!([900, 1, 0, "toggle_panel:spectrogram_settings"]),
+    );
     assert_eq!(shown["restructure"], true, "the window is drawn again");
     let window = call(
         &mut editor,
@@ -1520,7 +1529,10 @@ fn the_spectrogram_settings_panel_sets_the_pictures_props() {
     );
     // the menu's entry reads checked while it is up
     let actions = editor.actions(0, Default::default(), false, false, false, false);
-    assert_eq!(actions["spectrogram_settings"].checked, Some(true));
+    assert_eq!(
+        actions["toggle_panel:spectrogram_settings"].checked,
+        Some(true)
+    );
 }
 
 /// **What waits for a save goes only over what it wrote**: work newer than the
@@ -1814,4 +1826,49 @@ fn a_file_s_cue_points_open_as_the_take_s_markers() {
         "nothing a save would lose"
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// **The three verbs over the audio editor's panels**, by name, from the
+/// window and from a script: shown, hidden, switched, the menu's entry
+/// checked by it, and a name it has not refused with the window as it was.
+#[test]
+fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
+    use crate::panels::Panels;
+    let mut editor = opened(1);
+    for name in ["files", "spectrogram_settings", "processes"] {
+        let shown = |e: &AudioEditor| crate::panels::shown(e, name).unwrap();
+        let before = shown(&editor);
+        let out = event(
+            &mut editor,
+            json!([900, 1, 0, format!("toggle_panel:{name}")]),
+        );
+        assert_eq!(out["restructure"], true, "{name}");
+        assert_eq!(shown(&editor), !before, "{name}");
+        let actions = editor.actions(0, Default::default(), false, false, false, false);
+        assert_eq!(
+            actions[format!("toggle_panel:{name}").as_str()].checked,
+            Some(!before),
+            "{name}"
+        );
+        let out = call(&mut editor, json!({"verb": format!("show_panel:{name}")}));
+        assert!(out.get("error").is_none(), "{name}: {out}");
+        assert!(shown(&editor), "{name}");
+        call(&mut editor, json!({"verb": format!("hide_panel:{name}")}));
+        assert!(!shown(&editor), "{name}");
+    }
+    assert_eq!(
+        editor.panels().iter().map(|p| p.0).collect::<Vec<_>>(),
+        [
+            "files",
+            "spectrogram_settings",
+            "processes",
+            "gain_envelope"
+        ]
+    );
+    let refused = event(&mut editor, json!([900, 2, 0, "show_panel:mixer"]));
+    assert_eq!(
+        refused["answer"]["reason"],
+        "this window has no panel named mixer"
+    );
+    assert!(refused.get("restructure").is_none_or(|r| r == false));
 }

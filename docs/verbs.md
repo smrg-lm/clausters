@@ -77,8 +77,11 @@ The verdict is one of three:
 | `window` | `keys` | — | — | **n/a** — the window's key sheet, a page of the window itself rather than an act on what it holds; `verb("keys")` shows it |
 | `window` | `opfs` | — | — | **n/a** — the files a page keeps, managed in a dialog of the host's own rather than an act on what the window holds; `verb("opfs")` shows it in a page, and a native host, whose files are the disk's, offers none |
 | `audio` | `new_file` | `AudioEditor.new_file` | `AudioEditor.newFile` | **api** — the window's `new_file`, restated only for its ellipsis: a new take asks its shape first, which is added to this editor as a file in focus |
-| `audio` | `toggle_files` | `AudioEditor.show_files` `AudioEditor.hide_files` | `AudioEditor.showFiles` `AudioEditor.hideFiles` | **api** — the file list beside the editing view |
-| `audio` | `spectrogram_settings` | `AudioEditor.show_spectrogram_settings` `AudioEditor.hide_spectrogram_settings` | `AudioEditor.showSpectrogramSettings` `AudioEditor.hideSpectrogramSettings` | **api** — the spectrogram's settings panel beside the take; the settings themselves are `AudioEditor.spectrogram` and `set_spectrogram` (`spectrogram()`, `setSpectrogram`) |
+| `audio` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
+| `audio` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
+| `audio` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
+| `audio` | `toggle_panel:files` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("files")`, the file list beside the editing view |
+| `audio` | `toggle_panel:spectrogram_settings` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("spectrogram_settings")`, the spectrogram's settings beside the take; the settings themselves are `AudioEditor.spectrogram` and `set_spectrogram` (`spectrogram()`, `setSpectrogram`) |
 | `audio` | `show_all_channels` | `AudioEditor.show_all_channels` | `AudioEditor.showAllChannels` | **api** — beside `fold_channel` and `solo_channel`, which the menu reaches per channel |
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
@@ -87,7 +90,7 @@ The verdict is one of three:
 | `audio` | `apply` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** — the one effect today is the gain envelope |
 | `audio` | `apply_envelope` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
-| `audio` | `processes` | `AudioEditor.show_processes` `AudioEditor.hide_processes` | `AudioEditor.showProcesses` `AudioEditor.hideProcesses` | **api** — the processes' panel beside the take, the multitrack's effects browser over the list in hand |
+| `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over the list in hand |
 | `audio` | `process` | `AudioEditor.process` | `AudioEditor.process` | **api** — the list in hand rendered over the selection, or the whole take; a script passes the list, which the panel then shows |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
@@ -157,11 +160,14 @@ The verdict is one of three:
 | `multitrack` | `import_midi` | `MultitrackEditor.import_midi` | `MultitrackEditor.importMidi` | **api** — `import_midi(paths, split=, tempo=, at=, track=)`; in the window, the host's chooser then a track for each MIDI track or one box, and whose tempo map the ruler follows |
 | `multitrack` | `reset_heights` | `MultitrackEditor.reset_heights` | `MultitrackEditor.resetHeights` | **api** |
 | `multitrack` | `compact_tracks` | `MultitrackEditor.compact_tracks` | `MultitrackEditor.compactTracks` | **api** |
-| `multitrack` | `inspector_panel` | `MultitrackEditor.inspector_panel` | `MultitrackEditor.inspectorPanel` | **api** — a switch: `inspector_panel = True`; on the web `setInspectorPanel(true)`; what it edits is each held box's `Region` (`level`, `pan`, `color`, its fades, `muted`) |
-| `multitrack` | `effects_panel` | `MultitrackEditor.effects_panel` | `MultitrackEditor.effectsPanel` | **api** — a switch: `effects_panel = True`; on the web `setEffectsPanel(true)`; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), a plugin's own editor opened by `open_effect_editor` (`openEffectEditor`), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
-| `multitrack` | `arrange_panel` | `MultitrackEditor.arrange_panel` | `MultitrackEditor.arrangePanel` | **api** — a switch: `arrange_panel = True`; on the web `setArrangePanel(true)`; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
-| `multitrack` | `mixer_panel` | `MultitrackEditor.mixer_panel` | `MultitrackEditor.mixerPanel` | **api** — a switch: `mixer_panel = True`; on the web `setMixerPanel(true)`; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
-| `multitrack` | `routing_panel` | `MultitrackEditor.routing_panel` | `MultitrackEditor.routingPanel` | **api** — a switch: `routing_panel = True`; on the web `setRoutingPanel(true)`; a cell is a track's `output` or a send |
+| `multitrack` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
+| `multitrack` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
+| `multitrack` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
+| `multitrack` | `toggle_panel:inspector` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("inspector")`, the inspector of the boxes held; what it edits is each held box's `Region` (`level`, `pan`, `color`, its fades, `muted`) |
+| `multitrack` | `toggle_panel:effects` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("effects")`, the effects' panel; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), a plugin's own editor opened by `open_effect_editor` (`openEffectEditor`), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
+| `multitrack` | `toggle_panel:arrange` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("arrange")`, the panel of the sections; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
+| `multitrack` | `toggle_panel:mixer` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("mixer")`, the mixer; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
+| `multitrack` | `toggle_panel:routing` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("routing")`, the routing grid, a tab of the mixer, which shows it; a cell is a track's `output` or a send |
 | `multitrack` | `solo_exclusive` | `MultitrackEditor.solo_exclusive` | `MultitrackEditor.soloExclusive` | **api** — a switch: `solo_exclusive = True`; on the web `setSoloExclusive(true)` |
 | `multitrack` | `add_bus` | `MultitrackEditor.add_bus` | `MultitrackEditor.addBus` | **api** — on the structure, `Multitrack.add_bus(channels, name)` (`addBus`) |
 | `multitrack` | `set_output` | `MultitrackEditor.set_output` | `MultitrackEditor.setOutput` | **api** — on the structure, `Track.output` |
@@ -185,7 +191,7 @@ The verdict is one of three:
 | `multitrack` | `remove_link` | `MultitrackEditor.remove_link` | `MultitrackEditor.removeLink` | **api** — on the structure, `Multitrack.links` |
 | `multitrack` | `make_vca` | `MultitrackEditor.make_vca` | `MultitrackEditor.makeVca` | **api** — on the structure, a track and `Multitrack.add_link(tracks, vca=)` |
 | `multitrack` | `quick_link` | `MultitrackEditor.quick_link` | `MultitrackEditor.quickLink` | **api** — a switch: `quick_link = True`; on the web `setQuickLink(true)`; the window's, never stored |
-| `multitrack` | `sources_panel` | `MultitrackEditor.sources_panel` | `MultitrackEditor.sourcesPanel` | **api** — a switch: `sources_panel = True`; on the web `setSourcesPanel(true)`; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
+| `multitrack` | `toggle_panel:sources` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("sources")`, the list of the sources; its rows dragged onto the tracks are `place(sources, at=, track=)`, and what its inspector shows is `file_info(source)` (`fileInfo`) |
 | `multitrack` | `analyze` | `MultitrackEditor.analyze` | `MultitrackEditor.analyze` | **api** — `analyze(source)`, the source chosen in the list in the window |
 | `multitrack` | `render` | `MultitrackEditor.render` | `MultitrackEditor.render` | **api** — `render(scope=, tap=, destination=, originals=, tail=, tracks=, regions=, span=, path=, format=)`; in the window, a form over the four axes, then the file or the folder for one that writes files |
 | `multitrack` | `mixdown` | `MultitrackEditor.mixdown` | `MultitrackEditor.mixdown` | **api** — `mixdown(path, tail=, format=)`; in the window, the render's form over a mixdown's axes |
@@ -233,9 +239,12 @@ The verdict is one of three:
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |
+| `notes` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
+| `notes` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
+| `notes` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
 | `notes` | `monophonic` | `NotesEditor.monophonic` | `NotesEditor.monophonic` | **api** — a switch: `monophonic = True`; on the web `setMonophonic(true)` |
-| `notes` | `events_panel` | `NotesEditor.events_panel` | `NotesEditor.eventsPanel` | **api** — a switch: `events_panel = True`; on the web `setEventsPanel(true)` |
-| `notes` | `display_settings` | `NotesEditor.display_panel` | `NotesEditor.displayPanel` | **api** — a switch: `display_panel = True`; on the web `setDisplayPanel(true)`; the settings themselves are `NotesEditor.display` and `set_display` (`display()`, `setDisplay`) |
+| `notes` | `toggle_panel:events` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("events")`, the inspector of the selected notes and the list of the events |
+| `notes` | `toggle_panel:display` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("display")`, the display settings; the settings themselves are `NotesEditor.display` and `set_display` (`display()`, `setDisplay`) |
 | `notes` | `unjoin` | `NotesEditor.unjoin` | `NotesEditor.unjoin` | **api** |
 | `notes` | `step_up` | `NotesEditor.step_up` | `NotesEditor.stepUp` | **api** |
 | `notes` | `step_down` | `NotesEditor.step_down` | `NotesEditor.stepDown` | **api** |

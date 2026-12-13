@@ -28,7 +28,9 @@
 //!   ([`Host::dialog`](crate::host::Host::dialog)). That holds in every window, with readings or none.
 //!
 //! A verb with no reading is not an action this window's owner describes, and
-//! is performed as it always was.
+//! is performed as it always was. A verb that carries its argument after its
+//! name (`show_panel:mixer`) reads as its own entry where the owner published
+//! one (a View menu's `toggle_panel:mixer`), else as its name's.
 //!
 //! [`Element::action_state`]: super::widget::Element::action_state
 
@@ -65,7 +67,11 @@ pub(crate) fn resolve(
     {
         return Some(state);
     }
-    let mut state = tree.actions.get(name)?.clone();
+    let mut state = tree
+        .actions
+        .get(name)
+        .or_else(|| tree.actions.get(name.split_once(':')?.0))?
+        .clone();
     if dialog_of(tree).is_some() {
         state.refuse("a dialog is open");
         return Some(state);

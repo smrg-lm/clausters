@@ -157,7 +157,7 @@ filter follows what is drawn on it as the multitrack plays.</div>
         log(`${track.effects.map((e) => e.defName)} ${box.effects.map((e) => e.defName)} ` +
             `${editor.multitrack.master.effects.map((e) => e.defName)}`);
 
-        await editor.setEffectsPanel(true);
+        await editor.showPanel("effects");
         await editor.showEffects(track);
         await editor.transport.play();
 

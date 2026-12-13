@@ -130,7 +130,7 @@ only, a row of the list on no track.</div>
         const editor = await gui.openApp(saved, { title: "sources", stage: $("stage") });
 
         const tone = (await editor.importAudio([TONE, CHORD], { place: false }))[0];
-        await editor.setSourcesPanel(true);
+        await editor.showPanel("sources");
 
         // ---- placed, and inspected ----
         // The tone placed at one second, as a drop of its row places it; then

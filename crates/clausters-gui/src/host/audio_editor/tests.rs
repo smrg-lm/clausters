@@ -2133,9 +2133,9 @@ fn the_audio_editors_switches_read_as_checks_in_its_menus() {
             .clone()
     };
     let entries = marked(&host);
-    assert_eq!(kind(&entries, "toggle_files"), EntryKind::Check(true));
+    assert_eq!(kind(&entries, "toggle_panel:files"), EntryKind::Check(true));
     assert_eq!(
-        kind(&entries, "spectrogram_settings"),
+        kind(&entries, "toggle_panel:spectrogram_settings"),
         EntryKind::Check(false)
     );
     assert_eq!(kind(&entries, "loop"), EntryKind::Check(false));
@@ -2146,7 +2146,7 @@ fn the_audio_editors_switches_read_as_checks_in_its_menus() {
     assert_eq!(kind(&entries, "view_wave"), radio("views", true));
     assert_eq!(kind(&entries, "view_both"), radio("views", false));
     assert_eq!(kind(&entries, "envelope"), EntryKind::Check(false));
-    for verb in ["hide_files", "view_both"] {
+    for verb in ["hide_panel:files", "view_both"] {
         ask(
             &mut host,
             window,
@@ -2154,7 +2154,10 @@ fn the_audio_editors_switches_read_as_checks_in_its_menus() {
         );
     }
     let entries = marked(&host);
-    assert_eq!(kind(&entries, "toggle_files"), EntryKind::Check(false));
+    assert_eq!(
+        kind(&entries, "toggle_panel:files"),
+        EntryKind::Check(false)
+    );
     assert_eq!(kind(&entries, "view_wave"), radio("views", false));
     assert_eq!(kind(&entries, "view_both"), radio("views", true));
     let _ = std::fs::remove_file(&path);

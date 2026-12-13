@@ -152,24 +152,26 @@ def test_a_verb_is_asked_of_the_window_and_its_actions_read(gui_host):
     assert pitches() == [49.0, 53.0]
     assert editor.undo() and editor.undo()
     assert [e["midinote"] for e in take.events] == [60.0, 64.0]
-    # the panel beside the roll: shown by its switch, no edit
-    assert not editor.events_panel
+    # the panels beside the roll: shown and hidden by name, no edit
+    assert editor.panels == {"events": False, "display": False}
     label = editor.undo_label
-    editor.events_panel = True
-    assert editor.events_panel and editor.undo_label == label
-    editor.events_panel = False
-    assert not editor.events_panel
-    # the display beside the roll: its switch and its settings, no edit
-    assert not editor.display_panel and editor.display["slurs"] == "arc"
-    editor.display_panel = True
+    editor.show_panel("events")
+    assert editor.panels["events"] and editor.undo_label == label
+    editor.toggle_panel("events")
+    assert not editor.panels["events"]
+    with pytest.raises(ValueError):
+        editor.show_panel("mixer")
+    # the display beside the roll: its panel and its settings, no edit
+    assert editor.display["slurs"] == "arc"
+    editor.show_panel("display")
     editor.set_display(slurs="band", pitch_line=False, lanes={"velocity": False})
     shown = editor.display
-    assert editor.display_panel and editor.undo_label == label
+    assert editor.panels["display"] and editor.undo_label == label
     assert (shown["slurs"], shown["pitch_line"], shown["hidden_lanes"]) == ("band", False, ["velocity"])
     with pytest.raises(ValueError):
         editor.set_display(marks="spiral")
     assert editor.display["marks"] == "row", "a refused setting changes nothing"
-    editor.display_panel = False
+    editor.hide_panel("display")
     # a selection by pitch marks what shares it, and edits nothing
     editor.select([take.events[0]])
     assert editor.select_pitch() and editor.selected == [take.events[0]]

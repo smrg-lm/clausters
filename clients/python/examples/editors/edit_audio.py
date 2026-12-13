@@ -283,14 +283,14 @@ def focus_first():
     editor.focus_file(0)
 
 
-def hide_files():
+def hide_file_list():
     """Give the editing view the space occupied by the file list."""
-    editor.hide_files()
+    editor.hide_panel("files")
 
 
-def show_files():
+def show_file_list():
     """Show the independent file list again."""
-    editor.show_files()
+    editor.show_panel("files")
 
 
 def close_file():

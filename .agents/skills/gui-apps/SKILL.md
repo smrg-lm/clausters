@@ -23,7 +23,7 @@ The components that exist (in `crates/clausters-apps/src` unless named), and wha
 |---|---|
 | `chrome` | The menu bar and the toolbar in one vocabulary: an entry or a tool names a verb and nothing else |
 | `forms` | Dialogs: every form in the window from the start, a dialog held closed beside its contents, opened by a correction of its `open`, never defined or freed |
-| `panels` | A column of titled, folding sections beside the work, with a divider a drag moves |
+| `panels` | A column of titled, folding sections beside the work, with a divider a drag moves; a window's panels by name and the three verbs over them (`Panels`, `turn`) |
 | `closing` | Closing or replacing a window's document that may hold unsaved work: the save/discard/cancel rule |
 | `editing::Editing`, `turn` | One undo order over every application open in a context; members (`Member::{Multitrack, Audio, Notes, Points, Score, External}`); what a turn is |
 | `application::{Services, Runtime, Resources, Histories, clipboard::Exchange}` | Explicit services: histories, one resource graph with retention roots, the clipboard exchange, typed pending operations whose late results address their original object |

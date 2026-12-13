@@ -48,12 +48,12 @@ bars and beats, minutes and seconds or samples;</li>
 it <b>one lane</b> -- the velocities, or a curve -- with the <b>tabs that
 choose it right over it</b>, and the strip of OSC markers;</li>
 <li>the <b>events panel</b> beside the roll (View &gt; <i>Events and
-inspector</i>, <code>editor.setEventsPanel(true)</code>): the selected notes'
+inspector</i>, <code>editor.showPanel("events")</code>): the selected notes'
 time, length, pitch, velocity and channel, which a value typed changes on all
 of them at once, and the list of every event, whose rows select their
 notes;</li>
 <li>the <b>display panel</b> beside it (View &gt; <i>Display settings</i>,
-<code>editor.setDisplayPanel(true)</code>): how the roll draws what is beyond
+<code>editor.showPanel("display")</code>): how the roll draws what is beyond
 its boxes -- slurs, marks, the pitch line, the notes' curves -- and which lanes
 the tabs offer;</li>
 <li>the <b>status band</b> at the bottom: what a verb said, and what is under
@@ -380,7 +380,7 @@ leaves every other note its own.</div>
           const roll = phrased ?? (await phrase());
           await roll.select([...roll.sequence.events].slice(0, 3));
           await roll.slur();
-          await roll.setDisplayPanel(true);
+          await roll.showPanel("display");
           await roll.setDisplay({ slurs: "band", marks: "stacked", marks_place: "inside" });
         };
 

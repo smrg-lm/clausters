@@ -470,35 +470,6 @@ class NotesEditor(Marking, SequenceHandler):
             raise ValueError(answer["refused"])
 
     @property
-    def events_panel(self) -> bool:
-        """**Whether the panel beside the roll is shown**: the inspector of the
-        selected notes and the list of the sequence's events, which follow the
-        roll's selection both ways. A value typed in the inspector is written
-        on every selected note as the roll writes it, one entry of the
-        history; a row chosen in the list selects its note. The View menu's
-        entry shows and hides it, and setting it is no edit:
-        ``editor.events_panel = True``."""
-        return bool(self._call("editing").get("panel", False))
-
-    @events_panel.setter
-    def events_panel(self, on: bool) -> None:
-        if bool(on) != self.events_panel:
-            self.verb("events_panel")
-
-    @property
-    def display_panel(self) -> bool:
-        """**Whether the display panel beside the roll is shown**: how the
-        roll draws what the sequence holds beyond its boxes (`display`). The
-        View menu's entry shows and hides it, and setting it is no edit:
-        ``editor.display_panel = True``."""
-        return bool(self._call("editing").get("display_panel", False))
-
-    @display_panel.setter
-    def display_panel(self, on: bool) -> None:
-        if bool(on) != self.display_panel:
-            self.verb("display_settings")
-
-    @property
     def display(self) -> dict:
         """**How the roll draws what the sequence holds beyond its boxes**,
         the window's own and no edit: ``slurs`` (``"none"``, ``"arc"``,

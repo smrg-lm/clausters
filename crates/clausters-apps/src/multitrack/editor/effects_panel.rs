@@ -15,15 +15,13 @@ use clausters_document::NodeId;
 use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{ChainOwner, Effect};
 
-/// The verb that shows and hides the effects' panel, View > Effects.
-pub const EFFECTS_PANEL_VERB: &str = "effects_panel";
+/// The effects' panel, View > Effects.
+pub const EFFECTS_PANEL: &str = "effects";
 
-/// **The effects' verbs**, by name: the panel shown or hidden, the chain it
-/// shows, and each edit of a chain, which a script names with its numbers in
+/// **The effects' verbs**, by name: the chain the panel shows, and each edit of a chain, which a script names with its numbers in
 /// one object (`owner`, `def`, `effect`, `to`, `control`, `value`,
 /// `bypass`, `into`).
 pub const EFFECTS_VERBS: &[&str] = &[
-    EFFECTS_PANEL_VERB,
     "show_effects",
     "insert_effect",
     "remove_effect",
@@ -382,12 +380,6 @@ impl MultitrackEditor {
             return (Some("no file is open".into()), Vec::new());
         }
         let args: Args = verb_args(values).unwrap_or_default();
-        if tag == EFFECTS_PANEL_VERB {
-            self.effects_panel = !self.effects_panel;
-            out.restructure = true;
-            out.catalog = self.effects_panel;
-            return (None, Vec::new());
-        }
         let owner = args.owner.unwrap_or_else(|| self.shown_chain().0);
         if tag == "show_effects" {
             if self.multitrack().chain(owner).is_none() {

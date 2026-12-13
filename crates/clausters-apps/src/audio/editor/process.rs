@@ -108,7 +108,7 @@ impl AudioEditor {
 
     /// **The processes' panel shown or put away**: when shown, the
     /// catalog it browses is read for it ([`Self::wants_catalog`]).
-    pub(super) fn show_processes(&mut self, shown: bool) {
+    pub(super) fn set_processes_shown(&mut self, shown: bool) {
         self.window_state.processes_visible = shown;
         self.window_state.wants_catalog = shown;
     }
@@ -346,7 +346,7 @@ mod panel_tests {
             serde_json::from_str(&call_json(&mut e, r#"{"verb":"window","widget":10}"#)).unwrap();
         assert!(!has_title(&tree, "Processes"));
         let out = e
-            .turn_verb(&json!({"verb": "show_processes"}), 1)
+            .turn_verb(&json!({"verb": "show_panel:processes"}), 1)
             .unwrap()
             .unwrap();
         assert!(out.restructure);
@@ -361,7 +361,7 @@ mod panel_tests {
             tree.to_string().contains("mono_halve"),
             "the chain lists it"
         );
-        e.turn_verb(&json!({"verb": "hide_processes"}), 2)
+        e.turn_verb(&json!({"verb": "hide_panel:processes"}), 2)
             .unwrap()
             .unwrap();
         assert!(!e.processes_panel());
@@ -379,7 +379,7 @@ mod panel_tests {
             "controls": [{"name": "in", "default": 0}, {"name": "out", "default": 0},
                          {"name": "freq", "default": 1000, "min": 20, "max": 20000}]}),
         ]);
-        e.turn_verb(&json!({"verb": "show_processes"}), 1)
+        e.turn_verb(&json!({"verb": "show_panel:processes"}), 1)
             .unwrap()
             .unwrap();
         e.window_state.processes = vec![Effect::new(1, "darken")];

@@ -200,14 +200,14 @@ not hold is refused.
 ```python
 from clausters.document import Effect
 
-editor.show_processes()
+editor.show_panel("processes")
 editor.process([Effect(def_name="my_filter")])
 ```
 
 ```javascript
 import { Effect } from "clausters/document";
 
-await editor.showProcesses();
+await editor.showPanel("processes");
 await editor.process([new Effect("my_filter")]);
 ```
 
@@ -243,23 +243,23 @@ None of these is an edit:
 ```python
 editor.view_both()              # the waveform, and the spectrogram under it
 editor.set_spectrogram(window=2048, shape="hann")
-editor.show_spectrogram_settings()
+editor.show_panel("spectrogram_settings")
 editor.fold_channel(1)          # the second channel as a strip
 editor.solo_channel(0)
 editor.show_all_channels()
 editor.ruler = "samples"        # or "time", "beats"
-editor.show_files()
+editor.show_panel("files")
 ```
 
 ```javascript
 await editor.viewBoth();        // the waveform, and the spectrogram under it
 await editor.setSpectrogram({ window: 2048, shape: "hann" });
-await editor.showSpectrogramSettings();
+await editor.showPanel("spectrogram_settings");
 await editor.foldChannel(1);    // the second channel as a strip
 await editor.soloChannel(0);
 await editor.showAllChannels();
 await editor.setRuler("samples");   // or "time", "beats"
-await editor.showFiles();
+await editor.showPanel("files");
 ```
 
 `layers` says what the picture measures, innermost last (`("peak", "rms")`
@@ -292,16 +292,17 @@ Beside the members every application shares
 |---|---|---|
 | `files`, `file`, `parts`, `dirty` | `files()`, `file()`, ... | the open files, the one shown as a `SoundFile`, what its take is made of |
 | `open_file(paths)`, `focus_file(i)`, `close_file(i)`, `new_file(channels, rate)` | `openFile`, `focusFile`, ... | the file list |
-| `show_files()`, `hide_files()`, `file_info()` | `showFiles()`, ... | the list and its inspector |
+| `file_info()` | `fileInfo()` | the inspector under the file list |
 | `transport.play(at)`, `pause()`, `stop()`, `locate(at)`, `span`, `loop(start, end)`, `unloop()`, `wait()` | `transport.play(at)`, ..., `setSpan` | the transport, in seconds |
 | `selected`, `select(segment)`, `unselect()`, `cursor` | `selected()`, ... | what is marked, and the cursor |
 | `mix()`, `reverse()`, `analyze()` | `mix()`, ... | the Edit and Process menus |
 | `draw(points, channel)`, `move_sample(frame, value, channel)`, `insert(segment, at)` | `draw`, `moveSample`, `insert` | what a hand draws, and a span of a file put in |
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
 | `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
-| `show_processes()`, `hide_processes()`, `process(processes)` | `showProcesses()`, ... | the processes' panel and Apply processes |
+| `process(processes)` | `process(processes)` | Apply processes |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `ruler` | `viewWave()`, ... | the View menu |
-| `spectrogram`, `set_spectrogram(...)`, `show_spectrogram_settings()` | `spectrogram()`, ... | the spectrogram's settings |
+| `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |
 | `layers`, `show_layer`, `hide_layer`, `solo_layer`, `layer_alpha` | `layers()`, `setLayers`, ... | what the picture measures |
 | `save(path, sample_format=...)`, `read(...)` | `save({ path, sampleFormat })`, `read(...)` | Save and Save As, and the take as a sound file |

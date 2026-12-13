@@ -476,6 +476,41 @@ export abstract class HostedEditor {
         };
     }
 
+    // ---- its panels ----
+
+    /**
+     * **The window's panels**, by name, each with whether it is shown: the
+     * audio editor's `files`, `spectrogram_settings`, `processes` and
+     * `gain_envelope`; the multitrack's `sources`, `inspector`, `effects`,
+     * `arrange`, `mixer` and `routing`; the roll's `events` and `display`.
+     */
+    async panels(): Promise<Record<string, boolean>> {
+        return { ...(await this.coreCall("panels")) } as Record<string, boolean>;
+    }
+
+    /**
+     * **Show the panel `name`** ({@link panels}), as its View menu entry
+     * does; no edit. Resolves once the window is drawn with it, and rejects
+     * with a `RangeError` carrying the reason when the window has no panel by
+     * that name.
+     */
+    showPanel(name: string): Promise<boolean> {
+        return this.verb(`show_panel:${name}`);
+    }
+
+    /** **Hide the panel `name`**, as its close mark does; no edit. */
+    hidePanel(name: string): Promise<boolean> {
+        return this.verb(`hide_panel:${name}`);
+    }
+
+    /**
+     * **Show the panel `name` if it is hidden, hide it if it is shown**: what
+     * its View menu entry and its key do; no edit.
+     */
+    togglePanel(name: string): Promise<boolean> {
+        return this.verb(`toggle_panel:${name}`);
+    }
+
     /** Step back over the last entry of the history its window walks; whether anything moved. */
     undo(): Promise<boolean> {
         return this.step("undo");

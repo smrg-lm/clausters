@@ -11,8 +11,8 @@
 use super::*;
 use clausters_document::NodeId;
 
-/// The verb that shows and hides the panel, View > Arrange.
-pub const ARRANGE_PANEL_VERB: &str = "arrange_panel";
+/// The arrangement's panel, View > Arrange.
+pub const ARRANGE_PANEL: &str = "arrange";
 
 /// The prefix of the panel's widgets.
 const PREFIX: &str = "arrange";

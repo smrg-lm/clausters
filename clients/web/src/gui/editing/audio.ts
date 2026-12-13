@@ -474,16 +474,6 @@ export class AudioEditor extends HostedEditor {
         });
     }
 
-    /** Show the file list to the left of the take. */
-    async showFiles(): Promise<void> {
-        await this.act("verb", { call: { verb: "show_files" } });
-    }
-
-    /** Hide the file list. */
-    async hideFiles(): Promise<void> {
-        await this.act("verb", { call: { verb: "hide_files" } });
-    }
-
     // ---- the inspector ----
 
     /**
@@ -541,30 +531,6 @@ export class AudioEditor extends HostedEditor {
         const result = await this.view("set_spectrogram", { ...settings });
         const reason = result !== null && typeof result === "object" ? result.reason : null;
         if (reason) throw new RangeError(String(reason));
-    }
-
-    /** Show the spectrogram's settings panel to the right of the take. */
-    async showSpectrogramSettings(): Promise<void> {
-        await this.act("verb", { call: { verb: "show_spectrogram_settings" } });
-    }
-
-    /**
-     * Show the processes' panel to the right of the take: the effects'
-     * browser over the list {@link process} renders, the one the
-     * multitrack's effects panel shows.
-     */
-    async showProcesses(): Promise<void> {
-        await this.act("verb", { call: { verb: "show_processes" } });
-    }
-
-    /** Hide the processes' panel. */
-    async hideProcesses(): Promise<void> {
-        await this.act("verb", { call: { verb: "hide_processes" } });
-    }
-
-    /** Hide the spectrogram's settings panel. */
-    async hideSpectrogramSettings(): Promise<void> {
-        await this.act("verb", { call: { verb: "hide_spectrogram_settings" } });
     }
 
     /**

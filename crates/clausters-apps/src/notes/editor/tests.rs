@@ -816,7 +816,7 @@ fn the_panel_follows_the_roll_and_edits_through_it() {
     let tree = call_json(&mut e, &request);
     assert!(!tree.contains("\"table\""), "hidden at first");
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
-    let out = e.event(&window_verb("events_panel"), 1);
+    let out = e.event(&window_verb("toggle_panel:events"), 1);
     assert!(out.restructure && out.record.is_none());
     let tree = e.window(40).to_string();
     assert!(
@@ -1245,7 +1245,7 @@ fn the_display_panel_sets_how_the_roll_draws_and_records_nothing() {
         "hidden at first"
     );
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
-    let out = e.event(&window_verb("display_settings"), 1);
+    let out = e.event(&window_verb("toggle_panel:display"), 1);
     assert!(out.restructure && out.record.is_none());
     let tree = e.window(40).to_string();
     assert!(tree.contains("Pitch line between notes"), "{tree}");
@@ -1269,7 +1269,8 @@ fn the_display_panel_sets_how_the_roll_draws_and_records_nothing() {
     let said: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "editing"}"#)).unwrap();
     assert_eq!(said["display"]["slurs"], "band");
     assert_eq!(said["display"]["hidden_lanes"], json!(["velocity"]));
-    assert_eq!(said["display_panel"], true);
+    let panels: Value = serde_json::from_str(&call_json(&mut e, r#"{"verb": "panels"}"#)).unwrap();
+    assert_eq!(panels["display"], true);
     // a client's setting is checked, and a refused one changes nothing
     let refused = call_json(
         &mut e,
@@ -1571,7 +1572,7 @@ fn a_curve_added_with_the_display_panel_up_draws_the_window_again() {
     call_json(&mut e, &request);
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
     assert!(!e.panel_stale(), "hidden, nothing to compose");
-    e.event(&window_verb("display_settings"), 1);
+    e.event(&window_verb("toggle_panel:display"), 1);
     let tree = e.window(40).to_string();
     assert!(!tree.contains("CC 1 ch 1") && !e.panel_stale());
     e.event(&gesture("curve_cc1", vec![]), 1);
@@ -1795,4 +1796,34 @@ fn a_stale_press_on_the_ruler_puts_its_markers_back() {
         .find(|c| c.widget == 41)
         .expect("the ruler is corrected");
     assert_eq!(ruler.props["markers"], json!([]));
+}
+
+/// **The three verbs over the roll's panels**, by name: shown, hidden,
+/// switched, and a name the window has not refused with the window as it
+/// was.
+#[test]
+fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
+    let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
+    call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
+    for name in ["events", "display"] {
+        let shown = |e: &mut NotesEditor| {
+            let read: Value = serde_json::from_str(&call_json(e, r#"{"verb": "panels"}"#)).unwrap();
+            read[name].as_bool().unwrap()
+        };
+        assert!(!shown(&mut e), "{name} starts hidden");
+        let out = e.event(&window_verb(&format!("show_panel:{name}")), 1);
+        assert!(out.restructure && shown(&mut e), "{name}");
+        let out = e.event(&window_verb(&format!("show_panel:{name}")), 2);
+        assert!(!out.restructure && shown(&mut e), "{name}: shown already");
+        e.event(&window_verb(&format!("hide_panel:{name}")), 3);
+        assert!(!shown(&mut e), "{name}");
+        e.event(&window_verb(&format!("toggle_panel:{name}")), 4);
+        assert!(shown(&mut e), "{name}");
+        e.event(&window_verb(&format!("toggle_panel:{name}")), 5);
+        assert!(!shown(&mut e), "{name}");
+    }
+    let out = e.event(&window_verb("show_panel:mixer"), 6);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("no panel named mixer"), "{told}");
+    assert!(!out.restructure);
 }

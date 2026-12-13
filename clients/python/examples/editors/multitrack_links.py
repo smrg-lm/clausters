@@ -103,7 +103,7 @@ vca = editor.multitrack.tracks[2]
 vca.automation.add("gain", [(0.0, 1.0), (4.0, 1.0), (6.0, 0.0)])
 print("links:", editor.multitrack.links)
 
-editor.mixer_panel = True
+editor.show_panel("mixer")
 editor.transport.play()
 
 # %%

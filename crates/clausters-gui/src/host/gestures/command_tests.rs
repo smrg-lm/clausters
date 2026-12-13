@@ -537,10 +537,10 @@ fn a_name_an_application_s_window_has_no_verb_for_is_said() {
     let mut host = host_from(ROLL);
     publish_actions(
         &mut host,
-        serde_json::json!({"spectrogram_settings": reading("toggle")}),
+        serde_json::json!({"toggle_panel": reading("toggle")}),
     );
     let ctx = ctx();
-    let effects = Gestures::default().command(&mut host, &ctx, "show_spectrogram_settings");
+    let effects = Gestures::default().command(&mut host, &ctx, "show_nothing");
     assert!(
         emitted(&effects).is_empty(),
         "the owner is not told: {effects:?}"
@@ -548,16 +548,16 @@ fn a_name_an_application_s_window_has_no_verb_for_is_said() {
     assert!(
         said(&host)
             .iter()
-            .any(|l| l.contains("show_spectrogram_settings") && l.contains("no such verb")),
+            .any(|l| l.contains("show_nothing") && l.contains("no such verb")),
         "{:?}",
         said(&host)
     );
-    let effects = Gestures::default().command(&mut host, &ctx, "spectrogram_settings");
+    let effects = Gestures::default().command(&mut host, &ctx, "toggle_panel:spectrogram_settings");
     assert!(
         emitted(&effects).iter().any(|(_, args)| args
             .iter()
-            .any(|a| matches!(a, OscType::String(s) if s == "spectrogram_settings"))),
-        "a verb it has reaches the owner: {effects:?}"
+            .any(|a| matches!(a, OscType::String(s) if s == "toggle_panel:spectrogram_settings"))),
+        "a verb it has reaches the owner, its argument with it: {effects:?}"
     );
 }
 

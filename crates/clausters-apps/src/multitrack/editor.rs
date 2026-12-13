@@ -187,11 +187,11 @@ mod policy;
 mod region_verbs;
 pub use region_verbs::{Args as RegionArgs, VERBS as REGION_VERBS};
 mod regions_panel;
-pub use regions_panel::{INSPECTOR_PANEL_VERB, names as inspector_panel_names};
+pub use regions_panel::{INSPECTOR_PANEL, names as inspector_panel_names};
 mod effects_panel;
-pub use effects_panel::{EFFECTS_VERBS, effects_names};
+pub use effects_panel::{EFFECTS_PANEL, EFFECTS_VERBS, effects_names};
 mod mixer_panel;
-pub use mixer_panel::{MIXER_VERBS, mixer_names};
+pub use mixer_panel::{MIXER_PANEL, MIXER_VERBS, ROUTING_PANEL, mixer_names};
 mod links_panel;
 pub use links_panel::LINK_VERBS;
 mod renders;
@@ -200,11 +200,11 @@ pub use renders::RENDER_VERBS;
 mod arrange_panel;
 mod automation_writing;
 mod parameters;
-pub use arrange_panel::{ARRANGE_PANEL_VERB, arrange_names};
+pub use arrange_panel::{ARRANGE_PANEL, arrange_names};
 pub use parameters::{Held, PLUGIN_MOVED, PluginMoved};
 mod timeline_verbs;
 pub use sources_panel::{
-    ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL_VERB, names as sources_panel_names,
+    ANALYZE_VERB, LIST_NAME, Placing, SOURCES_PANEL, names as sources_panel_names,
 };
 pub use timeline_verbs::TIMELINE_VERBS;
 
@@ -352,18 +352,21 @@ impl Converse for MultitrackEditor {
         }
         if message.addr == "/gui_event"
             && message.is_window
-            && matches!(
-                message.tag.as_str(),
-                SOURCES_PANEL_VERB | INSPECTOR_PANEL_VERB | ANALYZE_VERB
-            )
+            && let Some((reason, corrections)) = crate::panels::turn(self, &message.tag, out)
         {
+            out.turn = Kind::Route;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                reason,
+                corrections,
+            ));
+            return true;
+        }
+        if message.addr == "/gui_event" && message.is_window && message.tag == ANALYZE_VERB {
             out.turn = Kind::Route;
             let (reason, corrections) = if !self.has_document() {
                 (Some("no file is open".into()), Vec::new())
-            } else if message.tag == SOURCES_PANEL_VERB {
-                self.toggle_sources(out)
-            } else if message.tag == INSPECTOR_PANEL_VERB {
-                self.toggle_inspector(out)
             } else {
                 self.analyze_chosen(out)
             };
@@ -901,6 +904,49 @@ impl DocumentState {
     }
 }
 
+/// **The multitrack editor's panels**: the sources, the inspector, the
+/// effects, the arrangement, the mixer and its routing grid. A multitrack
+/// with no file open shows none of them, and asks for none.
+impl crate::panels::Panels for MultitrackEditor {
+    type Out = Outcome;
+
+    fn panels(&self) -> Vec<(&'static str, bool)> {
+        vec![
+            (SOURCES_PANEL, self.sources_panel),
+            (INSPECTOR_PANEL, self.inspector_panel),
+            (EFFECTS_PANEL, self.effects_panel),
+            (ARRANGE_PANEL, self.arrange_panel),
+            (MIXER_PANEL, self.mixer_panel),
+            (ROUTING_PANEL, self.routing_panel),
+        ]
+    }
+
+    fn show_panel(
+        &mut self,
+        name: &str,
+        shown: bool,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        if !self.has_document() {
+            return (Some("no file is open".into()), Vec::new());
+        }
+        match name {
+            SOURCES_PANEL => self.sources_panel = shown,
+            INSPECTOR_PANEL => self.inspector_panel = shown,
+            EFFECTS_PANEL => {
+                self.effects_panel = shown;
+                out.catalog = shown;
+            }
+            ARRANGE_PANEL => self.arrange_panel = shown,
+            MIXER_PANEL => self.mixer_panel = shown,
+            ROUTING_PANEL => self.show_routing(shown),
+            _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
+        }
+        out.restructure = true;
+        (None, Vec::new())
+    }
+}
+
 impl MultitrackEditor {
     /// An editor over `multitrack`, drawn on an axis of `rate` frames a second, whose
     /// history is at `version`.
@@ -1197,12 +1243,7 @@ impl MultitrackEditor {
                 LOOP_KEY => Some(self.looping),
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
-                SOURCES_PANEL_VERB => Some(self.sources_panel),
-                INSPECTOR_PANEL_VERB => Some(self.inspector_panel),
-                effects_panel::EFFECTS_PANEL_VERB => Some(self.effects_panel),
-                ARRANGE_PANEL_VERB => Some(self.arrange_panel),
-                mixer_panel::MIXER_PANEL_VERB => Some(self.mixer_panel),
-                mixer_panel::ROUTING_VERB => Some(self.routing_panel),
+                _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
                 links_panel::QUICK_LINK_VERB => Some(self.quick.is_some()),
                 _ => policy::chosen(&self.policies(), verb)
@@ -2483,13 +2524,11 @@ impl MultitrackEditor {
                         | VIEW_SPECTROGRAM_VERB
                         | IMPORT_AUDIO_VERB
                         | IMPORT_MIDI_VERB
-                        | SOURCES_PANEL_VERB
-                        | INSPECTOR_PANEL_VERB
                         | ANALYZE_VERB
                 )
+                || crate::panels::asked(tag).is_some()
                 || EFFECTS_VERBS.contains(&tag)
                 || tag == parameters::PLUGIN_MOVED
-                || tag == ARRANGE_PANEL_VERB
                 || MIXER_VERBS.contains(&tag)
                 || LINK_VERBS.contains(&tag)
                 || RENDER_VERBS.contains(&tag)
@@ -2972,14 +3011,6 @@ impl MultitrackEditor {
         // **The timeline's verbs** (`timeline_verbs`): a track's timebase,
         // inputs and automation mode, templates, snapshots, sections, trims,
         // curve regions and comping
-        if self.window.map(i64::from) == Some(widget) && tag == ARRANGE_PANEL_VERB {
-            if !self.has_document() {
-                return (Some("no file is open".into()), Vec::new());
-            }
-            self.arrange_panel = !self.arrange_panel;
-            out.restructure = true;
-            return (None, Vec::new());
-        }
         if self.window.map(i64::from) == Some(widget) && TIMELINE_VERBS.contains(&tag) {
             return self.timeline_verb(tag, values, out);
         }

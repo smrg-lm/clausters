@@ -315,8 +315,22 @@ pub const WINDOW: &[Verb] = &[
 /// The audio window's key scope.
 pub const AUDIO_SCOPE: &str = "audio";
 
+/// **The verbs over a window's panels**, by a panel's name, which every
+/// application answers: `show_panel:<name>`, `hide_panel:<name>` and
+/// `toggle_panel:<name>`, a script's call reaching the window as its key or
+/// its menu entry would. A panel's own entry is the last with its name, a
+/// row of its scope with its label and its keys (`toggle_panel:mixer`).
+pub const SHOW_PANEL: Verb = verb("show_panel", &[], "Show a panel");
+/// A panel hidden, by its name ([`SHOW_PANEL`]).
+pub const HIDE_PANEL: Verb = verb("hide_panel", &[], "Hide a panel");
+/// A panel shown or hidden, by its name ([`SHOW_PANEL`]).
+pub const TOGGLE_PANEL: Verb = toggle("toggle_panel", &[], "Show or hide a panel");
+
 /// Audio view presets; menu commands share the application's JSON verbs.
 pub const AUDIO: &[Verb] = &[
+    SHOW_PANEL,
+    HIDE_PANEL,
+    TOGGLE_PANEL,
     // a new take asks its shape first, which its ellipsis says: the one
     // file verb a scope restates, and only to add that
     verb("new_file", &["Ctrl+N"], "New..."),
@@ -330,14 +344,18 @@ pub const AUDIO: &[Verb] = &[
     verb("reverse", &[], "Reverse"),
     // the take's processes: their panel, and the list in it rendered over
     // the selection, or the whole take with none
-    toggle("processes", &[], "Processes"),
+    toggle("toggle_panel:processes", &[], "Processes"),
     verb("process", &[], "Apply processes"),
     // the statistics of the take as it is, in the inspector under the list
     verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
-    toggle("toggle_files", &[], "Files"),
-    toggle("spectrogram_settings", &[], "Spectrogram settings"),
+    toggle("toggle_panel:files", &[], "Files"),
+    toggle(
+        "toggle_panel:spectrogram_settings",
+        &[],
+        "Spectrogram settings",
+    ),
 ];
 
 /// **The end switch**: whether a pass that is not looped stops where the
@@ -450,20 +468,23 @@ pub const MULTITRACK: &[Verb] = &[
     verb("import_midi", &[], "MIDI file..."),
     verb("reset_heights", &[], "Reset track heights"),
     verb("compact_tracks", &[], "Compact tracks"),
+    SHOW_PANEL,
+    HIDE_PANEL,
+    TOGGLE_PANEL,
     // the list of its sources, left of the tracks, with the inspector of
     // the one chosen under it; and that one's statistics
-    toggle("sources_panel", &[], "Sources"),
-    toggle("inspector_panel", &[], "Inspector"),
+    toggle("toggle_panel:sources", &[], "Sources"),
+    toggle("toggle_panel:inspector", &[], "Inspector"),
     // the chains of the master, the tracks and the box held: the browser,
     // the chain and the effect's controls
-    toggle("effects_panel", &["Alt+E"], "Effects"),
+    toggle("toggle_panel:effects", &["Alt+E"], "Effects"),
     // the sections and the chain, the mix snapshots and the take lanes of
     // the track held, each list with the buttons over its row
-    toggle("arrange_panel", &[], "Arrange"),
+    toggle("toggle_panel:arrange", &[], "Arrange"),
     // the strips of the tracks and the master's under the tracks, and the
     // routing as sources against destinations
-    toggle("mixer_panel", &["Alt+M"], "Mixer"),
-    toggle("routing_panel", &["Alt+R"], "Routing"),
+    toggle("toggle_panel:mixer", &["Alt+M"], "Mixer"),
+    toggle("toggle_panel:routing", &["Alt+R"], "Routing"),
     // a track soloed lets go of every other solo
     toggle("solo_exclusive", &[], "Exclusive solo"),
     // the routing: buses, outputs, inputs, sends, groups and folders
@@ -562,14 +583,17 @@ pub const NOTES_SCOPE: &str = "notes";
 /// line. They are the roll's in both of its modes.
 pub const NOTES: &[Verb] = &[
     STOP_AT_END,
+    SHOW_PANEL,
+    HIDE_PANEL,
+    TOGGLE_PANEL,
     // one note at a time in a line: a gesture shortens what it covers
     toggle("monophonic", &["M"], "Edit monophonically, on or off"),
     // the inspector of the selected notes and the list of the events,
     // beside the roll
-    toggle("events_panel", &[], "Events and inspector, shown or hidden"),
+    toggle("toggle_panel:events", &[], "Events and inspector"),
     // how the roll draws what a sequence holds beyond its boxes: slurs,
     // marks, the pitch line, the notes' curves and the lanes offered
-    toggle("display_settings", &[], "Display settings"),
+    toggle("toggle_panel:display", &[], "Display settings"),
     verb("unjoin", &["Shift+J"], "Unjoin"),
     // the selection, or every note taken, moved: a semitone in MIDI mode, a
     // step of the key in notation mode, an octave in both

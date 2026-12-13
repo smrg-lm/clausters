@@ -18,8 +18,8 @@ use clausters_document::NodeId;
 use clausters_document::multitrack::{Fade, Region};
 use clausters_document::timebase::Second;
 
-/// The verb that shows and hides the inspector, View > Inspector.
-pub const INSPECTOR_PANEL_VERB: &str = "inspector_panel";
+/// The inspector of the boxes held, View > Inspector.
+pub const INSPECTOR_PANEL: &str = "inspector";
 
 /// What its widgets' names start with.
 const PREFIX: &str = "region";
@@ -149,16 +149,6 @@ impl MultitrackEditor {
     #[must_use]
     pub fn inspector_panel(&self) -> bool {
         self.inspector_panel
-    }
-
-    /// The inspector shown or hidden: the window is drawn again with it.
-    pub(super) fn toggle_inspector(
-        &mut self,
-        out: &mut Outcome,
-    ) -> (Option<String>, Vec<Correction>) {
-        self.inspector_panel = !self.inspector_panel;
-        out.restructure = true;
-        (None, Vec::new())
     }
 
     /// **The regions held**, as the multitrack has them now, in the order

@@ -3640,7 +3640,7 @@ itself, and its last milestone counts what went.
   included), a band's divider, landings refused across kinds and through
   a band, `dock_fold_last`.)*
 
-- ⬜ **X78 - A panel's name, and three verbs over every panel.** Every
+- ✅ **X78 - A panel's name, and three verbs over every panel.** Every
   panel of every application carries a stable `name`
   (`spectrogram_settings`, `processes`, `gain_envelope`, `files`,
   `inspector`, `effects`, `arrange`, `sources`, `mixer`, `routing`,
@@ -3664,6 +3664,16 @@ itself, and its last milestone counts what went.
   refused and the window unchanged); `clients/python/tests/test_verbs.py`
   reading the three surfaces; a search for the old verbs over the tree
   finding none; `npx pyright` and `ruff check .` clean.
+  *(Done 2026-12-13: `clausters_apps::panels::{Panels, turn, checked,
+  read}`, implemented by the audio, multitrack and notes editors; the verb
+  carries its panel after a colon (`toggle_panel:mixer`), a row of the
+  table for each View menu entry and the bare three for a script, and the
+  host reads an argument-carrying verb as its own entry or its name's
+  (`host::actions`); `HostedEditor.panels`, `show_panel`, `hide_panel`,
+  `toggle_panel` in both clients, the client reads `panels`, `mixer` and
+  `lanes` replacing the per-panel reads. The score's palettes and the
+  multitrack's `groups` have no shown state before their dock and take
+  their names with it in `X79`.)*
 
 - ⬜ **X79 - Every application's panels in its dock.** The audio editor
   (its file list and inspector, Spectrogram settings, Processes, Gain

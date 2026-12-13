@@ -383,14 +383,6 @@ class AudioEditor(HostedEditor):
         self._do("verb", call={"verb": "close_file",
                                **({} if index is None else {"index": int(index)})})
 
-    def show_files(self) -> None:
-        """Show the file list to the left of the take."""
-        self._do("verb", call={"verb": "show_files"})
-
-    def hide_files(self) -> None:
-        """Hide the file list."""
-        self._do("verb", call={"verb": "hide_files"})
-
     # ---- the inspector ----
 
     def file_info(self) -> dict:
@@ -443,24 +435,6 @@ class AudioEditor(HostedEditor):
         reason = (result or {}).get("reason") if isinstance(result, dict) else None
         if reason:
             raise ValueError(reason)
-
-    def show_spectrogram_settings(self) -> None:
-        """Show the spectrogram's settings panel to the right of the take."""
-        self._do("verb", call={"verb": "show_spectrogram_settings"})
-
-    def hide_spectrogram_settings(self) -> None:
-        """Hide the spectrogram's settings panel."""
-        self._do("verb", call={"verb": "hide_spectrogram_settings"})
-
-    def show_processes(self) -> None:
-        """Show the processes' panel to the right of the take: the effects'
-        browser over the list `process` renders, the one the multitrack's
-        effects panel shows."""
-        self._do("verb", call={"verb": "show_processes"})
-
-    def hide_processes(self) -> None:
-        """Hide the processes' panel."""
-        self._do("verb", call={"verb": "hide_processes"})
 
     def retry_pending(self) -> None:
         """Retry failed repairs of this editor's files without repeating edits.

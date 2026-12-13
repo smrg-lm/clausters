@@ -160,7 +160,7 @@ press Process &gt; Apply processes.</div>
         await editor.freeze(track);
         log(`frozen: ${track.frozen}`);
 
-        await editor.setEffectsPanel(true);
+        await editor.showPanel("effects");
         await editor.showEffects(box, { processes: true }); // the box's processes, as the hand chooses them
 
         // ---- the mixdown in the audio editor ----
@@ -168,7 +168,7 @@ press Process &gt; Apply processes.</div>
         // list of processes, which its panel shows.
         const audio = await gui.openApp(await SoundFile.open(MIX), { title: "mixdown", stage: $("audio") });
         await audio.process([new Effect("darken")]);
-        await audio.showProcesses();
+        await audio.showPanel("processes");
 
         log("play the multitrack, and apply the processes in the audio editor");
         // The script's ending: there `wait()` blocks so the process stays alive

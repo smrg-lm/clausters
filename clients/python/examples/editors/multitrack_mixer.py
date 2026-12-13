@@ -136,7 +136,7 @@ editor.multitrack.master.level = 0.8
 print("buses:", editor.multitrack.buses)
 print("sends:", first.sends, second.sends, "bus track fed by", bus_track.feed)
 
-editor.mixer_panel = True
+editor.show_panel("mixer")
 editor.transport.play()
 
 # %% [markdown]
