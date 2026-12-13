@@ -299,7 +299,10 @@ impl MultitrackEditor {
                 out.restructure |= restructure;
                 (None, Vec::new())
             }
-            Said::Chain(effects, label) => self.chain_edited(owner, effects, label, out),
+            Said::Chain(effects, label) => {
+                let reshapes = crate::effects::reshapes(&chain, &effects);
+                self.chain_edited(owner, effects, label, reshapes, out)
+            }
             Said::Held {
                 effect,
                 control,
@@ -343,6 +346,7 @@ impl MultitrackEditor {
         owner: ChainOwner,
         effects: Vec<Effect>,
         label: &str,
+        reshapes: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         // **a region's processes are a render** over what it read before
@@ -360,8 +364,9 @@ impl MultitrackEditor {
         let mut payloads = vec![payload];
         self.quick_mix(&mut payloads);
         let (reason, mut corrections) = self.edited(payloads, label.into(), out);
-        // a chain of another length is a panel of other rows
-        out.restructure = true;
+        // a chain of other rows is a panel drawn again; a value set is
+        // corrected in place
+        out.restructure |= reshapes;
         corrections.extend(self.effects_corrections());
         (reason, corrections)
     }
@@ -469,12 +474,12 @@ impl MultitrackEditor {
                     return (Some("no such chain".into()), Vec::new());
                 };
                 let effects = crate::effects::appended(&to, &chain);
-                return self.chain_edited(into, effects, "copy the effects", out);
+                return self.chain_edited(into, effects, "copy the effects", true, out);
             }
             _ => return (None, Vec::new()),
         };
         match edited {
-            Ok((effects, label)) => self.chain_edited(owner, effects, label, out),
+            Ok((effects, label)) => self.chain_edited(owner, effects, label, true, out),
             Err(why) => (Some(why), Vec::new()),
         }
     }

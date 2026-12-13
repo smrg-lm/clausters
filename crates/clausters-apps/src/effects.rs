@@ -691,6 +691,23 @@ pub fn moved(chain: &[Effect], from: usize, to: usize) -> Vec<Effect> {
     out
 }
 
+/// **Whether the chain going from `before` to `after` changes the panel's
+/// rows**: an effect inserted, removed, moved, renamed or bypassed, which
+/// the panel is drawn again for. A value set, or settings pasted, is not:
+/// the panel corrects its controls in place ([`Effects::corrections`]), and
+/// a slider drawn again under the hand that drags it is let go of.
+#[must_use]
+pub fn reshapes(before: &[Effect], after: &[Effect]) -> bool {
+    before.len() != after.len()
+        || before.iter().zip(after).any(|(a, b)| {
+            a.id != b.id
+                || a.def != b.def
+                || a.name != b.name
+                || a.bypass != b.bypass
+                || a.plugin != b.plugin
+        })
+}
+
 /// **`chain` with its effect `at` bypassed, or not.**
 #[must_use]
 pub fn bypassed(chain: &[Effect], at: usize, bypass: bool) -> Vec<Effect> {
@@ -763,6 +780,17 @@ mod tests {
     }
 
     /// **The browser shows effects first, then by tag, family and name.**
+    /// **A value set keeps the panel, a row changed draws it again**: a
+    /// slider dragged is corrected under the hand, never drawn anew.
+    #[test]
+    fn only_a_change_of_rows_draws_the_panel_again() {
+        let chain = vec![Effect::new(1, "darken"), Effect::new(2, "eq")];
+        assert!(!reshapes(&chain, &set(&chain, 0, "freq", 5000.0)));
+        assert!(reshapes(&chain, &bypassed(&chain, 0, true)));
+        assert!(reshapes(&chain, &moved(&chain, 0, 1)));
+        assert!(reshapes(&chain, &chain[..1]));
+    }
+
     #[test]
     fn the_browser_filters_by_kind_tag_family_and_name() {
         let mut fx = effects();

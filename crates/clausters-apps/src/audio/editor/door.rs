@@ -465,11 +465,15 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
             .envelope_corrections()
             .first()
             .map_or_else(|| json!({}), |c| c.props.clone()),
-        // the picture is told the list again, which it draws from its files,
-        // and the band a history step may have moved onto the take
+        // **a picture of the take is told the list again**, which it draws
+        // from its files, and the band a history step may have moved onto
+        // the take; any other widget is told no list, which it would hold
+        // and name long after the host let go of it
         "props" if editor.open_files.open => {
             let mut props = editor.band_of(widget).unwrap_or_default();
-            props.insert("segments".into(), editor.segments());
+            if editor.pictures().any(|w| w == widget) {
+                props.insert("segments".into(), editor.segments());
+            }
             Value::Object(props)
         }
         "props" => Value::Object(props(widget)),

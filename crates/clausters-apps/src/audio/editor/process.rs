@@ -185,9 +185,10 @@ impl AudioEditor {
         match said {
             crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
             crate::effects::Said::Chain(effects, _) => {
+                // a list of other rows is a panel drawn again; a value set
+                // is corrected in place
+                out.restructure |= crate::effects::reshapes(&self.window_state.processes, &effects);
                 self.window_state.processes = effects;
-                // a list of another length is a panel of other rows
-                out.restructure = true;
             }
             // a list in hand has no curve to hold
             crate::effects::Said::Held { .. }
@@ -365,5 +366,40 @@ mod panel_tests {
             .unwrap()
             .unwrap();
         assert!(!e.processes_panel());
+    }
+
+    /// **A control dragged is corrected under the hand**: a value set does
+    /// not draw the window again, which would let go of the slider being
+    /// dragged; a bypass changes a row of the chain, and does.
+    #[test]
+    fn a_control_moved_keeps_the_panel_it_is_in() {
+        let mut e = numbered();
+        e.set_catalog(vec![
+            json!({"name": "darken", "family": "synth", "kind": "effect",
+            "tags": [], "channels": "stereo", "inputs": 2, "outputs": 2,
+            "controls": [{"name": "in", "default": 0}, {"name": "out", "default": 0},
+                         {"name": "freq", "default": 1000, "min": 20, "max": 20000}]}),
+        ]);
+        e.turn_verb(&json!({"verb": "show_processes"}), 1)
+            .unwrap()
+            .unwrap();
+        e.window_state.processes = vec![Effect::new(1, "darken")];
+        let id = |e: &AudioEditor, name: &str| e.window_state.dialogs.ids[name];
+        let said = |e: &mut AudioEditor, name: &str, value: Value| {
+            let widget = id(e, name);
+            e.event(
+                &Event {
+                    addr: "/gui_event".into(),
+                    args: vec![json!(widget), json!(1), json!(1), value],
+                },
+                1,
+            )
+        };
+        let out = said(&mut e, "fx:ctl:0", json!(5969.0));
+        assert!(!out.restructure, "the slider stays under the hand");
+        assert_eq!(e.processes()[0].values["freq"], 5969.0);
+        let out = said(&mut e, "fx:bypass", json!(1));
+        assert!(out.restructure, "a row of the chain changed");
+        assert!(e.processes()[0].bypass);
     }
 }
