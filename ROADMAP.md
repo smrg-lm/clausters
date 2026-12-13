@@ -85,30 +85,25 @@ nobody took. That is written down, as an open item, and the bug is not. Closing
 a checkbox that was **already** open is the other case and stays right: that
 entry was pending, and it keeps the record of what was wrong.
 
-The sections, and the line between them:
+The sections, in this order, and the line between them. A section is here
+while it holds an entry and goes when its last one does; the headings carry no
+number, so one coming or going moves none of the others.
 
-1. **Fixes** — something is wrong, missing or duplicated, and what to do about
-   it is already known. No decision stands in front of the work.
-2. **Milestones left hanging** — numbered milestones in a plan whose track is
-   otherwise closed, split by whether a decision comes first.
+- **Fixes** — something is wrong, missing or duplicated, and what to do about
+  it is already known. No decision stands in front of the work.
+- **Tests and reviews pending** — work that is not a change to the tree at
+  all: somebody has to run something and watch it. It is separate because it
+  is the one kind of work nothing in CI does and nothing in a plan's checkbox
+  implies.
+- **Milestones left hanging** — numbered milestones in a plan whose track is
+  otherwise closed, split by whether a decision comes first.
+- **Ports** — what waits for the work to reach another platform: it cannot be
+  checked, or built, on the one the project runs on, and it is taken with the
+  rest of that port rather than alone.
 
-A **test or a review pending** — work that is not a change to the tree at all,
-somebody running something and watching it — takes a section of its own
-between the two while there is one, because it is the one kind of work nothing
-in CI does and nothing in a plan's checkbox implies. There is none now.
+Fixes and tests have no section now.
 
-## 1. Fixes
-
-Each is small, owned by its plan, and blocked by nothing.
-
-A fix that lands leaves no line here, because its plan's checkbox and the commit
-already carry it.
-
-- ⬜ **The trash has not run on Windows or on macOS**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
-  either runs, and nothing to do before one starts.
-
-## 2. Milestones left hanging
+## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
 its plan; the plan is where its acceptance is read.
@@ -244,7 +239,8 @@ Named, not enumerated: each is written where it belongs and is read there.
   runs backwards; per-output
   and intra-SynthDef latency; the def selector over persistent plugin
   bindings; a silent track that costs nothing; MIDI 2.0 from outside the server; a GraphDef that carries
-  its buffers; plugin formats and platforms after the Linux reference host;
+  its buffers; plugin formats after the Linux reference host, whose other
+  platforms are under Ports;
   a generic editor that carries the node's own verbs; a buffer position
   wider than a signal, which `Phasor` into `BufRd` and `BufWr` still needs),
   the GUI's (subpixel antialiasing of text where the desktop asks for it;
@@ -266,6 +262,22 @@ Named, not enumerated: each is written where it belongs and is read there.
   this one has not; dynamics as a model of the instrument and of hearing; a
   glissando that arrives without a new attack). Every one of them carries its
   own checkbox in its own plan.
+
+## Ports
+
+Each waits for a port to another platform to start, and is one of the things
+that port does: none of it can be done or checked on Linux, the one platform
+the project runs on.
+
+- ⬜ **The trash has not run on Windows or on macOS**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. The first thing a port to
+  either runs, before the platform is supported (`AGENTS.md`, "Deleting what a
+  reader has").
+- ⬜ **Native plugin hosting on macOS and Windows**
+  *(`crates/clausters-server/PLAN.md`, Future directions, "Third-party plugin
+  formats and native platforms after the Linux reference host")*. Hosting a
+  plugin and packaging its editor on each, Audio Units on macOS among them,
+  through the same format interface and client surface as on Linux.
 
 ---
 
