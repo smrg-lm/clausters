@@ -813,8 +813,11 @@ impl WebApp {
     /// that stands ask for neither.
     fn demand(&self) -> live::LiveDemand {
         let visible = self.visible_defs();
+        // what the server streams: a window over an engine of its own reads
+        // that engine, and asks the server for nothing
         let trees: Vec<&Widget> = visible
             .iter()
+            .filter(|def| self.host.source_of(**def).is_none())
             .filter_map(|def| self.host.window_def(*def))
             .collect();
         let mut demand = live::demand(trees, self.host.timelines(), self.server_rate);
@@ -990,19 +993,22 @@ impl WebApp {
             let Some(slot) = self.canvases.get_mut(&def) else {
                 continue;
             };
+            // **A window reads its own source** where it has one -- an
+            // application's, whose engine is the application's -- and the
+            // server's streams otherwise, as the desktop reads its segment.
+            let own = self.host.source_of(def);
             let Some(tree) = self.host.window_def_mut(def) else {
                 continue;
             };
-            let source = live::StreamedSource {
+            let streamed = live::StreamedSource {
                 buses: self.buses.clone(),
                 taps: self.taps.clone(),
             };
-            let moved = tick_live(
-                tree,
-                &mut slot.histories,
-                Some((&source, self.server_rate)),
-                dt,
-            );
+            let source: (&dyn BusSource, f64) = match own.as_deref() {
+                Some(own) => (own, own.sample_rate()),
+                None => (&streamed, self.server_rate),
+            };
+            let moved = tick_live(tree, &mut slot.histories, Some(source), dt);
             if let Some(render) = slot.render.as_mut() {
                 extents.extend(render.fill_slots(tree));
             }
@@ -1031,8 +1037,9 @@ impl WebApp {
             }
             // Asked after the tick, so the mutable walk above is over: whether
             // this tree draws a moving playhead is what makes the page poll the
-            // engine clock at all.
-            if self.host.playhead_ticks(def) {
+            // engine clock at all. A window over an engine of its own reads
+            // its counters there, and asks the server for none of them.
+            if self.host.playhead_ticks(def) && self.host.source_of(def).is_none() {
                 if self.host.device_drawn(def) {
                     wants_device.push(def);
                 }
@@ -1111,7 +1118,7 @@ impl WebApp {
         for def in self.canvases.keys().copied().collect::<Vec<_>>() {
             let visible = shown.contains(&def);
             let streamed = match self.host.window_def(def) {
-                Some(tree) if visible => {
+                Some(tree) if visible && self.host.source_of(def).is_none() => {
                     let mut buses = Vec::new();
                     let mut taps = Vec::new();
                     live::collect_live_buses(tree, &mut buses);
