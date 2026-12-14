@@ -1762,7 +1762,9 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
     A hand on it reports its values as ever and ``("release",)`` as it lets
     go, which is when whatever drives the bus takes it back; the wheel, the
     keys and a paste have no let-go, so such a control takes none of them.
-    The same holds on a ``knob`` and a ``number``."""
+    A ``value`` set on it moves nothing: the bus is what it shows, until
+    ``reads`` is set to ``-1``, which names no bus. The same holds on a
+    ``knob`` and a ``number``."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default, reads=reads,
                        text_size=text_size, color=color)
@@ -1937,8 +1939,8 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     ``reads`` names a **control bus the state shows**: on where the bus is
     nearer ``on`` than ``off``, a switch over something else drives (a curve
     over a mute). A click reports its value as ever, and the state it set
-    stands until the bus agrees or half a second passes. The same holds on a
-    `choice`."""
+    stands until the bus agrees or half a second passes; a ``value`` set on
+    it moves nothing. The same holds on a `choice`."""
     if view is not None and view not in ("check", "switch", "button"):
         raise ValueError(
             f"unknown toggle view {view!r}; use \"check\", \"switch\" or \"button\"")

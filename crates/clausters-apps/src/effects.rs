@@ -194,10 +194,13 @@ fn holds(control: &Control) -> bool {
 /// **What a control's widget and text are, reached as `reached` says**: over
 /// a curve, the widget reads the curve's bus (a slider with its own
 /// readout), and the text says so rather than show a value the curve no
-/// longer has.
+/// longer has. **The bus is said either way**, `null` for none: a
+/// correction sets only the props it names ([`Effects::corrections`]),
+/// so a control whose curve is gone would go on reading the bus it had.
 fn drawn(control: &Control, value: f64, reached: Reached) -> (Value, String) {
     let mut widget = node_editor::widget(control, value);
     let mut text = node_editor::text(control, value);
+    widget["reads"] = Value::Null;
     if let Reached::Driven(bus) = reached {
         if let Some(bus) = bus {
             widget["reads"] = json!(bus);
@@ -476,7 +479,7 @@ impl Effects {
             if let Some(id) = ids.get(&control_name(n)) {
                 let mut props = Map::new();
                 // a control over a curve reads its bus, and is told none
-                for key in ["value", "index", "reads"] {
+                for key in ["value", "index", "reads", "readout"] {
                     if let Some(v) = widget.get(key) {
                         props.insert(key.into(), v.clone());
                     }

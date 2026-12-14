@@ -3544,6 +3544,27 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     f.gesture(ids["fx:ctl:0"], 5, "0.25", json!([0.25]));
     f.gesture(ids["fx:ctl:0"], 6, "release", json!([]));
     assert_eq!(room(&f), before, "held, not set");
+
+    // **the curve gone, the control is told it reads no bus** and draws
+    // no readout of its own, as a control no curve drives
+    f.import(json!({"verb": "undo"}));
+    assert!(mt(&f).tracks[0].automation.is_empty(), "the curve undone");
+    let corrected = f.editor().effects_corrections();
+    let control = corrected
+        .iter()
+        .find(|c| c.widget == i64::from(ids["fx:ctl:0"]))
+        .expect("the room's control corrected");
+    assert_eq!(
+        control.props.get("reads"),
+        Some(&Value::Null),
+        "{control:?}"
+    );
+    assert_eq!(control.props["readout"], json!(false));
+    let text = corrected
+        .iter()
+        .find(|c| c.widget == i64::from(ids["fx:val:0"]))
+        .expect("its text corrected");
+    assert_ne!(text.props["text"], "Curve");
 }
 
 /// **A plugin's own editor is a view and a writer of its effect's
@@ -4793,7 +4814,7 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
     let fader = find(&window, &|n| n["id"] == ids["mx:0:level"]).expect("a fader");
     assert!(fader["reads"].is_i64(), "it reads the curve's bus: {fader}");
     assert!(
-        fader.get("default").is_none(),
+        fader["default"].is_null(),
         "a hand holds it, never resets it"
     );
 
@@ -4817,6 +4838,20 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
         (written - 0.5).abs() < 1e-6,
         "touch wrote the hold: {written}"
     );
+
+    // **the curve gone, the fader is told it reads no bus**: a correction
+    // sets only what it names, so one that left `reads` out would leave
+    // the fader on the bus it had
+    let mut tracks = mt(&f).tracks;
+    tracks[0].automation.clear();
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    let corrected = f.editor().mixer_corrections();
+    let fader = corrected
+        .iter()
+        .find(|c| c.widget == i64::from(ids["mx:0:level"]))
+        .expect("the fader corrected");
+    assert_eq!(fader.props.get("reads"), Some(&Value::Null), "{fader:?}");
+    assert_eq!(fader.props["value"], json!(level));
 }
 
 /// **A track's write mode records a hand on its sends and its effects** as

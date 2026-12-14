@@ -2185,7 +2185,9 @@ export interface RangeOptions extends WidgetOptions {
      * a parameter something else drives, a curve or another view. A hand on
      * it reports its values as ever and `("release")` as it lets go, which is
      * when whatever drives the bus takes it back; the wheel, the keys and a
-     * paste have no let-go, so such a control takes none of them.
+     * paste have no let-go, so such a control takes none of them. A `value`
+     * set on it moves nothing: the bus is what it shows, until `reads` is
+     * set to `-1`, which names no bus.
      */
     reads?: number;
     textSize?: number;
@@ -2573,7 +2575,8 @@ export interface ToggleOptions extends WidgetOptions {
      * A control bus the state shows: on where the bus is nearer `on` than
      * `off`, a switch over something else drives (a curve over a mute). A
      * click reports its value as ever, and the state it set stands until the
-     * bus agrees or half a second passes. The same holds on a {@link choice}.
+     * bus agrees or half a second passes; a `value` set on it moves nothing.
+     * The same holds on a {@link choice}.
      */
     reads?: number;
     textSize?: number;

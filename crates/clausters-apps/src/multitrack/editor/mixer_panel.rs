@@ -752,11 +752,18 @@ impl MultitrackEditor {
     /// **A control over `parameter`**, with what every view of it shows:
     /// over a parameter a curve drives, it reads the curve's bus (`reads`)
     /// and has no default, since a hand on it holds the parameter rather
-    /// than setting it ([`Self::hold`]).
+    /// than setting it ([`Self::hold`]). **Both are said either way**, a
+    /// bus or `null`: a correction sets only the props it names, so a
+    /// control whose curve is gone would go on reading the bus it had.
     fn viewing(&self, parameter: &Parameter, mut props: Map<String, Value>) -> Map<String, Value> {
-        if let Some(bus) = self.reads(parameter) {
-            props.insert("reads".into(), json!(bus));
-            props.remove("default");
+        match self.reads(parameter) {
+            Some(bus) => {
+                props.insert("reads".into(), json!(bus));
+                props.insert("default".into(), Value::Null);
+            }
+            None => {
+                props.insert("reads".into(), Value::Null);
+            }
         }
         props
     }

@@ -285,7 +285,12 @@ code that keeps it lives.
   over a curve that took it was drawn at the value the curve overrides
   until its bus moved again. *(Found 2026-12-14: with a curve over a
   track's level, moving any control of another strip made that track's
-  fader jump to its own level and back.)*
+  fader jump to its own level and back.)* **And it is told when it reads
+  none**: a correction sets only the props it names, so every view of a
+  parameter says its bus or `null` in each one, and a view whose curve is
+  deleted or undone goes back to the document's value. *(Found the same day:
+  a track's curves deleted left its fader, its pan and its mute on the
+  buses the curves had written.)*
 - **What the engine makes for an edit reaches the window after the edit's
   answer.** An answer's corrections are read before the engine makes what
   the edit asked for (a curve's node and its bus), so a window composed

@@ -406,6 +406,12 @@ mod tests {
         assert!(s.set("value", &serde_json::json!(0.2)));
         assert_eq!(s.range.value, 0.75, "it stands where its bus is");
         assert!(!s.tick(&live));
+        // until it reads no bus: `-1` names none, as `null` does
+        let mut freed = from_props(&props(r#"{"value": 0.2, "reads": 30}"#));
+        assert!(freed.set("reads", &serde_json::json!(-1)));
+        assert!(freed.set("value", &serde_json::json!(0.4)));
+        assert_eq!(freed.range.value, 0.4, "a value sent stands again");
+        assert!(freed.needs().buses.is_empty());
 
         s.press((20.0, 20.0), &input(&m, rect));
         let hand = s.range.value;
