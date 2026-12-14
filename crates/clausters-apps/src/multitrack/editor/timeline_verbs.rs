@@ -775,7 +775,9 @@ impl MultitrackEditor {
         if let Some(id) = args.section {
             return Ok(NodeId(id));
         }
-        let at = self.cursor.unwrap_or(0.0);
+        let at = self
+            .cursor
+            .ok_or("no section is named and no position cursor is placed")?;
         multitrack
             .sections
             .iter()

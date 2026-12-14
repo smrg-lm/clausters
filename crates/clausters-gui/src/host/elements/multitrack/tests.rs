@@ -2097,9 +2097,9 @@ fn the_header_reports_the_lanes_and_never_the_clips() {
     );
 }
 
-/// `q` quantizes what the hand holds, across the stack, and Delete removes
-/// it -- both reporting the clips as they now stand, which is the one
-/// payload every edit here has.
+/// `q` asks the owner to quantize what the hand holds, moving nothing
+/// here, since how a box lands on the grid is the regions' rule; Delete
+/// removes it, reporting the clips as they now stand.
 #[test]
 fn the_key_verbs_act_on_the_held_set_and_report_the_multitrack() {
     let mut mt = multitrack();
@@ -2115,14 +2115,15 @@ fn the_key_verbs_act_on_the_held_set_and_report_the_multitrack() {
         }
     }
 
+    let before = mt.clips[1].place.offset;
     let quantized = mt
         .verb(Verb::Quantize, &mut ki(&mut clipboard))
-        .expect("something moved");
+        .expect("asked of the owner");
     assert_eq!(
-        quantized.into_messages()[0][0],
-        OscType::String("clips".into())
+        quantized.into_messages(),
+        vec![vec![OscType::String("quantize".into())]]
     );
-    assert_eq!(mt.clips[1].place.offset, 400.0, "500 onto a 400 grid");
+    assert_eq!(mt.clips[1].place.offset, before, "nothing moved here");
 
     let removed = mt
         .verb(Verb::Delete, &mut ki(&mut clipboard))
@@ -2273,10 +2274,11 @@ fn a_split_survives_the_correction_that_renames_its_half_and_joins() {
 ///
 /// A verb that finds nothing to do used to return `false`, and `false`
 /// reaches nobody: the key looked dead, which is how a correct refusal
-/// teaches "it sometimes does not work". `q` and `e` are the two whose
-/// answer is the *picture's* and so is decided here; `j`'s is the
-/// material's, and it refuses through the document with the same word
-/// (`clausters_document::multitrack::picture::read_join`).
+/// teaches "it sometimes does not work". `e` is the one whose answer is
+/// the *picture's* and so is decided here; `j`'s is the material's, and it
+/// refuses through the document with the same word
+/// (`clausters_document::multitrack::picture::read_join`), as `q`'s does
+/// through the regions' quantize.
 #[test]
 fn a_verb_that_acts_on_nothing_says_why_rather_than_nothing() {
     let mut clipboard = crate::host::clipboard::Clip::default();
@@ -2294,12 +2296,6 @@ fn a_verb_that_acts_on_nothing_says_why_rather_than_nothing() {
 
     let mut mt = multitrack();
     mt.selected = vec![0];
-    // with no grid there is nothing to quantize to, and it says that rather
-    // than that the boxes are on one
-    assert_eq!(
-        press(&mut mt, Verb::Quantize),
-        Some("this multitrack has no grid to quantize to".to_string()),
-    );
     assert_eq!(
         press(&mut mt, Verb::Split),
         None,

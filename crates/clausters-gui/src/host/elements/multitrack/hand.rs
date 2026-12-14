@@ -1066,17 +1066,10 @@ impl Multitrack {
             return None;
         }
         match verb {
-            Verb::Quantize => {
-                let held = self.selected.clone();
-                let grid = self.quantize_grid();
-                Some(if !grid.is_set() {
-                    Events::refused("quantize", "this multitrack has no grid to quantize to")
-                } else if boxes::quantize(self, &held, &grid) {
-                    self.clips_event()
-                } else {
-                    Events::refused("quantize", "these boxes are already on the grid")
-                })
-            }
+            // **The owner quantizes**: what a box is moved by is the
+            // regions' rule (a group whole, a lock kept, the snap point on
+            // the grid), and the boxes held are already the owner's
+            Verb::Quantize => Some(Events::message(vec![OscType::String("quantize".into())])),
             // **At the window's cursor**: a key gesture has no pointer to read a
             // position from, and the window has one cursor for exactly that.
             Verb::Split => {

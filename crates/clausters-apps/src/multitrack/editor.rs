@@ -1358,6 +1358,16 @@ impl MultitrackEditor {
                 state.refuse("no box is held");
             } else if matches!(*verb, "fill" | "trim_to_range") && self.range.is_none() {
                 state.refuse("no time range is selected");
+            } else if self.cursor.is_none() && region_verbs::AT_THE_CURSOR.contains(verb) {
+                state.refuse(region_verbs::NO_CURSOR);
+            }
+        }
+        // **A quantize needs a box held and a grid**
+        if let Some(state) = actions.get_mut("quantize") {
+            if self.held.is_empty() {
+                state.refuse("no box is held");
+            } else if self.grid <= 0.0 {
+                state.refuse(region_verbs::NO_GRID);
             }
         }
         // **The area's verbs need a time range**
@@ -3039,8 +3049,12 @@ impl MultitrackEditor {
         }
         // **The verbs over the boxes held** (`region_verbs`), from the
         // window's menu or keys, or a script naming its regions and numbers;
-        // a repeat and a strip of silence from the window ask theirs first
-        if self.window.map(i64::from) == Some(widget) {
+        // a repeat and a strip of silence from the window ask theirs first.
+        // A quantize comes from the multitrack too, which hands its key (Q)
+        // to the owner of the rule
+        if self.window.map(i64::from) == Some(widget)
+            || (tag == "quantize" && self.widget.map(i64::from) == Some(widget))
+        {
             let args: Option<RegionArgs> = verb_args(values);
             if args.is_none()
                 && let Some(form) = region_verbs::asks(tag)
@@ -4301,6 +4315,101 @@ mod tests {
             assert!(ed.apply(&leg.backward).applied);
         }
         assert_eq!(names(&ed).len(), 2, "undone");
+    }
+
+    /// **A verb at the position cursor is refused while there is none**: a
+    /// window opens with no cursor, and a spot or a trim there acted at the
+    /// start of the timeline, putting a box over the one already there. The
+    /// menu greys them, the verb says why and nothing moves; a script that
+    /// names its instant needs no cursor, and one placed lets them act.
+    #[test]
+    fn a_verb_at_the_cursor_is_refused_while_there_is_none() {
+        let mut ed = editor();
+        ed.event(&event(40, 1, 1, "marked", vec![json!("13")]), 1);
+        let actions = ed.actions(false, false, None);
+        for verb in [
+            "spot",
+            "trim_start",
+            "trim_end",
+            "align_start",
+            "snap_point",
+        ] {
+            assert!(!actions[verb].enabled, "{verb} greyed with no cursor");
+        }
+        let at =
+            |ed: &MultitrackEditor| ed.multitrack().tracks[0].take_lanes[0].regions[1].position;
+        for (seq, verb) in ["spot", "trim_end", "align_end", "snap_point"]
+            .iter()
+            .enumerate()
+        {
+            let out = menu(&mut ed, verb, 2 + seq as i64);
+            assert!(out.record.is_none(), "{verb} recorded nothing");
+            assert!(
+                serde_json::to_string(&out.answer)
+                    .unwrap()
+                    .contains(region_verbs::NO_CURSOR),
+                "{verb} says why"
+            );
+        }
+        assert_eq!(at(&ed), Second(4.0), "the box stayed where it was");
+        // an instant named by a script is enough
+        let named = vec![json!({"at": 8.0})];
+        let out = ed.event(&event(39, 10, 1, "spot", named), 1);
+        assert!(out.record.is_some());
+        assert_eq!(at(&ed), Second(8.0));
+        // and a cursor placed lets the window's verb act
+        ed.set_cursor(Some(6.0));
+        assert!(ed.actions(false, false, None)["spot"].enabled);
+        menu(&mut ed, "spot", 11);
+        assert_eq!(at(&ed), Second(6.0));
+    }
+
+    /// **A quantize is the owner's, and moves a group whole**: the
+    /// multitrack hands its key to the owner, which moves each group by
+    /// what its earliest member's snap point needs to land on the grid, so
+    /// the members keep their distances; the host used to snap each box on
+    /// its own, and a group's offsets changed.
+    #[test]
+    fn a_quantize_from_the_multitrack_moves_a_group_whole() {
+        let mut ed = editor();
+        ed.set_grid(1.0);
+        {
+            let mut mt = ed.multitrack();
+            mt.tracks[0].take_lanes[0].regions[1].position = Second(4.3);
+            mt.tracks[1].take_lanes[0].regions[0].position = Second(5.1);
+        }
+        ed.event(
+            &event(40, 1, 1, "marked", vec![json!("13"), json!("22")]),
+            1,
+        );
+        menu(&mut ed, "group", 2);
+        let out = ed.event(&event(40, 3, 1, "quantize", vec![]), 1);
+        assert!(out.record.is_some(), "one entry");
+        {
+            let mt = ed.multitrack();
+            let (a, b) = (
+                mt.tracks[0].take_lanes[0].regions[1].position.get(),
+                mt.tracks[1].take_lanes[0].regions[0].position.get(),
+            );
+            assert!((a - 4.0).abs() < 1e-9, "the earliest on the grid: {a}");
+            assert!((b - 4.8).abs() < 1e-9, "the other 0.8 s after it: {b}");
+        }
+        // already on the grid, it says so; with no grid, that
+        let again = ed.event(&event(40, 4, 1, "quantize", vec![]), 1);
+        assert!(again.record.is_none());
+        assert!(
+            serde_json::to_string(&again.answer)
+                .unwrap()
+                .contains("already on the grid")
+        );
+        ed.set_grid(0.0);
+        assert!(!ed.actions(false, false, None)["quantize"].enabled);
+        let none = ed.event(&event(40, 5, 1, "quantize", vec![]), 1);
+        assert!(
+            serde_json::to_string(&none.answer)
+                .unwrap()
+                .contains(region_verbs::NO_GRID)
+        );
     }
 
     /// **The verbs over the boxes held, by the window and by a script**: a

@@ -3857,25 +3857,3 @@ finished work, where a pending item reads as done.
   to the server but the audio plane's events, which edits travel by (a key
   kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
   by hand, with a display and real plugins.
-
-- ⬜ **A verb at the position cursor acts at zero when there is none**
-  *(found 2026-12-14)*. `spot`, `trim_start`, `trim_end`, the three
-  `align_*` and `snap_point` read `args.at`, then the cursor, then `0.0`,
-  and a window opens with no cursor. Checked through the window's menu:
-  a box at 4 s held and *Spot to the cursor* chosen with no cursor lands
-  at 0 s, over the box already there, as one entry of the history; *Trim
-  the end to the cursor* answers an ack and changes nothing. `actions`
-  refuses none of them. The rule is the owner's: a verb that needs the
-  cursor is refused with the reason, and greyed, when there is none. The
-  host's `Split` reads its cursor the same way (`input.cursor.unwrap_or`).
-
-- ⬜ **The hand's quantize is a second implementation, and moves a group
-  apart** *(found 2026-12-14)*. *Quantize* (Q) is the host's: its
-  `boxes::quantize` snaps each held box on its own and reports the boxes,
-  while `clausters_document::multitrack::regions::quantize`, which moves a
-  group whole by its earliest member's snap point, has no caller in the
-  application. A group is held whole, so its members are snapped one by
-  one: boxes at 0.3 s and 1.1 s on a grid of 1 s land at 0 s and 1 s, and
-  the offset between them changes from 0.8 s to 1 s. The fix is the owner's
-  verb over `regions::quantize`, with the host's key as one caller of it,
-  as the other verbs over regions are.

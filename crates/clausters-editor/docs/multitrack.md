@@ -120,7 +120,8 @@ The Edit menu acts on the selected boxes:
   is written; a multitrack never saved has no folder, so it is saved
   first.
 - **Quantize** (`Q`) moves their snap points onto the grid: a box's start,
-  unless **Region → Set the snap point** put it elsewhere.
+  unless **Region → Set the snap point** put it elsewhere. A group moves
+  whole, by what its earliest box needs, so its boxes keep their distances.
 - **Cut**, **Copy**, **Paste** and **Delete**. A copy is of the boxes whole:
   their fades, level, pan, color, curves, mute and layer go with them. A
   paste lands at the position cursor, on the selected track (with no track
@@ -176,7 +177,9 @@ step of the undo history.
   it is.
 - **Align the starts**, **the ends** or **the snap points to the cursor**.
   **Set the snap point at the cursor** marks the instant of the box that
-  lands on the grid when it is moved or quantized.
+  lands on the grid when it is moved or quantized. The verbs to the cursor
+  wait for one: a multitrack opens with no position cursor, and until a
+  click places it they are greyed.
 - **Split at the grid**, **Split at the transients** (where something starts
   in its samples) and **Strip silence...**, which asks what is silent: a
   threshold, the shortest silence and a pad kept at each edge of what stays.

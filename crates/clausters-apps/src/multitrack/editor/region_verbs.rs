@@ -70,13 +70,36 @@ pub const VERBS: &[&str] = &[
     "timebase_stretched",
 ];
 
-/// Whether `tag` is a verb over regions: one of [`VERBS`], or a script's
+/// **The verbs over regions that act at the position cursor**, when a
+/// script names no instant: refused, and greyed, while there is none.
+pub const AT_THE_CURSOR: &[&str] = &[
+    "spot",
+    "trim_start",
+    "trim_end",
+    "align",
+    "align_start",
+    "align_end",
+    "align_snap",
+    "snap_point",
+];
+
+/// The reason a verb of [`AT_THE_CURSOR`] gives with no cursor placed.
+pub const NO_CURSOR: &str = "no position cursor is placed";
+
+/// The reason a quantize gives when the window has no grid.
+pub const NO_GRID: &str = "this multitrack has no grid to quantize to";
+
+/// Whether `tag` is a verb over regions: one of [`VERBS`]; a script's
 /// `nudge`, `slip` and `align`, which name their distance or edge, and
 /// `stretch` and `transpose`, which name their factor and their semitones
-/// (a hand stretches by an edge and transposes in the inspector).
+/// (a hand stretches by an edge and transposes in the inspector); or
+/// `quantize`, the host's verb (Q) its multitrack hands to its owner.
 pub fn is_verb(tag: &str) -> bool {
     VERBS.contains(&tag)
-        || matches!(tag, "nudge" | "slip" | "align" | "stretch" | "transpose")
+        || matches!(
+            tag,
+            "nudge" | "slip" | "align" | "stretch" | "transpose" | "quantize"
+        )
         || real_time_stretch_of(tag).is_some()
 }
 
@@ -233,7 +256,10 @@ impl MultitrackEditor {
         let multitrack = self.multitrack().clone();
         let m = &multitrack;
         let policies: Policies = self.policies;
-        let cursor = Second(args.at.or(self.cursor).unwrap_or(0.0));
+        // **A verb at the cursor needs one**: the instant a script names, or
+        // the position cursor; never a place nobody chose
+        let at = args.at.or(self.cursor).map(Second);
+        let cursor = || at.ok_or(NO_CURSOR);
         let width = |source: SourceId| self.take(source).map(|t| t.channels as usize);
         Ok(match tag {
             "nudge" | "nudge_earlier" | "nudge_later" => {
@@ -246,7 +272,7 @@ impl MultitrackEditor {
                 };
                 (regions::nudge(m, ids, by, &policies)?, "nudge")
             }
-            "spot" => (regions::spot(m, ids, cursor, &policies)?, "spot"),
+            "spot" => (regions::spot(m, ids, cursor()?, &policies)?, "spot"),
             "spot_stamp" => {
                 let stamp = |source: SourceId| self.stamp(source);
                 (
@@ -302,11 +328,11 @@ impl MultitrackEditor {
                 )
             }
             "trim_start" => (
-                regions::trim_to(m, ids, Some(cursor), None)?,
+                regions::trim_to(m, ids, Some(cursor()?), None)?,
                 "trim the start",
             ),
             "trim_end" => (
-                regions::trim_to(m, ids, None, Some(cursor))?,
+                regions::trim_to(m, ids, None, Some(cursor()?))?,
                 "trim the end",
             ),
             "slip" | "slip_earlier" | "slip_later" => {
@@ -326,11 +352,26 @@ impl MultitrackEditor {
                     "align_snap" => Edge::Snap,
                     _ => Edge::named(args.edge.as_deref().unwrap_or("start"))?,
                 };
-                (regions::align(m, ids, edge, cursor, &policies)?, "align")
+                (regions::align(m, ids, edge, cursor()?, &policies)?, "align")
             }
             "snap_point" => {
                 let first = *ids.first().ok_or("no box is held")?;
-                (regions::snap_point(m, first, cursor)?, "set the snap point")
+                (
+                    regions::snap_point(m, first, cursor()?)?,
+                    "set the snap point",
+                )
+            }
+            "quantize" => {
+                if self.grid <= 0.0 {
+                    return Err(NO_GRID.into());
+                }
+                let (tempo, step) = (clausters_editing::multitrack::tempo_map(m), self.grid);
+                let grid = |secs: f64| tempo.snap_secs(secs, step);
+                let moved = regions::quantize(m, ids, &grid, &policies)?;
+                if moved.is_empty() {
+                    return Err("these boxes are already on the grid".into());
+                }
+                (moved, "quantize")
             }
             "split_grid" => {
                 let instants = self.grid_lines(m, ids);

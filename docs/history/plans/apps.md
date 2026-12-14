@@ -6895,3 +6895,38 @@ itself, and its last milestone counts what went.
   under a curve, says `: curve` in its label, is disabled, and refuses a
   value with the reason; every one states `reads`, `null` where it reads
   none, so a curve deleted gives the field back.
+
+- ✅ **A verb at the position cursor acts at zero when there is none**
+  *(found 2026-12-14)*. `spot`, `trim_start`, `trim_end`, the three
+  `align_*` and `snap_point` read `args.at`, then the cursor, then `0.0`,
+  and a window opens with no cursor. Checked through the window's menu:
+  a box at 4 s held and *Spot to the cursor* chosen with no cursor lands
+  at 0 s, over the box already there, as one entry of the history; *Trim
+  the end to the cursor* answers an ack and changes nothing. `actions`
+  refuses none of them. The rule is the owner's: a verb that needs the
+  cursor is refused with the reason, and greyed, when there is none. The
+  host's `Split` reads its cursor the same way (`input.cursor.unwrap_or`).
+  *Fixed 2026-12-14.* The verbs that act at the cursor take a script's
+  instant or the position cursor and are refused without one
+  (`region_verbs::AT_THE_CURSOR`, "no position cursor is placed"), and
+  `actions` greys them while there is none; a section named by the cursor
+  is refused the same way. The host's `Split` was left as it was: at no
+  cursor it cuts nothing, since a cut needs an instant strictly inside a
+  box, and it says that.
+
+- ✅ **The hand's quantize is a second implementation, and moves a group
+  apart** *(found 2026-12-14)*. *Quantize* (Q) is the host's: its
+  `boxes::quantize` snaps each held box on its own and reports the boxes,
+  while `clausters_document::multitrack::regions::quantize`, which moves a
+  group whole by its earliest member's snap point, has no caller in the
+  application. A group is held whole, so its members are snapped one by
+  one: boxes at 0.3 s and 1.1 s on a grid of 1 s land at 0 s and 1 s, and
+  the offset between them changes from 0.8 s to 1 s. The fix is the owner's
+  verb over `regions::quantize`, with the host's key as one caller of it,
+  as the other verbs over regions are.
+  *Fixed 2026-12-14.* The host's multitrack hands `Q` to its owner as a
+  `quantize` event and moves nothing; the owner's region verb runs
+  `regions::quantize` over the grid through the tempo map
+  (`TempoMap::snap_secs`), refusing with no grid or nothing off it, and
+  `actions` greys it with no box held or no grid. `boxes::quantize` stays
+  the roll's, which quantizes notes.

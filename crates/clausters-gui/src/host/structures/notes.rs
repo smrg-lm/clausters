@@ -395,7 +395,7 @@ pub fn join_notes(notes: &mut Vec<Note>, indices: &[usize]) -> Vec<usize> {
 const JOIN_TOL: f64 = 0.5;
 
 /// Quantize note onsets to the `grid` (timeline samples) -- the shared
-/// [`boxes::quantize`], which a lane's clips run the same way.
+/// [`boxes::quantize`].
 pub fn quantize_notes(notes: &mut [Note], indices: &[usize], grid: &boxes::Grid) -> bool {
     boxes::quantize(notes, indices, grid)
 }
