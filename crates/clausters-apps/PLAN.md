@@ -3777,6 +3777,51 @@ holds what is open.
   not state. The integrated loudness and the range of a pass need a reset
   where the pass starts and a reading the window asks for at its end.
 
+- ⬜ **Recording into the multitrack** *(found 2026-12-14, reviewing the
+  multitrack for what it lacks)*. A track states its `record_inputs` and
+  the multitrack a `punch` span, and nothing reads either: there is no
+  record arm, no record entry in the transport, no take written while the
+  transport rolls, and the header's **R** and **I** from the closed track's
+  list of names ("Groups, selection and menus") were never drawn. The
+  server plan's "Recording, monitoring and playback aligned as one model of
+  the transport's latencies" is the engine's half; this is the
+  application's. What it has to settle: arming a track and recording safe,
+  the record verb both clients call, where a take is written in the
+  project's folder and how it lands (a region on the active lane, a new
+  lane per pass, a loop's passes as lanes), the punch read on the
+  transport's axis, input monitoring (off, auto, on), and how a box of
+  notes records through the same verb as the notes editor's `X3.10`.
+
+- ⬜ **The tempo and meter maps edited by hand** *(found 2026-12-14)*.
+  Only a script (`retempo`) or a MIDI file's import writes the maps; the
+  window has no verb, ruler row or dialog for them, so a hand cannot set a
+  tempo at all. Any writer goes through `beats::retempo`, which moves the
+  regions fixed on beats. What it has to settle: a tempo and a meter row
+  on the ruler, or a dialog over the maps' breakpoints; the verbs both
+  clients call; a ramp drawn as a curve or typed.
+
+- ⬜ **A metronome and a count-in** *(found 2026-12-14)*. Nothing sounds
+  the beats while the multitrack plays, and nothing plays bars before a
+  pass. What it has to settle: what sounds them (a def of the catalog, on
+  a bus of its own that a render leaves out), its switch in the transport,
+  and the count-in and pre-roll beside recording, above.
+
+- ⬜ **A track's instrument chosen by hand** *(found 2026-12-14)*. A track
+  of notes plays its `instrument` (a def's name) and only a script sets it;
+  the inspector and the mixer show no field for it and no verb writes it.
+  What it has to settle: the chooser (the effects' browser over the defs
+  that play notes, a hosted plugin's instrument among them), and where it
+  stands in the strip.
+
+- ⬜ **An effect fed by another track: the sidechain** *(found
+  2026-12-14)*. The engine aligns a main and a sidechain input (`J8`) and a
+  plugin declares its sidechain buses (`J3`), but an effect in a strip's
+  chain reads only its track: nothing names a bus or another track's send
+  as its second input. What it has to settle: the send that feeds it (a
+  send whose destination is an effect, or a bus the effect names), how the
+  routing grid and the effect's panel show it, and the order the plan gives
+  the two tracks.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -3812,3 +3857,25 @@ finished work, where a pending item reads as done.
   to the server but the audio plane's events, which edits travel by (a key
   kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
   by hand, with a display and real plugins.
+
+- ⬜ **A verb at the position cursor acts at zero when there is none**
+  *(found 2026-12-14)*. `spot`, `trim_start`, `trim_end`, the three
+  `align_*` and `snap_point` read `args.at`, then the cursor, then `0.0`,
+  and a window opens with no cursor. Checked through the window's menu:
+  a box at 4 s held and *Spot to the cursor* chosen with no cursor lands
+  at 0 s, over the box already there, as one entry of the history; *Trim
+  the end to the cursor* answers an ack and changes nothing. `actions`
+  refuses none of them. The rule is the owner's: a verb that needs the
+  cursor is refused with the reason, and greyed, when there is none. The
+  host's `Split` reads its cursor the same way (`input.cursor.unwrap_or`).
+
+- ⬜ **The hand's quantize is a second implementation, and moves a group
+  apart** *(found 2026-12-14)*. *Quantize* (Q) is the host's: its
+  `boxes::quantize` snaps each held box on its own and reports the boxes,
+  while `clausters_document::multitrack::regions::quantize`, which moves a
+  group whole by its earliest member's snap point, has no caller in the
+  application. A group is held whole, so its members are snapped one by
+  one: boxes at 0.3 s and 1.1 s on a grid of 1 s land at 0 s and 1 s, and
+  the offset between them changes from 0.8 s to 1 s. The fix is the owner's
+  verb over `regions::quantize`, with the host's key as one caller of it,
+  as the other verbs over regions are.
