@@ -1182,7 +1182,7 @@ class GuiHost:
         open, how it was arranged. The host keeps it among the user's data,
         by the project's folder, never in the folder. The key ``"host"`` is
         the host's own: the applications' windows it opens again when it
-        goes into the project.
+        goes into the project, and where each application's panels stand.
 
         Raises `clausters.errors.CommandError` where the host is in no
         project.

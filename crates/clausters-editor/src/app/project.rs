@@ -433,7 +433,7 @@ impl App {
         let Some(page) = post_page(state) else {
             return;
         };
-        if let Some(layout) = arrangement::beside(&page["layout"], PROJECT_WIN, SHARE) {
+        if let Some(layout) = dock_layout::beside(&page["layout"], PROJECT_WIN, SHARE) {
             self.link
                 .dock(&json!({"verb": "restore", "layout": layout}));
         }

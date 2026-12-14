@@ -36,6 +36,16 @@ impl Side {
         })
     }
 
+    /// The word that names it ([`named`](Self::named)).
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Right => "right",
+            Self::Top => "top",
+            Self::Bottom => "bottom",
+        }
+    }
+
     /// Whether the split it makes is a row (the parts side by side).
     pub fn row(self) -> bool {
         matches!(self, Self::Left | Self::Right)

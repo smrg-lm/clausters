@@ -1380,7 +1380,8 @@ export class GuiHost {
      * open, how it was arranged. The host keeps it among the user's data,
      * by the project's folder, never in the folder. The key `"host"` is the
      * host's own: the applications' windows it opens again when it goes
-     * into the project. Rejects where the host is in no project.
+     * into the project, and where each application's panels stand. Rejects
+     * where the host is in no project.
      */
     async projectEntry(key: string, timeout = 5): Promise<unknown> {
         const answer = (await this.app("/gui_keep", [key], timeout)) as { entry: unknown };

@@ -10,8 +10,10 @@
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
 
+use clausters_apps::dock_layout;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
+use serde_json::{Value, json};
 
 use super::{DividerPlace, Dock, Group, GroupPlace, Leaves, Node, PaneLook, PaneRect, Path, Side};
 use crate::host::widget::docked::Docked;
@@ -354,6 +356,12 @@ impl Dock {
             return true;
         }
         let here = self.tree.panes();
+        // a tab mate hidden too comes back among this one's tabs: hidden one
+        // after the other, the last of a group has none left to name
+        let mate = stood
+            .as_ref()
+            .and_then(|s| s.with)
+            .filter(|w| self.within.hidden.contains(w));
         // a panel that stood beside the work, on its own side, stands on
         // that side again after the panels standing there now, as it would
         // have been put had they been there when it was hidden
@@ -382,6 +390,17 @@ impl Dock {
         };
         if !placed {
             self.put_by_side(key);
+        }
+        if let Some(mate) = mate {
+            let hidden = &self.within.hidden;
+            let stood = self.within.stood.entry(mate).or_insert(Stood {
+                with: None,
+                beside: None,
+                share: 1.0,
+            });
+            if stood.with.is_none_or(|w| hidden.contains(&w)) {
+                stood.with = Some(key);
+            }
         }
         self.arrange();
         true
@@ -450,7 +469,12 @@ impl Dock {
                 None => now.contains(&old).then_some(old),
             }
         };
-        let tree = renamed(&was.tree, &to);
+        let renamed = dock_layout::rename(&was.tree.to_json(), &|pane| {
+            to(i32::try_from(pane.as_i64()?).ok()?).map(Value::from)
+        });
+        let Some(tree) = renamed.and_then(|layout| Node::read(&layout, &now).ok()) else {
+            return;
+        };
         let work = self.work();
         if work.is_none_or(|w| !tree.panes().contains(&w)) {
             return;
@@ -545,6 +569,124 @@ impl Dock {
         self.arrange();
         self.fit_lengths();
         self.take_dirty();
+    }
+
+    /// **The panels' layout by their names**, what is kept of it with the
+    /// project: the splits and groups of the panels shown (the work named
+    /// `""`, since it has no name), each band with its edge, its tabs, the
+    /// one in view, its fold and its length in logical pixels. A hidden
+    /// panel is in neither.
+    pub fn kept(&self) -> Value {
+        let work = self.work();
+        let name = |pane: &Value| {
+            let key = i32::try_from(pane.as_i64()?).ok()?;
+            if Some(key) == work {
+                return Some(json!(""));
+            }
+            self.within.names.get(&key).map(|n| json!(n))
+        };
+        let scale = self.metrics.ui_scale.max(0.01);
+        let bands: Vec<Value> = self
+            .within
+            .bands
+            .iter()
+            .filter_map(|b| {
+                let tabs: Vec<Value> = b
+                    .group
+                    .panes
+                    .iter()
+                    .filter_map(|&p| name(&json!(p)))
+                    .collect();
+                let active = b.group.shown().and_then(|p| name(&json!(p)));
+                let mut band = json!({"side": b.side.word(), "tabs": tabs, "active": active});
+                if b.group.folded {
+                    band["folded"] = json!(true);
+                }
+                if let Some(length) = b.length {
+                    band["length"] = json!(length as f32 / scale);
+                }
+                (!tabs_empty(&band)).then_some(band)
+            })
+            .collect();
+        json!({"layout": dock_layout::rename(&self.tree.to_json(), &name), "bands": bands})
+    }
+
+    /// **The panels laid out as `kept` says** ([`kept`](Self::kept)), by
+    /// their names: where each stood, its group and its tab, folded or not,
+    /// its share, and the bands as they were left. A panel `kept` names that
+    /// the window does not have is left out; one it does not name takes its
+    /// place as a new one does; one hidden now stands where it was kept,
+    /// to be shown there. It is the arrangement carried over from the dock
+    /// as it was kept, the way a window composed again carries it.
+    pub fn lay(&mut self, kept: &Value) {
+        let work = self.work();
+        let by_name: HashMap<&str, i32> = self
+            .within
+            .names
+            .iter()
+            .map(|(k, n)| (n.as_str(), *k))
+            .collect();
+        let key = |name: &Value| -> Option<i32> {
+            match name.as_str()? {
+                "" => work,
+                name => by_name.get(name).copied(),
+            }
+        };
+        let layout = kept
+            .get("layout")
+            .and_then(|layout| dock_layout::rename(layout, &|name| key(name).map(Value::from)));
+        let Some(tree) = layout.and_then(|l| Node::read(&l, &self.members).ok()) else {
+            return;
+        };
+        let scale = self.metrics.ui_scale.max(0.01);
+        let bands = kept
+            .get("bands")
+            .and_then(Value::as_array)
+            .map(|bands| {
+                bands
+                    .iter()
+                    .filter_map(|b| {
+                        let panes: Vec<i32> = b["tabs"]
+                            .as_array()?
+                            .iter()
+                            .filter_map(key)
+                            .filter(|p| self.within.bands_of.contains(p))
+                            .collect();
+                        let active = key(&b["active"])
+                            .and_then(|a| panes.iter().position(|&p| p == a))
+                            .unwrap_or(0);
+                        let length = b["length"]
+                            .as_f64()
+                            .map(|l| (l as f32 * scale).round() as u32);
+                        (!panes.is_empty()).then(|| Band {
+                            side: b["side"]
+                                .as_str()
+                                .and_then(Side::named)
+                                .unwrap_or(Side::Bottom),
+                            group: Group {
+                                panes,
+                                active,
+                                folded: b["folded"].as_bool() == Some(true),
+                            },
+                            length,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|| self.within.bands.clone());
+        let mut was = self.clone();
+        let mut named = tree.panes();
+        named.extend(bands.iter().flat_map(|b: &Band| b.group.panes.clone()));
+        // a panel kept has its length, and only a new one asks for one
+        was.within.to_size.retain(|p| !named.contains(p));
+        // a panel kept stands where it was kept, hidden or not; one hidden
+        // that it does not name stays as it is, out of the way of the others
+        was.within.hidden.retain(|p| !named.contains(p));
+        let hidden = was.within.hidden.clone();
+        was.within.stood.retain(|p, _| hidden.contains(p));
+        was.tree = tree;
+        was.within.bands = bands;
+        self.carry(&was);
     }
 
     /// **The panels not laid out at a size yet take their length**: the part
@@ -1004,34 +1146,6 @@ fn uncovered(r: PaneRect, covered: &[PaneRect]) -> PaneRect {
     }
 }
 
-/// `tree` with every pane renamed by `to`, those it has no name for left
-/// out (a group they empty goes, and a split left with one part is that
-/// part).
-fn renamed(tree: &Node, to: &dyn Fn(i32) -> Option<i32>) -> Node {
-    let mut node = rename(tree, to);
-    node.normalize();
-    node
-}
-
-fn rename(tree: &Node, to: &dyn Fn(i32) -> Option<i32>) -> Node {
-    match tree {
-        Node::Tabs(g) => {
-            let mut g = g.clone();
-            let shown = g.shown();
-            g.panes = g.panes.iter().filter_map(|&p| to(p)).collect();
-            g.active = shown
-                .and_then(to)
-                .and_then(|s| g.panes.iter().position(|&p| p == s))
-                .unwrap_or(0);
-            Node::Tabs(g)
-        }
-        Node::Split { row, parts } => Node::Split {
-            row: *row,
-            parts: parts.iter().map(|(s, p)| (*s, rename(p, to))).collect(),
-        },
-    }
-}
-
 /// A rectangle of the layout as the dock measures one: whole pixels.
 pub fn pane_rect(r: Rect) -> PaneRect {
     let x = r.x.max(0.0).round();
@@ -1086,4 +1200,9 @@ pub fn of_mut(docked: &mut dyn Docked) -> Option<&mut Dock> {
         .as_any_mut()
         .downcast_mut::<Dock>()
         .filter(|d| d.leaves() == Leaves::Subtrees)
+}
+
+/// Whether a kept band lists no tab.
+fn tabs_empty(band: &Value) -> bool {
+    band["tabs"].as_array().is_none_or(Vec::is_empty)
 }

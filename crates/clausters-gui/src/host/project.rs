@@ -241,15 +241,105 @@ impl Host {
             .collect();
         #[cfg(not(any(not(target_arch = "wasm32"), feature = "apps")))]
         let windows: Vec<Value> = Vec::new();
+        #[cfg_attr(
+            not(any(not(target_arch = "wasm32"), feature = "apps")),
+            allow(unused_mut) // a page with no application has no panel
+        )]
+        let mut panels = before
+            .as_ref()
+            .and_then(|entry| entry["panels"].as_object().cloned())
+            .unwrap_or_default();
+        #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+        for window in self.audio_windows() {
+            if let Some((app, kept)) = self.panels_of(window) {
+                panels.insert(app.into(), kept);
+            }
+        }
         let mut entry = Map::new();
         if !windows.is_empty() {
             entry.insert("windows".into(), Value::Array(windows));
+        }
+        if !panels.is_empty() {
+            entry.insert("panels".into(), Value::Object(panels));
         }
         if !documents.is_empty() {
             entry.insert("documents".into(), Value::Object(documents));
         }
         let entry = (!entry.is_empty()).then_some(Value::Object(entry));
         self.projects.keep(&folder, HOST_ENTRY, entry, save);
+    }
+
+    /// **How the panels of application window `window` stand**, by their
+    /// names ([`crate::host::dock::Dock::kept`]), with the application's
+    /// name: what the project keeps for the next window of it. `None` for a
+    /// window with no dock.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(crate) fn panels_of(&self, window: i32) -> Option<(&'static str, Value)> {
+        let app = self.app_of(window)?;
+        let dock = self
+            .window_def(window)?
+            .descendants()
+            .find_map(|w| match &w.kind {
+                WidgetKind::Dock { dock } => crate::host::dock::within::of(dock.as_ref()),
+                _ => None,
+            })?;
+        Some((app, dock.kept()))
+    }
+
+    /// **Application window `window` is going**: how its panels stand is
+    /// kept in the project's entry for the next window of its application,
+    /// written with the next save of the entry.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(crate) fn note_panels(&mut self, window: i32) {
+        let (Some(folder), Some((app, kept))) = (self.project_folder(), self.panels_of(window))
+        else {
+            return;
+        };
+        let mut entry = self
+            .projects
+            .entry(&folder, HOST_ENTRY)
+            .and_then(|entry| entry.as_object().cloned())
+            .unwrap_or_default();
+        let panels = entry
+            .entry("panels")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(panels) = panels.as_object_mut() {
+            panels.insert(app.into(), kept);
+        }
+        self.projects
+            .keep(&folder, HOST_ENTRY, Some(Value::Object(entry)), false);
+    }
+
+    /// **Application window `window`, drawn the first time, finds its panels
+    /// as the last window of its application in the project left them**.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+    pub(crate) fn lay_panels(&mut self, window: i32) {
+        let Some(app) = self.app_of(window) else {
+            return;
+        };
+        let Some(folder) = self.project_folder() else {
+            return;
+        };
+        let Some(kept) = self
+            .projects
+            .entry(&folder, HOST_ENTRY)
+            .and_then(|entry| entry["panels"].get(app).cloned())
+        else {
+            return;
+        };
+        let Some(tree) = self.window_defs.get_mut(&window) else {
+            return;
+        };
+        /// The dock inside `widget`'s subtree.
+        fn dock_in(widget: &mut Widget) -> Option<&mut crate::host::dock::Dock> {
+            if let WidgetKind::Dock { dock } = &mut widget.kind {
+                return crate::host::dock::within::of_mut(dock.as_mut());
+            }
+            widget.children.iter_mut().find_map(dock_in)
+        }
+        if let Some(dock) = dock_in(tree) {
+            dock.lay(&kept);
+        }
     }
 
     /// The file window `window` holds, as its page's tab says it.

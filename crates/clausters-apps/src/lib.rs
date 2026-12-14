@@ -35,6 +35,7 @@ pub mod application;
 pub mod audio;
 pub mod chrome;
 pub mod closing;
+pub mod dock_layout;
 pub mod editing;
 pub mod effects;
 pub mod fields;

@@ -127,6 +127,8 @@ impl Host {
     /// whose last window goes ends.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(super) fn free_own_window(&mut self, def_id: i32) {
+        // how an application's panels stand, for its next window
+        self.note_panels(def_id);
         // **The windows that depend on it go first**: a roll opened from the
         // multitrack is the multitrack's, and does not outlive it
         // ...and one an application holds is closed as its application

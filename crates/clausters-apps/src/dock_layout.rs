@@ -1,14 +1,18 @@
-//! **The dock's arrangement kept between runs**: the layout the dock
-//! answers names its panes by id, and a file's window takes another id the
-//! next time, so what is kept names each pane by its **role** -- `"post"`,
-//! `"docs"`, `"file:<path>"` -- and is translated back to the ids of the
-//! run that restores it.
+//! **A dock's layout as data, its panes renamed**: the layout a dock
+//! answers names its panes by what the dock knows them by (a window's id,
+//! a leaf's key), which the next run does not give them again, so what is
+//! kept of it names each pane by what lasts (the code editor's panes by
+//! their role, `"post"`, `"docs"`, `"file:<path>"`; an application's
+//! panels by their names), and is renamed back to what the run that lays
+//! it knows them by. The host's dock carries an application's panels
+//! across a window composed again through it too.
 //!
 //! A layout is the dock's tree: a split `{"split", "shares", "parts"}` and
-//! a group `{"tabs", "active"}`. A pane the other side has no name for (an
-//! untitled file, a window of the session) is left out on the way, and the
-//! tree is pruned of what that empties: a group with no tab goes, a split
-//! with one part left is that part, and the shares of what stays are
+//! a group `{"tabs", "active"}`, with `"folded": true` while it is folded.
+//! A pane the other side has no name for (an untitled file, a window of the
+//! session, a panel the window no longer has) is left out on the way, and
+//! the tree is pruned of what that empties: a group with no tab goes, a
+//! split with one part left is that part, and the shares of what stays are
 //! scaled to sum to one again.
 
 use serde_json::{Value, json};
@@ -24,7 +28,11 @@ pub fn rename(layout: &Value, rename: &dyn Fn(&Value) -> Option<Value>) -> Optio
             .and_then(rename)
             .filter(|a| tabs.contains(a))
             .unwrap_or(first);
-        return Some(json!({"tabs": tabs, "active": active}));
+        let mut group = json!({"tabs": tabs, "active": active});
+        if layout.get("folded").and_then(Value::as_bool) == Some(true) {
+            group["folded"] = json!(true);
+        }
+        return Some(group);
     }
     let split = layout.get("split")?.clone();
     let parts = layout.get("parts")?.as_array()?;
@@ -160,6 +168,24 @@ mod tests {
         assert_eq!(beside["parts"][0], json!({"tabs": [2], "active": 2}));
         assert_eq!(panes(&beside["parts"][1]).len(), 5);
         assert!(super::beside(&json!({"tabs": [2], "active": 2}), 2, 0.5).is_none());
+    }
+
+    /// A folded group stays folded under its new names, and an open one
+    /// says nothing of folding.
+    #[test]
+    fn a_group_keeps_its_fold() {
+        let folded = json!({"split": "col", "shares": [0.5, 0.5], "parts": [
+            {"tabs": [1], "active": 1, "folded": true}, {"tabs": [2], "active": 2},
+        ]});
+        let named = rename(&folded, &role).unwrap();
+        assert_eq!(
+            named["parts"][0],
+            json!({"tabs": ["post"], "active": "post", "folded": true})
+        );
+        assert_eq!(
+            named["parts"][1],
+            json!({"tabs": ["docs"], "active": "docs"})
+        );
     }
 
     /// The shares of what stays sum to one again.

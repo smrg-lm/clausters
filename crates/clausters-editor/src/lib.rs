@@ -9,7 +9,6 @@
 //! is the same in both.
 
 pub mod app;
-pub mod arrangement;
 pub mod config;
 pub mod docs;
 pub mod filedialog;

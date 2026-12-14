@@ -91,6 +91,11 @@ script, it comes back where it stood. A column of panels shares its height
 among the ones open in it. The work itself is no panel: it has no bar, and
 it neither folds nor closes.
 
+In a [project](projects.md), where the panels stand is kept with it: the
+next window of the same application opens with each panel where you left
+it, among the same tabs and folded or not, as soon as it is shown. Another
+project keeps its own.
+
 The multitrack's mixer, routing and links are a **band**, tabs of one panel
 along the foot of the tracks. A band stands over the work rather than beside
 it: the tracks keep their size under it, it is as tall as what its tab shows

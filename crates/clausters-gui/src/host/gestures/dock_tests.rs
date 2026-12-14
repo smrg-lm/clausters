@@ -248,6 +248,143 @@ fn panels_of_one_side_shown_again_stand_in_one_column() {
     assert_eq!((b.x, b.w), (processes.x, processes.w));
 }
 
+/// **Tab mates hidden one after the other and shown again are tabs
+/// again**: the last of the group hidden has no mate left to name, and is
+/// put back among the tabs of the first shown.
+#[test]
+fn tab_mates_hidden_and_shown_again_are_tabs_again() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let settings = rect(&host, 11).unwrap();
+    let processes = rect(&host, 12).unwrap();
+    drag(
+        &mut g,
+        &mut host,
+        (f64::from(processes.x) + 8.0, f64::from(processes.y) - 10.0),
+        (
+            f64::from(settings.x + settings.w * 0.5),
+            f64::from(settings.y) * 0.5,
+        ),
+    );
+    let tabs = [rect(&host, 11), rect(&host, 12)];
+    assert_eq!(tabs.iter().flatten().count(), 1, "tabs: {tabs:?}");
+    let shown = |host: &mut Host, id: i32, on: i32| {
+        send(
+            host,
+            GUI_SET,
+            vec![
+                OscType::Int(id),
+                OscType::String("shown".into()),
+                OscType::Int(on),
+            ],
+        );
+    };
+    for (first, second) in [(11, 12), (12, 11)] {
+        shown(&mut host, first, 0);
+        shown(&mut host, second, 0);
+        shown(&mut host, first, 1);
+        shown(&mut host, second, 1);
+        let again = [rect(&host, 11), rect(&host, 12)];
+        assert_eq!(again.iter().flatten().count(), 1, "tabs again: {again:?}");
+    }
+}
+
+/// The dock of window 1, mutably.
+fn dock_mut(host: &mut Host) -> &mut crate::host::dock::Dock {
+    fn find(w: &mut crate::host::widget::Widget) -> Option<&mut crate::host::dock::Dock> {
+        if let crate::host::widget::WidgetKind::Dock { dock } = &mut w.kind {
+            return crate::host::dock::within::of_mut(dock.as_mut());
+        }
+        w.children.iter_mut().find_map(find)
+    }
+    find(host.window_defs.get_mut(&1).unwrap()).unwrap()
+}
+
+/// **A dock's layout is kept by its panels' names and laid back over
+/// another window of them**: a panel moved to the other side of the work,
+/// one among another's tabs and a divider moved stand so in a window built
+/// anew, which knows its panels by names only; a name the window has no
+/// panel by is left out, and a panel hidden as it is laid stands where it
+/// was kept once it is shown.
+#[test]
+fn a_dock_is_kept_by_its_panels_names_and_laid_again() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    // processes to the left of the work, settings among the files' tabs
+    let processes = rect(&host, 12).unwrap();
+    let grip = (f64::from(processes.x) + 8.0, f64::from(processes.y) - 10.0);
+    let work = rect(&host, 10).unwrap();
+    drag(
+        &mut g,
+        &mut host,
+        grip,
+        (f64::from(work.x) + 12.0, f64::from(work.h * 0.5)),
+    );
+    let settings = rect(&host, 11).unwrap();
+    let files = rect(&host, 13).unwrap();
+    drag(
+        &mut g,
+        &mut host,
+        (f64::from(settings.x) + 8.0, f64::from(settings.y) - 10.0),
+        (
+            f64::from(files.x + files.w * 0.5),
+            f64::from(files.y) - 10.0,
+        ),
+    );
+    let placed: Vec<Option<Rect>> = [10, 11, 12, 13].iter().map(|&id| rect(&host, id)).collect();
+    let mut kept = dock_mut(&mut host).kept();
+    let text = kept.to_string();
+    for name in ["\"processes\"", "\"settings\"", "\"files\"", "\"\""] {
+        assert!(text.contains(name), "{name} in {text}");
+    }
+    assert!(
+        clausters_apps::dock_layout::panes(&kept["layout"])
+            .iter()
+            .all(serde_json::Value::is_string),
+        "by names: {text}"
+    );
+    // a window built anew finds them as they were left
+    let mut again = window();
+    assert_ne!(rect(&again, 12), placed[2]);
+    dock_mut(&mut again).lay(&kept);
+    let laid: Vec<Option<Rect>> = [10, 11, 12, 13]
+        .iter()
+        .map(|&id| rect(&again, id))
+        .collect();
+    assert_eq!(laid, placed);
+    // a panel it no longer has is left out; one hidden stands where kept
+    kept["layout"] = serde_json::from_str(&text.replace("\"files\"", "\"gone\""))
+        .map(|k: serde_json::Value| k["layout"].clone())
+        .unwrap();
+    let mut hidden = window();
+    send(
+        &mut hidden,
+        GUI_SET,
+        vec![
+            OscType::Int(12),
+            OscType::String("shown".into()),
+            OscType::Int(0),
+        ],
+    );
+    dock_mut(&mut hidden).lay(&kept);
+    assert_eq!(rect(&hidden, 12), None, "hidden");
+    assert!(rect(&hidden, 13).is_some(), "files where it stands");
+    send(
+        &mut hidden,
+        GUI_SET,
+        vec![
+            OscType::Int(12),
+            OscType::String("shown".into()),
+            OscType::Int(1),
+        ],
+    );
+    let shown = rect(&hidden, 12).unwrap();
+    assert!(
+        shown.x + shown.w <= rect(&hidden, 10).unwrap().x + 1.0,
+        "on the left of the work, where it was kept: {shown:?}"
+    );
+}
+
 /// A window whose work has a band under it: a mixer as tall as its strip,
 /// and a panel beside.
 const BANDED: &str = r#"{"type":"window","w":800,"h":500,"margin":0,"status":0,"children":[

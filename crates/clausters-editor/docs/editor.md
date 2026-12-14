@@ -69,7 +69,7 @@ The windows the session opens are panels of it too. Any panel can be dragged by
 its tab, or by the handle at the start of its bar, onto another panel, to join
 its tabs or to go beside it; the places it can go to are shown while dragging,
 and the line between two panels is dragged to resize them. The editor opens with
-the panels where they were left.
+the panels where they were left, folded or open as they were.
 
 A file dragged from the desktop's file manager or the project's tree onto the
 **tabs** (or onto the panel shown while no file is open) opens in a tab where it

@@ -217,7 +217,12 @@ code that keeps it lives.
   the View menu or a script. The work is no panel: it has no bar and it
   neither folds nor closes. An application only declares its panels by
   name (`clausters_apps::panels::Panel`) and the dock places them; none
-  writes where a panel stands.
+  writes where a panel stands. **Where they stand is kept with the
+  project, by their names** (`clausters_apps::dock_layout`): the next
+  window of the application finds each panel where the last one left it,
+  among the same tabs, folded or not, with its share, shown or as soon as
+  it is shown; a panel the window no longer has is left out, a new one
+  takes its first place, and another project keeps its own.
 - **A panel of settings in parts is one panel.** One that gathers several
   parts (the audio editor's Spectrogram settings, of Analysis and Display;
   the roll's inspector, of Selection and Events; its display settings) is

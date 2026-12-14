@@ -410,3 +410,104 @@ fn the_score_s_palettes_all_fold() {
         "opened again"
     );
 }
+
+/// **The panels are found as they were left in the project, and another
+/// project has its own**: a multitrack whose inspector a hand moved to the
+/// left of the tracks, with the effects among its tabs, closed and opened
+/// again in the project, finds them so as they are shown; a host in
+/// another project opens them where they stand at first.
+#[test]
+fn the_panels_are_found_as_they_were_left_in_the_project() {
+    use crate::host::remember::{HOST_ENTRY, Projects};
+    let folder = |name: &str| {
+        let folder = std::env::temp_dir().join(format!("host-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    };
+    let (one, two) = (folder("panels-one"), folder("panels-two"));
+    let project = |f: &std::path::Path| clausters_core::formats::project::Project::told(f.into());
+    let record = Shared::default();
+    let in_project = |f: &std::path::Path| {
+        let mut host = host();
+        host.set_project(Some(project(f))).unwrap();
+        host.keep_projects(Projects::kept_by(Box::new(record.clone())), false);
+        host
+    };
+
+    let mut host = in_project(&one);
+    let mut app = App::open(&mut host, "multitrack", two_tracks());
+    app.verb(&mut host, "show_panel:inspector", "inspector", true);
+    app.verb(&mut host, "show_panel:effects", "effects", true);
+    let inspector = app.panel(&host, "inspector").unwrap();
+    let work = app.work(&host);
+    app.drag(
+        &mut host,
+        on_bar(inspector, GRIP),
+        (f64::from(work.x) + 12.0, f64::from(work.y + work.h * 0.5)),
+    );
+    let inspector = app.panel(&host, "inspector").unwrap();
+    let effects = app.panel(&host, "effects").unwrap();
+    app.drag(
+        &mut host,
+        on_bar(effects, GRIP),
+        on_bar(inspector, f64::from(inspector.w) * 0.5),
+    );
+    let left = [app.panel(&host, "inspector"), app.panel(&host, "effects")];
+    assert_eq!(
+        left.iter().flatten().count(),
+        1,
+        "tabs of one panel: {left:?} {inspector:?} {effects:?}"
+    );
+    let tab = *left
+        .iter()
+        .flatten()
+        .next()
+        .expect("one of the two in view");
+    assert!(tab.x < app.work(&host).x, "on the left: {tab:?}");
+    let window = app.window;
+    host.closed_by_user(window);
+    until(&mut host, "the window never closed", |h| {
+        !h.owns_audio(window)
+    });
+    let root = one.to_string_lossy().into_owned();
+    let entry = host.projects.entry(&root, HOST_ENTRY).expect("kept");
+    assert!(
+        entry["panels"]["multitrack"]["layout"].is_object(),
+        "{entry}"
+    );
+
+    // opened again in the project: the panels stand as they were left
+    let mut app = App::open(&mut host, "multitrack", two_tracks());
+    assert_eq!(
+        app.panel(&host, "inspector"),
+        None,
+        "hidden as a window opens"
+    );
+    app.verb(&mut host, "show_panel:inspector", "inspector", true);
+    app.verb(&mut host, "show_panel:effects", "effects", true);
+    let again = [app.panel(&host, "inspector"), app.panel(&host, "effects")];
+    assert_eq!(
+        again.iter().flatten().count(),
+        1,
+        "tabs of one panel: {again:?}"
+    );
+    let shown = *again.iter().flatten().next().unwrap();
+    assert_eq!((shown.x, shown.w), (tab.x, tab.w), "where it was left");
+    let window = app.window;
+    host.closed_by_user(window);
+    until(&mut host, "the window never closed", |h| {
+        !h.owns_audio(window)
+    });
+
+    // another project keeps its own: there, the inspector is on the right
+    let mut other = in_project(&two);
+    let mut app = App::open(&mut other, "multitrack", two_tracks());
+    app.verb(&mut other, "show_panel:inspector", "inspector", true);
+    let inspector = app.panel(&other, "inspector").unwrap();
+    assert!(
+        inspector.x > app.work(&other).x,
+        "on the right: {inspector:?}"
+    );
+    let _ = std::fs::remove_dir(&one);
+    let _ = std::fs::remove_dir(&two);
+}

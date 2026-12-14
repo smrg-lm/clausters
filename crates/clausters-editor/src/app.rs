@@ -17,9 +17,8 @@ use std::sync::mpsc::Receiver;
 use clausters_core::wire::osc::OscType;
 use serde_json::{Value, json};
 
-use clausters_apps::closing;
+use clausters_apps::{closing, dock_layout};
 
-use crate::arrangement;
 use crate::config;
 use crate::docs::Book;
 use crate::filedialog::{self, Form};
@@ -1895,7 +1894,7 @@ impl App {
         let Some(layout) = post_page(state).map(|p| &p["layout"]) else {
             return;
         };
-        self.workspace.layout = arrangement::rename(layout, &|id| {
+        self.workspace.layout = dock_layout::rename(layout, &|id| {
             let win = i32::try_from(id.as_i64()?).ok()?;
             self.role_of(win).map(Value::from)
         });
@@ -1980,7 +1979,7 @@ impl App {
             return;
         };
         if self.restore_arrangement() {
-            let kept = self.workspace.layout.as_ref().map(arrangement::panes);
+            let kept = self.workspace.layout.as_ref().map(dock_layout::panes);
             if !kept.is_some_and(|panes| panes.contains(&json!("project"))) {
                 self.place_project();
             }
@@ -2019,12 +2018,12 @@ impl App {
         let Some(saved) = self.workspace.layout.clone() else {
             return false;
         };
-        let Some(layout) = arrangement::rename(&saved, &|role| {
+        let Some(layout) = dock_layout::rename(&saved, &|role| {
             self.pane_of(role.as_str()?).map(Value::from)
         }) else {
             return false;
         };
-        let named: Vec<i32> = arrangement::panes(&layout)
+        let named: Vec<i32> = dock_layout::panes(&layout)
             .iter()
             .filter_map(|v| v.as_i64().and_then(|v| i32::try_from(v).ok()))
             .collect();
@@ -3271,7 +3270,7 @@ fn page_rename(state: &Value) -> Option<Value> {
 /// it (its `name` and its `layout`).
 fn post_page(state: &Value) -> Option<&Value> {
     state["pages"].as_array()?.iter().find(|p| {
-        arrangement::panes(&p["layout"])
+        dock_layout::panes(&p["layout"])
             .iter()
             .any(|id| id.as_i64() == Some(i64::from(POST_WIN)))
     })

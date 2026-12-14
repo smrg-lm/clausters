@@ -171,6 +171,11 @@ impl Host {
                     if let Some(kept) = handed {
                         self.lay_kept(id, &kept, effects);
                     }
+                    // its panels as the project keeps them, the first time
+                    #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+                    if first && self.owns_audio(id) {
+                        self.lay_panels(id);
+                    }
                     // an application's window drawn says the file it holds,
                     // which the project's entry keeps
                     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
