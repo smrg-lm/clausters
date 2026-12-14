@@ -437,6 +437,21 @@ fn a_paste_of_segments_names_their_files_and_makes_nothing() {
     );
 }
 
+/// **A take opens with its position cursor on the first frame**, as in any
+/// audio editor: there is no take without a cursor, so a selection swept
+/// and not let go plays and goes back to where the cursor stands.
+#[test]
+fn a_take_opens_with_its_cursor_on_the_first_frame() {
+    let mut editor = opened(1);
+    assert_eq!(call(&mut editor, json!({"verb": "binding"}))["cursor"], 0);
+    event(
+        &mut editor,
+        json!([12, 1, 0, "selection", 20.0, 10.0, false]),
+    );
+    let play = editor.space();
+    assert_eq!((play.start, play.back), (20, 0));
+}
+
 /// **A paste lands at its end and is shown whole**: the position cursor
 /// goes to the end of what it put in, and where that ran past the view the
 /// view opens out to it; a paste inside the view moves nothing of it.
@@ -757,7 +772,7 @@ fn a_selection_far_into_a_take_is_matched_to_the_frame() {
     assert!(beside.get("follow").is_none(), "a frame away is elsewhere");
     let let_go = event(&mut editor, json!([12, 3, 0, "selection", far, 20, true]));
     assert_eq!(let_go["follow"]["place"], json!(true));
-    assert_eq!(editor.file.presentation.cursor, Some(far));
+    assert_eq!(editor.file.presentation.cursor, far);
     assert_eq!(let_go["cue"], json!(far), "the music goes there too");
 }
 

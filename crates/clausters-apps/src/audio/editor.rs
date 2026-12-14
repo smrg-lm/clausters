@@ -1004,7 +1004,9 @@ struct AudioFileViewState {
     layers: Stack,
     views: Views,
     edit_layer: String,
-    cursor: Option<u64>,
+    /// The position cursor, a frame of the take: always somewhere, the
+    /// first frame when a file opens, as in any audio editor.
+    cursor: u64,
     selection: Option<(u64, u64)>,
     viewport: Option<(f64, f64)>,
     vertical: BTreeMap<String, (f64, f64)>,
@@ -1123,7 +1125,7 @@ impl AudioEditor {
                     layers: Stack::checked(&json!(layers))?,
                     views: Views::Waveform,
                     edit_layer: "take".into(),
-                    cursor: None,
+                    cursor: 0,
                     selection: None,
                     viewport: None,
                     vertical: BTreeMap::new(),
@@ -1938,7 +1940,7 @@ impl AudioEditor {
         Play {
             start,
             pass,
-            back: self.file.presentation.cursor.unwrap_or(start),
+            back: self.file.presentation.cursor,
         }
     }
 
@@ -2018,7 +2020,7 @@ impl AudioEditor {
         self.file.dirty = self.file.revision != self.file.saved_revision;
         // the cursor goes where the half says
         if let Some(at) = self.step_cursor(payload) {
-            self.file.presentation.cursor = Some(at);
+            self.file.presentation.cursor = at;
             self.file.presentation.selection = None;
         }
         self.ensure_envelope();
@@ -2111,7 +2113,7 @@ impl AudioEditor {
     /// the ruler places it. Answers its frame, where a stopped playback cues.
     pub fn set_cursor(&mut self, secs: f64) -> u64 {
         let frame = self.frame_at(secs);
-        self.file.presentation.cursor = Some(frame);
+        self.file.presentation.cursor = frame;
         frame
     }
 }

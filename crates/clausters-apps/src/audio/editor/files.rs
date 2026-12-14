@@ -201,7 +201,7 @@ impl AudioEditor {
         let (start, end) = self.file.presentation.selection.unwrap_or((0, 0));
         json!({"id": self.file.id, "generation": self.window_state.binding_generation,
             "take": self.file.opened, "channels": self.file.channels,
-            "rate": self.file.rate, "frames": self.length(), "cursor": self.file.presentation.cursor.unwrap_or(0),
+            "rate": self.file.rate, "frames": self.length(), "cursor": self.file.presentation.cursor,
             "span": if end > start { json!([start as f64 / self.file.rate, end as f64 / self.file.rate]) } else { Value::Null },
             "file": self.file(), "layers": self.layers(), "looping": self.file.presentation.looping, "dirty": self.file.dirty})
     }
@@ -440,7 +440,7 @@ impl AudioEditor {
     /// with them.
     pub(crate) fn band_corrections(&self) -> Vec<Correction> {
         let (start, end) = self.file.presentation.selection.unwrap_or((0, 0));
-        let cursor = self.file.presentation.cursor.unwrap_or(0);
+        let cursor = self.file.presentation.cursor;
         [
             self.window_state.widget,
             self.window_state.pane,
@@ -471,7 +471,7 @@ impl AudioEditor {
     pub(super) fn keep_on_take(&mut self) {
         let length = self.length();
         let presentation = &mut self.file.presentation;
-        presentation.cursor = presentation.cursor.map(|c| c.min(length));
+        presentation.cursor = presentation.cursor.min(length);
         presentation.selection = presentation
             .selection
             .map(|(a, b)| (a.min(length), b.min(length)))
@@ -493,7 +493,7 @@ impl AudioEditor {
     pub(super) fn land_at(&mut self, at: u64, out: &mut Outcome) -> Vec<Correction> {
         let at = at.min(self.length());
         self.file.presentation.selection = None;
-        self.file.presentation.cursor = Some(at);
+        self.file.presentation.cursor = at;
         let secs = self.secs_at(at as f64);
         out.selection = Some(json!({ "start": secs, "len": 0.0 }));
         out.locate = Some(secs);
@@ -1244,7 +1244,7 @@ mod ownership_tests {
             &mut editor,
             json!({"verb":"window", "widget":10, "pane":11, "lane":13, "meter":12, "filesWidget":40}),
         );
-        editor.file.presentation.cursor = Some(31);
+        editor.file.presentation.cursor = 31;
         editor.file.presentation.selection = Some((10, 40));
         editor.file.presentation.folded.insert(0);
         editor.file.presentation.views = Views::Stacked;
@@ -1262,7 +1262,7 @@ mod ownership_tests {
         assert_eq!(editor.window_state.binding_generation, 1);
         editor.focus_file(first).unwrap();
         assert_eq!(editor.file.contents, contents);
-        assert_eq!(editor.file.presentation.cursor, Some(31));
+        assert_eq!(editor.file.presentation.cursor, 31);
         assert_eq!(editor.file.presentation.selection, Some((10, 40)));
         assert!(editor.file.presentation.folded.contains(&0));
         assert_eq!(editor.file.presentation.views, Views::Stacked);

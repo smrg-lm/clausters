@@ -129,8 +129,8 @@ pub struct Window<'a> {
     /// The navigation group the multitrack and its ruler share, when the caller names
     /// one.
     pub link: Option<i64>,
-    /// The position cursor, in seconds -- `None` until a hand places one.
-    pub cursor: Option<f64>,
+    /// The position cursor, in seconds.
+    pub cursor: f64,
     /// Where each track's meters are read from; empty for a multitrack nobody plays.
     pub meters: &'a [Meter],
     /// **What the headers' dials read** over a parameter a curve drives: the
@@ -177,11 +177,9 @@ impl Window<'_> {
         self.link.unwrap_or(i64::from(self.widget))
     }
 
-    /// The position cursor in timeline samples: where it was placed, and the
-    /// top of the multitrack until a hand places one. A multitrack that stated no cursor
-    /// would otherwise open with nowhere to play from.
+    /// The position cursor in timeline samples.
     pub fn cursor_units(&self) -> f64 {
-        secs_to_samples(self.cursor.unwrap_or(0.0), self.look.rate) as f64
+        secs_to_samples(self.cursor, self.look.rate) as f64
     }
 
     /// The tempo map as the wire carries it: the JSON breakpoint list, as a
@@ -458,11 +456,7 @@ mod tests {
         multitrack
     }
 
-    fn compose<T>(
-        transport: Transport,
-        cursor: Option<f64>,
-        f: impl FnOnce(&Window<'_>) -> T,
-    ) -> T {
+    fn compose<T>(transport: Transport, cursor: f64, f: impl FnOnce(&Window<'_>) -> T) -> T {
         let multitrack = multitrack();
         let tempo = projection::tempo_map(&multitrack);
         let table: HashMap<SourceId, i64> = HashMap::new();
@@ -505,7 +499,7 @@ mod tests {
     /// **A ruler above the multitrack, on its axis, and the transport under it.**
     #[test]
     fn the_window_is_a_ruler_above_the_multitrack_and_the_transport_below() {
-        let def = compose(Transport::Unnumbered, None, window);
+        let def = compose(Transport::Unnumbered, 0.0, window);
         assert_eq!(def["type"], "window");
         assert_eq!(def["flow"], "col");
         let children = def["children"].as_array().unwrap();
@@ -549,7 +543,7 @@ mod tests {
         assert_eq!(def["main"], 7, "the menu's verbs address the multitrack");
         assert!(def["menu"].is_array());
         // **Bare, there is no chrome**, and the row is under the multitrack
-        let bare = compose(Transport::Unnumbered, None, |w| {
+        let bare = compose(Transport::Unnumbered, 0.0, |w| {
             window(&Window { bare: true, ..*w })
         });
         assert!(bare.get("menu").is_none());
@@ -568,7 +562,7 @@ mod tests {
     /// A multitrack nobody can play has no transport row.
     #[test]
     fn a_multitrack_nobody_plays_has_no_transport() {
-        let def = compose(Transport::Absent, None, window);
+        let def = compose(Transport::Absent, 0.0, window);
         let names = def["children"][0]["children"]
             .as_array()
             .unwrap()
@@ -590,7 +584,7 @@ mod tests {
             stop: 12,
             clock: 13,
         };
-        let def = compose(Transport::Numbered(ids), None, window);
+        let def = compose(Transport::Numbered(ids), 0.0, window);
         fn unnumbered(node: &Value) -> usize {
             let own = usize::from(node.get("id").is_none());
             own + node["children"]
@@ -614,7 +608,7 @@ mod tests {
     /// seconds that crosses to samples by the rate alone, whatever the tempo.
     #[test]
     fn the_multitrack_is_drawn_from_the_projection_and_the_window() {
-        let props = compose(Transport::Absent, Some(2.0), |w| props(w, w.widget));
+        let props = compose(Transport::Absent, 2.0, |w| props(w, w.widget));
         assert!(props.contains_key("tracks") && props.contains_key("clips"));
         assert_eq!(props["meters"], json!(["1", 20, 22, 2]));
         assert_eq!(
@@ -632,16 +626,16 @@ mod tests {
             json!(crate::DEFAULT_GRID),
             "a grid in beats, read through the tempo map beside it"
         );
-        let other = compose(Transport::Absent, None, |w| super::props(w, w.widget + 50));
+        let other = compose(Transport::Absent, 0.0, |w| super::props(w, w.widget + 50));
         assert!(
             other.is_empty(),
             "a widget that is neither the multitrack nor its ruler is answered with nothing"
         );
-        let ruler = compose(Transport::Absent, None, |w| super::props(w, w.ruler));
+        let ruler = compose(Transport::Absent, 0.0, |w| super::props(w, w.ruler));
         assert_eq!(
             Value::Object(ruler),
             json!({"cursor": 0.0, "ruler": "beats", "markers": [], "spans": []}),
-            "the ruler's state is its cursor, the top until one is placed, its unit, \
+            "the ruler's state is its cursor, the top as a multitrack opens, its unit, \
              and the markers and sections it names"
         );
     }

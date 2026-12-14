@@ -70,10 +70,10 @@ impl Tracks {
 
     /// **What a pass is read off**, in the playback's samples: a selection
     /// `range` and a position `cursor`, in seconds.
-    fn view(&self, range: Option<(f64, f64)>, cursor: Option<f64>) -> View {
+    fn view(&self, range: Option<(f64, f64)>, cursor: f64) -> View {
         View {
             selection: range.map(|(from, to)| (self.frame(from), self.frame(to.max(from)))),
-            cursor: cursor.map(|secs| self.frame(secs)),
+            cursor: self.frame(cursor),
         }
     }
 
@@ -628,7 +628,7 @@ impl Editing {
             ActionKind::Stop { mark } => {
                 let mark = *mark;
                 if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-                    editor.set_cursor(Some(mark));
+                    editor.set_cursor(mark);
                 }
                 let back = tracks.frame(mark);
                 tracks.playback.stop(back);
@@ -640,7 +640,7 @@ impl Editing {
             ActionKind::Locate { at } => {
                 let at = *at;
                 if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-                    editor.set_cursor(Some(at));
+                    editor.set_cursor(at);
                 }
                 let frame = tracks.frame(at);
                 if tracks.playback.rolling() {
@@ -845,10 +845,10 @@ impl Editing {
 
     /// **What a pass of member `member` is read off**: its window's time
     /// range and position cursor, in seconds.
-    fn multitrack_view(&self, member: MemberId) -> (Option<(f64, f64)>, Option<f64>) {
+    fn multitrack_view(&self, member: MemberId) -> (Option<(f64, f64)>, f64) {
         match self.member(member) {
             Some(Member::Multitrack(editor)) => (editor.range(), editor.cursor()),
-            _ => (None, None),
+            _ => (None, 0.0),
         }
     }
 
@@ -1174,7 +1174,7 @@ impl Editing {
                     let back = tracks.frame(mark);
                     tracks.playback.stop(back);
                 } else {
-                    let view = tracks.view(range, Some(mark));
+                    let view = tracks.view(range, mark);
                     tracks.playback.play(looping, view);
                 }
             }

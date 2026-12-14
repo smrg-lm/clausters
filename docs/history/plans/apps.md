@@ -6903,16 +6903,18 @@ itself, and its last milestone counts what went.
   a box at 4 s held and *Spot to the cursor* chosen with no cursor lands
   at 0 s, over the box already there, as one entry of the history; *Trim
   the end to the cursor* answers an ack and changes nothing. `actions`
-  refuses none of them. The rule is the owner's: a verb that needs the
-  cursor is refused with the reason, and greyed, when there is none. The
-  host's `Split` reads its cursor the same way (`input.cursor.unwrap_or`).
-  *Fixed 2026-12-14.* The verbs that act at the cursor take a script's
-  instant or the position cursor and are refused without one
-  (`region_verbs::AT_THE_CURSOR`, "no position cursor is placed"), and
-  `actions` greys them while there is none; a section named by the cursor
-  is refused the same way. The host's `Split` was left as it was: at no
-  cursor it cuts nothing, since a cut needs an instant strictly inside a
-  box, and it says that.
+  refuses none of them. The host's `Split` reads its cursor the same way
+  (`input.cursor.unwrap_or`).
+  *Fixed 2026-12-14.* What was wrong is the state, not the verbs: every
+  multitrack and audio editor has a position cursor, at the start when a
+  file opens, and these windows modelled "no cursor" as `None` while
+  drawing one at the start. The multitrack's and the audio editor's cursor
+  is a place now (`f64` seconds, `u64` frames), the start when a file
+  opens or is let go, and so is the pass's view (`pass::View::cursor`),
+  which the roll already gave one; the verbs read it as it stands. A first
+  fix the same day refused the verbs and greyed them until a click placed
+  a cursor, which modelled a state the field does not have; it was
+  replaced before this entry was read again.
 
 - ✅ **The hand's quantize is a second implementation, and moves a group
   apart** *(found 2026-12-14)*. *Quantize* (Q) is the host's: its

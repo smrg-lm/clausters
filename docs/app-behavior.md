@@ -1150,12 +1150,14 @@ code that keeps it lives.
   what the addressed view holds (a take's span, a roll's notes, a
   multitrack's clips) and the owner refuses it when nothing is selected on
   arrival.
-- **A verb at the position cursor waits for one.** A window opens with no
-  position cursor, and a verb that acts there (a spot, a trim or an align to
-  the cursor, a snap point) is refused, and greyed, until a click or a
-  script places it; it never reads the start of the timeline in its place,
-  which put a box over another (`a_verb_at_the_cursor_is_refused_while_there_is_none`).
-  A script that names its instant needs no cursor.
+- **An editor always has a position cursor.** The audio and multitrack
+  editors hold it as a place, never as "none": a file opens with it at the
+  start, a click, a selection let go, a locate or an edit landing moves it,
+  and a verb at the cursor (a spot, a trim or an align to the cursor, a
+  snap point, a paste) and a stop's return read it as it stands
+  (`a_multitrack_opens_with_its_cursor_at_the_start`,
+  `a_take_opens_with_its_cursor_on_the_first_frame`). A script that names
+  its instant reads it instead.
 - **A view hands a verb whose rule is the document's to its owner.** The
   multitrack's Quantize (Q) moves nothing in the host: it asks the owner,
   whose regions' quantize moves a group whole and keeps a lock

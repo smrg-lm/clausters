@@ -158,7 +158,7 @@ impl MultitrackEditor {
                 chosen.section,
             ),
             crate::forms::buttons(&[
-                button(COPY, "Copy to cursor", has_section && self.cursor.is_some()),
+                button(COPY, "Copy to cursor", has_section),
                 button(DELETE, "Delete", has_section),
                 button(TO_CHAIN, "Add to chain", has_section),
             ]),

@@ -177,9 +177,9 @@ step of the undo history.
   it is.
 - **Align the starts**, **the ends** or **the snap points to the cursor**.
   **Set the snap point at the cursor** marks the instant of the box that
-  lands on the grid when it is moved or quantized. The verbs to the cursor
-  wait for one: a multitrack opens with no position cursor, and until a
-  click places it they are greyed.
+  lands on the grid when it is moved or quantized. The position cursor is
+  always somewhere: a multitrack opens with it at the start, so a verb to
+  the cursor acts there until a click moves it.
 - **Split at the grid**, **Split at the transients** (where something starts
   in its samples) and **Strip silence...**, which asks what is silent: a
   threshold, the shortest silence and a pad kept at each edge of what stays.

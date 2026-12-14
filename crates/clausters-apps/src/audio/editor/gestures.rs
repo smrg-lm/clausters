@@ -24,17 +24,17 @@ fn take_payload(take: u64, revision: u64) -> Value {
 /// **Where each way of an entry puts the position cursor**: an undo puts
 /// it back where it stood before the edit, and a redo where the edit
 /// left it. A cursor is no part of the take, so it rides beside the take
-/// in each half of the entry, and a half that names none leaves the
-/// cursor where it is.
-fn placed(record: &mut Record, before: Option<u64>, after: Option<u64>) {
+/// in each half of the entry; a half that names none (one written before
+/// the cursor was always somewhere) leaves the cursor where it is.
+fn placed(record: &mut Record, before: u64, after: u64) {
     for leg in &mut record.legs {
         for (half, cursor) in [(&mut leg.backward, before), (&mut leg.forward, after)] {
             let half = match half.get_mut("edit") {
                 Some(inner) => inner,
                 None => half,
             };
-            if let (Some(at), Some(fields)) = (cursor, half.as_object_mut()) {
-                fields.insert("cursor".into(), json!(at));
+            if let Some(fields) = half.as_object_mut() {
+                fields.insert("cursor".into(), json!(cursor));
             }
         }
     }
@@ -707,8 +707,8 @@ impl AudioEditor {
             "locate" if !values.is_empty() => {
                 let frame = number(&values[0]);
                 let cursor = frame.max(0.0).round() as u64;
-                self.file.presentation.cursor = Some(cursor);
-                out.cue = self.file.presentation.cursor;
+                self.file.presentation.cursor = cursor;
+                out.cue = Some(cursor);
                 out.locate = Some(self.secs_at(frame));
             }
             "selection" => {
@@ -723,7 +723,7 @@ impl AudioEditor {
                 // music with it, whether it plays or not; a loop in progress
                 // repeats over the new span.
                 if released && let Some((start, _)) = self.file.presentation.selection {
-                    self.file.presentation.cursor = Some(start);
+                    self.file.presentation.cursor = start;
                     out.cue = Some(start);
                     out.locate = Some(self.secs_at(start as f64));
                 }

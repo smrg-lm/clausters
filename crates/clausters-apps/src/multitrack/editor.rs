@@ -560,7 +560,9 @@ pub struct MultitrackEditor {
     transport: Transport,
     title: String,
     size: (i64, i64),
-    cursor: Option<f64>,
+    /// **The position cursor, in seconds**: always somewhere, the start of
+    /// the timeline when a multitrack opens, as in any multitrack editor.
+    cursor: f64,
     /// The time range a sweep left, `[start, end)` in seconds, while there is
     /// one: what the space bar plays.
     range: Option<(f64, f64)>,
@@ -990,7 +992,7 @@ impl MultitrackEditor {
             transport: Transport::Absent,
             title: String::new(),
             size: (0, 0),
-            cursor: None,
+            cursor: 0.0,
             range: None,
             policies: Default::default(),
             window: None,
@@ -1358,8 +1360,6 @@ impl MultitrackEditor {
                 state.refuse("no box is held");
             } else if matches!(*verb, "fill" | "trim_to_range") && self.range.is_none() {
                 state.refuse("no time range is selected");
-            } else if self.cursor.is_none() && region_verbs::AT_THE_CURSOR.contains(verb) {
-                state.refuse(region_verbs::NO_CURSOR);
             }
         }
         // **A quantize needs a box held and a grid**
@@ -1725,7 +1725,7 @@ impl MultitrackEditor {
         out.import = Some(Request {
             kind,
             paths,
-            at: Some(self.cursor.unwrap_or(0.0)),
+            at: Some(self.cursor),
             track,
             copy: open.form == dialogs::Form::AudioOptions
                 && open.value(dialogs::FILES) == dialogs::COPIED,
@@ -1989,7 +1989,7 @@ impl MultitrackEditor {
         let released = self.replace_document_binding();
         self.document_open = false;
         self.displayed_document = None;
-        self.cursor = None;
+        self.cursor = 0.0;
         self.range = None;
         self.told = None;
         released
@@ -1998,7 +1998,7 @@ impl MultitrackEditor {
     /// A transition invalidates content events drawn for the previous binding.
     pub(crate) fn binding_changed(&mut self, version: i64) {
         self.conversation.raise_floor(version);
-        self.cursor = None;
+        self.cursor = 0.0;
         self.range = None;
         self.told = None;
     }
@@ -2428,7 +2428,7 @@ impl MultitrackEditor {
     }
 
     /// The position cursor, in seconds.
-    pub fn cursor(&self) -> Option<f64> {
+    pub fn cursor(&self) -> f64 {
         self.cursor
     }
 
@@ -2489,8 +2489,8 @@ impl MultitrackEditor {
 
     /// Places the position cursor, in seconds -- a caller's own verb, like a
     /// rewind.
-    pub fn set_cursor(&mut self, secs: Option<f64>) {
-        self.cursor = secs;
+    pub fn set_cursor(&mut self, secs: f64) {
+        self.cursor = secs.max(0.0);
     }
 
     /// The window this editor is open in, once it is.
@@ -2906,7 +2906,7 @@ impl MultitrackEditor {
         // under the pointer to aim it at.
         if self.window.map(i64::from) == Some(widget) && tag == PLAY_KEY {
             out.transport = Some(TransportVerb::PlayStop {
-                mark: self.cursor.unwrap_or(0.0),
+                mark: self.cursor,
                 range: self.range,
                 looping: values.first().is_some_and(|v| number(v) != 0.0),
             });
@@ -3548,7 +3548,7 @@ impl MultitrackEditor {
     /// The cursor put back at the top and the transport cued there; answers the
     /// correction that tells the host where the cursor now is.
     fn rewound(&mut self, out: &mut Outcome) -> Vec<Correction> {
-        self.cursor = Some(0.0);
+        self.cursor = 0.0;
         out.cursor = Some(0.0);
         out.transport = Some(TransportVerb::Cue { secs: 0.0 });
         self.cursor_corrections()
@@ -3572,9 +3572,7 @@ impl MultitrackEditor {
 
     /// A stop, back to the mark the position cursor is on.
     fn stopped(&self) -> TransportVerb {
-        TransportVerb::Stop {
-            mark: self.cursor.unwrap_or(0.0),
-        }
+        TransportVerb::Stop { mark: self.cursor }
     }
 
     /// Applies one payload, answering whether it moved anything and the payload
@@ -3598,7 +3596,7 @@ impl MultitrackEditor {
             // what it means for a transport is the caller's.
             "locate" if !values.is_empty() => {
                 let secs = self.secs_at(number(&values[0]));
-                self.cursor = Some(secs);
+                self.cursor = secs;
                 out.locate = Some(secs);
             }
             // Heard, and never written: the curve takes the parameter back when
@@ -3628,7 +3626,7 @@ impl MultitrackEditor {
                 // repeats over the new span.
                 let released = values.last().and_then(Value::as_bool) == Some(true);
                 if released && let Some((start, _)) = self.range {
-                    self.cursor = Some(start);
+                    self.cursor = start;
                     out.locate = Some(start);
                 }
                 out.follow = Some(released);
@@ -4317,51 +4315,36 @@ mod tests {
         assert_eq!(names(&ed).len(), 2, "undone");
     }
 
-    /// **A verb at the position cursor is refused while there is none**: a
-    /// window opens with no cursor, and a spot or a trim there acted at the
-    /// start of the timeline, putting a box over the one already there. The
-    /// menu greys them, the verb says why and nothing moves; a script that
-    /// names its instant needs no cursor, and one placed lets them act.
+    /// **A multitrack opens with its position cursor at the start**, as in
+    /// any multitrack editor: a verb at the cursor acts there before a click
+    /// moves it, and wherever a click or a script puts it after.
     #[test]
-    fn a_verb_at_the_cursor_is_refused_while_there_is_none() {
+    fn a_multitrack_opens_with_its_cursor_at_the_start() {
         let mut ed = editor();
+        assert_eq!(ed.cursor(), 0.0);
         ed.event(&event(40, 1, 1, "marked", vec![json!("13")]), 1);
-        let actions = ed.actions(false, false, None);
-        for verb in [
-            "spot",
-            "trim_start",
-            "trim_end",
-            "align_start",
-            "snap_point",
-        ] {
-            assert!(!actions[verb].enabled, "{verb} greyed with no cursor");
-        }
-        let at =
-            |ed: &MultitrackEditor| ed.multitrack().tracks[0].take_lanes[0].regions[1].position;
-        for (seq, verb) in ["spot", "trim_end", "align_end", "snap_point"]
-            .iter()
-            .enumerate()
-        {
-            let out = menu(&mut ed, verb, 2 + seq as i64);
-            assert!(out.record.is_none(), "{verb} recorded nothing");
-            assert!(
-                serde_json::to_string(&out.answer)
-                    .unwrap()
-                    .contains(region_verbs::NO_CURSOR),
-                "{verb} says why"
-            );
-        }
-        assert_eq!(at(&ed), Second(4.0), "the box stayed where it was");
-        // an instant named by a script is enough
-        let named = vec![json!({"at": 8.0})];
-        let out = ed.event(&event(39, 10, 1, "spot", named), 1);
-        assert!(out.record.is_some());
-        assert_eq!(at(&ed), Second(8.0));
-        // and a cursor placed lets the window's verb act
-        ed.set_cursor(Some(6.0));
         assert!(ed.actions(false, false, None)["spot"].enabled);
-        menu(&mut ed, "spot", 11);
-        assert_eq!(at(&ed), Second(6.0));
+        let at = |ed: &MultitrackEditor| {
+            let mt = ed.multitrack();
+            let r = &mt.tracks[0].take_lanes[0].regions;
+            r.iter().find(|r| r.id == NodeId(13)).map(|r| r.position)
+        };
+        ed.set_cursor(6.0);
+        menu(&mut ed, "spot", 2);
+        assert_eq!(at(&ed), Some(Second(6.0)));
+        let out = menu(&mut ed, "trim_end", 3);
+        assert!(
+            out.record.is_none(),
+            "the cursor at its start trims nothing"
+        );
+        ed.set_cursor(7.0);
+        menu(&mut ed, "trim_end", 4);
+        let mt = ed.multitrack();
+        let r = mt.tracks[0].take_lanes[0]
+            .regions
+            .iter()
+            .find(|r| r.id == NodeId(13));
+        assert_eq!(r.map(|r| r.length), Some(Second(1.0)));
     }
 
     /// **A quantize is the owner's, and moves a group whole**: the
@@ -4948,7 +4931,7 @@ mod tests {
         let mut ed = editor();
         let out = ed.event(&event(41, 2, 1, "locate", vec![json!(4.0 * SR)]), 1);
         assert_eq!(out.locate, Some(4.0));
-        assert_eq!(ed.cursor(), Some(4.0));
+        assert_eq!(ed.cursor(), 4.0);
         assert!(!out.changed);
         assert_eq!(
             Value::Object(ed.props(41)),
@@ -5000,7 +4983,7 @@ mod tests {
         );
         assert_eq!(let_go.follow, Some(true));
         assert_eq!(let_go.locate, Some(2.0));
-        assert_eq!(ed.cursor(), Some(2.0));
+        assert_eq!(ed.cursor(), 2.0);
         assert_eq!(ed.range(), Some((2.0, 3.0)));
         let told = serde_json::to_value(&let_go.answer).unwrap();
         assert!(
@@ -5119,7 +5102,7 @@ mod tests {
     #[test]
     fn the_buttons_are_the_transport_verbs() {
         let mut ed = with_controls();
-        ed.set_cursor(Some(3.0));
+        ed.set_cursor(3.0);
         let play = ed.event(&event(51, 7, 1, "click", vec![]), 1);
         assert_eq!(play.transport, Some(TransportVerb::Toggle));
         assert!(matches!(play.answer, Some(Answer::Ack { seq: 7, .. })));
@@ -5139,7 +5122,7 @@ mod tests {
     #[test]
     fn the_menu_s_entries_are_the_window_s_verbs() {
         let mut ed = editor();
-        ed.set_cursor(Some(3.0));
+        ed.set_cursor(3.0);
         let menu = |verb: &str| event(39, 5, 1, crate::turn::MENU, vec![json!(verb)]);
         assert_eq!(
             ed.event(&menu("pause"), 1).transport,
@@ -5277,9 +5260,9 @@ mod tests {
     #[test]
     fn rewind_puts_the_mark_at_the_top() {
         let mut ed = with_controls();
-        ed.set_cursor(Some(12.0));
+        ed.set_cursor(12.0);
         let out = ed.event(&event(50, 4, 1, "click", vec![]), 1);
-        assert_eq!(ed.cursor(), Some(0.0));
+        assert_eq!(ed.cursor(), 0.0);
         assert_eq!(out.cursor, Some(0.0));
         assert_eq!(out.transport, Some(TransportVerb::Cue { secs: 0.0 }));
         match out.answer {

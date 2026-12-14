@@ -473,10 +473,7 @@ impl MultitrackEditor {
             }
             "copy_section" => {
                 let id = self.verb_section(args, &multitrack)?;
-                let to = args
-                    .to
-                    .or(self.cursor)
-                    .ok_or("a section is copied to the position cursor")?;
+                let to = args.to.unwrap_or(self.cursor);
                 (
                     sections::copy(&multitrack, id, Second(to))?,
                     "copy a section",
@@ -608,10 +605,7 @@ impl MultitrackEditor {
                 if regions.is_empty() {
                     return Err("no curve region is over the selection".into());
                 }
-                let to = args
-                    .to
-                    .or(self.cursor)
-                    .ok_or("a curve region is copied to the position cursor")?;
+                let to = args.to.unwrap_or(self.cursor);
                 // the earliest lands at the cursor, the others as far after it
                 let first = multitrack
                     .tracks
@@ -723,10 +717,7 @@ impl MultitrackEditor {
                     .first()
                     .ok_or("a seam is a track's")?;
                 let at = args.at.ok_or("a seam is named by where it is")?;
-                let to = args
-                    .to
-                    .or(self.cursor)
-                    .ok_or("a seam moves to an instant")?;
+                let to = args.to.unwrap_or(self.cursor);
                 (
                     comping::move_seam(&multitrack, track, Second(at), Second(to))?,
                     "move a seam",
@@ -775,9 +766,7 @@ impl MultitrackEditor {
         if let Some(id) = args.section {
             return Ok(NodeId(id));
         }
-        let at = self
-            .cursor
-            .ok_or("no section is named and no position cursor is placed")?;
+        let at = self.cursor;
         multitrack
             .sections
             .iter()

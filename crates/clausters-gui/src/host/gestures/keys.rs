@@ -761,7 +761,7 @@ impl Gestures {
         // several views (a multitrack, its ruler, its take panes) is still
         // addressed by pointing, and over nothing it is the window's own verb.
         let id = over.or_else(|| sole_take(host, ctx.def_id))?;
-        let (_, span) = start_of(host, id);
+        let (from, span) = start_of(host, id);
         let frames = host.monitor_frames(ctx.def_id, id)?;
         // **Where it starts and how it ends are the crate's rule**, the one an
         // audio editor's application reads too: a selection plays its span, no
@@ -770,7 +770,8 @@ impl Gestures {
         let (start, pass) = space(
             host.monitor_loops(),
             span,
-            position_cursor(host, id),
+            // a view no cursor was placed on goes back to where it started
+            position_cursor(host, id).unwrap_or(from),
             Some(frames),
         );
         host.play_buffer(ctx.def_id, id, start, pass)
@@ -794,11 +795,11 @@ impl Gestures {
             && loaded.rolling
             && let Some(frames) = host.monitor_frames(ctx.def_id, loaded.widget)
         {
-            let (_, span) = start_of(host, loaded.widget);
+            let (from, span) = start_of(host, loaded.widget);
             let (_, pass) = space(
                 looping,
                 span,
-                position_cursor(host, loaded.widget),
+                position_cursor(host, loaded.widget).unwrap_or(from),
                 Some(frames),
             );
             host.repass_monitor(pass);

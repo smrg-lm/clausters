@@ -100,7 +100,7 @@ impl Editing {
             return Err("no file is open".into());
         }
         let placed = editor.placed(&placing.sources)?;
-        let at = placing.at.or(editor.cursor()).unwrap_or(0.0).max(0.0);
+        let at = placing.at.unwrap_or(editor.cursor()).max(0.0);
         let track = placing.track.map(clausters_document::NodeId);
         let label = if placed.len() == 1 {
             "place a source"
@@ -189,7 +189,7 @@ impl Editing {
         // one with no file yet has a place when the host is in a project
         let place = editor.made_place();
         let work = Place::at(editor.workspace().unwrap_or_default(), None);
-        let at = request.at.or(editor.cursor()).unwrap_or(0.0).max(0.0);
+        let at = request.at.unwrap_or(editor.cursor()).max(0.0);
         let multitrack = editor.multitrack().clone();
         let empty = multitrack.regions().next().is_none();
         let mut taken = editor.known_sources();

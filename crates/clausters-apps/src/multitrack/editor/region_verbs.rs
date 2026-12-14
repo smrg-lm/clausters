@@ -70,22 +70,6 @@ pub const VERBS: &[&str] = &[
     "timebase_stretched",
 ];
 
-/// **The verbs over regions that act at the position cursor**, when a
-/// script names no instant: refused, and greyed, while there is none.
-pub const AT_THE_CURSOR: &[&str] = &[
-    "spot",
-    "trim_start",
-    "trim_end",
-    "align",
-    "align_start",
-    "align_end",
-    "align_snap",
-    "snap_point",
-];
-
-/// The reason a verb of [`AT_THE_CURSOR`] gives with no cursor placed.
-pub const NO_CURSOR: &str = "no position cursor is placed";
-
 /// The reason a quantize gives when the window has no grid.
 pub const NO_GRID: &str = "this multitrack has no grid to quantize to";
 
@@ -256,10 +240,9 @@ impl MultitrackEditor {
         let multitrack = self.multitrack().clone();
         let m = &multitrack;
         let policies: Policies = self.policies;
-        // **A verb at the cursor needs one**: the instant a script names, or
-        // the position cursor; never a place nobody chose
-        let at = args.at.or(self.cursor).map(Second);
-        let cursor = || at.ok_or(NO_CURSOR);
+        // the instant a script names, or the position cursor, which a window
+        // always has
+        let cursor = Second(args.at.unwrap_or(self.cursor));
         let width = |source: SourceId| self.take(source).map(|t| t.channels as usize);
         Ok(match tag {
             "nudge" | "nudge_earlier" | "nudge_later" => {
@@ -272,7 +255,7 @@ impl MultitrackEditor {
                 };
                 (regions::nudge(m, ids, by, &policies)?, "nudge")
             }
-            "spot" => (regions::spot(m, ids, cursor()?, &policies)?, "spot"),
+            "spot" => (regions::spot(m, ids, cursor, &policies)?, "spot"),
             "spot_stamp" => {
                 let stamp = |source: SourceId| self.stamp(source);
                 (
@@ -328,11 +311,11 @@ impl MultitrackEditor {
                 )
             }
             "trim_start" => (
-                regions::trim_to(m, ids, Some(cursor()?), None)?,
+                regions::trim_to(m, ids, Some(cursor), None)?,
                 "trim the start",
             ),
             "trim_end" => (
-                regions::trim_to(m, ids, None, Some(cursor()?))?,
+                regions::trim_to(m, ids, None, Some(cursor))?,
                 "trim the end",
             ),
             "slip" | "slip_earlier" | "slip_later" => {
@@ -352,14 +335,11 @@ impl MultitrackEditor {
                     "align_snap" => Edge::Snap,
                     _ => Edge::named(args.edge.as_deref().unwrap_or("start"))?,
                 };
-                (regions::align(m, ids, edge, cursor()?, &policies)?, "align")
+                (regions::align(m, ids, edge, cursor, &policies)?, "align")
             }
             "snap_point" => {
                 let first = *ids.first().ok_or("no box is held")?;
-                (
-                    regions::snap_point(m, first, cursor()?)?,
-                    "set the snap point",
-                )
+                (regions::snap_point(m, first, cursor)?, "set the snap point")
             }
             "quantize" => {
                 if self.grid <= 0.0 {

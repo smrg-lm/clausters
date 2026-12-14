@@ -910,7 +910,7 @@ mod tests {
     fn at(cursor: f64) -> View {
         View {
             selection: None,
-            cursor: Some((cursor * 48_000.0) as u64),
+            cursor: (cursor * 48_000.0) as u64,
         }
     }
 
@@ -987,7 +987,7 @@ mod tests {
         let mut playback = synced(5.0);
         let range = View {
             selection: Some((48_000, 96_000)),
-            cursor: Some(24_000),
+            cursor: 24_000,
         };
         let steps = playback.play(false, range);
         assert_eq!(
@@ -1025,7 +1025,7 @@ mod tests {
         let mut playback = synced(5.0);
         let range = View {
             selection: Some((48_000, 96_000)),
-            cursor: Some(24_000),
+            cursor: 24_000,
         };
         assert!(playback.set_pass(true, range).is_empty(), "nothing playing");
         playback.play(false, range);
@@ -1077,7 +1077,7 @@ mod tests {
         playback.play(true, at(2.0));
         let swept = View {
             selection: Some((48_000, 72_000)),
-            cursor: Some(96_000),
+            cursor: 96_000,
         };
         let drawn = playback.follow(swept, false);
         assert_eq!(

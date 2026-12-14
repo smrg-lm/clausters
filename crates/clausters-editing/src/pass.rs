@@ -105,28 +105,28 @@ pub enum Pass {
 pub struct View {
     /// The span a sweep left, `[from, to)`.
     pub selection: Option<(u64, u64)>,
-    /// The position cursor.
-    pub cursor: Option<u64>,
+    /// The position cursor, which an editor always has: the first frame
+    /// until it is moved.
+    pub cursor: u64,
 }
 
 /// **What the space bar plays**, read off the view: where the pass starts
 /// and how it ends.
 ///
 /// A selection plays from its start, and with none the pass starts at the
-/// position cursor, or at the first frame where none is placed. Looping, a
-/// selection repeats and so does everything up to `end` with none. Not
-/// looping, the pass stops at the end of the selection or at `end` and goes
-/// back to the position cursor -- where a selection's play started, when
-/// there is no cursor apart from it. With no `end` and no selection a pass
-/// runs on, and a loop over nothing has nothing to repeat and runs on too.
+/// position cursor. Looping, a selection repeats and so does everything up
+/// to `end` with none. Not looping, the pass stops at the end of the
+/// selection or at `end` and goes back to the position cursor. With no
+/// `end` and no selection a pass runs on, and a loop over nothing has
+/// nothing to repeat and runs on too.
 pub fn space(
     looping: bool,
     selection: Option<(u64, u64)>,
-    cursor: Option<u64>,
+    cursor: u64,
     end: Option<u64>,
 ) -> (u64, Pass) {
-    let start = selection.map_or(cursor.unwrap_or(0), |(from, _)| from);
-    let back = cursor.unwrap_or(start);
+    let start = selection.map_or(cursor, |(from, _)| from);
+    let back = cursor;
     let span = selection.or_else(|| end.map(|end| (0, end)));
     let pass = match span {
         Some((from, to)) if looping && to > from => Pass::Loop { from, to },
@@ -365,7 +365,7 @@ mod tests {
         let end = Some(1000);
         // a selection plays from its start to its end and back to the cursor
         assert_eq!(
-            space(false, Some((100, 200)), Some(50), end),
+            space(false, Some((100, 200)), 50, end),
             (
                 100,
                 Pass::Until {
@@ -376,7 +376,7 @@ mod tests {
         );
         // with none, from the cursor to the end
         assert_eq!(
-            space(false, None, Some(50), end),
+            space(false, None, 50, end),
             (
                 50,
                 Pass::Until {
@@ -387,27 +387,27 @@ mod tests {
         );
         // looping, the selection, or everything
         assert_eq!(
-            space(true, Some((100, 200)), None, end).1,
+            space(true, Some((100, 200)), 0, end).1,
             Pass::Loop { from: 100, to: 200 }
         );
         assert_eq!(
-            space(true, None, Some(50), end),
+            space(true, None, 50, end),
             (50, Pass::Loop { from: 0, to: 1000 })
         );
         // a pass with no end runs on, and a loop over nothing does too
         assert_eq!(
-            space(false, None, Some(50), None).1,
+            space(false, None, 50, None).1,
             Pass::Until {
                 end: None,
                 back: 50
             }
         );
         assert_eq!(
-            space(true, None, None, None).1,
+            space(true, None, 0, None).1,
             Pass::Until { end: None, back: 0 }
         );
         assert_eq!(
-            space(true, None, None, Some(0)).1,
+            space(true, None, 0, Some(0)).1,
             Pass::Until {
                 end: Some(0),
                 back: 0

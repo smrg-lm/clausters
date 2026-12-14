@@ -665,7 +665,7 @@ impl<M: Medium> NotesPlayback<M> {
         let at = |beat| Self::frame(sequence, beat, rate);
         self.view = View {
             selection: range.map(|(a, b)| (at(a), at(b.max(a)))),
-            cursor: Some(at(from)),
+            cursor: at(from),
         };
         let end = self.end_of(sequence, rate, looping);
         let (start, pass) = pass::space(looping, self.view.selection, self.view.cursor, end);
@@ -703,7 +703,7 @@ impl<M: Medium> NotesPlayback<M> {
     /// stopped, the transport stands on it ([`Passes::place`]).
     pub fn place(&mut self, sequence: &EventSequence, at: f64, rate: f64) -> Vec<Step> {
         let frame = Self::frame(sequence, at, rate);
-        self.view.cursor = Some(frame);
+        self.view.cursor = frame;
         let looping = self.passes.looping();
         let end = self.end_of(sequence, rate, looping);
         let pass = pass::space(looping, self.view.selection, self.view.cursor, end).1;
@@ -752,7 +752,7 @@ impl<M: Medium> NotesPlayback<M> {
     /// located there, which releases what the lane was sounding.
     pub fn stop(&mut self, sequence: &EventSequence, back: f64, rate: f64) -> Vec<Step> {
         let frame = Self::frame(sequence, back, rate);
-        self.view.cursor = Some(frame);
+        self.view.cursor = frame;
         let ops = self.passes.stop(self.transport.get(), frame, &samples);
         self.plain(ops)
     }
@@ -765,7 +765,7 @@ impl<M: Medium> NotesPlayback<M> {
             return Vec::new();
         }
         let frame = Self::frame(sequence, at, rate);
-        self.view.cursor = Some(frame);
+        self.view.cursor = frame;
         let ops = self.passes.cue(self.transport.get(), frame, &samples);
         self.plain(ops)
     }

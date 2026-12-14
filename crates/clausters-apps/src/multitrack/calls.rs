@@ -52,7 +52,7 @@ pub struct Sync {
     multitrack: Option<Multitrack>,
     sources: Option<(HashMap<SourceId, i64>, HashMap<SourceId, u64>)>,
     meters: Option<Vec<Meter>>,
-    cursor: Option<Option<f64>>,
+    cursor: Option<f64>,
     window: Option<Option<i32>>,
     controls: Option<Option<TransportIds>>,
     close_form: Option<Option<closing::Ids>>,
@@ -89,7 +89,7 @@ impl Call {
                         .get("sources")
                         .map(|sources| (projection::table(sources), projection::lengths(sources))),
                     meters: serde_json::from_value(get("meters")).ok(),
-                    cursor: request.get("cursor").map(Value::as_f64),
+                    cursor: request.get("cursor").and_then(Value::as_f64),
                     window: request.get("window").map(|w| w.as_i64().map(|w| w as i32)),
                     controls: request
                         .get("controls")

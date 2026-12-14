@@ -661,7 +661,7 @@ impl Application for AudioEditor {
                         editor.file.opened = contents.opened;
                         editor.file.silence = false;
                         if let Some(at) = contents.landing {
-                            editor.file.presentation.cursor = Some(at);
+                            editor.file.presentation.cursor = at;
                             editor.file.presentation.selection = None;
                         }
                         if contents.viewport.is_some() {
@@ -1105,11 +1105,11 @@ mod tests {
         let length = editor.length();
         assert!(length > 1, "{length}");
         let previous = editor.file.contents.payload();
-        editor.file.presentation.cursor = Some(length + 1_000);
+        editor.file.presentation.cursor = length + 1_000;
         editor.file.presentation.selection = Some((length / 2, length + 500));
         let ticket = begin(&mut editor, &mut services, Command::Restore(previous));
         assert!(finish(&mut editor, &mut services, ticket, OperationResult::Success).committed);
-        assert_eq!(editor.file.presentation.cursor, Some(length));
+        assert_eq!(editor.file.presentation.cursor, length);
         assert_eq!(
             editor.file.presentation.selection,
             Some((length / 2, length))

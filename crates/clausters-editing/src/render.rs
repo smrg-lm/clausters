@@ -174,7 +174,7 @@ pub fn render(
         false,
         View {
             selection: Some((from, to)),
-            cursor: Some(from),
+            cursor: from,
         },
     ));
     let mut first: Vec<OscMessage> = sends;
