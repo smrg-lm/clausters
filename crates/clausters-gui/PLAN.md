@@ -1484,3 +1484,14 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **A slider's number is cut when its value has decimals** *(2026-12-14,
+  a fader of the multitrack's mixer moved to 0.462 drew `0....`)*. The
+  readout is as wide as the wider of its ends formatted
+  (`graphics::controls::readout_w`, `fmt(min)` and `fmt(max)`, `0` and `2`
+  over a fader's range), and a value between them is formatted with two
+  decimals (`fmt`), so a reading can be wider than the room the slider
+  asked for, and is cut. The element owns that room: **to decide** whether
+  it asks for the widest reading its range and step can show, or draws a
+  shorter one (fewer decimals) where it is given less, never an ellipsis
+  over a number.
