@@ -1484,3 +1484,25 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **A status bar's server reading draws its window whole** *(2026-12-14,
+  measuring the multitrack's mixer)*. Each `/server_status.reply` that
+  differs from the last (its CPU figure moves about once a second) redraws
+  every window whose bar shows it as a whole frame, laid out again. With
+  the mixer open (474 widgets placed) that frame took about 28 ms in a
+  debug build, 9 of them laying out, against 10 ms with it closed: a hitch
+  a second in a window that otherwise draws only its live layers.
+  **What it takes:** the bar's readings drawn as a reading written many
+  times a second is (a live layer), or a whole frame over an unchanged tree
+  that keeps its layout.
+
+- ⬜ **A tick draws the window whole when anything moved beside one fed
+  element off its live layer** *(2026-12-14, with the same measurement)*.
+  `live::tick_frame` reads whether the tree moved and whether any fed
+  element draws into the picture, each for the whole tree, so a meter
+  moving beside a still element that reads a bus and draws into the
+  picture repaints the window on every tick. The bus-reading controls moved
+  to their live layers for this reason; what is left fed and off it (the
+  signal views, a plot) still does it. **What it takes:** the tick saying
+  which elements moved, so only one off its live layer that moved asks for
+  a whole frame.
