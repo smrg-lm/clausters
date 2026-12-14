@@ -462,14 +462,14 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
 /// **One window's live tick**: what its retained buses keep, read off
 /// `source` at `rate` (its own rate, or the one a page's leg says), then what
 /// moves in its tree. With no source nothing is read, and what moves on its
-/// own -- an indeterminate progress bar -- still moves. Answers whether
-/// anything moved.
+/// own -- an indeterminate progress bar -- still moves. Answers what moved,
+/// by the layer it is drawn on.
 pub(crate) fn tick_live(
     tree: &mut Widget,
     histories: &mut HashMap<i32, BusHistory>,
     source: Option<(&dyn BusSource, f64)>,
     dt: f64,
-) -> bool {
+) -> live::Moved {
     let Some((source, rate)) = source else {
         return live::tick_tree(
             tree,

@@ -12412,3 +12412,20 @@ module of its own.
   decimals, each digit as wide as the face's widest), and a read-out given
   less room than its reading draws it with fewer decimals, down to the
   whole number (`shortest_fitting`), never cut.
+
+- ✅ **A tick draws the window whole when anything moved beside one fed
+  element off its live layer** *(2026-12-14, with the same measurement)*.
+  `live::tick_frame` reads whether the tree moved and whether any fed
+  element draws into the picture, each for the whole tree, so a meter
+  moving beside a still element that reads a bus and draws into the
+  picture repaints the window on every tick. The bus-reading controls moved
+  to their live layers for this reason; what is left fed and off it (the
+  signal views, a plot) still does it. **What it takes:** the tick saying
+  which elements moved, so only one off its live layer that moved asks for
+  a whole frame.
+  *Fixed 2026-12-14.* `live::tick_tree` answers what moved by the layer
+  each element that moved is drawn on (`live::Moved`), and
+  `live::tick_frame` draws the window whole only when something in the
+  picture moved, or a picture follows the clock; both fronts tick by it.
+  No built-in that draws a bus into the picture is still on a tick that
+  did not move it, so the test holds the rule with a registered element.

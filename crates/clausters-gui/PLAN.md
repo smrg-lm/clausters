@@ -1495,14 +1495,3 @@ finished work, where a pending item reads as done.
   **What it takes:** the bar's readings drawn as a reading written many
   times a second is (a live layer), or a whole frame over an unchanged tree
   that keeps its layout.
-
-- ⬜ **A tick draws the window whole when anything moved beside one fed
-  element off its live layer** *(2026-12-14, with the same measurement)*.
-  `live::tick_frame` reads whether the tree moved and whether any fed
-  element draws into the picture, each for the whole tree, so a meter
-  moving beside a still element that reads a bus and draws into the
-  picture repaints the window on every tick. The bus-reading controls moved
-  to their live layers for this reason; what is left fed and off it (the
-  signal views, a plot) still does it. **What it takes:** the tick saying
-  which elements moved, so only one off its live layer that moved asks for
-  a whole frame.

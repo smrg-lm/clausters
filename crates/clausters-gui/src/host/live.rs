@@ -354,23 +354,43 @@ pub(crate) enum TickFrame {
     Whole,
 }
 
-/// **What frame a tick asks of `tree`**, given whether its tick moved anything
+/// **What frame a tick asks of `tree`**, given what its tick moved
 /// ([`tick_tree`]) and whether its playheads moved
 /// ([`Host::playheads_moved`](super::Host::playheads_moved)).
 ///
 /// The rule both fronts draw by. A picture that follows the clock -- a
 /// `canvas` shader -- moves on every tick whatever it read; anything else
-/// moves when its tick said so. What moved decides the layer: an element that
-/// draws its values into the picture asks for a whole frame, one that keeps
-/// them to its live layer and a playhead ask for the live layers alone.
-pub(crate) fn tick_frame(tree: &Widget, moved: bool, heads: bool) -> TickFrame {
+/// moves when its tick said so. What moved decides the layer, element by
+/// element: one that draws its values into the picture and moved asks for a
+/// whole frame, one that keeps them to its live layer and a playhead ask for
+/// the live layers alone. A still element that would draw into the picture
+/// asks for nothing, whatever moved beside it.
+pub(crate) fn tick_frame(tree: &Widget, moved: Moved, heads: bool) -> TickFrame {
     let live = LiveNeeds::of(tree);
-    if live.clock_picture || (moved && live.repaints) {
+    if live.clock_picture || moved.picture {
         TickFrame::Whole
-    } else if moved || heads || live.animated {
+    } else if moved.live || heads || live.animated {
         TickFrame::Live
     } else {
         TickFrame::None
+    }
+}
+
+/// **What a tick moved, by the layer it is drawn on**: what [`tick_tree`]
+/// answers and [`tick_frame`] decides from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Moved {
+    /// An element drawn on its live layer
+    /// ([`Needs::live`](super::widget::Needs::live)) moved.
+    pub live: bool,
+    /// An element that draws into the window's picture moved.
+    pub picture: bool,
+}
+
+impl std::ops::BitOrAssign for Moved {
+    fn bitor_assign(&mut self, other: Self) {
+        self.live |= other.live;
+        self.picture |= other.picture;
     }
 }
 
@@ -387,12 +407,6 @@ pub(crate) struct LiveNeeds {
     /// Something reads a bus, a level or a tap: a value the server writes
     /// with nothing to say it did.
     pub fed: bool,
-    /// Something fed or animated **draws into the window's picture** rather
-    /// than keeping to its live layer ([`Needs::live`](super::widget::Needs::live)):
-    /// a tick that moved it draws the window whole, where one whose live
-    /// elements are all on their live layers keeps its picture and has those
-    /// drawn again.
-    pub repaints: bool,
 }
 
 impl LiveNeeds {
@@ -404,7 +418,6 @@ impl LiveNeeds {
             out.animated |= needs.animated;
             out.clock_picture |= needs.animated && !needs.live;
             out.fed |= fed;
-            out.repaints |= !needs.live && (needs.animated || fed);
         }
         out
     }
@@ -419,10 +432,18 @@ impl LiveNeeds {
 /// *before* this ([`update_retention`]), because a history is the bus's rather
 /// than any view's: this is where a view reads one.
 ///
-/// Answers whether anything the tree shows changed, so a front draws a frame
-/// for a tick only when one did.
-pub(crate) fn tick_tree(tree: &mut Widget, live: &super::widget::element::Live) -> bool {
-    let mut moved = tree.kind.tick(live);
+/// Answers what the tree shows that changed, by the layer each element that
+/// moved is drawn on, so a front draws a frame for a tick only when one did
+/// and draws the window whole only when what moved is in its picture.
+pub(crate) fn tick_tree(tree: &mut Widget, live: &super::widget::element::Live) -> Moved {
+    let mut moved = Moved::default();
+    if tree.kind.tick(live) {
+        if tree.kind.needs().live {
+            moved.live = true;
+        } else {
+            moved.picture = true;
+        }
+    }
     for child in &mut tree.children {
         moved |= tick_tree(child, live);
     }
@@ -734,7 +755,11 @@ pub(crate) fn refused_stream_cap(reason: &str) -> Option<usize> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::super::guidef::GuiNode;
+    use super::super::widget::element::{Ctx, Element};
+    use super::super::widget::size::Natural;
     use super::*;
+    use clausters_gui_draw::draw::Draw;
+    use clausters_gui_draw::metrics::Metrics;
 
     /// A page reads a transport's clock, position and pass out of one
     /// `/transport_query.reply`, the way the segment publishes them.
@@ -784,8 +809,14 @@ pub(crate) mod tests {
         live.fed || live.animated
     }
 
+    /// Whether anything in the tree that moves, on its own or fed, draws
+    /// into the window's picture rather than on its live layer.
     pub(crate) fn repaints(tree: &Widget) -> bool {
-        LiveNeeds::of(tree).repaints
+        tree.descendants().any(|w| {
+            let needs = w.kind.needs();
+            let fed = !needs.buses.is_empty() || !needs.levels.is_empty() || !needs.taps.is_empty();
+            !needs.live && (needs.animated || fed)
+        })
     }
 
     /// No navigation group registered: a timeline view then answers from its
@@ -846,8 +877,12 @@ pub(crate) mod tests {
                     {{"id":4,"type":"meter","bus":2,"rate":"control"}}, {control}]}}"#
             ));
             assert!(window.children[1].kind.needs().live, "{control}");
+            let moved = Moved {
+                live: true,
+                picture: false,
+            };
             assert_eq!(
-                tick_frame(&window, true, false),
+                tick_frame(&window, moved, false),
                 TickFrame::Live,
                 "{control}"
             );
@@ -860,6 +895,88 @@ pub(crate) mod tests {
                 "{control} reading none"
             );
         }
+    }
+
+    /// A view that reads a bus, draws it into the picture and did not move:
+    /// what a registered element can be, since every built-in that draws a
+    /// bus into the picture moves on every tick.
+    #[derive(Debug, Clone)]
+    struct StillReader;
+
+    impl Element for StillReader {
+        fn kept(&self) -> &'static [&'static str] {
+            &[]
+        }
+
+        fn set(&mut self, _key: &str, _v: &serde_json::Value) -> bool {
+            false
+        }
+
+        fn draw(&self, _d: &mut Draw, _ctx: &Ctx) {}
+
+        fn natural(&self, _m: &Metrics, _scale: f32) -> Natural {
+            (None, None)
+        }
+
+        fn needs(&self) -> super::super::widget::Needs {
+            super::super::widget::Needs {
+                buses: vec![3],
+                ..Default::default()
+            }
+        }
+
+        fn clone_box(&self) -> Box<dyn Element> {
+            Box::new(self.clone())
+        }
+    }
+
+    /// **A meter moving beside a still element that draws into the picture
+    /// keeps the picture.** The tick read whether anything moved and
+    /// whether anything fed drew into the picture, each for the whole tree,
+    /// so a still view of a bus beside a meter that moved drew the whole
+    /// window on every tick. The tick now says which layer moved, and only
+    /// an element in the picture that moved asks for the whole frame.
+    #[test]
+    fn a_meter_beside_a_still_picture_draws_its_live_layer_alone() {
+        super::super::widget::element::register("still_reader", |_, _| Ok(Box::new(StillReader)));
+        let mut window = tree(
+            r#"{"type":"window","children":[
+                {"id":4,"type":"meter","bus":2,"rate":"control"},
+                {"id":5,"type":"still_reader"}]}"#,
+        );
+        assert!(repaints(&window), "the reader draws into the picture");
+        let buses = std::sync::Arc::new(StreamedBuses::default());
+        let source = StreamedSource {
+            buses: buses.clone(),
+            taps: Default::default(),
+        };
+        let histories = HashMap::new();
+        let live = super::super::widget::element::Live {
+            bus: Some(&source),
+            sample_rate: 48_000.0,
+            dt: 1.0 / 30.0,
+            histories: &histories,
+        };
+        buses.set(2, 0.5);
+        let moved = tick_tree(&mut window, &live);
+        assert_eq!(
+            moved,
+            Moved {
+                live: true,
+                picture: false
+            },
+            "the meter moved, on its live layer"
+        );
+        assert_eq!(tick_frame(&window, moved, false), TickFrame::Live);
+        let picture = Moved {
+            live: false,
+            picture: true,
+        };
+        assert_eq!(
+            tick_frame(&window, picture, false),
+            TickFrame::Whole,
+            "what moved in the picture still draws it"
+        );
     }
 
     /// A tree with one retained waterfall on bus 0.

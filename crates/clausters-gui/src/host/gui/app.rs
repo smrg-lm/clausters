@@ -337,9 +337,9 @@ impl App {
     /// segment there is nothing to read and the live views stay empty, drawing
     /// their framed field; the tick still reaches what moves on its own.
     ///
-    /// Only the windows in `shown` are ticked, and the answer is the ones
-    /// whose tick moved something they show.
-    fn advance_live(&mut self, shown: &[i32]) -> Vec<i32> {
+    /// Only the windows in `shown` are ticked, and the answer is what each
+    /// one's tick moved.
+    fn advance_live(&mut self, shown: &[i32]) -> Vec<(i32, live::Moved)> {
         let mut moved = Vec::new();
         let dt = self.tick_clock.delta();
         for (def_id, ws) in &mut self.windows {
@@ -358,9 +358,7 @@ impl App {
             // asked for the tick and has to get it, with no server behind
             // the window.
             let source = source.as_deref().map(|s| (s, s.sample_rate()));
-            if tick_live(tree, &mut ws.histories, source, dt) {
-                moved.push(*def_id);
-            }
+            moved.push((*def_id, tick_live(tree, &mut ws.histories, source, dt)));
         }
         self.refresh_slots();
         moved
@@ -746,7 +744,8 @@ impl App {
                     let clocks = self.host.head_clocks(*id, self.shm.as_deref());
                     let heads = self.host.playheads_moved(*id, clocks);
                     let frame = self.host.window_def(*id).map_or(TickFrame::None, |tree| {
-                        live::tick_frame(tree, moved.contains(id), heads)
+                        let what = moved.iter().find(|(def, _)| def == id);
+                        live::tick_frame(tree, what.map_or_else(Default::default, |m| m.1), heads)
                     });
                     let edge = self.edge_scrolling(*id);
                     let Some(ws) = self.windows.get(id) else {

@@ -983,7 +983,7 @@ impl WebApp {
         // Applied after the loop: registering an axis' length borrows the
         // host, which the loop holds a tree of.
         let mut extents: Vec<(i32, frame::Extent)> = Vec::new();
-        let mut ticked: Vec<(i32, bool)> = Vec::new();
+        let mut ticked: Vec<(i32, live::Moved)> = Vec::new();
         for def in self.visible_defs() {
             // **Only a canvas that asks is ticked**: one whose tree has
             // nothing that can move costs the tick nothing.

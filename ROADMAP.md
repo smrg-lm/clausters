@@ -105,12 +105,9 @@ Tests have no section now.
 
 ## Fixes
 
-- ⬜ **What a frame tick draws whole** *(`crates/clausters-gui/PLAN.md`,
-  Found by use)*: "A status bar's server reading draws its window whole" and
-  "A tick draws the window whole when anything moved beside one fed element
-  off its live layer", both found measuring the multitrack's mixer and
-  taken together, since both are a whole frame where the live layers would
-  do.
+- ⬜ **A status bar's server reading draws its window whole**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*: found measuring the
+  multitrack's mixer, a whole frame where the live layers would do.
 
 ## Milestones left hanging
 
