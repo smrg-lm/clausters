@@ -354,6 +354,14 @@ impl Dock {
             return true;
         }
         let here = self.tree.panes();
+        // a panel that stood beside the work, on its own side, stands on
+        // that side again after the panels standing there now, as it would
+        // have been put had they been there when it was hidden
+        let stood = stood.filter(|s| {
+            !matches!(s.beside, Some((of, side)) if Some(of) == self.work()
+                && s.with.is_none_or(|w| !here.contains(&w))
+                && self.within.sides.get(&key) == Some(&side))
+        });
         self.tree.add(key);
         let placed = match stood {
             Some(Stood {

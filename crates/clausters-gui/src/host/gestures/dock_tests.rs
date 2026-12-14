@@ -217,6 +217,37 @@ fn a_closed_panel_comes_back_where_it_stood() {
     assert_eq!(rect(&host, 12), Some(processes), "where it stood");
 }
 
+/// **Panels of one side hidden and shown again one by one stand in one
+/// column**: the second shown stands under the first, as when both were
+/// there, rather than between the first and the work.
+#[test]
+fn panels_of_one_side_shown_again_stand_in_one_column() {
+    let mut host = window();
+    let settings = rect(&host, 11).unwrap();
+    let processes = rect(&host, 12).unwrap();
+    let shown = |host: &mut Host, id: i32, on: i32| {
+        send(
+            host,
+            GUI_SET,
+            vec![
+                OscType::Int(id),
+                OscType::String("shown".into()),
+                OscType::Int(on),
+            ],
+        );
+    };
+    shown(&mut host, 11, 0);
+    shown(&mut host, 12, 0);
+    assert_eq!((rect(&host, 11), rect(&host, 12)), (None, None));
+    shown(&mut host, 11, 1);
+    shown(&mut host, 12, 1);
+    let (a, b) = (rect(&host, 11).unwrap(), rect(&host, 12).unwrap());
+    assert_eq!(a.x, b.x, "one column: {a:?} {b:?}");
+    assert!(b.y > a.y + a.h, "one under the other");
+    assert_eq!((a.x, a.w), (settings.x, settings.w));
+    assert_eq!((b.x, b.w), (processes.x, processes.w));
+}
+
 /// A window whose work has a band under it: a mixer as tall as its strip,
 /// and a panel beside.
 const BANDED: &str = r#"{"type":"window","w":800,"h":500,"margin":0,"status":0,"children":[
