@@ -12395,3 +12395,20 @@ module of its own.
   page's own keys, caret, press-on-text and `blur` are deleted, and the
   model no longer keeps the text being typed: the element gives it to each
   drawing.
+
+- ✅ **A slider's number is cut when its value has decimals** *(2026-12-14,
+  a fader of the multitrack's mixer moved to 0.462 drew `0....`)*. The
+  readout is as wide as the wider of its ends formatted
+  (`graphics::controls::readout_w`, `fmt(min)` and `fmt(max)`, `0` and `2`
+  over a fader's range), and a value between them is formatted with two
+  decimals (`fmt`), so a reading can be wider than the room the slider
+  asked for, and is cut. The element owns that room: **to decide** whether
+  it asks for the widest reading its range and step can show, or draws a
+  shorter one (fewer decimals) where it is given less, never an ellipsis
+  over a number.
+  *Fixed 2026-12-14.* Both halves: `readout_w` measures the widest reading
+  the range can show (`widest_reading`: its ends, and where a value between
+  them can be fractional, the whole digits of the wider end and two
+  decimals, each digit as wide as the face's widest), and a read-out given
+  less room than its reading draws it with fewer decimals, down to the
+  whole number (`shortest_fitting`), never cut.

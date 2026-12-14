@@ -240,7 +240,7 @@ pub fn slider(d: &mut Draw, r: &Range, rect: Rect, vertical: bool, readout: bool
     }
     if readout {
         let strip = Rect::new(body.x, body.y + body.h, body.w, readout_h(size, m));
-        value_text(d, &fmt(r.value), strip, size);
+        value_text(d, r.value, strip, size);
     }
 }
 
@@ -298,7 +298,7 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32) {
     let text_h = readout_h(size, d.m);
     knob_dial(d, cx, cy, radius, r.fraction());
     let readout = Rect::new(body.x, body.y + body.h - text_h, body.w, text_h);
-    value_text(d, &fmt(r.value), readout, size);
+    value_text(d, r.value, readout, size);
 }
 
 /// **The dial itself** -- the ring, the face and the pointer at `fraction` of a
@@ -1519,11 +1519,15 @@ pub fn caret_at(
     at_in(textedit::offset_of(value, line, 0))
 }
 
-/// A value read-out at the bottom-right of a body (clipped with an ellipsis
-/// when the body is narrower than the number).
-fn value_text(d: &mut Draw, s: &str, body: Rect, size: f32) {
+/// A value read-out at the bottom-right of a body. **A body narrower than
+/// the number draws it shorter, never cut**: with fewer decimals, down to
+/// none, and only a whole number that still does not fit ends in an
+/// ellipsis.
+fn value_text(d: &mut Draw, v: f32, body: Rect, size: f32) {
     let (mesh, m, theme) = d.parts();
     let avail = (body.w - m.pad).max(0.0);
+    let s = shortest_fitting(v, avail, size);
+    let s = s.as_str();
     let w = font::width(s, size).min(avail);
     let x = (body.x + body.w - w - m.pad).max(body.x);
     let y = (body.y + body.h - font::height(size)).max(body.y);
@@ -1538,17 +1542,60 @@ fn value_text(d: &mut Draw, s: &str, body: Rect, size: f32) {
 /// props and the value is not, so a control fitted to its content keeps one
 /// width while it is turned instead of resizing under the hand turning it.
 pub(crate) fn readout_w(r: &Range, size: f32, m: &Metrics) -> f32 {
-    let widest = font::width(&fmt(r.min), size).max(font::width(&fmt(r.max), size));
-    widest + 3.0 * m.pad
+    widest_reading(r, size) + 3.0 * m.pad
 }
 
-/// Formats a control value compactly (drops trailing zeros within 2 decimals).
+/// **How wide the widest reading of `r` is**: its ends as [`fmt`] writes
+/// them, and, where a value between them can be fractional, a reading with
+/// [`DECIMALS`] decimals and as many whole digits as the wider end has, each
+/// digit as wide as the widest of the face's. Measured from the props alone,
+/// never from the value, as [`readout_w`] says.
+fn widest_reading(r: &Range, size: f32) -> f32 {
+    let ends = font::width(&fmt(r.min), size).max(font::width(&fmt(r.max), size));
+    // every value a whole number: what a whole step from a whole end reaches
+    let whole = r.step >= 1.0 && r.step.fract() == 0.0 && r.min.fract() == 0.0;
+    if whole {
+        return ends;
+    }
+    let digit = ('0'..='9')
+        .max_by(|a, b| {
+            let w = |c: &char| font::width(&c.to_string(), size);
+            w(a).total_cmp(&w(b))
+        })
+        .unwrap_or('0');
+    let places = |v: f32| format!("{:.0}", v.abs().trunc()).len();
+    let sign = if r.min < 0.0 || r.max < 0.0 { "-" } else { "" };
+    let whole_part = digit.to_string().repeat(places(r.min).max(places(r.max)));
+    let fraction = digit.to_string().repeat(DECIMALS);
+    ends.max(font::width(&format!("{sign}{whole_part}.{fraction}"), size))
+}
+
+/// How many decimals a fractional control value is written with ([`fmt`]).
+const DECIMALS: usize = 2;
+
+/// Formats a control value compactly: a whole number with no decimals, any
+/// other with [`DECIMALS`].
 pub(crate) fn fmt(v: f32) -> String {
     if v.fract() == 0.0 && v.abs() < 1e6 {
         format!("{v:.0}")
     } else {
-        format!("{v:.2}")
+        format!("{v:.DECIMALS$}")
     }
+}
+
+/// **`v` as the widest reading that fits in `avail`**: [`fmt`]'s, else with
+/// one decimal fewer at a time, down to the whole number, which is drawn
+/// whatever its width.
+fn shortest_fitting(v: f32, avail: f32, size: f32) -> String {
+    let full = fmt(v);
+    if font::width(&full, size) <= avail || !full.contains('.') {
+        return full;
+    }
+    (0..DECIMALS)
+        .rev()
+        .map(|places| format!("{v:.places$}"))
+        .find(|s| font::width(s, size) <= avail)
+        .unwrap_or_else(|| format!("{v:.0}"))
 }
 
 // --- Natural sizes ----------------------------------------------------------
@@ -1896,6 +1943,59 @@ mod tests {
         assert_ne!(fill(false), Some(theme.toggled));
         assert_eq!(fill(true), Some(theme.toggled));
         assert_ne!(theme.toggled, theme.secondary);
+    }
+
+    /// **A read-out has room for every reading of its range**: a fader
+    /// over `0..2` reads `0.46`, wider than either end, and the room it asks
+    /// for holds it; a range of whole steps reads whole numbers only, and
+    /// asks for its ends. *(A mixer's fader at 0.462 drew `0....`.)*
+    #[test]
+    fn a_readout_holds_every_reading_of_its_range() {
+        let size = font::DEFAULT_SIZE;
+        let m = Metrics::default();
+        let range = |min: f32, max: f32, step: f32| Range {
+            value: min,
+            min,
+            max,
+            curve: 0.0,
+            exponential: false,
+            step,
+            default: None,
+            reads: None,
+            label: None,
+            text_size: size,
+        };
+        let fader = range(0.0, 2.0, 0.0);
+        for v in [0.46, 1.99, 0.88, 1.0] {
+            assert!(
+                font::width(&fmt(v), size) + 3.0 * m.pad <= readout_w(&fader, size, &m),
+                "{v} fits"
+            );
+        }
+        let pan = range(-1.0, 1.0, 0.0);
+        assert!(font::width(&fmt(-0.88), size) + 3.0 * m.pad <= readout_w(&pan, size, &m));
+        let count = range(0.0, 16.0, 1.0);
+        assert_eq!(
+            readout_w(&count, size, &m),
+            font::width("16", size) + 3.0 * m.pad,
+            "whole steps read whole numbers"
+        );
+    }
+
+    /// **Given less room than its reading, a read-out draws it shorter**:
+    /// one decimal fewer at a time, down to the whole number.
+    #[test]
+    fn a_readout_with_too_little_room_drops_decimals_not_digits() {
+        let size = font::DEFAULT_SIZE;
+        let w = |s: &str| font::width(s, size);
+        assert_eq!(shortest_fitting(0.462, w("0.46"), size), "0.46");
+        assert_eq!(shortest_fitting(0.462, w("0.5"), size), "0.5");
+        assert_eq!(shortest_fitting(0.462, w("0"), size), "0");
+        assert_eq!(
+            shortest_fitting(2.0, 0.0, size),
+            "2",
+            "a whole number whole"
+        );
     }
 
     #[test]
