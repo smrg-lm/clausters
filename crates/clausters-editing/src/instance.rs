@@ -593,6 +593,13 @@ struct CurveState {
     master: bool,
     port: String,
     table: Vec<f32>,
+    /// **Where its table starts and how far apart its samples are**, as
+    /// they were last sent: a reconcile sends them again only when they
+    /// moved, since an edit of anything else leaves them where they are.
+    #[serde(default)]
+    at: f64,
+    #[serde(default)]
+    step: f64,
     generation: u32,
 }
 
@@ -2242,6 +2249,8 @@ impl Instance {
                             master: false,
                             port: curve.port.clone(),
                             table: curve.table.clone(),
+                            at: curve.at,
+                            step: curve.step,
                             generation: 0,
                         },
                     );
@@ -2264,12 +2273,16 @@ impl Instance {
                         });
                     }
                     let mut table_generation = held.generation;
-                    let mut ports: Ports = [
-                        ("at".to_string(), Port::Number(curve.at)),
-                        ("step".to_string(), Port::Number(curve.step)),
-                    ]
-                    .into_iter()
-                    .collect();
+                    // **only what moved**: where the table starts and its
+                    // step change with the curve's own place, never with an
+                    // edit of anything else
+                    let mut ports: Ports = BTreeMap::new();
+                    if held.at != curve.at {
+                        ports.insert("at".to_string(), Port::Number(curve.at));
+                    }
+                    if held.step != curve.step {
+                        ports.insert("step".to_string(), Port::Number(curve.step));
+                    }
                     if held.table != curve.table {
                         // A curve whose points moved is a new table, and a
                         // table is **replaced** rather than written into -- its
@@ -2288,10 +2301,12 @@ impl Instance {
                             },
                         );
                     }
-                    ops.push(Op::Set {
-                        handle: curve_handle(id),
-                        ports,
-                    });
+                    if !ports.is_empty() {
+                        ops.push(Op::Set {
+                            handle: curve_handle(id),
+                            ports,
+                        });
+                    }
                     if table_generation != held.generation {
                         ops.push(Op::FreeBuffer {
                             handle: curve_buffer_handle(id, held.generation),
@@ -2309,6 +2324,8 @@ impl Instance {
                             master: held.master,
                             port: curve.port.clone(),
                             table: curve.table.clone(),
+                            at: curve.at,
+                            step: curve.step,
                             generation: table_generation,
                         },
                     );
@@ -2575,6 +2592,40 @@ mod tests {
                 looping: false,
             },
         )
+    }
+
+    /// **A curve is told only what moved**: an edit of anything else (a
+    /// track's level) sends its node nothing, and its box moved sends where
+    /// its table starts now. *(Every reconcile used to set every curve's
+    /// `at` and `step`, one message per curve for each step of a fader
+    /// dragged anywhere.)*
+    #[test]
+    fn a_curve_is_set_only_where_it_moved() {
+        let mut multitrack = multitrack();
+        multitrack.tracks[0].take_lanes[0].regions[0]
+            .automation
+            .push(gain_curve(4, 1.0));
+        let mut instance = Instance::new();
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        let curve_ops = |ops: &[Op]| -> Vec<Op> {
+            ops.iter()
+                .filter(|op| matches!(op, Op::Set { handle, .. } if handle == "curve:4"))
+                .cloned()
+                .collect()
+        };
+        multitrack.tracks[0].level = 0.5;
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        assert!(curve_ops(&ops).is_empty(), "{ops:?}");
+        assert!(!ops.is_empty(), "the level was sent");
+
+        multitrack.tracks[0].take_lanes[0].regions[0].position = Second(1.0);
+        let ops = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        let set = curve_ops(&ops);
+        assert!(
+            matches!(set.as_slice(), [Op::Set { ports, .. }]
+                if ports.get("at") == Some(&Port::Number(RATE)) && !ports.contains_key("step")),
+            "{set:?}"
+        );
     }
 
     /// A gain curve, which is the only target the plan can hear.
