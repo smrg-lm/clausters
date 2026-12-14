@@ -45,7 +45,12 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   first's value. A value typed there moves every box held by what the shown
   value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
   at -6, typed -3, end at -3 and -9; with Relative off, every box takes the
-  value typed. Each change is one step of the history.
+  value typed. Each change is one step of the history. Where a curve of the
+  box drives its pan, the pan field follows the curve and says *curve*, and
+  holding it takes over as on any control a curve drives. A box's level and
+  mute are played with its take, so a curve over either is edited on the box
+  and not here: the field says *curve* and takes nothing, as every field
+  does over several boxes of which one has a curve over it.
 - **The effects** (View → Effects, `Alt+E`), on the right with the
   inspector: the chain of the master, of a track or of the box held, chosen
   at its top. See [Effects](#effects).

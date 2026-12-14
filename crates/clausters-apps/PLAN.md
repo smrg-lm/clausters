@@ -3812,17 +3812,3 @@ finished work, where a pending item reads as done.
   to the server but the audio plane's events, which edits travel by (a key
   kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
   by hand, with a display and real plugins.
-
-- ⬜ **The inspector's level and pan are not views of a box's parameters**
-  *(2026-12-14, reviewing the views of a parameter a curve drives)*. A box
-  holds curves of its own (`Region::automation`, played on its clip's node),
-  and one over its gain or its pan drives what is heard. The inspector
-  (`multitrack::editor::regions_panel`) still shows the box's stored level
-  and pan, and a number typed there edits a value the curve overrides, where
-  every other view of a parameter a curve drives reads the curve's bus and a
-  hand on it holds the parameter (`multitrack::editor::parameters`,
-  `docs/app-behavior.md`). **To decide:** what a field in decibels shows over
-  a bus that carries a gain (the reading converted, or the field saying
-  "Curve" as an effect's control does), what it does over several boxes held
-  where some have a curve and some not, and whether a typed value holds the
-  parameter, as a hand on a fader does, or is refused.

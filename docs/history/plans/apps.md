@@ -6871,3 +6871,27 @@ itself, and its last milestone counts what went.
   the version without retiring anything (`Outbox::moved`). The rule
   that a script's edit is told to the windows had been kept path by
   path; this makes it hold for every ask, whatever its answer.
+
+- ✅ **The inspector's level and pan are not views of a box's parameters**
+  *(2026-12-14, reviewing the views of a parameter a curve drives)*. A box
+  holds curves of its own (`Region::automation`, played on its clip's node),
+  and one over its gain or its pan drives what is heard. The inspector
+  (`multitrack::editor::regions_panel`) still shows the box's stored level
+  and pan, and a number typed there edits a value the curve overrides, where
+  every other view of a parameter a curve drives reads the curve's bus and a
+  hand on it holds the parameter (`multitrack::editor::parameters`,
+  `docs/app-behavior.md`). **To decide:** what a field in decibels shows over
+  a bus that carries a gain (the reading converted, or the field saying
+  "Curve" as an effect's control does), what it does over several boxes held
+  where some have a curve and some not, and whether a typed value holds the
+  parameter, as a hand on a fader does, or is refused.
+  *Fixed 2026-12-14.* The inspector's level, pan and mute are views of the
+  held box's strip ports (`regions_panel::curve_reach`). A box's pan is
+  played on its clip, so over one box its field reads the curve's bus and a
+  hand on it holds the parameter, as on any view; a box's level and mute are
+  played in its take's reading (`nodes::plan_fed`), so their curves have no
+  bus to read or hold, and a level in decibels could not show one of gain
+  anyway. Such a field, and any field over several boxes of which one is
+  under a curve, says `: curve` in its label, is disabled, and refuses a
+  value with the reason; every one states `reads`, `null` where it reads
+  none, so a curve deleted gives the field back.

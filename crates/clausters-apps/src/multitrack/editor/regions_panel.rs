@@ -15,6 +15,8 @@
 use super::*;
 use crate::fields::{self, Field};
 use clausters_document::NodeId;
+use clausters_document::multitrack::effects::ChainOwner;
+use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{Fade, Region};
 use clausters_document::timebase::Second;
 
@@ -33,6 +35,21 @@ const COLOR: &str = "region:color";
 const KEEP_PITCH: &str = "region:keep_pitch";
 /// Whether the region's formants are kept.
 const FORMANTS: &str = "region:formants";
+
+/// **The port of a box's strip a widget of the inspector is a view of**:
+/// its level, its pan and its mute, which a curve of the box may drive;
+/// `None` for a widget over anything else.
+fn port_of(name: &str) -> Option<&'static str> {
+    match name {
+        "region:level" => Some(clausters_core::graphs::mixer::GAIN),
+        "region:pan" => Some(clausters_core::graphs::mixer::PAN),
+        MUTE => Some(clausters_core::graphs::mixer::MUTE),
+        _ => None,
+    }
+}
+
+/// What a field's label adds when a curve sets what it would edit.
+const BY_CURVE: &str = ": curve";
 
 /// A switch of the inspector: its widget, its words, and what it reads of
 /// a region.
@@ -185,6 +202,58 @@ impl MultitrackEditor {
             .collect()
     }
 
+    /// **How widget `name` reaches the parameter it is a view of**, over
+    /// the boxes held: `None` where no curve drives it on any of them,
+    /// else the bus it reads. It has one only over one box, only where the
+    /// engine sounds the curve on a bus (a box's pan, played on its clip;
+    /// its level and its mute are played in its take's reading, and have
+    /// none) and only where it shows what the bus carries (a level is in
+    /// decibels, a bus would carry a gain). A view with a curve and no bus
+    /// says so and edits nothing: what is heard there is the curve's,
+    /// edited on the box's lane.
+    fn curve_reach(&self, name: &str) -> Option<Option<i32>> {
+        let port = port_of(name)?;
+        let parameters: Vec<Parameter> = self
+            .held
+            .iter()
+            .map(|id| Parameter::strip(ChainOwner::Region(*id), port))
+            .collect();
+        if !parameters.iter().any(|p| self.driven(p)) {
+            return None;
+        }
+        let reads = match parameters.as_slice() {
+            [one] if name != "region:level" => self.reads(one),
+            _ => None,
+        };
+        Some(reads)
+    }
+
+    /// **`props` as the view of a parameter widget `name` is**: the bus it
+    /// reads, said either way (a correction sets only what it names), and,
+    /// over a curve, a label that says so; disabled where it cannot read
+    /// the curve.
+    fn as_view(&self, name: &str, props: &mut Map<String, Value>) {
+        if port_of(name).is_none() {
+            return;
+        }
+        let reach = self.curve_reach(name);
+        props.insert(
+            "reads".into(),
+            reach.flatten().map_or(Value::Null, |bus| json!(bus)),
+        );
+        if let Some(reads) = reach {
+            let label = props
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+            props.insert("label".into(), json!(format!("{label}{BY_CURVE}")));
+            if reads.is_none() {
+                props.insert("enabled".into(), json!(false));
+            }
+        }
+    }
+
     /// **What each of the inspector's widgets shows**, by its id.
     fn inspector_props(&self) -> Vec<(i32, Map<String, Value>)> {
         let values = self.held_values();
@@ -192,8 +261,11 @@ impl MultitrackEditor {
         let held = self.held_regions();
         let mut out = Vec::new();
         for (i, field) in FIELDS.iter().enumerate() {
-            if let Some(id) = self.dialogs.ids.get(&format!("{PREFIX}:{}", field.name)) {
-                out.push((*id, fields::props(field, shown.map(|s| s[i]))));
+            let name = format!("{PREFIX}:{}", field.name);
+            if let Some(id) = self.dialogs.ids.get(&name) {
+                let mut props = fields::props(field, shown.map(|s| s[i]));
+                self.as_view(&name, &mut props);
+                out.push((*id, props));
             }
         }
         let switches: [Switch; 3] = [
@@ -209,6 +281,7 @@ impl MultitrackEditor {
                 props.insert("value".into(), json!(i32::from(first)));
                 props.insert("label".into(), json!(fields::label(label, varies)));
                 props.insert("enabled".into(), json!(!held.is_empty()));
+                self.as_view(name, &mut props);
                 out.push((*id, props));
             }
         }
@@ -393,6 +466,30 @@ impl MultitrackEditor {
     ) -> Option<(Option<String>, Vec<Correction>)> {
         let name = self.panel_widget(widget, PREFIX)?;
         if tag == "focus" {
+            return Some((None, Vec::new()));
+        }
+        // **a view of a parameter a curve drives**: a hand on it holds the
+        // parameter (a switch latches it), as on any other view, and where
+        // it cannot read the curve it edits nothing
+        if let Some(reads) = self.curve_reach(&name) {
+            let parameter = match (reads, self.held.as_slice(), port_of(&name)) {
+                (Some(_), [id], Some(port)) => Parameter::strip(ChainOwner::Region(*id), port),
+                _ => {
+                    let why = "a curve of the box sets it: edit the curve";
+                    return Some((Some(why.into()), self.inspector_corrections()));
+                }
+            };
+            if name == MUTE {
+                let value = spoken_number(tag, values)?;
+                self.switch(parameter, value as f32, out);
+            } else {
+                let held = if tag == "release" {
+                    None
+                } else {
+                    Some(spoken_number(tag, values)? as f32)
+                };
+                self.hold(parameter, held, out);
+            }
             return Some((None, Vec::new()));
         }
         let Some(value) = spoken_number(tag, values) else {

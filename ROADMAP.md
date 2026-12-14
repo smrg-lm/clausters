@@ -180,10 +180,7 @@ its plan; the plan is where its acceptance is read.
   apps plan's Future directions "The chain of sections played live",
   "The loudness of a master past stereo, and its integrated reading", "A
   group's sum and its minimap, views of one track" and "A track's send to
-  its parent, turned off"; and two fixes found by use beside them, the apps
-  plan's "The inspector's level and pan are not views of a box's
-  parameters" and the GUI plan's "A slider's number is cut when its value
-  has decimals".
+  its parent, turned off".
 
   Not in the sequence, each waiting on something named: the apps plan's
   Found by use "An undo pressed in a plugin's own editor is the

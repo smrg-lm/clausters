@@ -3567,6 +3567,140 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     assert_ne!(text.props["text"], "Curve");
 }
 
+/// A fixture holding two boxes, the first under curves over `ports` of its
+/// strip, its inspector shown and the first box held; with the widgets'
+/// ids.
+fn inspected_under_curves(ports: &[&str]) -> (Fixture, crate::forms::Ids) {
+    let mut f = Fixture::new();
+    let measured = f.open("inspector curves", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(
+        1,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(2, "sources", items, json!({"at": 0.0, "track": null}));
+    for port in ports {
+        let multitrack = f.editor().multitrack().clone();
+        let mut tracks = multitrack.tracks.clone();
+        let mut curve = clausters_document::multitrack::Automation::new(
+            clausters_document::NodeId(clausters_document::multitrack::ids::fresh(&multitrack)),
+            clausters_document::Opaque(json!({ "port": port })),
+        );
+        // a mute curve that says "muted" throughout leaves the box unplayed
+        let value = if *port == "mute" { 0.0 } else { 0.5 };
+        let at = |at: f64| clausters_document::Point {
+            at: clausters_document::timebase::Second(at),
+            value,
+            data: clausters_document::Opaque::none(),
+        };
+        curve.points = vec![at(0.0), at(0.1)];
+        tracks[0].take_lanes[0].regions[0].automation.push(curve);
+        edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    }
+    f.gesture(39, 3, "toggle_panel:inspector", json!([]));
+    let first = f.editor().multitrack().tracks[0].take_lanes[0].regions[0].id;
+    f.gesture(40, 4, "marked", json!([first.0.to_string()]));
+    (f, ids)
+}
+
+/// What the inspector's widget `name` is corrected with.
+fn inspected(f: &Fixture, ids: &crate::forms::Ids, name: &str) -> serde_json::Map<String, Value> {
+    match f
+        .editor()
+        .inspector_corrections()
+        .into_iter()
+        .find(|c| c.widget == i64::from(ids[name]))
+        .expect("corrected")
+        .props
+    {
+        Value::Object(props) => props,
+        other => panic!("{other}"),
+    }
+}
+
+/// **The inspector's pan over one box's curve is a view of its
+/// parameter**: a box with a pan is played apart, its pan on its clip, so
+/// the field reads the curve's bus and says so, and a hand on it holds the
+/// parameter and edits nothing.
+#[test]
+fn the_inspector_s_pan_reads_a_box_s_curve() {
+    let (mut f, ids) = inspected_under_curves(&["pan"]);
+    let props = inspected(&f, &ids, "region:pan");
+    assert!(props["reads"].is_i64(), "it reads its curve: {props:?}");
+    assert_eq!(props["label"], "Pan: curve");
+    assert_eq!(props["enabled"], true);
+    let box_ = |f: &Fixture| f.editor().multitrack().tracks[0].take_lanes[0].regions[0].clone();
+    let before = box_(&f);
+    f.gesture(ids["region:pan"], 5, "0.25", json!([0.25]));
+    f.gesture(ids["region:pan"], 6, "release", json!([]));
+    assert_eq!(box_(&f), before, "held, not set");
+}
+
+/// **A field of the inspector that cannot read the curve over it edits
+/// nothing and says why**: a box's level and mute are played in its take's
+/// reading, so their curves have no bus (and a level in decibels could not
+/// show one of gain); and over two boxes, one of them under a curve, no
+/// field reads. With the curves gone each field is the boxes' own value
+/// again, told so.
+#[test]
+fn the_inspector_says_a_curve_sets_what_it_cannot_read() {
+    let (mut f, ids) = inspected_under_curves(&["gain", "mute", "pan"]);
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    for (name, label) in [
+        ("region:level", "Level (dB): curve"),
+        ("region:mute", "Mute: curve"),
+    ] {
+        let props = inspected(&f, &ids, name);
+        assert!(props["reads"].is_null(), "{name}: {props:?}");
+        assert_eq!(
+            (&props["label"], &props["enabled"]),
+            (&json!(label), &json!(false))
+        );
+    }
+    assert!(inspected(&f, &ids, "region:pan")["reads"].is_i64());
+    let before = mt(&f);
+    let refused = f.gesture(ids["region:level"], 7, "-6", json!([-6.0]));
+    assert!(
+        json!(refused.effects)
+            .to_string()
+            .contains("a curve of the box"),
+        "{:?}",
+        refused.effects
+    );
+    assert_eq!(mt(&f), before);
+
+    // two boxes, one under a curve: none reads, none edits
+    let boxes: Vec<String> = mt(&f)
+        .tracks
+        .iter()
+        .map(|t| t.take_lanes[0].regions[0].id.0.to_string())
+        .collect();
+    f.gesture(40, 8, "marked", json!(boxes));
+    let pan = inspected(&f, &ids, "region:pan");
+    assert!(pan["reads"].is_null());
+    assert_eq!(pan["enabled"], false);
+    f.gesture(ids["region:pan"], 9, "0.5", json!([0.5]));
+    assert_eq!(mt(&f), before, "the other box is not set either");
+
+    // the curves gone, each is the boxes' own value, told so
+    let mut tracks = mt(&f).tracks;
+    tracks[0].take_lanes[0].regions[0].automation.clear();
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    for name in ["region:pan", "region:mute", "region:level"] {
+        let props = inspected(&f, &ids, name);
+        assert_eq!(props.get("reads"), Some(&Value::Null), "{name}: {props:?}");
+        assert_eq!(props["enabled"], true, "{name}");
+        assert!(
+            !props["label"].as_str().unwrap().contains("curve"),
+            "{name}"
+        );
+    }
+}
+
 /// **A plugin's own editor is a view and a writer of its effect's
 /// parameters**: opened by the panel's verb over the node the effect sounds
 /// as, its gesture is one edit of the effect's value, one entry of the

@@ -291,6 +291,14 @@ code that keeps it lives.
   deleted or undone goes back to the document's value. *(Found the same day:
   a track's curves deleted left its fader, its pan and its mute on the
   buses the curves had written.)*
+  **A view that cannot read the curve over its parameter says so and
+  edits nothing**: the inspector's level and mute of a box (played in its
+  take's reading, so their curves have no bus, and a level in decibels
+  could not show one of gain), and any of its fields over several boxes of
+  which one is under a curve. Its label says *curve* and it is disabled; a
+  value that reaches it anyway is refused with the reason. *(Found
+  2026-12-14: the inspector showed and edited a box's stored level and pan
+  under a curve that overrode them.)*
 - **What the engine makes for an edit reaches the window after the edit's
   answer.** An answer's corrections are read before the engine makes what
   the edit asked for (a curve's node and its bus), so a window composed
