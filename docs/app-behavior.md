@@ -291,14 +291,25 @@ code that keeps it lives.
   deleted or undone goes back to the document's value. *(Found the same day:
   a track's curves deleted left its fader, its pan and its mute on the
   buses the curves had written.)*
-  **A view that cannot read the curve over its parameter says so and
-  edits nothing**: the inspector's level and mute of a box (played in its
-  take's reading, so their curves have no bus, and a level in decibels
-  could not show one of gain), and any of its fields over several boxes of
-  which one is under a curve. Its label says *curve* and it is disabled; a
-  value that reaches it anyway is refused with the reason. *(Found
-  2026-12-14: the inspector showed and edited a box's stored level and pan
-  under a curve that overrode them.)*
+  **Every view of a parameter a curve moves shows the curve, whatever the
+  parameter is**: a curve the engine sounds without a port to drive (a
+  box's mute, played in its take's reading) still writes its bus for its
+  views. A view a hand would be heard nowhere on follows the curve and
+  edits nothing: the inspector's mute of a box, and any of its fields over
+  several boxes of which one is under a curve, where it cannot read one.
+  Its label says *curve* and it is disabled; a value that reaches it
+  anyway is refused with the reason. **A curve that does not replace a
+  value is not shown on it**: a box's gain curve is an envelope over its
+  level, which plays times the curve, so the level field stays the box's
+  own. *(Found 2026-12-14: the inspector showed and edited a box's stored
+  pan under a curve that overrode it; then its mute stood still while its
+  curve was not even heard.)*
+  **A curve turned off, or a track whose automation is off, drives
+  nothing, and no view follows it**: the parameter plays its own value
+  and every view of it shows that value, while the curve stays drawn, in
+  quieter roles, and edited. *(Found 2026-12-14: no curve could be turned
+  off or removed, and a track in Off still had its views follow curves it
+  no longer heard.)*
 - **What the engine makes for an edit reaches the window after the edit's
   answer.** An answer's corrections are read before the engine makes what
   the edit asked for (a curve's node and its bus), so a window composed

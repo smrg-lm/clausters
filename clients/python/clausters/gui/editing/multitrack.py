@@ -1330,6 +1330,22 @@ class MultitrackEditor(Marking, HostedEditor):
         it covers, one after another from the start. One edit."""
         return self._timeline_verb("flatten_chain")
 
+    def enable_curve(self, curve, enabled: bool | None = None) -> bool:
+        """**``curve`` turned on or off** (an
+        `clausters.document.Automation` of a track, a box or the master):
+        off, it stays where it is, drawn and edited, and drives nothing, so
+        what it targets plays its own value. With no ``enabled``, the other
+        state. One edit."""
+        args = {"curve": int(curve.id)}
+        if enabled is not None:
+            args["enabled"] = bool(enabled)
+        return self._timeline_verb("curve_enable", **args)
+
+    def remove_curve(self, curve) -> bool:
+        """**``curve`` removed**, with its points and its regions: what it
+        targeted plays its own value again. One edit."""
+        return self._timeline_verb("curve_remove", curve=int(curve.id))
+
     def add_trim(self, curve) -> bool:
         """**A trim curve over** ``curve`` (a track's
         `clausters.document.Automation`): a second curve on its port, added

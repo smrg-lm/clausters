@@ -222,6 +222,8 @@ The verdict is one of three:
 | `multitrack` | `delete_section` | `MultitrackEditor.delete_section` | `MultitrackEditor.deleteSection` | **api** — `delete_section(section)` |
 | `multitrack` | `set_chain` | `MultitrackEditor.set_chain` | `MultitrackEditor.setChain` | **api** — `set_chain(sections)`; on the structure, `Multitrack.chain` |
 | `multitrack` | `flatten_chain` | `MultitrackEditor.flatten_chain` | `MultitrackEditor.flattenChain` | **api** — `flatten_chain()` |
+| `multitrack` | `curve_enable` | `MultitrackEditor.enable_curve` | `MultitrackEditor.enableCurve` | **api** — `enable_curve(curve, enabled=)`, a curve of a track, a box or the master; in the window, a curve's row's *Curve Active* or a menu's *Active Curves*, or the curves shown on the tracks held; on the structure, `Automation.enabled` |
+| `multitrack` | `curve_remove` | `MultitrackEditor.remove_curve` | `MultitrackEditor.removeCurve` | **api** — `remove_curve(curve)`; in the window, a curve's row's *Remove Curve* or a menu's |
 | `multitrack` | `add_trim` | `MultitrackEditor.add_trim` | `MultitrackEditor.addTrim` | **api** — `add_trim(curve)`, the curves shown on the tracks held in the window; on the structure, `Automation.trim` |
 | `multitrack` | `coalesce_trims` | `MultitrackEditor.coalesce_trims` | `MultitrackEditor.coalesceTrims` | **api** — `coalesce_trims(curve)` |
 | `multitrack` | `make_curve_region` | `MultitrackEditor.make_curve_region` | `MultitrackEditor.makeCurveRegion` | **api** — `make_curve_region(curve, start, end)`, over the selection on the curves shown in the window; on the structure, `Automation.regions` |

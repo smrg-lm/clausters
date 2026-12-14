@@ -48,6 +48,12 @@ const BESIDE: &str = "beside";
 /// and the track.
 const FREEZE: &str = "freeze";
 const UNFREEZE: &str = "unfreeze";
+/// Turns a curve on or off: `curve_enable:<curve>:<1|0>`, reported to the
+/// owner as `curve_enable <curve> <1|0>`.
+const ENABLE: &str = "curve_enable";
+/// Removes a curve: `curve_remove:<curve>`, reported as `curve_remove
+/// <curve>`.
+const REMOVE: &str = "curve_remove";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
@@ -61,11 +67,18 @@ impl Multitrack {
         if let Some((clip, _)) = self.box_at(input, at) {
             let owner = &self.clips[clip].name;
             let mut out = self.curve_checks(&self.layers, owner, "No clip automation");
+            out.extend(self.curve_switches(&self.layers, owner));
             out.extend(self.curve_offers(&self.layers, owner));
             return out;
         }
         // a nesting column is its track's, down every row it holds
         let column = self.column_at(input, at).map(|(i, _)| i);
+        // **a curve's own row is that curve's first**: whether it drives
+        // what it targets, and its removal, then its track's menu
+        let curve_row = match column.map_or_else(|| self.row_kind(input, at.1), |_| None) {
+            Some(stack::Row::Curve(n)) => self.curves.get(n),
+            _ => None,
+        };
         let track = match column
             .map(stack::Row::TrackRow)
             .or(self.row_kind(input, at.1))
@@ -109,9 +122,19 @@ impl Multitrack {
             )
         })
         .collect();
+        if let Some(curve) = curve_row {
+            let mut own = self.curve_switch(curve, "Curve Active");
+            own.push(Entry::action(
+                "Remove Curve",
+                &format!("{REMOVE}:{}", curve.name),
+            ));
+            own.push(Entry::separator());
+            out.splice(0..0, own);
+        }
         out.push(Entry::separator());
         if self.has_strip(owner) {
             out.extend(self.curve_checks(&self.curves, owner, "No track automation"));
+            out.extend(self.curve_switches(&self.curves, owner));
             out.extend(self.curve_offers(&self.curves, owner));
         }
         let freezes = self.freeze_entries(i);
@@ -240,6 +263,38 @@ impl Multitrack {
         }
     }
 
+    /// **Whether `curve` drives what it targets**, as a check labelled
+    /// `label`.
+    fn curve_switch(&self, curve: &model::Curve, label: &str) -> Vec<Entry> {
+        let on = !self.is_off(&curve.name);
+        vec![Entry::check(
+            label,
+            &format!("{ENABLE}:{}:{}", curve.name, u8::from(!on)),
+            on,
+        )]
+    }
+
+    /// **`owner`'s curves turned on or off, and removed**: two submenus,
+    /// one entry per curve, or none where it has no curve.
+    fn curve_switches(&self, curves: &[model::Curve], owner: &str) -> Vec<Entry> {
+        let own: Vec<&model::Curve> = curves.iter().filter(|c| c.owner == owner).collect();
+        if own.is_empty() {
+            return Vec::new();
+        }
+        let active = own
+            .iter()
+            .flat_map(|c| self.curve_switch(c, c.shown()))
+            .collect();
+        let removes = own
+            .iter()
+            .map(|c| Entry::action(c.shown(), &format!("{REMOVE}:{}", c.name)))
+            .collect();
+        vec![
+            Entry::opens("Active Curves", active),
+            Entry::opens("Remove Curve", removes),
+        ]
+    }
+
     /// **An entry per port of the strip `owner` has no curve over**: every
     /// port of its strip is a curve target, and the menu offers the ones not
     /// taken, in the strip's table's order.
@@ -325,6 +380,20 @@ impl Multitrack {
                     OscType::Int(i32::from(below == "1")),
                 ]))
             }
+            // **a curve turned on or off, or removed**: the owner's edits,
+            // so the pick says which and the owner answers with the picture
+            ENABLE => {
+                let (curve, on) = rest.rsplit_once(':')?;
+                Some(Events::message(vec![
+                    OscType::String(ENABLE.into()),
+                    OscType::String(curve.to_string()),
+                    OscType::Int(i32::from(on == "1")),
+                ]))
+            }
+            REMOVE => Some(Events::message(vec![
+                OscType::String(REMOVE.into()),
+                OscType::String(rest.to_string()),
+            ])),
             FREEZE | UNFREEZE => Some(Events::message(vec![
                 OscType::String(word.into()),
                 OscType::String(rest.to_string()),

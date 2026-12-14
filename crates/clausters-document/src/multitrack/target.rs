@@ -408,8 +408,82 @@ mod tests {
         assert!(multitrack.curve_of(&master).is_none(), "another holder");
         multitrack.tracks[0].automation[0].enabled = false;
         assert!(multitrack.curve_of(&gain).is_none(), "turned off");
+        multitrack.tracks[0].automation[0].enabled = true;
+        multitrack.tracks[0].automation_mode = Some(crate::multitrack::AutomationMode::Off);
+        assert!(
+            multitrack.curve_of(&gain).is_none(),
+            "its track's automation off: the strip plays its own value"
+        );
         let send = Parameter::send(NodeId(1), 2, "gain");
         assert_eq!(send.target.owner.as_deref(), Some("send/2"));
+    }
+
+    /// **A curve is turned off and on, and removed, wherever it is**: a
+    /// track's, a box's and the master's, as one edit of the tracks and one
+    /// of the master; an id that is no curve is refused.
+    #[test]
+    fn curves_are_turned_off_and_removed_wherever_they_are() {
+        use crate::multitrack::{Region, Track};
+        let point = |value: f64| Point {
+            at: crate::Second(0.0),
+            value,
+            data: crate::Opaque::none(),
+        };
+        let curve = |id: u64| {
+            let mut c = Automation::new(NodeId(id), CurveTarget::strip("gain").write());
+            c.points = vec![point(0.5)];
+            c
+        };
+        let mut multitrack = Multitrack::default();
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        track.automation.push(curve(10));
+        let mut region = Region::new(
+            NodeId(3),
+            crate::Second(0.0),
+            crate::Second(1.0),
+            crate::multitrack::Content::Unknown(Value::Null),
+        );
+        region.automation.push(curve(11));
+        track.take_lanes[0].regions.push(region);
+        multitrack.tracks.push(track);
+        multitrack.master.automation.push(curve(12));
+        let apply_all = |m: &mut Multitrack, intents: Vec<MultitrackIntent>| {
+            for intent in &intents {
+                let _ = apply(m, intent, &Against::unstated(), &Rules::none());
+            }
+            intents.len()
+        };
+
+        let off = curves_enabled(&multitrack, &[NodeId(10), NodeId(11), NodeId(12)], None).unwrap();
+        assert_eq!(
+            apply_all(&mut multitrack, off),
+            2,
+            "the tracks and the master"
+        );
+        assert!(!multitrack.tracks[0].automation[0].enabled);
+        assert!(!multitrack.tracks[0].take_lanes[0].regions[0].automation[0].enabled);
+        assert!(!multitrack.master.automation[0].enabled);
+        let gain = Parameter::strip(ChainOwner::Track(NodeId(1)), "gain");
+        assert!(multitrack.curve_of(&gain).is_none(), "it drives nothing");
+        let on = curves_enabled(&multitrack, &[NodeId(11)], Some(true)).unwrap();
+        assert_eq!(apply_all(&mut multitrack, on), 1, "the master did not move");
+        assert!(multitrack.tracks[0].take_lanes[0].regions[0].automation[0].enabled);
+
+        let gone = curves_removed(&multitrack, &[NodeId(10), NodeId(12)]).unwrap();
+        apply_all(&mut multitrack, gone);
+        assert!(multitrack.tracks[0].automation.is_empty());
+        assert!(multitrack.master.automation.is_empty());
+        assert_eq!(
+            multitrack.tracks[0].take_lanes[0].regions[0]
+                .automation
+                .len(),
+            1
+        );
+        assert!(curves_removed(&multitrack, &[NodeId(10)]).is_err(), "gone");
+        assert!(
+            curves_enabled(&multitrack, &[], None).is_err(),
+            "none named"
+        );
     }
 
     use super::*;
@@ -634,10 +708,104 @@ impl Multitrack {
     /// target is the parameter's, when it is on and has points to say
     /// something; `None` when the parameter is its own value.
     pub fn curve_of(&self, parameter: &Parameter) -> Option<&Automation<crate::Second>> {
+        // **a track whose automation is off plays its strip's own values**
+        // (`nodes`), so none of its curves drives anything
+        if let ChainOwner::Track(id) = parameter.holder
+            && self
+                .track(id)
+                .is_some_and(|t| t.automation_mode == Some(super::AutomationMode::Off))
+        {
+            return None;
+        }
         self.automation_of(parameter.holder)?.iter().find(|curve| {
             curve.enabled
                 && !curve.points.is_empty()
                 && CurveTarget::read(&curve.target).as_ref() == Some(&parameter.target)
         })
     }
+}
+
+/// **Every curve of `multitrack` whose id is in `ids`, turned on or off**
+/// (`Automation::enabled`): a track's, a box's or the master's. A curve
+/// that is off stays where it is, drawn and edited, and drives nothing:
+/// what it targets plays its own value. `enabled` `None` gives each the
+/// other state of the first named. One edit of the tracks and one of the
+/// master, each only where something moved; an error names an id that is
+/// no curve.
+pub fn curves_enabled(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+    enabled: Option<bool>,
+) -> Result<Vec<MultitrackIntent>, String> {
+    let first = ids
+        .first()
+        .and_then(|id| curve_anywhere(multitrack, *id))
+        .ok_or("no curve is named")?;
+    let to = enabled.unwrap_or(!first.enabled);
+    edited_curves(multitrack, ids, |curves| {
+        for curve in curves.iter_mut().filter(|c| ids.contains(&c.id)) {
+            curve.enabled = to;
+        }
+    })
+}
+
+/// **Every curve of `multitrack` whose id is in `ids`, removed**, with its
+/// points and its regions: a track's, a box's or the master's. What it
+/// targeted plays its own value again. One edit of the tracks and one of
+/// the master, each only where something went; an error names an id that
+/// is no curve.
+pub fn curves_removed(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+) -> Result<Vec<MultitrackIntent>, String> {
+    edited_curves(multitrack, ids, |curves| {
+        curves.retain(|c| !ids.contains(&c.id))
+    })
+}
+
+/// The curve with id `id`, on a track, a box or the master.
+fn curve_anywhere(multitrack: &Multitrack, id: NodeId) -> Option<&Automation<Second>> {
+    multitrack
+        .automation(id)
+        .or_else(|| multitrack.master.automation.iter().find(|c| c.id == id))
+}
+
+/// **`edit` applied to every list of curves in `multitrack`**: each
+/// track's, each box's and the master's, as the edits that state what
+/// moved, after checking every id names a curve.
+fn edited_curves(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+    edit: impl Fn(&mut Vec<Automation<Second>>),
+) -> Result<Vec<MultitrackIntent>, String> {
+    if ids.is_empty() {
+        return Err("no curve is named".into());
+    }
+    if let Some(id) = ids
+        .iter()
+        .find(|id| curve_anywhere(multitrack, **id).is_none())
+    {
+        return Err(format!("no curve {}", id.0));
+    }
+    let mut tracks = multitrack.tracks.clone();
+    for track in &mut tracks {
+        edit(&mut track.automation);
+        for region in track
+            .take_lanes
+            .iter_mut()
+            .flat_map(|lane| lane.regions.iter_mut())
+        {
+            edit(&mut region.automation);
+        }
+    }
+    let mut master = multitrack.master.clone();
+    edit(&mut master.automation);
+    let mut out = Vec::new();
+    if tracks != multitrack.tracks {
+        out.push(MultitrackIntent::SetTracks { tracks });
+    }
+    if master != multitrack.master {
+        out.push(MultitrackIntent::SetMaster { master });
+    }
+    Ok(out)
 }

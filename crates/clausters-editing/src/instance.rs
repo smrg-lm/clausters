@@ -601,6 +601,11 @@ struct CurveState {
     #[serde(default)]
     step: f64,
     generation: u32,
+    /// **Read and mapped on nothing** ([`PlannedTrack::shown`]): its bus is
+    /// for the views of its parameter alone, so there is no map to make or
+    /// to give back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shown: bool,
 }
 
 /// **What a server already holds of one multitrack**, and the diff that keeps it
@@ -1757,6 +1762,7 @@ impl Instance {
                 .cloned()
                 .collect();
             self.curves(&track_handle(id), false, id, 0, &strip, ops);
+            self.curves_on(&track_handle(id), false, id, 0, &track.shown, false, ops);
             self.route(track, &track.curves, ops);
             self.clips(id, &track.clips, &clips, ops);
             self.feed_on(
@@ -2196,6 +2202,33 @@ impl Instance {
         planned: &[PlannedCurve],
         ops: &mut Vec<Op>,
     ) {
+        self.curves_on(
+            owner,
+            owner_is_clip,
+            owner_id,
+            generation,
+            planned,
+            true,
+            ops,
+        );
+    }
+
+    /// **The curves of `owner`**, each with its reader and its bus, and,
+    /// where `maps`, its port mapped to that bus; a curve only read
+    /// (`maps` false) writes its bus for the views of its parameter.
+    // `curves`' own arguments and whether it maps: a struct of them would be
+    // one more name for what the call already spells
+    #[allow(clippy::too_many_arguments)]
+    fn curves_on(
+        &mut self,
+        owner: &str,
+        owner_is_clip: bool,
+        owner_id: u64,
+        generation: u32,
+        planned: &[PlannedCurve],
+        maps: bool,
+        ops: &mut Vec<Op>,
+    ) {
         for curve in planned {
             let id = curve.id.0;
             match self.curves.get(&id).cloned() {
@@ -2232,11 +2265,13 @@ impl Instance {
                         .into_iter()
                         .collect(),
                     });
-                    ops.push(Op::Map {
-                        handle: owner.to_string(),
-                        port: curve.port.clone(),
-                        bus: curve_bus_handle(id),
-                    });
+                    if maps {
+                        ops.push(Op::Map {
+                            handle: owner.to_string(),
+                            port: curve.port.clone(),
+                            bus: curve_bus_handle(id),
+                        });
+                    }
                     self.curves.insert(
                         id,
                         CurveState {
@@ -2252,11 +2287,16 @@ impl Instance {
                             at: curve.at,
                             step: curve.step,
                             generation: 0,
+                            shown: !maps,
                         },
                     );
                 }
                 Some(held) => {
-                    if held.owner != owner || held.owner_generation != generation {
+                    if maps
+                        && (held.owner != owner
+                            || held.owner_generation != generation
+                            || held.shown)
+                    {
                         // **The map belongs to the node, not to the curve.** A
                         // clip whose source changed width is a new node, and
                         // the port that was mapped went away with the old one
@@ -2327,6 +2367,7 @@ impl Instance {
                             at: curve.at,
                             step: curve.step,
                             generation: table_generation,
+                            shown: !maps,
                         },
                     );
                 }
@@ -2340,6 +2381,7 @@ impl Instance {
         alive.extend(plan.master.curves.iter().map(|curve| curve.id.0));
         for track in &plan.tracks {
             alive.extend(track.curves.iter().map(|curve| curve.id.0));
+            alive.extend(track.shown.iter().map(|curve| curve.id.0));
             for clip in &track.clips {
                 alive.extend(clip.curves.iter().map(|curve| curve.id.0));
             }
@@ -2371,7 +2413,7 @@ impl Instance {
                 (None, None) if curve.owner_is_clip => self.clips.contains_key(&curve.owner_id),
                 (None, None) => self.tracks.contains_key(&curve.owner_id),
             };
-            if owner_here {
+            if owner_here && !curve.shown {
                 ops.push(Op::Unmap {
                     handle: curve.owner,
                     port: curve.port,

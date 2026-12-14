@@ -3089,6 +3089,85 @@ fn the_menu_offers_a_curve_for_each_port_not_taken() {
     );
 }
 
+/// **A curve's own row offers that curve first**: whether it drives what
+/// it targets and its removal, each asking the owner; a curve turned off
+/// (`off`) is checked off and its pick turns it on, and every curve of a
+/// track or a box is turned on or off and removed from its menu as well.
+#[test]
+fn a_curve_s_row_turns_it_off_and_removes_it() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let inp = Input {
+        indent: 200.0,
+        ..input(&m, rect, 1000.0)
+    };
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["noise", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["a", "noise", 0, 500, 0, "", 0],
+            "curves": ["5", "noise", "gain", 0.0, 1.0, 40],
+            "points": ["5", 0, 1.0, 1, 0.0],
+            "targets": ["5", "gain"]}"#,
+    ));
+    let row = (0..400)
+        .map(f64::from)
+        .find(|y| mt.row_kind(&inp, *y) == Some(stack::Row::Curve(0)))
+        .expect("a curve row");
+    // every pick, submenus' included, with a check's state
+    fn picks(entries: &[crate::host::menu::Entry]) -> Vec<(String, Option<bool>)> {
+        use crate::host::menu::EntryKind;
+        entries
+            .iter()
+            .flat_map(|e| match &e.kind {
+                EntryKind::Submenu(inner) => picks(inner),
+                EntryKind::Check(on) => {
+                    e.verb.clone().map(|v| (v, Some(*on))).into_iter().collect()
+                }
+                _ => e.verb.clone().map(|v| (v, None)).into_iter().collect(),
+            })
+            .collect()
+    }
+    let verbs = |mt: &Multitrack| picks(&mt.context_at((150.0, row + 2.0), &inp));
+    let menu = verbs(&mt);
+    assert_eq!(
+        menu[..2],
+        [
+            ("curve_enable:5:0".to_string(), Some(true)),
+            ("curve_remove:5".to_string(), None)
+        ],
+        "{menu:?}"
+    );
+    assert!(
+        menu.iter().filter(|(v, _)| v == "curve_remove:5").count() == 2,
+        "and in the track's own curves: {menu:?}"
+    );
+    assert_eq!(
+        mt.commanded("curve_enable:5:0")
+            .expect("taken")
+            .into_messages(),
+        vec![vec![
+            OscType::String("curve_enable".into()),
+            OscType::String("5".into()),
+            OscType::Int(0),
+        ]]
+    );
+    assert_eq!(
+        mt.commanded("curve_remove:5")
+            .expect("taken")
+            .into_messages(),
+        vec![vec![
+            OscType::String("curve_remove".into()),
+            OscType::String("5".into()),
+        ]]
+    );
+    assert!(mt.set("off", &serde_json::json!("5")));
+    assert!(mt.is_off("5"));
+    assert_eq!(
+        verbs(&mt)[0],
+        ("curve_enable:5:1".to_string(), Some(false)),
+        "off, and its pick turns it on"
+    );
+}
+
 /// **A control of an owner's effect is a curve target too**: the menu
 /// offers it beside the strip's ports until a curve drives it, and the pick
 /// asks the owner for it with the value its curve starts at.

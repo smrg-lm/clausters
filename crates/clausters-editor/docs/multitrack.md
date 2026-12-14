@@ -46,11 +46,13 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
   at -6, typed -3, end at -3 and -9; with Relative off, every box takes the
   value typed. Each change is one step of the history. Where a curve of the
-  box drives its pan, the pan field follows the curve and says *curve*, and
-  holding it takes over as on any control a curve drives. A box's level and
-  mute are played with its take, so a curve over either is edited on the box
-  and not here: the field says *curve* and takes nothing, as every field
-  does over several boxes of which one has a curve over it.
+  box drives its pan or its mute, the field follows the curve and says
+  *curve*. Holding the pan takes over as on any control a curve drives. A
+  box's mute is played with its take, so a curve over it is edited on the
+  box and not here: the field follows it and takes nothing, as every field
+  does over several boxes of which one has a curve over it. A box's volume
+  curve is an envelope over its level, which plays times the curve, so the
+  level stays the box's own and is edited here as ever.
 - **The effects** (View → Effects, `Alt+E`), on the right with the
   inspector: the chain of the master, of a track or of the box held, chosen
   at its top. See [Effects](#effects).
@@ -242,7 +244,10 @@ step of the undo history.
   group's last track, still in the group), and puts the track in a group or
   takes it out. Under the last track it makes a **New Track**, a **New
   Group** or a **New Folder** (over the tracks held, or empty) at the end,
-  and sets the rows' heights.
+  and sets the rows' heights. Over a curve's own row it starts with that
+  curve: **Curve Active** turns it on or off, and **Remove Curve** removes
+  it; the menu of a box or a track does the same for each of its curves
+  under **Active Curves** and **Remove Curve**.
 
 **The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
 time sideways. Over the headers it scrolls the tracks up and down; with
@@ -253,9 +258,18 @@ time sideways. Over the headers it scrolls the tracks up and down; with
 or mute), drawn in a row under it, or over one control of a box, drawn inside
 the box. Its points are edited as any curve's ([Curves](curves.md)). A mute's
 curve only steps: a point lands on off or on, and holds until the next one.
-The control a curve moves, such as the header's volume or pan, follows the
-curve while it plays; holding the control takes over while you hold it, and
-letting go gives it back to the curve. Holding a control writes nothing.
+Every control a curve moves follows the curve while it plays: the header's
+dials and its mute, the strip's fader, pan and mute, a send's level, an
+effect's controls and the inspector's pan and mute of a box. Holding the control
+takes over while you hold it, and letting go gives it back to the curve.
+Holding a control writes nothing.
+
+A curve **turned off** stays where it is, drawn in quieter colours with
+*(off)* after its name, and is edited as any other, but it moves nothing:
+the control plays its own value again until the curve is turned on. A
+track whose **Automation** is *Off* plays its own values the same way, and
+its controls stop following its curves. **Remove Curve** takes the curve
+away with its points; Undo brings it back.
 
 ## Effects
 

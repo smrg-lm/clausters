@@ -1562,6 +1562,20 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.timelineVerb("flatten_chain");
     }
 
+    /**
+     * **`curve` turned on or off** (an {@link Automation} of a track, a box or the master): off, it stays where it
+     * is, drawn and edited, and drives nothing, so what it targets plays its own value. With no `enabled`, the other
+     * state. One edit.
+     */
+    enableCurve(curve: Automation, enabled?: boolean): Promise<boolean> {
+        return this.timelineVerb("curve_enable", enabled === undefined ? { curve: curve.id } : { curve: curve.id, enabled });
+    }
+
+    /** **`curve` removed**, with its points and its regions: what it targeted plays its own value again. One edit. */
+    removeCurve(curve: Automation): Promise<boolean> {
+        return this.timelineVerb("curve_remove", { curve: curve.id });
+    }
+
     /** **A trim curve over `curve`** (a track's {@link Automation}): a second curve on its port, added to it. One edit. */
     addTrim(curve: Automation): Promise<boolean> {
         return this.timelineVerb("add_trim", { curve: curve.id });

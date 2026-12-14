@@ -527,6 +527,21 @@ pub fn points(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
     out
 }
 
+/// **The curves turned off**, by name, space-separated: the `off` prop. A
+/// curve turned off is drawn in quieter roles and drives nothing.
+pub fn off(multitrack: &Multitrack) -> String {
+    let mut names = Vec::new();
+    for curve in picture::curves(multitrack)
+        .iter()
+        .chain(&picture::layers(multitrack))
+    {
+        if !curve.enabled {
+            names.push(curve.automation.0.to_string());
+        }
+    }
+    names.join(" ")
+}
+
 /// The automations a hand has folded away, by name -- **read out of the multitrack**,
 /// because which curves a person had showing is part of reopening the multitrack as
 /// they left it.
@@ -977,6 +992,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     points.extend(fade_points(multitrack, look));
     out.insert("points".into(), Value::Array(points));
     out.insert("hidden".into(), json!(hidden(multitrack)));
+    out.insert("off".into(), json!(off(multitrack)));
     out.insert("automated".into(), Value::Array(automated(multitrack)));
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("frozen".into(), json!(frozen(multitrack)));

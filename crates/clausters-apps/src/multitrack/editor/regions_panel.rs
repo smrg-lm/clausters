@@ -29,6 +29,8 @@ const PREFIX: &str = "region";
 const RELATIVE: &str = "region:relative";
 /// The region's mute.
 const MUTE: &str = "region:mute";
+/// The region's pan.
+const PAN: &str = "region:pan";
 /// The region's color.
 const COLOR: &str = "region:color";
 /// Whether the region is kept at its pitch.
@@ -37,12 +39,12 @@ const KEEP_PITCH: &str = "region:keep_pitch";
 const FORMANTS: &str = "region:formants";
 
 /// **The port of a box's strip a widget of the inspector is a view of**:
-/// its level, its pan and its mute, which a curve of the box may drive;
-/// `None` for a widget over anything else.
+/// its pan and its mute, which a curve of the box drives; `None` for a
+/// widget over anything else. Its level is not one: its gain curve is an
+/// envelope over the level, which plays times the curve.
 fn port_of(name: &str) -> Option<&'static str> {
     match name {
-        "region:level" => Some(clausters_core::graphs::mixer::GAIN),
-        "region:pan" => Some(clausters_core::graphs::mixer::PAN),
+        PAN => Some(clausters_core::graphs::mixer::PAN),
         MUTE => Some(clausters_core::graphs::mixer::MUTE),
         _ => None,
     }
@@ -204,13 +206,11 @@ impl MultitrackEditor {
 
     /// **How widget `name` reaches the parameter it is a view of**, over
     /// the boxes held: `None` where no curve drives it on any of them,
-    /// else the bus it reads. It has one only over one box, only where the
-    /// engine sounds the curve on a bus (a box's pan, played on its clip;
-    /// its level and its mute are played in its take's reading, and have
-    /// none) and only where it shows what the bus carries (a level is in
-    /// decibels, a bus would carry a gain). A view with a curve and no bus
-    /// says so and edits nothing: what is heard there is the curve's,
-    /// edited on the box's lane.
+    /// else the bus it reads. It has one only over one box and only where
+    /// the engine reads the curve (a curve turned off, or before the
+    /// multitrack sounds, has none). A view with a curve and no bus says so
+    /// and edits nothing: what is heard there is the curve's, edited on the
+    /// box's lane.
     fn curve_reach(&self, name: &str) -> Option<Option<i32>> {
         let port = port_of(name)?;
         let parameters: Vec<Parameter> = self
@@ -222,7 +222,7 @@ impl MultitrackEditor {
             return None;
         }
         let reads = match parameters.as_slice() {
-            [one] if name != "region:level" => self.reads(one),
+            [one] => self.reads(one),
             _ => None,
         };
         Some(reads)
@@ -230,8 +230,8 @@ impl MultitrackEditor {
 
     /// **`props` as the view of a parameter widget `name` is**: the bus it
     /// reads, said either way (a correction sets only what it names), and,
-    /// over a curve, a label that says so; disabled where it cannot read
-    /// the curve.
+    /// over a curve, a label that says so; disabled where a hand on it
+    /// would be heard nowhere.
     fn as_view(&self, name: &str, props: &mut Map<String, Value>) {
         if port_of(name).is_none() {
             return;
@@ -248,7 +248,8 @@ impl MultitrackEditor {
                 .unwrap_or_default()
                 .to_string();
             props.insert("label".into(), json!(format!("{label}{BY_CURVE}")));
-            if reads.is_none() {
+            // only a box's pan is held by a hand (`inspector_event`)
+            if reads.is_none() || name != PAN {
                 props.insert("enabled".into(), json!(false));
             }
         }
@@ -468,28 +469,27 @@ impl MultitrackEditor {
         if tag == "focus" {
             return Some((None, Vec::new()));
         }
-        // **a view of a parameter a curve drives**: a hand on it holds the
-        // parameter (a switch latches it), as on any other view, and where
-        // it cannot read the curve it edits nothing
+        // **a view of a parameter a curve drives**: a hand on its pan holds
+        // the parameter, as on any other view. A box's mute is sounded in
+        // its take's reading, which the curve's bus only shows, so a hand
+        // there would be heard nowhere, and edits nothing; nor does one on
+        // a view that cannot read the curve.
         if let Some(reads) = self.curve_reach(&name) {
             let parameter = match (reads, self.held.as_slice(), port_of(&name)) {
-                (Some(_), [id], Some(port)) => Parameter::strip(ChainOwner::Region(*id), port),
+                (Some(_), [id], Some(port)) if name == PAN => {
+                    Parameter::strip(ChainOwner::Region(*id), port)
+                }
                 _ => {
                     let why = "a curve of the box sets it: edit the curve";
                     return Some((Some(why.into()), self.inspector_corrections()));
                 }
             };
-            if name == MUTE {
-                let value = spoken_number(tag, values)?;
-                self.switch(parameter, value as f32, out);
+            let held = if tag == "release" {
+                None
             } else {
-                let held = if tag == "release" {
-                    None
-                } else {
-                    Some(spoken_number(tag, values)? as f32)
-                };
-                self.hold(parameter, held, out);
-            }
+                Some(spoken_number(tag, values)? as f32)
+            };
+            self.hold(parameter, held, out);
             return Some((None, Vec::new()));
         }
         let Some(value) = spoken_number(tag, values) else {

@@ -196,10 +196,15 @@ impl Multitrack {
                 continue;
             };
             if shown(*row) {
+                let named = if self.is_off(&curve.name) {
+                    format!("{} (off)", curve.shown())
+                } else {
+                    curve.shown().to_string()
+                };
                 track::draw(
                     d,
                     *row,
-                    Some(curve.shown()),
+                    Some(&named),
                     &track::Header {
                         w: (ctx.indent > 0.0).then_some(ctx.indent),
                         mute: None,
@@ -362,8 +367,17 @@ impl Multitrack {
         for (name, rect, space) in
             self.curves_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
         {
+            // **a curve turned off is drawn in quieter roles**, as a
+            // control out of the hand's reach is: it is there, edited,
+            // and drives nothing
             if let Some(body) = self.bodies.get(name) {
-                body.draw_body(d, rect, &space);
+                if self.is_off(name) {
+                    let (mesh, m, theme) = d.parts();
+                    let quiet = theme.disabled();
+                    body.draw_body(&mut Draw::new(mesh, m, &quiet), rect, &space);
+                } else {
+                    body.draw_body(d, rect, &space);
+                }
             }
         }
         // **The axis' own chrome, over the clips**: the shared selection band

@@ -1,7 +1,7 @@
 //! **The verbs over the multitrack's time and its tracks' takes**: a
 //! track's timebase, its record inputs and its automation mode, templates,
-//! mix snapshots, sections and the chain, trim curves, curve regions and
-//! comping.
+//! mix snapshots, sections and the chain, curves turned on, off or
+//! removed, trim curves, curve regions and comping.
 //!
 //! Each is a call of the document's module that carries the rule
 //! (`clausters_document::multitrack`'s `beats`, `templates`, `snapshots`,
@@ -14,7 +14,8 @@
 use super::*;
 use clausters_document::NodeId;
 use clausters_document::multitrack::{
-    AutomationMode, Span, Timebase, comping, curve_regions, sections, snapshots, templates, trims,
+    AutomationMode, Span, Timebase, comping, curve_regions, sections, snapshots, target, templates,
+    trims,
 };
 use clausters_document::timebase::Second;
 
@@ -40,6 +41,8 @@ pub const TIMELINE_VERBS: &[&str] = &[
     "delete_section",
     "set_chain",
     "flatten_chain",
+    "curve_enable",
+    "curve_remove",
     "add_trim",
     "coalesce_trims",
     "make_curve_region",
@@ -129,6 +132,10 @@ pub(super) struct Args {
     /// is given.
     #[serde(default)]
     pub shown: Option<bool>,
+    /// Whether a curve drives what it targets; the other state when none
+    /// is given.
+    #[serde(default)]
+    pub enabled: Option<bool>,
 }
 
 fn ids(list: &[u64]) -> Vec<NodeId> {
@@ -490,6 +497,28 @@ impl MultitrackEditor {
                 )
             }
             "flatten_chain" => (sections::flatten(&multitrack)?, "flatten the chain"),
+            // **a curve turned off drives nothing and stays**, drawn and
+            // edited; a curve removed goes with its points
+            "curve_enable" => {
+                let curves = self.verb_curves(args);
+                if curves.is_empty() {
+                    return Err("a curve is turned on or off: show one on a track held".into());
+                }
+                (
+                    target::curves_enabled(&multitrack, &curves, args.enabled)?,
+                    "turn curves on or off",
+                )
+            }
+            "curve_remove" => {
+                let curves = self.verb_curves(args);
+                if curves.is_empty() {
+                    return Err("a curve is removed: show one on a track held".into());
+                }
+                (
+                    target::curves_removed(&multitrack, &curves)?,
+                    "remove curves",
+                )
+            }
             "add_trim" => {
                 let curves = self.verb_curves(args);
                 if curves.is_empty() {

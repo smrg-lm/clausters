@@ -602,6 +602,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 sub(
                     "Curves",
                     [
+                        "curve_enable",
+                        "curve_remove",
                         "add_trim",
                         "coalesce_trims",
                         "make_curve_region",

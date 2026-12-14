@@ -329,6 +329,8 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
             "",
             "gain",
             "pan",
+            "Active Curves",
+            "Remove Curve",
             "Add Width Curve",
             "Add Mute Curve"
         ],

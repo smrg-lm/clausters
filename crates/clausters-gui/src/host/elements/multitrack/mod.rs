@@ -333,6 +333,9 @@ pub struct Multitrack {
     /// edited either, so hiding the layer in hand hands it back to the
     /// placement.
     hidden: Vec<String>,
+    /// **Which curves are turned off**, by name: drawn in quieter roles and
+    /// edited as any other, driving nothing (the `off` prop).
+    off: Vec<String>,
     /// The curve a press handed the drag to, and its break-points as they stood
     /// when the press landed -- what says on release whether anything changed.
     holding: Option<(String, Value)>,
@@ -455,6 +458,7 @@ impl Default for Multitrack {
             bodies: HashMap::new(),
             layer: None,
             hidden: Vec::new(),
+            off: Vec::new(),
             holding: None,
             loops: Vec::new(),
             frozen: None,

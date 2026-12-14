@@ -3157,6 +3157,21 @@ impl MultitrackEditor {
                 Err(why) => (Some(why), Vec::new()),
             };
         }
+        // **A curve's row or a box's menu turned a curve on or off, or
+        // removed it**: the verbs a script calls, over the curve named
+        if matches!(tag, "curve_enable" | "curve_remove")
+            && self.widget.map(i64::from) == Some(widget)
+        {
+            let named = values.first().map(crate::turn::text).unwrap_or_default();
+            let Ok(curve) = named.parse::<u64>() else {
+                return (Some("no such curve".into()), Vec::new());
+            };
+            let mut args = json!({ "curve": curve });
+            if tag == "curve_enable" {
+                args["enabled"] = json!(values.get(1).is_none_or(|v| number(v) != 0.0));
+            }
+            return self.timeline_verb(tag, &[args], out);
+        }
         // **A track's take lanes' toggle**: the window's state, as a fold
         // is
         if tag == timeline_verbs::SHOW_LANES_VERB && self.widget.map(i64::from) == Some(widget) {

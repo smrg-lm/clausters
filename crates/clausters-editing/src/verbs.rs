@@ -551,6 +551,8 @@ pub const MULTITRACK: &[Verb] = &[
     verb("delete_section", &[], "Delete the section"),
     verb("set_chain", &[], "Set the chain"),
     verb("flatten_chain", &[], "Flatten the chain"),
+    verb("curve_enable", &[], "Turn shown curves on or off"),
+    verb("curve_remove", &[], "Remove shown curves"),
     verb("add_trim", &[], "Add a trim curve"),
     verb("coalesce_trims", &[], "Coalesce the trims"),
     verb("make_curve_region", &[], "Curve region from the selection"),

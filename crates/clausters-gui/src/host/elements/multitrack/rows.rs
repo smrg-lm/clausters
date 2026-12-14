@@ -421,6 +421,11 @@ impl Multitrack {
         self.hidden.iter().any(|h| h == name)
     }
 
+    /// Whether a curve is turned off: it drives nothing.
+    pub(super) fn is_off(&self, name: &str) -> bool {
+        self.off.iter().any(|o| o == name)
+    }
+
     /// **Every curve over a port that only steps edits as steps** (a mute's):
     /// the body of each curve the `targets` prop names a toggle or a stepped
     /// port of, by the strip's table.

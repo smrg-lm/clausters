@@ -362,6 +362,11 @@ pub struct PlannedTrack {
     pub clips: Vec<PlannedClip>,
     /// The curves over the track.
     pub curves: Vec<PlannedCurve>,
+    /// **Curves only read** ([`plan_fed`]): a box's mute, which its take
+    /// already sounds, so no port of a node takes it. Each still writes its
+    /// bus, which is what every view of the parameter shows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shown: Vec<PlannedCurve>,
     /// **The track's take, read by the application** ([`plan_fed`]): its
     /// regions of samples are this, not clips.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -873,6 +878,7 @@ fn planned_track(
         sends,
         clips: if input.is_some() { Vec::new() } else { clips },
         curves,
+        shown: Vec::new(),
         feed: None,
         effects: planned_chain(&track.effects, channels),
         meters: mixer::meter_slot(track.meter_tap.mixer()),
@@ -1245,6 +1251,29 @@ pub fn plan_fed(
         if track.input.is_some() {
             continue;
         }
+        // **A box's mute is its take's**, and its curve is read for the
+        // views of it alone (its gain curve is an envelope over its level,
+        // which no view shows); a box a clip plays (notes) keeps its own on
+        // the clip
+        if let Some(held) = multitrack.track(track.track)
+            && let Some(lane) = held.active_take_lane()
+        {
+            let clipped: BTreeSet<NodeId> = track
+                .clips
+                .iter()
+                .flat_map(|clip| clip.curves.iter().map(|curve| curve.id))
+                .collect();
+            for region in &lane.regions {
+                let mut read = curves(
+                    &region.automation,
+                    region.position.get(),
+                    mixer::CURVE_STEP,
+                    sample_rate,
+                );
+                read.retain(|c| c.is_strip() && c.port == mixer::MUTE && !clipped.contains(&c.id));
+                track.shown.extend(read);
+            }
+        }
         // **A region with effects or a pan is read apart**
         // (`read::reads_apart`), into a feed of its own its clip plays, pans
         // and its effects process: its level, its window and its edges are
@@ -1257,7 +1286,7 @@ pub fn plan_fed(
                 let Some(feed) = feeds.get(&region.id) else {
                     continue;
                 };
-                if !super::read::reads_apart(region) || region.muted {
+                if !super::read::reads_apart(region) || super::read::silenced(region) {
                     continue;
                 }
                 let mut feed = feed.clone();

@@ -137,6 +137,53 @@ pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> us
         .unwrap_or_else(|| track.channels.max(1))
 }
 
+/// **Whether a region is silent**: muted, and under no curve over its
+/// mute, which says when it sounds as a track's does over the track's.
+pub fn silenced(region: &crate::multitrack::Region) -> bool {
+    region.muted
+        && !region.automation.iter().any(|curve| {
+            curve.enabled
+                && !curve.points.is_empty()
+                && super::nodes::curve_port(curve) == Some(mixer::MUTE)
+        })
+}
+
+/// **A region's gain curve with its mute curve folded in**: the gain,
+/// silent wherever the mute is on, sampled at the step both are tabled at
+/// over the span of the longer; `None` where it has neither.
+fn gain_and_mute(planned: &[super::nodes::PlannedCurve]) -> Option<Curve> {
+    let port = |name: &str| {
+        planned
+            .iter()
+            .find(|curve| curve.is_strip() && curve.port == name)
+            .map(|curve| Curve {
+                at: curve.at,
+                step: curve.step,
+                table: curve.table.clone().into(),
+            })
+    };
+    let gain = port(mixer::GAIN);
+    let Some(mute) = port(mixer::MUTE) else {
+        return gain;
+    };
+    let len = gain
+        .as_ref()
+        .map_or(0, |g| g.table.len())
+        .max(mute.table.len());
+    let table: Vec<f32> = (0..len)
+        .map(|i| {
+            let k = mute.at + i as f64 * mute.step;
+            let level = gain.as_ref().map_or(1.0, |g| g.at(k));
+            if mute.at(k) >= 0.5 { 0.0 } else { level }
+        })
+        .collect();
+    Some(Curve {
+        at: mute.at,
+        step: mute.step,
+        table: table.into(),
+    })
+}
+
 /// **Whether a region is read apart from its track's take**: one with
 /// effects, which process it alone, and one with a pan of its own or a curve
 /// over it, which the take has no place for -- its clip pans it, as a
@@ -155,7 +202,8 @@ pub fn reads_apart(region: &crate::multitrack::Region) -> bool {
 /// source), at the source's rate over `rate` times its playrate, wrapping
 /// when it loops; a region that does not loop ends where its source does. Its
 /// edges are its own or the multitrack's default, each at most its span, and
-/// its gain follows its own gain curve times its level. A muted region, a box of notes (in
+/// its gain follows its own gain curve times its level, silent where its mute
+/// curve is on. A silent region ([`silenced`]), a box of notes (in
 /// `voiced`), a fill this build does not read and a source `shapes` does not
 /// know are left out. A region with effects or a pan is read apart
 /// ([`TrackRead::apart`], [`reads_apart`]).
@@ -178,7 +226,7 @@ pub fn track_reads(
             let mut apart = Vec::new();
             if let Some(lane) = track.active_take_lane() {
                 for region in &lane.regions {
-                    if region.muted || voiced.contains(&region.id) {
+                    if silenced(region) || voiced.contains(&region.id) {
                         continue;
                     }
                     let Content::Window {
@@ -227,19 +275,12 @@ pub fn track_reads(
                     };
                     let direction = if region.reverse { -1.0 } else { 1.0 };
                     let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
-                    let gain = crate::multitrack::nodes::curves(
+                    let gain = gain_and_mute(&crate::multitrack::nodes::curves(
                         &region.automation,
                         region.position.get(),
                         mixer::CURVE_STEP,
                         rate,
-                    )
-                    .into_iter()
-                    .find(|curve| curve.is_strip() && curve.port == mixer::GAIN)
-                    .map(|curve| Curve {
-                        at: curve.at,
-                        step: curve.step,
-                        table: curve.table.into(),
-                    });
+                    ));
                     let cut = RegionCut {
                         at,
                         span,
@@ -394,6 +435,51 @@ mod tests {
         };
         let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
         assert_eq!(reads[0].regions[0].cut.level, 0.5);
+    }
+
+    /// **A region's mute curve is read with its gain**: silent where the
+    /// curve is on, its gain where it is off; and a muted region under a
+    /// mute curve is the curve's, read, where one with none is left out.
+    #[test]
+    fn a_region_s_mute_curve_silences_its_gain_where_it_is_on() {
+        use crate::multitrack::Automation;
+        use crate::multitrack::target::CurveTarget;
+        // a mute's curve steps (shape 8): it holds until its next point
+        let point = |at: f64, value: f64| crate::Point {
+            at: crate::Second(at),
+            value,
+            data: crate::Opaque(serde_json::json!({"shape": 8})),
+        };
+        let curve = |id: u64, port: &str, points| {
+            let mut c = Automation::new(NodeId(id), CurveTarget::strip(port).write());
+            c.points = points;
+            c
+        };
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut muted = region(3, 1, 0.0, 1.0);
+        muted.muted = true;
+        muted.automation = vec![
+            curve(10, "gain", vec![point(0.0, 0.5), point(1.0, 0.5)]),
+            curve(11, "mute", vec![point(0.0, 0.0), point(0.5, 1.0)]),
+        ];
+        track.take_lanes[0] = TakeLane {
+            regions: vec![muted],
+            ..TakeLane::new(NodeId(2))
+        };
+        let mut multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        let rate = 48_000.0;
+        let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+        let gain = reads[0].regions[0].cut.gain.clone().expect("a gain curve");
+        assert_eq!(gain.at(0.25 * rate), 0.5, "the mute off: its gain");
+        assert_eq!(gain.at(0.75 * rate), 0.0, "the mute on: silent");
+        // with no mute curve, a muted region is left out
+        let held = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+        held.automation.truncate(1);
+        let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+        assert!(reads[0].regions.is_empty());
     }
 
     /// **A region kept at its pitch is read stretched, by the algorithm the

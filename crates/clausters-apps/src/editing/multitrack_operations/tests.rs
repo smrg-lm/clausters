@@ -3640,30 +3640,32 @@ fn the_inspector_s_pan_reads_a_box_s_curve() {
     assert_eq!(box_(&f), before, "held, not set");
 }
 
-/// **A field of the inspector that cannot read the curve over it edits
-/// nothing and says why**: a box's level and mute are played in its take's
-/// reading, so their curves have no bus (and a level in decibels could not
-/// show one of gain); and over two boxes, one of them under a curve, no
-/// field reads. With the curves gone each field is the boxes' own value
-/// again, told so.
+/// **A box's mute over a curve shows it and edits nothing**: it is
+/// played in its take's reading, so its curve is read only for this view,
+/// and a hand there would be heard nowhere, so it is refused and says why.
+/// Its level is the box's own under a gain curve, which plays times it, and
+/// is edited as ever. Over two boxes, one of them under a curve, no field
+/// reads. With the curves gone each field is the boxes' own value again,
+/// told so.
 #[test]
-fn the_inspector_says_a_curve_sets_what_it_cannot_read() {
+fn the_inspector_shows_a_box_s_mute_curve_and_refuses_a_hand() {
     let (mut f, ids) = inspected_under_curves(&["gain", "mute", "pan"]);
     let mt = |f: &Fixture| f.editor().multitrack().clone();
-    for (name, label) in [
-        ("region:level", "Level (dB): curve"),
-        ("region:mute", "Mute: curve"),
-    ] {
-        let props = inspected(&f, &ids, name);
-        assert!(props["reads"].is_null(), "{name}: {props:?}");
-        assert_eq!(
-            (&props["label"], &props["enabled"]),
-            (&json!(label), &json!(false))
-        );
-    }
+    let mute = inspected(&f, &ids, "region:mute");
+    assert!(mute["reads"].is_i64(), "{mute:?}");
+    assert_eq!(
+        (&mute["label"], &mute["enabled"]),
+        (&json!("Mute: curve"), &json!(false))
+    );
+    let level = inspected(&f, &ids, "region:level");
+    assert!(level.get("reads").is_none_or(Value::is_null), "{level:?}");
+    assert_eq!(
+        (&level["label"], &level["enabled"]),
+        (&json!("Level (dB)"), &json!(true))
+    );
     assert!(inspected(&f, &ids, "region:pan")["reads"].is_i64());
     let before = mt(&f);
-    let refused = f.gesture(ids["region:level"], 7, "-6", json!([-6.0]));
+    let refused = f.gesture(ids["region:mute"], 7, "1", json!([1]));
     assert!(
         json!(refused.effects)
             .to_string()
@@ -3690,7 +3692,7 @@ fn the_inspector_says_a_curve_sets_what_it_cannot_read() {
     let mut tracks = mt(&f).tracks;
     tracks[0].take_lanes[0].regions[0].automation.clear();
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    for name in ["region:pan", "region:mute", "region:level"] {
+    for name in ["region:pan", "region:mute"] {
         let props = inspected(&f, &ids, name);
         assert_eq!(props.get("reads"), Some(&Value::Null), "{name}: {props:?}");
         assert_eq!(props["enabled"], true, "{name}");
@@ -4842,6 +4844,21 @@ fn the_timeline_s_verbs_edit_the_multitrack_by_a_script() {
         json!([{"regions": [region.0], "to": 1.0}]),
     );
     assert_eq!(mt(&f).tracks[0].automation[0].regions.len(), 2);
+
+    // the curve turned off, on again, and removed, each one entry
+    f.gesture(39, 13, "curve_enable", json!([{"curve": curve_id.0}]));
+    assert!(!mt(&f).tracks[0].automation[0].enabled, "off");
+    f.gesture(
+        39,
+        14,
+        "curve_enable",
+        json!([{"curve": curve_id.0, "enabled": true}]),
+    );
+    assert!(mt(&f).tracks[0].automation[0].enabled, "on");
+    f.gesture(39, 15, "curve_remove", json!([{"curve": curve_id.0}]));
+    assert!(mt(&f).automation(curve_id).is_none(), "removed");
+    f.import(json!({"verb": "undo"}));
+    assert!(mt(&f).automation(curve_id).is_some(), "one entry");
 
     // a second lane, exploded into a track and collapsed back
     let mut tracks = mt(&f).tracks;
