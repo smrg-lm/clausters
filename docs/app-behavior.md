@@ -280,6 +280,12 @@ code that keeps it lives.
   (`multitrack::editor::parameters`). *(Found 2026-12-10: a fader moved
   in the mixer left the header's dial where it was; over a curve the
   dial read the curve and the fader the track's own value, 1 and 0.36.)*
+  **A view that reads a bus stays on it whatever value it is sent**: an
+  edit anywhere corrects every view with the document's value, and a view
+  over a curve that took it was drawn at the value the curve overrides
+  until its bus moved again. *(Found 2026-12-14: with a curve over a
+  track's level, moving any control of another strip made that track's
+  fader jump to its own level and back.)*
 - **What the engine makes for an edit reaches the window after the edit's
   answer.** An answer's corrections are read before the engine makes what
   the edit asked for (a curve's node and its bus), so a window composed

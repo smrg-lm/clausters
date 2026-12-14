@@ -35,8 +35,15 @@ use crate::host::widget::{Range, parse};
 use clausters_gui_draw::rect::Rect;
 
 /// Applies one `/gui_set` key to a control's range -- the props all three share.
+///
+/// **A value sent to a control that reads a bus moves nothing**: it stands
+/// where its bus is, or where a hand holds it ([`follow`]). The owner that
+/// corrects every view after an edit sends each its value, and one over a
+/// curve would be drawn at the value the curve overrides until its bus
+/// next moved -- a fader jumping whenever another one was touched.
 pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
     match key {
+        "value" if r.reads.is_some() => v.as_f64().is_some(),
         "value" => parse::set_f(&mut r.value, v),
         "min" => parse::set_f(&mut r.min, v),
         "max" => parse::set_f(&mut r.max, v),
@@ -112,6 +119,13 @@ impl SwitchReads {
             buses: self.bus.into_iter().collect(),
             ..Needs::default()
         }
+    }
+
+    /// **Whether a state sent to the switch moves nothing**: one that reads
+    /// a bus stands where the bus is, or where a hand's click left it, as a
+    /// continuous control does ([`set`]).
+    pub fn stands(&self) -> bool {
+        self.bus.is_some()
     }
 
     /// A hand set the switch: its state stands for a while.

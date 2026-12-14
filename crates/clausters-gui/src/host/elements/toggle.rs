@@ -112,6 +112,7 @@ impl Element for Toggle {
             // A number that is the toggle's `on` or its `off` is that state --
             // what a value read back from a bound control arrives as -- and
             // anything else reads as true or false.
+            "value" if self.reads.stands() => parse::truthy(v).is_some(),
             "value" => match v.as_f64().map(|x| x as f32) {
                 Some(x) if x == self.on && x != self.off => {
                     self.value = true;
@@ -364,6 +365,8 @@ mod tests {
         assert_eq!(t.needs().buses, vec![7]);
         assert!(t.tick(&at(&ON)), "it moved to its bus");
         assert!(t.value);
+        assert!(t.set("value", &serde_json::json!(0)), "a state sent");
+        assert!(t.value, "moves nothing: it stands where its bus is");
         let m = Metrics::default();
         let input = Input {
             metrics: &m,

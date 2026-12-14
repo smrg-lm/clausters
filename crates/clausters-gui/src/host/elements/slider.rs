@@ -401,6 +401,11 @@ mod tests {
         assert_eq!(s.needs().buses, vec![30], "it asks for its bus");
         assert!(s.tick(&live), "and moved to it");
         assert_eq!(s.range.value, 0.75);
+        // **a value sent moves nothing**: an owner correcting every view
+        // after an edit elsewhere sends the one the bus overrides
+        assert!(s.set("value", &serde_json::json!(0.2)));
+        assert_eq!(s.range.value, 0.75, "it stands where its bus is");
+        assert!(!s.tick(&live));
 
         s.press((20.0, 20.0), &input(&m, rect));
         let hand = s.range.value;

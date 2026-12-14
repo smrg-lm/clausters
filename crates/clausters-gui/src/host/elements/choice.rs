@@ -216,6 +216,7 @@ impl Element for Choice {
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
+            "index" | "value" if self.reads.stands() => v.as_f64().is_some(),
             "index" => v
                 .as_u64()
                 .map(|n| self.index = (n as usize).min(self.options.len().saturating_sub(1)))
@@ -504,6 +505,9 @@ mod tests {
         assert_eq!(c.needs().buses, vec![3]);
         assert!(c.tick(&at(&HALL)));
         assert_eq!(c.current(), "Hall");
+        assert!(c.set("index", &serde_json::json!(0)));
+        assert!(c.set("value", &serde_json::json!(1.0)));
+        assert_eq!(c.current(), "Hall", "a choice sent moves nothing");
         assert_eq!(
             c.picked(&[2], &input(&Metrics::default())),
             Events::value(OscType::Float(1.0))
