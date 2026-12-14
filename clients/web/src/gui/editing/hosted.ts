@@ -482,7 +482,9 @@ export abstract class HostedEditor {
      * **The window's panels**, by name, each with whether it is shown: the
      * audio editor's `files`, `spectrogram_settings`, `processes` and
      * `gain_envelope`; the multitrack's `sources`, `inspector`, `effects`,
-     * `arrange`, `mixer` and `routing`; the roll's `events` and `display`.
+     * `arrange`, `mixer`, `routing` and `links`; the roll's `events` and
+     * `display`; the score editor's palettes (`notes`, `accidentals`,
+     * `articulations`, ...).
      */
     async panels(): Promise<Record<string, boolean>> {
         return { ...(await this.coreCall("panels")) } as Record<string, boolean>;

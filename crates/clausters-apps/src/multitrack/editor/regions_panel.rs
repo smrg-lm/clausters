@@ -331,30 +331,7 @@ impl MultitrackEditor {
             Panel::band(ROUTING_PANEL, "Routing").showing(routing),
             Panel::band(LINKS_PANEL, "Links").showing(links),
         ];
-        let ids = &self.dialogs.ids;
-        fn place(node: &mut Value, widget: i32, ruler: i32, dock: &dyn Fn(Value) -> Value) -> bool {
-            let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else {
-                return false;
-            };
-            let at = |id: i32| children.iter().position(|c| c["id"] == json!(id));
-            if let (Some(r), Some(m)) = (at(ruler), at(widget))
-                && m == r + 1
-            {
-                let multitrack = children.remove(m);
-                let ruled = children.remove(r);
-                let gap = crate::chrome::SPACING;
-                let work = json!({"type": "layout", "flow": "col", "margin": 0, "gap": gap,
-                    "weight": 1, "children": [ruled, multitrack]});
-                children.insert(r, dock(work));
-                return true;
-            }
-            children
-                .iter_mut()
-                .any(|child| place(child, widget, ruler, dock))
-        }
-        place(def, widget, ruler, &|work| {
-            crate::panels::dock(work, &panels, ids, false)
-        });
+        crate::panels::dock_work(def, &[ruler, widget], &panels, &self.dialogs.ids, false);
     }
 
     /// **What the inspector is corrected with**, when what it shows moved.

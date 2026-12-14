@@ -65,6 +65,43 @@ server gives -- its synths, groups, UGens and defs, its average and peak
 load, the blocks it finished late, its rates and the samples a disk stream
 missed -- which keep up to date while the list is open.
 
+## Panels
+
+What stands beside an application's work is a **panel**: the audio editor's
+file list, its spectrogram settings, its processes and its gain curve; the
+notes editor's inspector and display settings; the score editor's palettes;
+the multitrack's sources, inspector, effects and arrange, and its mixer,
+routing and links. An application's panels are arranged inside its page as
+the editor's own panels are in [its window](editor.md#the-window), and each
+has the same bar along its top:
+
+- the **handle** at its start, which drags the panel to another side of the
+  work, or onto another panel's bar to join its tabs; the places it can go
+  are shown while dragging, and the line between two panels is dragged to
+  resize them;
+- its **title**, or the **tabs** of the panels gathered in it, one shown at a
+  time;
+- its **fold**, which leaves the panel as its bar alone, and a press again
+  opens it;
+- its **menu** (its tabs, Split Right and Split Down, Close Other Tabs and
+  Close) and its **close** mark.
+
+A closed panel is hidden, not lost: shown again, from the View menu or by a
+script, it comes back where it stood. A column of panels shares its height
+among the ones open in it. The work itself is no panel: it has no bar, and
+it neither folds nor closes.
+
+The multitrack's mixer, routing and links are a **band**, tabs of one panel
+along the foot of the tracks. A band stands over the work rather than beside
+it: the tracks keep their size under it, it is as tall as what its tab shows
+(never taller than the tracks), and a drag of its top edge makes it shorter
+or taller. A press on the tracks leaves it shown; its close mark, its View
+entry or a script hides it. A band's panels go only among the band's tabs,
+and the panels beside the work never into a band.
+
+A script shows, hides or switches a panel by its name, the same in every
+application ([Applications from a script](applications-script.md)).
+
 ## The transport
 
 Every application plays on a transport of its own: playing one window moves

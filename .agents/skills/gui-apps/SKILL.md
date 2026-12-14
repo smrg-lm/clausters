@@ -23,7 +23,7 @@ The components that exist (in `crates/clausters-apps/src` unless named), and wha
 |---|---|
 | `chrome` | The menu bar and the toolbar in one vocabulary: an entry or a tool names a verb and nothing else |
 | `forms` | Dialogs: every form in the window from the start, a dialog held closed beside its contents, opened by a correction of its `open`, never defined or freed |
-| `panels` | A column of titled, folding sections beside the work, with a divider a drag moves; a window's panels by name and the three verbs over them (`Panels`, `turn`) |
+| `panels` | A window's panels, declared by name (`Panel`: its title, its kind, `beside` the work or a `band` over it, its edge, its length, what it shows) and stood around the work as the panels of the window's dock (`dock`, `dock_work`), which places, folds, closes, moves and keeps them; a panel's contents in parts (`parted`); the three verbs over the panels by name (`Panels`, `turn`) and a close mark's report (`reported`) |
 | `closing` | Closing or replacing a window's document that may hold unsaved work: the save/discard/cancel rule |
 | `editing::Editing`, `turn` | One undo order over every application open in a context; members (`Member::{Multitrack, Audio, Notes, Points, Score, External}`); what a turn is |
 | `application::{Services, Runtime, Resources, Histories, clipboard::Exchange}` | Explicit services: histories, one resource graph with retention roots, the clipboard exchange, typed pending operations whose late results address their original object |
@@ -35,7 +35,7 @@ The components that exist (in `crates/clausters-apps/src` unless named), and wha
 | `clausters_editing` projections | The structure as props, a gesture as payloads, the structure as what sounds, written once per structure |
 | `clausters_apps::view::catalogue` | The picture of a structure, which every application that shows that structure uses |
 
-**A dialog asks; a panel shows.** A modal dialog (`forms`) is for asking before an act, such as unsaved work, a conversion's options or quitting, and for work in progress. Choosing what a view shows (which curve a lane draws, a spectrogram's settings, which parameter a note displays) and any view of the data as text (an event list, an inspector) is a section of `panels` beside the work, shown or hidden, never a dialog. A dialog that opens to change what is shown stops the work to adjust its picture.
+**A dialog asks; a panel shows.** A modal dialog (`forms`) is for asking before an act, such as unsaved work, a conversion's options or quitting, and for work in progress. Choosing what a view shows (which curve a lane draws, a spectrogram's settings, which parameter a note displays) and any view of the data as text (an event list, an inspector) is a panel of the window's dock (`panels`), shown or hidden, never a dialog. A dialog that opens to change what is shown stops the work to adjust its picture.
 
 What makes a component modular, and what to check when writing or extending one:
 

@@ -105,12 +105,12 @@ velocities, a bar per note, or one of the sequence's curves. A bar is dragged
 to change its note (the selection's together, when it is selected), and a drag
 across the lane draws a ramp; with the pencil it draws freehand.
 
-**View → Events and inspector** shows a panel beside the roll: the inspector
+**View → Events and inspector** shows a [panel](applications.md#panels) beside the roll: the inspector
 of the selected notes (each value, or that it varies among them), where a
 value typed is written on every selected note, and the list of every event,
 its time as bar and beat. A row chosen in the list selects its note.
 
-**View → Display settings** chooses how the roll draws what is beyond its
+**View → Display settings** shows a panel that chooses how the roll draws what is beyond its
 boxes: the slurs, a note's marks, the line of the pitch it sounds, the notes'
 curves, and which lanes are offered.
 

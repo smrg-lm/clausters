@@ -239,7 +239,7 @@ fn groups() -> Vec<Group> {
         Group {
             name: "accidentals",
             title: "Accidentals",
-            folded: false,
+            folded: true,
             entries: vec![
                 accid(
                     "double_flat",
@@ -275,7 +275,7 @@ fn groups() -> Vec<Group> {
         Group {
             name: "articulations",
             title: "Articulations",
-            folded: false,
+            folded: true,
             entries: vec![
                 artic("stacc"),
                 artic("stacciss"),
@@ -294,7 +294,7 @@ fn groups() -> Vec<Group> {
         Group {
             name: "ornaments",
             title: "Ornaments",
-            folded: false,
+            folded: true,
             entries: vec![
                 ornament("trill"),
                 ornament("mordent"),
@@ -345,7 +345,7 @@ fn groups() -> Vec<Group> {
         Group {
             name: "lines",
             title: "Lines",
-            folded: false,
+            folded: true,
             entries: vec![
                 entry(
                     "slur",
@@ -479,7 +479,7 @@ fn groups() -> Vec<Group> {
         Group {
             name: "dynamics",
             title: "Dynamics",
-            folded: false,
+            folded: true,
             entries: vec![
                 dynamic("pp"),
                 dynamic("p"),
@@ -957,8 +957,9 @@ mod tests {
                 "Staves"
             ]
         );
-        // the last ones open folded
-        assert!(panels[7].folded && !panels[2].folded);
+        // the first opens open, the others folded: a column shares its
+        // height among its open panels
+        assert!(!panels[0].folded && panels[1..].iter().all(|p| p.folded));
         let entries = entries_of(&panels);
         assert_eq!(entries[2].len(), 12);
         // every entry says what the element is, and is drawn at a symbol's size

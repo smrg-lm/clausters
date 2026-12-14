@@ -3675,7 +3675,7 @@ itself, and its last milestone counts what went.
   multitrack's `groups` have no shown state before their dock and take
   their names with it in `X79`.)*
 
-- ⬜ **X79 - Every application's panels in its dock.** The audio editor
+- ✅ **X79 - Every application's panels in its dock.** The audio editor
   (its file list and inspector, Spectrogram settings, Processes, Gain
   envelope), the notes editor (its events and inspector, its display
   settings), the score editor's palettes (with `dock_fold_last` set, so
@@ -3699,21 +3699,28 @@ itself, and its last milestone counts what went.
   `docs/app-behavior.md`, "Checking a change", run for each; both
   clients' examples that show panels run; `clausters-apps` shorter by what
   the applications no longer place, counted in the commit.
-  *(In progress 2026-12-13: every application declares its dock through
-  `panels::{Panel, dock, dock_work}`; `panels::column`, `beside`, `band`,
-  `section` and `Side` are deleted, and the mixer's own tabs with them
-  (the mixer, the routing and the links are band panels, tabs of one
-  band); the score's palettes are panels with `dock_fold_last` and
-  `dock_folded`, shown and hidden by name; a panel's close mark is
-  reported and recorded (`panels::reported`); a window holding a dock is
-  a bare pane of the host's dock. Left: the ground under an in-window
-  dock's work draws lighter than the window's ground did (an A/B capture
-  of an empty multitrack shows 38 against 30 over the tracks; the dock's
-  own fill was taken out and the cause is still to find); the rule "A
-  panel under the work is seen at its whole height" in
-  `docs/app-behavior.md` rewritten for the band; the `gui-apps` skill's
-  `panels` row; the manual's chapters that describe the columns; the
-  examples that show panels run by hand; the web suite.)*
+  *(Done 2026-12-14: every application declares its dock through
+  `panels::{Panel, dock, dock_work}`, and `dock_work` gathers a work of
+  several children where they stand (the multitrack's ruler and tracks),
+  so no application finds its work or wraps it; `panels::column`,
+  `beside`, `band`, `section` and `Side` are deleted, and the mixer's own
+  tabs with them (the mixer, the routing and the links are band panels,
+  tabs of one band); the score's palettes are panels with `dock_fold_last`
+  and `dock_folded`, shown and hidden by name, and open with the first
+  alone unfolded, since a column shares its height among its open panels;
+  a panel's close mark is reported and recorded (`panels::reported`); a
+  window holding a dock is a bare pane of the host's dock. The ground
+  under a dock's work was the panel's wash of the group the work is
+  gathered in, and the work now stands on the window's ground
+  (`Group::work`); a panel hidden beside the work and shown again stands
+  after the panels now on its side. Checked by host tests of each
+  application by hand (`host/audio_editor/tests/panels.rs`), the dock's,
+  headless captures, and the Python examples that show panels (the web
+  client's pages are run with the web suite that closes `X80`).
+  `clausters-apps` counted against the commit before: the applications'
+  own placing code 141 lines shorter, `panels` 153 longer for the
+  declaration, the dock and the report, and the score 146 longer for
+  palettes shown, hidden and reported by name, which they were not.)*
 
 - ⬜ **X80 - The panels' layout kept with the project.** The renaming the
   code editor keeps its arrangement with

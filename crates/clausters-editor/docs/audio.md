@@ -34,9 +34,9 @@ opens a panel to change how it is analyzed (the analysis window and its
 overlap) and drawn (the colours, the range of levels, smooth or not). The settings are the
 window's, whatever file is shown.
 
-The panels stand in one column to the right of the take, each a section that
-folds on its title: the spectrogram's settings, the processes and the gain
-curve, whichever are shown, one under the other.
+The spectrogram's settings, the processes and the gain curve are
+[panels](applications.md#panels), in one column to the right of the take,
+whichever are shown, one under the other; the file list stands on the left.
 
 Each view keeps its own vertical: the wheel over the value ruler zooms the
 amplitude or the frequency, and a drag there moves it. The time axis is shared:
@@ -84,7 +84,7 @@ writes the markers back into the file as its cue points, each with its name
 ## The gain curve
 
 Process → Gain envelope shows a gain curve over the take, puts it in your
-hand, and opens its panel in the column beside the take; the same entry puts the curve and
+hand, and shows its panel beside the take; the same entry puts the curve and
 the panel away, and the hand edits the take again. A curve put away unapplied
 is the one shown the next time.
 
@@ -105,7 +105,7 @@ selected.
 
 ## Processes
 
-**Process → Processes** opens a panel in the column right of the take: the same
+**Process → Processes** shows a panel right of the take: the same
 browser and chain the multitrack's effects panel shows, over a list of effects
 in your hand. Insert, reorder, bypass and set them there; the list changes
 nothing in the take until **Process → Apply processes**, which renders the

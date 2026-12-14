@@ -1823,7 +1823,7 @@ impl AudioEditor {
             Panel::beside(ENVELOPE_PANEL, envelope::PANEL, Edge::Right, width)
                 .showing(self.envelope_contents()),
         ];
-        crate::panels::dock_work(tree, None, &panels, ids, false);
+        crate::panels::dock_work(tree, &[], &panels, ids, false);
     }
 
     /// The spectrogram's settings.

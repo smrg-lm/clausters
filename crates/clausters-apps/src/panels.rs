@@ -397,31 +397,55 @@ pub fn dock(work: Value, panels: &[Panel], ids: &Ids, fold_last: bool) -> Value 
     dock
 }
 
-/// **The window `tree` with `panels` around its work**: the child its
-/// window gives its weight to, or else the one numbered `work`, is the work
-/// of the dock that takes its place. Nothing changes where the window has
-/// no such child.
-pub fn dock_work(
-    tree: &mut Value,
-    work: Option<i32>,
-    panels: &[Panel],
-    ids: &Ids,
-    fold_last: bool,
-) {
-    let Some(children) = tree.get_mut("children").and_then(Value::as_array_mut) else {
+/// **The window `tree` with `panels` around its work**, the dock taking
+/// the work's place: the children numbered `work`, standing one after
+/// another wherever they are in the tree and gathered into one column when
+/// they are several; with none numbered, the child the window gives its
+/// weight to. Nothing changes where the window has no such child.
+pub fn dock_work(tree: &mut Value, work: &[i32], panels: &[Panel], ids: &Ids, fold_last: bool) {
+    let dock = |work: Value| dock(work, panels, ids, fold_last);
+    if work.is_empty() {
+        let Some(children) = tree.get_mut("children").and_then(Value::as_array_mut) else {
+            return;
+        };
+        let at = children
+            .iter()
+            .position(|c| c["weight"].as_f64().is_some_and(|w| w > 0.0));
+        if let Some(slot) = at.and_then(|at| children.get_mut(at)) {
+            let taken = slot.take();
+            *slot = dock(taken);
+        }
         return;
-    };
-    let at = children
-        .iter()
-        .position(|c| c["weight"].as_f64().is_some_and(|w| w > 0.0))
-        .or_else(|| {
-            let work = json!(work?);
-            children.iter().position(|c| c["id"] == work)
-        });
-    if let Some(slot) = at.and_then(|at| children.get_mut(at)) {
-        let taken = slot.take();
-        *slot = dock(taken, panels, ids, fold_last);
     }
+    gather(tree, work, &dock);
+}
+
+/// **The run of children numbered `work`**, found under `node`, replaced by
+/// `dock` over them: the one child itself, or several in a column, parted
+/// as the window's own parts are. Answers whether it was found.
+fn gather(node: &mut Value, work: &[i32], dock: &dyn Fn(Value) -> Value) -> bool {
+    let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let run = |at: usize| {
+        children.len() >= at + work.len()
+            && children[at..at + work.len()]
+                .iter()
+                .zip(work)
+                .all(|(c, id)| c["id"] == json!(id))
+    };
+    if let Some(at) = (0..children.len()).find(|&at| run(at)) {
+        let mut taken: Vec<Value> = children.drain(at..at + work.len()).collect();
+        let gathered = if taken.len() == 1 {
+            taken.remove(0)
+        } else {
+            json!({"type": "layout", "flow": "col", "margin": 0,
+                "gap": crate::chrome::SPACING, "weight": 1, "children": taken})
+        };
+        children.insert(at, dock(gathered));
+        return true;
+    }
+    children.iter_mut().any(|child| gather(child, work, dock))
 }
 
 /// **The contents of a panel of several `parts`**: each part headed by its
@@ -539,6 +563,40 @@ mod tests {
         assert!(parted(vec![("Selection", Vec::new())]).is_none());
     }
 
+    /// **A work of several children is gathered where they stand**: the
+    /// run numbered `work`, nested in the tree, becomes one column, the
+    /// dock's work, in their place; a run broken by another child is no
+    /// work, and nothing changes.
+    #[test]
+    fn a_work_of_several_children_is_gathered_where_they_stand() {
+        let window = || {
+            json!({"type": "window", "children": [{"type": "layout", "children": [
+                {"type": "label", "id": 1},
+                {"type": "ruler", "id": 2},
+                {"type": "multitrack", "id": 3, "weight": 1},
+                {"type": "label", "id": 4}]}]})
+        };
+        let panels = [Panel::band("mixer", "Mixer").showing(None)];
+        let mut tree = window();
+        dock_work(&mut tree, &[2, 3], &panels, &Ids::new(), false);
+        let body = &tree["children"][0]["children"];
+        assert_eq!(body.as_array().unwrap().len(), 3);
+        let work = &body[1]["children"][0];
+        assert_eq!(body[1]["type"], "dock");
+        assert_eq!(
+            (&work["type"], &work["flow"]),
+            (&json!("layout"), &json!("col"))
+        );
+        assert_eq!(
+            (&work["children"][0]["id"], &work["children"][1]["id"]),
+            (&json!(2), &json!(3))
+        );
+        assert_eq!(body[2]["id"], 4);
+        let mut tree = window();
+        dock_work(&mut tree, &[1, 3], &panels, &Ids::new(), false);
+        assert_eq!(tree, window(), "no such run");
+    }
+
     /// **A window's dock stands in place of its work**, each panel a node
     /// that says its kind, its edge, its length, whether it is shown, the
     /// name it keeps under and the id it reports with; a hidden panel is
@@ -553,7 +611,7 @@ mod tests {
                 .showing(Some(vec![json!({"type": "toggle"})])),
             Panel::band("mixer", "Mixer").showing(None),
         ];
-        dock_work(&mut tree, None, &panels, &ids, true);
+        dock_work(&mut tree, &[], &panels, &ids, true);
         let dock = &tree["children"][1];
         assert_eq!(dock["type"], "dock");
         assert_eq!(dock["dock_fold_last"], 1);

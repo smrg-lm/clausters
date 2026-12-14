@@ -2,6 +2,8 @@
 
 use super::*;
 
+mod panels;
+
 /// **`--roll` reads a score as the sequence it plays as**, through the
 /// engraver the application holds: four quarter notes of ABC are four
 /// notes, on a roll in notation mode; saved, the page is an MEI file,

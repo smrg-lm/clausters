@@ -204,23 +204,39 @@ code that keeps it lives.
   window whose loss nothing could undo (an editor's post window) says it may
   not be closed (`closable`), rather than offering a close mark it would have
   to refuse.
-- **A panel of settings in parts is one panel.** The column beside an
-  application's work holds folding panels, as the score editor's palettes
-  are; one that gathers several parts -- the audio editor's Spectrogram
-  settings (Analysis, Display), the roll's inspector (Selection, Events) and
-  its display settings -- is one section that folds whole, its parts headed
-  inside it and parted by a line, as a menu's groups are
-  (`clausters_apps::panels::parted`). Two titled sections folding apart
-  would read as two panels.
-- **A column of panels keeps the width it is given.** Its sections are
-  laid out inside it: a grid of buttons whose captions would be wider
-  shares the width among its cells, and the column grows only where what
-  it holds cannot be drawn at all in it (each child's floor). A strip
-  under the work, given no height, is as tall as what it holds wants, and
-  the window's least size holds it whole. *(Found 2026-12-12: the score editor's palettes stood more than
-  twice their width, every cell as wide as the widest word of any
-  palette, because a column took its children's wanted width as the
-  least it could be.)*
+- **An application's panels are the panels of its window's dock.** Each
+  thing that stands beside an application's work is a panel of a dock of
+  the window's own: the audio editor's files, Spectrogram settings,
+  Processes and Gain envelope, the roll's inspector and display settings,
+  the score editor's palettes, the multitrack's sources, inspector, effects
+  and arrange. Its bar is the one a panel of the host's dock has: its grip, its
+  title or the tabs of the panels gathered with it, its menu, its close
+  mark and its fold. A hand folds it, closes it, drags it to another side
+  of the work or among another panel's tabs; closed, it is hidden and comes
+  back where it stood when it is shown again, by its verb (`show_panel`),
+  the View menu or a script. The work is no panel: it has no bar and it
+  neither folds nor closes. An application only declares its panels by
+  name (`clausters_apps::panels::Panel`) and the dock places them; none
+  writes where a panel stands.
+- **A panel of settings in parts is one panel.** One that gathers several
+  parts (the audio editor's Spectrogram settings, of Analysis and Display;
+  the roll's inspector, of Selection and Events; its display settings) is
+  one panel that folds whole, its parts headed inside it and parted by a line,
+  as a menu's groups are (`clausters_apps::panels::parted`). A panel for
+  each part would fold apart from the others and read as settings of its
+  own.
+- **A panel keeps the width it is given.** What it holds is laid out inside
+  it: a grid of buttons whose captions would be wider shares the width
+  among its cells, and the panel grows only where what it holds cannot be
+  drawn at all in it (each child's floor). *(Found 2026-12-12: the score
+  editor's palettes stood more than twice their width, every cell as wide
+  as the widest word of any palette, because a column took its children's
+  wanted width as the least it could be.)*
+- **A column of panels shares its height among its open ones**, so an
+  application opens with no more of them open than its window shows whole:
+  the score editor opens its first palette and the others folded, and a
+  hand opens the one it needs. With `dock_fold_last` (the palettes') the
+  last open one folds too, and the room under the bars stays empty.
 - **A panel's button acts once for a press.** The host reports a button
   five times for one press: its value up and down, `press`, `release`
   and `click`; a panel's command reads the click alone
@@ -228,8 +244,8 @@ code that keeps it lives.
   multitrack's panels acted on every report, so one press made five
   groups, five VCAs or four snapshots.)*
 - **An edit leaves the panels as the hand left them.** A window composed
-  again after an edit keeps its sections' folds, its panels' scroll and
-  its dividers: the host lays a remembered widget's state back by its
+  again after an edit keeps its panels' folds, their scroll and its
+  dividers: the host lays a remembered widget's state back by its
   name (`docs/gui-protocol.md`, `remember`). *(Found 2026-12-10: an edit
   unfolded every section beside the tracks, scrolled their column to its
   top and put the mixer back at the master.)*
@@ -267,15 +283,21 @@ code that keeps it lives.
   2026-12-10: a curve made on a track left the header's dial at the
   track's own value, at the top for a track at unity, until the next
   composition.)*
-- **A panel under the work is seen at its whole height.** The multitrack's
-  mixer, routing and groups are tabs of one panel, one page at a time over
-  a stack as tall as its tallest page, so choosing a tab moves nothing
-  above it; the panel scrolls sideways only and is as tall as that
-  (`clausters_apps::panels::band`); the work above gives way, and the
-  window's minimum holds it. A panel there that scrolled down, or panned
-  both ways, hid the foot of every strip; pages side by side read as one
-  panel, and a section of them folded changed its height. *(Found
-  2026-12-10, the user.)*
+- **A band stands over the work, as tall as what it shows.** The
+  multitrack's mixer, routing and links are band panels, tabs of one band
+  along the tracks' foot (`clausters_apps::panels::Panel::band`). A band
+  takes no room: the work keeps its rectangle under it, and what it covers
+  of the work is clipped away. It is as tall as what its tab in view shows
+  and never taller than the work, one page at a time, so choosing a tab
+  moves nothing above it; it scrolls sideways only, and its inner edge is a
+  divider a drag moves, kept with the layout. It is hidden by its close
+  mark, by its verb (`hide_panel`) or by the View menu, never by a press on
+  the work beside it; a hand moves it only among the tabs of its band, and
+  a panel beside the work never into it. *(Found 2026-12-10, the user: a
+  panel there that scrolled down, or panned both ways, hid the foot of
+  every strip, and pages side by side read as one panel. The band took its
+  height from the work above it, which gave way to it, until 2026-12-13:
+  the user said the work should never have given way.)*
 - **The pointer says what a press will do, before the press.** Over text
   a press puts a caret in or selects, the I-beam (a field, the code, the
   post window's lines, a documentation page's text, a sweep over samples);
@@ -483,7 +505,7 @@ code that keeps it lives.
   are already at their end, and nothing else moves (`SoleAxis::reaches`, in
   the host's hit test). Check it on every application with a panel open and
   short enough to fit: the wheel over it, over its frames and over the gaps
-  between its sections moves no axis. *(Found 2026-12-07: the wheel over the
+  between its parts moves no axis. *(Found 2026-12-07: the wheel over the
   multitrack's panels, with nothing to scroll there, zoomed the tracks'
   time.)*
 

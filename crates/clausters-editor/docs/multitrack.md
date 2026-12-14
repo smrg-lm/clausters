@@ -296,13 +296,13 @@ track or box works on each channel apart.
 
 ## The mixer
 
-**View → Mixer** (`Alt+M`) shows a **strip** for each track under the
-tracks, the master's first, on the left. The panel under the tracks has
-a tab for each of its pages, **Mixer**, **Routing** when it is shown and
-**Links**, one page at a time; it is seen at its whole height whatever
-the window's size (the tracks above give way to it), keeps that height
-whichever tab is chosen, and scrolls sideways when the page is wider than
-the window. A strip is the track itself, never a copy:
+**View → Mixer** (`Alt+M`) shows a **strip** for each track along the foot
+of the tracks, the master's first, on the left. The mixer, the **Routing**
+and the **Links** are the tabs of one [band](applications.md#panels), each
+shown by its View entry, one at a time: the band stands over the tracks,
+which keep their size under it, as tall as the tab shown (never taller than
+the tracks), and scrolls sideways when the page is wider than the window.
+A strip is the track itself, never a copy:
 moving its fader moves the header's, in every window over the multitrack,
 and each change is one step of the history. A double click on a fader, a
 pan or a send's level puts it back at its default: unity, or the centre.

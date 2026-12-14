@@ -14,9 +14,13 @@ Plaine & Easie.
 - **The toolbar** holds what you reach for while writing: the note values, the
   dot, the rest, the accidentals, the common articulations, a tie, a triplet,
   the voice, note entry, and at the end the transport.
-- **The palettes**, beside the page, hold everything that can be written, in
-  groups that fold: notes, accidentals, articulations, ornaments, lines, text,
-  dynamics, measures, keys and clefs, and staves. An entry says what it is when
+- **The palettes**, beside the page, hold everything that can be written, each
+  a [panel](applications.md#panels) that folds: notes, accidentals,
+  articulations, ornaments, lines, text, dynamics, measures, repeats and
+  jumps, keys and clefs, and staves. The notes open with the window and the
+  others folded, since a column shares its height among the panels open in
+  it; every one of them may be folded, and View → Palettes shows or hides
+  each. An entry says what it is when
   the pointer rests on it, and acts on what is selected: a triplet divides
   the note into three in its own time, the first keeping its pitch and the
   others rests, a line put on one note runs to the next one, an arpeggio goes on the chords selected, and a

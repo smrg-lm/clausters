@@ -1216,7 +1216,7 @@ impl NotesEditor {
         {
             roll["tell_marks"] = json!(1);
         }
-        crate::panels::dock_work(window, self.widget, &panels, ids, false);
+        crate::panels::dock_work(window, self.widget.as_slice(), &panels, ids, false);
     }
 
     /// What the display panel's widgets are corrected with: none while it is
