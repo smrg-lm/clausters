@@ -21,7 +21,7 @@ use serde_json::{Map, Value};
 
 use clausters_core::wire::osc::OscType;
 
-use super::control::SwitchReads;
+use super::control::{self, SwitchReads};
 use crate::host::graphics::choice::{self, Part, View};
 use crate::host::graphics::controls;
 use crate::host::menu::Entry;
@@ -200,6 +200,32 @@ impl Choice {
     }
 }
 
+impl Choice {
+    /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
+    fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        let size = self.text_size * ctx.scale;
+        // The part under the pointer, read off the same parts the press reads.
+        let hover = ctx
+            .hovered
+            .then_some(ctx.world.cursor)
+            .flatten()
+            .and_then(|(x, y)| {
+                let parts = self.parts_in(ctx.rect, ctx.scale, ctx.metrics);
+                choice::part_at(&parts, x, y)
+            });
+        choice::draw(
+            d,
+            self.view,
+            &self.options,
+            self.index,
+            self.label.as_deref(),
+            ctx.rect,
+            size,
+            hover,
+        );
+    }
+}
+
 impl Element for Choice {
     /// The choice under the pointer says its name and the option chosen.
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
@@ -268,27 +294,18 @@ impl Element for Choice {
         }
     }
 
+    /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        let size = self.text_size * ctx.scale;
-        // The part under the pointer, read off the same parts the press reads.
-        let hover = ctx
-            .hovered
-            .then_some(ctx.world.cursor)
-            .flatten()
-            .and_then(|(x, y)| {
-                let parts = self.parts_in(ctx.rect, ctx.scale, ctx.metrics);
-                choice::part_at(&parts, x, y)
-            });
-        choice::draw(
-            d,
-            self.view,
-            &self.options,
-            self.index,
-            self.label.as_deref(),
-            ctx.rect,
-            size,
-            hover,
-        );
+        if control::on_live_layer(self.reads.stands(), false) {
+            self.paint(d, ctx);
+        }
+    }
+
+    /// On the live layer, while it reads a bus.
+    fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
+        if control::on_live_layer(self.reads.stands(), true) {
+            self.paint(d, ctx);
+        }
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {

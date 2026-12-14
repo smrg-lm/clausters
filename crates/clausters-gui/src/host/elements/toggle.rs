@@ -23,7 +23,7 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
-use super::control::SwitchReads;
+use super::control::{self, SwitchReads};
 use super::switch_value;
 
 /// A boolean on/off control.
@@ -94,6 +94,30 @@ impl Toggle {
     }
 }
 
+impl Toggle {
+    /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
+    fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        controls::toggle(
+            d,
+            self.value,
+            self.label.as_deref(),
+            self.icon,
+            ctx.rect,
+            self.view,
+            ctx.hovered,
+            match self.lone_symbol() {
+                Some((caption, _)) => controls::symbol_size(
+                    &caption,
+                    self.text_size * ctx.scale,
+                    ctx.text_fit,
+                    ctx.metrics,
+                ),
+                None => self.text_size * ctx.scale,
+            },
+        );
+    }
+}
+
 impl Element for Toggle {
     /// The switch under the pointer says its name and whether it is on.
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
@@ -149,25 +173,18 @@ impl Element for Toggle {
         }
     }
 
+    /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        controls::toggle(
-            d,
-            self.value,
-            self.label.as_deref(),
-            self.icon,
-            ctx.rect,
-            self.view,
-            ctx.hovered,
-            match self.lone_symbol() {
-                Some((caption, _)) => controls::symbol_size(
-                    &caption,
-                    self.text_size * ctx.scale,
-                    ctx.text_fit,
-                    ctx.metrics,
-                ),
-                None => self.text_size * ctx.scale,
-            },
-        );
+        if control::on_live_layer(self.reads.stands(), false) {
+            self.paint(d, ctx);
+        }
+    }
+
+    /// On the live layer, while it reads a bus.
+    fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
+        if control::on_live_layer(self.reads.stands(), true) {
+            self.paint(d, ctx);
+        }
     }
 
     /// Drawn as a button, its caption may be a lone symbol, which shares its

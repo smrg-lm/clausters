@@ -544,6 +544,10 @@ pub(crate) struct LivePlace {
     pub(crate) metrics: Metrics,
     pub(crate) indent: f32,
     pub(crate) ink: Ink,
+    /// How much its caption is fitted, as the picture draws it
+    /// ([`Ctx::text_fit`]): a control that draws on its live layer keeps the
+    /// caption it has in the picture.
+    pub(crate) text_fit: f32,
 }
 
 /// The placements of `placed[range]` that have a live layer, or `None` when
@@ -582,6 +586,7 @@ fn live_places(
             metrics: p.metrics,
             indent: p.indent,
             ink: ink_of(p),
+            text_fit: p.text_fit,
         });
     }
     Some(out)
@@ -624,8 +629,7 @@ pub(crate) fn draw_live_places(
             focused: widget.id.is_some() && widget.id == inputs.focused,
             hovered: widget.id.is_some() && widget.id == inputs.popups.and_then(|o| o.hover),
             clock: inputs.world.clocks.at(widget.id),
-            // the live layer draws what moves, never a caption
-            text_fit: 1.0,
+            text_fit: place.text_fit,
             header: inputs
                 .header
                 .filter(|h| widget.id == Some(h.id))

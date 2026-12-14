@@ -826,6 +826,42 @@ pub(crate) mod tests {
         );
     }
 
+    /// **A control that reads a bus keeps the window's picture.** Each of
+    /// them drew into the picture, so a mixer with one fader over a curve
+    /// drew its whole window on every tick in which a meter moved: thirty
+    /// whole frames a second while it played. Drawn on its live layer, a
+    /// tick that moved it asks for the live layers alone, and one that
+    /// reads no bus stays in the picture.
+    #[test]
+    fn a_control_that_reads_a_bus_draws_on_its_live_layer() {
+        for control in [
+            r#"{"id":5,"type":"slider","reads":30}"#,
+            r#"{"id":5,"type":"knob","reads":30}"#,
+            r#"{"id":5,"type":"number","reads":30}"#,
+            r#"{"id":5,"type":"toggle","reads":30}"#,
+            r#"{"id":5,"type":"choice","options":["a","b"],"reads":30}"#,
+        ] {
+            let window = tree(&format!(
+                r#"{{"type":"window","children":[
+                    {{"id":4,"type":"meter","bus":2,"rate":"control"}}, {control}]}}"#
+            ));
+            assert!(window.children[1].kind.needs().live, "{control}");
+            assert_eq!(
+                tick_frame(&window, true, false),
+                TickFrame::Live,
+                "{control}"
+            );
+            let free = tree(&format!(
+                r#"{{"type":"window","children":[{}]}}"#,
+                control.replace(r#""reads":30"#, r#""reads":null"#)
+            ));
+            assert!(
+                !free.children[0].kind.needs().live,
+                "{control} reading none"
+            );
+        }
+    }
+
     /// A tree with one retained waterfall on bus 0.
     fn retaining(seconds: f32) -> Widget {
         tree(&format!(

@@ -78,12 +78,25 @@ pub(super) fn reset(r: &mut Range, input: &Input) -> Option<Claim> {
 }
 
 /// **A control that reads a bus** (`reads`) asks for it each frame, as a
-/// control-rate meter does, and costs no message.
+/// control-rate meter does, and costs no message. **It draws on its live
+/// layer, whole** ([`on_live_layer`]): what it shows moves with the bus, and
+/// a control drawn into the picture made every tick in which anything moved
+/// a whole frame of its window.
 pub(super) fn needs(r: &Range) -> Needs {
     Needs {
         buses: r.reads.into_iter().collect(),
+        live: r.reads.is_some(),
         ..Needs::default()
     }
+}
+
+/// **Whether a control draws in this pass**: one that reads a bus draws all
+/// of itself on its live layer and nothing in the picture, as a meter does,
+/// so a window keeps its picture while the bus moves the control
+/// ([`Needs::live`]); one that does not draws in the picture alone. `live`
+/// is whether the pass is the live one.
+pub(super) fn on_live_layer(reads: bool, live: bool) -> bool {
+    reads == live
 }
 
 /// **How long a switch's own state stands after a hand set it** before it
@@ -113,10 +126,12 @@ impl SwitchReads {
         v.is_null() || v.as_i64().is_some()
     }
 
-    /// The bus asked for each frame.
+    /// The bus asked for each frame, and the switch drawn on its live layer
+    /// while it reads one ([`on_live_layer`]).
     pub fn needs(&self) -> Needs {
         Needs {
             buses: self.bus.into_iter().collect(),
+            live: self.bus.is_some(),
             ..Needs::default()
         }
     }

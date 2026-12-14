@@ -87,6 +87,20 @@ impl Slider {
     }
 }
 
+impl Slider {
+    /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
+    fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        controls::slider(
+            d,
+            &self.range,
+            ctx.rect,
+            self.vertical,
+            self.readout,
+            self.range.text_size * ctx.scale,
+        );
+    }
+}
+
 impl Element for Slider {
     /// The control under the pointer says its name and value.
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
@@ -108,15 +122,18 @@ impl Element for Slider {
         }
     }
 
+    /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        controls::slider(
-            d,
-            &self.range,
-            ctx.rect,
-            self.vertical,
-            self.readout,
-            self.range.text_size * ctx.scale,
-        );
+        if control::on_live_layer(self.range.reads.is_some(), false) {
+            self.paint(d, ctx);
+        }
+    }
+
+    /// On the live layer, while it reads a bus.
+    fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
+        if control::on_live_layer(self.range.reads.is_some(), true) {
+            self.paint(d, ctx);
+        }
     }
 
     /// A vertical slider is as wide as its grip, or as its read-out under

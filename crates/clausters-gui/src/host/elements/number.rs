@@ -103,6 +103,20 @@ impl Number {
     }
 }
 
+impl Number {
+    /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
+    fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        controls::number(
+            d,
+            &self.range,
+            ctx.rect,
+            self.range.text_size * ctx.scale,
+            self.stepper,
+            self.typed.as_deref(),
+        );
+    }
+}
+
 impl Element for Number {
     /// The control under the pointer says its name and value.
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
@@ -125,15 +139,18 @@ impl Element for Number {
         }
     }
 
+    /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        controls::number(
-            d,
-            &self.range,
-            ctx.rect,
-            self.range.text_size * ctx.scale,
-            self.stepper,
-            self.typed.as_deref(),
-        );
+        if control::on_live_layer(self.range.reads.is_some(), false) {
+            self.paint(d, ctx);
+        }
+    }
+
+    /// On the live layer, while it reads a bus.
+    fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
+        if control::on_live_layer(self.range.reads.is_some(), true) {
+            self.paint(d, ctx);
+        }
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
