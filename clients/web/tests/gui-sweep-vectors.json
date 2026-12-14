@@ -597,6 +597,15 @@
   }
  },
  {
+  "builder": "dock",
+  "option": "dock_fold_last",
+  "value": true,
+  "tree": {
+   "type": "dock",
+   "dock_fold_last": 1
+  }
+ },
+ {
   "builder": "docs",
   "option": "folder",
   "value": "q",
