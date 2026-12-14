@@ -150,7 +150,8 @@ pub fn silenced(region: &crate::multitrack::Region) -> bool {
 
 /// **A region's gain curve with its mute curve folded in**: the gain,
 /// silent wherever the mute is on, sampled at the step both are tabled at
-/// over the span of the longer; `None` where it has neither.
+/// from the first point of either to the last of either; `None` where it
+/// has neither.
 fn gain_and_mute(planned: &[super::nodes::PlannedCurve]) -> Option<Curve> {
     let port = |name: &str| {
         planned
@@ -166,19 +167,27 @@ fn gain_and_mute(planned: &[super::nodes::PlannedCurve]) -> Option<Curve> {
     let Some(mute) = port(mixer::MUTE) else {
         return gain;
     };
-    let len = gain
-        .as_ref()
-        .map_or(0, |g| g.table.len())
-        .max(mute.table.len());
+    // **from the first point of either to the last of either**: a gain that
+    // starts before the mute's first point, or ends after its last, is still
+    // heard there (each curve holds its end values beyond its own span). The
+    // table keeps the mute's own grid, so where it turns on and off does not
+    // move with where the gain starts.
+    let end = |c: &Curve| c.at + c.table.len().saturating_sub(1) as f64 * c.step;
+    let first = gain.as_ref().map_or(mute.at, |g| {
+        let before = ((mute.at - g.at) / mute.step).ceil().max(0.0);
+        mute.at - before * mute.step
+    });
+    let last = gain.as_ref().map_or(end(&mute), |g| end(g).max(end(&mute)));
+    let len = ((last - first) / mute.step).ceil() as usize + 1;
     let table: Vec<f32> = (0..len)
         .map(|i| {
-            let k = mute.at + i as f64 * mute.step;
+            let k = first + i as f64 * mute.step;
             let level = gain.as_ref().map_or(1.0, |g| g.at(k));
             if mute.at(k) >= 0.5 { 0.0 } else { level }
         })
         .collect();
     Some(Curve {
-        at: mute.at,
+        at: first,
         step: mute.step,
         table: table.into(),
     })
@@ -481,6 +490,77 @@ mod tests {
         held.automation.truncate(1);
         let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
         assert!(reads[0].regions.is_empty());
+    }
+
+    /// **The gain and the mute folded together reach as far as either**: a
+    /// fade before the mute curve's first point and after its last is
+    /// still the gain's; and the mute turns on and off where it does with
+    /// no gain curve, wherever the gain starts.
+    #[test]
+    fn a_gain_and_mute_fold_spans_both_curves() {
+        use crate::multitrack::Automation;
+        use crate::multitrack::target::CurveTarget;
+        let point = |at: f64, value: f64, shape: i64| crate::Point {
+            at: crate::Second(at),
+            value,
+            data: crate::Opaque(serde_json::json!({"shape": shape})),
+        };
+        let curve = |id: u64, port: &str, points| {
+            let mut c = Automation::new(NodeId(id), CurveTarget::strip(port).write());
+            c.points = points;
+            c
+        };
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let mut held = region(3, 1, 0.0, 1.0);
+        held.automation = vec![
+            // a ramp over the whole box, linear (shape 1)
+            curve(10, "gain", vec![point(0.0, 0.0, 1), point(1.0, 1.0, 1)]),
+            // a mute off, held over the middle alone
+            curve(11, "mute", vec![point(0.4, 0.0, 8), point(0.6, 0.0, 8)]),
+        ];
+        track.take_lanes[0] = TakeLane {
+            regions: vec![held],
+            ..TakeLane::new(NodeId(2))
+        };
+        let multitrack = Multitrack {
+            tracks: vec![track],
+            ..Multitrack::default()
+        };
+        let rate = 48_000.0;
+        let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+        let gain = reads[0].regions[0].cut.gain.clone().expect("a gain curve");
+        for at in [0.1, 0.5, 0.9] {
+            assert!(
+                (gain.at(at * rate) - at as f32).abs() < 1e-3,
+                "{at}: {}",
+                gain.at(at * rate)
+            );
+        }
+
+        // a mute that turns on at 0.5, under a flat gain starting a few
+        // frames before it (off the mute's grid) and under none
+        let edges = |gain: bool| {
+            let mut multitrack = multitrack.clone();
+            let held = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+            held.automation = vec![curve(
+                11,
+                "mute",
+                vec![point(0.4, 0.0, 8), point(0.5, 1.0, 8), point(0.6, 1.0, 8)],
+            )];
+            if gain {
+                held.automation.push(curve(
+                    10,
+                    "gain",
+                    vec![point(0.0001, 1.0, 1), point(1.0, 1.0, 1)],
+                ));
+            }
+            let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+            let folded = reads[0].regions[0].cut.gain.clone().expect("a gain curve");
+            (0..4800)
+                .map(|i| folded.at(0.45 * rate + i as f64))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(edges(true), edges(false), "the mute's edges stay put");
     }
 
     /// **A region kept at its pitch is read stretched, by the algorithm the
