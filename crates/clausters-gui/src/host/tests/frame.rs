@@ -87,6 +87,78 @@ fn a_window_is_drawn_offscreen_and_read_back() {
     );
 }
 
+/// **The work of a dock stands on the window's ground**, as the work it
+/// holds did before its dock gathered it into one leaf: the group a work
+/// is drawn in has no wash of its own, while a panel beside it keeps its
+/// panel's ground. Skipped, and said so, where no adapter answers.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_dock_s_work_stands_on_the_window_s_ground() {
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+
+    let Ok(mut gpu) = pollster::block_on(Gpu::offscreen(400, 200, 1)) else {
+        eprintln!("no adapter on this machine: nothing to draw offscreen with");
+        return;
+    };
+    let mut host = crate::host::Host::new();
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: crate::host::protocol::GUI_DEF.into(),
+            args: vec![
+                OscType::Int(1),
+                OscType::String(
+                    r#"{"type":"window","w":400,"h":200,"margin":0,"status":0,"children":[
+                        {"id":5,"type":"dock","children":[
+                            {"id":10,"type":"layout","flow":"col","children":[
+                                {"id":11,"type":"label","text":"work","h":20}]},
+                            {"id":12,"type":"layout","title":"Panel","w":150,
+                             "remember":"panel","children":[
+                                {"id":13,"type":"label","text":"a","h":20}]}]}]}"#
+                        .into(),
+                ),
+            ],
+        }),
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+            std::net::Ipv4Addr::LOCALHOST,
+            9000,
+        ))),
+    );
+    let mut renderers = Renderers::new(&gpu.device, gpu.target());
+    let mut batches = Batches::new(&gpu.device, gpu.target());
+    let inputs = FrameInputs {
+        metrics: host.metrics_for(1),
+        ..FrameInputs::default()
+    };
+    let readback = capture(
+        &mut gpu,
+        &mut renderers,
+        &mut batches,
+        &mut HashMap::new(),
+        &mut HashMap::new(),
+        &mut HashMap::new(),
+        host.window_def(1).expect("the window is defined"),
+        &inputs,
+        &host.theme,
+    )
+    .expect("the window reads back");
+    readback.wait(&gpu.device).expect("the card maps it");
+    let (w, _, rgba) = readback.pixels();
+    let at = |x: usize, y: usize| {
+        let i = 4 * (y * w as usize + x);
+        [0, 1, 2].map(|c| i32::from(rgba[i + c]))
+    };
+    let near = |a: [i32; 3], b: [i32; 3]| (0..3).all(|c| (a[c] - b[c]).abs() <= 2);
+    let to_px = |c: [f32; 4]| [0, 1, 2].map(|i| (c[i] * 255.0).round() as i32);
+    let background = clear_color(&host.theme);
+    let ground = [background.r, background.g, background.b].map(|c| (c * 255.0).round() as i32);
+    assert!(near(at(120, 150), ground), "the work: {:?}", at(120, 150));
+    assert!(
+        near(at(330, 150), to_px(host.theme.panel)),
+        "the panel: {:?}",
+        at(330, 150)
+    );
+}
+
 /// **A frame of the kept picture is the single pass's frame**: a window
 /// of everything that moves, drawn with its live layers in their boxes
 /// over the kept picture, reads back as the same window drawn in one

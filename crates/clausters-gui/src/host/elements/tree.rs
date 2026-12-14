@@ -51,7 +51,8 @@ impl Widget {
     /// across it (its `w`, or its `h` above or under the work) and, for a
     /// band, how long what it shows is, and whether it starts folded
     /// (`dock_folded`). A group among them draws no strip of its own: its
-    /// title is its panel's bar.
+    /// title is its panel's bar; and the work, a group, no wash: it stands on
+    /// the window's ground.
     fn seed_dock(widget: &mut Widget, node: &GuiNode) {
         use crate::host::dock::{
             PaneLook, Side,
@@ -115,6 +116,7 @@ impl Widget {
             });
             if let WidgetKind::Panel { group, .. } = &mut child.kind {
                 group.docked = true;
+                group.work = at == 0;
             }
         }
         dock.seed(leaves);

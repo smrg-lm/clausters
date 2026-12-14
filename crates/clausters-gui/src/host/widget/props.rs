@@ -1094,6 +1094,10 @@ pub struct Group {
     /// **A panel of a dock**: its title is its panel's bar, which the dock
     /// draws, so the group draws no strip of its own.
     pub docked: bool,
+    /// **The work of a dock**: it stands on the window's ground, as the
+    /// work it holds did before its dock gathered it into one leaf, so the
+    /// group draws no wash of its own.
+    pub work: bool,
 }
 
 impl Group {
@@ -1115,6 +1119,7 @@ impl Group {
             large: props.get("large").and_then(truthy).unwrap_or(false),
             closed: !props.get("open").and_then(truthy).unwrap_or(true),
             docked: false,
+            work: false,
         }
     }
 

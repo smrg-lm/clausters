@@ -517,7 +517,7 @@ fn draw_group(
         if group.title.is_none() {
             return;
         }
-    } else {
+    } else if !group.work {
         mesh.rect(p.rect, th.panel);
     }
     if let (Some(title), Some(strip)) = (&group.title, chrome::title_strip(p)) {
