@@ -2366,6 +2366,24 @@ impl Fixture {
         self.editing
             .start(self.member, &request, None, &mut self.disk, &mut self.ids)
     }
+
+    /// **A point put by a hand on the last curve of the first track**, at
+    /// `value`, as the multitrack's `"points"` report (widget 40, `seq`): a
+    /// curve is made with none and drives nothing until one is put on it.
+    fn point_on_last_curve(&mut self, seq: i64, value: f64) -> Ran {
+        let curve = self.editor().multitrack().tracks[0]
+            .automation
+            .last()
+            .expect("a curve")
+            .id;
+        let linear = clausters_core::math::envshape::SHAPE_LINEAR;
+        self.gesture(
+            40,
+            seq,
+            "points",
+            json!([curve.0.to_string(), 0.0, value, linear, 0.0]),
+        )
+    }
 }
 
 /// **A Broadcast Wave keeps its time stamp** *(2026-12-11)*: its time
@@ -3507,12 +3525,17 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     // **a curve made by a gesture**: the window is composed again over its
     // bus after the answer, whose corrections were read before the engine
     // made it, so they cannot take the bus back off the views
-    let made = f.gesture(
+    f.gesture(
         40,
         7,
         "curve",
         json!([track.0.to_string(), format!("fx/{}/room", effect.id), 0.9]),
     );
+    // made with no points, it drives nothing, and the control is the hand's
+    let window = f.editor().clone().window(40, 41);
+    let control = find(&window, &|n| n["id"] == ids["fx:ctl:0"]).expect("the room's control");
+    assert!(control["reads"].is_null(), "a resting curve: {control}");
+    let made = f.point_on_last_curve(8, 0.9);
     let kinds: Vec<&str> = made
         .effects
         .iter()
@@ -3545,10 +3568,13 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     f.gesture(ids["fx:ctl:0"], 6, "release", json!([]));
     assert_eq!(room(&f), before, "held, not set");
 
-    // **the curve gone, the control is told it reads no bus** and draws
-    // no readout of its own, as a control no curve drives
+    // **the curve's points gone, the control is told it reads no bus** and
+    // draws no readout of its own, as a control no curve drives
     f.import(json!({"verb": "undo"}));
-    assert!(mt(&f).tracks[0].automation.is_empty(), "the curve undone");
+    assert!(
+        mt(&f).tracks[0].automation[0].points.is_empty(),
+        "the point undone"
+    );
     let corrected = f.editor().effects_corrections();
     let control = corrected
         .iter()
@@ -3797,6 +3823,7 @@ fn a_plugins_own_editor_moves_its_effects_parameter() {
         "curve",
         json!([track.0.to_string(), format!("fx/{effect}/param:7"), 0.9]),
     );
+    f.point_on_last_curve(5, 0.9);
     let before = value(&f);
     PLUGIN_EDITS.set(vec![moved("begin", 0.0), moved("parameter", 0.2)]);
     carry(&mut f);

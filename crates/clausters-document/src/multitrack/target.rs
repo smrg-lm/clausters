@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 use crate::NodeId;
 use crate::multitrack::edit::MultitrackIntent;
 use crate::multitrack::effects::ChainOwner;
-use crate::multitrack::{Automation, Multitrack};
+use crate::multitrack::{Automation, Multitrack, Region, Track};
 use crate::{Opaque, Point, Second};
 
 /// What a curve drives: a port of its holder's strip, or of a node the holder
@@ -186,33 +186,30 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), &
     }
 }
 
-/// **A curve over `port`, flat at `value` from `0` to `span`**, shown: what a
-/// hand asking for a port's curve gets before it draws on it. Its first
-/// segment has the port's shape ([`Port::default_shape`]), so a mute's is a
-/// step from the start.
-pub fn flat_curve(id: crate::NodeId, port: &Port, value: f64, span: f64) -> Automation<Second> {
-    flat(
-        id,
-        &CurveTarget::strip(port.name),
-        port.default_shape(),
-        value,
-        span,
-    )
-}
-
-/// A curve over `target`, named after its port, flat at `value` from `0` to
-/// `span`, its first segment of `shape`, shown.
-fn flat(
-    id: crate::NodeId,
-    target: &CurveTarget,
-    shape: i32,
-    value: f64,
-    span: f64,
-) -> Automation<Second> {
+/// **A curve over `target` with no points yet**, shown, named after its
+/// port: what a hand or a script asking for a parameter's curve gets. It
+/// drives nothing ([`Multitrack::curve_of`] asks for points), so the
+/// parameter's own value is what is heard and its controls stay the
+/// hand's; its lane draws that value as a resting line ([`resting_line`]),
+/// and the first point put on the lane starts the automation.
+pub fn blank_curve(id: crate::NodeId, target: &CurveTarget) -> Automation<Second> {
     let mut made = Automation::new(id, target.write());
     made.name = Some(target.port.clone());
     made.visible = true;
-    made.points = vec![
+    made
+}
+
+/// **The line a curve with no points is drawn as**: flat at `value` from
+/// `0` to `span`, its first segment of the port's shape
+/// ([`Port::default_shape`], so a mute's is a step) or linear for an
+/// effect's control. A hand that moves it, or puts a point on it, writes
+/// its points into the curve.
+pub fn resting_line(target: &CurveTarget, value: f64, span: f64) -> Vec<Point<Second>> {
+    let shape = match (&target.owner, ports::strip_port(&target.port)) {
+        (None, Some(port)) => port.default_shape(),
+        _ => clausters_core::math::envshape::SHAPE_LINEAR,
+    };
+    vec![
         Point {
             at: Second(0.0),
             value,
@@ -227,8 +224,96 @@ fn flat(
             value,
             data: Opaque::none(),
         },
-    ];
-    made
+    ]
+}
+
+/// **How far a track's curve reaches**: the end of the last region on any
+/// track, and a second where nothing is placed, so a line over an empty
+/// multitrack is still a line.
+pub fn track_span(multitrack: &Multitrack) -> f64 {
+    multitrack
+        .tracks
+        .iter()
+        .flat_map(|t| &t.take_lanes)
+        .flat_map(|lane| &lane.regions)
+        .map(|region| region.end().0)
+        .fold(1.0f64, f64::max)
+}
+
+/// **The value `port` of a track's strip stands at now**: the track's own
+/// field for a port it has one for, the table's initial value otherwise.
+pub fn track_value(track: &Track, port: &Port) -> f64 {
+    match port.name {
+        mixer::GAIN => super::picture::level_of(track),
+        mixer::PAN => track.pan,
+        mixer::WIDTH => track.width,
+        mixer::MUTE => f64::from(u8::from(track.muted)),
+        _ => port.initial,
+    }
+}
+
+/// **The value `port` of a region's strip stands at now**, as
+/// [`track_value`] reads a track's.
+pub fn region_value(region: &Region, port: &Port) -> f64 {
+    match port.name {
+        mixer::GAIN => region.level,
+        mixer::PAN => region.pan,
+        mixer::MUTE => f64::from(u8::from(region.muted)),
+        _ => port.initial,
+    }
+}
+
+/// **The value the parameter a curve targets stands at without it**: a
+/// port of the holder's strip by [`track_value`] or [`region_value`], a
+/// control of one of its effects by the value the effect holds. `None`
+/// for a target that names neither, or a control the effect holds no
+/// value of.
+fn resting_value(
+    curve: &Automation<Second>,
+    strip: impl Fn(&Port) -> f64,
+    effects: &[super::Effect],
+) -> Option<f64> {
+    let target = CurveTarget::read(&curve.target)?;
+    match &target.owner {
+        None => ports::strip_port(&target.port).map(strip),
+        Some(owner) => {
+            let effect: u64 = owner.strip_prefix("fx/")?.parse().ok()?;
+            let effect = effects.iter().find(|e| e.id == effect)?;
+            effect.values.get(&target.port).copied()
+        }
+    }
+}
+
+/// **A track's curve as it is drawn**: its points, or its resting line
+/// where it has none.
+pub fn track_points(
+    multitrack: &Multitrack,
+    track: &Track,
+    curve: &Automation<Second>,
+) -> Option<Vec<Point<Second>>> {
+    if !curve.points.is_empty() {
+        return None;
+    }
+    let value = resting_value(curve, |port| track_value(track, port), &track.effects)?;
+    Some(resting_line(
+        &CurveTarget::read(&curve.target)?,
+        value,
+        track_span(multitrack),
+    ))
+}
+
+/// **A region's curve as it is drawn**: its resting line where it has no
+/// points, across the region.
+pub fn region_points(region: &Region, curve: &Automation<Second>) -> Option<Vec<Point<Second>>> {
+    if !curve.points.is_empty() {
+        return None;
+    }
+    let value = resting_value(curve, |port| region_value(region, port), &region.effects)?;
+    Some(resting_line(
+        &CurveTarget::read(&curve.target)?,
+        value,
+        region.length.0,
+    ))
 }
 
 /// **The edit that gives `owner` a curve over its strip's `port`**: a track's
@@ -273,39 +358,20 @@ pub fn add_curve(
         if let Some(held) = driving(&track.automation) {
             return shown(held);
         }
-        let value = match port.name {
-            mixer::GAIN => super::picture::level_of(track),
-            mixer::PAN => track.pan,
-            mixer::WIDTH => track.width,
-            mixer::MUTE => f64::from(u8::from(track.muted)),
-            _ => port.initial,
-        };
-        let span = multitrack
-            .tracks
-            .iter()
-            .flat_map(|t| &t.take_lanes)
-            .flat_map(|lane| &lane.regions)
-            .map(|region| region.end().0)
-            .fold(1.0f64, f64::max);
         let mut tracks = multitrack.tracks.clone();
         let held = tracks.iter_mut().find(|t| t.id == owner)?;
-        held.automation.push(flat_curve(id, port, value, span));
+        held.automation
+            .push(blank_curve(id, &CurveTarget::strip(port.name)));
         return Some(MultitrackIntent::SetTracks { tracks });
     }
     let (_, lane, region) = multitrack.locate(owner)?;
     if let Some(held) = driving(&region.automation) {
         return shown(held);
     }
-    let value = match port.name {
-        mixer::GAIN => region.level,
-        mixer::PAN => region.pan,
-        mixer::MUTE => f64::from(u8::from(region.muted)),
-        _ => port.initial,
-    };
     let mut regions = lane.regions.clone();
     let held = regions.iter_mut().find(|r| r.id == owner)?;
     held.automation
-        .push(flat_curve(id, port, value, region.length.0));
+        .push(blank_curve(id, &CurveTarget::strip(port.name)));
     Some(MultitrackIntent::SetTakeLane {
         take_lane: lane.id,
         regions,
@@ -313,9 +379,12 @@ pub fn add_curve(
 }
 
 /// **The edit that gives `owner` a curve over `control` of its effect
-/// `effect`**, flat at the effect's value of it or at `default`, across
-/// the multitrack for a track and across the region for a region; where
-/// the owner has one already, the edit only shows it.
+/// `effect`**, with no points, across the multitrack for a track and
+/// across the region for a region; where the owner has one already, the
+/// edit only shows it. Where the effect leaves the control at the def's
+/// value, the edit writes `default` (that value, which only the catalog
+/// knows) into the effect, so the curve's resting line has a value to
+/// stand at and nothing heard changes.
 fn add_effect_curve(
     multitrack: &Multitrack,
     owner: crate::NodeId,
@@ -338,38 +407,33 @@ fn add_effect_curve(
                 })
             })
     };
-    let value = |chain: &[super::Effect]| {
-        let effect = chain.iter().find(|e| e.id == effect)?;
-        effect.values.get(control).copied().or(default)
+    // the control's value, written where the effect left it at the def's
+    let valued = |chain: &mut [super::Effect]| -> Option<()> {
+        let effect = chain.iter_mut().find(|e| e.id == effect)?;
+        if !effect.values.contains_key(control) {
+            effect.values.insert(control.to_string(), default?);
+        }
+        Some(())
     };
     let id = crate::NodeId(super::picture::fresh_id(multitrack));
-    let linear = clausters_core::math::envshape::SHAPE_LINEAR;
     if let Some(track) = multitrack.track(owner) {
         if let Some(shown) = held(&track.automation) {
             return shown;
         }
-        let value = value(&track.effects)?;
-        let span = multitrack
-            .tracks
-            .iter()
-            .flat_map(|t| &t.take_lanes)
-            .flat_map(|lane| &lane.regions)
-            .map(|region| region.end().0)
-            .fold(1.0f64, f64::max);
         let mut tracks = multitrack.tracks.clone();
         let made = tracks.iter_mut().find(|t| t.id == owner)?;
-        made.automation.push(flat(id, &target, linear, value, span));
+        valued(&mut made.effects)?;
+        made.automation.push(blank_curve(id, &target));
         return Some(MultitrackIntent::SetTracks { tracks });
     }
     let (_, lane, region) = multitrack.locate(owner)?;
     if let Some(shown) = held(&region.automation) {
         return shown;
     }
-    let value = value(&region.effects)?;
     let mut regions = lane.regions.clone();
     let made = regions.iter_mut().find(|r| r.id == owner)?;
-    made.automation
-        .push(flat(id, &target, linear, value, region.length.0));
+    valued(&mut made.effects)?;
+    made.automation.push(blank_curve(id, &target));
     Some(MultitrackIntent::SetTakeLane {
         take_lane: lane.id,
         regions,
@@ -576,7 +640,7 @@ mod tests {
     }
 
     #[test]
-    fn a_port_s_curve_is_added_flat_at_its_value_and_shown_once() {
+    fn a_port_s_curve_is_added_blank_and_drawn_at_its_value_and_shown_once() {
         let mut multitrack = muted();
         multitrack.tracks[0].pan = -0.5;
         let intent = add_curve(&multitrack, NodeId(1), "pan", None).expect("a curve");
@@ -586,7 +650,18 @@ mod tests {
             CurveTarget::read(&curve.target),
             Some(CurveTarget::strip("pan"))
         );
-        assert!(curve.visible && curve.points.iter().all(|p| p.value == -0.5));
+        assert!(curve.visible && curve.points.is_empty(), "no points yet");
+        let pan = Parameter::strip(
+            crate::multitrack::effects::ChainOwner::Track(NodeId(1)),
+            "pan",
+        );
+        assert!(multitrack.curve_of(&pan).is_none(), "it drives nothing");
+        let drawn = drawn(&multitrack, curve.id);
+        assert!(drawn.resting && drawn.points.len() == 2);
+        assert!(
+            drawn.points.iter().all(|p| p.value == -0.5),
+            "the track's pan"
+        );
         // Asked again, there is nothing to add and nothing to show.
         assert!(add_curve(&multitrack, NodeId(1), "pan", None).is_none());
         assert!(
@@ -600,7 +675,16 @@ mod tests {
         assert!(set(&mut fresh, intent).applied);
     }
 
-    /// **A control of an effect is a curve target**: flat at the effect's
+    /// The picture of the curve `id`, as its lane draws it.
+    fn drawn(multitrack: &Multitrack, id: NodeId) -> crate::multitrack::picture::Curve {
+        crate::multitrack::picture::curves(multitrack)
+            .into_iter()
+            .chain(crate::multitrack::picture::layers(multitrack))
+            .find(|c| c.automation == id)
+            .expect("drawn")
+    }
+
+    /// **A control of an effect is a curve target**: drawn at the effect's
     /// value of it, or at the def's where the effect leaves it there, and
     /// none for an effect the chain has not or a value nobody gives.
     #[test]
@@ -619,12 +703,22 @@ mod tests {
                 port: "freq".into()
             })
         );
-        assert!(curve.visible && curve.points.iter().all(|p| p.value == 600.0));
+        assert!(curve.visible && curve.points.is_empty());
+        let id = curve.id;
+        assert!(
+            drawn(&multitrack, id)
+                .points
+                .iter()
+                .all(|p| p.value == 600.0)
+        );
         assert!(add_curve(&multitrack, NodeId(1), "fx/2/freq", None).is_none());
-        // the def's value, which only the caller knows
+        // the def's value, which only the caller knows, kept in the effect
         assert!(add_curve(&multitrack, NodeId(1), "fx/2/q", None).is_none());
         let intent = add_curve(&multitrack, NodeId(1), "fx/2/q", Some(0.7)).expect("a curve");
         assert!(set(&mut multitrack, intent).applied);
+        assert_eq!(multitrack.tracks[0].effects[0].values.get("q"), Some(&0.7));
+        let q = multitrack.tracks[0].automation.last().expect("added").id;
+        assert!(drawn(&multitrack, q).points.iter().all(|p| p.value == 0.7));
         assert!(add_curve(&multitrack, NodeId(1), "fx/9/q", Some(0.7)).is_none());
     }
 

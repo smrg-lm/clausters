@@ -188,7 +188,7 @@ def test_a_curve_is_named_by_its_owner_and_port():
     assert "pan" not in track.extra and "color" not in track.extra
     pan = track.automation.add("pan")
     assert pan.port == "pan" and pan.visible
-    assert {p["value"] for p in pan.points} == {-0.5}, "flat at the pan it had"
+    assert pan.points == [], "no points yet: it drives nothing until one is put"
     assert track.automation.find("pan") is pan
     assert track.automation.add("pan") is pan, "one curve per port"
     assert track.automation.find("width") is None
@@ -197,7 +197,7 @@ def test_a_curve_is_named_by_its_owner_and_port():
     with pytest.raises(ValueError):
         track.automation.add("mute", [(0.0, 0.0), (1.0, 1.0)])  # a ramp
     mute = track.automation.add("mute")
-    assert mute.points[0]["data"]["shape"] == 8, "a hold"
+    assert mute.port == "mute" and mute.points == []
     with pytest.raises(ValueError, match="no port"):
         track.automation.add("volume")
 

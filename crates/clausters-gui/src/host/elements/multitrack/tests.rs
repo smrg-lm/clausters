@@ -3166,6 +3166,10 @@ fn a_curve_s_row_turns_it_off_and_removes_it() {
         ("curve_enable:5:1".to_string(), Some(false)),
         "off, and its pick turns it on"
     );
+    // a curve with no points yet is told apart from one turned off: drawn
+    // quiet as well, its row named as it is
+    assert!(mt.set("resting", &serde_json::json!("5")));
+    assert!(mt.is_resting("5"));
 }
 
 /// **A control of an owner's effect is a curve target too**: the menu

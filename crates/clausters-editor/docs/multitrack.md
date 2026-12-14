@@ -27,7 +27,12 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   of the multitrack.
 - **The header** has the track's name, its **mute** and **solo** switches,
   three dials for its **volume**, **pan** and **width**, and an **A** that
-  shows or hides the track's automation rows under it. A dial turns with a
+  shows or hides the track's automation rows under it. On a track with no
+  curve it opens a volume lane, which draws the track's level as a dimmed
+  resting line and automates nothing: the first point put on the line
+  (Ctrl+click) or a point of it dragged starts the automation, and from
+  then on the fader follows the curve. A curve added from a menu starts
+  the same way. A dial turns with a
   drag up or down, and a double click puts it back at its default: unity
   for the volume and the width, the centre for the pan. A track's color is a strip down the left edge of its
   header, and its boxes that have no color of their own are tinted with it.

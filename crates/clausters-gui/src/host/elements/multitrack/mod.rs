@@ -336,6 +336,10 @@ pub struct Multitrack {
     /// **Which curves are turned off**, by name: drawn in quieter roles and
     /// edited as any other, driving nothing (the `off` prop).
     off: Vec<String>,
+    /// **Which curves have no points yet**, by name: drawn as their
+    /// parameter's resting line in quieter roles, driving nothing until a
+    /// point is put on them (the `resting` prop).
+    resting: Vec<String>,
     /// The curve a press handed the drag to, and its break-points as they stood
     /// when the press landed -- what says on release whether anything changed.
     holding: Option<(String, Value)>,
@@ -459,6 +463,7 @@ impl Default for Multitrack {
             layer: None,
             hidden: Vec::new(),
             off: Vec::new(),
+            resting: Vec::new(),
             holding: None,
             loops: Vec::new(),
             frozen: None,

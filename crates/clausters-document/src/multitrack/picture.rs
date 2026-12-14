@@ -283,6 +283,11 @@ pub struct Curve {
     pub visible: bool,
     /// Whether the curve is being applied.
     pub enabled: bool,
+    /// **A curve with no points yet**, drawn as the line its parameter's
+    /// value makes ([`super::target::resting_line`]): `points` is that line,
+    /// and the curve drives nothing until a hand writes points into it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resting: bool,
 }
 
 /// The **track automations**: one row of its own under each track that has one.
@@ -290,7 +295,15 @@ pub fn curves(multitrack: &Multitrack) -> Vec<Curve> {
     multitrack
         .tracks
         .iter()
-        .flat_map(|track| track.automation.iter().map(|a| curve(a, track.id)))
+        .flat_map(|track| {
+            track.automation.iter().map(|a| {
+                curve(
+                    a,
+                    track.id,
+                    super::target::track_points(multitrack, track, a),
+                )
+            })
+        })
         .collect()
 }
 
@@ -304,11 +317,22 @@ pub fn layers(multitrack: &Multitrack) -> Vec<Curve> {
         .iter()
         .filter_map(active_take_lane)
         .flat_map(|lane| &lane.regions)
-        .flat_map(|region| region.automation.iter().map(|a| curve(a, region.id)))
+        .flat_map(|region| {
+            region
+                .automation
+                .iter()
+                .map(|a| curve(a, region.id, super::target::region_points(region, a)))
+        })
         .collect()
 }
 
-fn curve(automation: &Automation<Second>, owner: NodeId) -> Curve {
+/// The picture of `automation` on `owner`, drawn as `resting` where it has
+/// no points of its own.
+fn curve(
+    automation: &Automation<Second>,
+    owner: NodeId,
+    resting: Option<Vec<Point<Second>>>,
+) -> Curve {
     Curve {
         automation: automation.id,
         owner,
@@ -317,7 +341,8 @@ fn curve(automation: &Automation<Second>, owner: NodeId) -> Curve {
             .clone()
             .unwrap_or_else(|| format!("automation {}", automation.id.0)),
         target: automation.target.clone(),
-        points: automation.points.clone(),
+        resting: resting.is_some(),
+        points: resting.unwrap_or_else(|| automation.points.clone()),
         visible: automation.visible,
         enabled: automation.enabled,
     }
@@ -381,7 +406,17 @@ pub fn read_points(multitrack: &Multitrack, reported: &[Curved]) -> Vec<Multitra
 }
 
 /// The `"points"` report read curve by curve, each its own edit.
+///
+/// A curve with no points is compared with the resting line it was drawn
+/// as, so a report that carries that line back unmoved is no edit, and one
+/// that moved it, or put a point on it, writes its points into the curve.
 fn read_points_alone(multitrack: &Multitrack, reported: &[Curved]) -> Vec<MultitrackIntent> {
+    let drawn: std::collections::HashMap<NodeId, Vec<Point<Second>>> = curves(multitrack)
+        .into_iter()
+        .chain(layers(multitrack))
+        .filter(|curve| curve.resting)
+        .map(|curve| (curve.automation, curve.points))
+        .collect();
     reported
         .iter()
         .flat_map(|curve| {
@@ -394,7 +429,8 @@ fn read_points_alone(multitrack: &Multitrack, reported: &[Curved]) -> Vec<Multit
             let Some(held) = multitrack.automation(id) else {
                 return Vec::new();
             };
-            (!same_points(&held.points, &curve.points))
+            let held = drawn.get(&id).unwrap_or(&held.points);
+            (!same_points(held, &curve.points))
                 .then(|| MultitrackIntent::SetAutomation {
                     automation: id,
                     points: curve.points.clone(),
@@ -625,16 +661,6 @@ fn unity() -> f64 {
 /// wire has no gesture for it yet.
 pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackIntent> {
     let mut next = fresh_id(multitrack);
-    // **How far the multitrack reaches**, for a curve that has to span it. A multitrack
-    // with nothing on it has no extent, and a flat line over nothing would be a
-    // row with one point in the corner.
-    let span = multitrack
-        .tracks
-        .iter()
-        .flat_map(|track| track.take_lanes.iter())
-        .flat_map(|lane| lane.regions.iter())
-        .map(|region| region.end().0)
-        .fold(0.0f64, f64::max);
     let mut tracks: Vec<Track> = Vec::with_capacity(reported.len());
     for strip in reported {
         let held = strip
@@ -659,40 +685,6 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
         };
         track.muted = strip.mute;
         track.soloed = strip.solo;
-        // **Only when the toggle actually moved.** A row reports its automation
-        // as shown when *any* of its curves is, so writing every curve on every
-        // report would flatten a track that shows one and hides another the
-        // first time somebody moved its fader -- and would make a multitrack that
-        // changed nothing look edited.
-        if track.automation.iter().any(|a| a.visible) != strip.curves {
-            // **Asking to see what is not there makes it.** A track with no
-            // automation has nothing to show, and the toggle is how one is
-            // added -- the same way a double click under the last header adds a track
-            // rather than opening a dialogue about one. It is the *gain*
-            // curve, flat at unity across the multitrack, because that is the one
-            // every track has a port for and the one a hand reaches for first.
-            //
-            // Provisional, and the shape rather than the design: what a track
-            // may automate is its own question (a port list, a plugin's
-            // parameters) and this is the smallest thing that makes a
-            // multitrack with automation editable while that is worked out.
-            if track.automation.is_empty() && strip.curves {
-                let gain = clausters_core::graphs::mixer::ports::strip_port(
-                    clausters_core::graphs::mixer::GAIN,
-                )
-                .expect("the strip has a gain");
-                track.automation.push(super::target::flat_curve(
-                    NodeId(next),
-                    gain,
-                    1.0,
-                    span.max(1.0),
-                ));
-                next += 1;
-            }
-            for curve in &mut track.automation {
-                curve.visible = strip.curves;
-            }
-        }
         // **Only when it moved, and moved is measured at the width the wire
         // carries** *(found 2026-09-12 by use: a window that had just opened
         // recorded an edit per track before a hand touched it)*. A fader is an
@@ -719,6 +711,31 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
             // leaving it would be two answers to one question.
             if let Some(table) = track.config.0.as_object_mut() {
                 table.remove(LEVEL);
+            }
+        }
+        // **Only when the toggle actually moved.** A row reports its automation
+        // as shown when *any* of its curves is, so writing every curve on every
+        // report would flatten a track that shows one and hides another the
+        // first time somebody moved its fader -- and would make a multitrack that
+        // changed nothing look edited.
+        if track.automation.iter().any(|a| a.visible) != strip.curves {
+            // **Asking to see what is not there opens its lane.** A track
+            // with no automation has nothing to show, so the toggle gives it
+            // the *gain* curve, the one every track has a port for and the
+            // one a hand reaches for first, with no points, as every curve
+            // is made ([`super::target::add_curve`]): its lane draws the
+            // track's level as a resting line, and nothing is automated,
+            // nor any control taken from the hand, until a point is put on
+            // it.
+            if track.automation.is_empty() && strip.curves {
+                track.automation.push(super::target::blank_curve(
+                    NodeId(next),
+                    &super::target::CurveTarget::strip(clausters_core::graphs::mixer::GAIN),
+                ));
+                next += 1;
+            }
+            for curve in &mut track.automation {
+                curve.visible = strip.curves;
             }
         }
         tracks.push(track);
@@ -2103,6 +2120,73 @@ mod tests {
         // put it at.
         let moved = Strip { gain: 0.5, ..held };
         assert_eq!(read_rows(&multitrack, &[moved]).len(), 1);
+    }
+
+    /// **A header's automation toggle opens a lane, and automates
+    /// nothing**: on a track with no curve it makes the gain curve with no
+    /// points, drawn as a resting line at the track's level, never at unity.
+    /// The line carried back unmoved is no edit; a point put on it writes
+    /// the curve, which then drives the track.
+    #[test]
+    fn a_header_s_toggle_opens_a_resting_gain_lane_at_the_track_s_level() {
+        let mut multitrack = multitrack();
+        multitrack.tracks[0].automation.clear();
+        multitrack.tracks[0].level = 0.36;
+        let shown = Strip {
+            name: "1".into(),
+            mute: false,
+            solo: false,
+            gain: 0.36,
+            curves: true,
+            pan: 0.0,
+            width: 1.0,
+        };
+        for intent in read_rows(&multitrack, &[shown]) {
+            assert!(
+                edit::apply(
+                    &mut multitrack,
+                    &intent,
+                    &Against::unstated(),
+                    &Rules::none()
+                )
+                .applied
+            );
+        }
+        let curve = &multitrack.tracks[0].automation[0];
+        assert!(curve.visible && curve.points.is_empty());
+        let gain = super::super::target::Parameter::strip(
+            crate::multitrack::effects::ChainOwner::Track(NodeId(1)),
+            "gain",
+        );
+        assert!(multitrack.curve_of(&gain).is_none(), "nothing automated");
+        let drawn = curves(&multitrack).remove(0);
+        assert!(drawn.resting);
+        assert!(drawn.points.iter().all(|p| p.value == 0.36));
+        let name = drawn.automation.0.to_string();
+        let back = Curved {
+            name: name.clone(),
+            points: drawn.points.clone(),
+        };
+        assert!(read_points(&multitrack, &[back]).is_empty(), "looked at");
+        let mut points = drawn.points.clone();
+        points[1].value = 0.8;
+        let moved = read_points(&multitrack, &[Curved { name, points }]);
+        assert_eq!(moved.len(), 1, "a hand on the line writes the curve");
+        for intent in &moved {
+            assert!(
+                edit::apply(
+                    &mut multitrack,
+                    intent,
+                    &Against::unstated(),
+                    &Rules::none()
+                )
+                .applied
+            );
+        }
+        assert!(
+            multitrack.curve_of(&gain).is_some(),
+            "and it drives the track"
+        );
     }
 
     /// **A rows report is the tracks, whole.** A name that is an id is that

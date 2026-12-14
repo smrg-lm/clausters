@@ -426,6 +426,12 @@ impl Multitrack {
         self.off.iter().any(|o| o == name)
     }
 
+    /// Whether a curve has no points yet: it is drawn as its parameter's
+    /// resting line and drives nothing.
+    pub(super) fn is_resting(&self, name: &str) -> bool {
+        self.resting.iter().any(|o| o == name)
+    }
+
     /// **Every curve over a port that only steps edits as steps** (a mute's):
     /// the body of each curve the `targets` prop names a toggle or a stepped
     /// port of, by the strip's table.

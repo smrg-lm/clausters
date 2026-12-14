@@ -369,9 +369,10 @@ impl Multitrack {
         {
             // **a curve turned off is drawn in quieter roles**, as a
             // control out of the hand's reach is: it is there, edited,
-            // and drives nothing
+            // and drives nothing; so is one with no points yet, drawn as
+            // its parameter's resting line until a point is put on it
             if let Some(body) = self.bodies.get(name) {
-                if self.is_off(name) {
+                if self.is_off(name) || self.is_resting(name) {
                     let (mesh, m, theme) = d.parts();
                     let quiet = theme.disabled();
                     body.draw_body(&mut Draw::new(mesh, m, &quiet), rect, &space);

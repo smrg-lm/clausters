@@ -189,10 +189,11 @@ fn gain_and_mute(planned: &[super::nodes::PlannedCurve]) -> Option<Curve> {
 /// over it, which the take has no place for -- its clip pans it, as a
 /// client's playback does ([`super::nodes::plan_fed`]).
 pub fn reads_apart(region: &crate::multitrack::Region) -> bool {
-    let panned = region
-        .automation
-        .iter()
-        .any(|curve| curve.enabled && super::nodes::curve_port(curve) == Some(mixer::PAN));
+    let panned = region.automation.iter().any(|curve| {
+        curve.enabled
+            && !curve.points.is_empty()
+            && super::nodes::curve_port(curve) == Some(mixer::PAN)
+    });
     !region.effects.is_empty() || region.pan != 0.0 || panned
 }
 

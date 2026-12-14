@@ -280,6 +280,15 @@ code that keeps it lives.
   (`multitrack::editor::parameters`). *(Found 2026-12-10: a fader moved
   in the mixer left the header's dial where it was; over a curve the
   dial read the curve and the fader the track's own value, 1 and 0.36.)*
+  **A curve is made with no points, and showing one automates nothing.**
+  From every place that makes one (a header's automation switch on a track
+  with none, a menu, a script) it is a lane that draws its parameter's
+  value as a resting line, in quieter roles; it drives nothing, so what is
+  heard and the controls stay as they were, and the first point a hand
+  puts on the line, or a point it moves, starts the automation. The
+  header's switch only shows and hides. *(Found 2026-12-14: a header's
+  switch made a track's volume curve flat at unity, and a fader at 0.36
+  jumped to 1 and was taken from the hand the moment its lane was shown.)*
   **A view that reads a bus stays on it whatever value it is sent**: an
   edit anywhere corrects every view with the document's value, and a view
   over a curve that took it was drawn at the value the curve overrides

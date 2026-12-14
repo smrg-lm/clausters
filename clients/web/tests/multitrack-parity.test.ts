@@ -405,8 +405,7 @@ test("a curve is named by its owner and port", () => {
     const pan = t.automation.add("pan");
     assert.equal(pan.port, "pan");
     assert.ok(pan.visible);
-    assert.deepEqual(new Set(pan.points.map((p) => (p as { value: number }).value)), new Set([-0.5]),
-        "flat at the pan it had");
+    assert.deepEqual(pan.points, [], "no points yet: it drives nothing until one is put");
     assert.equal(t.automation.find("pan"), pan);
     assert.equal(t.automation.add("pan"), pan, "one curve per port");
     assert.equal(t.automation.find("width"), null);
@@ -415,7 +414,8 @@ test("a curve is named by its owner and port", () => {
     assert.deepEqual(drawn.target, { port: "pan" });
     assert.throws(() => t.automation.add("mute", { points: [[0, 0], [1, 1]] }));
     const mute = t.automation.add("mute");
-    assert.equal(((mute.points[0] as { data: { shape: number } }).data).shape, 8, "a hold");
+    assert.equal(mute.port, "mute");
+    assert.deepEqual(mute.points, []);
     assert.throws(() => t.automation.add("volume"), /no port/);
 });
 

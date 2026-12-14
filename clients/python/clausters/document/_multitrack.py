@@ -1953,9 +1953,10 @@ class Curves:
 
         **A port's name alone** (``"pan"``) is a curve over that port of the
         holder's strip: with ``points`` it is those, and with none it is the
-        curve a hand's menu makes, shown and flat at the value the port stands
-        at now -- or, where the holder has one over that port already, that
-        one, shown."""
+        curve a hand's menu makes, shown and with no points yet: it drives
+        nothing, its lane draws the value the port stands at as a resting
+        line, and the first point put on it starts the automation -- or,
+        where the holder has one over that port already, that one, shown."""
         if isinstance(target, str) and not points:
             kind, id = self._scope
             asked = self._multitrack._mt.call("curve", owner=int(id), port=target)

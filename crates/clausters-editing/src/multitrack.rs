@@ -542,6 +542,22 @@ pub fn off(multitrack: &Multitrack) -> String {
     names.join(" ")
 }
 
+/// **The curves with no points yet**, by name, space-separated: the
+/// `resting` prop. Each is drawn as the line its parameter's value makes,
+/// in quieter roles, and drives nothing until a hand puts a point on it.
+pub fn resting(multitrack: &Multitrack) -> String {
+    let mut names = Vec::new();
+    for curve in picture::curves(multitrack)
+        .iter()
+        .chain(&picture::layers(multitrack))
+    {
+        if curve.resting {
+            names.push(curve.automation.0.to_string());
+        }
+    }
+    names.join(" ")
+}
+
 /// The automations a hand has folded away, by name -- **read out of the multitrack**,
 /// because which curves a person had showing is part of reopening the multitrack as
 /// they left it.
@@ -566,7 +582,7 @@ pub fn hidden(multitrack: &Multitrack) -> String {
 pub fn automated(multitrack: &Multitrack) -> Vec<Value> {
     picture::curves(multitrack)
         .iter()
-        .filter(|curve| curve.enabled && !curve.points.is_empty())
+        .filter(|curve| curve.enabled && !curve.resting && !curve.points.is_empty())
         .filter_map(|curve| {
             let target = clausters_document::multitrack::target::CurveTarget::read(&curve.target)?;
             if target.owner.is_some() {
@@ -993,6 +1009,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("points".into(), Value::Array(points));
     out.insert("hidden".into(), json!(hidden(multitrack)));
     out.insert("off".into(), json!(off(multitrack)));
+    out.insert("resting".into(), json!(resting(multitrack)));
     out.insert("automated".into(), Value::Array(automated(multitrack)));
     out.insert("loops".into(), json!(loops(multitrack)));
     out.insert("frozen".into(), json!(frozen(multitrack)));
@@ -3016,7 +3033,7 @@ mod tests {
     }
 
     #[test]
-    fn asking_a_bare_track_to_show_its_automation_makes_one() {
+    fn asking_a_bare_track_to_show_its_automation_opens_a_resting_lane() {
         let mut multitrack = Multitrack::default();
         let mut track = Track::new(NodeId(1), NodeId(2));
         track.take_lanes[0].regions.push(Region::new(
@@ -3049,26 +3066,18 @@ mod tests {
         assert_eq!(made[0].name.as_deref(), Some("gain"));
         assert_eq!(made[0].target.0["port"], json!("gain"));
         assert!(made[0].visible && made[0].enabled);
-        // **Flat at unity across the multitrack**, so there is a line to grab and
-        // nothing is heard differently for having asked.
-        assert_eq!(
-            made[0]
-                .points
-                .iter()
-                .map(|p| (p.at.0, p.value))
-                .collect::<Vec<_>>(),
-            vec![(0.0, 1.0), (4.0, 1.0)]
-        );
+        // **No points: a lane, not automation.** It is drawn as a resting
+        // line at the track's level, named in `resting`, and nothing is heard
+        // differently for having asked.
+        assert!(made[0].points.is_empty());
         assert_ne!(made[0].id, NodeId(3), "and an id nothing else is using");
-
-        // It is **heard**: a curve with a port and points reaches the plan,
-        // which is what makes the toggle a document edit rather than a view's.
         let mut multitrack = multitrack.clone();
         multitrack.tracks = tracks.clone();
+        assert_eq!(resting(&multitrack), made[0].id.0.to_string());
         let plan =
             clausters_document::multitrack::nodes::plan(&multitrack, 48_000.0, &HashMap::new());
-        assert_eq!(plan.tracks[0].curves.len(), 1, "the server gets the curve");
-        assert_eq!(plan.tracks[0].curves[0].port, "gain");
+        assert!(plan.tracks[0].curves.is_empty(), "the server gets no curve");
+        assert!(automated(&multitrack).is_empty(), "no control is taken");
 
         // And the second press hides it rather than making a second.
         let drawn = super::tracks(&multitrack);
@@ -3081,15 +3090,7 @@ mod tests {
         };
         assert_eq!(tracks[0].automation.len(), 1, "the same one");
         assert!(!tracks[0].automation[0].visible);
-        // Hidden is a view's word: it still sounds.
-        let mut hidden = multitrack.clone();
-        hidden.tracks = tracks.clone();
-        let plan = clausters_document::multitrack::nodes::plan(&hidden, 48_000.0, &HashMap::new());
-        assert_eq!(
-            plan.tracks[0].curves.len(),
-            1,
-            "a curve nobody is looking at is a curve that is still applied"
-        );
+        assert!(read(&multitrack, "tracks", &drawn, &look).is_empty());
     }
 
     /// **A source the multitrack stopped naming is still a source** *(found
