@@ -3384,6 +3384,43 @@ itself, and its last milestone counts what went.
   the MIDI C ABI to v6. Both clients read and set
   `EventSequence.markers`.
 
+- ✅ **The views follow the playing cursor** *(2026-12-14, the user)*.
+  Nothing keeps the cursor in view while the multitrack or the audio editor
+  plays: it walks off the window's edge and the lanes stay where they were.
+  The field's convention is a mode of the transport, shared by every window
+  over the same time axis: no following; **page**, the view turning a page
+  when the cursor reaches the edge; and **continuous**, the cursor standing
+  still (at the middle) and the lanes, the ruler and the take moving under
+  it; and a hand that scrolls or edits suspends it until the next pass.
+  What it has to settle: the mode as a verb both clients call and the tool
+  and menu entry that call it, whether it is a window's or the document's,
+  and what each editor follows when two windows show the same take. **Its
+  drawing comes first**: a continuous follow scrolls the view on every
+  frame, and the host has to draw that without drawing the window whole,
+  which `crates/clausters-gui/PLAN.md` holds ("A time axis that scrolls on
+  every frame", Future directions). Its design settled there that the host
+  keeps the mode on a navigation group and moves the view itself, so the
+  verb here sets a group's mode, and what is left to decide is whose state
+  that is (the window's, or the document's, saved with it) and what a
+  second window over the same take follows.
+  *Done 2026-12-14.* Decided with it: the mode is **window state**, like
+  the ruler's unit, recorded nowhere and off until chosen, and each of two
+  windows over one take follows its own axis; the verbs are `follow_off`,
+  `follow_page` and `follow_continuous` (`crate::follow`), choices of
+  every window's scope shown in a View > Follow submenu of the audio
+  editor, the multitrack and the roll, and both clients set it as they set
+  the ruler (`follow` in Python, `follow()`/`setFollow()` in the web
+  client). The window states the mode on its time ruler, a member of its
+  navigation group (`TimeRuler::follow`, the axis' `follow` key), and the
+  host moves the group's view from the transport on each tick
+  (`Host::follow_heads`), holds it for the pass when a hand pans, zooms or
+  drags on it, and tells the owner the view a pass left when the stop is
+  set. The score editor has no time ruler and no mode. Until the scroll
+  frame of `crates/clausters-gui/PLAN.md` ("A time axis that scrolls on
+  every frame") is built, a view that follows continuously is drawn whole
+  on every tick it moves.
+
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

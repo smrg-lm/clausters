@@ -630,6 +630,9 @@ pub struct MultitrackEditor {
     /// **What the window's time ruler counts in** ([`crate::ruler`]): the
     /// window's own, bars and beats until another is chosen.
     ruler_unit: crate::ruler::Unit,
+    /// **How the views follow the playing cursor** ([`crate::follow`]): the
+    /// window's own, not at all until another is chosen.
+    follow: crate::follow::Follow,
     /// **Whether the list of the sources is shown**, left of the tracks
     /// ([`sources_panel`]).
     sources_panel: bool,
@@ -1019,6 +1022,7 @@ impl MultitrackEditor {
             grid_relative: false,
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
+            follow: crate::follow::Follow::Off,
             sources_panel: false,
             inspector_panel: false,
             effects_panel: false,
@@ -1267,6 +1271,7 @@ impl MultitrackEditor {
                 links_panel::QUICK_LINK_VERB => Some(self.quick.is_some()),
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb))
+                    .or_else(|| self.follow.chosen_by(verb))
                     .or_else(|| {
                         region_verbs::real_time_stretch_of(verb)
                             .map(|s| self.multitrack().defaults.real_time_stretch == s)
@@ -2561,6 +2566,7 @@ impl MultitrackEditor {
                 || RENDER_VERBS.contains(&tag)
                 || TIMELINE_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
+                || crate::follow::Follow::of_verb(tag).is_some()
                 || policy::is_verb(tag)
                 || region_verbs::is_verb(tag))
     }
@@ -2829,6 +2835,7 @@ impl MultitrackEditor {
             widget,
             ruler,
             unit: self.ruler_unit,
+            follow: self.follow,
             link: self.link,
             cursor: self.cursor,
             meters: &self.meters,
@@ -3117,6 +3124,22 @@ impl MultitrackEditor {
         }
         // **What the window's time ruler counts in**: the window's own, so
         // nothing is recorded, and the strip and the multitrack are corrected
+        // **How the views follow the playing cursor**: the window's own as
+        // well, stated on the strip the host moves the views by
+        if self.window.map(i64::from) == Some(widget)
+            && let Some(follow) = crate::follow::Follow::of_verb(tag)
+        {
+            self.follow = follow;
+            let corrections = self
+                .ruler
+                .into_iter()
+                .map(|id| Correction {
+                    widget: i64::from(id),
+                    props: Value::Object(self.picture(id)),
+                })
+                .collect();
+            return (None, corrections);
+        }
         if self.window.map(i64::from) == Some(widget)
             && let Some(unit) = crate::ruler::Unit::of_verb(tag)
         {
@@ -4926,6 +4949,37 @@ mod tests {
         );
     }
 
+    /// **The views follow the playing cursor as the window chooses**: not
+    /// at all at first; a follow verb is the window's, states the mode on
+    /// the strip the host moves the views by, and records nothing.
+    #[test]
+    fn the_views_follow_the_cursor_as_the_window_chooses() {
+        let mut ed = editor();
+        let window = ed.window(40, 41);
+        let ruler = &crate::panels::work_in(&window).unwrap()["children"][0];
+        assert_eq!(ruler["axes"]["x"]["follow"], "off", "{window}");
+        assert_eq!(
+            ed.actions(false, false, None)["follow_off"].checked,
+            Some(true)
+        );
+        let out = ed.event(&event(39, 2, 1, "follow_continuous", vec![]), 1);
+        assert!(
+            !out.changed && out.record.is_none(),
+            "the window's, no edit"
+        );
+        let told = serde_json::to_string(&out.answer).unwrap();
+        assert!(told.contains("\"widget\":41"), "{told}");
+        assert!(told.contains("\"follow\":\"continuous\""), "{told}");
+        assert_eq!(
+            ed.actions(false, false, None)["follow_continuous"].checked,
+            Some(true)
+        );
+        assert_eq!(
+            ed.actions(false, false, None)["follow_off"].checked,
+            Some(false)
+        );
+    }
+
     #[test]
     fn a_locate_places_the_cursor_and_edits_nothing() {
         let mut ed = editor();
@@ -4935,7 +4989,7 @@ mod tests {
         assert!(!out.changed);
         assert_eq!(
             Value::Object(ed.props(41)),
-            json!({ "cursor": 4.0 * SR, "ruler": "beats", "markers": [], "spans": [] }),
+            json!({ "cursor": 4.0 * SR, "ruler": "beats", "follow": "off", "markers": [], "spans": [] }),
             "the ruler reports the editor's own copy, and what the multitrack names"
         );
     }

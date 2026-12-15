@@ -1646,6 +1646,12 @@ fn the_roll_s_ruler_is_the_window_s_and_counts_in_its_unit() {
     assert!(told.contains("\"widget\":41"), "{told}");
     assert!(told.contains("\"ruler\":\"time\""), "{told}");
     assert_eq!(e.actions(false, false)["ruler_time"].checked, Some(true));
+    // how the views follow the playing cursor: the window's, on the ruler
+    let out = e.event(&window_verb("follow_page"), 1);
+    assert!(out.record.is_none(), "the window's, no edit");
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("\"follow\":\"page\""), "{told}");
+    assert_eq!(e.actions(false, false)["follow_page"].checked, Some(true));
     // a click on the ruler places the roll's position cursor
     let click = Event {
         addr: "/gui_event".into(),

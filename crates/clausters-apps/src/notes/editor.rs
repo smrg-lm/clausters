@@ -287,6 +287,9 @@ pub struct NotesEditor {
     /// **What the window's time ruler counts in** ([`crate::ruler`]): the
     /// window's own, bars and beats until another is chosen.
     ruler_unit: crate::ruler::Unit,
+    /// **How the views follow the playing cursor** ([`crate::follow`]): the
+    /// window's own, not at all until another is chosen.
+    follow: crate::follow::Follow,
 }
 
 /// **The window's time ruler** ([`crate::ruler`]), by the name the caller
@@ -436,6 +439,7 @@ impl NotesEditor {
             scores: super::file::Scores::default(),
             display_lanes: None,
             ruler_unit: crate::ruler::Unit::Beats,
+            follow: crate::follow::Follow::Off,
             sequence,
         }
     }
@@ -677,7 +681,10 @@ impl NotesEditor {
                 "color_voice" => Some(self.editing.color_by == ColorBy::Voice),
                 "color_staff" => Some(self.editing.color_by == ColorBy::Staff),
                 "color_part" => Some(self.editing.color_by == ColorBy::Part),
-                _ => self.ruler_unit.chosen_by(verb),
+                _ => self
+                    .ruler_unit
+                    .chosen_by(verb)
+                    .or_else(|| self.follow.chosen_by(verb)),
             },
         )
         .into_iter()
@@ -1139,6 +1146,7 @@ impl NotesEditor {
             link: i64::from(widget),
             rate: self.rate,
             side: crate::ruler::Side::Top,
+            follow: self.follow,
             axis,
         };
         ruler.mark(&sequence.markers, &Axis::of(sequence, self.rate));
@@ -1388,12 +1396,13 @@ impl NotesEditor {
             widget,
             props: Value::Object(props),
         }];
-        // the ruler counts in the window's unit, on the sequence's tempo
+        // the ruler counts in the window's unit, on the sequence's tempo,
+        // and states how the views follow the playing cursor
         if let Some(ruler) = ruler {
             let strip = ruler.widget();
             let mut flat = serde_json::Map::new();
             flat.insert("ruler".into(), json!(ruler.unit.prop()));
-            for key in ["tempo_map", "bars", "markers"] {
+            for key in ["tempo_map", "bars", "markers", "follow"] {
                 if let Some(value) = strip["axes"]["x"].get(key) {
                     flat.insert(key.into(), value.clone());
                 }
@@ -1782,13 +1791,17 @@ impl Converse for NotesEditor {
         }
         let tool = roll::tool_of_verb(&message.tag);
         let unit = crate::ruler::Unit::of_verb(&message.tag);
+        let follow = crate::follow::Follow::of_verb(&message.tag);
         if message.tag == SNAP_VERB
             || message.tag == MONOPHONIC_VERB
             || tool.is_some()
             || unit.is_some()
+            || follow.is_some()
         {
             if let Some(unit) = unit {
                 self.ruler_unit = unit;
+            } else if let Some(follow) = follow {
+                self.follow = follow;
             } else if let Some(tool) = tool {
                 self.tool = tool;
             } else if message.tag == SNAP_VERB {

@@ -1545,10 +1545,14 @@ holds what is open.
   - **The drag held against an edge** scrolls by the same frame, its steps
     held to whole pixels too, once what the drag draws is apart from the
     picture; while it is in the picture, its frames stay whole.
-  **What is left** is building it: the follow mode on the group and its
-  suspension, the scroll frame and the second texture, the placements kept
-  for a group, the strips drawn through narrowed clips, and the asks ahead;
-  then the applications' feature over it.
+  **Built 2026-12-14**: the follow on the group, its hold by a hand and the
+  view told at the end of a pass (`Host::follow_heads`, the axis' `follow`
+  key), and the applications' feature over it, so a view that follows
+  continuously is drawn whole on every tick it moves. **What is left** is
+  the frame that keeps that cheap: the view held to whole device pixels
+  while it follows, the scroll frame and the second texture, the
+  placements kept for a group, the strips drawn through narrowed clips,
+  and the asks ahead.
 
 ## Found by use: the running list of fixes
 

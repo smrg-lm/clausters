@@ -551,6 +551,24 @@ class HostedEditor(WindowVerbs):
             raise ValueError(f"a ruler counts in 'beats', 'time' or 'samples', not {unit!r}")
         self.verb(f"ruler_{unit}")
 
+    _FOLLOW_MODES = ("off", "page", "continuous")
+
+    def _follow(self) -> str:
+        """How the window's views follow the playing cursor, read off its
+        actions."""
+        actions = self.actions
+        for mode in self._FOLLOW_MODES:
+            if (actions.get(f"follow_{mode}") or {}).get("checked"):
+                return mode
+        return ""
+
+    def _set_follow(self, mode: str) -> None:
+        """Ask the window's follow verb for ``mode``; `ValueError` for no
+        mode."""
+        if mode not in self._FOLLOW_MODES:
+            raise ValueError(f"a view follows 'off', 'page' or 'continuous', not {mode!r}")
+        self.verb(f"follow_{mode}")
+
     @property
     def actions(self) -> dict:
         """**The window's actions as they read now**, by verb: what each

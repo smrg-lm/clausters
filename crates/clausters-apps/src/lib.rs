@@ -42,6 +42,7 @@ pub mod fields;
 pub mod file;
 pub mod file_list;
 pub mod files;
+pub mod follow;
 pub mod forms;
 pub mod inspector;
 pub mod kinds;

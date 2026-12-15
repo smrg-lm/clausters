@@ -149,7 +149,7 @@ export class NotesEditor extends SequenceHandler {
         this.letGo(left);
     }
 
-    protected override follow(): Promise<void> {
+    protected override catchUp(): Promise<void> {
         return this.followSequence();
     }
 
@@ -465,6 +465,25 @@ export class NotesEditor extends SequenceHandler {
     /** Sets what the window's time ruler counts in: no edit. */
     setRuler(unit: "beats" | "time" | "samples"): Promise<void> {
         return this.chooseRuler(unit);
+    }
+
+    /**
+     * **How the window's views follow the playing cursor**: `"off"` (they
+     * stay where they were left), `"page"` (a page at a time, turned when the
+     * cursor reaches the view's end) or `"continuous"` (the cursor still at
+     * the middle, the views moving under it). It is the View menu's Follow,
+     * the window's own and no edit, `"off"` until another is chosen. The host
+     * moves the views from the transport, so no message crosses a frame; a
+     * hand that scrolls, zooms or edits on them while they play holds them
+     * until the next play.
+     */
+    async follow(): Promise<string> {
+        return this.followMode();
+    }
+
+    /** Sets how the window's views follow the playing cursor: no edit. */
+    setFollow(mode: "off" | "page" | "continuous"): Promise<void> {
+        return this.chooseFollow(mode);
     }
 
     /**

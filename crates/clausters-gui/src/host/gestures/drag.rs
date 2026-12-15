@@ -143,6 +143,8 @@ impl Gestures {
                 out.push(GestureEffect::Redraw(def_id));
             }
             Drag::Element { at, .. } => {
+                // a hand at work on what a following view shows holds it
+                host.hold_follow_under(at.id);
                 let events = element::with(host, ctx, at, |el, input| el.drag((cx, cy), input));
                 if let Some(mut events) = events {
                     // **the drag became a carry**: the machine holds it now

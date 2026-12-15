@@ -21,7 +21,7 @@ impl Host {
     }
 
     /// Every timeline widget in every window def, with its group key.
-    fn timeline_members(&self) -> Vec<Member> {
+    pub(crate) fn timeline_members(&self) -> Vec<Member> {
         let mut out = Vec::new();
         for (root, tree) in &self.window_defs {
             out.extend(tree.descendants().filter_map(|w| {
@@ -129,7 +129,7 @@ impl Host {
     /// The length the navigation window is clamped against -- the group's content
     /// plus the authoring headroom, and never less than a roll's empty grid (so
     /// the window a roll opened on survives its first note arriving).
-    fn timeline_span(&self, key: GroupKey) -> usize {
+    pub(crate) fn timeline_span(&self, key: GroupKey) -> usize {
         let total = self.timeline_total(key);
         if self.group_bounded(key) {
             return total;
@@ -306,7 +306,7 @@ impl Host {
             .collect()
     }
 
-    fn timeline_roots(&self, key: GroupKey) -> Vec<i32> {
+    pub(crate) fn timeline_roots(&self, key: GroupKey) -> Vec<i32> {
         let mut roots = Vec::new();
         for m in self.timeline_members() {
             if m.key == key && !roots.contains(&m.root) {
@@ -492,6 +492,7 @@ impl Host {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
+        self.hold_follow(key);
         let total = self.timeline_span(key);
         let Some(time) = self.timelines.states.get_mut(&key) else {
             return Vec::new();
@@ -506,6 +507,7 @@ impl Host {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
+        self.hold_follow(key);
         let total = self.timeline_span(key);
         let Some(time) = self.timelines.states.get_mut(&key) else {
             return Vec::new();
@@ -521,6 +523,7 @@ impl Host {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
+        self.hold_follow(key);
         let span = self.timeline_span(key);
         let total = self.timeline_total(key);
         let unmeasured = self.awaits_extent(key);
@@ -995,6 +998,19 @@ impl Host {
                 }
             }
         }
+        // **The follow a def names on a member**, as a set of it would: a
+        // window drawn again states its mode afresh, and one that names
+        // none leaves it as it was
+        for m in &members {
+            if let Some(mode) = self
+                .registry
+                .get(m.id)
+                .and_then(|w| w.props.get("follow"))
+                .and_then(Follow::parse)
+            {
+                self.set_follow(m.id, mode);
+            }
+        }
         self.prune_timeline_groups();
     }
 
@@ -1012,12 +1028,15 @@ impl Host {
         self.timelines
             .wanted
             .retain(|key, _| members.iter().any(|m| m.key == *key));
+        self.timelines
+            .follows
+            .retain(|key, _| members.iter().any(|m| m.key == *key));
     }
 
     /// Routes the shared timeline keys of one `/gui_set` on timeline widget
     /// `id` through the group model -- `view_start`/`view_len`, `sel_start`/
-    /// `sel_len`, `playhead_at`, `cursor`, the `playhead_loop_*` pair and `link` (a
-    /// negative link unlinks) apply group-wide; every other key is applied to
+    /// `sel_len`, `playhead_at`, `cursor`, the `playhead_loop_*` pair, `link` (a
+    /// negative link unlinks) and `follow` apply group-wide; every other key is applied to
     /// the widget itself by the caller. Pushes a redraw effect per affected window.
     pub(crate) fn set_timeline_props(
         &mut self,
@@ -1062,6 +1081,11 @@ impl Host {
                         roots.extend(self.set_timeline_offset(id, offset));
                     }
                 }
+                "follow" => {
+                    if let Some(mode) = Follow::parse(v) {
+                        self.set_follow(id, mode);
+                    }
+                }
                 _ => {}
             }
         }
@@ -1079,6 +1103,12 @@ impl Host {
         // in the same set would otherwise give that up again.
         if let Some(pos) = cursor {
             roots.extend(self.set_timeline_cursor(id, pos));
+        }
+        if props
+            .iter()
+            .any(|(k, _)| k == "playhead_at" || k == "playhead")
+        {
+            self.follow_after_set(id, effects);
         }
         roots.dedup();
         let mut seen: Vec<i32> = Vec::new();
@@ -1099,9 +1129,10 @@ impl Host {
     /// take continues at the left -- a DAW's page scroll while recording, not a
     /// re-fit. A window still showing everything never moves.
     ///
-    /// **The window moves where the writing is, at constant zoom**, and
-    /// [`Self::pan_timeline`] is how: the edge scroll of a held drag
-    /// (`Gestures::tick`) pans through it too. They differ only in what
+    /// **The window moves where the writing is, at constant zoom**, through
+    /// the door a following view moves by ([`Self::move_timeline_view`]),
+    /// which holds no follow: the edge scroll of a held drag
+    /// (`Gestures::tick`) pans the same window by [`Self::pan_timeline`]. They differ only in what
     /// moves the window -- content arriving past the edge here, a cursor
     /// standing at it there -- and in the step, a whole window here so what
     /// is written holds still, a pace there so a hand can stop.
@@ -1123,7 +1154,10 @@ impl Host {
             return;
         }
         let pages = ((total - start - len) / len).ceil();
-        for root in self.pan_timeline(id, start + pages * len) {
+        let Some(key) = self.timeline_key(id) else {
+            return;
+        };
+        for root in self.move_timeline_view(key, start + pages * len) {
             effects.push(HostEffect::Redraw(root));
         }
     }
@@ -1144,6 +1178,7 @@ pub(crate) fn is_timeline_key(key: &str) -> bool {
             | "playhead_loop_len"
             | "link"
             | "offset"
+            | "follow"
     )
 }
 

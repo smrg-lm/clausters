@@ -149,6 +149,15 @@ no tempo.
 A click on the ruler places the position cursor, and `Alt` with a drag on it
 selects a time range. A click anywhere else lets go of the range.
 
+**Following the cursor.** **View → Follow** chooses what the views do while
+the transport plays: **No following** leaves them where they were, and the
+cursor walks off their edge; **A page at a time** turns a page when the cursor
+reaches the right edge, the cursor at the start of the new page; and
+**Continuously** keeps the cursor still at the middle while the lanes, the
+ruler and the take move under it. Scrolling, zooming or dragging on the views
+while they play hands them to you until the next play. Each window follows
+its own way, and none is the default but No following.
+
 **Zoom.** `R` (View → Zoom to fit) shows everything. The wheel over the view
 zooms the time around the pointer, and `Shift` with a drag pans it.
 
@@ -161,7 +170,8 @@ takes back the last edit, whichever window made it.
 
 What changes the document is in the history: a cut, a paste, a note moved, a
 point of a curve. What changes only the view is not: the zoom, the scroll, a
-panel shown, the selection, the ruler's unit, the snap switch. While a text
+panel shown, the selection, the ruler's unit, how the views follow the
+cursor, the snap switch. While a text
 field has the keyboard, `Ctrl+Z` undoes the typing in the field and not the
 document.
 

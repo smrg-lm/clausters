@@ -161,6 +161,9 @@ pub struct TimeRuler {
     pub side: Side,
     /// The axis' samples a second.
     pub rate: f64,
+    /// How the views follow the playing cursor ([`crate::follow`]): the
+    /// window's choice, stated on the axis the strip rules.
+    pub follow: crate::follow::Follow,
     /// Everything else the application's axis states: a tempo map, bars, a
     /// cursor, a playhead's anchor -- the `axes.x` keys of the views it rules.
     pub axis: Map<String, Value>,
@@ -198,6 +201,7 @@ impl TimeRuler {
         x.insert("sample_rate".into(), json!(self.rate));
         x.insert("link".into(), json!(self.link));
         x.insert("dir".into(), json!(self.side.dir()));
+        x.insert("follow".into(), json!(self.follow.prop()));
         json!({
             "type": "field",
             "id": self.id,
@@ -323,9 +327,11 @@ mod tests {
             link: 40,
             rate: 48_000.0,
             side: Side::Top,
+            follow: crate::follow::Follow::Page,
             axis,
         };
         let strip = ruler.widget();
+        assert_eq!(strip["axes"]["x"]["follow"], "page", "the window's follow");
         assert_eq!(strip["type"], "field");
         assert_eq!(strip["axes"]["x"]["unit"], "samples");
         assert_eq!(strip["axes"]["x"]["link"], 40);

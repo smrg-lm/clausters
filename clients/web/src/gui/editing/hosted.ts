@@ -173,7 +173,7 @@ export abstract class HostedEditor {
     /** The window went, leaving `left`; with `last` it was the last over the structure, which is the page's again. */
     protected abstract settle(left: Record<string, unknown> | null, last: boolean): void;
     /** Brings the copy the page holds to the window's. */
-    protected abstract follow(): Promise<void>;
+    protected abstract catchUp(): Promise<void>;
     /** A hand moved what the window holds. */
     protected changedByHand(): void {}
 
@@ -424,7 +424,7 @@ export abstract class HostedEditor {
         this.pending -= 1;
         // a structure handed back is the page's, and follows no window
         if (this.pending > 0 || this.closed || this.released) return;
-        await this.follow();
+        await this.catchUp();
     }
 
     /** A step of the window's history, and the copy the page holds brought to it. */
@@ -597,6 +597,26 @@ export abstract class HostedEditor {
             throw new RangeError(`a ruler counts in "beats", "time" or "samples", not ${JSON.stringify(unit)}`);
         }
         return this.verb(`ruler_${unit}`).then(() => undefined);
+    }
+
+    /** How the window's views follow the playing cursor, read off its actions. @internal */
+    protected async followMode(): Promise<string> {
+        const actions = await this.actions();
+        for (const mode of ["off", "page", "continuous"]) {
+            if (actions[`follow_${mode}`]?.checked) return mode;
+        }
+        return "";
+    }
+
+    /**
+     * Asks the window's follow verb for `mode`, resolving once the window has
+     * taken it; a `RangeError`, at once, for no mode. @internal
+     */
+    protected chooseFollow(mode: "off" | "page" | "continuous"): Promise<void> {
+        if (mode !== "off" && mode !== "page" && mode !== "continuous") {
+            throw new RangeError(`a view follows "off", "page" or "continuous", not ${JSON.stringify(mode)}`);
+        }
+        return this.verb(`follow_${mode}`).then(() => undefined);
     }
 
     /** Nothing to bring in step: what a page changes is the window's already, and every window over it is redrawn when it does. */

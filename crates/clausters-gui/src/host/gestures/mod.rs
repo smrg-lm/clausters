@@ -574,6 +574,7 @@ mod wheel;
 
 use nav::*;
 
+pub(crate) use effects::{emit_view, view_args};
 pub(crate) use keys::sole_take;
 
 /// **Delivers what an element reported outside the machine** -- a note a

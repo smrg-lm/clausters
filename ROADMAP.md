@@ -103,11 +103,11 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **A view that follows the playing cursor**
-  *(`crates/clausters-gui/PLAN.md`)*: the scroll whose design "A time axis
-  that scrolls on every frame" (Future directions) holds, built; then "The
-  views follow the playing cursor" (`crates/clausters-apps/PLAN.md`, Future
-  directions), the feature that asks for it.
+- ⬜ **A view that follows the playing cursor, drawn by a scroll**
+  *(`crates/clausters-gui/PLAN.md`)*: what "A time axis that scrolls on
+  every frame" (Future directions) leaves, the frame that moves the
+  picture and draws the uncovered strip, since a view that follows
+  continuously is drawn whole on every tick it moves.
 - ⬜ **The rest of what the review of the renderer's cost found**
   *(`crates/clausters-gui/PLAN.md`)*, each on its own after the above:
   "A live frame's submission costs more than its passes", "Each tick asks

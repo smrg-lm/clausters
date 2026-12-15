@@ -56,6 +56,9 @@ impl AudioEditor {
                     }
                     "loop" => Some(view.looping),
                     "envelope" => Some(self.envelope_panel()),
+                    _ if crate::follow::Follow::of_verb(name).is_some() => {
+                        self.window_state.follow.chosen_by(name)
+                    }
                     _ if crate::ruler::Unit::of_verb(name).is_some() => {
                         self.window_state.ruler_unit.chosen_by(name)
                     }

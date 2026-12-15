@@ -742,6 +742,10 @@ impl App {
                 for id in &animated {
                     self.host.count(*id, Count::Tick);
                     let clocks = self.host.head_clocks(*id, self.shm.as_deref());
+                    // a view that follows the cursor moves with it: a frame
+                    // of its picture, asked as a gesture's repaint is
+                    let followed = self.host.follow_heads(*id, &clocks);
+                    self.apply_gesture_effects(followed);
                     let heads = self.host.playheads_moved(*id, clocks);
                     let frame = self.host.window_def(*id).map_or(TickFrame::None, |tree| {
                         let what = moved.iter().find(|(def, _)| def == id);

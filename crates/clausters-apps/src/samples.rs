@@ -105,6 +105,8 @@ pub struct Window<'a> {
     pub ruler: Option<i32>,
     /// What the time ruler counts in, the window's choice.
     pub unit: crate::ruler::Unit,
+    /// How the views follow the playing cursor, the window's choice.
+    pub follow: crate::follow::Follow,
     /// **The take's markers**, in seconds from its start: shown on the
     /// time ruler, or on the strip of the view that carries it where the
     /// window has none.
@@ -218,6 +220,7 @@ pub fn window(w: &Window<'_>) -> Value {
             link: i64::from(w.pane.unwrap_or(w.widget)),
             rate: w.rate,
             side: crate::ruler::Side::Bottom,
+            follow: w.follow,
             axis,
         };
         ruler.mark_seconds(w.markers);
@@ -458,6 +461,7 @@ mod tests {
             spectrogram: None,
             ruler: None,
             unit: crate::ruler::Unit::Time,
+            follow: crate::follow::Follow::Off,
             markers: &[],
             value_rulers: (None, None),
         })
@@ -495,6 +499,7 @@ mod tests {
             ruler: Some(11),
             markers: &[],
             unit: crate::ruler::Unit::Time,
+            follow: crate::follow::Follow::Off,
             value_rulers: (Some(12), Some(13)),
         });
         let row = &def["children"][0]["children"];

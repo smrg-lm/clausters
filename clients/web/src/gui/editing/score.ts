@@ -238,7 +238,7 @@ export class ScoreEditor extends SequenceHandler {
         if (this.sequence !== null) this.letGo(left);
     }
 
-    protected override async follow(): Promise<void> {
+    protected override async catchUp(): Promise<void> {
         if (this.#score !== null) {
             const answer = await this.asked("page", { call: { verb: "mei" } });
             if (typeof answer?.mei === "string") this.#score.holdWritten(answer.mei);
@@ -870,7 +870,7 @@ export class ScoreEditor extends SequenceHandler {
         const answer = (await this.act("act", { call: plain(call) })) ?? {};
         this.#refused = answer.refused ?? undefined;
         const changed = answer.changed === true;
-        if (changed) await this.follow();
+        if (changed) await this.catchUp();
         return changed;
     }
 }

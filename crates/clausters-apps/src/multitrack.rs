@@ -126,6 +126,8 @@ pub struct Window<'a> {
     pub ruler: i32,
     /// What that strip counts in, the window's choice.
     pub unit: crate::ruler::Unit,
+    /// How the views follow the playing cursor, the window's choice.
+    pub follow: crate::follow::Follow,
     /// The navigation group the multitrack and its ruler share, when the caller names
     /// one.
     pub link: Option<i64>,
@@ -273,6 +275,7 @@ pub fn props(w: &Window<'_>, widget: i32) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("cursor".into(), json!(w.cursor_units()));
         out.insert("ruler".into(), json!(w.unit.prop()));
+        out.insert("follow".into(), json!(w.follow.prop()));
         out.insert(
             "markers".into(),
             Value::Array(projection::markers(w.multitrack, w.look)),
@@ -366,6 +369,7 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
         link: w.group(),
         rate: w.look.rate,
         side: crate::ruler::Side::Top,
+        follow: w.follow,
         axis,
     };
     ruler.mark_seconds(&w.multitrack.markers);
@@ -477,6 +481,7 @@ mod tests {
             widget: 7,
             ruler: 8,
             unit: crate::ruler::Unit::Beats,
+            follow: crate::follow::Follow::Off,
             link: None,
             cursor,
             meters: &meters,
@@ -634,9 +639,9 @@ mod tests {
         let ruler = compose(Transport::Absent, 0.0, |w| super::props(w, w.ruler));
         assert_eq!(
             Value::Object(ruler),
-            json!({"cursor": 0.0, "ruler": "beats", "markers": [], "spans": []}),
+            json!({"cursor": 0.0, "ruler": "beats", "follow": "off", "markers": [], "spans": []}),
             "the ruler's state is its cursor, the top as a multitrack opens, its unit, \
-             and the markers and sections it names"
+             how the views follow the cursor, and the markers and sections it names"
         );
     }
 }

@@ -88,6 +88,7 @@ const X_AXIS: &[(&str, &str)] = &[
     ("playhead_loop_len", "playhead_loop_len"),
     ("markers", "markers"),
     ("spans", "spans"),
+    ("follow", "follow"),
 ];
 
 /// The y axis' properties. `min`/`max` are the value range five widgets carry

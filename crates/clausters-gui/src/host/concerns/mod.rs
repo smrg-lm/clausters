@@ -15,6 +15,7 @@ mod diag;
 mod disk;
 mod dock;
 mod files;
+mod follow;
 mod kept;
 mod look;
 mod panel;

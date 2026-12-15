@@ -592,6 +592,17 @@ code that keeps it lives.
   box's source registered as the multitrack's extent, and Zoom to Fit
   showed three times the boxes' length and left the tracks as tall as
   they were.)*
+- **A view that follows the cursor is moved by the host, and a hand takes
+  it back.** View > Follow states on a window's time ruler how the group's
+  view follows the play cursor (`follow`: off, a page at a time, or
+  continuously with the cursor at the middle), and the host moves the view
+  from the transport on each tick (`Host::follow_heads`), so no message
+  crosses a frame. A pan, a zoom, a set of the view or a drag on what the
+  group shows holds it for the rest of the pass, an owner that states the
+  same mode again does not take it back, and the next play follows again;
+  the view the pass left is told once, when the stop is set. It is window
+  state: two windows over one take each follow their own axis, and nothing
+  of it is recorded.
 - **An edit does not zoom.** A take's first picture fits its view; a take
   that changes length under a view already drawn (a paste, a cut, an undo)
   keeps the window's length, as a drag does, and only re-clamps it

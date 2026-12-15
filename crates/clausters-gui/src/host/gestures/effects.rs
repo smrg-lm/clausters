@@ -204,23 +204,24 @@ pub(super) fn redraw_all(out: &mut Vec<GestureEffect>, roots: &[i32]) {
 /// Emits a timeline view's visible range as a `/gui_event id "view" start len`
 /// -- once per gesture step, carrying the interacted member's id (linked
 /// members repaint but do not re-emit).
-pub(super) fn emit_view(host: &Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i32) {
-    if let Some((start, len, _)) = group_view(host, id) {
-        report(
-            host,
-            out,
-            def_id,
-            id,
-            vec![
-                OscType::String("view".into()),
-                // Doubles, as a selection's are: a float holds a whole frame
-                // only up to 2^24 of them, and a view of hours is placed by
-                // its frames.
-                OscType::Double(start),
-                OscType::Double(len),
-            ],
-        );
+pub(crate) fn emit_view(host: &Host, out: &mut Vec<GestureEffect>, def_id: i32, id: i32) {
+    if let Some(args) = view_args(host, id) {
+        report(host, out, def_id, id, args);
     }
+}
+
+/// **The `"view" start len` event's arguments** for timeline view `id`'s
+/// group: the one shape of it, whoever tells it (a gesture, the follow at
+/// the end of a pass).
+pub(crate) fn view_args(host: &Host, id: i32) -> Option<Vec<OscType>> {
+    let (start, len, _) = group_view(host, id)?;
+    Some(vec![
+        OscType::String("view".into()),
+        // Doubles, as a selection's are: a float holds a whole frame only up
+        // to 2^24 of them, and a view of hours is placed by its frames.
+        OscType::Double(start),
+        OscType::Double(len),
+    ])
 }
 
 /// **The marks the hand changed, told**: every element of window `def_id`

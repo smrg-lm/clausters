@@ -1021,6 +1021,10 @@ impl WebApp {
             // A frame is drawn for what moved ([`live::tick_frame`]): the
             // same rule the desktop draws by.
             let clocks = self.host.head_clocks(def, Some(self.buses.as_ref()));
+            // a view that follows the cursor moves with it: a frame of its
+            // picture, asked as a gesture's repaint is
+            let followed = self.host.follow_heads(def, &clocks);
+            self.apply_gesture_effects(followed);
             let heads = self.host.playheads_moved(def, clocks);
             let frame = self
                 .host

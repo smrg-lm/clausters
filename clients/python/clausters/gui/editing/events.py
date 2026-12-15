@@ -448,6 +448,22 @@ class NotesEditor(Marking, SequenceHandler):
         self._set_ruler(unit)
 
     @property
+    def follow(self) -> str:
+        """**How the window's views follow the playing cursor**: ``"off"``
+        (they stay where they were left), ``"page"`` (a page at a time, turned
+        when the cursor reaches the view's end) or ``"continuous"`` (the
+        cursor still at the middle, the views moving under it). It is the
+        View menu's Follow, the window's own and no edit, ``"off"`` until
+        another is chosen. The host moves the views from the transport, so no message
+        crosses a frame; a hand that scrolls, zooms or edits on them while
+        they play holds them until the next play."""
+        return self._follow()
+
+    @follow.setter
+    def follow(self, mode: str) -> None:
+        self._set_follow(mode)
+
+    @property
     def tool(self) -> str:
         """**What a plain press on the roll's grid does**, the ``"select"``
         pointer until another is chosen: with it a click selects a note, a

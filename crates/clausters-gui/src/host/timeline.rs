@@ -326,6 +326,64 @@ pub struct TimelineGroups {
     /// is clamped to nothing, so it waits here and is the window once the
     /// first extent is registered, in place of the fit a fresh group takes.
     pub(crate) wanted: HashMap<GroupKey, View>,
+    /// **What each group's view does while its transport plays**
+    /// ([`Following`]), for the groups an application told to follow.
+    pub(crate) follows: HashMap<GroupKey, Following>,
+}
+
+/// **How a group's view follows the playing cursor**: the field's three
+/// modes, which an application states on a group (the `follow` key).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Follow {
+    /// The view stays where it was left; the cursor walks off its edge.
+    #[default]
+    Off,
+    /// The view turns a page when the cursor reaches its edge (or stands
+    /// left of it): the cursor at the page's start, the page held still
+    /// while it crosses.
+    Page,
+    /// The cursor stands still at the middle and the view moves under it.
+    Continuous,
+}
+
+impl Follow {
+    /// The mode a `follow` value names: `"off"`, `"page"` or
+    /// `"continuous"`; anything else names none.
+    pub fn parse(value: &serde_json::Value) -> Option<Self> {
+        match value.as_str()? {
+            "off" => Some(Self::Off),
+            "page" => Some(Self::Page),
+            "continuous" => Some(Self::Continuous),
+            _ => None,
+        }
+    }
+
+    /// **Where a view `len` long that starts at `start` goes** for a cursor
+    /// at `head`, or `None` where it stays. Continuous holds the cursor at
+    /// the middle; a page turns when the cursor reaches the view's end or
+    /// stands before its start, and starts where the cursor is.
+    pub fn start_for(self, head: f64, start: f64, len: f64) -> Option<f64> {
+        match self {
+            Self::Off => None,
+            Self::Continuous => Some(head - 0.5 * len),
+            Self::Page => (head < start || head >= start + len).then_some(head),
+        }
+    }
+}
+
+/// **A group's follow and where it stands**: the mode, whether a hand
+/// suspended it for this pass, and what the pass has done so far.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Following {
+    pub(crate) mode: Follow,
+    /// A hand moved the view or edited on it while the transport played:
+    /// the view is the hand's until the next pass.
+    pub(crate) held: bool,
+    /// The transport was playing at the last tick, so a tick that finds it
+    /// stopped ends the pass and one that finds it playing again starts one.
+    pub(crate) rolling: bool,
+    /// The follow moved the view in this pass: told once, when it ends.
+    pub(crate) moved: bool,
 }
 
 impl TimelineGroups {

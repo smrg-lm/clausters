@@ -700,6 +700,20 @@ impl Converse for AudioEditor {
         // **What the window's time ruler counts in**: the window's own, so
         // nothing is recorded and the window is drawn again; a take has no
         // tempo, so no bars and beats
+        // **How the views follow the playing cursor**: the window's own too,
+        // stated on its time ruler
+        if let Some(follow) = crate::follow::Follow::of_verb(&message.tag) {
+            out.turn = Kind::Route;
+            self.window_state.follow = follow;
+            out.restructure = true;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                None,
+                Vec::new(),
+            ));
+            return true;
+        }
         if let Some(unit) = crate::ruler::Unit::of_verb(&message.tag) {
             out.turn = Kind::Route;
             let reason = if unit == crate::ruler::Unit::Beats {
@@ -847,6 +861,7 @@ fn is_window_s(verb: &str) -> bool {
     const ALSO: &[&str] = &["ruler_beats", "ruler_time", "ruler_samples"];
     crate::chrome::NEEDS_NO_FILE.contains(&verb)
         || ALSO.contains(&verb)
+        || crate::follow::Follow::of_verb(verb).is_some()
         || [
             crate::panels::SHOW,
             crate::panels::HIDE,
@@ -1034,6 +1049,9 @@ struct AudioWindowState {
     /// seconds until another is chosen.
     ruler: Option<i32>,
     ruler_unit: crate::ruler::Unit,
+    /// **How the views follow the playing cursor** ([`crate::follow`]): the
+    /// window's own, not at all until another is chosen.
+    follow: crate::follow::Follow,
     /// **The value rulers on the right of the views**, the take's and the
     /// spectrogram lane's, when the caller numbered them.
     value_rulers: (Option<i32>, Option<i32>),
@@ -1163,6 +1181,7 @@ impl AudioEditor {
                 lane: None,
                 ruler: None,
                 ruler_unit: crate::ruler::Unit::Time,
+                follow: crate::follow::Follow::Off,
                 value_rulers: (None, None),
                 title: "Audio".into(),
                 size: (1000, 520),
@@ -1792,6 +1811,7 @@ impl AudioEditor {
             spectrogram: Some(&spectrogram),
             ruler: self.window_state.ruler,
             unit: self.window_state.ruler_unit,
+            follow: self.window_state.follow,
             markers: &self.file.contents.markers,
             value_rulers: self.window_state.value_rulers,
         });
@@ -2329,6 +2349,36 @@ mod layer_tests {
             "samples"
         );
         assert_eq!(column[0]["axes"]["x"]["unit"], "samples");
+    }
+
+    /// **A take's views follow the playing cursor as the window chooses**:
+    /// the verb is the window's, needs no file and draws the window again
+    /// with the mode stated on its time ruler.
+    #[test]
+    fn a_take_s_views_follow_the_cursor_as_the_window_chooses() {
+        let mut editor =
+            new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":1000,"window":90}"#)
+                .unwrap();
+        let ruler = |editor: &mut AudioEditor| {
+            let tree = call(
+                editor,
+                json!({"verb":"window","widget":17,"pane":18,"ruler":21}),
+            );
+            let column = &crate::panels::work_in(&tree).unwrap()["children"];
+            column.as_array().unwrap().last().unwrap()["axes"]["x"]["follow"].clone()
+        };
+        assert_eq!(ruler(&mut editor), "off");
+        assert!(is_window_s("follow_page"), "a window with no file has it");
+        let verb = Event {
+            addr: "/gui_event".into(),
+            args: vec![json!(90), json!(7), json!(0), json!("follow_page")],
+        };
+        let out = editor.event(&verb, 3);
+        assert!(out.restructure, "the window is drawn again");
+        assert!(out.record.is_none(), "no edit");
+        assert_eq!(ruler(&mut editor), "page");
+        let actions = editor.actions(0, Default::default(), false, false, false, false);
+        assert_eq!(actions["follow_page"].checked, Some(true));
     }
 
     #[test]

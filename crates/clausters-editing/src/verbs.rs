@@ -310,6 +310,10 @@ pub const WINDOW: &[Verb] = &[
     choice("ruler", "ruler_beats", &[], "Bars and beats"),
     choice("ruler", "ruler_time", &[], "Minutes and seconds"),
     choice("ruler", "ruler_samples", &[], "Samples"),
+    // how the views follow the playing cursor, the window's own
+    choice("follow", "follow_off", &[], "No following"),
+    choice("follow", "follow_page", &[], "A page at a time"),
+    choice("follow", "follow_continuous", &[], "Continuously"),
 ];
 
 /// The audio window's key scope.
