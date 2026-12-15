@@ -578,7 +578,7 @@ struct CurveState {
     /// The owner's own id, so the lookup needs no handle to be parsed back.
     owner_id: u64,
     /// Which making of that owner the port was mapped on. See
-    /// [`ClipState::generation`].
+    /// [`Instance::makings`].
     owner_generation: u32,
     /// **The holder whose chain the owner is an effect of**, when the curve
     /// drives an effect's control rather than its holder's strip.
