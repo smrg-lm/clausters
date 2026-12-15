@@ -1459,6 +1459,76 @@ holds what is open.
   for one of them; the hit-test entry in "Found by use" is what made the
   question concrete, since it is a press on a staff that raised it.
 
+- ⬜ **The renderer's cost, reviewed whole** *(2026-12-14, the user,
+  measuring the multitrack's mixer)*. Each fix so far answered the one
+  cost a measurement showed; whether the rest of the frame is as cheap as
+  its job allows has not been asked as one question. The frame is the
+  host's, so the question is the whole host's: every element and view,
+  a window, a dock and its panes, a dialog, the host's bands, natively and
+  in a page, and every application drawn through them. The multitrack with
+  its mixer is where it showed, not its bounds. What the measurements of
+  that day already show, to start from:
+  - **A whole frame lays the whole tree out again** (no placement is kept
+    across frames): 9 of the 28 ms with the mixer open, debug build.
+  - **It uploads every batch again**: about 2.6 MB a frame with the mixer
+    open.
+  - **A frame of what moves builds its whole live mesh again**, a meter's
+    ladder and a still fader's text included, about 1 ms with eight strips
+    in a debug build.
+  - **Each tick walks every window's tree for what it needs**
+    (`live::LiveNeeds::of`, `Element::needs`, which builds its lists), 474
+    widgets with the mixer open.
+  - **On the card**: a whole frame multisampled at the window's size, the
+    copies a frame of what moves makes ("A pane copies its whole kept
+    picture...", "The live boxes' atlas...", Found by use), and the dock's
+    chrome built and composed again for every pane's frame.
+  - **In a page**, encoding cost more than building (about 96 ms against
+    67 in three seconds of playing with the mixer open): every draw is a
+    call into WebGL, so how many draws and bindings a frame makes counts
+    there more than natively; and the page asked for about 80 animation
+    frames a second while it drew 47.
+  **What it takes:** each phase measured on its own (the counters of
+  `/gui_activity`, a GPU timer where the card has one, the page's own
+  trace), against what its job needs, and what is found written here as a
+  fix of its own. Taken before the fixes above and the scroll, since what
+  it finds may change them.
+
+- ⬜ **A time axis that scrolls on every frame** *(2026-12-14, the user,
+  before the two fixes of a live frame's cost below)*. The applications
+  will have their views follow the playing cursor ("The views follow the
+  playing cursor", `crates/clausters-apps/PLAN.md`): in pages, a jump each
+  time the cursor reaches the edge, or continuously, the cursor standing
+  still and the lanes, the ruler and the take moving under it. Continuous
+  is a scroll of the navigation group on every tick, and today a change of
+  a group's view lays the window out again and draws it whole: the boxes a
+  multitrack keeps in parts (`paint::KeptParts`) are keyed by where they
+  are, so a pan draws every one again, and the heavy views are framed
+  anew. A drag held against an edge already scrolls this way and draws the
+  window whole on each tick. At the 28 ms a whole frame of the multitrack
+  with its mixer took in a debug build, a view that follows continuously
+  cannot be drawn that way. **What it has to settle, before either fix
+  below is written:**
+  - **The follow is the host's**, read from the transport each tick as a
+    playhead is: the application states the mode, and no client sends the
+    group's view on every frame (which would be a whole frame and a
+    message a tick).
+  - **A scroll is a frame of its own kind.** What lies on the group's axis
+    (the lanes, the ruler, a take's views, the markers) is moved on the
+    card by whole device pixels, with the copy the kept picture is already
+    read through (it reads at a shift), and only the strip it uncovers is
+    drawn, the live layers over it; what does not lie on the axis (the
+    headers, the mixer, the host's bands) stays. Where the fraction of a
+    pixel goes (the view held to whole pixels and the playhead taking the
+    remainder, or the reverse) is part of it.
+  - **A placement that does not depend on the pan**: what is on the axis
+    placed in the axis' own coordinates with a translation, so a scroll
+    does not lay the window out again, and a kept part keyed by the zoom
+    rather than by where it stands.
+  - **The data ahead of the edge**: peaks and spectra asked for past the
+    edge the view moves toward, before the strip they fill is uncovered.
+  - A page turn is one whole frame a page, which is affordable, or the
+    same shift by a page.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -1484,3 +1554,34 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **A pane copies its whole kept picture for every frame of what moves**
+  *(2026-12-14, measuring the multitrack's mixer in the editor's page)*. A
+  frame of what moves draws, into the pane's texture, the kept picture
+  whole and then the live layers' boxes over it (`underlay::draw_frame`),
+  and the dock then copies every pane into the surface. A pane's texture is
+  kept between frames, so everything but the boxes is already there: the
+  whole copy is a full-window pass on every tick, on top of the dock's. At
+  twice the scale, playing with the mixer closed, the page kept an Intel
+  card about 65–70% busy where a canvas cleared at 60 fps kept it at 14%
+  (both read from the card's idle residency, which the rest of the desktop
+  moves by a few points). **What it takes:** a pane's frame of what moves
+  draws only what changed in its texture: the boxes of this frame and of
+  the last (where a live layer was and no longer is), the picture copied
+  under each, and the live layers over it. A surface, whose contents do not
+  survive a present, keeps the whole copy. Written so a list of what
+  changed can also carry a region that moved and the strip it uncovered,
+  which is what "A time axis that scrolls on every frame" (Future
+  directions) asks of the same frame.
+
+- ⬜ **The live boxes' atlas is cleared and resolved whole on every frame**
+  *(2026-12-14, with the same measurement)*. The atlas the boxes are drawn
+  into, multisampled, grows to the largest set of boxes it has held and
+  never shrinks (`Underlay::place`), and each frame's pass clears all of it
+  and resolves all of it, whatever the boxes cover: 2048 pixels wide with
+  the multitrack's mixer open, four samples a pixel. **What it takes:** the
+  pass touches only the boxes of the frame (an atlas sized to them, or the
+  load and resolve kept to their rects), so its cost follows what moved.
+  Settled together with the entry above and with the scroll: a scrolled
+  frame's live layers are drawn over a picture that moved, and the boxes
+  are found after the shift.

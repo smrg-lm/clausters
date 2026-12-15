@@ -3822,6 +3822,22 @@ holds what is open.
   routing grid and the effect's panel show it, and the order the plan gives
   the two tracks.
 
+- ⬜ **The views follow the playing cursor** *(2026-12-14, the user)*.
+  Nothing keeps the cursor in view while the multitrack or the audio editor
+  plays: it walks off the window's edge and the lanes stay where they were.
+  The field's convention is a mode of the transport, shared by every window
+  over the same time axis: no following; **page**, the view turning a page
+  when the cursor reaches the edge; and **continuous**, the cursor standing
+  still (at the middle) and the lanes, the ruler and the take moving under
+  it; and a hand that scrolls or edits suspends it until the next pass.
+  What it has to settle: the mode as a verb both clients call and the tool
+  and menu entry that call it, whether it is a window's or the document's,
+  and what each editor follows when two windows show the same take. **Its
+  drawing comes first**: a continuous follow scrolls the view on every
+  frame, and the host has to draw that without drawing the window whole,
+  which `crates/clausters-gui/PLAN.md` holds ("A time axis that scrolls on
+  every frame", Future directions).
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

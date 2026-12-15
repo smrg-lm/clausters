@@ -101,7 +101,24 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-Fixes and tests have no section now.
+## Fixes
+
+- ⬜ **What a frame of what moves costs on the card**
+  *(`crates/clausters-gui/PLAN.md`)*: after "The renderer's cost, reviewed
+  whole" (below), the design of "A time axis that scrolls on every frame"
+  (Future directions), since a view that follows the playing cursor scrolls on
+  every frame and both fixes have to leave room for it; then, together, "A
+  pane copies its whole kept picture for every frame of what moves" and "The
+  live boxes' atlas is cleared and resolved whole on every frame" (Found by
+  use), both found measuring the multitrack's mixer in the editor's page. "The
+  views follow the playing cursor" (`crates/clausters-apps/PLAN.md`, Future
+  directions) is the feature that asks for the scroll, and is taken after it.
+
+## Tests and reviews pending
+
+- ⬜ **The renderer's cost, reviewed whole**
+  *(`crates/clausters-gui/PLAN.md`, Future directions)*: of the whole
+  host, before the fixes above, since what it finds may change them.
 
 ## Milestones left hanging
 
