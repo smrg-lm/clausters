@@ -101,13 +101,7 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-Tests have no section now.
-
-## Fixes
-
-- ⬜ **A status bar's server reading draws its window whole**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*: found measuring the
-  multitrack's mixer, a whole frame where the live layers would do.
+Fixes and tests have no section now.
 
 ## Milestones left hanging
 

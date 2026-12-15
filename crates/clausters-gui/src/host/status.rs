@@ -505,6 +505,7 @@ impl ServerStatus {
             dot: Some(if busy { "warning" } else { "success" }.into()),
             tip: Some("Server".into()),
             side: Side::Right,
+            live: true,
             ..Default::default()
         }
     }
@@ -608,7 +609,11 @@ pub fn section_w(section: &Section, m: &Metrics) -> f32 {
         parts += 1;
     }
     if !section.text.is_empty() {
-        w += font::width(&section.text, size);
+        w += if section.live {
+            font::reading_width(&section.text, size)
+        } else {
+            font::width(&section.text, size)
+        };
         parts += 1;
     }
     w + (parts.max(1) - 1) as f32 * m.pad * 0.5

@@ -1557,12 +1557,7 @@ fn widest_reading(r: &Range, size: f32) -> f32 {
     if whole {
         return ends;
     }
-    let digit = ('0'..='9')
-        .max_by(|a, b| {
-            let w = |c: &char| font::width(&c.to_string(), size);
-            w(a).total_cmp(&w(b))
-        })
-        .unwrap_or('0');
+    let digit = font::widest_digit(size);
     let places = |v: f32| format!("{:.0}", v.abs().trunc()).len();
     let sign = if r.min < 0.0 || r.max < 0.0 { "-" } else { "" };
     let whole_part = digit.to_string().repeat(places(r.min).max(places(r.max)));

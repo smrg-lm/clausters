@@ -37,6 +37,7 @@ pub(crate) use underlay::Copier;
 use crate::host::diag;
 use clausters_core::analysis::spectra;
 use dialog_layer::{DialogLayer, FloatDialog};
+pub(crate) use draw::StatusReadings;
 use draw::*;
 pub(crate) use draw::{
     draw_spans, draw_stack, draw_time_ruler, draw_tip, ruler_strip, ruler_strip_body, span_lane,
@@ -305,12 +306,13 @@ pub(crate) fn time_scale(editor: &EditorProps, rate: f64, empty: bool) -> ruler:
 /// - `base`: the window's widgets. The window's own textures go over it.
 /// - `over`: what the window's elements draw over their own textures (the
 ///   selection, the readout) and, with a dialog up, the scrim and the dialog's
-///   flat widgets. The dialog's textures go over it.
+///   flat widgets, then the status bar, whose band is the window's alone.
+///   The dialog's textures go over it.
 /// - `live`: what moves -- the lines a clock sweeps, the bars a level fills,
-///   a reading set many times a second ([`Element::draw_live`]). The one batch
-///   a tick builds again.
+///   a reading set many times a second ([`Element::draw_live`]), the status
+///   bar's readings. The one batch a tick builds again.
 /// - `top`: what the dialog's elements draw over their textures, then the
-///   host's bands and lists, which cover everything.
+///   host's menu bar and lists, which cover everything.
 ///
 /// Two batches were enough while nothing with a texture could stand over the
 /// window: a spectrogram or a shader `canvas` inside a dialog was drawn with
@@ -497,10 +499,12 @@ struct Kept {
     dialog: Option<FloatDialog>,
     /// The live layer as it was last drawn.
     live: Mesh,
-    /// Where what is drawn over the live layers lies (the host's bands, the
+    /// Where what is drawn over the live layers lies (the menu bar, the
     /// open menus), as triangle bounds joined: a live layer that meets it
     /// is drawn in the single pass ([`underlay::plan`]).
     over: Vec<[f32; 4]>,
+    /// Where the status bar's readings were drawn ([`StatusReadings`]).
+    status: Option<StatusReadings>,
 }
 
 impl Kept {
@@ -699,9 +703,18 @@ pub(crate) fn render(
             draw_timeline_heads(&mut live, collected, waveforms, spectrograms, inputs, theme);
         }
         draw_live_places(&mut live, tree, &batches.kept.places, inputs, theme);
+        // The bar's readings where they stand, or a whole frame to place
+        // them anew.
+        if let Some(kept) = &batches.kept.status {
+            let row = status_row(inputs, batches.reading.as_deref());
+            if !draw_status_live(&mut live, &row, kept, inputs.metrics, theme) {
+                return None;
+            }
+        }
         batches.cost.build = started.elapsed();
-        live
+        Some(live)
     })
+    .flatten()
     .filter(|_| batches.kept.epoch == atlas_epoch());
     let drawn = if let Some(live) = live {
         // One that is where it was -- a line that crossed no fraction of a
@@ -1281,6 +1294,7 @@ fn draw_whole(
         dialog,
         live: picture.live,
         over,
+        status: picture.status.take(),
     };
     batches.underlay.fresh = false;
     batches.float = std::mem::take(&mut picture.float);
@@ -1310,6 +1324,8 @@ pub(crate) struct Picture {
     /// How long placing the tree took, and how many widgets it placed.
     pub(crate) layout: std::time::Duration,
     pub(crate) placed: u64,
+    /// Where the status bar's readings were drawn, when it has a bar.
+    pub(crate) status: Option<StatusReadings>,
 }
 
 /// **The picture of `tree` in a framebuffer of `fb`**: laid out, and drawn
@@ -1500,18 +1516,13 @@ pub(crate) fn picture(
         Some(inside)
     };
 
-    // Into the top batch after the tree, so the bar reads over whatever ran
-    // up to its edge.
-    if let Some(band) = bar {
-        let row = status::Row {
-            sections: &inputs.status_sections,
-            hidden: inputs.status_hidden,
-            status: inputs.status,
-            reading: inputs.status_reading.as_deref().or(reading.as_deref()),
-            progress: inputs.status_progress.as_ref(),
-        };
-        draw_status(&mut top, band, &row, inputs.metrics, theme);
-    }
+    // Into the overlay batch after the tree, so the bar reads over whatever
+    // ran up to its edge, and its readings on the live layer over it: the
+    // band is the window's alone, so nothing of the top batch stands on it.
+    let status = bar.map(|band| {
+        let row = status_row(inputs, reading.as_deref());
+        draw_status(&mut over, &mut live, band, &row, inputs.metrics, theme)
+    });
     // **Work in progress over the window**, while the owner says it runs.
     if let WidgetKind::Window {
         progress: Some(progress),
@@ -1567,6 +1578,19 @@ pub(crate) fn picture(
         layout: layout_time,
         placed: placed.len() as u64,
         reading,
+        status,
+    }
+}
+
+/// **What window's bar shows**, from what the front gave the frame and
+/// what the element under the pointer said in the last whole one.
+fn status_row<'a>(inputs: &'a FrameInputs, reading: Option<&'a str>) -> status::Row<'a> {
+    status::Row {
+        sections: &inputs.status_sections,
+        hidden: inputs.status_hidden,
+        status: inputs.status,
+        reading: inputs.status_reading.as_deref().or(reading),
+        progress: inputs.status_progress.as_ref(),
     }
 }
 

@@ -660,7 +660,11 @@ fn the_server_s_reply_moves_the_bars_once() {
         OscType::Int(0),
         OscType::Long(0),
     ];
-    assert_eq!(host.heard_server(&reply), vec![1], "the bar says it now");
+    assert_eq!(
+        host.heard_server(&reply),
+        vec![(1, false)],
+        "the bar says it now, on its live layer"
+    );
     assert!(host.heard_server(&reply).is_empty(), "nothing moved");
     assert!(!host.says_server(&[1]), "no server, nothing asked");
 }
@@ -701,7 +705,7 @@ fn a_press_on_the_server_opens_its_figures() {
             OscType::Long(0),
         ]
     };
-    assert_eq!(host.heard_server(&reply(3)), vec![1]);
+    assert_eq!(host.heard_server(&reply(3)), vec![(1, false)]);
     let i = host
         .status_sections(1)
         .iter()
@@ -720,7 +724,11 @@ fn a_press_on_the_server_opens_its_figures() {
         (row.label.clone(), row.key.clone())
     };
     assert_eq!(synths(&host), ("Synths".into(), Some("3".into())));
-    assert_eq!(host.heard_server(&reply(5)), vec![1]);
+    assert_eq!(
+        host.heard_server(&reply(5)),
+        vec![(1, true)],
+        "the open list is in the picture"
+    );
     assert_eq!(
         synths(&host),
         ("Synths".into(), Some("5".into())),

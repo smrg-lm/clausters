@@ -651,6 +651,30 @@ pub fn width(s: &str, scale: f32) -> f32 {
     width_in(Family::Ui, s, scale)
 }
 
+/// **The widest digit of the interface's face** at `scale`: what a reading
+/// whose figures move is measured with, so the room it takes stands while
+/// they change.
+pub fn widest_digit(scale: f32) -> char {
+    ('0'..='9')
+        .max_by(|a, b| {
+            let w = |c: &char| width(&c.to_string(), scale);
+            w(a).total_cmp(&w(b))
+        })
+        .unwrap_or('0')
+}
+
+/// **The width `s` takes at its widest**: each of its digits as wide as the
+/// widest of the face's ([`widest_digit`]), so a reading measured by it
+/// keeps its width while its figures move and grows only with their count.
+pub fn reading_width(s: &str, scale: f32) -> f32 {
+    let digit = widest_digit(scale);
+    let widest: String = s
+        .chars()
+        .map(|c| if c.is_ascii_digit() { digit } else { c })
+        .collect();
+    width(&widest, scale)
+}
+
 /// **The faces a text is drawn with**: the interface's, code's, whose face
 /// is monospaced, or the documentation's in its weights. Every measurement
 /// and drawing below has a form that takes one (`_in`); the bare form is the

@@ -1484,14 +1484,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **A status bar's server reading draws its window whole** *(2026-12-14,
-  measuring the multitrack's mixer)*. Each `/server_status.reply` that
-  differs from the last (its CPU figure moves about once a second) redraws
-  every window whose bar shows it as a whole frame, laid out again. With
-  the mixer open (474 widgets placed) that frame took about 28 ms in a
-  debug build, 9 of them laying out, against 10 ms with it closed: a hitch
-  a second in a window that otherwise draws only its live layers.
-  **What it takes:** the bar's readings drawn as a reading written many
-  times a second is (a live layer), or a whole frame over an unchanged tree
-  that keeps its layout.

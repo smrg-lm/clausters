@@ -155,8 +155,18 @@ impl Host {
 
     /// **The server said how it is** (its `/server_status.reply`): what the
     /// bars say of it and the list of its figures where one is open, and
-    /// the windows to draw again where that moved.
-    pub(crate) fn heard_server(&mut self, args: &[clausters_core::wire::osc::OscType]) -> Vec<i32> {
+    /// the windows to draw again where that moved, each with whether its
+    /// frame is a whole one.
+    ///
+    /// The bar's section of the server is a reading, drawn on the live
+    /// layer ([`Section::live`](crate::host::widget::Section::live)), so a
+    /// reply draws that layer alone, and the frame places it anew only
+    /// when it no longer fits where it stood. A window with the list of the
+    /// figures open is drawn whole: the list is in its picture.
+    pub(crate) fn heard_server(
+        &mut self,
+        args: &[clausters_core::wire::osc::OscType],
+    ) -> Vec<(i32, bool)> {
         let said = ServerStatus::read(args);
         if said == self.server_said {
             return Vec::new();
@@ -164,17 +174,20 @@ impl Host {
         self.server_said = said;
         // **an open list of the figures says them again**, where it is
         let rows = self.server_rows();
-        for popups in self.popups.values_mut() {
+        let mut listing = Vec::new();
+        for (&def, popups) in &mut self.popups {
             if let Some(stack) = popups.stack.as_mut()
                 && stack.owner == crate::host::popup::Owner::Server
                 && let Some(level) = stack.levels.first_mut()
             {
                 level.entries = rows.clone();
+                listing.push(def);
             }
         }
         self.window_def_ids()
             .into_iter()
             .filter(|&def| !self.status_away(def) && self.window_def(def).is_some_and(shown))
+            .map(|def| (def, listing.contains(&def)))
             .collect()
     }
 

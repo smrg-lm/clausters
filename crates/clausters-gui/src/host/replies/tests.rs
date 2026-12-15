@@ -43,6 +43,7 @@ impl Front for Probe {
         self.sent.borrow_mut().push(msg);
     }
     fn redraw_window(&self, _def_id: i32) {}
+    fn redraw_window_live(&self, _def_id: i32) {}
     fn window_open(&self, _def_id: i32) -> bool {
         true
     }

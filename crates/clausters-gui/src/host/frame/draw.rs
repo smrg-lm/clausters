@@ -2105,10 +2105,23 @@ fn draw_list(
     over.round_border(rect, m.divider_w, radius, with_alpha(theme.text, 0.1));
 }
 
+/// **Where a bar's readings were drawn** ([`Section::live`]): the band and
+/// each live section's index and rect, kept with the picture so a frame of
+/// what moves draws them again where they stand ([`draw_status_live`]).
+///
+/// [`Section::live`]: crate::host::widget::Section::live
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StatusReadings {
+    pub band: Rect,
+    pub at: Vec<(usize, Rect)>,
+}
+
 /// Draws the **status bar** into `band`: one line of sections placed by
 /// [`status::row`], the placement the hit test reads -- the owner's at the
 /// two ends, what is under the pointer and the work in progress at the
-/// right, and the last thing done between them.
+/// right, and the last thing done between them. Its readings (a section
+/// that is `live`, the server's figures) go on `live`, over the bar, and
+/// where they were drawn is the answer.
 ///
 /// It is drawn into the *overlay* mesh and last, so it reads over a heavy view
 /// that runs to the window's edge. What colors a line is the only thing a line
@@ -2119,11 +2132,16 @@ fn draw_list(
 /// kind of line that is not about the work.
 pub(crate) fn draw_status(
     over: &mut Mesh,
+    live: &mut Mesh,
     band: Rect,
     row: &status::Row,
     m: &Metrics,
     theme: &Theme,
-) {
+) -> StatusReadings {
+    let mut readings = StatusReadings {
+        band,
+        at: Vec::new(),
+    };
     over.set_clip(Some(band));
     over.rect(band, theme.status_bar);
     // The edge that separates the bar from the work above it.
@@ -2132,11 +2150,11 @@ pub(crate) fn draw_status(
     let text_y = (band.y + (band.h - font::height(size)) * 0.5).max(band.y);
     for (part, rect) in status::row(row, band, m) {
         match part {
-            status::Part::Section(i) => {
-                if let Some((_, section)) = row.sections.get(i) {
-                    draw_section(over, section, rect, m, theme);
-                }
-            }
+            status::Part::Section(i) => match row.sections.get(i) {
+                Some((_, section)) if section.live => readings.at.push((i, rect)),
+                Some((_, section)) => draw_section(over, section, rect, m, theme),
+                None => {}
+            },
             status::Part::History => {
                 let Some(line) = row.status.and_then(status::Status::last) else {
                     continue;
@@ -2205,6 +2223,57 @@ pub(crate) fn draw_status(
         }
     }
     over.set_clip(None);
+    draw_readings(live, row, &readings, m, theme);
+    readings
+}
+
+/// **A bar's readings again, in a frame of what moves**: drawn on `live`
+/// where `kept` says they were, when the row places them there still.
+/// Answers whether it did: a reading that grew a digit, or a row whose
+/// other parts moved it, is placed anew by a whole frame.
+pub(crate) fn draw_status_live(
+    live: &mut Mesh,
+    row: &status::Row,
+    kept: &StatusReadings,
+    m: &Metrics,
+    theme: &Theme,
+) -> bool {
+    let at: Vec<(usize, Rect)> = status::row(row, kept.band, m)
+        .into_iter()
+        .filter_map(|(part, rect)| match part {
+            status::Part::Section(i) => row
+                .sections
+                .get(i)
+                .is_some_and(|(_, s)| s.live)
+                .then_some((i, rect)),
+            _ => None,
+        })
+        .collect();
+    if at != kept.at {
+        return false;
+    }
+    draw_readings(live, row, kept, m, theme);
+    true
+}
+
+/// The readings of a bar, each in its rect, on the live layer.
+fn draw_readings(
+    live: &mut Mesh,
+    row: &status::Row,
+    readings: &StatusReadings,
+    m: &Metrics,
+    theme: &Theme,
+) {
+    if readings.at.is_empty() {
+        return;
+    }
+    live.set_clip(Some(readings.band));
+    for &(i, rect) in &readings.at {
+        if let Some((_, section)) = row.sections.get(i) {
+            draw_section(live, section, rect, m, theme);
+        }
+    }
+    live.set_clip(None);
 }
 
 /// **One section of an owner's**, in `rect`: its dot, its icon and its text,
@@ -2364,6 +2433,61 @@ fn picture_channels(wave: Option<usize>, spectro: Option<usize>) -> usize {
 
 #[cfg(test)]
 mod tests {
+    /// **The server's figures are a reading on the bar's live layer.** A
+    /// reply that moved them drew every window with a bar whole, laid out
+    /// again, about once a second: 28 ms of a debug build with the
+    /// multitrack's mixer open. Drawn on the live layer, as wide as their
+    /// widest digits, a figure that moved is drawn where it stood, and
+    /// only one that grew a digit asks to be placed anew.
+    #[test]
+    fn the_server_figures_are_drawn_on_the_live_layer_where_they_stood() {
+        use crate::host::status::{Row, ServerStatus};
+        use clausters_gui_draw::metrics::Metrics;
+        use clausters_gui_draw::paint::Mesh;
+        use clausters_gui_draw::rect::Rect;
+        use clausters_gui_draw::theme::Theme;
+
+        let said = |cpu: f64| {
+            let status = ServerStatus {
+                ugens: 40,
+                synths: 3,
+                groups: 2,
+                defs: 9,
+                avg_cpu: Some(cpu),
+                peak_cpu: Some(cpu),
+                nominal_sr: 48_000.0,
+                actual_sr: 48_000.0,
+                late_blocks: Some(0),
+                starved: Some(0),
+            };
+            vec![(1, status.section())]
+        };
+        let (m, theme) = (Metrics::default(), Theme::default());
+        let band = Rect::new(0.0, 380.0, 800.0, 20.0);
+        let row = |sections| Row {
+            sections,
+            ..Row::default()
+        };
+        let five = said(5.0);
+        let (mut over, mut live) = (Mesh::new(), Mesh::new());
+        let kept = super::draw_status(&mut over, &mut live, band, &row(&five), &m, &theme);
+        assert_eq!(kept.at.len(), 1, "the figures are the bar's one reading");
+        assert!(!live.is_empty(), "drawn on the live layer");
+
+        let seven = said(7.0);
+        let mut again = Mesh::new();
+        assert!(
+            super::draw_status_live(&mut again, &row(&seven), &kept, &m, &theme),
+            "a figure that moved stands where it was"
+        );
+        assert!(!again.is_empty());
+        let twelve = said(12.0);
+        assert!(
+            !super::draw_status_live(&mut Mesh::new(), &row(&twelve), &kept, &m, &theme),
+            "one that grew a digit is placed anew"
+        );
+    }
+
     /// A waveform slot that let its samples go counts no rows: the
     /// spectrogram shown instead is ruled per channel.
     #[test]

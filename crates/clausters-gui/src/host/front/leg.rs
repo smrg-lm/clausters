@@ -83,6 +83,10 @@ impl<T: ServerLeg> replies::Front for T {
         self.redraw(def_id);
     }
 
+    fn redraw_window_live(&self, def_id: i32) {
+        self.redraw_live(def_id);
+    }
+
     fn window_open(&self, def_id: i32) -> bool {
         Front::window_open(self, def_id)
     }

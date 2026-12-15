@@ -33,6 +33,11 @@ pub struct Section {
     /// sections names it by this before its text.
     pub tip: Option<String>,
     pub side: Side,
+    /// **A reading written many times a second** (the server's figures),
+    /// which no owner sets: it is drawn on the bar's live layer, so a new
+    /// one draws that layer alone, and it is as wide as its text with each
+    /// digit the face's widest, so its place stands while its figures move.
+    pub live: bool,
 }
 
 impl Section {
@@ -84,6 +89,7 @@ pub fn sections_of(v: &serde_json::Value) -> Vec<Section> {
                     Some("left") => Side::Left,
                     _ => Side::Right,
                 },
+                live: false,
             })
         })
         .collect()

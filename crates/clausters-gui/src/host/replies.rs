@@ -61,6 +61,9 @@ pub(crate) trait Front {
     fn to_server(&self, msg: OscMessage);
     /// Asks window `def_id` for another frame.
     fn redraw_window(&self, def_id: i32);
+    /// Asks window `def_id` for a frame of what moves over the picture it
+    /// keeps.
+    fn redraw_window_live(&self, def_id: i32);
     /// Whether window `def_id` is open in this front -- a reply for one that
     /// closed while it was in flight is dropped.
     fn window_open(&self, def_id: i32) -> bool;
@@ -111,9 +114,14 @@ pub(crate) trait Front {
         }
         // **how the server is**, which a status bar says
         if msg.addr == "/server_status.reply" {
-            for def_id in self.host_mut().heard_server(&msg.args) {
-                if self.window_open(def_id) {
+            for (def_id, whole) in self.host_mut().heard_server(&msg.args) {
+                if !self.window_open(def_id) {
+                    continue;
+                }
+                if whole {
                     self.redraw_window(def_id);
+                } else {
+                    self.redraw_window_live(def_id);
                 }
             }
         }

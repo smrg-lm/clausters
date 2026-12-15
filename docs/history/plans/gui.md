@@ -12429,3 +12429,24 @@ module of its own.
   picture moved, or a picture follows the clock; both fronts tick by it.
   No built-in that draws a bus into the picture is still on a tick that
   did not move it, so the test holds the rule with a registered element.
+
+- ✅ **A status bar's server reading draws its window whole** *(2026-12-14,
+  measuring the multitrack's mixer)*. Each `/server_status.reply` that
+  differs from the last (its CPU figure moves about once a second) redraws
+  every window whose bar shows it as a whole frame, laid out again. With
+  the mixer open (474 widgets placed) that frame took about 28 ms in a
+  debug build, 9 of them laying out, against 10 ms with it closed: a hitch
+  a second in a window that otherwise draws only its live layers.
+  **What it takes:** the bar's readings drawn as a reading written many
+  times a second is (a live layer), or a whole frame over an unchanged tree
+  that keeps its layout.
+  *Fixed 2026-12-14.* The server's section is a reading (`Section::live`):
+  measured with each digit the face's widest, so it keeps its place while
+  its figures move, and drawn on the live layer over a bar that is now the
+  last of the overlay batch (its band is the window's alone, so nothing of
+  the top batch stands on it). A reply asks for a live frame, which draws
+  the reading again where the last whole frame placed it, and falls back
+  to a whole frame only when the row places it elsewhere (a digit more, a
+  section come or gone); a window with the list of the figures open is
+  drawn whole, since the list is in its picture. Measured again with the
+  mixer open: no whole frame in three seconds, at rest or playing.
