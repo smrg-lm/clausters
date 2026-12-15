@@ -40,8 +40,8 @@ use crate::painter::Painter;
 use crate::view::Target;
 use clausters_gui_draw::paint::Mesh;
 
-/// The most boxes a frame draws through the atlas; more, and they are drawn
-/// as the one box around them.
+/// The most boxes a frame draws through the atlas; more, and they are
+/// joined a pair at a time until this many are left ([`fewest`]).
 const MAX_BOXES: usize = 8;
 
 /// Device pixels a box reaches past its triangles, for the antialiased edge.
@@ -72,10 +72,7 @@ pub(super) fn plan(live: &Mesh, over: &[[f32; 4]], fb: (u32, u32)) -> Option<Vec
     if meets {
         return None;
     }
-    let mut boxes = join(&tris, PAD);
-    if boxes.len() > MAX_BOXES {
-        boxes = vec![boxes.iter().fold(boxes[0], |a, b| union(&a, b))];
-    }
+    let boxes = fewest(join(&tris, PAD), MAX_BOXES);
     let (w, h) = (fb.0 as f32, fb.1 as f32);
     let boxes: Vec<PxBox> = boxes
         .iter()
@@ -110,6 +107,34 @@ pub(super) fn join(tris: &[[f32; 4]], pad: f32) -> Vec<[f32; 4]> {
             b = union(&boxes.swap_remove(i), &b);
         }
         boxes.push(b);
+    }
+    boxes
+}
+
+/// **`boxes` joined down to `most`**, a pair at a time: each time the two
+/// whose union adds the least area to what is drawn, so boxes that lie in
+/// a row become that row and a lone line stays a line.
+///
+/// Joined all into one, the boxes of a window with many live elements
+/// apart from each other -- a mixer's meters along its bottom, a playhead
+/// across the lanes above -- were one box over most of the window, which
+/// is past half, so every tick drew the whole window in one pass.
+fn fewest(mut boxes: Vec<[f32; 4]>, most: usize) -> Vec<[f32; 4]> {
+    let area = |b: &[f32; 4]| (b[2] - b[0]) * (b[3] - b[1]);
+    while boxes.len() > most.max(1) {
+        let mut best = (0, 1, f32::INFINITY);
+        for i in 0..boxes.len() {
+            for j in i + 1..boxes.len() {
+                let added = area(&union(&boxes[i], &boxes[j])) - area(&boxes[i]) - area(&boxes[j]);
+                if added < best.2 {
+                    best = (i, j, added);
+                }
+            }
+        }
+        let (i, j, _) = best;
+        // `j` is past `i`, so taking it out leaves `i` where it was
+        let taken = boxes.swap_remove(j);
+        boxes[i] = union(&boxes[i], &taken);
     }
     boxes
 }
@@ -542,6 +567,7 @@ fn fs_main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clausters_gui_draw::rect::Rect;
 
     /// **Near triangles are one box, far ones two**, each grown by its pad.
     #[test]
@@ -555,6 +581,39 @@ mod tests {
         assert_eq!(boxes.len(), 2, "{boxes:?}");
         assert!(boxes.contains(&[8.0, 3.0, 22.0, 202.0]), "{boxes:?}");
         assert!(boxes.contains(&[498.0, 8.0, 522.0, 32.0]), "{boxes:?}");
+    }
+
+    /// **Many live elements apart from each other keep to their boxes.** A
+    /// mixer's row of meters and a playhead across the lanes above it were
+    /// more boxes than a frame draws through the atlas, and joined all into
+    /// one they covered most of the window, so every tick drew all of it in
+    /// one pass. Joined a pair at a time, the row becomes a band and the
+    /// playhead stays a line.
+    #[test]
+    fn a_row_of_meters_and_a_playhead_keep_to_their_boxes() {
+        let fb = (1600, 1000);
+        // a playhead from the ruler down to the mixer
+        let mut tris = vec![[600.0, 100.0, 602.0, 360.0]];
+        // twelve strips' meters, along the mixer's bottom
+        for i in 0..12 {
+            let x = 20.0 + 130.0 * i as f32;
+            tris.push([x, 640.0, x + 30.0, 760.0]);
+        }
+        let mut live = Mesh::new();
+        for t in &tris {
+            live.rect(Rect::new(t[0], t[1], t[2] - t[0], t[3] - t[1]), [1.0; 4]);
+        }
+        let boxes = plan(&live, &[], fb).expect("drawn in boxes, not in one pass");
+        assert!(boxes.len() <= MAX_BOXES, "{boxes:?}");
+        let area: u32 = boxes.iter().map(|b| b[2] * b[3]).sum();
+        assert!(
+            area * 4 < fb.0 * fb.1,
+            "the boxes cover {area} pixels: {boxes:?}"
+        );
+        assert!(
+            boxes.iter().any(|b| b[1] < 360 && b[3] < 300),
+            "the playhead keeps a box of its own: {boxes:?}"
+        );
     }
 
     /// **A box that joins two others takes both in**, whichever came first.
