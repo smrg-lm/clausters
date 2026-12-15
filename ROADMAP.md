@@ -104,21 +104,21 @@ number, so one coming or going moves none of the others.
 ## Fixes
 
 - ⬜ **What a frame of what moves costs on the card**
-  *(`crates/clausters-gui/PLAN.md`)*: after "The renderer's cost, reviewed
-  whole" (below), the design of "A time axis that scrolls on every frame"
-  (Future directions), since a view that follows the playing cursor scrolls on
-  every frame and both fixes have to leave room for it; then, together, "A
-  pane copies its whole kept picture for every frame of what moves" and "The
-  live boxes' atlas is cleared and resolved whole on every frame" (Found by
-  use), both found measuring the multitrack's mixer in the editor's page. "The
+  *(`crates/clausters-gui/PLAN.md`)*: first, together, "A pane copies its
+  whole kept picture for every frame of what moves" and "The live boxes'
+  atlas is cleared and resolved whole on every frame" (Found by use), both
+  found measuring the multitrack's mixer in the editor's page, and both
+  leaving room for the scroll whose design "A time axis that scrolls on
+  every frame" (Future directions) holds; then that scroll built; then "The
   views follow the playing cursor" (`crates/clausters-apps/PLAN.md`, Future
-  directions) is the feature that asks for the scroll, and is taken after it.
-
-## Tests and reviews pending
-
-- ⬜ **The renderer's cost, reviewed whole**
-  *(`crates/clausters-gui/PLAN.md`, Future directions)*: of the whole
-  host, before the fixes above, since what it finds may change them.
+  directions), the feature that asks for it.
+- ⬜ **The rest of what the review of the renderer's cost found**
+  *(`crates/clausters-gui/PLAN.md`)*, each on its own after the above:
+  "A live frame's submission costs more than its passes", "Each tick asks
+  every widget for its needs twice", "The dock composes again what did not
+  change" and "A page asks for more animation frames than it draws" (Found
+  by use), and "A whole frame draws and uploads every element again"
+  (Future directions), a design first.
 
 ## Milestones left hanging
 

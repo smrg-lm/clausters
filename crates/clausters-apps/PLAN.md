@@ -3836,7 +3836,11 @@ holds what is open.
   drawing comes first**: a continuous follow scrolls the view on every
   frame, and the host has to draw that without drawing the window whole,
   which `crates/clausters-gui/PLAN.md` holds ("A time axis that scrolls on
-  every frame", Future directions).
+  every frame", Future directions). Its design settled there that the host
+  keeps the mode on a navigation group and moves the view itself, so the
+  verb here sets a group's mode, and what is left to decide is whose state
+  that is (the window's, or the document's, saved with it) and what a
+  second window over the same take follows.
 
 ## Found by use: the running list of fixes
 

@@ -7239,6 +7239,76 @@ Recorded so no milestone reopens it: a styling language, selectors or a cascade 
   "A ruler is a scale drawn on a side, and a value ruler reads its view's
   rows".
 
+- ✅ **The renderer's cost, reviewed whole** *(2026-12-14, the user,
+  measuring the multitrack's mixer)*. Each fix so far answered the one
+  cost a measurement showed; whether the rest of the frame is as cheap as
+  its job allows has not been asked as one question. The frame is the
+  host's, so the question is the whole host's: every element and view,
+  a window, a dock and its panes, a dialog, the host's bands, natively and
+  in a page, and every application drawn through them. The multitrack with
+  its mixer is where it showed, not its bounds. What the measurements of
+  that day already show, to start from:
+  - **A whole frame lays the whole tree out again** (no placement is kept
+    across frames): 9 of the 28 ms with the mixer open, debug build.
+  - **It uploads every batch again**: about 2.6 MB a frame with the mixer
+    open.
+  - **A frame of what moves builds its whole live mesh again**, a meter's
+    ladder and a still fader's text included, about 1 ms with eight strips
+    in a debug build.
+  - **Each tick walks every window's tree for what it needs**
+    (`live::LiveNeeds::of`, `Element::needs`, which builds its lists), 474
+    widgets with the mixer open.
+  - **On the card**: a whole frame multisampled at the window's size, the
+    copies a frame of what moves makes ("A pane copies its whole kept
+    picture...", "The live boxes' atlas...", Found by use), and the dock's
+    chrome built and composed again for every pane's frame.
+  - **In a page**, encoding cost more than building (about 96 ms against
+    67 in three seconds of playing with the mixer open): every draw is a
+    call into WebGL, so how many draws and bindings a frame makes counts
+    there more than natively; and the page asked for about 80 animation
+    frames a second while it drew 47.
+  **What it takes:** each phase measured on its own (the counters of
+  `/gui_activity`, a GPU timer where the card has one, the page's own
+  trace), against what its job needs, and what is found written here as a
+  fix of its own. Taken before the fixes above and the scroll, since what
+  it finds may change them.
+  *Reviewed 2026-12-14.* Measured natively, in a release build, on an
+  Intel Alder Lake card under Wayland: a window of 2016 x 1505 device
+  pixels holding the multitrack with six tracks, a bus and its mixer,
+  playing, each phase read from `/gui_activity`, the tick and the passes
+  timed apart for the occasion, and the card's load read from its idle
+  residency. What it found, each written as an entry of its own:
+  - **A frame of what moves costs 1.8 to 2.1 ms**, sixty a second while
+    the transport rolls (the display paces a playhead, by design; thirty
+    ticks a second): building 0.25, uploading 0.13, presenting 0.2 and
+    encoding 1.3 to 1.5, of which recording the passes is 0.64 and
+    `Underlay::place` 0.5 of that, since it uploads the whole live mesh
+    once for every box ("The live boxes' atlas is cleared and resolved
+    whole on every frame", amended). The rest of encoding, about 0.85 ms,
+    is the submission ("A live frame's submission costs more than its
+    passes").
+  - **The card is busy 46 to 57% playing against about 20% at rest**, the
+    same with the mixer closed: the frame's cost on the card is its
+    whole-window passes (the copy of the kept picture, the atlas cleared
+    and resolved whole), not the boxes, which is what the two entries
+    found by the mixer already said.
+  - **A whole frame costs 4.4 to 7.6 ms**, and in a release build placing
+    the tree is not where it goes (0.05 ms; the 9 ms of 28 were a debug
+    build's): drawing every element again (up to 4.4 ms) and uploading
+    every batch (up to 2.1 ms, 3 MB) are ("A whole frame draws and uploads
+    every element again", Future directions).
+  - **Each tick costs about 250 us with the mixer open**: 85 to 100 us
+    reading every tree's needs for the reasons it ticks, and 160 us ticking
+    it, which reads them again ("Each tick asks every widget for its needs
+    twice").
+  - **The dock** (read, not measured here: the review's window was one of
+    its own) builds its chrome, uploads it and makes a binding per pane on
+    every frame any pane draws ("The dock composes again what did not
+    change").
+  - **The page**, whose figures are the measurement that opened the
+    review: what it asks for and draws ("A page asks for more animation
+    frames than it draws").
+
 
 ## Found by use: the entries that were fixed
 
