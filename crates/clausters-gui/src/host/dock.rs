@@ -1749,7 +1749,8 @@ impl Dock {
     /// **The page's layout measured in the dock's area**, between `top` and
     /// `bottom` taken by the edges: every group's strip and body, every
     /// divider. What [`arrange`](Self::arrange) keeps, and what a window
-    /// places a dock's leaves by ([`Dock::placed_in`]).
+    /// places a dock's leaves by
+    /// ([`Docked::placed_in`](crate::host::widget::docked::Docked::placed_in)).
     fn measured(&self, top: u32, bottom: u32) -> (Vec<GroupPlace>, Vec<DividerPlace>) {
         let mut groups = Vec::new();
         let mut dividers = Vec::new();
