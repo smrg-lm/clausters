@@ -181,8 +181,8 @@ pub(super) fn encode(
     );
     let clear = wgpu::Color::TRANSPARENT;
     let mut pass = match &layer.msaa {
-        Some(ms) => begin_into(encoder, ms, Some(&layer.view), clear),
-        None => begin_into(encoder, &layer.view, None, clear),
+        Some(ms) => begin_into(encoder, ms, Some(&layer.view), Some(clear)),
+        None => begin_into(encoder, &layer.view, None, Some(clear)),
     };
     layer.painter.draw(&mut pass);
     draw_heavy(

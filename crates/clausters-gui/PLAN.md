@@ -1479,7 +1479,7 @@ holds what is open.
   question for a region that moved.
 
 - ⬜ **A time axis that scrolls on every frame** *(2026-12-14, the user,
-  before the two fixes of a live frame's cost below)*. The applications
+  before the two fixes of a live frame's cost on the card)*. The applications
   will have their views follow the playing cursor ("The views follow the
   playing cursor", `crates/clausters-apps/PLAN.md`): in pages, a jump each
   time the cursor reaches the edge, or continuously, the cursor standing
@@ -1491,8 +1491,8 @@ holds what is open.
   anew. A drag held against an edge already scrolls this way and draws the
   window whole on each tick. At the 28 ms a whole frame of the multitrack
   with its mixer took in a debug build, a view that follows continuously
-  cannot be drawn that way. **Settled 2026-12-14**, before either fix
-  below was written:
+  cannot be drawn that way. **Settled 2026-12-14**, before the two fixes
+  of a live frame's cost on the card were written:
   - **The follow is the host's.** A navigation group keeps a follow mode
     (none, page, continuous) beside its view, set by the application
     through the verb `crates/clausters-apps/PLAN.md` decides; the host
@@ -1525,8 +1525,8 @@ holds what is open.
     later, a whole frame that keeps its picture by parts each say which
     rects of the target they changed: the boxes of this frame and of the
     last, the moved rects and their strips. A pane brings only those up to
-    date in its texture ("A pane copies its whole kept picture...", Found
-    by use), and the boxes are found in the frame after the shift.
+    date in its texture (`Underlay::changed`, which carries the boxes
+    already), and the boxes are found in the frame after the shift.
   - **A placement that does not depend on the pan.** The layout of a
     view's rect does not read the group's view, and what is drawn on the
     axis is computed from the view at drawing time, so a scroll lays
@@ -1575,41 +1575,6 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **A pane copies its whole kept picture for every frame of what moves**
-  *(2026-12-14, measuring the multitrack's mixer in the editor's page)*. A
-  frame of what moves draws, into the pane's texture, the kept picture
-  whole and then the live layers' boxes over it (`underlay::draw_frame`),
-  and the dock then copies every pane into the surface. A pane's texture is
-  kept between frames, so everything but the boxes is already there: the
-  whole copy is a full-window pass on every tick, on top of the dock's. At
-  twice the scale, playing with the mixer closed, the page kept an Intel
-  card about 65–70% busy where a canvas cleared at 60 fps kept it at 14%
-  (both read from the card's idle residency, which the rest of the desktop
-  moves by a few points). **What it takes:** a pane's frame of what moves
-  draws only what changed in its texture: the boxes of this frame and of
-  the last (where a live layer was and no longer is), the picture copied
-  under each, and the live layers over it. A surface, whose contents do not
-  survive a present, keeps the whole copy. Written so a list of what
-  changed can also carry a region that moved and the strip it uncovered,
-  which is what "A time axis that scrolls on every frame" (Future
-  directions) asks of the same frame.
-
-- ⬜ **The live boxes' atlas is cleared and resolved whole on every frame**
-  *(2026-12-14, with the same measurement)*. The atlas the boxes are drawn
-  into, multisampled, grows to the largest set of boxes it has held and
-  never shrinks (`Underlay::place`), and each frame's pass clears all of it
-  and resolves all of it, whatever the boxes cover: 2048 pixels wide with
-  the multitrack's mixer open, four samples a pixel. And placing the boxes
-  (`Underlay::place`) uploads the whole live mesh once for every box, each
-  into a painter of its own: 0.5 ms of a 2 ms frame in a release build
-  (reviewing the renderer's cost). **What it takes:** the pass touches
-  only the boxes of the frame (an atlas sized to them, or the load and
-  resolve kept to their rects), so its cost follows what moved, and each
-  box draws only the triangles that reach it.
-  Settled together with the entry above and with the scroll: a scrolled
-  frame's live layers are drawn over a picture that moved, and the boxes
-  are found after the shift.
 
 - ⬜ **A live frame's submission costs more than its passes** *(2026-12-14,
   reviewing the renderer's cost)*. Of the 1.3 to 1.5 ms a frame of what

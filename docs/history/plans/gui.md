@@ -12520,3 +12520,68 @@ module of its own.
   section come or gone); a window with the list of the figures open is
   drawn whole, since the list is in its picture. Measured again with the
   mixer open: no whole frame in three seconds, at rest or playing.
+
+- ✅ **A pane copies its whole kept picture for every frame of what moves**
+  *(2026-12-14, measuring the multitrack's mixer in the editor's page)*. A
+  frame of what moves draws, into the pane's texture, the kept picture
+  whole and then the live layers' boxes over it (`underlay::draw_frame`),
+  and the dock then copies every pane into the surface. A pane's texture is
+  kept between frames, so everything but the boxes is already there: the
+  whole copy is a full-window pass on every tick, on top of the dock's. At
+  twice the scale, playing with the mixer closed, the page kept an Intel
+  card about 65–70% busy where a canvas cleared at 60 fps kept it at 14%
+  (both read from the card's idle residency, which the rest of the desktop
+  moves by a few points). **What it takes:** a pane's frame of what moves
+  draws only what changed in its texture: the boxes of this frame and of
+  the last (where a live layer was and no longer is), the picture copied
+  under each, and the live layers over it. A surface, whose contents do not
+  survive a present, keeps the whole copy. Written so a list of what
+  changed can also carry a region that moved and the strip it uncovered,
+  which is what "A time axis that scrolls on every frame" (Future
+  directions) asks of the same frame.
+  *Fixed 2026-12-14*, with the entry below. A frame says which rects of
+  its target it changed in one list (`Underlay::changed`): a target that
+  keeps its pixels (a pane's texture, the only one `encode_pass` is told
+  keeps them) and holds the last frame over the same picture gets the
+  kept picture copied into the boxes of the last frame and of this one,
+  the boxes over it, in a pass that loads what it holds; a surface, a
+  capture's texture or a picture drawn again gets everything, as before.
+  The list is the one a scroll's moved rects and strips join. A test
+  draws a pane whole, then a frame of what moves with the playhead, a
+  meter and a caret elsewhere, and reads it back as the single pass's
+  frame (`a_pane_s_frame_of_what_moves_is_the_single_pass_frame`); left
+  without the last frame's boxes, it fails. Measured in a dock natively
+  (release, the multitrack with its mixer playing, 2016 x 1505): the card
+  54% busy before, 47 to 48% after, about 23% at rest, and a frame of
+  what moves 2.2 ms of CPU before, 1.8 after. A window of its own keeps
+  its whole copy and changed little on the card, where presenting sixty
+  frames a second is most of the load (drawing neither the copy nor the
+  boxes took it down by more than five points).
+
+- ✅ **The live boxes' atlas is cleared and resolved whole on every frame**
+  *(2026-12-14, with the same measurement)*. The atlas the boxes are drawn
+  into, multisampled, grows to the largest set of boxes it has held and
+  never shrinks (`Underlay::place`), and each frame's pass clears all of it
+  and resolves all of it, whatever the boxes cover: 2048 pixels wide with
+  the multitrack's mixer open, four samples a pixel. And placing the boxes
+  (`Underlay::place`) uploads the whole live mesh once for every box, each
+  into a painter of its own: 0.5 ms of a 2 ms frame in a release build
+  (reviewing the renderer's cost). **What it takes:** the pass touches
+  only the boxes of the frame (an atlas sized to them, or the load and
+  resolve kept to their rects), so its cost follows what moved, and each
+  box draws only the triangles that reach it.
+  Settled together with the entry above and with the scroll: a scrolled
+  frame's live layers are drawn over a picture that moved, and the boxes
+  are found after the shift.
+  *Fixed 2026-12-14*, with the entry above. The boxes are packed into the
+  atlas bottom-left on a skyline, the tallest first, at the width of a few
+  tried whose extent is the least (`underlay::pack`), and the atlas is
+  made a step past that extent and kept while it is at most twice what it
+  would be made at (`atlas_size`, `serves`), so what is cleared and
+  resolved follows what the boxes cover: the mixer's two playheads, six
+  meter boxes and the status reading (about 0.19 M pixels) pack into
+  534 x 525, an atlas of 576 x 576 (1.7 times their area), where the row
+  grown to the largest it held was near 1.5 M pixels. Each box uploads only the triangles that reach it
+  (`Painter::upload_at` culls). A pass a box, each with textures of its
+  own size, was tried first and dropped: it cost about a millisecond of
+  CPU more a frame natively, eight passes against one.

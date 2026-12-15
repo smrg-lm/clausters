@@ -331,6 +331,10 @@ pub(crate) struct Batches {
     /// picture's frames with.
     #[cfg(test)]
     pub(crate) one_pass: bool,
+    /// Whether the last frame brought its target up to date in parts, for
+    /// a test to know the frame it compares took that way.
+    #[cfg(test)]
+    pub(crate) partial: bool,
     asked: Asked,
     /// What the last frame cost, phase by phase ([`FrameCost`]).
     cost: FrameCost,
@@ -417,6 +421,8 @@ impl Batches {
             underlay: Underlay::new(device, target),
             #[cfg(test)]
             one_pass: false,
+            #[cfg(test)]
+            partial: false,
             asked: Asked::default(),
             cost: FrameCost::default(),
             float: Default::default(),
@@ -760,6 +766,7 @@ pub(crate) fn render(
             canvases,
             theme,
             &target,
+            true,
         );
         dialog_layer::encode(
             gpu,
@@ -802,6 +809,7 @@ pub(crate) fn render(
         canvases,
         theme,
         &target,
+        false,
     );
     gpu.queue.submit(std::iter::once(encoder.finish()));
     batches.cost.encode = encoding.elapsed();
@@ -825,6 +833,11 @@ pub(crate) fn render(
 /// line costs a copy and that line. A window with nothing live, with a
 /// dialog up (whose frames are all whole ones), or whose live layers meet a
 /// menu or a band drawn over them draws everything in one pass.
+///
+/// `keeps` says the target keeps its pixels from one frame to the next, as
+/// a pane's texture does: the copy then goes only where this frame changed
+/// it ([`Underlay::changed`]). A surface or a capture's texture is `false`.
+#[allow(clippy::too_many_arguments)] // the per-window resource set, both fronts
 fn encode_pass(
     gpu: &Gpu,
     renderers: &mut Renderers,
@@ -833,6 +846,7 @@ fn encode_pass(
     canvases: &HashMap<i32, CanvasView>,
     theme: &Theme,
     target: &wgpu::TextureView,
+    keeps: bool,
 ) -> wgpu::CommandEncoder {
     let (fb_w, fb_h) = (gpu.config.width.max(1), gpu.config.height.max(1));
     let fb = (fb_w, fb_h);
@@ -862,30 +876,22 @@ fn encode_pass(
         draw_under(&mut pass, renderers, batches, spectrograms, canvases, fb);
         draw_above(&mut pass, renderers, batches, spectrograms, canvases, fb);
         drop(pass);
-        batches.underlay.fresh = true;
+        batches.underlay.drew_picture();
     }
     // Multisampled, the live layers are drawn in their boxes, each over the
     // picture under it; single-sampled, straight over the copy.
     let multisampled = gpu.msaa_view().is_some();
-    let atlas = if multisampled && !boxes.is_empty() {
-        batches.underlay.place(
-            &gpu.device,
-            &gpu.queue,
-            &batches.base,
-            &batches.kept.live,
-            &boxes,
-        )
-    } else {
-        batches.underlay.unplace();
-        None
-    };
-    if let Some((samples, resolved)) = &atlas {
-        let mut pass = begin_into(&mut encoder, samples, Some(resolved), clear);
-        batches.underlay.draw_boxes(&mut pass);
-        drop(pass);
-    }
-    if multisampled && atlas.is_none() && !boxes.is_empty() {
-        // An atlas the card cannot hold: the single pass's way.
+    if !multisampled {
+        batches.underlay.unplace(&boxes);
+    } else if !batches.underlay.place(
+        &gpu.device,
+        &gpu.queue,
+        &batches.base,
+        &batches.kept.live,
+        &boxes,
+    ) {
+        // Boxes the card cannot hold in one atlas: the single pass's way.
+        batches.underlay.release();
         let mut pass = begin_pass(&mut encoder, gpu, target, clear);
         draw_under(&mut pass, renderers, batches, spectrograms, canvases, fb);
         batches.live.draw(&mut pass);
@@ -893,14 +899,27 @@ fn encode_pass(
         drop(pass);
         return encoder;
     }
-    let mut pass = begin_into(&mut encoder, target, None, clear);
-    batches.underlay.draw_frame(&mut pass);
+    if let Some((samples, resolved)) = batches.underlay.atlas_views() {
+        let mut pass = begin_into(&mut encoder, &samples, Some(&resolved), Some(clear));
+        batches.underlay.draw_boxes(&mut pass);
+    }
+    let kept = keeps.then_some(target);
+    let changed = batches.underlay.changed(kept);
+    #[cfg(test)]
+    {
+        batches.partial = changed.is_some();
+    }
+    // a target brought up to date in parts keeps what is outside them
+    let load = changed.is_none().then_some(clear);
+    let mut pass = begin_into(&mut encoder, target, None, load);
+    batches.underlay.draw_frame(&mut pass, changed.as_deref());
     if !multisampled {
         pass.set_viewport(0.0, 0.0, fb_w as f32, fb_h as f32, 0.0, 1.0);
         pass.set_scissor_rect(0, 0, fb_w, fb_h);
         batches.live.draw(&mut pass);
     }
     drop(pass);
+    batches.underlay.shown_in(kept);
     encoder
 }
 
@@ -917,19 +936,20 @@ fn begin_pass<'e>(
     clear: wgpu::Color,
 ) -> wgpu::RenderPass<'e> {
     match gpu.msaa_view() {
-        Some(ms) => begin_into(encoder, ms, Some(target), clear),
-        None => begin_into(encoder, target, None, clear),
+        Some(ms) => begin_into(encoder, ms, Some(target), Some(clear)),
+        None => begin_into(encoder, target, None, Some(clear)),
     }
 }
 
 /// A pass into `attachment`, resolved into `resolve` when it is
-/// multisampled. The samples are not kept past the resolve: no pass reads
-/// them again.
+/// multisampled, cleared to `clear` or, with none, keeping what the
+/// attachment holds. The samples are not kept past the resolve: no pass
+/// reads them again.
 fn begin_into<'e>(
     encoder: &'e mut wgpu::CommandEncoder,
     attachment: &wgpu::TextureView,
     resolve: Option<&wgpu::TextureView>,
-    clear: wgpu::Color,
+    clear: Option<wgpu::Color>,
 ) -> wgpu::RenderPass<'e> {
     let store = if resolve.is_some() {
         wgpu::StoreOp::Discard
@@ -942,7 +962,7 @@ fn begin_into<'e>(
             view: attachment,
             resolve_target: resolve,
             ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(clear),
+                load: clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
                 store,
             },
             depth_slice: None,
@@ -1112,6 +1132,7 @@ pub(crate) fn capture(
         canvases,
         theme,
         &target,
+        false,
     );
     Ok(read_back(&gpu.device, &gpu.queue, encoder, &texture))
 }

@@ -4,7 +4,7 @@
 //! layers over it, rather than drawing every heavy view and every panel
 //! again.
 //!
-//! A frame of a window with live layers is up to three passes
+//! A frame of a window with live layers is a few passes
 //! ([`super::encode_pass`]):
 //!
 //! 1. **The picture**, into this texture, when a whole frame changed it:
@@ -13,17 +13,20 @@
 //!    the live layers cover is drawn into a small atlas, the picture under
 //!    it copied first and the live layers over it, multisampled and
 //!    resolved, which is the antialiasing a single pass would have given
-//!    them.
-//! 3. **The frame**, into the surface, single-sampled: the picture copied
-//!    whole, and each box copied over it (or, in a window that is not
-//!    multisampled, the live layers drawn straight over it).
+//!    them. The boxes are packed ([`pack`]) and the atlas is about the size
+//!    they need, so what is cleared and resolved follows what they cover.
+//! 3. **The frame**, into its target, single-sampled: the picture copied,
+//!    and each box copied over it (or, in a window that is not
+//!    multisampled, the live layers drawn straight over it). A target that
+//!    keeps its pixels between frames, a pane's texture, is copied only
+//!    where the frame changed it: the boxes of the last frame and of this
+//!    one ([`Underlay::changed`]). A surface keeps nothing past a present,
+//!    so it is copied whole.
 //!
-//! So a frame of what moves costs one copy of the window's pixels and the
-//! few the live layers cover, however much the picture under them costs to
-//! draw: a spectrogram, a stack of waveforms and the panels around them are
-//! drawn once per change, not once per tick of the clock. The multisampled
-//! work is the boxes' alone, where a whole window of samples used to be
-//! drawn and resolved on every tick.
+//! So a frame of what moves costs the few pixels the live layers cover (and
+//! a copy of the window's, into a surface), however much the picture under
+//! them costs to draw: a spectrogram, a stack of waveforms and the panels
+//! around them are drawn once per change, not once per tick of the clock.
 //!
 //! **It is the single pass's picture.** The live layers sat over the window's
 //! overlays and under a dialog's heavy views, the host's bands and the open
@@ -40,8 +43,8 @@ use crate::painter::Painter;
 use crate::view::Target;
 use clausters_gui_draw::paint::Mesh;
 
-/// The most boxes a frame draws through the atlas; more, and they are
-/// joined a pair at a time until this many are left ([`fewest`]).
+/// The most boxes a frame draws, a pass each; more, and they are joined a
+/// pair at a time until this many are left ([`fewest`]).
 const MAX_BOXES: usize = 8;
 
 /// Device pixels a box reaches past its triangles, for the antialiased edge.
@@ -247,27 +250,38 @@ impl Copier {
     }
 }
 
-/// The texture a window's picture is kept in, the atlas its live boxes are
-/// drawn in, and what copies either into a pass.
+/// The texture a window's picture is kept in, the textures its live boxes
+/// are drawn in, and what copies either into a pass.
 pub(crate) struct Underlay {
-    /// The copy, into the atlas and into the surface.
+    /// The copy, into a box and into the frame.
     copier: Copier,
     target: Target,
     held: Option<Held>,
+    /// The atlas the frame's boxes are packed into ([`pack`]), about the
+    /// size they need ([`atlas_size`], [`serves`]).
     atlas: Option<Atlas>,
+    /// What draws the live layers into each box.
+    painters: Vec<Painter>,
+    /// Where each box of the frame lies in the atlas.
+    at: Vec<(u32, u32)>,
     /// The offsets each copy reads at, one buffer a copy, and the binding
     /// of each with the texture it copies, as of the textures' `epoch`.
     shifts: Vec<wgpu::Buffer>,
     bound: Vec<Option<(u64, wgpu::BindGroup)>>,
     /// Counts the textures made: a binding of an older one is made again.
     epoch: u64,
-    /// What draws the live layers into each box.
-    painters: Vec<Painter>,
-    /// The boxes of the frame being encoded, each with its place in the
-    /// atlas and the bindings that copy into it and out of it.
-    placed: Vec<Placed>,
+    /// The boxes of the frame being encoded, in the window's pixels.
+    boxes: Vec<PxBox>,
+    /// The boxes are drawn through the atlas, the multisampled way.
+    placed: bool,
     /// The texture holds the picture of the batches as they stand.
     pub(super) fresh: bool,
+    /// Counts the pictures drawn into the texture.
+    pictures: u64,
+    /// **What a target that keeps its pixels holds**: the frame drawn into
+    /// it last, so the next one brings only what changed up to date
+    /// ([`Self::changed`]).
+    shown: Option<Shown>,
 }
 
 /// The picture's texture at one size; the binding in slot 0 copies it whole.
@@ -283,14 +297,136 @@ struct Atlas {
     resolved: wgpu::TextureView,
 }
 
-/// One box of a frame: where it is in the window and in the atlas.
-struct Placed {
-    window: PxBox,
-    at: (u32, u32),
-    /// The binding that copies the picture under the box into the atlas,
-    /// and the one that copies the atlas' box into the window.
-    under: usize,
-    out: usize,
+/// The frame a kept target holds: which target, over which picture, with
+/// the live layers in which boxes.
+struct Shown {
+    target: wgpu::TextureView,
+    picture: u64,
+    boxes: Vec<PxBox>,
+}
+
+/// The binding that copies the picture under box `i` into the atlas.
+fn under(i: usize) -> usize {
+    1 + 2 * i
+}
+
+/// The binding that copies box `i` out of the atlas into the frame.
+fn out(i: usize) -> usize {
+    2 + 2 * i
+}
+
+/// Device pixels the atlas grows by, so boxes that change their size by a
+/// little keep it.
+const ATLAS_STEP: u32 = 64;
+
+/// **The size the atlas is made at** for boxes packed into `need`: rounded
+/// up to [`ATLAS_STEP`] and held under the card's `limit`.
+fn atlas_size(need: (u32, u32), limit: u32) -> (u32, u32) {
+    let up = |n: u32| n.max(1).next_multiple_of(ATLAS_STEP).min(limit);
+    (up(need.0), up(need.1))
+}
+
+/// **Whether an atlas of `have` serves boxes packed into `need`**: it holds
+/// them, and it is not more than twice what it would be made at. A meter's
+/// box grows and shrinks with its level, and an atlas made again on every
+/// tick would cost more than the pixels it saves; one kept at the largest
+/// the boxes ever needed was cleared and resolved whole on every frame.
+fn serves(have: (u32, u32), need: (u32, u32), limit: u32) -> bool {
+    let made = atlas_size(need, limit);
+    have.0 >= need.0
+        && have.1 >= need.1
+        && u64::from(have.0) * u64::from(have.1) <= 2 * u64::from(made.0) * u64::from(made.1)
+}
+
+/// Boxes packed into an atlas: the corner of each, and the extent they
+/// cover.
+type Packed = (Vec<(u32, u32)>, (u32, u32));
+
+/// **Where boxes of `sizes` lie in an atlas**, packed bottom-left on a
+/// skyline, the tallest first: the corner of each, in the order given, and
+/// the extent they cover. `None` when they would not fit under the card's
+/// `limit`.
+///
+/// The row they are packed in is tried at a few widths (the widest box
+/// alone and beside each of the others, the square their area makes and a
+/// few past it, all of them side by side) and the one whose extent is the
+/// least area kept: a handful of boxes, so trying is cheap, and no one
+/// width serves both a mixer's row of meters and a playhead's tall line.
+/// Packed in a single row, that line set every box beside it to its
+/// height, and the atlas was several times the pixels the boxes cover.
+fn pack(sizes: &[(u32, u32)], limit: u32) -> Option<Packed> {
+    let area: u64 = sizes
+        .iter()
+        .map(|&(w, h)| u64::from(w) * u64::from(h))
+        .sum();
+    let widest = sizes.iter().map(|s| s.0).max().unwrap_or(1);
+    if widest > limit {
+        return None;
+    }
+    let square = (area as f64).sqrt().ceil() as u32;
+    let mut widths: Vec<u32> = sizes.iter().map(|s| widest + s.0).collect();
+    widths.push(widest);
+    widths.extend([4, 5, 6, 8, 12].map(|quarters| square * quarters / 4));
+    widths.push(sizes.iter().map(|s| s.0).sum());
+    widths
+        .iter_mut()
+        .for_each(|w| *w = (*w).clamp(widest, limit));
+    widths.sort_unstable();
+    widths.dedup();
+    widths
+        .into_iter()
+        .filter_map(|width| skyline(sizes, width).filter(|(_, e)| e.1 <= limit))
+        .min_by_key(|(_, e)| u64::from(e.0) * u64::from(e.1))
+}
+
+/// Boxes of `sizes` packed bottom-left in a row `width` wide, the tallest
+/// first: the corner of each, in the order given, and their extent; `None`
+/// when one is wider than the row.
+fn skyline(sizes: &[(u32, u32)], width: u32) -> Option<Packed> {
+    let mut order: Vec<usize> = (0..sizes.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(sizes[i].1));
+    // the top of what is packed, as runs of columns: (x, width, top)
+    let mut sky: Vec<(u32, u32, u32)> = vec![(0, width, 0)];
+    let mut at = vec![(0, 0); sizes.len()];
+    let mut extent = (0, 0);
+    for i in order {
+        let (w, h) = sizes[i];
+        let (top, x, y) = sky
+            .iter()
+            .map(|&(x, _, _)| x)
+            .filter(|&x| x + w <= width)
+            .map(|x| {
+                let y = sky
+                    .iter()
+                    .filter(|&&(sx, sw, _)| sx < x + w && x < sx + sw)
+                    .map(|&(_, _, top)| top)
+                    .max()
+                    .unwrap_or(0);
+                (y + h, x, y)
+            })
+            .min()?;
+        at[i] = (x, y);
+        extent = (extent.0.max(x + w), extent.1.max(top));
+        // the runs under the box give way to one at its top
+        let mut next = Vec::with_capacity(sky.len() + 2);
+        for &(sx, sw, st) in &sky {
+            let end = sx + sw;
+            if end <= x || sx >= x + w {
+                next.push((sx, sw, st));
+                continue;
+            }
+            if sx < x {
+                next.push((sx, x - sx, st));
+            }
+            if end > x + w {
+                next.push((x + w, end - (x + w), st));
+            }
+        }
+        next.push((x, w, top));
+        next.sort_by_key(|r| r.0);
+        sky = next;
+    }
+    Some((at, extent))
 }
 
 impl Underlay {
@@ -300,12 +436,16 @@ impl Underlay {
             target,
             held: None,
             atlas: None,
+            painters: Vec::new(),
+            at: Vec::new(),
             shifts: Vec::new(),
             bound: Vec::new(),
             epoch: 0,
-            painters: Vec::new(),
-            placed: Vec::new(),
+            boxes: Vec::new(),
+            placed: false,
             fresh: false,
+            pictures: 0,
+            shown: None,
         }
     }
 
@@ -327,22 +467,42 @@ impl Underlay {
         view
     }
 
+    /// **The picture was drawn into the texture**: it holds the batches as
+    /// they stand, and a target that showed an older picture is out of date
+    /// everywhere.
+    pub(super) fn drew_picture(&mut self) {
+        self.fresh = true;
+        self.pictures += 1;
+    }
+
     /// Whether it holds the picture for a target of `size`.
     pub(crate) fn holds(&self, size: (u32, u32)) -> bool {
         self.fresh && self.held.as_ref().is_some_and(|h| h.size == size)
     }
 
-    /// Lets the textures go: a window with nothing live keeps no copy.
+    /// Lets the textures go: a window with nothing live keeps no copy, and a
+    /// frame drawn in one pass leaves its target holding nothing this knows.
     pub(super) fn release(&mut self) {
         self.held = None;
         self.atlas = None;
-        self.placed.clear();
+        self.boxes.clear();
+        self.placed = false;
         self.fresh = false;
+        self.shown = None;
     }
 
-    /// **Lays `boxes` out in the atlas** and uploads what draws `live` into
-    /// each, its glyphs from `base`'s sheet. Answers the atlas' views, to
-    /// draw into, or `None` when it would be larger than the card allows.
+    /// **The frame's boxes, drawn the single-sampled way**: the live layers
+    /// straight over the copy, the boxes kept only to say what changed.
+    pub(super) fn unplace(&mut self, boxes: &[PxBox]) {
+        self.boxes = boxes.to_vec();
+        self.placed = false;
+    }
+
+    /// **Packs `boxes` into the atlas** ([`pack`]) and uploads what draws
+    /// `live` into each (the triangles that reach it), its glyphs from
+    /// `base`'s sheet. The atlas is kept while it serves them ([`serves`])
+    /// and made again about their size when it does not. Answers whether
+    /// they fit on the card, or the frame is to be drawn in one pass.
     pub(super) fn place(
         &mut self,
         device: &wgpu::Device,
@@ -350,56 +510,38 @@ impl Underlay {
         base: &Painter,
         live: &Mesh,
         boxes: &[PxBox],
-    ) -> Option<(wgpu::TextureView, wgpu::TextureView)> {
-        self.placed.clear();
+    ) -> bool {
+        self.boxes = boxes.to_vec();
+        self.placed = false;
         let limit = device.limits().max_texture_dimension_2d;
-        // In a row or in a column, whichever the card takes and is smaller.
-        let row = (
-            boxes.iter().map(|b| b[2]).sum::<u32>(),
-            boxes.iter().map(|b| b[3]).max().unwrap_or(1),
-        );
-        let column = (
-            boxes.iter().map(|b| b[2]).max().unwrap_or(1),
-            boxes.iter().map(|b| b[3]).sum::<u32>(),
-        );
-        let fits = |s: (u32, u32)| s.0 <= limit && s.1 <= limit;
-        let in_row = match (fits(row), fits(column)) {
-            (true, true) => {
-                u64::from(row.0) * u64::from(row.1) <= u64::from(column.0) * u64::from(column.1)
-            }
-            (true, false) => true,
-            (false, true) => false,
-            (false, false) => return None,
+        let Some(picture) = self.held.as_ref().map(|h| h.view.clone()) else {
+            return false;
         };
-        let need = if in_row { row } else { column };
-        // Grown in steps, so a box that moves does not make it again.
+        let sizes: Vec<(u32, u32)> = boxes.iter().map(|b| (b[2], b[3])).collect();
+        let Some((at, need)) = pack(&sizes, limit) else {
+            return false;
+        };
         if self
             .atlas
             .as_ref()
-            .is_none_or(|a| a.size.0 < need.0 || a.size.1 < need.1)
+            .is_none_or(|a| !serves(a.size, need, limit))
         {
-            let grow = |n: u32| n.next_multiple_of(256).min(limit);
-            let have = self.atlas.as_ref().map_or((0, 0), |a| a.size);
-            let size = (grow(need.0.max(have.0)), grow(need.1.max(have.1)));
+            let size = atlas_size(need, limit);
             self.atlas = Some(Atlas {
                 size,
                 samples: self.texture(device, "live boxes", size, self.target.samples.max(1)),
                 resolved: self.texture(device, "live boxes resolved", size, 1),
             });
         }
-        let atlas = self.atlas.as_ref().expect("made above");
-        let (samples, resolved) = (atlas.samples.clone(), atlas.resolved.clone());
-        let picture = self.held.as_ref()?.view.clone();
+        let resolved = self.atlas.as_ref().expect("made above").resolved.clone();
         while self.painters.len() < boxes.len() {
             self.painters
                 .push(Painter::sharing(device, self.target, base));
         }
-        let mut at = (0, 0);
-        for (i, b) in boxes.iter().enumerate() {
-            let shift_in = (b[0] as i32 - at.0 as i32, b[1] as i32 - at.1 as i32);
-            let (under, out) = (1 + 2 * i, 2 + 2 * i);
-            self.binding(device, queue, under, &picture, shift_in);
-            self.binding(device, queue, out, &resolved, (-shift_in.0, -shift_in.1));
+        for (i, (b, &(ax, ay))) in boxes.iter().zip(&at).enumerate() {
+            let shift = (b[0] as i32 - ax as i32, b[1] as i32 - ay as i32);
+            self.binding(device, queue, under(i), &picture, shift);
+            self.binding(device, queue, out(i), &resolved, (-shift.0, -shift.1));
             self.painters[i].upload_at(
                 device,
                 queue,
@@ -407,62 +549,95 @@ impl Underlay {
                 (b[0] as f32, b[1] as f32),
                 (b[2], b[3]),
             );
-            self.placed.push(Placed {
-                window: *b,
-                at,
-                under,
-                out,
-            });
-            at = if in_row {
-                (at.0 + b[2], 0)
-            } else {
-                (0, at.1 + b[3])
-            };
         }
-        Some((samples, resolved))
+        self.at = at;
+        self.placed = true;
+        true
+    }
+
+    /// The atlas' textures, to draw the boxes into: multisampled, and
+    /// resolved; `None` when the boxes are not drawn through it.
+    pub(super) fn atlas_views(&self) -> Option<(wgpu::TextureView, wgpu::TextureView)> {
+        let atlas = self.atlas.as_ref().filter(|_| self.placed)?;
+        Some((atlas.samples.clone(), atlas.resolved.clone()))
     }
 
     /// **The boxes into the atlas**: each the picture under it, then the
     /// live layers.
     pub(super) fn draw_boxes(&self, pass: &mut wgpu::RenderPass<'_>) {
-        for (p, painter) in self.placed.iter().zip(&self.painters) {
-            let [_, _, w, h] = p.window;
-            pass.set_viewport(p.at.0 as f32, p.at.1 as f32, w as f32, h as f32, 0.0, 1.0);
-            pass.set_scissor_rect(p.at.0, p.at.1, w, h);
+        for (i, (b, &(ax, ay))) in self.boxes.iter().zip(&self.at).enumerate() {
+            let [_, _, w, h] = *b;
+            pass.set_viewport(ax as f32, ay as f32, w as f32, h as f32, 0.0, 1.0);
+            pass.set_scissor_rect(ax, ay, w, h);
             pass.set_pipeline(&self.copier.multi);
-            pass.set_bind_group(0, self.bound(p.under), &[]);
+            pass.set_bind_group(0, self.bound(under(i)), &[]);
             pass.draw(0..3, 0..1);
-            painter.draw(pass);
+            self.painters[i].draw(pass);
         }
         if let Some(atlas) = &self.atlas {
             whole(pass, atlas.size);
         }
     }
 
-    /// **The frame, single-sampled**: the picture whole, then each box the
-    /// atlas holds over it.
-    pub(super) fn draw_frame(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if self.held.is_none() {
-            return;
-        }
-        pass.set_pipeline(&self.copier.single);
-        pass.set_bind_group(0, self.bound(0), &[]);
-        pass.draw(0..3, 0..1);
-        for p in &self.placed {
-            let [x, y, w, h] = p.window;
-            pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
-            pass.set_scissor_rect(x, y, w, h);
-            pass.set_bind_group(0, self.bound(p.out), &[]);
-            pass.draw(0..3, 0..1);
-        }
-        if let Some(held) = &self.held {
-            whole(pass, held.size);
-        }
+    /// **What of `target` this frame has to bring up to date**, or `None`
+    /// for all of it. A target that keeps its pixels between frames (a
+    /// pane's texture, `kept`) and holds the last frame over this same
+    /// picture needs only the boxes the live layers were in and are in now.
+    /// Any other needs everything: a surface, which keeps nothing past a
+    /// present, a capture's texture, a target under a picture drawn again.
+    ///
+    /// One list of rects, so that what else a frame may change in its
+    /// target (a region the scroll moved, the strip it uncovered) is added
+    /// to it rather than drawn by a path of its own.
+    pub(super) fn changed(&self, kept: Option<&wgpu::TextureView>) -> Option<Vec<PxBox>> {
+        let shown = self.shown.as_ref()?;
+        let kept = kept?;
+        (shown.target == *kept && shown.picture == self.pictures).then(|| {
+            let mut rects = shown.boxes.clone();
+            rects.extend_from_slice(&self.boxes);
+            rects
+        })
     }
 
-    /// Forgets the boxes, for a frame that draws the live layers itself.
-    pub(super) fn unplace(&mut self) {
-        self.placed.clear();
+    /// **The frame, single-sampled**, into the rects of `changed` (all of
+    /// the target when `None`): the picture copied into each, then each box
+    /// over it from its textures. Every box is in `changed`, so a live layer
+    /// is never drawn over itself.
+    pub(super) fn draw_frame(&self, pass: &mut wgpu::RenderPass<'_>, changed: Option<&[PxBox]>) {
+        let Some(held) = &self.held else {
+            return;
+        };
+        pass.set_pipeline(&self.copier.single);
+        pass.set_bind_group(0, self.bound(0), &[]);
+        match changed {
+            None => pass.draw(0..3, 0..1),
+            Some(rects) => {
+                for &[x, y, w, h] in rects {
+                    pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+                    pass.set_scissor_rect(x, y, w, h);
+                    pass.draw(0..3, 0..1);
+                }
+            }
+        }
+        if self.placed {
+            for (i, &[x, y, w, h]) in self.boxes.iter().enumerate() {
+                pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+                pass.set_scissor_rect(x, y, w, h);
+                pass.set_bind_group(0, self.bound(out(i)), &[]);
+                pass.draw(0..3, 0..1);
+            }
+        }
+        whole(pass, held.size);
+    }
+
+    /// **What `kept` holds now**: this frame, over this picture; for a
+    /// target that keeps nothing, nothing.
+    pub(super) fn shown_in(&mut self, kept: Option<&wgpu::TextureView>) {
+        self.shown = kept.map(|target| Shown {
+            target: target.clone(),
+            picture: self.pictures,
+            boxes: self.boxes.clone(),
+        });
     }
 
     fn bound(&self, slot: usize) -> &wgpu::BindGroup {
@@ -585,10 +760,10 @@ mod tests {
 
     /// **Many live elements apart from each other keep to their boxes.** A
     /// mixer's row of meters and a playhead across the lanes above it were
-    /// more boxes than a frame draws through the atlas, and joined all into
-    /// one they covered most of the window, so every tick drew all of it in
-    /// one pass. Joined a pair at a time, the row becomes a band and the
-    /// playhead stays a line.
+    /// more boxes than a frame draws, and joined all into one they covered
+    /// most of the window, so every tick drew all of it in one pass. Joined
+    /// a pair at a time, the row becomes a band and the playhead stays a
+    /// line.
     #[test]
     fn a_row_of_meters_and_a_playhead_keep_to_their_boxes() {
         let fb = (1600, 1000);
@@ -614,6 +789,59 @@ mod tests {
             boxes.iter().any(|b| b[1] < 360 && b[3] < 300),
             "the playhead keeps a box of its own: {boxes:?}"
         );
+    }
+
+    /// **The atlas follows what its boxes need, by steps.** It is made a
+    /// step past their extent, boxes that move or change by a little keep
+    /// it, and boxes that need far less let it go, so what a frame clears
+    /// and resolves stays near what its boxes cover.
+    #[test]
+    fn the_atlas_follows_what_its_boxes_need_by_steps() {
+        let limit = 8192;
+        assert_eq!(atlas_size((6, 600), limit), (64, 640));
+        assert_eq!(atlas_size((1, 1), limit), (64, 64));
+        assert_eq!(atlas_size((9000, 10), limit), (8192, 64));
+        let made = atlas_size((1800, 150), limit);
+        assert!(serves(made, (1800, 150), limit));
+        assert!(serves(made, (1790, 170), limit), "a meter's level moved");
+        assert!(!serves(made, (1800, 200), limit), "they outgrew it");
+        assert!(!serves(made, (900, 100), limit), "it is far past them");
+    }
+
+    /// **Tall boxes and wide ones pack into little more than they cover.**
+    /// The boxes of the multitrack with its mixer playing: two playheads
+    /// the height of the lanes, the strips' meters and the status bar's
+    /// reading. In a row they took an atlas several times their pixels; on
+    /// a skyline, none overlaps another and the extent stays under twice
+    /// their area.
+    #[test]
+    fn tall_boxes_and_wide_ones_pack_into_little_more_than_they_cover() {
+        let sizes = [
+            (12, 519),
+            (7, 525),
+            (512, 153),
+            (180, 153),
+            (93, 153),
+            (291, 153),
+            (224, 24),
+            (92, 153),
+        ];
+        let (at, extent) = pack(&sizes, 8192).expect("they fit");
+        let area: u32 = sizes.iter().map(|s| s.0 * s.1).sum();
+        assert!(
+            extent.0 * extent.1 < 2 * area,
+            "{extent:?} for {area} pixels: {at:?}"
+        );
+        for i in 0..sizes.len() {
+            let a = (at[i].0, at[i].1, at[i].0 + sizes[i].0, at[i].1 + sizes[i].1);
+            assert!(a.2 <= extent.0 && a.3 <= extent.1, "{i} lies outside");
+            for j in i + 1..sizes.len() {
+                let b = (at[j].0, at[j].1, at[j].0 + sizes[j].0, at[j].1 + sizes[j].1);
+                let overlap = a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3;
+                assert!(!overlap, "{i} and {j} overlap: {at:?}");
+            }
+        }
+        assert!(pack(&[(9000, 10)], 8192).is_none(), "wider than the card");
     }
 
     /// **A box that joins two others takes both in**, whichever came first.

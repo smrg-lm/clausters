@@ -103,13 +103,9 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **What a frame of what moves costs on the card**
-  *(`crates/clausters-gui/PLAN.md`)*: first, together, "A pane copies its
-  whole kept picture for every frame of what moves" and "The live boxes'
-  atlas is cleared and resolved whole on every frame" (Found by use), both
-  found measuring the multitrack's mixer in the editor's page, and both
-  leaving room for the scroll whose design "A time axis that scrolls on
-  every frame" (Future directions) holds; then that scroll built; then "The
+- ⬜ **A view that follows the playing cursor**
+  *(`crates/clausters-gui/PLAN.md`)*: the scroll whose design "A time axis
+  that scrolls on every frame" (Future directions) holds, built; then "The
   views follow the playing cursor" (`crates/clausters-apps/PLAN.md`, Future
   directions), the feature that asks for it.
 - ⬜ **The rest of what the review of the renderer's cost found**

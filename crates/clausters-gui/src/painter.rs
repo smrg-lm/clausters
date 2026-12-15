@@ -64,23 +64,18 @@ impl Layer {
     }
 
     /// `verts`, moved to clip space for a viewport of `fw` x `fh` at `origin`,
-    /// into this layer's buffer.
+    /// into this layer's buffer: the triangles that reach it ([`to_clip`]).
     fn upload(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         verts: &[f32],
-        (ox, oy): (f32, f32),
+        origin: (f32, f32),
         fw: f32,
         fh: f32,
     ) {
-        let mut clip = Vec::with_capacity(verts.len());
-        for v in verts.as_chunks::<FLOATS_PER_GLYPH_VERTEX>().0 {
-            clip.push(((v[0] - ox) / fw) * 2.0 - 1.0);
-            clip.push(1.0 - ((v[1] - oy) / fh) * 2.0);
-            clip.extend_from_slice(&v[2..FLOATS_PER_GLYPH_VERTEX]);
-        }
-        let needed = (verts.len() / FLOATS_PER_GLYPH_VERTEX) as u64;
+        let clip = to_clip(verts, FLOATS_PER_GLYPH_VERTEX, origin, fw, fh);
+        let needed = (clip.len() / FLOATS_PER_GLYPH_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
             self.vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -92,7 +87,9 @@ impl Layer {
                 mapped_at_creation: false,
             });
         }
-        queue.write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(&clip));
+        if !clip.is_empty() {
+            queue.write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(&clip));
+        }
         self.num_vertices = needed as u32;
     }
 
@@ -108,6 +105,33 @@ impl Layer {
             pass.draw(0..self.num_vertices, 0..1);
         }
     }
+}
+
+/// **`verts` in clip space** for a viewport of `fw` x `fh` whose corner is
+/// the framebuffer's pixel `(ox, oy)`, `stride` floats a vertex, the
+/// position first and the rest copied as it is: each triangle that reaches
+/// the viewport, and none that lies wholly outside it, which the card would
+/// only have clipped away.
+fn to_clip(verts: &[f32], stride: usize, (ox, oy): (f32, f32), fw: f32, fh: f32) -> Vec<f32> {
+    let mut clip = Vec::with_capacity(verts.len());
+    for tri in verts.chunks_exact(3 * stride) {
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for v in tri.chunks_exact(stride) {
+            x0 = x0.min(v[0]);
+            y0 = y0.min(v[1]);
+            x1 = x1.max(v[0]);
+            y1 = y1.max(v[1]);
+        }
+        if x1 < ox || y1 < oy || x0 > ox + fw || y0 > oy + fh {
+            continue;
+        }
+        for v in tri.chunks_exact(stride) {
+            clip.push(((v[0] - ox) / fw) * 2.0 - 1.0);
+            clip.push(1.0 - ((v[1] - oy) / fh) * 2.0);
+            clip.extend_from_slice(&v[2..stride]);
+        }
+    }
+    clip
 }
 
 /// **Which sheet a [`Sheet`] copies**: the glyphs' coverage or the
@@ -503,6 +527,8 @@ impl Painter {
     /// Uploads `mesh` as [`upload`](Self::upload) does, for a viewport of
     /// `size` whose top-left corner is the framebuffer's pixel `origin`:
     /// what draws a part of a window into a texture of that part's size.
+    /// Only the triangles that reach the viewport are uploaded, so a part
+    /// costs what is drawn in it and not the whole batch.
     pub fn upload_at(
         &mut self,
         device: &wgpu::Device,
@@ -512,14 +538,8 @@ impl Painter {
         size: (u32, u32),
     ) -> usize {
         let (fw, fh) = (size.0.max(1) as f32, size.1.max(1) as f32);
-        let (ox, oy) = origin;
-        let mut clip = Vec::with_capacity(mesh.flat_vertices().len());
-        for v in mesh.flat_vertices().as_chunks::<FLOATS_PER_VERTEX>().0 {
-            clip.push(((v[0] - ox) / fw) * 2.0 - 1.0);
-            clip.push(1.0 - ((v[1] - oy) / fh) * 2.0);
-            clip.extend_from_slice(&v[2..6]);
-        }
-        let needed = mesh.vertex_count() as u64;
+        let clip = to_clip(mesh.flat_vertices(), FLOATS_PER_VERTEX, origin, fw, fh);
+        let needed = (clip.len() / FLOATS_PER_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
             self.vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -531,7 +551,9 @@ impl Painter {
                 mapped_at_creation: false,
             });
         }
-        queue.write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(&clip));
+        if !clip.is_empty() {
+            queue.write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(&clip));
+        }
         self.num_vertices = needed as u32;
         #[cfg(feature = "font-atlas")]
         self.upload_glyphs(device, queue, mesh, origin, fw, fh);

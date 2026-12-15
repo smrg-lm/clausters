@@ -252,6 +252,148 @@ fn a_kept_picture_frame_is_the_single_pass_frame() {
     }
 }
 
+/// **A pane's frame of what moves, brought up to date in parts, is the
+/// single pass's frame.** A pane's texture keeps its pixels between frames,
+/// so a frame of what moves copies the kept picture only into the boxes the
+/// live layers were in and are in now: drawn over a frame whose playhead,
+/// meter and caret stood elsewhere, the texture reads back as the window
+/// drawn in one pass where they stand now. Skipped, and said so, where no
+/// adapter answers.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
+    use crate::host::dock::{Composer, Overlay, PaneRect};
+    use crate::host::world::HeadClocks;
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+
+    struct Flat(f32);
+    impl crate::host::seams::BusSource for Flat {
+        fn control(&self, _index: usize) -> f32 {
+            self.0
+        }
+    }
+    let (w, h) = (360, 420);
+    for samples in [1, 4] {
+        let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
+            eprintln!("no adapter on this machine: nothing to draw offscreen with");
+            return;
+        };
+        let mut host = crate::host::Host::new();
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: crate::host::protocol::GUI_DEF.into(),
+                args: vec![OscType::Int(1), OscType::String(MOVING.into())],
+            }),
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+                std::net::Ipv4Addr::LOCALHOST,
+                9000,
+            ))),
+        );
+        let tree = host.window_def(1).expect("the window is defined");
+        let (before, now) = (Flat(0.6), Flat(0.2));
+        let inputs = |bus: &'static Flat, at: f64| FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                bus: Some(bus),
+                clocks: HeadClocks::uniform(at),
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        let before: &'static Flat = Box::leak(Box::new(before));
+        let now: &'static Flat = Box::leak(Box::new(now));
+        // the pane: a whole frame, then one of what moves
+        let mut pane = Gpu::pane(&dock, w, h);
+        let mut renderers = Renderers::new(&pane.device, pane.target());
+        let mut batches = Batches::new(&pane.device, pane.target());
+        for (bus, at, whole) in [(before, 0.0, true), (now, 24_000.0, false)] {
+            let drawn = render(
+                &mut pane,
+                &mut renderers,
+                &mut batches,
+                &mut HashMap::new(),
+                &mut HashMap::new(),
+                &mut HashMap::new(),
+                tree,
+                &inputs(bus, at),
+                &host.theme,
+                whole,
+            );
+            assert_eq!(
+                drawn,
+                if whole { Drawn::Whole } else { Drawn::Live },
+                "{samples} samples"
+            );
+        }
+        assert!(
+            batches.partial,
+            "{samples} samples: the frame of what moves is drawn in parts"
+        );
+        let rect = PaneRect { x: 0, y: 0, w, h };
+        let views = [(rect, pane.pane_view().expect("a pane"))];
+        let readback = Composer::new(&dock.device, dock.config.format)
+            .capture(
+                &dock,
+                clear_color(&host.theme),
+                &views,
+                &Overlay {
+                    chrome: Mesh::new(),
+                    floats: Vec::new(),
+                    dialogs: Vec::new(),
+                },
+                &[],
+            )
+            .expect("the dock reads back");
+        readback.wait(&dock.device).expect("the card maps it");
+        let parts = readback.pixels().2;
+        // the same window, where everything stands now, in one pass
+        let mut alone = Gpu::pane(&dock, w, h);
+        let mut alone_renderers = Renderers::new(&alone.device, alone.target());
+        let mut alone_batches = Batches::new(&alone.device, alone.target());
+        alone_batches.one_pass = true;
+        let readback = capture(
+            &mut alone,
+            &mut alone_renderers,
+            &mut alone_batches,
+            &mut HashMap::new(),
+            &mut HashMap::new(),
+            &mut HashMap::new(),
+            tree,
+            &inputs(now, 24_000.0),
+            &host.theme,
+        )
+        .expect("the window reads back");
+        readback.wait(&alone.device).expect("the card maps it");
+        let single = readback.pixels().2;
+        // as for any kept picture: a live edge crossing an edge of the
+        // picture inside a pixel is a few levels off, multisampled
+        let (mut off, mut worst) = (0, 0);
+        for (a, b) in parts
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(single.as_chunks::<4>().0)
+        {
+            let d = (0..3)
+                .map(|c| (i32::from(a[c]) - i32::from(b[c])).abs())
+                .max()
+                .unwrap_or(0);
+            off += usize::from(d > 2);
+            worst = worst.max(d);
+        }
+        let edges = if samples == 1 {
+            0
+        } else {
+            (w * h / 2000) as usize
+        };
+        assert!(
+            off <= edges && worst <= 32,
+            "{samples} samples: {off} pixels differ, by up to {worst}"
+        );
+    }
+}
+
 /// The window the reference picture is of, drawn offscreen -- on a
 /// software adapter when `software` -- as `(width, height, rgba)`.
 #[cfg(all(not(target_arch = "wasm32"), feature = "font-atlas"))]
