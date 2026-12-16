@@ -7309,6 +7309,141 @@ Recorded so no milestone reopens it: a styling language, selectors or a cascade 
     review: what it asks for and draws ("A page asks for more animation
     frames than it draws").
 
+- ✅ **A time axis that scrolls on every frame** *(2026-12-14, the user,
+  before the two fixes of a live frame's cost on the card)*. The applications
+  will have their views follow the playing cursor ("The views follow the
+  playing cursor", `crates/clausters-apps/PLAN.md`): in pages, a jump each
+  time the cursor reaches the edge, or continuously, the cursor standing
+  still and the lanes, the ruler and the take moving under it. Continuous
+  is a scroll of the navigation group on every tick, and today a change of
+  a group's view lays the window out again and draws it whole: the boxes a
+  multitrack keeps in parts (`paint::KeptParts`) are keyed by where they
+  are, so a pan draws every one again, and the heavy views are framed
+  anew. A drag held against an edge already scrolls this way and draws the
+  window whole on each tick. At the 28 ms a whole frame of the multitrack
+  with its mixer took in a debug build, a view that follows continuously
+  cannot be drawn that way. **Settled 2026-12-14**, before the two fixes
+  of a live frame's cost on the card were written:
+  - **The follow is the host's.** A navigation group keeps a follow mode
+    (none, page, continuous) beside its view, set by the application
+    through the verb `crates/clausters-apps/PLAN.md` decides; the host
+    reads the transport each tick, as a playhead does, and moves the
+    group's view itself. No client sends the view on every frame, and the
+    view the follow reached is reported once, when it stops or is
+    suspended, with the event a pan's release sends. A hand that pans or
+    zooms the group, or edits on it, suspends the follow until the next
+    play: the gesture machine writes the group's view, and that write is
+    what suspends it.
+  - **The view is held to whole device pixels, and the playhead takes the
+    remainder.** While a group follows continuously its start is a whole
+    number of device pixels at its zoom, so two frames differ by whole
+    pixels and a shifted picture is exactly the picture a whole frame
+    draws at the new start; the playhead, on the live layer, stands within
+    a pixel of its anchor (the middle).
+  - **A scroll is a frame of its own kind** (`Wanted::Scroll` beside
+    `Live` and `Whole`). For each view on the group its rect of the kept
+    picture is moved by the pixels the view moved, through a second
+    picture texture the two alternate with (a copy cannot read and write
+    one texture): the unmoved parts copied, the moved rects copied at
+    their shift; then only the strips they uncovered are drawn, the live
+    layers over the result as in a frame of what moves. A dialog, a band
+    or an open menu over a moved rect makes the frame a whole one, as it
+    does for the live boxes (`underlay::plan`). On the card that is a
+    second copy of the window a frame; a texture of the axis' own read as
+    a ring (the shift an offset, nothing copied) is the step after, if a
+    measurement shows the copy is the cost.
+  - **What changed is one list.** A frame of what moves, a scroll and,
+    later, a whole frame that keeps its picture by parts each say which
+    rects of the target they changed: the boxes of this frame and of the
+    last, the moved rects and their strips. A pane brings only those up to
+    date in its texture (`Underlay::changed`, which carries the boxes
+    already), and the boxes are found in the frame after the shift.
+  - **A placement that does not depend on the pan.** The layout of a
+    view's rect does not read the group's view, and what is drawn on the
+    axis is computed from the view at drawing time, so a scroll lays
+    nothing out. A frame keeps the placements of the elements on a group
+    (the way it keeps those with a live layer, `LivePlace`), and a scroll
+    draws each of them with its clip narrowed to the strip, which every
+    drawing on an axis culls by (a trace draws the columns in its clip, a
+    lane the regions that meet it). A part kept in `paint::KeptParts` on an
+    axis is keyed by where it lies on the axis and by the zoom, not by its
+    pixel position.
+  - **The data ahead of the edge**: a view on a group that follows asks
+    for its peaks and spectra a view's width past the edge it moves toward;
+    a strip uncovered before its data lands is drawn as a span still
+    loading is, and drawn again when the data comes.
+  - **A page turn is a whole frame**, once a page.
+  - **The drag held against an edge** scrolls by the same frame, its steps
+    held to whole pixels too, once what the drag draws is apart from the
+    picture; while it is in the picture, its frames stay whole.
+  **The rules of a moved picture** *(2026-12-15, after the first scroll
+  moved the mixer's master under the lanes)*. In a retained picture it has
+  to be explicit what moves, what is drawn again and what is left as it
+  is, and the first build left it to each element: the multitrack said its
+  rect moves, its rect runs under the mixer's band (its clip cuts it
+  there), and the band moved with the lanes. A second hole showed in the
+  test: the time ruler chose its rung by measuring the labels clamped at
+  the strip's ends, so the ticks' density changed with where the view
+  starts, and a moved picture showed the old density between new ends.
+  - **A pixel of the kept picture is the frame's composition's**, every
+    draw that reaches it in the order the frame draws, never one element's.
+  - **Each thing drawn changes for one source**: the tree or the host's
+    state (a whole frame draws it), the clock or a fed value (the live
+    layer), or a navigation group's view (it moves with the view).
+  - **A rect moves only if everything that reaches it changes with that
+    view alone, by the same shift**: the member's body within what it shows
+    of it (its rect cut by its clip), the ground of its containers (the same
+    all along the axis), and the group's other members. Anything else that
+    reaches it (a sibling, a docked band, a child that is not a member,
+    the host's bands, menus or a dialog) makes those rows drawn again,
+    never moved.
+  - **The frame decides, from the placements**; an element says only which
+    part of its own drawing is a function of the axis and the zoom, and how
+    far in from either end it pins something to the rect (`Element::scrolls`).
+    Nothing an element answers can move a pixel outside what it shows.
+  - **A picture moves only over the layout it was drawn in**: any placement
+    changed since (a gutter that grew, a panel shown) makes the frame whole.
+  - **What is drawn on an axis is a function of the axis and the zoom**, near
+    the ends inside the margin the element names: a rung, a label, a tick
+    never depends on where the view starts.
+  - **Every frame of a scroll has three kinds of pixel**: moved (the bodies
+    less their ends and the rows something else reaches), drawn again (the
+    strips the move uncovered, the pinned ends, those rows, a body whose move
+    is not whole pixels), and left as they are (everything else); the live
+    layer is drawn over all of it. A test draws a scrolled frame against the
+    whole one, with a member cut by its container and a widget over a member
+    among them (`a_scrolled_frame_is_the_whole_frame`).
+  **Built 2026-12-14**: the follow on the group, its hold by a hand and the
+  view told at the end of a pass (`Host::follow_heads`, the axis' `follow`
+  key), and the applications' feature over it, so a view that follows
+  continuously was drawn whole on every tick it moved.
+  **Built 2026-12-15**: the frame that keeps it cheap (`host::frame::scroll`).
+  A continuous follow holds the group's start to whole device pixels of its
+  widest body (`Follow::start_for`, `TimelineGroups::drawn_px`) and asks for a
+  scroll (`GestureEffect::Scroll`); the frame moves the members' bodies in
+  the kept picture through a second texture the two alternate with, draws
+  the strips the move uncovered and the pinned ends from one layout with
+  their clips narrowed (`frame::picture_of`), and draws the live layer over
+  it. The rules above are kept by the frame (`items::uncovered`, the layout
+  compared with the picture's), and a trace, a multitrack's boxes and
+  curves and a curve's line draw only what their clip shows. Three things
+  the measurement found on the way were fixed with it: the layout measured
+  a hugging container's subtree again at every level (`size::Measured`
+  measures each size once a pass: 0.76 to 0.11 ms for the multitrack with
+  its mixer, headless); the play cursor was drawn by a frame between two
+  ticks against the view the last tick set, so it ran past the middle and
+  jumped back (`Host::follow_frame` moves the view with the frame's clock:
+  the cursor stands at 859 of 1718 pixels, within 0.4); and a counter read
+  slower than its blocks came was drawn where each block said, a block
+  more or less each frame (`clocks::Glide` runs the line at the rate and a
+  reading only raises it). Measured natively, release, six tracks and the
+  mixer following continuously for 6 s, against the frame drawn whole:
+  126 whole frames became 9 to 11 whole and 117 to 126 scrolled, 499 MB
+  uploaded became 45, the card went from 45% busy to 32%, and a frame
+  that moves the view went from 2.3 ms of layout and 4.4 of drawing to
+  0.7 and 3.4 (its strips). What it did not build is in the plan:
+  the asks ahead, the edge drag by the same frame and the strips' cost.
+
 
 ## Found by use: the entries that were fixed
 

@@ -126,6 +126,23 @@ impl Host {
     /// what to draw again and what to tell, for the front to carry out as
     /// a gesture's effects; nothing at all while no group follows.
     pub fn follow_heads(&mut self, def_id: i32, clocks: &HeadClocks) -> Vec<GestureEffect> {
+        self.follow(def_id, clocks, true)
+    }
+
+    /// **The follow, as a frame of window `def_id` is about to be drawn**,
+    /// with the clocks that frame draws its playheads by: the views moved to
+    /// where the cursor is now, so the cursor drawn stands where the follow
+    /// puts it. Moved only on the tick, a view stood still between two ticks
+    /// while the cursor drawn on every frame walked on, and jumped back with
+    /// the next: the cursor lagged and leapt. Tells nothing: the end of a
+    /// pass is the tick's to tell. Answers what the frame is to draw.
+    pub fn follow_frame(&mut self, def_id: i32, clocks: &HeadClocks) -> Vec<GestureEffect> {
+        self.follow(def_id, clocks, false)
+    }
+
+    /// The follow of [`follow_heads`](Self::follow_heads), telling the end
+    /// of a pass when `tell`.
+    fn follow(&mut self, def_id: i32, clocks: &HeadClocks, tell: bool) -> Vec<GestureEffect> {
         let mut out = Vec::new();
         if self
             .timelines
@@ -156,7 +173,7 @@ impl Host {
             };
             let Some(head) = state.swept_at(clocks.at(Some(m.id))) else {
                 // stopped: a pass that moved the view tells where it left it
-                if self.end_pass(m.key) {
+                if tell && self.end_pass(m.key) {
                     emit_view(self, &mut out, def_id, m.id);
                 }
                 continue;
@@ -172,10 +189,12 @@ impl Host {
             if f.held {
                 continue;
             }
-            let Some(to) = following
-                .mode
-                .start_for(head, state.nav.start, state.nav.len)
-            else {
+            let Some(to) = following.mode.start_for(
+                head,
+                state.nav.start,
+                state.nav.len,
+                self.timelines.drawn_px(m.key),
+            ) else {
                 continue;
             };
             let roots = self.move_timeline_view(m.key, to);
@@ -187,7 +206,13 @@ impl Host {
                 if let Some(f) = self.timelines.follows.get_mut(&m.key) {
                     f.moved = true;
                 }
-                out.extend(roots.into_iter().map(GestureEffect::Redraw));
+                // a page turned is a new picture; a continuous follow moves
+                // the one each window keeps
+                let redraw = match following.mode {
+                    Follow::Continuous => GestureEffect::Scroll,
+                    _ => GestureEffect::Redraw,
+                };
+                out.extend(roots.into_iter().map(redraw));
             }
         }
         out
@@ -259,8 +284,8 @@ mod tests {
         assert!(
             effects
                 .iter()
-                .any(|e| matches!(e, GestureEffect::Redraw(1))),
-            "{effects:?}"
+                .any(|e| matches!(e, GestureEffect::Scroll(1))),
+            "the window moves its picture: {effects:?}"
         );
         assert_eq!(start(&host), 10_000.0 - 2400.0);
         let effects = host.follow_heads(1, &HeadClocks::uniform(20_000.0));
@@ -293,6 +318,56 @@ mod tests {
         );
     }
 
+    /// **A frame moves the view with its own clock and tells nothing**: the
+    /// cursor it draws stands where the follow puts it, and the end of a
+    /// pass is left to the tick, which tells it once.
+    #[test]
+    fn a_frame_moves_the_view_with_its_clock_and_tells_nothing() {
+        let mut host = host(r#","follow":"continuous""#);
+        set(&mut host, "playhead_at", OscType::Double(0.0));
+        host.follow_heads(1, &HeadClocks::uniform(10_000.0));
+        let effects = host.follow_frame(1, &HeadClocks::uniform(10_480.0));
+        assert_eq!(
+            start(&host),
+            10_480.0 - 2400.0,
+            "where the frame's cursor is"
+        );
+        assert!(effects.contains(&GestureEffect::Scroll(1)), "{effects:?}");
+        set(&mut host, "playhead_at", OscType::Double(-1.0));
+        assert!(
+            host.follow_frame(1, &HeadClocks::uniform(10_480.0))
+                .iter()
+                .all(|e| !matches!(e, GestureEffect::Emit { .. })),
+            "a frame tells nothing"
+        );
+    }
+
+    /// **A view that follows continuously moves by whole pixels** of the
+    /// axis as it was last drawn, so that a frame moves the picture rather
+    /// than drawing it again, and the cursor stands within a pixel of the
+    /// middle.
+    #[test]
+    fn a_continuous_follow_moves_by_whole_pixels() {
+        let mut host = host(r#","follow":"continuous""#);
+        set(&mut host, "playhead_at", OscType::Double(0.0));
+        // drawn 1000 pixels wide: a pixel is 4.8 frames
+        host.timelines().note_px(GroupKey::Solo(10), 1000.0);
+        let mut last = None;
+        for clock in [10_000.0, 10_001.0, 10_313.7, 13_000.0] {
+            host.follow_heads(1, &HeadClocks::uniform(clock));
+            let at = start(&host);
+            let pixels = at / 4.8;
+            // whole within what the group's time keeps of a frame
+            assert!((pixels - pixels.round()).abs() < 1e-3, "{at} at {clock}");
+            assert!((clock - 2400.0 - at).abs() <= 2.4, "{at} at {clock}");
+            if let Some(last) = last {
+                let moved: f64 = (at - last) / 4.8;
+                assert!((moved - moved.round()).abs() < 1e-3, "{moved} pixels");
+            }
+            last = Some(at);
+        }
+    }
+
     /// **A page turns when the cursor reaches the view's end**, and holds
     /// still while the cursor crosses it.
     #[test]
@@ -302,8 +377,12 @@ mod tests {
         set(&mut host, "playhead_at", OscType::Double(0.0));
         host.follow_heads(1, &HeadClocks::uniform(3000.0));
         assert_eq!(start(&host), 0.0, "the cursor is on the page");
-        host.follow_heads(1, &HeadClocks::uniform(4800.0));
+        let effects = host.follow_heads(1, &HeadClocks::uniform(4800.0));
         assert_eq!(start(&host), 4800.0, "the page turned");
+        assert!(
+            effects.contains(&GestureEffect::Redraw(1)),
+            "a page turned is a new picture: {effects:?}"
+        );
         host.follow_heads(1, &HeadClocks::uniform(7000.0));
         assert_eq!(start(&host), 4800.0);
     }

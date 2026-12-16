@@ -109,6 +109,9 @@ fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: Ruler
         look.ink.unwrap_or(d.theme.ruler_line),
         look.ink.unwrap_or(d.theme.ruler_text),
     );
+    // where the last label drawn ends: one an end of the strip presses onto
+    // its neighbour is dropped, its tick kept, as a vertical strip drops one
+    let mut drawn_to = f32::NEG_INFINITY;
     for tick in ticks {
         let x = ruled.x + ruled.w * tick.frac as f32;
         let h = if tick.label.is_some() {
@@ -131,7 +134,11 @@ fn horizontal(d: &mut Draw, strip: Rect, ruled: Rect, ticks: &[Tick], dir: Ruler
         if let Some(text_of) = &tick.label {
             let w = font::width(text_of, scale);
             let lx = (x - w * 0.5).clamp(strip.x, (strip.x + strip.w - w).max(strip.x));
+            if lx < drawn_to + d.m.gap {
+                continue;
+            }
             label(d, text_of, (lx, ly), scale, text, look);
+            drawn_to = lx + w;
         }
     }
 }

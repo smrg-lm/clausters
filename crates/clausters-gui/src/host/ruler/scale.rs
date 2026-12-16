@@ -221,8 +221,18 @@ pub(super) fn fit_step(
 
 /// Whether the labels of every tick at multiples of `step` inside
 /// `[axis_start, axis_start + axis_len]`, measured at the ruler font scale
-/// and edge-clamped exactly as the renderer draws them, keep at least the
-/// `label` gap of clear space between neighbours.
+/// and centred on their ticks, keep at least the `label` gap of clear space
+/// between neighbours.
+///
+/// **Where the view starts decides nothing.** A label is measured where its
+/// tick puts it, not where the strip's ends clamp it, so the rung that fits
+/// is a function of the zoom alone: measured clamped, two labels pressed
+/// against an end refused a rung the rest of the strip had room for, and
+/// the ticks' density changed as the view panned -- and a view that follows
+/// the cursor moves its picture rather than drawing it again only while
+/// what it shows is a function of where it is on the axis. A label the end
+/// presses onto its neighbour is the drawing's to drop
+/// ([`super::draw`]), as a vertical strip's already is.
 ///
 /// It walks **every** pair rather than dividing the axis by the tick count,
 /// which is what makes it right on an axis whose ticks are not evenly spaced:
@@ -246,7 +256,7 @@ pub(super) fn labels_fit(
         }
         let x = pos(t) * width_px;
         let w = g.extent(&fmt(t, step));
-        let lx = (x - w * 0.5).clamp(0.0, (width_px - w).max(0.0));
+        let lx = x - w * 0.5;
         if lx < prev_end + g.clear() {
             return false;
         }

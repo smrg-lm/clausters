@@ -187,6 +187,7 @@ impl Widget {
         let mut widget = Widget {
             id,
             kind,
+            measured: Default::default(),
             place: Place::parse(props),
             gestures,
             theme_over: props.get("theme").and_then(Value::as_object).cloned(),

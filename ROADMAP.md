@@ -103,18 +103,18 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **A view that follows the playing cursor, drawn by a scroll**
-  *(`crates/clausters-gui/PLAN.md`)*: what "A time axis that scrolls on
-  every frame" (Future directions) leaves, the frame that moves the
-  picture and draws the uncovered strip, since a view that follows
-  continuously is drawn whole on every tick it moves.
 - ⬜ **The rest of what the review of the renderer's cost found**
-  *(`crates/clausters-gui/PLAN.md`)*, each on its own after the above:
-  "A live frame's submission costs more than its passes", "Each tick asks
-  every widget for its needs twice", "The dock composes again what did not
-  change" and "A page asks for more animation frames than it draws" (Found
-  by use), and "A whole frame draws and uploads every element again"
-  (Future directions), a design first.
+  *(`crates/clausters-gui/PLAN.md`)*, each on its own: "A live frame's
+  submission costs more than its passes", "Each tick asks every widget for
+  its needs twice", "The dock composes again what did not change" and "A
+  page asks for more animation frames than it draws" (Found by use), and
+  "A whole frame draws and uploads every element again" (Future
+  directions), a design first.
+- ⬜ **What the scroll left** *(`crates/clausters-gui/PLAN.md`)*, after
+  the review's: "A scroll frame's strips cost most of a whole frame's
+  drawing" (Found by use), then "A view that follows asks for its pictures
+  ahead" and "A drag held against an edge scrolls by the same frame"
+  (Future directions).
 
 ## Milestones left hanging
 

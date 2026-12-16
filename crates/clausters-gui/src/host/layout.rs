@@ -204,7 +204,9 @@ pub fn layout_over<'a>(
     // **One pass.** Every gutter is a role's width, never its labels': a
     // strip that grew with the digits a zoom wrote moved the picture beside
     // it, so the labels shrink to fit the strip instead (`font::fit_scale`).
-    place_all(area, over, root, metrics, group_indents(root, metrics))
+    super::widget::size::measuring(|| {
+        place_all(area, over, root, metrics, group_indents(root, metrics))
+    })
 }
 
 /// **The free-standing value ruler of placement `i`**, when one rules it --

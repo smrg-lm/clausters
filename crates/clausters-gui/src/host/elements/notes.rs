@@ -36,7 +36,7 @@ use crate::host::structures::notes::OscMarker;
 use crate::host::structures::notes::{self, Note};
 use crate::host::widget::element::{
     BodyRole, Claim, Ctx, Element, Events, Input, KeyInput, MidiNote, Needs, OnAxis, PointTip,
-    Swept, Take, TimeSpace, Verb,
+    Scrolls, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::parse::{self, label, number, number_f64, set_label, truthy};
 use crate::host::widget::{EditorProps, GestureMap, Ruler};
@@ -879,6 +879,18 @@ fn mark_places(
 }
 
 impl Element for Notes {
+    /// **The grid right of the keys moves with the axis**, and its time
+    /// ruler under it, what is written near their ends kept in sight as a
+    /// ruler's labels are.
+    fn scrolls(&self, ctx: &Ctx) -> Option<Scrolls> {
+        let (grid, _) = OnAxis::axis_body(self, ctx.rect, ctx.indent, ctx.metrics)?;
+        let bottom = ctx.rect.y + ctx.rect.h;
+        Some(Scrolls {
+            body: Rect::new(grid.x, grid.y, grid.w, (bottom - grid.y).max(0.0)),
+            margin: crate::host::frame::ruler_pinned(ctx.metrics),
+        })
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &[]
     }

@@ -207,6 +207,17 @@ impl CanvasSlot {
         self.owed.set(true);
         self.window.request_redraw();
     }
+
+    /// **A view the host moved, and what moves**: asks for a frame that may
+    /// move the canvas' picture with the view and draw the strips it
+    /// uncovered.
+    pub(super) fn request_redraw_scroll(&self) {
+        if let Some(render) = &self.render {
+            render.batches.want_scroll();
+        }
+        self.owed.set(true);
+        self.window.request_redraw();
+    }
 }
 
 /// **Follows the browser's button state and modifier keys on `window`'s

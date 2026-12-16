@@ -34,8 +34,8 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, SlotFill,
-    SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
+    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, Scrolls,
+    SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -639,6 +639,24 @@ impl Element for Multitrack {
     // The widest of its clips, so one level answers every box of a take.
     fn note_width(&self, px: f32) {
         self.drawn_px.set(self.drawn_px.get().max(px));
+    }
+
+    /// **The lanes right of the headers move with the axis.** A box's frame
+    /// and its name are held inside the part of it in sight, so near either
+    /// end of the lanes they are pinned there, as far in as the longest name
+    /// and a grip reach.
+    fn scrolls(&self, ctx: &Ctx) -> Option<Scrolls> {
+        let m = ctx.metrics;
+        let body = track::track_body(ctx.rect, false, ctx.indent, m);
+        let named = self
+            .clips
+            .iter()
+            .map(|clip| font::width(&format!("{} (mix)", clip.shown()), m.caption_scale))
+            .fold(0.0, f32::max);
+        Some(Scrolls {
+            body,
+            margin: named + 2.0 * m.pad + m.grip_w,
+        })
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {

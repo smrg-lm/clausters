@@ -265,6 +265,12 @@ pub(crate) trait Front {
     /// Asks for a frame of what moves over the picture the window keeps.
     fn redraw_live(&self, def: i32);
 
+    /// Asks for a frame that moves the picture the window keeps where a view
+    /// the host moved lies, and draws what moves over it ([`Batches::want_scroll`]).
+    ///
+    /// [`Batches::want_scroll`]: crate::host::frame::Batches::want_scroll
+    fn redraw_scroll(&self, def: i32);
+
     /// Sends `msg` to client `to`.
     fn send(&self, to: ClientId, msg: OscMessage);
 
@@ -523,6 +529,7 @@ pub(crate) trait Front {
                     }
                 }
                 GestureEffect::Redraw(def_id) => self.redraw(def_id),
+                GestureEffect::Scroll(def_id) => self.redraw_scroll(def_id),
                 GestureEffect::FocusOut(def_id) => self.focus_out(def_id),
                 GestureEffect::Perform { window, verb } => self.perform_verb(window, &verb),
                 GestureEffect::TabGap(gap) => self.carry_gap(gap),

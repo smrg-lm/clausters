@@ -305,6 +305,9 @@ pub(crate) const DEFAULT_WINDOW: (u32, u32) = (640, 360);
 pub struct Widget {
     pub id: Option<i32>,
     pub kind: WidgetKind,
+    /// What it measured of itself in the layout pass running now
+    /// ([`size::Measured`]).
+    pub measured: size::Measured,
     /// The generic layout props (`w`/`h`/`weight`/`x`/`y`) this widget carries.
     pub place: Place,
     /// The `theme` prop: a partial role table (`role -> "#rrggbb[aa]"`, the

@@ -609,7 +609,7 @@ pub fn draw_channel(
     if columns {
         // What the column before this one reached -- see [`peaks::join`].
         let mut prev: Option<(f32, f32)> = None;
-        for c in 0..cols {
+        for c in seen_columns(rect, cw, cols, outer) {
             let x = rect.x + c as f32 * cw;
             // Past the written frontier there is no samples yet, so there is
             // no column: the axis is drawn and left empty rather than inked
@@ -656,7 +656,11 @@ pub fn draw_channel(
     } else {
         // Few enough samples per pixel that individual ones matter: step by
         // sample, not by pixel, so nothing visible is skipped.
-        let first = src(rect.x).floor().max(0.0) as usize;
+        // only the samples the clip shows, and a few past either side of it
+        // so the lines into it start where the whole trace's do
+        let shown = mesh.clip().unwrap_or(rect);
+        let first = src(rect.x.max(shown.x)).floor().max(0.0) as usize;
+        let first = first.saturating_sub(SEEN_PAST);
         let end = style
             .written
             .map_or(frames, |w| (w.max(0.0) as usize).min(frames));
@@ -664,7 +668,8 @@ pub fn draw_channel(
             mesh.set_clip(outer);
             return None;
         }
-        let last = (src(rect.x + rect.w).ceil().max(0.0) as usize).min(end - 1);
+        let right = (rect.x + rect.w).min(shown.x + shown.w);
+        let last = (src(right).ceil().max(0.0) as usize + SEEN_PAST).min(end - 1);
         // Where the samples land decides whether each one is marked: the line
         // is an interpolation the drawing invents, and a dot is what says which
         // points of it are data.
@@ -1072,7 +1077,7 @@ fn draw_body(
     per_px: f64,
 ) {
     let color = style.color;
-    for c in 0..cols {
+    for c in seen_columns(rect, cw, cols, mesh.clip()) {
         let x = rect.x + c as f32 * cw;
         if style.written.is_some_and(|w| src(x) >= w) {
             break;
@@ -1095,9 +1100,41 @@ fn draw_body(
     }
 }
 
+/// Samples drawn past either side of what a clip shows, one by one.
+const SEEN_PAST: usize = 4;
+
+/// **The columns of `rect` that reach `clip`**, of `cols` columns `cw`
+/// wide: all of them with no clip. A strip a scroll draws is narrow, so a
+/// trace computes the columns it shows and not the take's width; two more
+/// on the left, so the first one that shows is joined to the one before it
+/// as the whole trace joins it ([`peaks::join`]), and the one that starts
+/// the run lies outside, a column and more away.
+fn seen_columns(rect: Rect, cw: f32, cols: usize, clip: Option<Rect>) -> std::ops::Range<usize> {
+    let Some(clip) = clip.filter(|_| cw > 0.0) else {
+        return 0..cols;
+    };
+    let first = ((clip.x - rect.x) / cw).floor() - 2.0;
+    let end = ((clip.x + clip.w - rect.x) / cw).ceil() + 1.0;
+    let first = first.clamp(0.0, cols as f32) as usize;
+    let end = end.clamp(0.0, cols as f32) as usize;
+    first..end.max(first)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **A trace computes the columns its clip shows**, and two before them
+    /// for the join, all of them with no clip.
+    #[test]
+    fn a_trace_computes_the_columns_its_clip_shows() {
+        let rect = Rect::new(100.0, 0.0, 1000.0, 50.0);
+        assert_eq!(seen_columns(rect, 1.0, 1000, None), 0..1000);
+        let strip = Some(Rect::new(900.0, 0.0, 40.0, 50.0));
+        assert_eq!(seen_columns(rect, 1.0, 1000, strip), 798..841);
+        let off = Some(Rect::new(0.0, 0.0, 50.0, 50.0));
+        assert!(seen_columns(rect, 1.0, 1000, off).is_empty());
+    }
 
     #[test]
     fn an_interleaved_column_reads_its_own_channel() {

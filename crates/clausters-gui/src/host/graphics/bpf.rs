@@ -251,8 +251,20 @@ pub fn draw_marked(
     let span = lit.and_then(span_of);
     let chosen = selected.and_then(span_of);
     let columns = ax.body.w.max(1.0) as usize;
-    let mut prev = [ax.body.x, ax.y(value_at(points, ax.t(ax.body.x as f64)))];
-    for c in 1..=columns {
+    // **The columns the clip shows**, one past either side so a segment
+    // entering the clip is drawn whole: a curve in a strip a scroll draws
+    // again, or in a row scrolled half away, costs what is seen of it
+    let seen = mesh.clip().map_or(0..columns, |clip| {
+        let from = (clip.x - ax.body.x).floor() - 1.0;
+        let to = (clip.x + clip.w - ax.body.x).ceil() + 1.0;
+        (from.max(0.0) as usize).min(columns)..(to.max(0.0) as usize).min(columns)
+    });
+    if seen.is_empty() {
+        return;
+    }
+    let x0 = ax.body.x + seen.start as f32;
+    let mut prev = [x0, ax.y(value_at(points, ax.t(x0 as f64)))];
+    for c in seen.start + 1..=seen.end {
         let x = ax.body.x + c as f32;
         let p = [x, ax.y(value_at(points, ax.t(x as f64)))];
         // The lit segment is the accent's quiet form at the weight a handle
@@ -378,6 +390,33 @@ mod tests {
             &pts(),
         );
         assert!(!mesh.is_empty());
+    }
+
+    /// **A clipped curve draws the columns its clip shows**: a strip a scroll
+    /// draws again, or a row half scrolled away, costs what is seen of it.
+    #[test]
+    fn a_clipped_curve_draws_only_the_columns_its_clip_shows() {
+        let ax = Axes::spanning(
+            Rect::new(0.0, 0.0, 1000.0, 100.0),
+            domain(&pts(), 0.0),
+            0.0,
+            1.0,
+            false,
+        );
+        let drawn = |clip: Option<Rect>| {
+            let mut mesh = Mesh::new();
+            mesh.set_clip(clip);
+            draw(
+                &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
+                &ax,
+                &pts(),
+            );
+            mesh.vertex_count()
+        };
+        let whole = drawn(None);
+        let strip = drawn(Some(Rect::new(500.0, 0.0, 20.0, 100.0)));
+        assert!(strip > 0 && strip * 20 < whole, "{strip} of {whole}");
+        assert_eq!(drawn(Some(Rect::new(1200.0, 0.0, 20.0, 100.0))), 0);
     }
 
     #[test]

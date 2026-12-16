@@ -192,6 +192,26 @@ impl Widget {
     ///
     /// `min_w`/`min_h` raise it, and nothing lowers it.
     pub fn min_size(&self, m: &Metrics, scale: f32) -> (f32, f32) {
+        let pass = PASS.get();
+        let kept = self.measured.0.get();
+        if pass != 0
+            && kept.pass == pass
+            && kept.scale == scale
+            && let Some(min) = kept.min
+        {
+            return min;
+        }
+        let min = self.min_size_now(m, scale);
+        if pass != 0 {
+            let mut kept = kept.of(pass, scale);
+            kept.min = Some(min);
+            self.measured.0.set(kept);
+        }
+        min
+    }
+
+    /// [`min_size`](Self::min_size), measured.
+    fn min_size_now(&self, m: &Metrics, scale: f32) -> (f32, f32) {
         let own = match &self.kind {
             WidgetKind::Window { layout, flow, .. } => {
                 compose_min(&self.flow_children(), *layout, *flow, m, scale)
@@ -391,6 +411,33 @@ impl Widget {
     /// a **leaf** is asked differs -- what its content wants, or the floor it
     /// keeps of it.
     fn fitted(&self, m: &Metrics, scale: f32, want: Want) -> Natural {
+        let pass = PASS.get();
+        let kept = self.measured.0.get();
+        let had = match want {
+            Want::Content => kept.content,
+            Want::Floor => kept.floor,
+        };
+        if pass != 0
+            && kept.pass == pass
+            && kept.scale == scale
+            && let Some(size) = had
+        {
+            return size;
+        }
+        let size = self.fitted_now(m, scale, want);
+        if pass != 0 {
+            let mut kept = kept.of(pass, scale);
+            match want {
+                Want::Content => kept.content = Some(size),
+                Want::Floor => kept.floor = Some(size),
+            }
+            self.measured.0.set(kept);
+        }
+        size
+    }
+
+    /// [`fitted`](Self::fitted), measured.
+    fn fitted_now(&self, m: &Metrics, scale: f32, want: Want) -> Natural {
         match &self.kind {
             WidgetKind::Window { layout, flow, .. } => {
                 compose(&self.flow_children(), *layout, *flow, m, scale, want)
@@ -627,6 +674,58 @@ fn column_for(
         _ => return None,
     };
     Some(body + 2.0 * pad + head)
+}
+
+/// **What a widget measured of itself in the layout pass running now**: a
+/// container that hugs asks its whole subtree how big it is, and each child
+/// container asks its own again as it is placed, so in a nest of them (a
+/// mixer's strips) the same text was measured once a level. Within one pass
+/// nothing a size reads can change, so each widget measures each question
+/// once and answers the rest from here ([`measuring`]).
+#[derive(Clone, Debug, Default)]
+pub struct Measured(std::cell::Cell<Measure>);
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Measure {
+    /// The pass it was measured in, `0` for none.
+    pass: u64,
+    scale: f32,
+    content: Option<Natural>,
+    floor: Option<Natural>,
+    min: Option<(f32, f32)>,
+}
+
+impl Measure {
+    /// It, or nothing, for pass `pass` at `scale`.
+    fn of(self, pass: u64, scale: f32) -> Self {
+        if self.pass == pass && self.scale == scale {
+            self
+        } else {
+            Self {
+                pass,
+                scale,
+                ..Self::default()
+            }
+        }
+    }
+}
+
+thread_local! {
+    /// The layout pass running now, `0` outside one.
+    static PASS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The last pass begun.
+    static PASSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// **`lay_out` run as one layout pass**: within it each widget measures each
+/// of its sizes once ([`Measured`]). Outside one, every question measures.
+pub(crate) fn measuring<R>(lay_out: impl FnOnce() -> R) -> R {
+    let pass = PASSES.get() + 1;
+    PASSES.set(pass);
+    let outer = PASS.replace(pass);
+    let out = lay_out();
+    PASS.set(outer);
+    out
 }
 
 /// Which end of a widget's range a fitting walk is asking for.

@@ -9,9 +9,10 @@
 //! they draw straight into the mesh during the same walk, having nothing to
 //! defer.
 
-use super::super::widget::element::{Samples, SlotKey, TextureLook};
+use super::super::widget::element::{Samples, Scrolls, SlotKey, TextureLook};
 use super::*;
 use crate::host::graphics::bar;
+use crate::host::timeline::GroupKey;
 
 /// A placed `track` lane and its clips, copied out of the host tree so the
 /// graphic-unit overlay is drawn after the tree borrow is released. The clips'
@@ -180,6 +181,12 @@ pub(crate) struct Collected {
     pub(super) timeline_items: Vec<TimelineItem>,
     pub(super) ruler_items: Vec<RulerItem>,
     pub(super) canvas_frames: Vec<CanvasFrame>,
+    /// **What a scroll of each navigation group moves**: every member placed
+    /// in the window with what its element said ([`Element::scrolls`]),
+    /// `None` for one that could not say.
+    ///
+    /// [`Element::scrolls`]: crate::host::widget::Element::scrolls
+    pub(super) moving: Vec<(GroupKey, Option<Scrolls>)>,
 }
 
 /// One immutable pass over the placed widgets: the flat widgets (labels,
@@ -196,10 +203,15 @@ pub(super) fn collect_widgets(
     let mut timeline_items: Vec<TimelineItem> = Vec::new();
     let mut ruler_items: Vec<RulerItem> = Vec::new();
     let mut canvas_frames: Vec<CanvasFrame> = Vec::new();
+    let mut moving: Vec<(GroupKey, Option<Scrolls>)> = Vec::new();
+    let mut moving_at: Vec<usize> = Vec::new();
     // a dialog is drawn on its own, its card first: what is in it stands on
     // the card
     let in_card = placed.first().is_some_and(|p| p.widget.kind.is_modal());
     for (i, p) in placed.iter().enumerate() {
+        if cut_away(p) {
+            continue;
+        }
         // Everything a scrolled widget paints clips to its container's area...
         mesh.set_clip(p.clip);
         // ...and everything it paints carries its own opacity and corner
@@ -254,6 +266,27 @@ pub(super) fn collect_widgets(
                     }
                     _ => None,
                 };
+                // a free-standing ruler's strip moves with its axis, and a
+                // pane's body with the ruler under it, their labels held
+                // inside the strip pinned near its ends
+                let key = group_key(p.widget.id.unwrap_or(-1), editor.link);
+                let moves = match body {
+                    Some(body) => Rect::new(
+                        body.x,
+                        body.y,
+                        body.w,
+                        (p.rect.y + p.rect.h - body.y).max(0.0),
+                    ),
+                    None => ruler_strip(p.rect, ruler_strip_body(p.rect, p.indent)),
+                };
+                moving.push((
+                    key,
+                    Some(Scrolls {
+                        body: p.clip.map_or(moves, |c| c.intersect(moves)),
+                        margin: ruler_pinned(m),
+                    }),
+                ));
+                moving_at.push(i);
                 ruler_items.push(RulerItem {
                     id: p.widget.id.unwrap_or(-1),
                     rect: if matches!(p.widget.kind, WidgetKind::Pane { .. }) {
@@ -342,6 +375,17 @@ pub(super) fn collect_widgets(
                         th
                     };
                     el.draw_action(&mut Draw::new(mesh, m, th), &ctx, state.as_ref());
+                }
+                // what a scroll of its axis moves, for an element on one
+                if let Some((id, editor)) = p.widget.id.zip(p.widget.kind.editor()) {
+                    // what it shows of its body: its clip cuts it, as it
+                    // cuts what it draws
+                    let scrolls = el.scrolls(&ctx).map(|s| Scrolls {
+                        body: p.clip.map_or(s.body, |c| c.intersect(s.body)),
+                        ..s
+                    });
+                    moving.push((group_key(id, editor.link), scrolls));
+                    moving_at.push(i);
                 }
                 // ...and, for a view the shared mesh cannot carry, what its
                 // claimed slot draws this frame. The set of slots is closed and
@@ -465,7 +509,114 @@ pub(super) fn collect_widgets(
         timeline_items,
         ruler_items,
         canvas_frames,
+        moving: uncovered(placed, &moving, &moving_at),
     }
+}
+
+/// **A widget cut away whole**, which draws nothing in any pass: one
+/// scrolled out of its container, or out of the strip a scroll draws
+/// ([`super::scroll`]). Every pass over the placements skips it, so a strip
+/// costs what reaches it.
+pub(super) fn cut_away(p: &layout::Placed<'_>) -> bool {
+    p.clip.is_some_and(|c| c.w <= 0.0 || c.h <= 0.0)
+}
+
+/// **Whether what is drawn over `area` reaches `clip`**, its antialiased
+/// fringe included: a picture placed outside the strip a scroll draws is not
+/// drawn at all.
+pub(super) fn reaches(area: Rect, clip: Option<Rect>) -> bool {
+    const FRINGE: f32 = 2.0;
+    clip.is_none_or(|c| {
+        c.w > 0.0
+            && c.h > 0.0
+            && area.x - FRINGE < c.x + c.w
+            && c.x < area.x + area.w + FRINGE
+            && area.y - FRINGE < c.y + c.h
+            && c.y < area.y + area.h + FRINGE
+    })
+}
+
+/// **What a scroll moves, less what other widgets stand over**: each
+/// member's body cut into bands across it, a band where a widget off the
+/// axis meets the body (a panel docked over it, a widget placed inside it)
+/// drawn again on every scroll (an unbounded margin) rather than moved, and
+/// the bands between moved. The other members of the group are not in the
+/// way: they move with it.
+fn uncovered(
+    placed: &[layout::Placed<'_>],
+    moving: &[(GroupKey, Option<Scrolls>)],
+    at: &[usize],
+) -> Vec<(GroupKey, Option<Scrolls>)> {
+    let ancestor = |of: usize, j: usize| {
+        let mut up = placed[of].parent;
+        while let Some(p) = up {
+            if p == j {
+                return true;
+            }
+            up = placed[p].parent;
+        }
+        false
+    };
+    let mut out = Vec::new();
+    for (k, &(key, scrolls)) in moving.iter().enumerate() {
+        let Some(s) = scrolls else {
+            out.push((key, None));
+            continue;
+        };
+        // in whole pixels: a widget that shares a row with the body is over it
+        let (i, body) = (at[k], s.body);
+        let (top, bottom) = (body.y.floor(), (body.y + body.h).ceil());
+        let mut covered: Vec<(f32, f32)> = placed
+            .iter()
+            .enumerate()
+            .filter(|&(j, _)| j != i && !ancestor(i, j))
+            .filter(|&(j, _)| {
+                !moving
+                    .iter()
+                    .zip(at)
+                    .any(|(&(other, s), &m)| m == j && other == key && s.is_some())
+            })
+            .filter_map(|(_, p)| {
+                let seen = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
+                let (y0, y1) = (seen.y.floor(), (seen.y + seen.h).ceil());
+                let meets = seen.w > 0.0
+                    && seen.h > 0.0
+                    && seen.x < body.x + body.w
+                    && body.x < seen.x + seen.w
+                    && y0 < bottom
+                    && top < y1;
+                meets.then(|| (y0.max(top), y1.min(bottom)))
+            })
+            .collect();
+        if covered.is_empty() {
+            out.push((key, Some(s)));
+            continue;
+        }
+        covered.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let band = |y0: f32, y1: f32, margin: f32| Scrolls {
+            body: Rect::new(
+                body.x,
+                y0.max(body.y),
+                body.w,
+                y1.min(body.y + body.h) - y0.max(body.y),
+            ),
+            margin,
+        };
+        let mut y = top;
+        for (y0, y1) in covered {
+            if y0 > y {
+                out.push((key, Some(band(y, y0, s.margin))));
+            }
+            if y1 > y {
+                out.push((key, Some(band(y.max(y0), y1, f32::INFINITY))));
+                y = y1;
+            }
+        }
+        if y < bottom {
+            out.push((key, Some(band(y, bottom, s.margin))));
+        }
+    }
+    out
 }
 
 /// **The focus ring** around `widget` placed at `rect`: a band of the ring's

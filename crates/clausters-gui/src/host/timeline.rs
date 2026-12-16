@@ -329,6 +329,11 @@ pub struct TimelineGroups {
     /// **What each group's view does while its transport plays**
     /// ([`Following`]), for the groups an application told to follow.
     pub(crate) follows: HashMap<GroupKey, Following>,
+    /// **How many device pixels wide each group's axis was last drawn**,
+    /// noted by the frame that drew it ([`note_px`](Self::note_px)): what a
+    /// view that follows continuously is held to whole pixels of, so that a
+    /// scroll moves the picture by whole pixels.
+    pub(crate) px: std::sync::Mutex<HashMap<GroupKey, f32>>,
 }
 
 /// **How a group's view follows the playing cursor**: the field's three
@@ -362,10 +367,25 @@ impl Follow {
     /// at `head`, or `None` where it stays. Continuous holds the cursor at
     /// the middle; a page turns when the cursor reaches the view's end or
     /// stands before its start, and starts where the cursor is.
-    pub fn start_for(self, head: f64, start: f64, len: f64) -> Option<f64> {
+    ///
+    /// `px` is how many device pixels wide the axis is drawn, when it has
+    /// been: a continuous follow is held to whole pixels of it, so that two
+    /// frames differ by whole pixels and a scroll moves the picture rather
+    /// than drawing it again, and the cursor stands within a pixel of the
+    /// middle.
+    pub fn start_for(self, head: f64, start: f64, len: f64, px: Option<f32>) -> Option<f64> {
         match self {
             Self::Off => None,
-            Self::Continuous => Some(head - 0.5 * len),
+            Self::Continuous => {
+                let to = head - 0.5 * len;
+                Some(match px {
+                    Some(px) => {
+                        let step = len / f64::from(px);
+                        (to / step).round() * step
+                    }
+                    None => to,
+                })
+            }
             Self::Page => (head < start || head >= start + len).then_some(head),
         }
     }
@@ -390,6 +410,20 @@ impl TimelineGroups {
     /// The state of group `key`, if it exists, in the frames of its rate.
     pub fn state(&self, key: GroupKey) -> Option<GroupState> {
         self.states.get(&key).map(GroupTime::frames)
+    }
+
+    /// **Group `key`'s axis was drawn `px` device pixels wide**: the frame
+    /// says so as it draws it, reading the groups and writing nothing else.
+    pub(crate) fn note_px(&self, key: GroupKey, px: f32) {
+        if let Ok(mut drawn) = self.px.lock() {
+            drawn.insert(key, px);
+        }
+    }
+
+    /// How many device pixels wide group `key`'s axis was last drawn.
+    pub(crate) fn drawn_px(&self, key: GroupKey) -> Option<f32> {
+        let drawn = self.px.lock().ok()?;
+        drawn.get(&key).copied().filter(|px| *px >= 1.0)
     }
 
     /// The frames a second group `key`'s members speak, if it exists.

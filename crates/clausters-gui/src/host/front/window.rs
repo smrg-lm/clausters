@@ -28,6 +28,7 @@ use crate::host::activity::{Count, Reason};
 use crate::host::frame::{
     self, Batches, Drawn, Extent, FrameInputs, Readback, SlotAt, SpectrogramSlot, WaveformSlot,
 };
+use crate::host::gestures::GestureEffect;
 use crate::host::live::{self, BusHistory};
 use crate::host::replies::PictureHold;
 use crate::host::widget::Widget;
@@ -323,6 +324,25 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
     /// with no window to draw).
     fn draw_frame(&mut self, def: i32, capture: bool) -> Option<Result<Readback, String>> {
         self.frame_begins(def);
+        // **A view that follows the cursor is moved by the frame**, with the
+        // clocks it draws the cursor by, so the cursor stands where the
+        // follow puts it ([`Host::follow_frame`])
+        if !capture {
+            let clocks = {
+                let parts = self.frame_parts(def)?;
+                parts.host.head_clocks(def, parts.clock)
+            };
+            let moved = self.host_mut().follow_frame(def, &clocks);
+            if let Some(render) = self.window_render(def) {
+                for effect in &moved {
+                    match effect {
+                        GestureEffect::Redraw(id) if *id == def => render.batches.want_whole(),
+                        GestureEffect::Scroll(id) if *id == def => render.batches.want_scroll(),
+                        _ => {}
+                    }
+                }
+            }
+        }
         // What this frame was asked for: the window's picture, or only what
         // moves over the one it kept. A window with nothing to draw with has
         // kept nothing.
@@ -410,7 +430,8 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         }
         let started = Self::frame_ms();
         let drawn = render.draw(tree, &inputs, &host.theme, whole);
-        let cost = matches!(drawn, Drawn::Whole | Drawn::Live).then(|| render.batches.cost());
+        let cost = matches!(drawn, Drawn::Whole | Drawn::Live | Drawn::Scroll)
+            .then(|| render.batches.cost());
         let reading = matches!(drawn, Drawn::Whole).then(|| render.batches.reading.clone());
         drop(statuses);
         // **a dock's footer follows the pane whose bar it is**: what this
@@ -436,6 +457,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         let counted = match drawn {
             Drawn::Whole => Some(Count::Whole(took)),
             Drawn::Live => Some(Count::Live(took)),
+            Drawn::Scroll => Some(Count::Scroll(took)),
             Drawn::Still => Some(Count::Still),
             Drawn::Owed => None,
         };

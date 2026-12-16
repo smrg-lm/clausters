@@ -157,6 +157,14 @@ pub(crate) fn ruler_strip(rect: Rect, body: Rect) -> Rect {
     Rect::new(body.x, body.y + body.h, body.w, (rect.h - body.h).max(0.0))
 }
 
+/// **How near either end of a time ruler's strip its picture is pinned to
+/// the strip**: a tick's label is held inside it ([`ruler`]'s horizontal
+/// strip), and a marker's tag and a span's name are kept in sight, so a
+/// scroll draws that much of each end again rather than moving it.
+pub(crate) fn ruler_pinned(m: &Metrics) -> f32 {
+    16.0 * font::height(m.caption_scale)
+}
+
 /// The pixel domain a free-standing `timeruler` labels: its own rect, indented
 /// on the left by its **group's** gutter so the ticks line up with the bodies
 /// of whatever it is stacked with -- a lane's clips, a roll's grid, a heavy
@@ -465,6 +473,15 @@ pub(super) fn draw_timeline_meshes(
     // border, channel dividers, selection, playhead and cursor readout into the
     // overlay mesh (over it).
     for item in &collected.timeline_items {
+        // a view with its chrome, or a box's take, that its clip leaves out
+        let area = if item.axis_owned {
+            item.rect
+        } else {
+            item.body
+        };
+        if !reaches(area, item.clip) {
+            continue;
+        }
         mesh.set_clip(item.clip);
         over.set_clip(item.clip);
         mesh.set_ink(item.ink);
@@ -1140,7 +1157,7 @@ pub(super) fn draw_element_overlays(
         let th = p.widget.theme.as_deref().unwrap_or(theme);
         selection::draw_rect(&mut Draw::new(over, m, th), rect);
     }
-    for p in placed {
+    for p in placed.iter().filter(|p| !cut_away(p)) {
         let WidgetKind::Pane { editor, label } = &p.widget.kind else {
             continue;
         };
@@ -1179,6 +1196,9 @@ pub(super) fn draw_element_overlays(
         let WidgetKind::Custom(el) = &p.widget.kind else {
             continue;
         };
+        if cut_away(p) {
+            continue;
+        }
         over.set_clip(p.clip);
         over.set_ink(super::ink_of(p));
         let th = p.widget.theme.as_deref().unwrap_or(theme);
@@ -1284,7 +1304,7 @@ pub(super) fn draw_bars(
     inputs: &FrameInputs,
     theme: &Theme,
 ) {
-    for p in placed {
+    for p in placed.iter().filter(|p| !cut_away(p)) {
         let bars = chrome::bars(p, inputs.metrics);
         if bars.is_empty() {
             continue;
@@ -1303,7 +1323,7 @@ pub(super) fn draw_bars(
 /// divider it is on, where a dragged panel would land, a tab's tip, over
 /// the leaves.
 pub(super) fn draw_docks(over: &mut Mesh, placed: &[layout::Placed], theme: &Theme) {
-    for p in placed {
+    for p in placed.iter().filter(|p| !cut_away(p)) {
         let WidgetKind::Dock { dock } = &p.widget.kind else {
             continue;
         };

@@ -394,6 +394,256 @@ fn a_pane_s_frame_of_what_moves_is_the_single_pass_frame() {
     }
 }
 
+/// A window whose time axis follows the playing cursor: a ruler, a
+/// multitrack with boxes that run past either end of the view and a roll,
+/// on one navigation group -- and two rolls the scroll must not move whole:
+/// one with a button standing over it, and one cut by the scroll it is in.
+const SCROLLING: &str = r#"{"type":"window","children":[
+        {"id":2,"type":"field","h":40,
+         "axes":{"x":{"link":1,"unit":"seconds","sample_rate":48000,"follow":"continuous",
+                      "markers":[[24000,"one"],[110000,"two"]]}}},
+        {"id":5,"type":"multitrack","link":1,"sample_rate":48000,"weight":3,
+         "tracks":["one","",100,0,0,1.0,1,0,1, "two","",100,0,0,1.0,1,0,1],
+         "clips":["a","one",0,96000,0,"the first take",-1,
+                  "b","two",60000,200000,0,"second",-1,
+                  "c","one",150000,30000,0,"c",-1]},
+        {"id":6,"type":"notes","link":1,"sample_rate":48000,"autofit":false,"weight":2,
+         "notes":[0,48000,60,100,0, 50000,20000,64,100,0, 130000,9000,67,90,0]},
+        {"type":"layout","flow":"free","h":130,"children":[
+          {"id":12,"type":"notes","link":1,"sample_rate":48000,"autofit":false,
+           "x":0,"y":0,"w":1400,"h":130,"notes":[20000,30000,62,100,0, 90000,40000,65,100,0]},
+          {"id":13,"type":"button","label":"over the roll","x":700,"y":40,"w":200,"h":40}]},
+        {"type":"scroll","h":90,"children":[
+          {"id":14,"type":"notes","link":1,"sample_rate":48000,"autofit":false,"h":260,
+           "notes":[10000,60000,61,100,0, 100000,20000,66,100,0]}]}]}"#;
+
+/// **A scrolled frame is the whole frame**: a window whose view follows the
+/// cursor, moved by the host on each tick, keeps its picture and moves it,
+/// drawing only the strips the move uncovered -- and the picture that comes
+/// of it reads back as the window drawn whole at the view where it stands.
+/// Skipped, and said so, where no adapter answers.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_scrolled_frame_is_the_whole_frame() {
+    use crate::host::dock::{Composer, Overlay, PaneRect};
+    use crate::host::gestures::GestureEffect;
+    use crate::host::world::HeadClocks;
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+
+    // a take of four seconds under them, in a pane as the audio editor
+    // shows one: a sweep slow enough to draw a curve, so no two of its
+    // columns are alike and an edge out by part of a pixel shows
+    let take: Vec<String> = (0..192_000)
+        .map(|i| {
+            let t = f64::from(i) / 48_000.0;
+            format!("{:.4}", (t * t * 0.7 * std::f64::consts::TAU).sin() * 0.8)
+        })
+        .collect();
+    let scrolling = SCROLLING.replace(
+        "{\"id\":6,",
+        &format!(
+            r#"{{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":1,"sample_rate":48000}}}},
+                "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
+                    "axes":{{"x":{{"sample_rate":48000}}}},"data":[{}]}}]}},
+               {{"id":6,"#,
+            take.join(",")
+        ),
+    );
+    let (w, h) = (1400, 800);
+    for samples in [1, 4] {
+        let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
+            eprintln!("no adapter on this machine: nothing to draw offscreen with");
+            return;
+        };
+        let mut host = crate::host::Host::new();
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: crate::host::protocol::GUI_DEF.into(),
+                args: vec![OscType::Int(1), OscType::String(scrolling.clone())],
+            }),
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+                std::net::Ipv4Addr::LOCALHOST,
+                9000,
+            ))),
+        );
+        host.set_timeline_total(5, 480_000);
+        host.set_timeline_view(5, Some(0.0), Some(96_000.0));
+        // the transport plays from the start
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: crate::host::protocol::GUI_SET.into(),
+                args: vec![
+                    OscType::Int(5),
+                    OscType::String("playhead_at".into()),
+                    OscType::Double(0.0),
+                ],
+            }),
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+                std::net::Ipv4Addr::LOCALHOST,
+                9000,
+            ))),
+        );
+        let mut pane = Gpu::pane(&dock, w, h);
+        let mut renderers = Renderers::new(&pane.device, pane.target());
+        let mut batches = Batches::new(&pane.device, pane.target());
+        // the take's picture, handed to the window as a front hands it
+        let (mut waveforms, mut spectrograms) = (HashMap::new(), HashMap::new());
+        let fill = |host: &mut crate::host::Host,
+                    gpu: &Gpu,
+                    renderers: &Renderers,
+                    waveforms: &mut HashMap<_, _>,
+                    spectrograms: &mut HashMap<_, _>| {
+            let tree = host.window_def_mut(1).expect("the window is defined");
+            // each card is handed the pictures whole, as after a lost device
+            slots_dropped(tree);
+            let mut extents = Vec::new();
+            fill_slots(
+                tree,
+                None,
+                gpu,
+                renderers,
+                waveforms,
+                spectrograms,
+                &mut extents,
+            );
+            host.apply_extents(extents);
+        };
+        fill(
+            &mut host,
+            &pane,
+            &renderers,
+            &mut waveforms,
+            &mut spectrograms,
+        );
+        assert!(!waveforms.is_empty(), "the take is drawn");
+        host.set_timeline_total(5, 480_000);
+        host.set_timeline_view(5, Some(0.0), Some(96_000.0));
+        let mut draw = |host: &crate::host::Host, at: f64, scroll: bool| {
+            if scroll {
+                batches.want_scroll();
+            }
+            let whole = !scroll || batches.whole_wanted();
+            let inputs = FrameInputs {
+                metrics: host.metrics_for(1),
+                world: World {
+                    clocks: HeadClocks::uniform(at),
+                    timelines: host.timelines(),
+                    ..World::default()
+                },
+                ..FrameInputs::default()
+            };
+            render(
+                &mut pane,
+                &mut renderers,
+                &mut batches,
+                &mut waveforms,
+                &mut spectrograms,
+                &mut HashMap::new(),
+                host.window_def(1).expect("the window is defined"),
+                &inputs,
+                &host.theme,
+                whole,
+            )
+        };
+        assert_eq!(draw(&host, 0.0, false), Drawn::Whole);
+        let mut at = 0.0;
+        for clock in [60_000.0, 61_000.0, 61_330.0, 75_000.0] {
+            at = clock;
+            let effects = host.follow_heads(1, &HeadClocks::uniform(at));
+            assert!(
+                effects.contains(&GestureEffect::Scroll(1)),
+                "{samples} samples, at {at}: {effects:?}"
+            );
+            assert_eq!(
+                draw(&host, at, true),
+                Drawn::Scroll,
+                "{samples} samples, at {at}: the picture moved"
+            );
+        }
+        let rect = PaneRect { x: 0, y: 0, w, h };
+        let views = [(rect, pane.pane_view().expect("a pane"))];
+        let readback = Composer::new(&dock.device, dock.config.format)
+            .capture(
+                &dock,
+                clear_color(&host.theme),
+                &views,
+                &Overlay {
+                    chrome: Mesh::new(),
+                    floats: Vec::new(),
+                    dialogs: Vec::new(),
+                },
+                &[],
+            )
+            .expect("the dock reads back");
+        readback.wait(&dock.device).expect("the card maps it");
+        let scrolled = readback.pixels().2;
+        // the same window, where the view stands now, drawn whole
+        let mut alone = Gpu::pane(&dock, w, h);
+        let mut alone_renderers = Renderers::new(&alone.device, alone.target());
+        let mut alone_batches = Batches::new(&alone.device, alone.target());
+        let (mut alone_waves, mut alone_spectra) = (HashMap::new(), HashMap::new());
+        fill(
+            &mut host,
+            &alone,
+            &alone_renderers,
+            &mut alone_waves,
+            &mut alone_spectra,
+        );
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            world: World {
+                clocks: HeadClocks::uniform(at),
+                timelines: host.timelines(),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        let readback = capture(
+            &mut alone,
+            &mut alone_renderers,
+            &mut alone_batches,
+            &mut alone_waves,
+            &mut alone_spectra,
+            &mut HashMap::new(),
+            host.window_def(1).expect("the window is defined"),
+            &inputs,
+            &host.theme,
+        )
+        .expect("the window reads back");
+        readback.wait(&alone.device).expect("the card maps it");
+        let whole = readback.pixels().2;
+        let (mut off, mut worst) = (0, 0);
+        let mut bounds = [u32::MAX, u32::MAX, 0, 0];
+        for (i, (a, b)) in scrolled
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(whole.as_chunks::<4>().0)
+            .enumerate()
+        {
+            let d = (0..3)
+                .map(|c| (i32::from(a[c]) - i32::from(b[c])).abs())
+                .max()
+                .unwrap_or(0);
+            if d > 2 {
+                off += 1;
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                bounds = [
+                    bounds[0].min(x),
+                    bounds[1].min(y),
+                    bounds[2].max(x),
+                    bounds[3].max(y),
+                ];
+            }
+            worst = worst.max(d);
+        }
+        assert!(
+            off == 0,
+            "{samples} samples: {off} pixels differ, by up to {worst}, within {bounds:?}"
+        );
+    }
+}
+
 /// The window the reference picture is of, drawn offscreen -- on a
 /// software adapter when `software` -- as `(width, height, rgba)`.
 #[cfg(all(not(target_arch = "wasm32"), feature = "font-atlas"))]

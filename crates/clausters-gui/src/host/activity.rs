@@ -126,6 +126,9 @@ pub enum Count {
     Whole(Duration),
     /// A frame drew only the live layers over a kept picture.
     Live(Duration),
+    /// A frame moved the kept picture with a view the host moved, and drew
+    /// the strips it uncovered and the live layers, in this long.
+    Scroll(Duration),
     /// A frame was asked for and found nothing to draw.
     Still,
     /// A `/clock_query` the window's playheads asked for.
@@ -150,8 +153,10 @@ pub struct Activity {
     pub whole: u64,
     pub live: u64,
     pub still: u64,
+    pub scroll: u64,
     pub whole_time: Duration,
     pub live_time: Duration,
+    pub scroll_time: Duration,
     pub clock_queries: u64,
     pub transport_queries: u64,
     pub read_backs: u64,
@@ -189,6 +194,10 @@ impl Activity {
                 self.live += 1;
                 self.live_time += took;
             }
+            Count::Scroll(took) => {
+                self.scroll += 1;
+                self.scroll_time += took;
+            }
             Count::Still => self.still += 1,
             Count::ClockQuery => self.clock_queries += 1,
             Count::TransportQuery => self.transport_queries += 1,
@@ -221,13 +230,15 @@ impl Activity {
             .map(|r| r.name())
             .collect::<Vec<_>>()
             .join(",");
-        let pairs: [(&str, OscType); 22] = [
+        let pairs: [(&str, OscType); 24] = [
             ("ticks", long(self.ticks)),
             ("whole", long(self.whole)),
             ("live", long(self.live)),
             ("still", long(self.still)),
             ("whole_us", micros(self.whole_time)),
             ("live_us", micros(self.live_time)),
+            ("scroll", long(self.scroll)),
+            ("scroll_us", micros(self.scroll_time)),
             ("clock_queries", long(self.clock_queries)),
             ("transport_queries", long(self.transport_queries)),
             ("read_backs", long(self.read_backs)),

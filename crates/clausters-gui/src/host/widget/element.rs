@@ -179,6 +179,18 @@ pub struct Ctx<'a> {
     pub header: Option<Rect>,
 }
 
+/// **The part of an element's rect a scroll of its time axis moves**
+/// ([`Element::scrolls`]), in the window's pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scrolls {
+    /// What moves with the axis.
+    pub body: Rect,
+    /// How far in from either end of `body` the picture may be pinned to it
+    /// (a label kept in sight, a tick's label held inside the strip): drawn
+    /// again on every scroll rather than moved.
+    pub margin: f32,
+}
+
 /// **How a body that draws through a texture slot samples it**: the dB window
 /// mapped onto the colormap, the shape of the frequency axis, and the colormap
 /// itself.
@@ -1776,6 +1788,22 @@ pub trait Element: fmt::Debug {
     /// Notes a picture of this element drawn `px` wide (see
     /// [`Self::drawn_width`]). Takes `&self`: the frame reads the tree.
     fn note_width(&self, _px: f32) {}
+
+    /// **The part of its rect a scroll of its time axis moves**, and how near
+    /// either end of it the picture is pinned to the rect rather than to the
+    /// axis ([`Scrolls`]): what lets a view that follows the playing cursor
+    /// be drawn by moving its picture and drawing the strips the move
+    /// uncovered, rather than drawing the window whole on every tick. `None`,
+    /// the default, for an element on an axis that cannot say: a scroll of
+    /// its group then draws the window whole.
+    ///
+    /// What the body holds must be **a function of where it is on the axis**
+    /// and of the zoom, and of nothing that moves with the view: a label kept
+    /// in sight at the body's edge is pinned, and the margin says how far in
+    /// such a thing may reach.
+    fn scrolls(&self, _ctx: &Ctx) -> Option<Scrolls> {
+        None
+    }
 
     /// **The view whose vertical this element rules**, by widget id, and the
     /// way it faces it: a free-standing value ruler's answer, `None` (the

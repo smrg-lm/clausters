@@ -30,6 +30,7 @@ mod dialog_layer;
 pub(crate) mod draw;
 pub(crate) mod items;
 mod owed;
+mod scroll;
 mod slots;
 mod underlay;
 pub(crate) use underlay::Copier;
@@ -40,7 +41,8 @@ use dialog_layer::{DialogLayer, FloatDialog};
 pub(crate) use draw::StatusReadings;
 use draw::*;
 pub(crate) use draw::{
-    draw_spans, draw_stack, draw_time_ruler, draw_tip, ruler_strip, ruler_strip_body, span_lane,
+    draw_spans, draw_stack, draw_time_ruler, draw_tip, ruler_pinned, ruler_strip, ruler_strip_body,
+    span_lane,
 };
 use items::*;
 pub(crate) use owed::*;
@@ -66,8 +68,8 @@ use clausters_gui_draw::rect::Rect;
 
 use super::ruler::{self, TimeUnit};
 use super::status;
-use super::timeline::{GroupState, group_key};
-use super::widget::element::{Ctx, Loaded, SlotFill, SlotFrame};
+use super::timeline::{GroupKey, GroupState, group_key};
+use super::widget::element::{Ctx, Loaded, Scrolls, SlotFill, SlotFrame};
 use super::widget::{EditorProps, Ruler, RulerY, Widget, WidgetKind};
 use super::world::World;
 use crate::host::graphics::signal::layers::Paint;
@@ -368,6 +370,9 @@ enum Wanted {
     /// Only what moves: a tick found a counter or a fed value moved, or a set
     /// wrote a live prop.
     Live,
+    /// A navigation group's view moved under a picture that can move with
+    /// it, and what moves beside: the host's follow of the playing cursor.
+    Scroll,
     /// The picture: something it is drawn from changed.
     Whole,
 }
@@ -398,8 +403,18 @@ impl Asked {
         }
     }
 
+    fn want_scroll(&self) {
+        if matches!(self.0.get(), Wanted::Unsaid | Wanted::Live) {
+            self.0.set(Wanted::Scroll);
+        }
+    }
+
     fn whole(&self) -> bool {
-        self.0.get() != Wanted::Live
+        !matches!(self.0.get(), Wanted::Live | Wanted::Scroll)
+    }
+
+    fn scroll(&self) -> bool {
+        self.0.get() == Wanted::Scroll
     }
 
     fn drawn(&self) {
@@ -450,6 +465,14 @@ impl Batches {
         self.asked.want_live();
     }
 
+    /// **A view moved by the host, and only what moves beside it**: the next
+    /// frame may move the kept picture where the view's members lie and draw
+    /// the strips that uncovers ([`scroll`]) -- unless something asked for
+    /// the whole of it. A view that cannot be moved so draws it whole.
+    pub(crate) fn want_scroll(&self) {
+        self.asked.want_scroll();
+    }
+
     /// Whether the frame about to be drawn has to be a whole one, read once
     /// by the front that draws it. A frame nobody of this host asked for is.
     pub(crate) fn whole_wanted(&self) -> bool {
@@ -464,6 +487,9 @@ pub(crate) enum Drawn {
     Whole,
     /// The live layers drawn again over the picture the window kept.
     Live,
+    /// The kept picture moved with a view the host moved, the strips it
+    /// uncovered drawn, and the live layers over it ([`scroll`]).
+    Scroll,
     /// Nothing: the live layers were where they are on screen.
     Still,
     /// Nothing, and the frame is still owed: the surface had no drawable.
@@ -511,6 +537,26 @@ struct Kept {
     over: Vec<[f32; 4]>,
     /// Where the status bar's readings were drawn ([`StatusReadings`]).
     status: Option<StatusReadings>,
+    /// **What a scroll of each navigation group moves** ([`Moving`]), and the
+    /// groups with a member that cannot be moved so.
+    moving: Vec<Moving>,
+    fixed: Vec<GroupKey>,
+    /// **The layout the picture was drawn in** ([`Laid::placements`]): a
+    /// scroll moves pixels only over the same one.
+    layout: Vec<Placement>,
+    /// **The batches are behind the picture**: a scroll moved it and drew
+    /// its strips, and the batches still hold the whole frame before. A frame
+    /// that would draw the picture from them draws a whole one.
+    behind: bool,
+}
+
+/// **A rect of the kept picture a scroll of group `key` moves**: what its
+/// element said ([`Scrolls`]) and the group's view the picture holds it at.
+#[derive(Clone, Copy, Debug)]
+struct Moving {
+    key: GroupKey,
+    scrolls: Scrolls,
+    nav: View,
 }
 
 impl Kept {
@@ -694,39 +740,77 @@ pub(crate) fn render(
     // behind a dialog. They belong to no widget, so they used to take the
     // host's theme and ignore a window that set one of its own.
     let theme = tree.theme.as_deref().unwrap_or(theme);
+    let fb = (fb_w, fb_h);
+    let kept = |batches: &Batches| {
+        batches.kept.valid && batches.kept.size == fb && batches.kept.epoch == atlas_epoch()
+    };
+    // **A view the host moved**: the kept picture moved with it, or, where it
+    // cannot be, a whole frame.
+    let asked_scroll = !whole && batches.asked.scroll();
+    let scrolled = (asked_scroll && kept(batches) && batches.underlay.holds(fb))
+        .then(|| {
+            scroll::scroll(
+                gpu,
+                renderers,
+                batches,
+                waveforms,
+                spectrograms,
+                canvases,
+                tree,
+                inputs,
+                theme,
+            )
+        })
+        .flatten();
+    let was_scroll = scrolled.is_some();
+    let whole = whole || (asked_scroll && !was_scroll);
     // **Only what moves**: the picture is in the batches, so the live layers
     // are drawn again where they were placed -- built first, since a glyph
     // one of them needs may be the one the atlas has to be packed again for,
     // and a picture from before that is not kept.
-    let live = (!whole
-        && batches.kept.valid
-        && batches.kept.size == (fb_w, fb_h)
-        && batches.kept.epoch == atlas_epoch())
-    .then(|| {
-        let started = web_time::Instant::now();
-        let mut live = Mesh::new();
-        if let Some(collected) = &batches.kept.collected {
-            draw_timeline_heads(&mut live, collected, waveforms, spectrograms, inputs, theme);
-        }
-        draw_live_places(&mut live, tree, &batches.kept.places, inputs, theme);
-        // The bar's readings where they stand, or a whole frame to place
-        // them anew.
-        if let Some(kept) = &batches.kept.status {
-            let row = status_row(inputs, batches.reading.as_deref());
-            if !draw_status_live(&mut live, &row, kept, inputs.metrics, theme) {
-                return None;
-            }
-        }
-        batches.cost.build = started.elapsed();
-        Some(live)
-    })
-    .flatten()
-    .filter(|_| batches.kept.epoch == atlas_epoch());
+    let live = scrolled.or_else(|| {
+        (!whole && kept(batches))
+            .then(|| {
+                let started = web_time::Instant::now();
+                let mut live = Mesh::new();
+                if let Some(collected) = &batches.kept.collected {
+                    draw_timeline_heads(
+                        &mut live,
+                        collected,
+                        waveforms,
+                        spectrograms,
+                        inputs,
+                        theme,
+                    );
+                }
+                draw_live_places(&mut live, tree, &batches.kept.places, inputs, theme);
+                // The bar's readings where they stand, or a whole frame to place
+                // them anew.
+                if let Some(kept) = &batches.kept.status {
+                    let row = status_row(inputs, batches.reading.as_deref());
+                    if !draw_status_live(&mut live, &row, kept, inputs.metrics, theme) {
+                        return None;
+                    }
+                }
+                batches.cost.build = started.elapsed();
+                Some(live)
+            })
+            .flatten()
+    });
+    // A picture a scroll moved is behind the batches: kept only while the
+    // live layers are drawn over it in boxes.
+    let live = live
+        .filter(|_| batches.kept.epoch == atlas_epoch())
+        .filter(|live| {
+            !batches.kept.behind
+                || (batches.underlay.holds(fb)
+                    && underlay::plan(live, &batches.kept.over, fb).is_some())
+        });
     let drawn = if let Some(live) = live {
         // One that is where it was -- a line that crossed no fraction of a
         // pixel worth showing, a meter at rest -- is the frame already on
         // screen.
-        if live.near(&batches.kept.live, LIVE_SLACK) {
+        if !was_scroll && live.near(&batches.kept.live, LIVE_SLACK) {
             batches.asked.drawn();
             return Drawn::Still;
         }
@@ -737,7 +821,11 @@ pub(crate) fn render(
         batches.cost.upload = started.elapsed();
         batches.cost.uploaded = bytes as u64;
         batches.kept.live = live;
-        Drawn::Live
+        if was_scroll {
+            Drawn::Scroll
+        } else {
+            Drawn::Live
+        }
     } else {
         draw_whole(
             gpu,
@@ -1304,6 +1392,23 @@ fn draw_whole(
     }
     batches.cost.upload = uploading.elapsed();
     let over = underlay::join(&picture.top.triangle_bounds(), 0.0);
+    let (mut moving, mut fixed) = (Vec::new(), Vec::new());
+    for &(key, scrolls) in &picture.collected.moving {
+        let nav = inputs.world.timelines.state(key).map(|state| state.nav);
+        match scrolls.zip(nav) {
+            Some((scrolls, nav)) => {
+                // the view is held to whole pixels of its widest body
+                let widest = moving
+                    .iter()
+                    .filter(|m: &&Moving| m.key == key)
+                    .map(|m| m.scrolls.body.w)
+                    .fold(scrolls.body.w, f32::max);
+                inputs.world.timelines.note_px(key, widest);
+                moving.push(Moving { key, scrolls, nav });
+            }
+            None => fixed.push(key),
+        }
+    }
     batches.kept = Kept {
         valid: picture.kept,
         size: (fb_w, fb_h),
@@ -1316,6 +1421,10 @@ fn draw_whole(
         live: picture.live,
         over,
         status: picture.status.take(),
+        moving,
+        fixed,
+        layout: std::mem::take(&mut picture.placements),
+        behind: false,
     };
     batches.underlay.fresh = false;
     batches.float = std::mem::take(&mut picture.float);
@@ -1347,7 +1456,13 @@ pub(crate) struct Picture {
     pub(crate) placed: u64,
     /// Where the status bar's readings were drawn, when it has a bar.
     pub(crate) status: Option<StatusReadings>,
+    /// The layout it was drawn in ([`Laid::placements`]).
+    pub(crate) placements: Vec<Placement>,
 }
+
+/// **Where one widget was placed**: its rect, its clip and where its axis
+/// begins -- what a picture drawn there depends on of the layout.
+pub(crate) type Placement = (Rect, Option<Rect>, f32);
 
 /// **The picture of `tree` in a framebuffer of `fb`**: laid out, and drawn
 /// into the four meshes of a frame. No card is touched, so it is what a test
@@ -1361,6 +1476,81 @@ pub(crate) fn picture(
     spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
     (fb_w, fb_h): (u32, u32),
 ) -> Picture {
+    picture_in(
+        tree,
+        inputs,
+        theme,
+        waveforms,
+        spectrograms,
+        (fb_w, fb_h),
+        None,
+    )
+}
+
+/// **The picture of `tree`, within `within`** when it names a rect: laid out
+/// whole, and every widget drawn with its clip narrowed to the rect, so a
+/// widget that does not reach it draws nothing and one that culls by its
+/// clip draws only what lies there. What a scroll draws in the strips it
+/// uncovered. The live layers' placements are the layout's as it stands,
+/// unnarrowed, for the frame to draw them over the whole window.
+fn picture_in(
+    tree: &Widget,
+    inputs: &FrameInputs,
+    theme: &Theme,
+    waveforms: &HashMap<SlotAt, WaveformSlot>,
+    spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
+    fb: (u32, u32),
+    within: Option<Rect>,
+) -> Picture {
+    let mut laid = lay_out(tree, inputs, fb);
+    let places = laid.places.take();
+    picture_of(
+        &laid,
+        places,
+        tree,
+        inputs,
+        theme,
+        waveforms,
+        spectrograms,
+        within,
+    )
+}
+
+/// **A window laid out**: the host's bands taken off it, its tree placed in
+/// what is left, and where its live layers are drawn -- what every picture
+/// of the frame is drawn from, so a scroll lays the window out once for all
+/// the strips it draws.
+pub(super) struct Laid<'a> {
+    window: Rect,
+    /// The status bar's band, the menu bar's, and the area left between.
+    bar: Option<Rect>,
+    menu_bar: Option<Rect>,
+    area: Rect,
+    placed: Vec<layout::Placed<'a>>,
+    /// How long placing the tree took.
+    pub(super) layout: std::time::Duration,
+    /// Where each element with a live layer was placed, or `None` when one
+    /// of them cannot be found again from the root.
+    pub(super) places: Option<Vec<LivePlace>>,
+}
+
+impl Laid<'_> {
+    /// **Where each widget was placed** ([`Placement`]), in the order laid
+    /// out: two layouts with the same are the same picture's.
+    pub(super) fn placements(&self) -> Vec<Placement> {
+        self.placed
+            .iter()
+            .map(|p| (p.rect, p.clip, p.indent))
+            .collect()
+    }
+}
+
+/// **`tree` laid out in a framebuffer of `fb`** ([`Laid`]).
+pub(super) fn lay_out<'a>(
+    tree: &'a Widget,
+    inputs: &FrameInputs,
+    (fb_w, fb_h): (u32, u32),
+) -> Laid<'a> {
     let window = Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
     // The header's band comes off the top first, then the status band off
     // the bottom, before anything is placed: the same calls the hit test
@@ -1376,7 +1566,46 @@ pub(crate) fn picture(
     // so the layout of a multitrack follows the zoom and the pan.
     let laying = web_time::Instant::now();
     let placed = layout::layout_over(area, inputs.float, tree, inputs.metrics);
-    let layout_time = laying.elapsed();
+    let layout = laying.elapsed();
+    // **What moves, apart**: the window's live layers, kept by the placements
+    // they were drawn in so the next tick can draw them alone.
+    let places = live_places(
+        &placed,
+        0..chrome::modals_start(&placed).unwrap_or(placed.len()),
+    );
+    Laid {
+        window,
+        bar,
+        menu_bar,
+        area,
+        placed,
+        layout,
+        places,
+    }
+}
+
+/// **The picture of a window laid out**, within `within` when it names a
+/// rect ([`picture_in`]), its live layers drawn where `places` says.
+#[allow(clippy::too_many_arguments)] // a frame's inputs, and what it is drawn within
+pub(super) fn picture_of(
+    laid: &Laid<'_>,
+    places: Option<Vec<LivePlace>>,
+    tree: &Widget,
+    inputs: &FrameInputs,
+    theme: &Theme,
+    waveforms: &HashMap<SlotAt, WaveformSlot>,
+    spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
+    within: Option<Rect>,
+) -> Picture {
+    let (window, bar, menu_bar, area) = (laid.window, laid.bar, laid.menu_bar, laid.area);
+    let layout_time = laid.layout;
+    let mut placed = laid.placed.clone();
+    if let Some(within) = within {
+        for p in &mut placed {
+            p.clip = Some(p.clip.map_or(within, |c| c.intersect(within)));
+        }
+    }
+    let placed = placed;
     let mut mesh = Mesh::new();
     let mut over = Mesh::new();
     let mut live = Mesh::new();
@@ -1425,9 +1654,6 @@ pub(crate) fn picture(
     let reading = draw_element_overlays(&mut over, base, inputs, theme).or(timeline_reading);
     draw_bars(&mut over, base, inputs, theme);
     draw_docks(&mut over, base, theme);
-    // **What moves, apart**: the window's live layers, kept by the placements
-    // they were drawn in so the next tick can draw them alone.
-    let places = live_places(&placed, 0..base.len());
 
     let inside = if dialog.is_empty() {
         draw_timeline_heads(
@@ -1540,7 +1766,15 @@ pub(crate) fn picture(
     // Into the overlay batch after the tree, so the bar reads over whatever
     // ran up to its edge, and its readings on the live layer over it: the
     // band is the window's alone, so nothing of the top batch stands on it.
-    let status = bar.map(|band| {
+    // **A strip draws what reaches it**: the host's bands, the menus and the
+    // lists are drawn where the strip is not -- the scroll is refused where
+    // what is over the window meets one -- so a strip skips them
+    let reaches = |r: Rect| {
+        within.is_none_or(|w| {
+            r.x < w.x + w.w && w.x < r.x + r.w && r.y < w.y + w.h && w.y < r.y + r.h
+        })
+    };
+    let status = bar.filter(|band| reaches(*band)).map(|band| {
         let row = status_row(inputs, reading.as_deref());
         draw_status(&mut over, &mut live, band, &row, inputs.metrics, theme)
     });
@@ -1549,6 +1783,7 @@ pub(crate) fn picture(
         progress: Some(progress),
         ..
     } = &tree.kind
+        && within.is_none()
     {
         draw_progress_overlay(&mut top, area, progress, inputs, theme);
     }
@@ -1556,7 +1791,7 @@ pub(crate) fn picture(
     // is placed inside `area` -- the window minus the host's bands -- by the
     // function the press hit-tests with, so it never runs under the bar and a
     // row is hit where it is drawn.
-    if let Some(band) = menu_bar {
+    if let Some(band) = menu_bar.filter(|_| within.is_none()) {
         draw_menu_bar(&mut top, tree, band, inputs, theme);
     }
     // A pane's float over the dock, placed against all of it.
@@ -1564,9 +1799,11 @@ pub(crate) fn picture(
         Some(dock) => (&mut float[FLOAT_LAYERS - 1], dock),
         None => (&mut top, area),
     };
-    draw_marker_names(popups_into, &placed, popup_area, theme);
-    draw_own_popups(popups_into, &placed, popup_area, inputs, theme);
-    if let Some(popups) = inputs.popups {
+    if within.is_none() {
+        draw_marker_names(popups_into, &placed, popup_area, theme);
+        draw_own_popups(popups_into, &placed, popup_area, inputs, theme);
+    }
+    if let Some(popups) = inputs.popups.filter(|_| within.is_none()) {
         draw_popups(
             popups_into,
             popups,
@@ -1598,6 +1835,7 @@ pub(crate) fn picture(
         dialog_card,
         layout: layout_time,
         placed: placed.len() as u64,
+        placements: within.map_or_else(|| laid.placements(), |_| Vec::new()),
         reading,
         status,
     }

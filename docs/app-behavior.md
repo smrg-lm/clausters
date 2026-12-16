@@ -597,7 +597,10 @@ code that keeps it lives.
   view follows the play cursor (`follow`: off, a page at a time, or
   continuously with the cursor at the middle), and the host moves the view
   from the transport on each tick (`Host::follow_heads`), so no message
-  crosses a frame. A pan, a zoom, a set of the view or a drag on what the
+  crosses a frame; each frame moves it again with the clock it draws the
+  cursor by (`Host::follow_frame`), so a continuous follow keeps the cursor
+  at the middle: moved only on the tick, a frame drawn between two ticks
+  showed the cursor run on past the middle and jump back with the next. A pan, a zoom, a set of the view or a drag on what the
   group shows holds it for the rest of the pass, an owner that states the
   same mode again does not take it back, and the next play follows again;
   the view the pass left is told once, when the stop is set. It is window
@@ -1445,7 +1448,12 @@ code that keeps it lives.
   (47 times a second at 1024 frames), so a rolling counter is carried between
   blocks at the engine's rate and never steps back (`clocks::Glide`). Read
   only as published, two frames in five on a 60 Hz display found the cursor
-  unmoved, and each such frame asked for no next one.
+  unmoved, and each such frame asked for no next one. Read slower than the
+  blocks come (a small block, a window ticked at a lower rate), every frame
+  finds a new block of an age it cannot know, so the line runs on at the
+  rate from where it was drawn and a reading only raises it: drawn where
+  each block said, a cursor followed by its view moved by a block more or
+  less from frame to frame.
 
 
 - **A failed repair remains reachable.** After resolving an I/O failure, an audio editor's `retry_pending()` / `retryPending()` retries its pending repairs without repeating the edits or measurements. Until repair succeeds, the affected objects remain locked and their sources retained. Concurrent retries cannot dispatch the same repair twice; a successful retry does not repeat the original gesture receipt or change history. A multitrack's session work has nothing to restore, so its refusals are repaired at once and leave nothing to retry.

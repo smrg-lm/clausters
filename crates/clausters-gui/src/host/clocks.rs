@@ -329,6 +329,13 @@ impl Host {
 ///   stopped and the reading is drawn as it is.
 /// - While rolling the line never steps back: a block that publishes less
 ///   than was drawn holds the line until the reading passes it.
+/// - **While rolling the line runs at the engine's rate**, from where it was
+///   last drawn: a frame read slower than the blocks come finds a new block
+///   every time, of an age it cannot know, and drawn where each block said
+///   the line stepped by one block more or less from frame to frame (a view
+///   that followed it moved unevenly). A reading only raises the line, to
+///   where it says the counter is at least, and the line is held within a
+///   period of the reading, so it never runs on from what the engine did.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Glide {
     /// The last block's reading, and when it was first seen.
@@ -336,8 +343,9 @@ pub(crate) struct Glide {
     seen_at: web_time::Instant,
     /// The average interval between blocks, while rolling.
     period: Option<f64>,
-    /// The last reading drawn.
+    /// The last reading drawn, and when.
     drawn: f64,
+    drawn_at: web_time::Instant,
 }
 
 impl Glide {
@@ -347,6 +355,7 @@ impl Glide {
             seen_at: now,
             period: None,
             drawn: value,
+            drawn_at: now,
         }
     }
 
@@ -371,9 +380,11 @@ impl Glide {
         } else if step < 0.0 {
             // a wrap while rolling stays rolling, and draws from the new place
             self.drawn = value;
+            self.drawn_at = now;
             self.period
         } else {
             self.drawn = value;
+            self.drawn_at = now;
             None
         };
         self.value = value;
@@ -384,17 +395,24 @@ impl Glide {
     fn at(&mut self, now: web_time::Instant, rate: f64) -> f64 {
         let Some(period) = self.period.filter(|_| rate > 0.0) else {
             self.drawn = self.value;
+            self.drawn_at = now;
             return self.value;
         };
         let since = now.duration_since(self.seen_at).as_secs_f64();
         if since > period * 1.5 {
             // stopped: the reading as it is
             self.drawn = self.value;
+            self.drawn_at = now;
             return self.value;
         }
-        let ahead = (self.value + since.min(period) * rate).floor();
-        self.drawn = self.drawn.max(ahead);
-        self.drawn
+        // where the reading says the counter is at least, and at most
+        let ahead = self.value + since.min(period) * rate;
+        let most = self.value + (since + period) * rate;
+        // the line run on at the rate from where it was drawn
+        let run = self.drawn + now.duration_since(self.drawn_at).as_secs_f64() * rate;
+        self.drawn = run.min(most).max(ahead).max(self.drawn);
+        self.drawn_at = now;
+        self.drawn.floor()
     }
 }
 
@@ -527,6 +545,39 @@ mod glide_tests {
             last = at;
         }
         assert!(moved >= 57, "moved on {moved} of 59 frames");
+    }
+
+    /// **Blocks of 512 frames read every 33 ms, a frame late now and then**:
+    /// every read finds a new block, of an age it cannot know, and the line
+    /// still moves by what the time moved, within a few frames, from frame
+    /// to frame; never past what the engine played.
+    #[test]
+    fn a_counter_read_slower_than_its_blocks_moves_evenly() {
+        const SMALL: f64 = 512.0;
+        let t0 = Instant::now();
+        let mut g = Glide::new(0.0, t0);
+        let block = SMALL / RATE * 1000.0;
+        let (mut last, mut last_t) = (0.0, 0.0);
+        for frame in 1..90 {
+            let t = f64::from(frame) * 33.3 + if frame % 7 == 0 { 4.0 } else { 0.0 };
+            let now = t0 + ms(t);
+            let played = (t / block).floor() * SMALL;
+            g.seen(played, now, RATE);
+            let at = g.at(now, RATE);
+            assert!(
+                at <= t / 1000.0 * RATE + 1.0,
+                "never past the engine: {at} at {t}"
+            );
+            if frame > 10 {
+                let moved = at - last;
+                let elapsed = (t - last_t) / 1000.0 * RATE;
+                assert!(
+                    (moved - elapsed).abs() < 64.0,
+                    "frame {frame}: moved {moved} in {elapsed}"
+                );
+            }
+            (last, last_t) = (at, t);
+        }
     }
 
     /// A counter that stops is drawn where it stopped once a period and a

@@ -30,7 +30,7 @@ use crate::host::graphics::signal::{phasescope, plot, spectrum};
 use crate::host::widget::element::BodyRole;
 use crate::host::widget::element::{
     Ctx, Element, FreqAxis, Input, Live, Loaded, Measured, Needs, OnAxis, SampleBlock, Samples,
-    SlotFill, SlotFrame, SlotKey, Slotted, TextureLook, TimeSpace, ValueAxis,
+    Scrolls, SlotFill, SlotFrame, SlotKey, Slotted, TextureLook, TimeSpace, ValueAxis,
 };
 use crate::host::widget::{EditorProps, GestureMap};
 use clausters_gui_draw::draw::Draw;
@@ -156,6 +156,10 @@ impl Element for SignalElement {
 
     fn note_width(&self, px: f32) {
         self.drawn_px.set(px);
+    }
+
+    fn scrolls(&self, ctx: &Ctx) -> Option<Scrolls> {
+        self.scrolled(ctx)
     }
 
     fn set_lane_scroll(&mut self, px: f32) -> bool {
@@ -329,6 +333,23 @@ impl Element for SignalElement {
 
     fn slotted_mut(&mut self) -> Option<&mut dyn Slotted> {
         Some(self)
+    }
+}
+
+impl SignalElement {
+    /// **The body, and its time ruler under it, move with the axis**, for a
+    /// trace or a picture of a take navigated in time; a live view, whose
+    /// picture is the newest samples wherever the view stands, cannot say.
+    fn scrolled(&self, ctx: &Ctx) -> Option<Scrolls> {
+        if !self.navigates_time() || self.is_live() {
+            return None;
+        }
+        let (body, _) = OnAxis::axis_body(self, ctx.rect, ctx.indent, ctx.metrics)?;
+        let bottom = ctx.rect.y + ctx.rect.h;
+        Some(Scrolls {
+            body: Rect::new(body.x, body.y, body.w, (bottom - body.y).max(0.0)),
+            margin: crate::host::frame::ruler_pinned(ctx.metrics),
+        })
     }
 }
 

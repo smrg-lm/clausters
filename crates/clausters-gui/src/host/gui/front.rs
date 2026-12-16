@@ -102,6 +102,12 @@ impl Front for App {
         }
     }
 
+    fn redraw_scroll(&self, def: i32) {
+        if let Some(ws) = self.windows.get(&def) {
+            ws.repaint_scroll();
+        }
+    }
+
     /// Encodes and sends one message to `to`, over the transport it belongs to.
     fn send(&self, to: ClientId, msg: OscMessage) {
         // An application in the process is handed the message as it was

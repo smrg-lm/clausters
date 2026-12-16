@@ -63,6 +63,10 @@ pub enum GestureEffect {
     /// Repaint the window rooted at this def id (a gesture on one window may
     /// touch linked views in others, so this is not always the pressed window).
     Redraw(i32),
+    /// **Move the picture of the window rooted at this def id** where a view
+    /// the host moved lies (the follow of the playing cursor), and draw what
+    /// moves: a whole frame where the picture cannot be moved so.
+    Scroll(i32),
     /// The keyboard focus **left this window's tree** -- Tab stepped past the
     /// last stop on the ring, or there was no ring at all.
     ///

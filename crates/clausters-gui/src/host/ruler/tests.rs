@@ -250,16 +250,23 @@ fn scale_tags_are_three_letters() {
 }
 
 /// Recomputes the drawn label intervals of a horizontal ruler the way the
-/// frame renderer draws them (centered, edge-clamped) and asserts none
-/// overlap -- the acceptance property.
+/// frame renderer draws them (centered, edge-clamped, one an end presses
+/// onto the label before it dropped) and asserts none overlap -- the
+/// acceptance property.
 fn assert_no_h_collisions(ticks: &[Tick], width_px: f64, ctx: &str) {
+    let m = Metrics::default();
+    let mut drawn_to = f64::NEG_INFINITY;
     let mut spans: Vec<(f64, f64)> = ticks
         .iter()
         .filter_map(|t| {
             let label = t.label.as_deref()?;
-            let w = font::width(label, Metrics::default().caption_scale) as f64;
+            let w = font::width(label, m.caption_scale) as f64;
             let x = t.frac * width_px;
             let lx = (x - w * 0.5).clamp(0.0, (width_px - w).max(0.0));
+            if lx < drawn_to + f64::from(m.gap) {
+                return None;
+            }
+            drawn_to = lx + w;
             Some((lx, lx + w))
         })
         .collect();
@@ -286,6 +293,41 @@ fn assert_no_v_collisions(ticks: &[Tick], height_px: f64, ctx: &str) {
     let line = font::height(Metrics::default().caption_scale) as f64;
     for w in ys.windows(2) {
         assert!(w[1] - w[0] >= line - 1e-9, "{ctx}: {w:?}");
+    }
+}
+
+#[test]
+fn the_ticks_step_follows_the_zoom_and_not_where_the_view_starts() {
+    // two seconds over 600 px: wherever the view starts, the labels stand
+    // the same distance apart, so a view that pans or follows the cursor
+    // shows the ticks it showed, moved (measured against the ends, a start
+    // of 3555 frames wrote them twice as close as a start of 0)
+    let step = |start: f64| {
+        let ticks = time_ticks(
+            start,
+            96_000.0,
+            600.0,
+            48_000.0,
+            TimeUnit::Seconds,
+            &Metrics::default(),
+        );
+        assert_no_h_collisions(&ticks, 600.0, "2s/600px");
+        let at: Vec<f64> = ticks
+            .iter()
+            .filter(|t| t.label.is_some())
+            .map(|t| start + t.frac * 96_000.0)
+            .collect();
+        at.windows(2)
+            .map(|w| w[1] - w[0])
+            .fold(f64::INFINITY, f64::min)
+    };
+    let first = step(0.0);
+    for start in [236.45, 3555.4, 12_059.1, 27_005.2, 47_999.0] {
+        assert!(
+            (step(start) - first).abs() < 1e-6,
+            "at {start}: {} against {first}",
+            step(start)
+        );
     }
 }
 

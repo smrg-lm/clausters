@@ -3669,3 +3669,51 @@ nothing a control did: a knob's and a fader's press takes the drag and
 reports nothing, so the second press of a double click was a second empty
 press.
 
+## A moved picture moves what changes with the view alone, decided by the frame (2026-12-15)
+
+**Context.** A view that follows the playing cursor continuously moves its
+group's view on every tick, and a frame that moves the kept picture by the
+pixels the view moved and draws only the strips it uncovered costs a copy
+on the card instead of the whole window drawn again (`host::frame::scroll`).
+The first build let each element say which of its rect moves. The
+multitrack said its rect, the rect runs under the mixer's docked band (its
+clip cuts it there), and the band moved with the lanes. The test found a
+second hole: the time ruler chose how often to label by measuring the
+labels clamped at the strip's ends, so the density of the ticks changed
+with where the view started, and a moved picture showed the old density
+between new ends.
+
+**Decision.** In a retained picture what moves, what is drawn again and
+what is left as it is are explicit, and the frame decides them:
+
+- A pixel of the kept picture is the frame's composition's, every draw that
+  reaches it in the order the frame draws, never one element's.
+- Each thing drawn changes for one source: the tree or the host's state (a
+  whole frame draws it), the clock or a fed value (the live layer), or a
+  navigation group's view (it moves with the view).
+- A rect moves only if everything that reaches it changes with that view
+  alone, by the same shift: the member's body within what it shows of it
+  (its rect cut by its clip), the ground of its containers, and the group's
+  other members. Anything else that reaches it (a sibling, a docked band, a
+  child that is not a member, the host's bands, a menu, a dialog) makes
+  those rows drawn again, never moved (`items::uncovered`).
+- An element says only which part of its own drawing is a function of the
+  axis and the zoom, and how far in from either end it pins something to
+  its rect (`Element::scrolls`); nothing it answers moves a pixel outside
+  what it shows.
+- A picture moves only over the layout it was drawn in: a placement changed
+  since makes the frame whole.
+- What is drawn on an axis is a function of the axis and the zoom (near the
+  ends, inside the margin the element names): a rung, a label or a tick
+  never depends on where the view starts.
+- A scroll frame has three kinds of pixel: moved, drawn again (the strips
+  the move uncovered, the pinned ends, the rows something else reaches, a
+  body whose move is not whole pixels) and left as they are; the live layer
+  is drawn over all of it. `a_scrolled_frame_is_the_whole_frame` draws a
+  scrolled frame against the whole one, with a member cut by its container
+  and a widget over a member among them.
+
+**Why the frame and not the element.** The element knows its own drawing
+and nothing of what is drawn over it or of what cuts it; the frame holds
+every placement, its clip and its order. Asking the element what moves is
+how a band over the lanes came to move with them.

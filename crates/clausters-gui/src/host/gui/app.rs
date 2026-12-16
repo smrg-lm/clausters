@@ -77,8 +77,9 @@ const UNANSWERED: Duration = Duration::from_millis(500);
 #[derive(Default)]
 pub(super) struct FrameTally {
     since: Option<Instant>,
-    /// Count and total time, by [`frame::Drawn`]: whole, live, still.
-    kinds: [(u32, Duration); 3],
+    /// Count and total time, by [`frame::Drawn`]: whole, live, still,
+    /// scroll.
+    kinds: [(u32, Duration); 4],
 }
 
 impl FrameTally {
@@ -87,6 +88,7 @@ impl FrameTally {
             frame::Drawn::Whole => 0,
             frame::Drawn::Live => 1,
             frame::Drawn::Still => 2,
+            frame::Drawn::Scroll => 3,
             frame::Drawn::Owed => return,
         };
         self.kinds[kind].0 += 1;
@@ -104,10 +106,11 @@ impl FrameTally {
             format!("{n} at {mean:.3} ms")
         };
         tracing::debug!(
-            "window {def_id} frames: whole {}, live {}, still {}",
+            "window {def_id} frames: whole {}, live {}, still {}, scroll {}",
             each(self.kinds[0]),
             each(self.kinds[1]),
             each(self.kinds[2]),
+            each(self.kinds[3]),
         );
         *self = Self::default();
     }
@@ -126,6 +129,14 @@ impl WindowState {
     /// window's picture and draw its live layers again.
     pub(super) fn repaint_live(&self) {
         self.render.batches.want_live();
+        self.ask();
+    }
+
+    /// **A view the host moved, and what moves**: asks for a frame that may
+    /// move the window's picture with the view and draw the strips it
+    /// uncovered.
+    pub(super) fn repaint_scroll(&self) {
+        self.render.batches.want_scroll();
         self.ask();
     }
 

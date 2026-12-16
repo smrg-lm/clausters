@@ -278,6 +278,9 @@ impl Multitrack {
         self.paint_naming(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+            if !reaches(cr, ctx.clip) {
+                continue;
+            }
             let clip = self.drawn_box(n);
             let space = TimeSpace::of(local, clip.place.dur).with_window(SourceWindow {
                 start: clip.place.start,
@@ -334,6 +337,9 @@ impl Multitrack {
     pub(super) fn paint_over(&self, d: &mut Draw, ctx: &Ctx) {
         let nav = self.view(ctx.time);
         for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+            if !reaches(cr, ctx.clip) {
+                continue;
+            }
             let clip = self.drawn_box(n);
             // **A box of a take lane is veiled**: it is not what plays, and
             // is drawn as a take to choose from
@@ -367,6 +373,9 @@ impl Multitrack {
         for (name, rect, space) in
             self.curves_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
         {
+            if !reaches(rect, ctx.clip) {
+                continue;
+            }
             // **a curve turned off is drawn in quieter roles**, as a
             // control out of the hand's reach is: it is there, edited,
             // and drives nothing; so is one with no points yet, drawn as
@@ -488,4 +497,17 @@ impl Multitrack {
         }
         None
     }
+}
+
+/// **Whether what is drawn over `rect` reaches `clip`**: a box, its frame
+/// and its fringe, against the clip it is drawn within. What does not is
+/// not drawn at all, so a strip a scroll draws costs the boxes that meet it.
+fn reaches(rect: Rect, clip: Option<Rect>) -> bool {
+    const FRINGE: f32 = 2.0;
+    clip.is_none_or(|c| {
+        rect.x - FRINGE < c.x + c.w
+            && c.x < rect.x + rect.w + FRINGE
+            && rect.y - FRINGE < c.y + c.h
+            && c.y < rect.y + rect.h + FRINGE
+    })
 }

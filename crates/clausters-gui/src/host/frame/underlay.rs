@@ -282,6 +282,14 @@ pub(crate) struct Underlay {
     /// it last, so the next one brings only what changed up to date
     /// ([`Self::changed`]).
     shown: Option<Shown>,
+    /// **The second texture of the picture**, which a scroll moves the
+    /// picture into (a copy cannot read and write one texture), the two
+    /// swapped once it has ([`Self::end_scroll`]).
+    spare: Option<Held>,
+    /// The texture a scroll's strip is drawn in, multisampled and resolved,
+    /// and what draws the strip's two batches into it.
+    strip: Option<Atlas>,
+    strip_painters: Vec<Painter>,
 }
 
 /// The picture's texture at one size; the binding in slot 0 copies it whole.
@@ -313,6 +321,14 @@ fn under(i: usize) -> usize {
 /// The binding that copies box `i` out of the atlas into the frame.
 fn out(i: usize) -> usize {
     2 + 2 * i
+}
+
+/// The binding that copies a scroll's strip into its place in the picture.
+const STRIP: usize = 1 + 2 * MAX_BOXES;
+
+/// The binding that copies the picture into the moved rect `j` of a scroll.
+fn shifted(j: usize) -> usize {
+    STRIP + 1 + j
 }
 
 /// Device pixels the atlas grows by, so boxes that change their size by a
@@ -446,6 +462,9 @@ impl Underlay {
             fresh: false,
             pictures: 0,
             shown: None,
+            spare: None,
+            strip: None,
+            strip_painters: Vec::new(),
         }
     }
 
@@ -489,6 +508,158 @@ impl Underlay {
         self.placed = false;
         self.fresh = false;
         self.shown = None;
+        self.spare = None;
+        self.strip = None;
+    }
+
+    /// **A scroll begins**: the picture copied into the second texture,
+    /// each rect of `shifts` from where it was before the move. The strips
+    /// are drawn over it next ([`Self::copy_strip`]).
+    pub(super) fn begin_scroll(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        shifts: &[super::scroll::Shift],
+    ) {
+        let Some(held) = &self.held else {
+            return;
+        };
+        let (size, picture) = (held.size, held.view.clone());
+        if self.spare.as_ref().is_none_or(|s| s.size != size) {
+            let view = self.texture(device, "kept picture spare", size, 1);
+            self.spare = Some(Held { size, view });
+        }
+        let spare = self.spare.as_ref().expect("made above").view.clone();
+        self.binding(device, queue, 0, &picture, (0, 0));
+        for (j, shift) in shifts.iter().enumerate() {
+            self.binding(device, queue, shifted(j), &picture, (-shift.dx, 0));
+        }
+        let mut pass = super::begin_into(encoder, &spare, None, Some(wgpu::Color::TRANSPARENT));
+        pass.set_pipeline(&self.copier.single);
+        pass.set_bind_group(0, self.bound(0), &[]);
+        pass.draw(0..3, 0..1);
+        for (j, shift) in shifts.iter().enumerate() {
+            let [x, y, w, h] = shift.to;
+            pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+            pass.set_scissor_rect(x, y, w, h);
+            pass.set_bind_group(0, self.bound(shifted(j)), &[]);
+            pass.draw(0..3, 0..1);
+        }
+        whole(&mut pass, size);
+    }
+
+    /// **Uploads a strip's batches**, `meshes` under and over its heavy
+    /// views, for the strip at `b` drawn into its own texture. Answers the
+    /// bytes written.
+    pub(super) fn upload_strip(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        base: &Painter,
+        meshes: [&Mesh; 2],
+        b: PxBox,
+    ) -> usize {
+        while self.strip_painters.len() < meshes.len() {
+            self.strip_painters
+                .push(Painter::sharing(device, self.target, base));
+        }
+        meshes
+            .iter()
+            .zip(&mut self.strip_painters)
+            .map(|(mesh, painter)| {
+                painter.upload_at(
+                    device,
+                    queue,
+                    mesh,
+                    (b[0] as f32, b[1] as f32),
+                    (b[2], b[3]),
+                )
+            })
+            .sum()
+    }
+
+    /// What draws batch `k` of the strip uploaded last.
+    pub(super) fn strip_painter(&self, k: usize) -> &Painter {
+        &self.strip_painters[k]
+    }
+
+    /// **The texture a strip of `size` is drawn in**: its samples, what
+    /// they are resolved into when they are many, and its size, made again
+    /// about the strip's size when it does not serve it ([`serves`]).
+    pub(super) fn strip_views(
+        &mut self,
+        device: &wgpu::Device,
+        size: (u32, u32),
+    ) -> (wgpu::TextureView, Option<wgpu::TextureView>, (u32, u32)) {
+        let limit = device.limits().max_texture_dimension_2d;
+        if self
+            .strip
+            .as_ref()
+            .is_none_or(|a| !serves(a.size, size, limit))
+        {
+            let made = atlas_size(size, limit);
+            let samples = self.target.samples.max(1);
+            let drawn = self.texture(device, "scroll strip", made, samples);
+            let resolved = if samples > 1 {
+                self.texture(device, "scroll strip resolved", made, 1)
+            } else {
+                drawn.clone()
+            };
+            self.strip = Some(Atlas {
+                size: made,
+                samples: drawn,
+                resolved,
+            });
+        }
+        let strip = self.strip.as_ref().expect("made above");
+        let resolved = (self.target.samples > 1).then(|| strip.resolved.clone());
+        (strip.samples.clone(), resolved, strip.size)
+    }
+
+    /// **The strip drawn last, copied into its place `b`** in the second
+    /// texture.
+    pub(super) fn copy_strip(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        b: PxBox,
+    ) {
+        let (Some(strip), Some(spare)) = (&self.strip, &self.spare) else {
+            return;
+        };
+        let (from, into, size) = (strip.resolved.clone(), spare.view.clone(), spare.size);
+        self.binding(
+            device,
+            queue,
+            STRIP,
+            &from,
+            (-(b[0] as i32), -(b[1] as i32)),
+        );
+        let mut pass = super::begin_into(encoder, &into, None, None);
+        let [x, y, w, h] = b;
+        pass.set_pipeline(&self.copier.single);
+        pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+        pass.set_scissor_rect(x, y, w, h);
+        pass.set_bind_group(0, self.bound(STRIP), &[]);
+        pass.draw(0..3, 0..1);
+        whole(&mut pass, size);
+    }
+
+    /// **The scroll is done**: the second texture holds the picture, and
+    /// the first is the one the next scroll moves it into. A target that
+    /// showed the picture before is out of date everywhere.
+    pub(super) fn end_scroll(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        if self.spare.is_none() {
+            return;
+        }
+        std::mem::swap(&mut self.held, &mut self.spare);
+        // every binding of the old picture reads the other texture now
+        self.epoch += 1;
+        let view = self.held.as_ref().expect("swapped in").view.clone();
+        self.binding(device, queue, 0, &view, (0, 0));
+        self.drew_picture();
     }
 
     /// **The frame's boxes, drawn the single-sampled way**: the live layers
