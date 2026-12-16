@@ -5,7 +5,7 @@
 //!
 //! A pass is the stretch the transport plays. A hand that moves the group's
 //! view, or drags on what the group shows, holds the follow for the rest of
-//! the pass ([`Following::held`]): the view is the hand's until the next
+//! the pass ([`Following::held`](crate::host::timeline::Following::held)): the view is the hand's until the next
 //! play. The view a pass left is told once, when it ends, with the event a
 //! pan sends (`"view" start len`), so the owner of the window's state hears
 //! where it stands without a message a frame.
