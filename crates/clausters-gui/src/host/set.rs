@@ -223,7 +223,7 @@ impl Host {
             .any(|k| matches!(k.as_str(), "open" | "index" | "visible" | "modal"));
         // Mirror the change into the typed window tree the front renders. A
         // timeline view's shared keys (`view_*`, `sel_*`, `playhead_at`,
-        // `link`) route through its navigation group instead, so a set on any
+        // `cursor`, `link`) route through its navigation group instead, so a set on any
         // member applies group-wide (linked views).
         let mut is_timeline = false;
         // The extent an authored surface reaches before the props are applied,

@@ -976,6 +976,84 @@ fn a_frame_of_parts_is_the_whole_frame() {
             );
             compare(&mut host, view, step);
         }
+        // **the marks of a pane's axis, and the pointer over it**: a
+        // selection that moves, a cursor placed, a hover and a sweep each
+        // draw the columns they reach, not the pane
+        let pane = host
+            .layout_window(1, w, h)
+            .expect("the window lays out")
+            .iter()
+            .find(|p| p.widget.id == Some(8))
+            .map(|p| p.rect)
+            .expect("the pane is placed");
+        let narrow = |step: &str| {
+            let whole = pane.w.min(w as f32) * pane.h;
+            assert!(
+                (drew.get() as f32) < whole,
+                "{samples} samples, {step}: {} pixels drawn, the pane is {whole}",
+                drew.get()
+            );
+        };
+        let marks: [(&str, Change); 3] = [
+            ("a selection's end moved", &|host| {
+                set(host, 9, "sel_len", OscType::Double(30_000.0));
+            }),
+            ("a cursor placed", &|host| {
+                set(host, 9, "cursor", OscType::Double(50_000.0));
+            }),
+            ("a cursor moved", &|host| {
+                set(host, 9, "cursor", OscType::Double(70_000.0));
+            }),
+        ];
+        for (step, change) in marks {
+            change(&mut host);
+            let (drawn, view) = draw(&mut host, "parts");
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            narrow(step);
+            compare(&mut host, view, step);
+        }
+        let (py, px0, px1) = (
+            f64::from(pane.y + pane.h * 0.4),
+            f64::from(pane.x + pane.w * 0.3),
+            f64::from(pane.x + pane.w * 0.6),
+        );
+        // the slider the pointer left is drawn whole, for what it lit
+        for (step, x) in [("a hover onto the pane", px0), ("the hover moved", px1)] {
+            pointer.set(Some((x, py)));
+            let (drawn, view) = draw(&mut host, "parts");
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            if x == px1 {
+                narrow(step);
+            }
+            compare(&mut host, view, step);
+        }
+        let px2 = px1 + 30.0;
+        let sweep: [(&str, f64, Hand); 4] = [
+            ("a press on the pane", px0, &|g, host| {
+                g.press(host, &ctx, px0, py)
+            }),
+            ("a selection swept", px1, &|g, host| {
+                g.drag_to(host, &ctx, px1, py)
+            }),
+            ("the sweep went on", px2, &|g, host| {
+                g.drag_to(host, &ctx, px2, py)
+            }),
+            ("the sweep let go", px2, &|g, host| {
+                g.release(host, &ctx, px2, py)
+            }),
+        ];
+        // the press lets go of the selection there was, whose span it draws
+        // again, and of the focus the slider had
+        for (step, x, gesture) in sweep {
+            pointer.set(Some((x, py)));
+            gesture(&mut g, &mut host);
+            let (drawn, view) = draw(&mut host, "parts");
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            if x != px0 {
+                narrow(step);
+            }
+            compare(&mut host, view, step);
+        }
         // **a box of the multitrack carried**: its drag's steps draw the
         // box where it was and is, and a step held against the edge moves
         // the picture with the view and draws the box under the hand

@@ -38,8 +38,8 @@ use clausters_gui_draw::theme::Theme;
 use super::items::Collected;
 use super::underlay::{self, PxBox};
 use super::{
-    FrameInputs, Laid, Paint, Renderers, SlotAt, Space, SpectrogramSlot, WaveformSlot, begin_into,
-    draw_heavy, picture_of, upload_heavy,
+    FrameInputs, Laid, Paint, Renderers, SlotAt, Space, SpectrogramSlot, WaveformSlot, Within,
+    begin_into, draw_heavy, picture_of, upload_heavy,
 };
 use crate::canvas::CanvasView;
 use crate::gpu::Gpu;
@@ -86,23 +86,40 @@ pub(super) fn prepare(
     let (mut base, mut over) = (Mesh::new(), Mesh::new());
     let mut collected = Vec::with_capacity(rects.len());
     let mut heavy = Vec::with_capacity(rects.len());
+    let rect_of = |b: &PxBox| Rect::new(b[0] as f32, b[1] as f32, b[2] as f32, b[3] as f32);
+    let picture = |rect: Rect, said: Option<&str>| {
+        picture_of(
+            laid,
+            Some(Vec::new()),
+            tree,
+            inputs,
+            theme,
+            waveforms,
+            spectrograms,
+            Some(Within { rect, said }),
+        )
+    };
     // what a trace asks of its whole span is asked once for all the rects
     let pictures = crate::host::graphics::signal::trace::answering_once(|| {
+        // **what the bar says is the window's under the pointer**, asked
+        // once where a rect meets the bar: of a picture of the pixel under
+        // it, since a rect's picture holds only what reaches the rect
+        let said = laid
+            .bar
+            .filter(|bar| {
+                rects.iter().any(|b| {
+                    let met = bar.intersect(rect_of(b));
+                    met.w > 0.0 && met.h > 0.0
+                })
+            })
+            .and(inputs.world.cursor)
+            .and_then(|(x, y)| {
+                let pixel = Rect::new(x.floor() as f32, y.floor() as f32, 1.0, 1.0);
+                picture(pixel, None).reading
+            });
         rects
             .iter()
-            .map(|b| {
-                let within = Rect::new(b[0] as f32, b[1] as f32, b[2] as f32, b[3] as f32);
-                picture_of(
-                    laid,
-                    Some(Vec::new()),
-                    tree,
-                    inputs,
-                    theme,
-                    waveforms,
-                    spectrograms,
-                    Some(within),
-                )
-            })
+            .map(|b| picture(rect_of(b), said.as_deref()))
             .collect::<Vec<_>>()
     });
     for picture in pictures {

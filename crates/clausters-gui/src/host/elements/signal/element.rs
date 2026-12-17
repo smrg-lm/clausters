@@ -26,11 +26,12 @@ use serde_json::{Map, Value};
 
 use super::{Presentation, SignalElement, Source};
 use crate::host::graphics::meters;
+use crate::host::graphics::selection;
 use crate::host::graphics::signal::{phasescope, plot, spectrum};
 use crate::host::widget::element::BodyRole;
 use crate::host::widget::element::{
-    Ctx, Element, FreqAxis, Input, Live, Loaded, Measured, Needs, OnAxis, SampleBlock, Samples,
-    Scrolls, SlotFill, SlotFrame, SlotKey, Slotted, TextureLook, TimeSpace, ValueAxis,
+    Ctx, Element, FreqAxis, Input, Live, Loaded, Measured, Needs, OnAxis, Read, SampleBlock,
+    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, Slotted, TextureLook, TimeSpace, ValueAxis,
 };
 use crate::host::widget::{EditorProps, GestureMap};
 use clausters_gui_draw::draw::Draw;
@@ -160,6 +161,35 @@ impl Element for SignalElement {
 
     fn scrolls(&self, ctx: &Ctx) -> Option<Scrolls> {
         self.scrolled(ctx)
+    }
+
+    /// **The columns of its body its axis' marks moved through**: the
+    /// selection and the cursor drawn over it (by the frame for a view
+    /// standing alone, by its pane over the pane's body otherwise), and
+    /// nothing for the pointer, whose reading the status bar says. Whole
+    /// where a stored plot marks the point under the pointer, and where a
+    /// loudness measures the selection.
+    fn reached(&self, ctx: &Ctx, was: &Read) -> Option<Vec<Rect>> {
+        if was.pointer != ctx.world.cursor && self.marks_pointer() {
+            return None;
+        }
+        let now = Read::marks_of(ctx.time.as_ref());
+        if now == was.marks() {
+            return Some(Vec::new());
+        }
+        let loudness = || self.layers.drawn_measures().any(|(m, _)| m.is_loudness());
+        if now.0 != was.sel && loudness() {
+            return None;
+        }
+        let time = ctx.time.as_ref()?;
+        let (body, _) = OnAxis::axis_body(self, ctx.rect, ctx.indent, ctx.metrics)?;
+        Some(selection::moved_columns(
+            body,
+            &time.view,
+            was.marks(),
+            now,
+            ctx.metrics.trace_w,
+        ))
     }
 
     fn set_lane_scroll(&mut self, px: f32) -> bool {
@@ -740,8 +770,13 @@ impl SignalElement {
 
     /// The [`plot::Readout`] of a stored view under the pointer; `None` for
     /// a navigable or live one, which the time views' pass reads instead.
+    /// Whether it marks the point under the pointer: a stored plot does.
+    fn marks_pointer(&self) -> bool {
+        !self.caps.navigable && matches!(self.source, Source::Data(_))
+    }
+
     fn plot_readout(&self, ctx: &Ctx) -> Option<plot::Readout> {
-        if self.caps.navigable || !matches!(self.source, Source::Data(_)) {
+        if !self.marks_pointer() {
             return None;
         }
         let params = self.plot_params(ctx.world.sample_rate);

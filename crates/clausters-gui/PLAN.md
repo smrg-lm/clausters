@@ -1459,24 +1459,6 @@ holds what is open.
   for one of them; the hit-test entry in "Found by use" is what made the
   question concrete, since it is a press on a staff that raised it.
 
-- ⬜ **A change a view reads is drawn again over the whole view**
-  *(2026-12-17, left by "A whole frame draws and uploads every element
-  again", `docs/history/plans/gui.md`)*. A frame of parts draws again the
-  rect of every widget that reads what changed, so a selection, a cursor
-  or a loop on a group draws again each view on it whole; where a view
-  covers more than half the window (the audio editor's) the frame is a
-  whole one. **What it takes:** a view says the part of its rect a change
-  of its group reaches (the span the selection had and has, the columns
-  of a cursor), as it says what moves with its axis for a scroll
-  (`Element::scrolls`) and where what a hand holds is
-  (`Element::in_hand`), and the frame draws those rects. A view that
-  says nothing is drawn again whole, as now, so the contract is taken
-  one element at a time; each one that answers adds its step to
-  `a_frame_of_parts_is_the_whole_frame`, since the risk is an element
-  saying less than what changed. The pointer is the same question: an
-  element under a pointer that moved is drawn again whole, for what it
-  lights there, unless a hand holds it.
-
 - ⬜ **A frame of rects walks the window once a rect**
   *(2026-12-17, left by "A note dragged in a roll is drawn again with the
   whole roll", `docs/history/plans/gui.md`)*. Each rect a frame of parts
@@ -1487,9 +1469,11 @@ holds what is open.
   (the two margins its labels are pinned in, about 200 pixels each, the
   box and the bar), and the drawing costs 1.9 ms a frame against 2.0 for
   the whole window: the upload and the card's work fell, the CPU's did
-  not. **What it takes:** a walk that asks only the elements a rect
-  meets, and kept parts that a narrower clip copies cut rather than
-  draws again; measured on the same drag.
+  not. A selection swept in the audio editor builds a frame of parts in
+  1.73 ms against 1.48 for a whole one. **What it takes:** a walk that
+  asks only the elements a rect meets, and kept parts that a narrower
+  clip copies cut rather than draws again; measured on the same drag
+  and the same sweep.
 
 ## Found by use: the running list of fixes
 

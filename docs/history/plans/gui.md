@@ -13021,3 +13021,42 @@ module of its own.
   drag moves a note up and down and nothing across. The frame test
   selects a note of an editable page, holds it and drags it off the
   staff.
+
+- ✅ **A change a view reads is drawn again over the whole view**
+  *(2026-12-17, left by "A whole frame draws and uploads every element
+  again", `docs/history/plans/gui.md`)*. A frame of parts draws again the
+  rect of every widget that reads what changed, so a selection, a cursor
+  or a loop on a group draws again each view on it whole; where a view
+  covers more than half the window (the audio editor's) the frame is a
+  whole one. **What it takes:** a view says the part of its rect a change
+  of its group reaches (the span the selection had and has, the columns
+  of a cursor), as it says what moves with its axis for a scroll
+  (`Element::scrolls`) and where what a hand holds is
+  (`Element::in_hand`), and the frame draws those rects. A view that
+  says nothing is drawn again whole, as now, so the contract is taken
+  one element at a time; each one that answers adds its step to
+  `a_frame_of_parts_is_the_whole_frame`, since the risk is an element
+  saying less than what changed. The pointer is the same question: an
+  element under a pointer that moved is drawn again whole, for what it
+  lights there, unless a hand holds it.
+  **Done 2026-12-17.** An element answers `Element::reached`, handed
+  what its picture was drawn reading (the pointer, its axis' selection
+  and cursor): the signal view, the multitrack and the roll answer the
+  columns of their body an edge or a line moved through
+  (`graphics::selection::moved_columns`), the roll its lane's tabs for
+  the pointer, and the frame answers for a pane and a ruler; a view
+  that measures the selection (a loudness) or marks the pointer (a
+  stored plot) answers nothing and is drawn whole. Making it count in
+  the audio editor found three doors that marked the view whole for
+  nothing: a `/gui_set cursor` was written on the widget besides its
+  group (the key was missing from the group's list), a sweep marked the
+  element it asked even when its own selection did not change, and the
+  press rewrote the value restriction it already had. And the bar's
+  reading, which a frame of parts drew from the rect it was in, is now
+  the window's, asked once of a picture of the pixel under the pointer,
+  and the bar is drawn again whenever the pointer moved. Measured in a
+  release build of the audio editor: a selection swept at 60 steps a
+  second, 31 whole frames to 2 whole and 31 in parts, 16.5 MB uploaded
+  to 1.7; ten clicks of the cursor, 20 whole to 2 whole and 18 in parts,
+  10.7 MB to 1.5. The drawing of each rect still walks the window: "A
+  frame of rects walks the window once a rect".

@@ -34,8 +34,8 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Samples, Scrolls,
-    SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
+    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Read, Samples,
+    Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -769,6 +769,24 @@ impl Element for Multitrack {
     /// frame.
     fn hover_readout(&self) -> bool {
         !self.curves.is_empty() || !self.layers.is_empty()
+    }
+
+    /// **The columns of the stack its axis' marks moved through**, which it
+    /// draws down the whole of it (`draw::paint_over`), and nothing for the
+    /// pointer, whose reading the status bar says.
+    fn reached(&self, ctx: &Ctx, was: &Read) -> Option<Vec<Rect>> {
+        let now = Read::marks_of(ctx.time.as_ref());
+        if now == was.marks() {
+            return Some(Vec::new());
+        }
+        let over = track::track_body(ctx.rect, false, ctx.indent, ctx.metrics);
+        Some(crate::host::graphics::selection::moved_columns(
+            over,
+            &self.view(ctx.time),
+            was.marks(),
+            now,
+            ctx.metrics.trace_w,
+        ))
     }
 
     /// **The curve under the pointer, said**: its label and its value.

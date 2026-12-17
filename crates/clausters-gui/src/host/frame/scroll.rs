@@ -17,7 +17,7 @@
 //!    that cannot say, a dialog, or a band or a menu over what moves, and
 //!    the frame is a whole one.
 //! 2. **The strips**, each a picture of the window drawn within it
-//!    ([`super::picture_in`]): laid out whole, every widget's clip narrowed
+//!    ([`super::picture_of`]): laid out whole, every widget's clip narrowed
 //!    to the strip, so what does not reach it draws nothing and what culls
 //!    by its clip draws only what lies there.
 //! 3. **On the card** ([`super::underlay::Underlay::begin_scroll`] and the

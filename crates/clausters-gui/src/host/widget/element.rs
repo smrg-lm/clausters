@@ -179,6 +179,28 @@ pub struct Ctx<'a> {
     pub header: Option<Rect>,
 }
 
+/// **What an element's picture was drawn reading that is not its own**
+/// ([`Element::reached`]): where the pointer was, and its time axis'
+/// selection and position cursor, in the units [`TimeSpace`] carries them in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Read {
+    pub pointer: Option<(f64, f64)>,
+    pub sel: Option<(f64, f64)>,
+    pub cursor: Option<f64>,
+}
+
+impl Read {
+    /// The marks of a time axis, `(selection, cursor)`, as `now` holds them.
+    pub fn marks_of(time: Option<&TimeSpace>) -> (Option<(f64, f64)>, Option<f64>) {
+        time.map_or((None, None), |t| (t.sel, t.cursor))
+    }
+
+    /// Its marks, `(selection, cursor)`.
+    pub fn marks(&self) -> (Option<(f64, f64)>, Option<f64>) {
+        (self.sel, self.cursor)
+    }
+}
+
 /// **The part of an element's rect a scroll of its time axis moves**
 /// ([`Element::scrolls`]), in the window's pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1803,6 +1825,24 @@ pub trait Element: fmt::Debug {
     /// the element is then drawn again whole, which is always correct.
     fn in_hand(&self, _ctx: &Ctx) -> Vec<Rect> {
         Vec::new()
+    }
+
+    /// **Where a change of what it reads and does not own is drawn**: given
+    /// what its picture was drawn reading ([`Read`]: the pointer, its time
+    /// axis' selection and position cursor) and `ctx` as they are now, the
+    /// rects of the window outside which the change draws nothing of it (the
+    /// columns a selection's edge and a cursor moved through, the tab the
+    /// pointer lights). The frame asks it of each element on a group whose
+    /// marks changed and of each one under a pointer that moved, and draws
+    /// those rects rather than all of the element. Empty where the change
+    /// draws nothing of it: a reading the status bar says, a ruler that draws
+    /// neither mark. `None`, the default, for an element that cannot say,
+    /// or that draws something else from them (a measure of the selection):
+    /// it is then drawn again whole, which is always correct.
+    /// [`graphics::selection::moved_columns`](crate::host::graphics::selection::moved_columns)
+    /// is the answer of a view that draws the two marks as every one does.
+    fn reached(&self, _ctx: &Ctx, _was: &Read) -> Option<Vec<Rect>> {
+        None
     }
 
     /// **The part of its rect a scroll of its time axis moves**, and how near

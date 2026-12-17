@@ -222,14 +222,9 @@ pub(super) fn set_selection(
     let Some((start, len, roots)) = host.select_timeline(id, a, b) else {
         return;
     };
-    if let Some(editor) = host
-        .widget_mut(def_id, id)
-        .and_then(|w| w.kind.editor_mut())
-    {
-        // The cleared case is the empty pair the reader already means by "no
-        // restriction", so there is one convention rather than a second flag.
-        (editor.sel_min, editor.sel_max) = value.unwrap_or((0.0, 0.0));
-    }
+    // The cleared case is the empty pair the reader already means by "no
+    // restriction", so there is one convention rather than a second flag.
+    restrict(host, def_id, id, value.unwrap_or((0.0, 0.0)));
     parts_all(out, &roots);
     let mut args = vec![
         OscType::String("selection".into()),
@@ -242,6 +237,24 @@ pub(super) fn set_selection(
         args.push(OscType::Float(max as f32));
     }
     report(host, out, def_id, id, args);
+}
+
+/// **View `id`'s selection restricted in value to `band`**, written where
+/// it changes, so the view is drawn again only for a band that moved: the
+/// span is the group's, drawn where each member says
+/// (`Element::reached`).
+fn restrict(host: &mut Host, def_id: i32, id: i32, band: (f64, f64)) {
+    let was = host
+        .widget_kind(def_id, id)
+        .and_then(|k| k.editor())
+        .map(|e| (e.sel_min, e.sel_max));
+    if was.is_some_and(|was| was != band)
+        && let Some(editor) = host
+            .widget_mut(def_id, id)
+            .and_then(|w| w.kind.editor_mut())
+    {
+        (editor.sel_min, editor.sel_max) = band;
+    }
 }
 
 /// **The time range over view `id` goes, if there is one**, told as a selection
@@ -257,12 +270,7 @@ pub(super) fn let_go_range(host: &mut Host, out: &mut Vec<GestureEffect>, def_id
     };
     // Not by `set_selection`: a span from a sample to itself holds that sample.
     let roots = host.set_timeline_selection(id, None, Some(0.0));
-    if let Some(editor) = host
-        .widget_mut(def_id, id)
-        .and_then(|w| w.kind.editor_mut())
-    {
-        (editor.sel_min, editor.sel_max) = (0.0, 0.0);
-    }
+    restrict(host, def_id, id, (0.0, 0.0));
     parts_all(out, &roots);
     transport_follows_selection(host, def_id, id, start, 0.0, false);
     report(

@@ -1183,6 +1183,7 @@ pub(crate) fn is_timeline_key(key: &str) -> bool {
             | "sel_len"
             | "playhead_at"
             | "playhead"
+            | "cursor"
             | "playhead_loop_start"
             | "playhead_loop_len"
             | "link"

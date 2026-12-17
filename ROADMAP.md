@@ -103,10 +103,10 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **A frame of parts narrower than a widget**
-  *(`crates/clausters-gui/PLAN.md`, Future directions)*: "A change a view
-  reads is drawn again over the whole view" (the audio editor's selection
-  and cursor), then "A frame of rects walks the window once a rect".
+- ⬜ **A frame of rects walks the window once a rect**
+  *(`crates/clausters-gui/PLAN.md`, Future directions)*: the drawing of a
+  frame of parts asks only the elements a rect meets, and kept parts are
+  copied cut by a narrower clip.
 
 - ⬜ **A parallel group's workers cost more than a light graph's work**
   *(`crates/clausters-server/PLAN.md`, Found by use)*, after the GUI's

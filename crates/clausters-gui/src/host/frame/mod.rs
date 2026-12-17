@@ -807,6 +807,50 @@ fn in_hand_at(p: &layout::Placed, inputs: &FrameInputs) -> Vec<Rect> {
     el.in_hand(&ctx)
 }
 
+/// **Where a change of what the widget placed at `p` reads and does not own
+/// reaches it**, against what its picture was drawn reading (`was`): an
+/// element's own answer ([`Element::reached`]), and the frame's for what it
+/// draws itself. A pane draws its axis' marks over its body and nothing of
+/// the pointer, whose reading the status bar says; a ruler draws neither.
+/// `None` where the widget is drawn again whole.
+///
+/// [`Element::reached`]: crate::host::widget::Element::reached
+fn reached_at(
+    p: &layout::Placed,
+    inputs: &FrameInputs,
+    was: &crate::host::widget::element::Read,
+) -> Option<Vec<Rect>> {
+    use crate::host::widget::element::Read;
+    match &p.widget.kind {
+        WidgetKind::Custom(el) => {
+            let ctx = element_ctx(
+                inputs,
+                p.widget,
+                &p.metrics,
+                (p.rect, p.indent, p.scale, p.clip),
+                p.text_fit,
+            );
+            el.reached(&ctx, was)
+        }
+        WidgetKind::Pane { editor, label } => {
+            let time = inputs
+                .world
+                .timelines
+                .space_of(p.widget.id?, editor.link, None)?;
+            let body = timeline_body(p.rect, editor, label.is_some(), p.indent, &p.metrics);
+            Some(crate::host::graphics::selection::moved_columns(
+                body,
+                &time.view,
+                was.marks(),
+                Read::marks_of(Some(&time)),
+                p.metrics.trace_w,
+            ))
+        }
+        WidgetKind::TimeRuler { .. } => Some(Vec::new()),
+        _ => None,
+    }
+}
+
 /// **The live layers of the elements in `places`**, into `mesh`: each element
 /// found again in `tree` and handed the placement it was laid out in, with
 /// the world as it is now.
@@ -1673,33 +1717,7 @@ pub(crate) fn picture(
     spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
     (fb_w, fb_h): (u32, u32),
 ) -> Picture {
-    picture_in(
-        tree,
-        inputs,
-        theme,
-        waveforms,
-        spectrograms,
-        (fb_w, fb_h),
-        None,
-    )
-}
-
-/// **The picture of `tree`, within `within`** when it names a rect: laid out
-/// whole, and every widget drawn with its clip narrowed to the rect, so a
-/// widget that does not reach it draws nothing and one that culls by its
-/// clip draws only what lies there. What a scroll draws in the strips it
-/// uncovered. The live layers' placements are the layout's as it stands,
-/// unnarrowed, for the frame to draw them over the whole window.
-fn picture_in(
-    tree: &Widget,
-    inputs: &FrameInputs,
-    theme: &Theme,
-    waveforms: &HashMap<SlotAt, WaveformSlot>,
-    spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
-    fb: (u32, u32),
-    within: Option<Rect>,
-) -> Picture {
-    let mut laid = lay_out(tree, inputs, fb);
+    let mut laid = lay_out(tree, inputs, (fb_w, fb_h));
     let places = laid.places.take();
     picture_of(
         &laid,
@@ -1709,7 +1727,7 @@ fn picture_in(
         theme,
         waveforms,
         spectrograms,
-        within,
+        None,
     )
 }
 
@@ -1782,8 +1800,22 @@ fn lay_out<'a>(tree: &'a Widget, inputs: &FrameInputs, (fb_w, fb_h): (u32, u32))
     }
 }
 
-/// **The picture of a window laid out**, within `within` when it names a
-/// rect ([`picture_in`]), its live layers drawn where `places` says.
+/// **What a picture of part of a window is drawn within** ([`picture_of`]):
+/// the rect, and what the status bar says there, which is the window's
+/// under the pointer and no rect's ([`rects::prepare`] asks it once).
+#[derive(Clone, Copy, Debug)]
+struct Within<'s> {
+    rect: Rect,
+    said: Option<&'s str>,
+}
+
+/// **The picture of a window laid out**, its live layers drawn where
+/// `places` says; within `within` when it names a rect: every widget drawn
+/// with its clip narrowed to the rect, so a widget that does not reach it
+/// draws nothing and one that culls by its clip draws only what lies there.
+/// What a frame of rects draws in each ([`rects`]). The live layers'
+/// placements are the layout's as it stands, unnarrowed, for the frame to
+/// draw them over the whole window.
 #[allow(clippy::too_many_arguments)] // a frame's inputs, and what it is drawn within
 fn picture_of(
     laid: &Laid<'_>,
@@ -1793,13 +1825,13 @@ fn picture_of(
     theme: &Theme,
     waveforms: &HashMap<SlotAt, WaveformSlot>,
     spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
-    within: Option<Rect>,
+    within: Option<Within<'_>>,
 ) -> Picture {
     let (window, bar, menu_bar, area) = (laid.window, laid.bar, laid.menu_bar, laid.area);
     let _pass = size::Again::enter(laid.pass);
     let layout_time = laid.layout;
     let mut placed = laid.placed.clone();
-    if let Some(within) = within {
+    if let Some(Within { rect: within, .. }) = within {
         for p in &mut placed {
             p.clip = Some(p.clip.map_or(within, |c| c.intersect(within)));
         }
@@ -1850,8 +1882,7 @@ fn picture_of(
         &mut mesh, &mut over, &collected, inputs, theme, tree, &empty,
     );
     // an element's reading, else the time view's under the pointer
-    let hit = &laid.placed[..base.len()];
-    let reading = draw_element_overlays(&mut over, base, hit, inputs, theme).or(timeline_reading);
+    let reading = draw_element_overlays(&mut over, base, inputs, theme).or(timeline_reading);
     draw_bars(&mut over, base, inputs, theme);
     draw_docks(&mut over, base, theme);
 
@@ -1922,8 +1953,7 @@ fn picture_of(
             theme,
         );
         draw_static_meshes(&mut under, &mut above, &inside, inputs, theme, tree, &empty);
-        let hit = &laid.placed[base.len()..base.len() + dialog.len()];
-        draw_element_overlays(&mut above, dialog, hit, inputs, theme);
+        draw_element_overlays(&mut above, dialog, inputs, theme);
         draw_bars(&mut above, dialog, inputs, theme);
         draw_docks(&mut above, dialog, theme);
         draw_timeline_heads(&mut above, &inside, waveforms, spectrograms, inputs, theme);
@@ -1971,12 +2001,13 @@ fn picture_of(
     // lists are drawn where the strip is not -- the scroll is refused where
     // what is over the window meets one -- so a strip skips them
     let reaches = |r: Rect| {
-        within.is_none_or(|w| {
+        within.is_none_or(|Within { rect: w, .. }| {
             r.x < w.x + w.w && w.x < r.x + r.w && r.y < w.y + w.h && w.y < r.y + r.h
         })
     };
     let status = bar.filter(|band| reaches(*band)).map(|band| {
-        let row = status_row(inputs, reading.as_deref());
+        let said = within.map_or(reading.as_deref(), |w| w.said);
+        let row = status_row(inputs, said);
         draw_status(&mut over, &mut live, band, &row, inputs.metrics, theme)
     });
     // **Work in progress over the window**, while the owner says it runs.
@@ -2067,7 +2098,7 @@ fn draw_question(
 ) {
     let mut card = Mesh::new();
     collect_widgets(question, &mut card, inputs, theme);
-    draw_element_overlays(&mut card, question, question, inputs, theme);
+    draw_element_overlays(&mut card, question, inputs, theme);
     let (came, scrim) = dialog_comes(&question[0], inputs, theme);
     card.move_since(Default::default(), came);
     into.set_clip(None);

@@ -4,11 +4,13 @@
 //! What changed is what the host's doors marked ([`super::super::damage`])
 //! and what reads the host's state that changed since the picture was drawn
 //! ([`Seen`]): the widgets the focus left and reached, the focused one when
-//! its caret blinked, and the members of a group whose view, cursor or
-//! selection moved. Each is drawn again where it is placed, clipped and
-//! padded for the focus ring and the antialiasing's fringe, by every widget
-//! that reaches the rect ([`super::rects`]), so the picture that comes of it
-//! is the whole frame's.
+//! its caret blinked, the members of a group whose view, cursor or
+//! selection moved and the views under a pointer that moved, those last
+//! where they say the change reaches them (`Element::reached`). Each is
+//! drawn again where it is placed, clipped and padded for the focus ring
+//! and the antialiasing's fringe, by every widget that reaches the rect
+//! ([`super::rects`]), so the picture that comes of it is the whole
+//! frame's.
 //!
 //! **A whole frame instead**, with nothing changed on the card, where the
 //! marks say all of the window, a placement moved since the picture was
@@ -28,6 +30,7 @@ use super::{
 };
 use crate::host::timeline::{GroupKey, GroupTime, group_key};
 use crate::host::widget::Widget;
+use crate::host::widget::element::Read;
 
 /// **What a picture was drawn from of the host's state, beside the tree**:
 /// what a frame of parts compares with the picture it keeps. What a widget
@@ -93,6 +96,42 @@ impl Looked {
         };
         GroupTime { nav, total, ..*now } == *then
     }
+
+    /// **What its members draw again of it against `was`**: nothing, only
+    /// its marks (the selection, the position cursor, the loop), or more.
+    fn change(&self, was: &Self, moved: bool) -> Change {
+        if self.drawn_as(was, moved) {
+            return Change::Same;
+        }
+        let then = &was.0;
+        let marks_aside = Self(GroupTime {
+            sel_start: then.sel_start,
+            sel_len: then.sel_len,
+            cursor: then.cursor,
+            loop_start: then.loop_start,
+            loop_len: then.loop_len,
+            ..self.0
+        });
+        if marks_aside.drawn_as(was, moved) {
+            Change::Marks
+        } else {
+            Change::Whole
+        }
+    }
+
+    /// Its marks, `(selection, cursor)`, as a member reads them.
+    fn marks(&self) -> (Option<(f64, f64)>, Option<f64>) {
+        let frames = self.0.frames();
+        (frames.selection(), frames.cursor())
+    }
+}
+
+/// What a group's members draw again of a change of it ([`Looked::change`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Change {
+    Same,
+    Marks,
+    Whole,
 }
 
 /// What is open over the window: lists, a tip, a card, a title of the
@@ -174,15 +213,17 @@ impl Seen {
 
     /// **Where what changed since `before` is read**: the widgets of
     /// `placed` that read it (the focus's and the ring's before and now, the
-    /// focused one when its caret blinked, the members of a group that
-    /// moved, what the hand lit and lights, the views under the pointer
-    /// before and now, the widget a sweep is over) and the rects it is drawn
-    /// in beside them (the status bar's band, `bar`, when what it says
-    /// changed).
+    /// focused one when its caret blinked, what the hand lit and lights, the
+    /// widget a sweep is over) and the rects it is drawn in beside them (the
+    /// status bar's band, `bar`, when what it says changed). A view on a
+    /// group whose marks moved and one under a pointer that moved say where
+    /// the change reaches them ([`super::reached_at`]), and are drawn whole
+    /// where they cannot say or the group changed more than its marks.
     fn readers(
         &self,
         before: &Self,
         placed: &[layout::Placed],
+        inputs: &FrameInputs,
         bar: Option<Rect>,
         moved: &[GroupKey],
         held: &[i32],
@@ -211,13 +252,16 @@ impl Seen {
                     .map(|(id, _)| id),
             );
         }
+        let mut rects: Vec<Rect> = bar
+            .filter(|_| self.said != before.said)
+            .into_iter()
+            .collect();
         // a view a scroll moves is drawn by moving the picture: what else
         // of its group changed is what its members read again
-        let moved = |key: &GroupKey| {
-            let (now, was) = (self.groups.get(key), before.groups.get(key));
-            !now.zip(was)
-                .is_some_and(|(now, was)| now.drawn_as(was, moved.contains(key)))
-                && now.is_some() | was.is_some()
+        let change = |key: &GroupKey| match (self.groups.get(key), before.groups.get(key)) {
+            (Some(now), Some(was)) => now.change(was, moved.contains(key)),
+            (None, None) => Change::Same,
+            _ => Change::Whole,
         };
         let pointed = |p: &layout::Placed| {
             [self.cursor, before.cursor]
@@ -233,23 +277,40 @@ impl Seen {
                 continue;
             };
             let editor = p.widget.kind.editor();
-            // a view on a group that moved, and one under the pointer that moved
-            // (an element reads it for its readout and what it lights) but
-            // for one a hand holds, whose step the pointer moved, and which
-            // says what of it the step changes (`Element::in_hand`)
-            if editor.is_some_and(|e| moved(&group_key(id, e.link)))
-                || (pointer_moved
-                    && !held.contains(&id)
-                    && (editor.is_some() || p.widget.kind.as_element().is_some())
-                    && pointed(p))
-            {
-                out.push(id);
+            let key = editor.map(|e| group_key(id, e.link));
+            let group = key.as_ref().map_or(Change::Same, change);
+            // one under the pointer that moved reads it (for a readout, for
+            // what it lights) but for one a hand holds, whose step the
+            // pointer moved, and which says what of it the step changes
+            // (`Element::in_hand`)
+            let pointer = pointer_moved
+                && !held.contains(&id)
+                && (editor.is_some() || p.widget.kind.as_element().is_some())
+                && pointed(p);
+            match group {
+                Change::Whole => out.push(id),
+                Change::Same if !pointer => {}
+                _ => {
+                    let marks = key
+                        .and_then(|k| before.groups.get(&k))
+                        .map(Looked::marks)
+                        .unwrap_or_default();
+                    let was = Read {
+                        pointer: if pointer { before.cursor } else { self.cursor },
+                        sel: marks.0,
+                        cursor: marks.1,
+                    };
+                    match super::reached_at(p, inputs, &was) {
+                        Some(reached) => rects.extend(
+                            reached
+                                .into_iter()
+                                .map(|r| p.clip.map_or(r, |c| c.intersect(r))),
+                        ),
+                        None => out.push(id),
+                    }
+                }
             }
         }
-        let rects = bar
-            .filter(|_| self.said != before.said)
-            .into_iter()
-            .collect();
         (out, rects)
     }
 
@@ -403,7 +464,8 @@ pub(super) fn changed(
         .map(|d| d.widgets().to_vec())
         .unwrap_or_default();
     let held_marks = inputs.damage.map_or(&[][..], |d| d.held());
-    let (readers, mut around) = seen.readers(before, &laid.placed, laid.bar, moved, held_marks);
+    let (readers, mut around) =
+        seen.readers(before, &laid.placed, inputs, laid.bar, moved, held_marks);
     ids.extend(readers);
     // what a hand holds, where it was in the picture (moved with it by a
     // scroll) and where it is now; a widget that says nothing is drawn whole
@@ -430,7 +492,10 @@ pub(super) fn changed(
     // **the bar says what is under the pointer**, which whatever else the
     // frame draws may change: an element's state, the pointer, the view
     if let Some(bar) = laid.bar
-        && !(ids.is_empty() && around.is_empty() && moved.is_empty())
+        && !(ids.is_empty()
+            && around.is_empty()
+            && moved.is_empty()
+            && seen.cursor == before.cursor)
     {
         around.push(bar);
     }

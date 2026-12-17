@@ -209,6 +209,55 @@ pub fn draw_rect(d: &mut Draw, r: Rect) {
     draw(d, r.x, r.x + r.w, &[(r.y, r.h)], (f32::NAN, f32::NAN));
 }
 
+/// **Where a time axis' marks are drawn differently**, `was` against `now`:
+/// the columns of `body` in which a selection drawn through `nav` by
+/// [`draw_span`] and a position cursor drawn as a line `line_w` wide at its
+/// time differ, each `(selection, cursor)` as the axis holds them. A
+/// selection that moved draws again what lies between its edges before
+/// and now, never the wash between them that stays; one that came or went
+/// draws all of its span. What a view that draws the two this way answers
+/// for them ([`Element::reached`](crate::host::widget::Element::reached)).
+pub fn moved_columns(
+    body: Rect,
+    nav: &View,
+    was: (Option<(f64, f64)>, Option<f64>),
+    now: (Option<(f64, f64)>, Option<f64>),
+    line_w: f32,
+) -> Vec<Rect> {
+    // what an edge is, and a fringe each side for its antialiasing
+    let pad = line_w + 1.0;
+    let column =
+        |x0: f32, x1: f32| Rect::new(x0 - pad, body.y, (x1 - x0).max(0.0) + 2.0 * pad, body.h);
+    let mut out = Vec::new();
+    if was.0 != now.0 {
+        let span = |sel: Option<(f64, f64)>| sel.and_then(|(s, l)| span_x(body, nav, s, l));
+        match (span(was.0), span(now.0)) {
+            (Some(a), Some(b)) => {
+                if a.0 != b.0 {
+                    out.push(column(a.0.min(b.0), a.0.max(b.0)));
+                }
+                if a.1 != b.1 {
+                    out.push(column(a.1.min(b.1), a.1.max(b.1)));
+                }
+            }
+            (Some(a), None) | (None, Some(a)) => out.push(column(a.0, a.1)),
+            (None, None) => {}
+        }
+    }
+    if was.1 != now.1 {
+        let x = |at: f64| {
+            (at >= nav.start && at <= nav.start + nav.len).then(|| {
+                (body.x as f64 + (at - nav.start) / nav.len.max(f64::MIN_POSITIVE) * body.w as f64)
+                    as f32
+            })
+        };
+        for at in [was.1, now.1].into_iter().flatten().filter_map(x) {
+            out.push(column(at, at + line_w));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,5 +352,41 @@ mod tests {
         assert_eq!(boxes(&[(0.0, 100.0)], (0.0, 100.0)), 3);
         // fill + four edges
         assert_eq!(boxes(&[(20.0, 40.0)], (0.0, 100.0)), 5);
+    }
+
+    /// A selection's edge that moved draws again between where it was and
+    /// is, and nothing of the wash between the edges; a cursor draws again
+    /// where it was and is.
+    #[test]
+    fn marks_moved_draw_again_where_they_differ() {
+        let nav = View {
+            start: 0.0,
+            len: 200.0,
+        };
+        let line = 1.0;
+        // the end moved from 100.5 to 140.5: one column there
+        let end = moved_columns(
+            BODY,
+            &nav,
+            (Some((50.0, 50.0)), None),
+            (Some((50.0, 90.0)), None),
+            line,
+        );
+        assert_eq!(end.len(), 1, "{end:?}");
+        assert!(end[0].x <= 99.5 && end[0].x + end[0].w >= 139.5, "{end:?}");
+        assert!(end[0].x > 60.0, "not the wash that stays");
+        // a selection that came is its whole span
+        let came = moved_columns(BODY, &nav, (None, None), (Some((50.0, 50.0)), None), line);
+        assert!(came[0].x <= 49.5 && came[0].x + came[0].w >= 99.5);
+        // nothing changed, nothing drawn again
+        let same = (Some((50.0, 50.0)), Some(10.0));
+        assert!(moved_columns(BODY, &nav, same, same, line).is_empty());
+        // a cursor that moved: both lines
+        let cursor = moved_columns(BODY, &nav, (None, Some(10.0)), (None, Some(150.0)), line);
+        assert_eq!(cursor.len(), 2);
+        assert!(
+            cursor.iter().all(|c| c.h == BODY.h && c.w < 6.0),
+            "{cursor:?}"
+        );
     }
 }

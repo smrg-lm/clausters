@@ -131,7 +131,7 @@ pub(super) fn with<R>(
     at: At,
     f: impl FnOnce(&mut dyn Element, &Input) -> R,
 ) -> Option<R> {
-    reach(host, ctx, at, false, f)
+    reach(host, ctx, at, Mark::Changed, f)
 }
 
 /// [`with`] for **a drag's step**, which moves what the element holds and
@@ -144,7 +144,7 @@ pub(super) fn step<R>(
     at: At,
     f: impl FnOnce(&mut dyn Element, &Input) -> R,
 ) -> Option<R> {
-    reach(host, ctx, at, true, f)
+    reach(host, ctx, at, Mark::Held, f)
 }
 
 /// [`with`] for **a question that changes nothing**: the element read as it
@@ -170,21 +170,33 @@ pub(super) fn look<R>(
     }
 }
 
+/// **What a door to an element marks of the widget it reaches**
+/// (`crate::host::damage`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mark {
+    /// The widget changed ([`with`]).
+    Changed,
+    /// A hand's step moved what it holds ([`step`]).
+    Held,
+    /// Nothing: the answer says what changed, and the caller marks that.
+    Said,
+}
+
 fn reach<R>(
     host: &mut Host,
     ctx: &GestureCtx,
     at: At,
-    held: bool,
+    mark: Mark,
     f: impl FnOnce(&mut dyn Element, &Input) -> R,
 ) -> Option<R> {
     let metrics = host.metrics_for(ctx.def_id).at(at.scale);
     let time = time_of(host, ctx, at);
     let mut input = input(&metrics, ctx, at, time);
     input.header = header_slot(host, ctx, at.id);
-    let widget = if held && at.layer.is_none() {
-        host.widget_held_mut(ctx.def_id, at.id)?
-    } else {
-        host.widget_mut(ctx.def_id, at.id)?
+    let widget = match mark {
+        Mark::Held if at.layer.is_none() => host.widget_held_mut(ctx.def_id, at.id)?,
+        Mark::Said => host.tree_unmarked(ctx.def_id)?.find_mut(at.id)?,
+        _ => host.widget_mut(ctx.def_id, at.id)?,
     };
     let before = widget.kind.content_span();
     let kind = match at.layer {
@@ -224,7 +236,17 @@ pub(super) fn swept(
     from: (f64, f64),
     to: (f64, f64),
 ) -> crate::host::widget::element::Swept {
-    with(host, ctx, at, |el, input| el.select_in(from, to, input)).unwrap_or_default()
+    let swept = reach(host, ctx, at, Mark::Said, |el, input| {
+        el.select_in(from, to, input)
+    })
+    .unwrap_or_default();
+    // a sweep that changed nothing of the element's own selection draws
+    // nothing of it again: the span it sweeps is the group's, which its
+    // members say where they draw (`Element::reached`)
+    if swept.changed {
+        host.damage_widget(ctx.def_id, at.id);
+    }
+    swept
 }
 
 /// **Asks the element at `at` which band a time range covers** on its own

@@ -36,7 +36,7 @@ use crate::host::structures::notes::OscMarker;
 use crate::host::structures::notes::{self, Note};
 use crate::host::widget::element::{
     BodyRole, Claim, Ctx, Element, Events, Input, KeyInput, MidiNote, Needs, OnAxis, PointTip,
-    Scrolls, Swept, Take, TimeSpace, Verb,
+    Read, Scrolls, Swept, Take, TimeSpace, Verb,
 };
 use crate::host::widget::parse::{self, label, number, number_f64, set_label, truthy};
 use crate::host::widget::{EditorProps, GestureMap, Ruler};
@@ -1130,6 +1130,28 @@ impl Element for Notes {
                 (x1 > x0).then(|| Rect::new(x0 as f32, ctx.rect.y, (x1 - x0) as f32, ctx.rect.h))
             })
             .collect()
+    }
+
+    /// **The columns of the grid its axis' marks moved through**, and the
+    /// lane's tabs for the pointer, which lights the tab under it; what
+    /// else the pointer reads the status bar says.
+    fn reached(&self, ctx: &Ctx, was: &Read) -> Option<Vec<Rect>> {
+        let mut out: Vec<Rect> = Vec::new();
+        if was.pointer != ctx.world.cursor {
+            out.extend(self.tabs_rect(ctx.rect, ctx.indent, ctx.metrics));
+        }
+        let now = Read::marks_of(ctx.time.as_ref());
+        if now != was.marks() {
+            let grid = self.regions(ctx.rect, ctx.indent, ctx.metrics).grid;
+            out.extend(crate::host::graphics::selection::moved_columns(
+                grid,
+                &self.view(ctx.time),
+                was.marks(),
+                now,
+                ctx.metrics.trace_w,
+            ));
+        }
+        Some(out)
     }
 
     fn info(&self) -> Vec<(String, Value)> {
