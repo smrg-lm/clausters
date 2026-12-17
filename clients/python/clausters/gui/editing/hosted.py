@@ -553,16 +553,25 @@ class HostedEditor(WindowVerbs):
 
     _FOLLOW_MODES = ("off", "page", "continuous")
 
-    def _follow(self) -> str:
-        """How the window's views follow the playing cursor, read off its
-        actions."""
+    @property
+    def follow(self) -> str:
+        """**How the window's views follow the playing cursor**: ``"off"``
+        (they stay where they were left), ``"page"`` (a page at a time, turned
+        when the cursor reaches the view's end) or ``"continuous"`` (the
+        cursor still at the middle, the views moving under it). It is the
+        View menu's Follow, the window's own and no edit, ``"off"`` until
+        another is chosen; read off the window's actions. The host moves the
+        views from the transport, so no message crosses a frame; a hand that
+        scrolls, zooms or edits on them while they play holds them until the
+        next play."""
         actions = self.actions
         for mode in self._FOLLOW_MODES:
             if (actions.get(f"follow_{mode}") or {}).get("checked"):
                 return mode
         return ""
 
-    def _set_follow(self, mode: str) -> None:
+    @follow.setter
+    def follow(self, mode: str) -> None:
         """Ask the window's follow verb for ``mode``; `ValueError` for no
         mode."""
         if mode not in self._FOLLOW_MODES:
