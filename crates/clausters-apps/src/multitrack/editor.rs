@@ -2618,8 +2618,8 @@ impl MultitrackEditor {
         self.ruler = Some(ruler);
         let held = self.dialogs.dialogs(dialogs::forms());
         let mut def = self.composed(widget, ruler, held.as_deref(), super::window);
-        if let Some(lists) = self.lists() {
-            set_on(&mut def, widget, "lists", &lists);
+        for (key, value) in self.own_props() {
+            set_on(&mut def, widget, &key, &value);
         }
         self.compose_panels(&mut def, widget, ruler);
         self.remember_names();
@@ -2653,25 +2653,35 @@ impl MultitrackEditor {
         );
         let mut props = self.composed(multitrack, ruler, None, |w| super::props(w, widget));
         if widget == multitrack && !props.is_empty() {
-            // how a box of samples is drawn: its take's waveform or spectrogram
-            props.insert("view".into(), json!(self.samples_view));
-            // The time range is drawn where the hand sweeps one, so a span set
-            // from the client shows as the band a sweep leaves.
-            let (start, len) = self
-                .range
-                .map_or((0.0, 0.0), |(a, b)| (a * self.rate, (b - a) * self.rate));
-            props.insert("sel_start".into(), json!(start));
-            props.insert("sel_len".into(), json!(len));
-            if let Some(lists) = self.lists() {
-                props.insert("lists".into(), lists);
-            }
-            // the effects' controls a curve may drive, which only the
-            // catalog knows
-            props.insert("fx_ports".into(), self.fx_ports());
-            // the folders this window folds, which offers every folder the
-            // toggle
-            props.insert("folded".into(), json!(self.folded_names()));
+            props.extend(self.own_props());
         }
+        props
+    }
+
+    /// **What the multitrack widget draws that is this window's own** and
+    /// not the projection's: one list for the window defined and for every
+    /// correction, so a window defined again (a panel shown) draws what the
+    /// corrections said.
+    fn own_props(&self) -> Map<String, Value> {
+        let mut props = Map::new();
+        // how a box of samples is drawn: its take's waveform or spectrogram
+        props.insert("view".into(), json!(self.samples_view));
+        // The time range is drawn where the hand sweeps one, so a span set
+        // from the client shows as the band a sweep leaves.
+        let (start, len) = self
+            .range
+            .map_or((0.0, 0.0), |(a, b)| (a * self.rate, (b - a) * self.rate));
+        props.insert("sel_start".into(), json!(start));
+        props.insert("sel_len".into(), json!(len));
+        if let Some(lists) = self.lists() {
+            props.insert("lists".into(), lists);
+        }
+        // the effects' controls a curve may drive, which only the
+        // catalog knows
+        props.insert("fx_ports".into(), self.fx_ports());
+        // the folders this window folds, which offers every folder the
+        // toggle
+        props.insert("folded".into(), json!(self.folded_names()));
         props
     }
 
@@ -5011,6 +5021,33 @@ mod tests {
         assert!(actions[VIEW_WAVE_VERB].checked == Some(false));
         ed.event(&event(39, 3, 1, VIEW_WAVE_VERB, vec![]), 1);
         assert_eq!(ed.picture(40)["view"], "trace");
+    }
+
+    /// **A window defined again draws what the corrections said**: its
+    /// multitrack carries the window's own props (the folders' toggles,
+    /// the picture of the boxes), so a panel shown keeps them.
+    #[test]
+    fn a_window_defined_again_keeps_the_fold_toggles_and_the_view() {
+        fn find(def: &Value, id: i64) -> Option<&Value> {
+            if def["id"].as_i64() == Some(id) {
+                return Some(def);
+            }
+            def.get("children")?
+                .as_array()?
+                .iter()
+                .find_map(|c| find(c, id))
+        }
+        let mut ed = editor();
+        ed.event(&event(39, 2, 1, VIEW_SPECTROGRAM_VERB, vec![]), 1);
+        let def = ed.window(40, 41);
+        let multitrack = find(&def, 40).expect("the multitrack in the window");
+        for (key, value) in ed.picture(40) {
+            if ["view", "folded", "fx_ports", "sel_start", "sel_len"].contains(&key.as_str()) {
+                assert_eq!(multitrack[&key], value, "{key}");
+            }
+        }
+        assert_eq!(multitrack["view"], "spectrogram");
+        assert!(multitrack.get("folded").is_some());
     }
 
     /// **A selection let go puts the position cursor at its start**, the

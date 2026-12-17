@@ -698,6 +698,12 @@ code that keeps it lives.
   the reader left them, and its stack where it was scrolled, whatever panel
   is shown or hidden beside it (`Element::carry_view`). *(Found 2026-12-11:
   View > Mixer took every track back to the height its payload states.)*
+  And what the window's owner says of a view is said the same in the tree
+  it composes and in every correction: one list of the props that are the
+  window's and not the document's (the folders folded, how a box of
+  samples is drawn, the time range), read by both. *(Found 2026-12-17:
+  View > Mixer took the fold toggles off every group and folder, the
+  window composed again without the `folded` the corrections carried.)*
 - **A panel whose rows moved is composed again, whatever moved them.** A
   correction carries a value; a row (a strip, a send, a section, an effect
   of the chain shown, a chain the chooser offers) is a widget, and no
