@@ -848,6 +848,8 @@ impl SignalElement {
                 mirrored: false,
                 route: None,
                 greyed: false,
+                gain: None,
+                sum: None,
             }),
             _ => None,
         }

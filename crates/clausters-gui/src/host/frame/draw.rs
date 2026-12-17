@@ -446,6 +446,115 @@ pub(super) fn draw_editor_overlay(
     None
 }
 
+/// **A group's row: the sum of what reaches it**, drawn in its one row with
+/// the measures its boxes are drawn with, and each part's slot told what it
+/// owes for the span the row shows of it, so a sum zoomed to the samples
+/// reads samples while the tracks it sums are folded away.
+fn draw_sum(
+    mesh: &mut Mesh,
+    item: &TimelineItem,
+    def: &crate::host::graphics::signal::sum::SumDef,
+    waveforms: &HashMap<SlotAt, WaveformSlot>,
+    summed: &crate::host::graphics::signal::sum::Columns,
+    inputs: &FrameInputs,
+    th: &Theme,
+) {
+    use crate::host::graphics::signal::sum::{Sum, SumDef, SumSource};
+    use crate::host::graphics::signal::trace::{Trace, TraceStyle, measure_color};
+    use crate::host::widget::element::SlotKey;
+    let (Some(local), body) = (item.placed, item.body) else {
+        return;
+    };
+    let m = inputs.metrics;
+    let resolved = |key: SlotKey| {
+        waveforms
+            .get(&(item.id, key))
+            .filter(|s| s.view.num_channels() > 0)
+    };
+    let sum = Sum::resolve(
+        def,
+        (local.start, local.start + local.len),
+        &|key| resolved(key).map(|s| Trace::Data(s.view.data())),
+        summed,
+    );
+    if sum.parts.is_empty() {
+        return;
+    }
+    let reach = super::Reach::of(inputs.world.timelines, group_key(item.id, item.editor.link));
+    fn owe<'a>(
+        def: &SumDef,
+        span: (f64, f64),
+        width: f64,
+        resolved: &dyn Fn(SlotKey) -> Option<&'a WaveformSlot>,
+        reach: super::Reach,
+    ) {
+        for part in &def.parts {
+            let Some((a, b)) = part.source_span(span.0, span.1) else {
+                continue;
+            };
+            let share = width * (part.to.min(span.1) - part.from.max(span.0)) / (span.1 - span.0);
+            match &part.source {
+                SumSource::Take(key) => {
+                    if let Some(slot) = resolved(*key)
+                        && slot.owed.get().is_none()
+                    {
+                        let view = View {
+                            start: a,
+                            len: b - a,
+                        };
+                        slot.owed.set(owed(&slot.view, &view, share, None, reach));
+                    }
+                }
+                SumSource::Group(group) => owe(group, (a, b), share, resolved, reach),
+            }
+        }
+    }
+    if local.len > 0.0 {
+        owe(
+            def,
+            (local.start, local.start + local.len),
+            body.w as f64,
+            &resolved,
+            reach,
+        );
+    }
+    let trace = Trace::Sum(Box::new(sum));
+    let look = &item.look;
+    let measures = look.layers.measures();
+    let row = look.lanes.rect(body, 1, 0);
+    for layer in look.layers.drawn() {
+        let Paint::Measure(measure) = layer.paint else {
+            continue;
+        };
+        if measure.is_loudness() {
+            continue;
+        }
+        for ch in 0..trace.channels() {
+            let style = TraceStyle::new(
+                with_alpha(
+                    measure_color(th, measure, th.series(channel_series(true, ch))),
+                    layer.alpha,
+                ),
+                m.trace_w,
+            )
+            .with_dots(m.point_radius)
+            .with_measure(measure)
+            .with_layers(measures)
+            .with_rate(item.editor.sample_rate);
+            crate::waveform::draw_channel(
+                mesh,
+                row,
+                &trace,
+                ch,
+                &local,
+                look.domain,
+                look.y,
+                style,
+            );
+        }
+    }
+}
+
 /// Draws the timeline views (waveform/spectrogram): the field, time ruler and
 /// the vertical-ruler strip go into the base `mesh` (under the GPU view); the
 /// border, channel dividers, selection and playhead into `over` (drawn over
@@ -468,6 +577,9 @@ pub(super) fn draw_timeline_meshes(
     let m = inputs.metrics;
     let empty = empty_axes(collected, waveforms, spectrograms);
     let mut reading = None;
+    // the columns the groups' rows sum, kept for the frame: a group inside
+    // another is read once
+    let summed = crate::host::graphics::signal::sum::Columns::default();
     // Timeline views (waveform/spectrogram): the field, time ruler and the
     // vertical-ruler strip go into the base mesh (under the GPU view); the
     // border, channel dividers, selection, playhead and cursor readout into the
@@ -495,6 +607,11 @@ pub(super) fn draw_timeline_meshes(
         } else {
             th
         };
+        // **A group's row draws the sum of its parts**, off their slots
+        if let Some(def) = &item.sum {
+            draw_sum(mesh, item, def, waveforms, &summed, inputs, th);
+            continue;
+        }
         // The body the element stated when it described its frame: one
         // rectangle, so the picture and the chrome around it agree.
         let body = item.body;
@@ -757,8 +874,21 @@ pub(super) fn draw_timeline_meshes(
                 }
                 Paint::Measure(measure) => {
                     if let Some(slot) = wave {
-                        let trace =
+                        let data =
                             crate::host::graphics::signal::trace::Trace::Data(slot.view.data());
+                        // **at the level its placement plays it**: a box's
+                        // fades, level and gain curve
+                        let gained;
+                        let trace = match &item.gain {
+                            Some(gain) => {
+                                gained = crate::host::graphics::signal::trace::Trace::Gained {
+                                    inner: &data,
+                                    gain,
+                                };
+                                &gained
+                            }
+                            None => &data,
+                        };
                         let target = if above_texture {
                             &mut *over
                         } else {
@@ -784,11 +914,13 @@ pub(super) fn draw_timeline_meshes(
                             .with_layers(measures)
                             .with_overs(th.meter_clip)
                             .with_rate(item.editor.sample_rate)
-                            .with_written(item.written);
+                            .with_written(item.written)
+                            // what a fade takes away, greyed
+                            .with_faded(with_alpha(th.text_disabled, layer.alpha));
                             if let Some(peak) = crate::waveform::draw_channel(
                                 target,
                                 row,
-                                &trace,
+                                trace,
                                 ch,
                                 &local,
                                 look.domain,

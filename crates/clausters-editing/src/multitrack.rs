@@ -635,6 +635,25 @@ pub fn routes(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
+/// **The boxes not played at unity**, as flat `name level` pairs: the
+/// linear gain each plays its samples at, which a box's samples are drawn
+/// at. The fade layer's top says it too, but only up to unity, and a box
+/// normalized or raised above it is drawn at the level it plays. Every take
+/// lane's boxes are named, as for [`routes`].
+pub fn levels(multitrack: &Multitrack) -> Vec<Value> {
+    let mut out = Vec::new();
+    let regions = multitrack
+        .tracks
+        .iter()
+        .flat_map(|t| t.take_lanes.iter().flat_map(|l| l.regions.iter()));
+    for region in regions {
+        if (region.level - 1.0).abs() > f64::EPSILON {
+            out.extend([json!(region.id.0.to_string()), json!(region.level)]);
+        }
+    }
+    out
+}
+
 /// **The tracks played from a render of themselves**, by name, space
 /// separated: the `frozen` prop, which also offers every header its freeze
 /// toggle.
@@ -1016,6 +1035,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("boxless".into(), json!(boxless(multitrack)));
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
     out.insert("routes".into(), Value::Array(routes(multitrack)));
+    out.insert("levels".into(), Value::Array(levels(multitrack)));
     out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("targets".into(), Value::Array(targets(multitrack)));

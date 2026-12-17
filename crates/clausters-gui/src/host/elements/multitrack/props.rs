@@ -104,6 +104,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         reads: parse_reads(props),
         read_controls: std::cell::RefCell::default(),
         rates: parse_rates(props),
+        levels: parse_levels(props),
         routes: props.get("routes").map(parse_routes).unwrap_or_default(),
         snaps: parse_pairs(props, "snaps", |n| n != 0.0),
         colors: parse_colors(props),
@@ -442,6 +443,13 @@ pub(super) fn parse_names(props: &Map<String, Value>, key: &str) -> Vec<String> 
 /// nobody stated is the ordinary box.
 pub(super) fn parse_rates(props: &Map<String, Value>) -> HashMap<String, f64> {
     parse_pairs(props, "rates", |rate| rate != 0.0)
+}
+
+/// The `levels` prop: flat `box level` pairs, the linear gain each box
+/// plays its samples at, above one where a box was raised. A box not named
+/// plays them at one.
+pub(super) fn parse_levels(props: &Map<String, Value>) -> HashMap<String, f64> {
+    parse_pairs(props, "levels", |level| level >= 0.0)
 }
 
 /// The `routes` prop: flat `box route` pairs, a route the space separated
@@ -874,6 +882,10 @@ impl Multitrack {
             }
             "rates" => {
                 self.rates = parse_rates(&parse::as_array_props("rates", v));
+                true
+            }
+            "levels" => {
+                self.levels = parse_levels(&parse::as_array_props("levels", v));
                 true
             }
             "routes" => {

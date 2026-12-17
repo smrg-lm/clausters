@@ -13,12 +13,12 @@
 //! its own is what its zoom asked for -- the window of samples and the finer
 //! grid under the span it shows.
 
+use std::sync::Arc;
+
 use super::*;
 use crate::host::frame;
-
-/// The quietest a box's samples are drawn: a box turned all the way down
-/// draws them flat, not out of an empty domain.
-const LEVEL_FLOOR: f32 = 1.0e-3;
+use crate::host::graphics::signal::gain::{Envelope, Gain};
+use crate::host::graphics::signal::sum::{SumDef, SumPart, SumSource};
 
 /// **One box's view of its take**: the signal element it is drawn through,
 /// under the slot key that addresses its picture, and the take it is of.
@@ -147,31 +147,316 @@ impl Multitrack {
     /// per run of it, since a box that loops reads its take once per lap.
     pub(super) fn view_slots(&self, ctx: &Ctx) -> Vec<(SlotKey, SlotFrame)> {
         let mut out = Vec::new();
-        for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            self.box_slots(n, cr, local, None, ctx, &mut out);
+        let gains = self.gain_curves();
+        for at in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+            self.box_slots(at, None, &gains, ctx, &mut out);
         }
-        // **a group's row draws the samples of the boxes it sums**, each
-        // box's own view again, over the row and greyed, since it is edited
-        // on its track; a box held is drawn in full ([`super::summary`])
+        // **a group's row draws the sum of what reaches it**, greyed, since
+        // it is edited on its tracks ([`Self::sum_slots`]); a spectral
+        // picture does not add, so it draws each box's own view again,
+        // overlaid. A box held is drawn in full over either
+        // ([`super::summary`]).
+        let summed = self.view == Presentation::Signal;
+        if summed {
+            self.sum_slots(ctx, &gains, &mut out);
+        }
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            if s.sums {
-                let greyed = !self.selected.contains(&s.clip);
-                self.box_slots(s.clip, s.rect, s.local, Some(greyed), ctx, &mut out);
+            let held = self.selected.contains(&s.clip);
+            if s.sums && (held || !summed) {
+                self.box_slots(
+                    (s.clip, s.rect, s.local),
+                    Some(!held),
+                    &gains,
+                    ctx,
+                    &mut out,
+                );
             }
         }
         out
     }
 
+    /// **The curve over each box's gain**, by box name: the box's layer
+    /// whose `targets` port is the strip's gain and that is not turned off.
+    /// Read once a frame, for every box at once.
+    pub(super) fn gain_curves(&self) -> HashMap<&str, &str> {
+        self.layers
+            .iter()
+            .filter(|c| {
+                self.targets
+                    .get(&c.name)
+                    .is_some_and(|port| port == clausters_core::graphs::mixer::GAIN)
+                    && !self.is_off(&c.name)
+            })
+            .map(|c| (c.owner.as_str(), c.name.as_str()))
+            .collect()
+    }
+
+    /// **The level box `clip` plays its samples at, over its own time**:
+    /// its fades as its `fade:` layer draws them (so the picture follows the
+    /// envelope while a hand drags it), its level -- the layer's top where it
+    /// is under one, the `levels` prop's where the top cannot say it -- and
+    /// the curve over its gain where one drives it (`gains`,
+    /// [`Self::gain_curves`]). `None` for a box that plays its samples as
+    /// they are.
+    pub(super) fn envelope_of(
+        &self,
+        clip: &Clip,
+        gains: &HashMap<&str, &str>,
+    ) -> Option<Arc<Envelope>> {
+        let fades = self.fade_edges(&clip.name);
+        let stated = self.levels.get(&clip.name).map_or(1.0, |l| *l as f32);
+        let level = match fades {
+            Some((_, _, top)) if top < 1.0 => top,
+            Some(_) => stated.max(1.0),
+            None => stated,
+        };
+        let edge = |e: track::FadeEdge| (e.length > 0.0).then_some(e);
+        let curve = gains
+            .get(clip.name.as_str())
+            .and_then(|name| self.bodies.get(*name))
+            .map(|body| body.points().to_vec())
+            .filter(|points| !points.is_empty());
+        let envelope = Envelope {
+            dur: clip.place.dur,
+            fade_in: fades.and_then(|f| edge(f.0)),
+            fade_out: fades.and_then(|f| edge(f.1)),
+            level,
+            curve,
+        };
+        (!envelope.is_unity()).then(|| Arc::new(envelope))
+    }
+
+    /// **Each group's row on screen, as the sum it draws**: one slot per
+    /// row, in the picture its boxes are drawn with, over the row's own
+    /// axis and greyed, its columns read off the parts' slots by the frame
+    /// ([`SumDef`]). What the rows sum is gathered once for all of them
+    /// ([`Holdings`]), of the boxes the window shows.
+    fn sum_slots(
+        &self,
+        ctx: &Ctx,
+        gains: &HashMap<&str, &str>,
+        out: &mut Vec<(SlotKey, SlotFrame)>,
+    ) {
+        let nav = self.view(ctx.time);
+        let at = self.track_rects(ctx.rect, ctx.metrics);
+        let mut holdings: Option<Holdings> = None;
+        for (row, track) in self.tracks.iter().enumerate() {
+            if !self.is_folder(&track.name) || !self.has_strip(&track.name) {
+                continue;
+            }
+            let Some(place) = at
+                .get(row)
+                .copied()
+                .filter(|r| r.h > 0.0 && Self::on_screen(*r, ctx.rect))
+            else {
+                continue;
+            };
+            let body = track::track_body(place, false, ctx.indent, ctx.metrics);
+            if body.w <= 0.0 || body.h <= 0.0 {
+                continue;
+            }
+            let holdings = holdings.get_or_insert_with(|| self.holdings(&nav, gains));
+            let def = self.sum_def(row, holdings, 0);
+            // the picture of the first take it reads, which is the one every
+            // box here is drawn in
+            let Some(view) = def.takes().next().and_then(|key| self.view_of(key)) else {
+                continue;
+            };
+            let rect = track::clip_rect(body, body.x, body.x + body.w);
+            let frame =
+                view.body.slots(&inside(ctx, rect)).into_iter().find_map(
+                    |(_, frame)| match frame {
+                        SlotFrame::Signal {
+                            layers,
+                            axis,
+                            domain,
+                            y,
+                            lanes,
+                            loudness,
+                            look,
+                            ..
+                        } => Some(SlotFrame::Signal {
+                            body: rect,
+                            layers,
+                            axis,
+                            domain,
+                            y,
+                            // the channels are one row, the way a sum reads
+                            overlay: true,
+                            lanes: placed_lanes(lanes, true, 1, rect.h, ctx.metrics.control_h),
+                            loudness,
+                            look,
+                            placed: Some(View {
+                                start: nav.start,
+                                len: nav.len,
+                            }),
+                            mirrored: false,
+                            route: None,
+                            greyed: true,
+                            gain: None,
+                            sum: Some(def.clone()),
+                        }),
+                        _ => None,
+                    },
+                );
+            if let Some(frame) = frame {
+                out.push((def.key, frame));
+            }
+        }
+    }
+
+    /// **What the groups' rows sum, gathered once a frame**: each holder's
+    /// tracks, each track's boxes the window `nav` shows, and the sums made.
+    fn holdings<'s>(&'s self, nav: &View, gains: &'s HashMap<&'s str, &'s str>) -> Holdings<'s> {
+        let mut held: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, track) in self.tracks.iter().enumerate() {
+            if let Some(holder) = self.folders.get(&track.name) {
+                held.entry(holder.as_str()).or_default().push(i);
+            }
+        }
+        let end = nav.start + nav.len;
+        let mut boxes: HashMap<&str, Vec<&Clip>> = HashMap::new();
+        for clip in &self.clips {
+            if clip.place.offset < end && clip.place.offset + clip.place.dur > nav.start {
+                boxes.entry(clip.track.as_str()).or_default().push(clip);
+            }
+        }
+        Holdings {
+            held,
+            boxes,
+            gains,
+            sums: HashMap::new(),
+        }
+    }
+
+    /// **What the group at row `group` sums**: the boxes of the tracks it
+    /// holds, at their faders, a folder's tracks as its own, and a group it
+    /// holds as one part, summed once.
+    fn sum_def(&self, group: usize, holdings: &mut Holdings, depth: usize) -> Arc<SumDef> {
+        if let Some(def) = holdings.sums.get(&group) {
+            return def.clone();
+        }
+        let mut parts = Vec::new();
+        self.sum_parts(&self.tracks[group].name, 1.0, &mut parts, holdings, depth);
+        let def = Arc::new(SumDef {
+            key: SlotKey(-1 - group as i64),
+            parts,
+            nested: self.summed_by_another(&self.tracks[group].name),
+        });
+        holdings.sums.insert(group, def.clone());
+        def
+    }
+
+    /// Whether a group holds `track`, at any depth.
+    fn summed_by_another(&self, track: &str) -> bool {
+        let mut at = track;
+        for _ in 0..self.tracks.len() {
+            let Some(holder) = self.folders.get(at) else {
+                return false;
+            };
+            if self.has_strip(holder) {
+                return true;
+            }
+            at = holder;
+        }
+        false
+    }
+
+    /// The parts of what `holder` holds, at `level`, into `parts`.
+    fn sum_parts(
+        &self,
+        holder: &str,
+        level: f32,
+        parts: &mut Vec<SumPart>,
+        holdings: &mut Holdings,
+        depth: usize,
+    ) {
+        // a folder that holds itself, however far round, stops here
+        if depth > self.tracks.len() {
+            return;
+        }
+        let held = holdings.held.get(holder).cloned().unwrap_or_default();
+        for i in held {
+            let track = &self.tracks[i];
+            if track.mute {
+                continue;
+            }
+            let level = level * track.gain;
+            if !self.is_folder(&track.name) {
+                let boxes = holdings.boxes.get(track.name.as_str()).cloned();
+                for clip in boxes.into_iter().flatten() {
+                    self.box_parts(clip, level, holdings.gains, parts);
+                }
+            } else if self.has_strip(&track.name) {
+                // **a group it holds is summed already**: one part, read
+                // once a frame whatever rows draw it
+                let def = self.sum_def(i, holdings, depth + 1);
+                let to = def.parts.iter().map(|p| p.to).fold(0.0, f64::max);
+                parts.push(SumPart {
+                    source: SumSource::Group(def),
+                    from: 0.0,
+                    to,
+                    origin: 0.0,
+                    rate: 1.0,
+                    level,
+                    gain: None,
+                    route: None,
+                });
+            } else {
+                // a folder does not sum: its tracks reach the group
+                self.sum_parts(&track.name, level, parts, holdings, depth + 1);
+            }
+        }
+    }
+
+    /// **Box `clip`'s parts of a sum**: one per run of it over its take, at
+    /// its envelope and `level`.
+    fn box_parts(
+        &self,
+        clip: &Clip,
+        level: f32,
+        gains: &HashMap<&str, &str>,
+        parts: &mut Vec<SumPart>,
+    ) {
+        let Some(view) = self.views.get(&clip.name) else {
+            return;
+        };
+        let Some(frames) = take_frames(&view.body) else {
+            return;
+        };
+        // a matrix that mixes is drawn as recorded
+        let route = self.routes.get(&clip.name).cloned().flatten();
+        let window = SourceWindow {
+            start: clip.place.start,
+            rate: self.rate_of(&clip.name),
+            looping: self.wraps(&clip.name),
+            ..SourceWindow::default()
+        };
+        let rate = window.signed_rate();
+        let envelope = self.envelope_of(clip, gains);
+        for (from, to, source) in window.runs(0.0, clip.place.dur, clip.place.dur, frames) {
+            parts.push(SumPart {
+                source: SumSource::Take(view.key),
+                from: clip.place.offset + from,
+                to: clip.place.offset + to,
+                origin: source,
+                rate,
+                level,
+                gain: envelope.as_ref().map(|e| run_gain(e, from, source, rate)),
+                route: route.clone(),
+            });
+        }
+    }
+
     /// **Box `n`'s view, drawn in `cr`** over `local`, its window onto its
-    /// own time: the slots of each run of its take it reads. `summed` draws
+    /// own time (the three as [`Self::boxes_on_screen`] gives them): the slots of each run of its take it reads. `summed` draws
     /// it as a group's row does: its channels overlaid in one row, greyed
     /// when it is `Some(true)`.
     fn box_slots(
         &self,
-        n: usize,
-        cr: Rect,
-        local: View,
+        (n, cr, local): (usize, Rect, View),
         summed: Option<bool>,
+        gains: &HashMap<&str, &str>,
         ctx: &Ctx,
         out: &mut Vec<(SlotKey, SlotFrame)>,
     ) {
@@ -192,12 +477,9 @@ impl Multitrack {
         // **A box read backwards is drawn mirrored**: each run shows the
         // span of the take it reads, its first frame at the run's right
         let rate = window.signed_rate();
-        // **A box turned down draws its samples turned down**: its level,
-        // the top of its fade envelope, scales the view's value domain,
-        // as the audio editor's vertical zoom does.
-        let level = self
-            .fade_edges(&clip.name)
-            .map_or(1.0, |(_, _, top)| top.max(LEVEL_FLOOR));
+        // **A box draws its samples at the level it plays them**: its fades,
+        // its level and its gain curve, read per column by the renderer
+        let envelope = self.envelope_of(clip, gains);
         // **A box draws its channels as its matrix routes them**: its
         // rows are the matrix's, each drawing the take's channel it
         // reads; a matrix that mixes is drawn as recorded and named
@@ -212,21 +494,8 @@ impl Multitrack {
             if rect.w <= 0.0 {
                 continue;
             }
-            let inside = Ctx {
-                world: ctx.world,
-                metrics: ctx.metrics,
-                rect,
-                indent: 0.0,
-                clip: ctx.clip,
-                scale: ctx.scale,
-                time: None,
-                focused: false,
-                hovered: false,
-                clock: ctx.clock,
-                text_fit: 1.0,
-                header: None,
-            };
-            for (_, frame) in view.body.slots(&inside) {
+            let gain = envelope.as_ref().map(|e| run_gain(e, from, source, rate));
+            for (_, frame) in view.body.slots(&inside(ctx, rect)) {
                 if let SlotFrame::Signal {
                     layers,
                     axis,
@@ -242,28 +511,14 @@ impl Multitrack {
                     // a group's row overlays the channels in one row, the
                     // way a sum reads, with no line between them
                     let overlay = overlay || summed.is_some();
-                    // The box's rows, as its waveform lays them: the
-                    // view's folds at a floor of one control and no
-                    // scroll; a picture that cannot be overlaid shares
-                    // the box evenly when they do not fit.
-                    let lanes = if overlay {
-                        lanes
-                    } else {
-                        lanes.placed(rows, cr.h, ctx.metrics.control_h).unwrap_or(
-                            crate::host::bands::Lanes {
-                                min: 0.0,
-                                scroll: 0.0,
-                                ..lanes
-                            },
-                        )
-                    };
+                    let lanes = placed_lanes(lanes, overlay, rows, cr.h, ctx.metrics.control_h);
                     out.push((
                         view.key,
                         SlotFrame::Signal {
                             body: rect,
                             layers,
                             axis,
-                            domain: (domain.0 / level, domain.1 / level),
+                            domain,
                             y,
                             overlay,
                             lanes,
@@ -276,6 +531,8 @@ impl Multitrack {
                             mirrored: rate < 0.0,
                             route: route.clone(),
                             greyed: summed == Some(true),
+                            gain: gain.clone(),
+                            sum: None,
                         },
                     ));
                 }
@@ -319,6 +576,71 @@ impl Multitrack {
     }
 }
 
+/// **What the groups' rows of one frame sum from**: each holder's tracks in
+/// the stack's order, each track's boxes on screen, the boxes' gain curves
+/// and the sums already made, by row.
+struct Holdings<'s> {
+    held: HashMap<&'s str, Vec<usize>>,
+    boxes: HashMap<&'s str, Vec<&'s Clip>>,
+    gains: &'s HashMap<&'s str, &'s str>,
+    sums: HashMap<usize, Arc<SumDef>>,
+}
+
+/// **A box's envelope on one run of it over its take**: the box time a
+/// source frame sounds at, for a run that starts at box time `from` on source
+/// frame `source` and reads `rate` source frames per frame.
+fn run_gain(envelope: &Arc<Envelope>, from: f64, source: f64, rate: f64) -> Gain {
+    Gain {
+        origin: from - source / rate,
+        per_frame: 1.0 / rate,
+        envelope: envelope.clone(),
+    }
+}
+
+/// **The rows of a picture placed in a box `h` tall**, as its waveform
+/// lays them: the view's folds at a floor of one control and no scroll, or
+/// shared evenly when they do not fit. **Overlaid, they are one row as tall
+/// as the box**: none of the view's floor, scroll or folds, which are its
+/// stacked rows' -- kept, a box shorter than the view's floor drew its
+/// samples in a row taller than itself, cut at its edges.
+fn placed_lanes(
+    lanes: crate::host::bands::Lanes,
+    overlay: bool,
+    rows: usize,
+    h: f32,
+    floor: f32,
+) -> crate::host::bands::Lanes {
+    let free = crate::host::bands::Lanes {
+        min: 0.0,
+        scroll: 0.0,
+        ..lanes
+    };
+    if overlay {
+        crate::host::bands::Lanes { folded: 0, ..free }
+    } else {
+        lanes.placed(rows, h, floor).unwrap_or(free)
+    }
+}
+
+/// **The context a view is drawn in at `rect`**: the container's world and
+/// metrics, its own rectangle and no chrome.
+fn inside<'a>(ctx: &Ctx<'a>, rect: Rect) -> Ctx<'a> {
+    Ctx {
+        world: ctx.world,
+        metrics: ctx.metrics,
+        rect,
+        indent: 0.0,
+        clip: ctx.clip,
+        scale: ctx.scale,
+        time: None,
+        focused: false,
+        hovered: false,
+        clock: ctx.clock,
+        text_fit: 1.0,
+        header: None,
+    }
+}
+
 /// **How many frames `take` is**: what its samples say, or -- for a take
 /// drawn from its files, before its summary has arrived -- what its list
 /// does, which is known the moment the list is named.
@@ -334,4 +656,36 @@ fn fresh(take: &SignalElement) -> SignalElement {
     let mut body = take.clone();
     Slotted::slot_dropped(&mut body);
     body
+}
+
+#[cfg(test)]
+mod tests {
+    use super::placed_lanes;
+    use crate::host::bands::Lanes;
+
+    /// **An overlaid picture is one row as tall as its box**: the view's
+    /// floor, scroll and folds are its stacked rows' and are not carried,
+    /// so a row shorter than the view's floor still holds its samples.
+    #[test]
+    fn an_overlaid_picture_is_one_row_as_tall_as_its_box() {
+        let view = Lanes {
+            folded: 1,
+            strip: 10.0,
+            min: 80.0,
+            scroll: 30.0,
+        };
+        let one = placed_lanes(view, true, 2, 40.0, 20.0);
+        let row = one.rect(
+            clausters_gui_draw::rect::Rect::new(0.0, 100.0, 50.0, 40.0),
+            1,
+            0,
+        );
+        assert_eq!((row.y, row.h), (100.0, 40.0));
+        // stacked, the folds stay and the floor is the box's
+        let stacked = placed_lanes(view, false, 2, 400.0, 20.0);
+        assert_eq!(
+            (stacked.folded, stacked.min, stacked.scroll),
+            (1, 20.0, 0.0)
+        );
+    }
 }

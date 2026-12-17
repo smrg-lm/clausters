@@ -805,6 +805,19 @@ code that keeps it lives.
   channels do not fit at that floor is drawn overlaid on one row, every
   channel still in it, and pulling the track's edge gives the rows back; a
   spectrogram, which cannot be overlaid, shares the box evenly instead.
+  **Overlaid, the rows are one row as tall as the box**, with none of the
+  view's floor, scroll or folds, which are its stacked rows'. *(Found
+  2026-12-17: a group's row made shorter than the view's floor drew its
+  samples in a row taller than itself, cut at its edges.)*
+- **A box is drawn at the level it plays, and a group's row at what reaches
+  it.** A box's samples are drawn times its gain, read per column: its
+  level and the curve over its gain scale them, and under a fade what the
+  fade leaves is drawn over what it takes away, greyed; a box of notes is
+  veiled, translucent, over its fades, so its notes stay in sight. A
+  group's row is one signal, the sum of the columns of the boxes that reach
+  it at their gains and their tracks' faders, a group it holds counted as
+  its own sum, read once a frame. Neither costs a read the picture did not
+  already make.
 - **One object, one colour.** The channels of a take stacked in rows are drawn
   in one colour, since colours of their own read as separate tracks; only
   channels overlaid on one row are told apart by colour.

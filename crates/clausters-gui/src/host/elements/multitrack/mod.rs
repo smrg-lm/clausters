@@ -296,6 +296,10 @@ pub struct Multitrack {
     /// source, on this multitrack's axis: the picture, the edge a hand pulls
     /// and the reader that sounds all cross by this one number.
     pub(super) rates: HashMap<String, f64>,
+    /// **The level each box plays its samples at**, by box name -- the
+    /// `levels` prop, a linear gain. A box not named plays at one. Its
+    /// samples are drawn at it ([`views`]).
+    pub(super) levels: HashMap<String, f64>,
     /// **How a box's channels read its take's**, by box name -- the
     /// `routes` prop: the take's channel each of the box's rows draws (`-1`
     /// for a row silent), or `None` for a matrix that mixes, which is drawn
@@ -481,6 +485,7 @@ impl Default for Multitrack {
             reads: HashMap::new(),
             read_controls: std::cell::RefCell::default(),
             rates: HashMap::new(),
+            levels: HashMap::new(),
             routes: HashMap::new(),
             snaps: HashMap::new(),
             colors: HashMap::new(),

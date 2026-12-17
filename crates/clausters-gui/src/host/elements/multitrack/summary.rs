@@ -7,11 +7,14 @@
 //!
 //! - **The minimap** (a folder, which does not sum): each box a strip in its
 //!   track's band, in the box's color -- where each track has what.
-//! - **The sum** (a group): each box's samples -- the audio editor's view of
-//!   the take, the very one the box is drawn with -- over the whole row, its
-//!   channels overlaid and its traces greyed, with no box drawn round any of
-//!   them and the row's ground as every track's: what goes into its sum,
-//!   edited on the tracks it comes from. A box held is drawn in full.
+//! - **The sum** (a group): one signal over the whole row, greyed, each
+//!   column the sum of the columns of what reaches the group -- each box at
+//!   its gain and its track's fader, a group it holds as its own sum, read
+//!   once -- with its channels overlaid, no box drawn round any of it and
+//!   the row's ground as every track's: what goes into its sum, edited on
+//!   the tracks it comes from (`crate::host::graphics::signal::sum`). A box
+//!   held is drawn in full over it. A spectral picture does not add, so in
+//!   that view the row draws each box's own picture, overlaid.
 //!
 //! Each one on the row **is that box**: a press holds it and a drag moves it
 //! in time on its own track, Ctrl and Shift select as they do on a box, a
@@ -149,8 +152,8 @@ impl Multitrack {
     }
 
     /// **A folder's minimap**: each box a strip in its track's band, in its
-    /// color, held as a box is. A group's boxes are their samples, drawn as
-    /// the boxes' views are, greyed ([`Self::view_slots`]).
+    /// color, held as a box is. A group's row is the sum of its boxes'
+    /// samples ([`Self::view_slots`]).
     pub(super) fn paint_summaries(&self, d: &mut Draw, ctx: &Ctx) {
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             if s.sums {

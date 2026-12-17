@@ -2737,13 +2737,13 @@ fn a_join_is_a_list_and_its_box_stops_where_the_list_does() {
 /// its own, drawn in the box over the box's window onto the take -- and
 /// what a read past the summary brings lands on that box's view and no
 /// other, since two boxes over one take show two spans of it.
-/// **A group's row draws the samples it sums greyed, and a held box in
-/// full**: each box of its tracks is its own view again, placed on the
-/// group's row with its channels overlaid in one row (no line between
-/// them) and its traces greyed; a box held is not greyed, and a folder's
-/// row draws no samples.
+/// **A group's row draws the sum of what reaches it, greyed, and a held
+/// box in full over it**: one slot on the group's row, its channels
+/// overlaid in one row and its traces greyed, summing the box of its track
+/// on its fader; a box held is drawn again over it, not greyed, and a
+/// folder's row draws no samples.
 #[test]
-fn a_group_s_row_draws_the_samples_it_sums_greyed() {
+fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     use crate::host::widget::element::{Loaded, SlotFrame};
     let group = |sums: u8| {
         from_props(&props(&format!(
@@ -2803,8 +2803,9 @@ fn a_group_s_row_draws_the_samples_it_sums_greyed() {
                     body,
                     overlay,
                     greyed,
+                    sum,
                     ..
-                } => Some((body.y, overlay, greyed)),
+                } => Some((body.y, overlay, greyed, sum)),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -2816,17 +2817,28 @@ fn a_group_s_row_draws_the_samples_it_sums_greyed() {
         .iter()
         .filter(|(y, ..)| *y >= row0.y && *y < row0.y + row0.h)
         .collect();
-    assert_eq!(on_group.len(), 1, "the box drawn again on the group's row");
+    assert_eq!(on_group.len(), 1, "one sum on the group's row");
     assert!(on_group[0].1 && on_group[0].2, "overlaid and greyed");
+    let sum = on_group[0].3.as_ref().expect("the row sums");
+    assert_eq!(sum.parts.len(), 1, "the box of the track it holds");
+    assert_eq!((sum.parts[0].from, sum.parts[0].to), (0.0, 400.0));
+    assert_eq!(sum.parts[0].origin, 100.0, "read from the box's start");
     assert_eq!(
-        drawn.iter().filter(|(_, _, greyed)| !greyed).count(),
+        drawn.iter().filter(|(_, _, greyed, _)| !greyed).count(),
         1,
         "the box on its own track draws as it always does"
     );
     mt.selected = vec![0];
-    assert!(
-        frames(&mut mt).iter().all(|(_, _, greyed)| !greyed),
-        "a held box is drawn in full"
+    let held = frames(&mut mt);
+    assert_eq!(
+        held.iter()
+            .filter(|(y, _, greyed, sum)| *y >= row0.y
+                && *y < row0.y + row0.h
+                && !greyed
+                && sum.is_none())
+            .count(),
+        1,
+        "a held box is drawn in full over the sum"
     );
     let mut mt = group(0);
     assert_eq!(frames(&mut mt).len(), 1, "a folder's row draws no samples");
@@ -3424,6 +3436,50 @@ fn a_boxs_fades_are_read_off_its_fade_layer() {
     assert!(mt.fade_edges("b").is_none(), "no layer, no fades");
     assert!(mt.set("hidden", &Value::from("fade:a")));
     assert!(mt.fade_edges("a").is_none(), "hidden, not veiled");
+}
+
+/// **A box's samples are drawn at the level it plays them**: its envelope
+/// is its fades, its level -- the `levels` prop's above unity, where the
+/// fade layer's top stops -- and the curve over its gain where one drives
+/// it; a box at unity with none of them has no envelope at all.
+#[test]
+fn a_boxs_envelope_is_its_fades_its_level_and_its_gain_curve() {
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 0, 0, 1, 1, 0, 1],
+            "clips": ["a", "one", 0, 20000, 0, "", 0,
+                      "b", "one", 30000, 1000, 0, "", 0],
+            "layers": ["fade:a", "a", "fade", 0, 1],
+            "points": ["fade:a", 0, 0, 1, 0, "fade:a", 480, 1, 1, 0,
+                       "fade:a", 19040, 1, 1, 0, "fade:a", 20000, 0, 1, 0],
+            "levels": ["a", 2.0]}"#,
+    ));
+    let a = mt.clips[0].clone();
+    let env = mt
+        .envelope_of(&a, &mt.gain_curves())
+        .expect("a box with fades");
+    assert_eq!(env.level, 2.0, "raised above the top the layer can draw");
+    assert!(
+        (env.fade(240.0) - 0.5).abs() < 1e-6,
+        "half way into its fade"
+    );
+    assert_eq!(env.amp(10000.0), 2.0);
+    let b = mt.clips[1].clone();
+    assert!(
+        mt.envelope_of(&b, &mt.gain_curves()).is_none(),
+        "a box at unity draws its take"
+    );
+    // a curve over the box's gain stands in for its level
+    assert!(mt.set(
+        "layers",
+        &serde_json::json!(["fade:a", "a", "fade", 0, 1, "g", "b", "gain", 0, 1])
+    ));
+    assert!(mt.set("targets", &serde_json::json!(["g", "gain"])));
+    assert!(mt.set(
+        "points",
+        &serde_json::json!(["g", 0, 0.0, 1, 0, "g", 1000, 1.0, 1, 0])
+    ));
+    let env = mt.envelope_of(&b, &mt.gain_curves()).expect("a gain curve");
+    assert!((env.amp(500.0) - 0.5).abs() < 1e-6);
 }
 
 /// **A box draws its fades**: a box given a quarter of its length to fade in

@@ -973,6 +973,15 @@ pub enum SlotFrame {
         /// group's row drawing the samples it sums. Only a placed picture is
         /// ever greyed.
         greyed: bool,
+        /// **The level the samples sound at**, where a placement changes it:
+        /// a box's fades, level and gain curve, placed on the frames this
+        /// picture reads ([`Gain`](crate::host::graphics::signal::gain::Gain)).
+        /// The samples are drawn at it, and what a fade takes away greyed.
+        gain: Option<crate::host::graphics::signal::gain::Gain>,
+        /// **What a group's row sums**, which it draws in place of a picture
+        /// of its own ([`SumDef`](crate::host::graphics::signal::sum::SumDef)):
+        /// the frame reads the parts' slots and draws their sum.
+        sum: Option<std::sync::Arc<crate::host::graphics::signal::sum::SumDef>>,
     },
 }
 

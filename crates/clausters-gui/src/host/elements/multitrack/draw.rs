@@ -385,8 +385,11 @@ impl Multitrack {
             // **The silenced part of its fades, veiled**, read off the box's
             // own fade layer -- the envelope a hand drags -- so the veil moves
             // with the curve while it is dragged, rather than waiting for
-            // what the owner answers.
-            if let Some((fade_in, fade_out, _)) = self.fade_edges(&clip.name) {
+            // what the owner answers. A box of samples is drawn at its
+            // fades, what they take away greyed, so it needs none.
+            if !self.views.contains_key(&clip.name)
+                && let Some((fade_in, fade_out, _)) = self.fade_edges(&clip.name)
+            {
                 track::draw_clip_fades(d, cr, &local, clip.place.dur, fade_in, fade_out);
             }
             // a matrix that mixes the take's channels is not drawn, so said

@@ -718,6 +718,10 @@ pub fn draw_clip(
 /// box apart, little enough to keep its contents legible.
 const CLIP_TINT: f32 = 0.45;
 
+/// How much of the ground a fade's veil lays over what it silences: enough
+/// to read as greyed, little enough to keep what is under it legible.
+const FADE_VEIL: f32 = 0.6;
+
 /// One fade as a box draws it: how long, in the box's own frames, and the
 /// envelope segment's shape (`clausters_core::math::envshape` number and curvature).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -737,8 +741,11 @@ pub struct FadeEdge {
 /// still draws the part of its fade that shows, at the shape it has. A fade
 /// under a pixel is not drawn.
 ///
-/// Drawn over the box's contents and under its label: a fade is part of what
-/// the box *is*, so it is seen with the samples it shapes.
+/// Drawn over the box's contents and under its label, **translucent**: what
+/// a fade silences is greyed and still seen -- the notes under it among
+/// them. A box of samples draws no veil: its samples are drawn at the fade
+/// and what it takes away greyed by the renderer
+/// (`crate::host::graphics::signal::gain`).
 pub fn draw_clip_fades(
     d: &mut Draw,
     cr: Rect,
@@ -750,7 +757,7 @@ pub fn draw_clip_fades(
     let (mesh, _m, theme) = d.parts();
     let (top, bottom) = (cr.y, cr.y + cr.h);
     let (left, right) = (cr.x, cr.x + cr.w);
-    let veil = theme.panel;
+    let veil = clausters_gui_draw::theme::with_alpha(theme.panel, FADE_VEIL);
     // One segment from `x0` (level `from`) to `x1` (level `to`), traced a
     // couple of pixels at a time inside the box's rectangle.
     let mut segment = |x0: f32, x1: f32, from: f32, to: f32, fade: FadeEdge| {

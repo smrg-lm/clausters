@@ -25,12 +25,17 @@
 //! - [`waterfall`] -- the rolling transform a retained live time-frequency view
 //!   draws: whole hops analyzed once, pushed on the back, dropped off the
 //!   front.
+//! - [`gain`] and [`sum`] -- what a placement does to the samples it shows
+//!   (a box's fades, level and gain curve) and a group's row as the sum of
+//!   what reaches it, both read per column by [`trace`].
 
+pub mod gain;
 pub mod layers;
 pub mod loudness;
 pub mod phasescope;
 pub mod plot;
 pub mod spectrum;
+pub mod sum;
 pub mod trace;
 pub mod waterfall;
 
