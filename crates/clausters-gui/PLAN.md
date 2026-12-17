@@ -1469,7 +1469,33 @@ holds what is open.
   of its group reaches (the span the selection had and has, the columns
   of a cursor), as it says what moves with its axis for a scroll
   (`Element::scrolls`) and where what a hand holds is
-  (`Element::in_hand`), and the frame draws those rects.
+  (`Element::in_hand`), and the frame draws those rects. A view that
+  says nothing is drawn again whole, as now, so the contract is taken
+  one element at a time; each one that answers adds its step to
+  `a_frame_of_parts_is_the_whole_frame`, since the risk is an element
+  saying less than what changed.
+
+- ⬜ **A note dragged in a roll is drawn again with the whole roll**
+  *(2026-12-17, left by "A drag held against an edge scrolls by the same
+  frame", `docs/history/plans/gui.md`)*. The roll (`elements/notes.rs`)
+  scrolls when a drag is held against an edge
+  (`Claim::take().edge_scrolling()`), but it says nothing of what its
+  hand holds (`Element::in_hand` empty), so a drag's step draws it again
+  whole, and held against the edge the scroll frame is a whole one.
+  **What it takes:** the roll answers `Element::in_hand` with the notes
+  held, before and after the step, as the multitrack answers with its
+  boxes, and `a_frame_of_parts_is_the_whole_frame` carries a note
+  through the gesture machine and holds it against the edge. The next
+  of the elements to take the contract, and the one to close alongside
+  the multitrack's edge drag.
+
+- ⬜ **A note dragged on a score page is drawn again with the whole page**
+  *(2026-12-17, left by "A drag held against an edge scrolls by the same
+  frame", `docs/history/plans/gui.md`)*. The score keeps its ink a staff
+  to a part (`paint::KeptParts`), but a drag's step draws the page again
+  whole in a frame of parts. **What it takes:** a drag of a note answers
+  `Element::in_hand` with the staff it touches, before and after, and the
+  frame test carries a note across a staff.
 
 ## Found by use: the running list of fixes
 

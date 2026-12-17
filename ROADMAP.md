@@ -103,9 +103,14 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **A frame of parts narrower than a view**
-  *(`crates/clausters-gui/PLAN.md`)*: "A change a view reads is drawn
-  again over the whole view" (Future directions).
+- ⬜ **A frame of parts narrower than a widget, one element at a time**
+  *(`crates/clausters-gui/PLAN.md`, Future directions)*: "A note dragged
+  in a roll is drawn again with the whole roll" first (it scrolls at an
+  edge too), then "A change a view reads is drawn again over the whole
+  view" (the audio editor's selection and cursor), then "A note dragged
+  on a score page is drawn again with the whole page". An element that
+  answers nothing stays drawn whole, so each is taken alone, with its
+  step in the frame test.
 
 ## Milestones left hanging
 
