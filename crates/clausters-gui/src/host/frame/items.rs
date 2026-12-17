@@ -187,6 +187,12 @@ pub(crate) struct Collected {
     ///
     /// [`Element::scrolls`]: crate::host::widget::Element::scrolls
     pub(super) moving: Vec<(GroupKey, Option<Scrolls>)>,
+    /// **Where what a hand holds is drawn**, by element: what each one
+    /// placed answered ([`Element::in_hand`]), for the ones that hold
+    /// something.
+    ///
+    /// [`Element::in_hand`]: crate::host::widget::Element::in_hand
+    pub(super) held: Vec<(i32, Vec<Rect>)>,
 }
 
 /// One immutable pass over the placed widgets: the flat widgets (labels,
@@ -205,6 +211,7 @@ pub(super) fn collect_widgets(
     let mut canvas_frames: Vec<CanvasFrame> = Vec::new();
     let mut moving: Vec<(GroupKey, Option<Scrolls>)> = Vec::new();
     let mut moving_at: Vec<usize> = Vec::new();
+    let mut held: Vec<(i32, Vec<Rect>)> = Vec::new();
     // a dialog is drawn on its own, its card first: what is in it stands on
     // the card
     let in_card = placed.first().is_some_and(|p| p.widget.kind.is_modal());
@@ -376,6 +383,13 @@ pub(super) fn collect_widgets(
                     };
                     el.draw_action(&mut Draw::new(mesh, m, th), &ctx, state.as_ref());
                 }
+                // where what a hand holds is drawn
+                if let Some(id) = p.widget.id {
+                    let rects = el.in_hand(&ctx);
+                    if !rects.is_empty() {
+                        held.push((id, rects));
+                    }
+                }
                 // what a scroll of its axis moves, for an element on one
                 if let Some((id, editor)) = p.widget.id.zip(p.widget.kind.editor()) {
                     // what it shows of its body: its clip cuts it, as it
@@ -510,6 +524,7 @@ pub(super) fn collect_widgets(
         ruler_items,
         canvas_frames,
         moving: uncovered(placed, &moving, &moving_at),
+        held,
     }
 }
 

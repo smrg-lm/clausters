@@ -152,7 +152,7 @@ fn a_picture_of_an_analysis_left_is_brought_back() {
     assert!(shown.views[0].analyzed_as(b));
     assert!(shown.views[0].can_recall(a), "the analysis left is kept");
     assert!(
-        columns_owed(&shown, &nav, 400.0, a).is_none(),
+        columns_owed(&shown, &nav, 400.0, a, Reach::Around).is_none(),
         "nothing is asked"
     );
     assert!(shown.views[0].recall(a));
@@ -396,7 +396,7 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
         len: frames as f64,
     };
     assert_eq!(
-        owed(&told, &wide, 800.0, None),
+        owed(&told, &wide, 800.0, None, Reach::Around),
         None,
         "zoomed out, the summary is the answer"
     );
@@ -405,7 +405,7 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
         len: 2_000.0,
     };
     assert_eq!(
-        owed(&told, &close, 800.0, None),
+        owed(&told, &close, 800.0, None, Reach::Around),
         Some(Owed::Samples { a: 0, b: 4_000 }),
         "past the bucket over samples it cannot answer for: the view and \
              half a view past either edge"
@@ -419,7 +419,7 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
     assert!(data.set_window(1_000, 1, &vec![0.0; 2_000]));
     let edge = WaveformView::new(data);
     assert_eq!(
-        owed(&edge, &close, 800.0, None),
+        owed(&edge, &close, 800.0, None, Reach::Around),
         Some(Owed::Samples { a: 0, b: 4_000 })
     );
 
@@ -429,7 +429,7 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
     );
     assert!(data.set_window(0, 1, &vec![0.0; 4_000]));
     let covered = WaveformView::new(data);
-    assert_eq!(owed(&covered, &close, 800.0, None), None);
+    assert_eq!(owed(&covered, &close, 800.0, None, Reach::Around), None);
 
     // And a view that owns its samples never asks.
     let owned = WaveformView::new(WaveformData::from_interleaved(
@@ -437,7 +437,44 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
         1,
         bucket,
     ));
-    assert_eq!(owed(&owned, &close, 800.0, None), None);
+    assert_eq!(owed(&owned, &close, 800.0, None, Reach::Around), None);
+}
+
+/// **A view that follows asks a view's width ahead of it**, and nothing
+/// behind: the span is as wide as a view's around, and it is asked again
+/// only when what is held reaches less than half a view ahead.
+#[test]
+fn a_view_that_follows_asks_ahead_of_it() {
+    use crate::waveform::WaveformData;
+    let (bucket, frames) = (256usize, 256 * 4_000);
+    let held = |a: usize, b: usize| {
+        let mut data = WaveformData::with_multi_pyramid(
+            clausters_core::analysis::peaks::MultiPyramid::empty(frames, 1, bucket),
+        );
+        if b > a {
+            assert!(data.set_window(a, 1, &vec![0.0; b - a]));
+        }
+        WaveformView::new(data)
+    };
+    let close = View {
+        start: 1_000.0,
+        len: 2_000.0,
+    };
+    assert_eq!(
+        owed(&held(0, 0), &close, 800.0, None, Reach::Ahead),
+        Some(Owed::Samples { a: 1_000, b: 5_000 }),
+        "the view and a view past its later edge"
+    );
+    assert_eq!(
+        owed(&held(1_000, 4_000), &close, 800.0, None, Reach::Ahead),
+        None,
+        "half a view held ahead is enough"
+    );
+    assert_eq!(
+        owed(&held(1_000, 3_900), &close, 800.0, None, Reach::Ahead),
+        Some(Owed::Samples { a: 1_000, b: 5_000 }),
+        "less than that asks again"
+    );
 }
 
 /// **A texture over a summary asks its samples at any zoom**: zoomed
@@ -459,15 +496,22 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
         len: frames as f64,
     };
     let told = WaveformView::new(summary());
-    assert_eq!(owed(&told, &wide, 800.0, None), None, "the trace's answer");
     assert_eq!(
-        texture_owed(&told, &wide, None),
+        owed(&told, &wide, 800.0, None, Reach::Around),
+        None,
+        "the trace's answer"
+    );
+    assert_eq!(
+        texture_owed(&told, &wide, None, Reach::Around),
         Some(Owed::Run { a: 0, b: frames }),
         "the texture's: the whole take, which the view shows"
     );
     let mut data = summary();
     assert!(data.set_window(0, 1, &vec![0.0; frames]));
-    assert_eq!(texture_owed(&WaveformView::new(data), &wide, None), None);
+    assert_eq!(
+        texture_owed(&WaveformView::new(data), &wide, None, Reach::Around),
+        None
+    );
 
     let long = 4 * TEXTURE_SPAN;
     let all = View {
@@ -479,7 +523,7 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
     ));
     let middle = long / 2 - TEXTURE_SPAN / 2;
     assert_eq!(
-        texture_owed(&told, &all, None),
+        texture_owed(&told, &all, None, Reach::Around),
         Some(Owed::Run {
             a: middle,
             b: middle + TEXTURE_SPAN
@@ -490,7 +534,7 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
     );
     assert!(data.set_window(middle, 1, &vec![0.0; TEXTURE_SPAN]));
     assert_eq!(
-        texture_owed(&WaveformView::new(data), &all, None),
+        texture_owed(&WaveformView::new(data), &all, None, Reach::Around),
         None,
         "the run asked is the run that answers: nothing asked again"
     );
@@ -500,7 +544,7 @@ fn a_texture_over_a_summary_asks_its_samples_at_any_zoom() {
         1,
         bucket,
     ));
-    assert_eq!(texture_owed(&owned, &wide, None), None);
+    assert_eq!(texture_owed(&owned, &wide, None, Reach::Around), None);
 }
 
 /// **A take being recorded is asked for what is behind its frontier.** The
@@ -519,22 +563,22 @@ fn a_recording_asks_for_the_span_behind_its_frontier_and_no_further() {
         len: 2_000.0,
     };
     assert_eq!(
-        owed(&told, &close, 800.0, Some(10_000)),
+        owed(&told, &close, 800.0, Some(10_000), Reach::Around),
         Some(Owed::Samples { a: 0, b: 4_000 }),
         "wholly behind the frontier: the same span a finished take asks for"
     );
     assert_eq!(
-        owed(&told, &close, 800.0, Some(2_000)),
+        owed(&told, &close, 800.0, Some(2_000), Reach::Around),
         Some(Owed::Samples { a: 0, b: 2_000 }),
         "straddling it: only the settled half"
     );
     assert_eq!(
-        owed(&told, &close, 800.0, Some(500)),
+        owed(&told, &close, 800.0, Some(500), Reach::Around),
         None,
         "wholly past it: there is nothing written to read"
     );
     assert_eq!(
-        owed(&told, &close, 800.0, Some(0)),
+        owed(&told, &close, 800.0, Some(0), Reach::Around),
         None,
         "a take nothing has been written into yet"
     );
@@ -543,7 +587,7 @@ fn a_recording_asks_for_the_span_behind_its_frontier_and_no_further() {
         start: 0.0,
         len: frames as f64,
     };
-    assert_eq!(owed(&told, &wide, 800.0, Some(10_000)), None);
+    assert_eq!(owed(&told, &wide, 800.0, Some(10_000), Reach::Around), None);
 }
 
 /// **What is owed is a finer summary, until a summary stops being worth
@@ -562,7 +606,7 @@ fn a_zoom_past_the_summary_asks_for_a_finer_grid_and_not_for_the_samples() {
         start: 0.0,
         len: 256_000.0,
     };
-    assert_eq!(owed(&told, &out, 800.0, None), None);
+    assert_eq!(owed(&told, &out, 800.0, None, Reach::Around), None);
 
     // 800 px over 51 200 frames: 64 samples a pixel. What draws that is one
     // min/max pair per column, which is 800 pairs -- and asking for the
@@ -573,7 +617,7 @@ fn a_zoom_past_the_summary_asks_for_a_finer_grid_and_not_for_the_samples() {
         len: 51_200.0,
     };
     assert_eq!(
-        owed(&told, &mid, 800.0, None),
+        owed(&told, &mid, 800.0, None, Reach::Around),
         Some(Owed::Summary {
             a: 0,
             b: 76_800,
@@ -591,7 +635,7 @@ fn a_zoom_past_the_summary_asks_for_a_finer_grid_and_not_for_the_samples() {
         len: 12_800.0,
     };
     assert_eq!(
-        owed(&told, &deep, 800.0, None),
+        owed(&told, &deep, 800.0, None, Reach::Around),
         Some(Owed::Samples { a: 0, b: 19_200 }),
     );
 }

@@ -1,6 +1,7 @@
 //! **A frame that moves the picture**: what a window draws when the host
-//! moved a navigation group's view (the follow of the playing cursor) and
-//! nothing else changed.
+//! moved a navigation group's view (the follow of the playing cursor, an
+//! edge a drag is held against), with what else changed beside the move
+//! drawn as a frame of parts draws it ([`super::parts::changed`]).
 //!
 //! Drawn whole, a view that follows continuously would lay the window out
 //! and draw every element again on every tick. Each member of a group says
@@ -49,6 +50,17 @@ pub(super) struct Shift {
     pub(super) dx: i32,
 }
 
+impl Shift {
+    /// Where `r`, in the picture before the move, lands when it lies in
+    /// what this moves: `None` when it does not.
+    pub(super) fn carries(&self, r: Rect) -> Option<Rect> {
+        let [x, y, w, h] = self.to.map(|v| v as f32);
+        let from = Rect::new(x - self.dx as f32, y, w, h);
+        let overlap = from.intersect(r);
+        (overlap.w > 0.0 && overlap.h > 0.0).then(|| Rect::new(r.x + self.dx as f32, r.y, r.w, r.h))
+    }
+}
+
 /// **What a scroll frame does**: the rects it moves, the strips it draws,
 /// and the view each group's members stand at after it.
 #[derive(Debug, Default)]
@@ -79,6 +91,9 @@ pub(super) fn plan(kept: &Kept, inputs: &FrameInputs, fb: (u32, u32)) -> Option<
         }
         let body = m.scrolls.body;
         let moved = (m.nav.start - now.start) / m.nav.len * f64::from(body.w);
+        // what of the body is in the picture: a window narrower than what it
+        // lays out holds none of it past its edge, so nothing there moves
+        let body = body.intersect(Rect::new(0.0, 0.0, fw, fh));
         let dx = moved.round();
         out.moved.push((i, now));
         // a body of another width than the one the view is held to moves
@@ -147,11 +162,16 @@ pub(super) fn meets_over(b: &PxBox, over: &[[f32; 4]]) -> bool {
         .any(|o| x0 < o[2] && o[0] < x1 && y0 < o[3] && o[1] < y1)
 }
 
-/// **`rects` (`[x0, y0, x1, y1]`) joined ([`joined`]) and rounded out to
-/// the whole pixels of a framebuffer of `fb`**: what a frame draws again.
+/// **`rects` (`[x0, y0, x1, y1]`) joined ([`joined`]), rounded out to the
+/// whole pixels of a framebuffer of `fb` and cut apart ([`disjoint`])**:
+/// what a frame draws again.
 pub(super) fn pixel_boxes(rects: Vec<[f32; 4]>, (fw, fh): (u32, u32)) -> Vec<PxBox> {
     let (fw, fh) = (fw as f32, fh as f32);
-    joined(rects)
+    let rounded = joined(rects)
+        .iter()
+        .map(|b| [b[0].floor(), b[1].floor(), b[2].ceil(), b[3].ceil()])
+        .collect();
+    disjoint(rounded)
         .iter()
         .filter_map(|b| {
             let (x0, y0) = (b[0].floor().max(0.0), b[1].floor().max(0.0));
@@ -201,6 +221,41 @@ fn joined(mut strips: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
     }
 }
 
+/// **`boxes` cut so that no two meet**, each later one less what the ones
+/// before it cover, in as many pieces as that leaves. The rects of a frame
+/// are drawn from one picture each and uploaded as one mesh that each
+/// rect's viewport cuts, so where two met, what is translucent there would
+/// be drawn once by each.
+fn disjoint(boxes: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
+    let mut out: Vec<[f32; 4]> = Vec::new();
+    for b in boxes {
+        let mut pieces = vec![b];
+        for o in &out {
+            pieces = pieces
+                .into_iter()
+                .flat_map(|p| {
+                    if p[0] >= o[2] || o[0] >= p[2] || p[1] >= o[3] || o[1] >= p[3] {
+                        return vec![p];
+                    }
+                    // above, below, then left and right in the rows between
+                    let (y0, y1) = (p[1].max(o[1]), p[3].min(o[3]));
+                    [
+                        [p[0], p[1], p[2], y0],
+                        [p[0], y1, p[2], p[3]],
+                        [p[0], y0, p[0].max(o[0]).min(p[2]), y1],
+                        [p[0].max(o[2]).min(p[2]), y0, p[2], y1],
+                    ]
+                    .into_iter()
+                    .filter(|q| q[2] > q[0] && q[3] > q[1])
+                    .collect()
+                })
+                .collect();
+        }
+        out.extend(pieces);
+    }
+    out
+}
+
 /// The pixels a join of two strips may add to what they cover, at least.
 const JOIN_AREA: f32 = 1024.0;
 
@@ -233,6 +288,44 @@ pub(super) fn scroll(
     if laid.placements() != over.batches.kept.layout {
         return None;
     }
+    // **what changed beside the move**, drawn with the strips: what the
+    // doors marked, what reads what changed, what a hand holds
+    let moved: Vec<_> = plan
+        .moved
+        .iter()
+        .map(|(i, _)| over.batches.kept.moving[*i].key)
+        .collect();
+    let super::parts::Changed {
+        rects: changes,
+        seen,
+        held,
+    } = super::parts::changed(
+        &over.batches.kept,
+        &laid,
+        inputs,
+        theme,
+        &moved,
+        &plan.shifts,
+    )?;
+    if changes.len() + plan.strips.len() > 2 * rects::MAX_RECTS
+        || changes
+            .iter()
+            .any(|b| meets_over(b, &over.batches.kept.over))
+    {
+        return None;
+    }
+    // one set of rects, apart: a strip and a change may meet
+    let strips = pixel_boxes(
+        plan.strips
+            .iter()
+            .chain(&changes)
+            .map(|b| {
+                let (x, y) = (b[0] as f32, b[1] as f32);
+                [x, y, x + b[2] as f32, y + b[3] as f32]
+            })
+            .collect(),
+        fb,
+    );
     let places = Some(laid.places.take()?);
     let limit = over.gpu.device.limits().max_texture_dimension_2d;
     let prepared = rects::prepare(
@@ -242,7 +335,7 @@ pub(super) fn scroll(
         theme,
         over.waveforms,
         over.spectrograms,
-        &plan.strips,
+        &strips,
         limit,
     )?;
     let kept_places = places.as_deref().unwrap_or(&over.batches.kept.places);
@@ -303,13 +396,36 @@ pub(super) fn scroll(
         over.batches.kept.places = places;
     }
     over.batches.kept.behind = true;
-    over.batches.kept.seen = Some(super::parts::Seen::of(inputs, theme));
+    over.batches.kept.seen = Some(seen);
+    over.batches.kept.held = held;
     Some(live)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **No two rects of a frame meet**: one that meets another is cut to
+    /// what the other leaves, and the two cover what they covered.
+    #[test]
+    fn the_rects_of_a_frame_are_cut_apart() {
+        // two that a join would cost too much for, meeting in a corner
+        let boxes = pixel_boxes(
+            vec![[0.0, 0.0, 100.0, 100.0], [90.0, 90.0, 300.0, 300.0]],
+            (400, 400),
+        );
+        let area: u32 = boxes.iter().map(|b| b[2] * b[3]).sum();
+        assert_eq!(area, 100 * 100 + 210 * 210 - 10 * 10, "{boxes:?}");
+        for (i, a) in boxes.iter().enumerate() {
+            for b in &boxes[i + 1..] {
+                let apart = a[0] + a[2] <= b[0]
+                    || b[0] + b[2] <= a[0]
+                    || a[1] + a[3] <= b[1]
+                    || b[1] + b[3] <= a[1];
+                assert!(apart, "{a:?} meets {b:?}");
+            }
+        }
+    }
 
     fn kept(moving: Vec<Moving>) -> Kept {
         Kept {

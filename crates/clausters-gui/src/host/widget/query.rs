@@ -688,4 +688,16 @@ impl Widget {
             .nth(n)
             .map(|c| &mut c.kind)
     }
+
+    /// [`layer_body_mut`](Self::layer_body_mut), to read.
+    pub(crate) fn layer_body(&self, layer: crate::host::layers::Layer) -> Option<&WidgetKind> {
+        let crate::host::layers::Layer::Content(n) = layer else {
+            return None;
+        };
+        self.children
+            .iter()
+            .filter(|c| c.kind.body_role().is_some())
+            .nth(n)
+            .map(|c| &c.kind)
+    }
 }

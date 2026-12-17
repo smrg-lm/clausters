@@ -451,7 +451,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         }
         self.host().status_drawn(def);
         // what was marked changed is in the picture now
-        if matches!(drawn, Drawn::Whole | Drawn::Parts) {
+        if matches!(drawn, Drawn::Whole | Drawn::Parts | Drawn::Scroll) {
             self.host_mut().damage_drawn(def);
         }
         if self.host().status_away(def) {

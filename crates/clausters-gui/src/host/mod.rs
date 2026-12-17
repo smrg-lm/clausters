@@ -1730,6 +1730,16 @@ impl Host {
         Some(widget)
     }
 
+    /// Widget `widget_id` of window `def_id`, mutably, for **a hand's step
+    /// on what it holds**: marks it held, which the frame draws where the
+    /// element says what it holds was and is (`Element::in_hand`), and as a
+    /// whole widget where it says nothing ([`damage`]).
+    pub(crate) fn widget_held_mut(&mut self, def_id: i32, widget_id: i32) -> Option<&mut Widget> {
+        let widget = self.window_defs.get_mut(&def_id)?.find_mut(widget_id)?;
+        self.damage.entry(def_id).or_default().held_step(widget_id);
+        Some(widget)
+    }
+
     /// Window `def_id`'s tree laid out over a `fb_w` x `fb_h` framebuffer, on
     /// the **same** time axes the renderer drew it on -- every timeline widget
     /// resolved against its navigation group.

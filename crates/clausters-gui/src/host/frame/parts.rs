@@ -70,6 +70,23 @@ impl Looked {
             ..*time
         })
     }
+
+    /// **Whether its members draw it as they drew `was`**: the same but for
+    /// the view, where a scroll moved the picture with it (`moved`), and for
+    /// how long the axis runs past the end of what is shown before and now,
+    /// which nothing draws (a box carried past the end lengthens it at every
+    /// step).
+    fn drawn_as(&self, was: &Self, moved: bool) -> bool {
+        let (now, then) = (&self.0, &was.0);
+        let nav = if moved { then.nav } else { now.nav };
+        let shown = (now.nav.start + now.nav.len).max(then.nav.start + then.nav.len);
+        let total = if shown <= now.total.min(then.total) {
+            then.total
+        } else {
+            now.total
+        };
+        GroupTime { nav, total, ..*now } == *then
+    }
 }
 
 /// What is open over the window: lists, a tip, a card, a title of the
@@ -95,7 +112,6 @@ struct Rest {
     theme: Theme,
     server_attached: bool,
     sample_rate: f64,
-    totals: HashMap<i32, usize>,
 }
 
 impl Seen {
@@ -147,7 +163,6 @@ impl Seen {
                 theme: theme.clone(),
                 server_attached: inputs.world.server_attached,
                 sample_rate: inputs.world.sample_rate,
-                totals: inputs.world.timelines.totals.clone(),
             },
         }
     }
@@ -164,6 +179,7 @@ impl Seen {
         before: &Self,
         placed: &[layout::Placed],
         bar: Option<Rect>,
+        moved: &[GroupKey],
     ) -> (Vec<i32>, Vec<Rect>) {
         let mut out = Vec::new();
         if self.focused != before.focused || self.ring != before.ring {
@@ -189,7 +205,14 @@ impl Seen {
                     .map(|(id, _)| id),
             );
         }
-        let moved = |key: &GroupKey| self.groups.get(key) != before.groups.get(key);
+        // a view a scroll moves is drawn by moving the picture: what else
+        // of its group changed is what its members read again
+        let moved = |key: &GroupKey| {
+            let (now, was) = (self.groups.get(key), before.groups.get(key));
+            !now.zip(was)
+                .is_some_and(|(now, was)| now.drawn_as(was, moved.contains(key)))
+                && now.is_some() | was.is_some()
+        };
         let pointed = |p: &layout::Placed| {
             [self.cursor, before.cursor]
                 .into_iter()
@@ -239,14 +262,6 @@ pub(super) fn parts(
     if kept.inside.is_some() || kept.dialog.is_some() {
         return None;
     }
-    if inputs.damage.is_some_and(|d| d.is_whole()) {
-        return None;
-    }
-    let seen = Seen::of(inputs, theme);
-    let before = kept.seen.as_ref()?;
-    if !seen.rest_as(before) {
-        return None;
-    }
     let fb = (over.gpu.config.width.max(1), over.gpu.config.height.max(1));
     let started = web_time::Instant::now();
     let laid = lay_out(tree, inputs, fb);
@@ -256,14 +271,7 @@ pub(super) fn parts(
     if laid.placements() != kept.layout {
         return None;
     }
-    let mut ids: Vec<i32> = inputs
-        .damage
-        .map(|d| d.widgets().to_vec())
-        .unwrap_or_default();
-    let (readers, around) = seen.readers(before, &laid.placed, laid.bar);
-    ids.extend(readers);
-    let pad = inputs.metrics.focus_ring + PAD;
-    let rects = rects_of(&laid.placed, &ids, &around, pad, fb);
+    let Changed { rects, seen, held } = changed(kept, &laid, inputs, theme, &[], &[])?;
     let area: u64 = rects
         .iter()
         .map(|b| u64::from(b[2]) * u64::from(b[3]))
@@ -337,7 +345,95 @@ pub(super) fn parts(
     over.batches.cost.upload = uploading.elapsed();
     over.batches.kept.behind = true;
     over.batches.kept.seen = Some(seen);
+    over.batches.kept.held = held;
     Some(live)
+}
+
+/// **What changed of the picture kept, as rects of it to draw again**, the
+/// host's state it was drawn from now, and where what each element's hand
+/// holds is now; `None` where the frame has to be a whole one.
+pub(super) struct Changed {
+    pub(super) rects: Vec<PxBox>,
+    pub(super) seen: Seen,
+    pub(super) held: Vec<(i32, Vec<Rect>)>,
+}
+
+/// **What changed since the picture in `kept` was drawn**, laid out as
+/// `laid`: the widgets the doors marked, the readers of the host's state
+/// that changed ([`Seen::readers`]) and, for a widget a hand's step marked
+/// held, where what it holds was and is ([`super::in_hand_of`]). A scroll
+/// frame names the groups whose view it moved (`moved`), which it draws by
+/// moving the picture, and the rects it moved (`shifts`), which carry what
+/// a hand held with them. `None` where the frame has to be a whole one:
+/// the marks say all of the window, or what no one widget reads changed.
+pub(super) fn changed(
+    kept: &super::Kept,
+    laid: &super::Laid<'_>,
+    inputs: &FrameInputs,
+    theme: &Theme,
+    moved: &[GroupKey],
+    shifts: &[scroll::Shift],
+) -> Option<Changed> {
+    if inputs.damage.is_some_and(|d| d.is_whole()) {
+        return None;
+    }
+    let seen = Seen::of(inputs, theme);
+    let before = kept.seen.as_ref()?;
+    if !seen.rest_as(before) {
+        return None;
+    }
+    let mut ids: Vec<i32> = inputs
+        .damage
+        .map(|d| d.widgets().to_vec())
+        .unwrap_or_default();
+    let (readers, mut around) = seen.readers(before, &laid.placed, laid.bar, moved);
+    ids.extend(readers);
+    // what a hand holds, where it was in the picture (moved with it by a
+    // scroll) and where it is now; a widget that says nothing is drawn whole
+    let was = |id: i32| {
+        kept.held
+            .iter()
+            .find(|(h, _)| *h == id)
+            .map_or(&[][..], |(_, rects)| rects.as_slice())
+    };
+    let held_marks = inputs.damage.map_or(&[][..], |d| d.held());
+    for &id in held_marks {
+        let now = super::in_hand_of(&laid.placed, inputs, id);
+        let was = was(id);
+        if now.is_empty() && was.is_empty() {
+            ids.push(id);
+            continue;
+        }
+        around.extend(now);
+        for &r in was {
+            around.push(r);
+            around.extend(shifts.iter().filter_map(|s| s.carries(r)));
+        }
+    }
+    let held = kept
+        .held
+        .iter()
+        .map(|(id, _)| *id)
+        .chain(held_marks.iter().copied())
+        .fold(Vec::new(), |mut out: Vec<i32>, id| {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+            out
+        })
+        .into_iter()
+        .filter_map(|id| {
+            let now = super::in_hand_of(&laid.placed, inputs, id);
+            (!now.is_empty()).then_some((id, now))
+        })
+        .collect();
+    let fb = (laid.window.w as u32, laid.window.h as u32);
+    let pad = inputs.metrics.focus_ring + PAD;
+    Some(Changed {
+        rects: rects_of(&laid.placed, &ids, &around, pad, fb),
+        seen,
+        held,
+    })
 }
 
 /// Device pixels a widget's rect is drawn again past, for its antialiased

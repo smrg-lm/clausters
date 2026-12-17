@@ -52,10 +52,28 @@ impl Gestures {
             let Some((start, len, _)) = group_view(host, at.id) else {
                 return out;
             };
-            let roots = host.pan_timeline(at.id, start + dir * len * EDGE_SCROLL_PER_SEC * dt);
-            redraw_all(&mut out, &roots);
+            // **by whole pixels of the axis**, as the follow moves it, so
+            // the picture moves with the view and only what it uncovered and
+            // what the hand holds are drawn again
+            let step = dir * len * EDGE_SCROLL_PER_SEC * dt;
+            let step = match host
+                .timeline_key(at.id)
+                .and_then(|key| host.timelines().drawn_px(key))
+            {
+                Some(px) if px > 0.0 => {
+                    let per = len / f64::from(px);
+                    (step / per).round() * per
+                }
+                _ => step,
+            };
+            if step == 0.0 {
+                return out;
+            }
+            for root in host.pan_timeline(at.id, start + step) {
+                out.push(GestureEffect::Scroll(root));
+            }
             emit_view(host, &mut out, ctx.def_id, at.id);
-            let events = element::with(host, ctx, at, |el, input| el.drag((cx, cy), input));
+            let events = element::step(host, ctx, at, |el, input| el.drag((cx, cy), input));
             if let Some(events) = events {
                 element::report(host, &mut out, ctx, at.id, events);
             }
@@ -145,7 +163,7 @@ impl Gestures {
             Drag::Element { at, .. } => {
                 // a hand at work on what a following view shows holds it
                 host.hold_follow_under(at.id);
-                let events = element::with(host, ctx, at, |el, input| el.drag((cx, cy), input));
+                let events = element::step(host, ctx, at, |el, input| el.drag((cx, cy), input));
                 if let Some(mut events) = events {
                     // **the drag became a carry**: the machine holds it now
                     if let Some(carry) = events.take_carry() {

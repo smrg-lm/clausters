@@ -658,6 +658,8 @@ pub(super) fn draw_timeline_meshes(
         let local = item
             .placed
             .unwrap_or_else(|| placed_nav(&nav, item.editor.offset));
+        // a view that follows the playing cursor asks ahead of it
+        let reach = super::Reach::of(inputs.world.timelines, group_key(item.id, item.editor.link));
         if let Some(slot) = wave {
             // **The picture says when it has stopped resolving.** A column
             // finer than the summary's bucket can only be drawn from something
@@ -676,9 +678,9 @@ pub(super) fn draw_timeline_meshes(
                 .drawn()
                 .any(|layer| matches!(layer.paint, Paint::Spectrogram));
             slot.owed.set(
-                owed(&slot.view, &local, body.w as f64, item.written).or_else(|| {
+                owed(&slot.view, &local, body.w as f64, item.written, reach).or_else(|| {
                     textured
-                        .then(|| super::texture_owed(&slot.view, &local, item.written))
+                        .then(|| super::texture_owed(&slot.view, &local, item.written, reach))
                         .flatten()
                 }),
             );
@@ -691,6 +693,7 @@ pub(super) fn draw_timeline_meshes(
                 &local,
                 body.w as f64,
                 look.look.analysis,
+                reach,
             ));
         }
         // **The stack, back to front.** Everything up to the texture goes into

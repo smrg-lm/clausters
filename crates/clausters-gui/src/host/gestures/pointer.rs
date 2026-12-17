@@ -53,7 +53,7 @@ impl Gestures {
         self.pointer = match &self.drag {
             None => self.pointer_at(host, ctx, cx, cy),
             Some(Drag::Element { at, .. }) => {
-                element::with(host, ctx, *at, |el, input| el.held_pointer(input))
+                element::look(host, ctx, *at, |el, input| el.held_pointer(input))
                     .flatten()
                     .unwrap_or(before)
             }
@@ -66,7 +66,7 @@ impl Gestures {
     /// something else.
     pub(super) fn held_moved(&mut self, host: &mut Host, ctx: &GestureCtx) {
         if let Some(Drag::Element { at, .. }) = &self.drag
-            && let Some(Some(p)) = element::with(host, ctx, *at, |el, input| el.held_pointer(input))
+            && let Some(Some(p)) = element::look(host, ctx, *at, |el, input| el.held_pointer(input))
         {
             self.pointer = p;
         }
@@ -270,7 +270,7 @@ pub(super) fn tip_at(host: &mut Host, ctx: &GestureCtx, x: f64, y: f64) -> Optio
         .filter(|found| matches!(found.kind, WidgetKind::Custom(_)))
         .and_then(|found| {
             let at = element::At::widget(found.id, found.rect, found.scale, found.indent);
-            element::with(host, ctx, at, |el, input| el.tip_at((x, y), input))
+            element::look(host, ctx, at, |el, input| el.tip_at((x, y), input))
                 .flatten()
                 .map(|t| Tip {
                     widget: found.id,

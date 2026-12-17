@@ -673,6 +673,9 @@ impl Element for Multitrack {
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
         within(d, ctx.rect, |d| self.paint_live(d, ctx));
     }
+    fn in_hand(&self, ctx: &Ctx) -> Vec<Rect> {
+        self.held_rects(ctx)
+    }
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         self.press_at(at, input)
     }

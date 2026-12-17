@@ -1789,6 +1789,17 @@ pub trait Element: fmt::Debug {
     /// [`Self::drawn_width`]). Takes `&self`: the frame reads the tree.
     fn note_width(&self, _px: f32) {}
 
+    /// **Where what a hand holds is drawn**: the rects a drag's step moves
+    /// and nothing else of the element changes in (a box carried with the
+    /// boxes held beside it, an edge a hand trims), in the window's pixels
+    /// at `ctx`. A frame draws again where they were and are, rather than
+    /// all of the element. Empty, the default, for an element whose drag
+    /// reaches past what it holds, or holds nothing: the element is then
+    /// drawn again whole.
+    fn in_hand(&self, _ctx: &Ctx) -> Vec<Rect> {
+        Vec::new()
+    }
+
     /// **The part of its rect a scroll of its time axis moves**, and how near
     /// either end of it the picture is pinned to the rect rather than to the
     /// axis ([`Scrolls`]): what lets a view that follows the playing cursor

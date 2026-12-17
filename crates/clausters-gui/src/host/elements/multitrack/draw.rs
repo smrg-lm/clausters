@@ -149,6 +149,42 @@ impl Multitrack {
         }
     }
 
+    /// **The boxes a hand holds, where they are drawn**: the block a body
+    /// carries or the box an edge trims, with the strips that show them on
+    /// a folder's row; none while the hand holds anything else (a curve, a
+    /// track carried or sized, a dial, a comp), which reaches past a box.
+    /// A drag's step changes nothing of the multitrack but these.
+    pub(super) fn held_rects(&self, ctx: &Ctx) -> Vec<Rect> {
+        let Some(grab) = self.grab else {
+            return Vec::new();
+        };
+        if self.holding.is_some()
+            || self.carrying.is_some()
+            || self.sizing.is_some()
+            || self.fading.is_some()
+            || self.comping.is_some()
+        {
+            return Vec::new();
+        }
+        let mut held = vec![grab.clip];
+        if grab.part == Part::Body {
+            held.extend(self.block.iter().map(|&(i, ..)| i));
+        }
+        let mut out: Vec<Rect> = self
+            .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+            .into_iter()
+            .filter(|(n, ..)| held.contains(n))
+            .map(|(_, r, _)| r)
+            .collect();
+        out.extend(
+            self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+                .into_iter()
+                .filter(|s| held.contains(&s.clip))
+                .map(|s| s.rect),
+        );
+        out
+    }
+
     pub(super) fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         self.seen.set((ctx.rect.h, ctx.metrics.ui_scale));
         let at = self.track_rects(ctx.rect, ctx.metrics);

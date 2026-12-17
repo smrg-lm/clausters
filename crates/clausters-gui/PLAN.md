@@ -1468,24 +1468,8 @@ holds what is open.
   whole one. **What it takes:** a view says the part of its rect a change
   of its group reaches (the span the selection had and has, the columns
   of a cursor), as it says what moves with its axis for a scroll
-  (`Element::scrolls`), and the frame draws those rects.
-
-- ⬜ **A view that follows asks for its pictures ahead** *(2026-12-15, left
-  by "A time axis that scrolls on every frame", `docs/history/plans/gui.md`,
-  Future directions: the entries that were done)*. A view on a group that
-  follows draws the strips the move uncovers from what it holds: a take whose
-  peaks or spectra are asked by the span on screen shows a strip that came
-  before its data as a span still loading. **What it takes:** a view on a
-  group that follows asks for a view's width past the edge it moves toward,
-  and a strip drawn before its data lands drawn again when it comes.
-
-- ⬜ **A drag held against an edge scrolls by the same frame** *(2026-12-15,
-  left by "A time axis that scrolls on every frame",
-  `docs/history/plans/gui.md`)*. A clip held against an edge moves the view
-  on every tick and draws the window whole each time, since what the drag
-  draws is in the kept picture. **What it takes:** what the drag draws apart
-  from the picture (the live layer, or a layer of its own), its steps held to
-  whole pixels, and the edge scroll asking for a scroll frame.
+  (`Element::scrolls`) and where what a hand holds is
+  (`Element::in_hand`), and the frame draws those rects.
 
 ## Found by use: the running list of fixes
 

@@ -771,11 +771,14 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 ..FrameInputs::default()
             }
         }
-        let mut draw = |host: &mut crate::host::Host, parts: bool| {
-            if parts {
-                batches.want_parts();
+        // a frame asked for the whole window, its parts or a scroll
+        let mut draw = |host: &mut crate::host::Host, asked: &str| {
+            match asked {
+                "parts" => batches.want_parts(),
+                "scroll" => batches.want_scroll(),
+                _ => {}
             }
-            let whole = !parts || batches.whole_wanted();
+            let whole = asked == "whole" || batches.whole_wanted();
             let drawn = render(
                 &mut pane,
                 &mut renderers,
@@ -788,7 +791,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 &host.theme,
                 whole,
             );
-            if matches!(drawn, Drawn::Whole | Drawn::Parts) {
+            if matches!(drawn, Drawn::Whole | Drawn::Parts | Drawn::Scroll) {
                 host.damage_drawn(1);
             }
             (drawn, pane.pane_view().expect("a pane").clone())
@@ -869,7 +872,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
             );
         };
         host.damage_drawn(1);
-        assert_eq!(draw(&mut host, false).0, Drawn::Whole);
+        assert_eq!(draw(&mut host, "whole").0, Drawn::Whole);
         type Change<'a> = &'a dyn Fn(&mut crate::host::Host);
         let steps: [(&str, Change); 7] = [
             ("a toggle set", &|host| {
@@ -898,7 +901,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
         ];
         for (step, change) in steps {
             change(&mut host);
-            let (drawn, view) = draw(&mut host, true);
+            let (drawn, view) = draw(&mut host, "parts");
             assert_eq!(
                 drawn,
                 Drawn::Parts,
@@ -923,7 +926,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
         let x1 = f64::from(slider.x + slider.w * 0.75);
         let mut g = crate::host::gestures::Gestures::default();
         pointer.set(Some((x0, y)));
-        let (drawn, view) = draw(&mut host, true);
+        let (drawn, view) = draw(&mut host, "parts");
         assert_eq!(drawn, Drawn::Parts, "{samples} samples: a hover");
         compare(&mut host, view, "a hover");
         type Hand<'a> = &'a dyn Fn(
@@ -948,7 +951,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 effects.contains(&GestureEffect::Parts(1)),
                 "{samples} samples, {step}: asks for parts, {effects:?}"
             );
-            let (drawn, view) = draw(&mut host, true);
+            let (drawn, view) = draw(&mut host, "parts");
             assert_eq!(
                 drawn,
                 Drawn::Parts,
@@ -956,10 +959,59 @@ fn a_frame_of_parts_is_the_whole_frame() {
             );
             compare(&mut host, view, step);
         }
+        // **a box of the multitrack carried**: its drag's steps draw the
+        // box where it was and is, and a step held against the edge moves
+        // the picture with the view and draws the box under the hand
+        let lanes = host
+            .layout_window(1, w, h)
+            .expect("the window lays out")
+            .iter()
+            .find(|p| p.widget.id == Some(5))
+            .map(|p| (p.rect, p.indent))
+            .expect("the multitrack is placed");
+        let (body_x, body_w) = (lanes.0.x + lanes.1, lanes.0.w - lanes.1);
+        let y = f64::from(lanes.0.y + 30.0);
+        let from = f64::from(body_x + body_w * 0.3);
+        let to = f64::from(body_x + body_w * 0.45);
+        let edge = f64::from(body_x + body_w - 8.0);
+        pointer.set(Some((from, y)));
+        g.press(&mut host, &ctx, from, y);
+        let (drawn, view) = draw(&mut host, "parts");
+        compare(&mut host, view, "a box pressed");
+        assert_ne!(drawn, Drawn::Live, "{samples} samples: a box pressed");
+        for (step, x) in [("a box carried", to), ("a box carried to the edge", edge)] {
+            pointer.set(Some((x, y)));
+            let effects = g.drag_to(&mut host, &ctx, x, y);
+            assert!(
+                effects.contains(&GestureEffect::Parts(1)),
+                "{samples} samples, {step}: asks for parts, {effects:?}"
+            );
+            assert!(
+                host.damage(1).is_some_and(|d| d.held() == [5]),
+                "{samples} samples, {step}: marks what the hand holds, {:?}",
+                host.damage(1)
+            );
+            let (drawn, view) = draw(&mut host, "parts");
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            compare(&mut host, view, step);
+        }
+        for tick in 0..3 {
+            let effects = g.tick(&mut host, &ctx, edge, y, 1.0 / 60.0);
+            assert!(
+                effects.contains(&GestureEffect::Scroll(1)),
+                "{samples} samples, edge step {tick}: asks for a scroll, {effects:?}"
+            );
+            let (drawn, view) = draw(&mut host, "scroll");
+            assert_eq!(drawn, Drawn::Scroll, "{samples} samples, edge step {tick}");
+            compare(&mut host, view, "a box held against the edge");
+        }
+        g.release(&mut host, &ctx, edge, y);
+        let (_, view) = draw(&mut host, "parts");
+        compare(&mut host, view, "a box let go");
         pointer.set(None);
         // a placement moved: the whole window
         set(&mut host, 8, "h", OscType::Float(300.0));
-        let (drawn, view) = draw(&mut host, true);
+        let (drawn, view) = draw(&mut host, "parts");
         compare(&mut host, view, "a pane grew");
         assert_eq!(drawn, Drawn::Whole, "{samples} samples: a pane grew");
     }

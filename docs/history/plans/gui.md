@@ -12920,3 +12920,52 @@ module of its own.
   to 2 and 4 in parts. The audio editor's selection is still whole: its
   view covers more than half the window, which the frame draws whole
   ("A change a view reads is drawn again over the whole view").
+
+- ✅ **A view that follows asks for its pictures ahead** *(2026-12-15, left
+  by "A time axis that scrolls on every frame", `docs/history/plans/gui.md`,
+  Future directions: the entries that were done)*. A view on a group that
+  follows draws the strips the move uncovers from what it holds: a take whose
+  peaks or spectra are asked by the span on screen shows a strip that came
+  before its data as a span still loading. **What it takes:** a view on a
+  group that follows asks for a view's width past the edge it moves toward,
+  and a strip drawn before its data lands drawn again when it comes.
+  **Done 2026-12-17.** What a view owes is asked by where it moves
+  (`frame::Reach`): a view on a group that follows the cursor asks the
+  view and a view's width past its later edge, and nothing behind it, so
+  the span is as wide as the one asked around a view a hand moves and
+  costs the same; it asks again once less than half a view is held ahead.
+  The peaks, the samples and the columns of a spectrogram ask alike
+  (`owed`, `texture_owed`, `columns_owed`). A strip drawn before its data
+  is drawn again when the data lands: what lands asks for a whole frame,
+  as it did. Measured on the multitrack with its mixer following
+  continuously for six seconds: the frames drawn whole when data landed
+  14 to 8. Checked by `a_view_that_follows_asks_ahead_of_it`.
+
+- ✅ **A drag held against an edge scrolls by the same frame** *(2026-12-15,
+  left by "A time axis that scrolls on every frame",
+  `docs/history/plans/gui.md`)*. A clip held against an edge moves the view
+  on every tick and draws the window whole each time, since what the drag
+  draws is in the kept picture. **What it takes:** what the drag draws apart
+  from the picture (the live layer, or a layer of its own), its steps held to
+  whole pixels, and the edge scroll asking for a scroll frame.
+  **Done 2026-12-17.** The edge step moves the view by whole pixels of
+  the axis and asks for a scroll frame, which now draws what changed
+  beside the move as a frame of parts does (`parts::changed`): the box
+  in hand is not drawn apart from the picture but said where it is
+  (`Element::in_hand`), a drag's step marks its element held
+  (`Host::widget_held_mut`), and the frame draws the boxes where they
+  were in the picture, moved with it, and where they are. A group's
+  axis lengthened past what is shown, which a box carried past the end
+  does at every step, draws nothing. The desktop front asked for a whole
+  frame on every tick of an edge scroll and the page did not; it asks
+  nothing now, as the page. Measuring found two older faults the frame
+  had: a body wider than a window narrower than its floor was moved from
+  past the picture's edge, and two rects of a frame that met drew what
+  is translucent there twice (each is cut out of one mesh of all of
+  them); the body is cut to the picture and the rects are cut apart.
+  Measured in a release build, a box of the multitrack held against the
+  edge for a second and a half: 93 whole frames to 3 whole, 87 scrolled
+  and 1 in parts, the drawing 2.03 ms a frame to 1.12, the upload 0.64
+  to 0.05, 137 MB uploaded to 8.6. Checked by
+  `a_frame_of_parts_is_the_whole_frame`, which carries a box through the
+  gesture machine and holds it against the edge.

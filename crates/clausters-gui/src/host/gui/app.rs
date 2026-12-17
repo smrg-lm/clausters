@@ -790,13 +790,11 @@ impl App {
                             self.host.damage_widget(*id, *widget);
                         }
                     }
-                    let edge = self.edge_scrolling(*id);
                     let Some(ws) = self.windows.get(id) else {
                         continue;
                     };
-                    // An edge scroll moves the picture whatever the tick read.
+                    // an edge scroll asked its own frame, as the page's does
                     match frame {
-                        _ if edge => ws.repaint(),
                         TickFrame::Whole => ws.repaint(),
                         TickFrame::Parts => ws.repaint_parts(),
                         TickFrame::Live => ws.repaint_live(),

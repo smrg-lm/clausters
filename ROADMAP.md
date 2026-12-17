@@ -103,12 +103,9 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **What else the scroll left** *(`crates/clausters-gui/PLAN.md`)*:
-  "A view that follows asks for its pictures ahead" and "A drag held
-  against an edge scrolls by the same frame" (Future directions).
 - ⬜ **A frame of parts narrower than a view**
-  *(`crates/clausters-gui/PLAN.md`)*, after the above: "A change a view
-  reads is drawn again over the whole view" (Future directions).
+  *(`crates/clausters-gui/PLAN.md`)*: "A change a view reads is drawn
+  again over the whole view" (Future directions).
 
 ## Milestones left hanging
 

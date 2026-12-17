@@ -419,9 +419,8 @@ impl Asked {
 
     fn want_scroll(&self) {
         match self.0.get() {
-            Wanted::Unsaid | Wanted::Live => self.0.set(Wanted::Scroll),
-            // a move and a change are drawn as a whole frame
-            Wanted::Parts => self.0.set(Wanted::Whole),
+            // a scroll draws the parts that changed beside the move
+            Wanted::Unsaid | Wanted::Live | Wanted::Parts => self.0.set(Wanted::Scroll),
             Wanted::Scroll | Wanted::Whole => {}
         }
     }
@@ -429,8 +428,7 @@ impl Asked {
     fn want_parts(&self) {
         match self.0.get() {
             Wanted::Unsaid | Wanted::Live => self.0.set(Wanted::Parts),
-            Wanted::Scroll => self.0.set(Wanted::Whole),
-            Wanted::Parts | Wanted::Whole => {}
+            Wanted::Parts | Wanted::Scroll | Wanted::Whole => {}
         }
     }
 
@@ -609,6 +607,12 @@ struct Kept {
     /// What the picture was drawn from of the host's state, beside the tree
     /// ([`parts::Seen`]): what a frame of parts finds changed since.
     seen: Option<parts::Seen>,
+    /// **Where what each element's hand holds is in the picture**: what it
+    /// answered when it was drawn ([`Element::in_hand`]), moved with the
+    /// picture since.
+    ///
+    /// [`Element::in_hand`]: crate::host::widget::Element::in_hand
+    held: Vec<(i32, Vec<Rect>)>,
 }
 
 /// **A rect of the kept picture a scroll of group `key` moves**: what its
@@ -709,6 +713,62 @@ fn live_places(
     Some(out)
 }
 
+/// **The context `widget`, an element placed at `(rect, indent, scale,
+/// clip)`, is drawn in**, for what a frame asks of it outside the walk that
+/// draws the window: its live layer, where what a hand holds is.
+fn element_ctx<'a>(
+    inputs: &'a FrameInputs,
+    widget: &Widget,
+    metrics: &'a Metrics,
+    (rect, indent, scale, clip): (Rect, f32, f32, Option<Rect>),
+    text_fit: f32,
+) -> Ctx<'a> {
+    Ctx {
+        world: &inputs.world,
+        metrics,
+        rect,
+        indent,
+        scale,
+        clip,
+        time: widget.id.zip(widget.kind.editor()).and_then(|(id, e)| {
+            inputs
+                .world
+                .timelines
+                .space_of(id, e.link, Some(inputs.world.clocks.at(Some(id))))
+        }),
+        focused: widget.id.is_some() && widget.id == inputs.focused,
+        hovered: widget.id.is_some() && widget.id == inputs.popups.and_then(|o| o.hover),
+        clock: inputs.world.clocks.at(widget.id),
+        text_fit,
+        header: inputs
+            .header
+            .filter(|h| widget.id == Some(h.id))
+            .map(|h| h.slot),
+    }
+}
+
+/// **Where what element `id` holds is drawn now**, as it is placed in
+/// `placed` ([`Element::in_hand`]): none for a widget that is no element or
+/// holds nothing.
+///
+/// [`Element::in_hand`]: crate::host::widget::Element::in_hand
+fn in_hand_of(placed: &[layout::Placed], inputs: &FrameInputs, id: i32) -> Vec<Rect> {
+    let Some(p) = placed.iter().find(|p| p.widget.id == Some(id)) else {
+        return Vec::new();
+    };
+    let WidgetKind::Custom(el) = &p.widget.kind else {
+        return Vec::new();
+    };
+    let ctx = element_ctx(
+        inputs,
+        p.widget,
+        &p.metrics,
+        (p.rect, p.indent, p.scale, p.clip),
+        p.text_fit,
+    );
+    el.in_hand(&ctx)
+}
+
 /// **The live layers of the elements in `places`**, into `mesh`: each element
 /// found again in `tree` and handed the placement it was laid out in, with
 /// the world as it is now.
@@ -730,28 +790,13 @@ pub(crate) fn draw_live_places(
         mesh.set_ink(place.ink);
         let th = widget.theme.as_deref().unwrap_or(theme);
         let m = &place.metrics;
-        let ctx = Ctx {
-            world: &inputs.world,
-            metrics: m,
-            rect: place.rect,
-            indent: place.indent,
-            scale: place.scale,
-            clip: place.clip,
-            time: widget.id.zip(widget.kind.editor()).and_then(|(id, e)| {
-                inputs
-                    .world
-                    .timelines
-                    .space_of(id, e.link, Some(inputs.world.clocks.at(Some(id))))
-            }),
-            focused: widget.id.is_some() && widget.id == inputs.focused,
-            hovered: widget.id.is_some() && widget.id == inputs.popups.and_then(|o| o.hover),
-            clock: inputs.world.clocks.at(widget.id),
-            text_fit: place.text_fit,
-            header: inputs
-                .header
-                .filter(|h| widget.id == Some(h.id))
-                .map(|h| h.slot),
-        };
+        let ctx = element_ctx(
+            inputs,
+            widget,
+            m,
+            (place.rect, place.indent, place.scale, place.clip),
+            place.text_fit,
+        );
         el.draw_live(&mut Draw::new(mesh, m, th), &ctx);
         // **The focus ring stays over what moves.** It is drawn with the
         // picture, under this layer, so a live layer that reaches its edge --
@@ -1514,6 +1559,7 @@ fn draw_whole(
             None => fixed.push(key),
         }
     }
+    let held = picture.collected.held.clone();
     batches.kept = Kept {
         valid: picture.kept,
         size: (fb_w, fb_h),
@@ -1531,6 +1577,7 @@ fn draw_whole(
         layout: std::mem::take(&mut picture.placements),
         behind: false,
         seen: Some(parts::Seen::of(inputs, theme)),
+        held,
     };
     batches.underlay.fresh = false;
     batches.float = std::mem::take(&mut picture.float);

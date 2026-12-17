@@ -55,6 +55,7 @@ pub(super) fn owed(
     nav: &View,
     width: f64,
     written: Option<u64>,
+    reach: Reach,
 ) -> Option<Owed> {
     let data = view.data();
     let total = data.total_samples();
@@ -72,20 +73,20 @@ pub(super) fn owed(
     // was measured, so the last of them is as settled as the first. The margin
     // that would be needed is *above* -- which is not a margin but the clamp
     // itself, since what the report has not counted yet may not be there.
-    let span = |reach: f64| {
-        let a = ((nav.start - reach).floor().max(0.0) as usize).min(total);
-        let b = ((nav.start + nav.len + reach).ceil().max(0.0) as usize).clamp(a, total);
+    let span = |(before, after): (f64, f64)| {
+        let a = ((nav.start - nav.len * before).floor().max(0.0) as usize).min(total);
+        let b = ((nav.start + nav.len * (1.0 + after)).ceil().max(0.0) as usize).clamp(a, total);
         (a, written.map_or(b, |w| b.min(w as usize)))
     };
-    let seen = span(0.0);
+    let seen = span((0.0, 0.0));
     if seen.1 <= seen.0 {
         return None;
     }
-    let near = span(nav.len * OWED_NEAR);
+    let near = span(reach.near());
     if data.covers(near.0, near.1) {
         return None;
     }
-    let (a, b) = span(nav.len * OWED_REACH);
+    let (a, b) = span(reach.far());
     match detail_bucket(per_px, b - a, base) {
         Some(bucket) if !data.detail_covers(near.0, near.1, per_px) => {
             Some(Owed::Summary { a, b, bucket, seen })
@@ -109,7 +110,12 @@ pub(crate) const TEXTURE_SPAN: usize = 1 << 21;
 /// texture asks the run around what it shows whatever the zoom, as
 /// [`owed()`] asks it only past the summary's bucket, and analyzes that run
 /// where it lies. A list asks its columns instead ([`columns_owed`]).
-pub(crate) fn texture_owed(view: &WaveformView, nav: &View, written: Option<u64>) -> Option<Owed> {
+pub(crate) fn texture_owed(
+    view: &WaveformView,
+    nav: &View,
+    written: Option<u64>,
+    reach: Reach,
+) -> Option<Owed> {
     let data = view.data();
     let total = data.total_samples();
     if nav.len <= 0.0 || total == 0 {
@@ -118,9 +124,9 @@ pub(crate) fn texture_owed(view: &WaveformView, nav: &View, written: Option<u64>
     // the view and `reach` frames past either edge, clamped to what is
     // written, and no wider than [`TEXTURE_SPAN`] about the view's middle
     let middle = (nav.start + nav.len * 0.5).max(0.0) as usize;
-    let span = |reach: f64| {
-        let a = ((nav.start - reach).floor().max(0.0) as usize).min(total);
-        let b = ((nav.start + nav.len + reach).ceil().max(0.0) as usize).clamp(a, total);
+    let span = |(before, after): (f64, f64)| {
+        let a = ((nav.start - nav.len * before).floor().max(0.0) as usize).min(total);
+        let b = ((nav.start + nav.len * (1.0 + after)).ceil().max(0.0) as usize).clamp(a, total);
         let (a, b) = if b - a > TEXTURE_SPAN {
             let a = middle
                 .saturating_sub(TEXTURE_SPAN / 2)
@@ -131,11 +137,11 @@ pub(crate) fn texture_owed(view: &WaveformView, nav: &View, written: Option<u64>
         };
         (a, written.map_or(b, |w| b.min(w as usize).max(a)))
     };
-    let near = span(nav.len * OWED_NEAR);
+    let near = span(reach.near());
     if near.1 <= near.0 || data.covers(near.0, near.1) {
         return None;
     }
-    let (a, b) = span(nav.len * OWED_REACH);
+    let (a, b) = span(reach.far());
     Some(Owed::Run { a, b })
 }
 
@@ -175,6 +181,7 @@ pub(crate) fn columns_owed(
     nav: &View,
     width: f64,
     analysis: (usize, usize, i32),
+    reach: Reach,
 ) -> Option<Owed> {
     let view = slot.views.first()?;
     // a picture of this analysis kept aside is brought back as the frame is
@@ -194,6 +201,7 @@ pub(crate) fn columns_owed(
         nav,
         width,
         analysis,
+        reach,
     )
 }
 
@@ -232,6 +240,7 @@ pub(crate) fn columns_owed_of(
     nav: &View,
     width: f64,
     (window, hop, wintype): (usize, usize, i32),
+    reach: Reach,
 ) -> Option<Owed> {
     if !held.is_span() || width <= 0.0 || nav.len <= 0.0 {
         return None;
@@ -277,9 +286,9 @@ pub(crate) fn columns_owed_of(
     }
     let want = power_hop(nav.len / width).max(finest);
     // the view and `reach` frames past either edge, clamped to the take
-    let span_of = |reach: f64| {
-        let a = ((nav.start - reach).floor().max(0.0) as usize).min(total);
-        let b = ((nav.start + nav.len + reach).ceil().max(0.0) as usize).clamp(a, total);
+    let span_of = |(before, after): (f64, f64)| {
+        let a = ((nav.start - nav.len * before).floor().max(0.0) as usize).min(total);
+        let b = ((nav.start + nav.len * (1.0 + after)).ceil().max(0.0) as usize).clamp(a, total);
         (a, b)
     };
     // a view at the analysis's own hop is drawn by its windows, one a block,
@@ -293,16 +302,16 @@ pub(crate) fn columns_owed_of(
             && first <= a
             && b.min(total.saturating_sub(1)) <= last
     };
-    let near = span_of(nav.len * OWED_NEAR);
+    let near = span_of(reach.near());
     if analyzed(held) && covers(held, near) || overview.is_some_and(|o| covers(o, near)) {
         return None;
     }
     // what is on screen first, when nothing held draws it: a span comes
     // whole, and one of the view alone comes in half the time of one that
     // reaches past both edges, which is asked next
-    let shown = span_of(0.0);
+    let shown = span_of((0.0, 0.0));
     let (a, b) = if analyzed(held) && covers(held, shown) {
-        span_of(nav.len * OWED_REACH)
+        span_of(reach.far())
     } else {
         shown
     };
@@ -324,6 +333,47 @@ pub(super) const OWED_REACH: f64 = 0.5;
 /// next span is asked, in views: under [`OWED_REACH`], so the next span is on
 /// its way while the one held still covers what is on screen.
 pub(super) const OWED_NEAR: f64 = 0.25;
+
+/// **Where past a view what it is owed reaches**: [`OWED_REACH`] past
+/// either edge for a view a hand moves, which may go either way, and as
+/// far again past the edge a view that follows the playing cursor moves
+/// toward, and nothing behind it. The span is as wide either way, so it
+/// costs the same, and a following view, which only goes forward, holds a
+/// view's width ahead of it while the next span comes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Reach {
+    /// Past both edges alike.
+    Around,
+    /// Past the edge the view moves toward, the later one.
+    Ahead,
+}
+
+impl Reach {
+    /// The reach a view on group `key` asks with, from how the group follows.
+    pub(crate) fn of(timelines: &crate::host::timeline::TimelineGroups, key: GroupKey) -> Self {
+        let follows = timelines
+            .follows
+            .get(&key)
+            .is_some_and(|f| f.mode != crate::host::timeline::Follow::Off);
+        if follows { Self::Ahead } else { Self::Around }
+    }
+
+    /// Before and after the view, in views, what is asked reaches.
+    fn far(self) -> (f64, f64) {
+        match self {
+            Self::Around => (OWED_REACH, OWED_REACH),
+            Self::Ahead => (0.0, 2.0 * OWED_REACH),
+        }
+    }
+
+    /// Before and after the view, in views, what is held has to reach for
+    /// nothing to be asked: the same share of each side's reach.
+    fn near(self) -> (f64, f64) {
+        let (before, after) = self.far();
+        let share = OWED_NEAR / OWED_REACH;
+        (before * share, after * share)
+    }
+}
 
 /// **How many buckets one detail grid may hold**: what bounds the span one
 /// grid summarizes. A grid comes over as many replies as it needs (a reply is

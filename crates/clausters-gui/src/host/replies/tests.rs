@@ -587,6 +587,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
         &nav,
         200.0,
         (512, 256, 0),
+        crate::host::frame::Reach::Around,
     )
     .expect("the columns are owed");
     let crate::host::frame::Owed::Columns(span) = owed else {
@@ -614,8 +615,16 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     );
     // And held, they owe nothing more.
     assert!(
-        crate::host::frame::columns_owed_of(stft, Some(stft), None, &nav, 200.0, (512, 256, 0))
-            .is_none()
+        crate::host::frame::columns_owed_of(
+            stft,
+            Some(stft),
+            None,
+            &nav,
+            200.0,
+            (512, 256, 0),
+            crate::host::frame::Reach::Around
+        )
+        .is_none()
     );
 
     // **Each column is the analysis of what plays there**, each bin the
@@ -710,6 +719,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             &nav,
             200.0,
             (512, 256, 0),
+            crate::host::frame::Reach::Around,
         )
         .expect("the new list's columns");
         let crate::host::frame::Owed::Columns(again) = owed else {
@@ -724,9 +734,16 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
         start: frames as f64,
         len: (2 * frames / 10) as f64,
     };
-    let owed =
-        crate::host::frame::columns_owed_of(stft, Some(stft), None, &near, 200.0, (512, 256, 0))
-            .expect("the span's columns");
+    let owed = crate::host::frame::columns_owed_of(
+        stft,
+        Some(stft),
+        None,
+        &near,
+        200.0,
+        (512, 256, 0),
+        crate::host::frame::Reach::Around,
+    )
+    .expect("the span's columns");
     let crate::host::frame::Owed::Columns(close) = owed else {
         panic!("{owed:?}")
     };
@@ -762,6 +779,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
         &near,
         200.0,
         (512, 256, 0),
+        crate::host::frame::Reach::Around,
     )
     .expect("the margins, once the view is held");
     let crate::host::frame::Owed::Columns(far) = owed else {
@@ -778,8 +796,16 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             start: at,
             len: near.len,
         };
-        crate::host::frame::columns_owed_of(&held, Some(stft), None, &view, 200.0, (512, 256, 0))
-            .is_some()
+        crate::host::frame::columns_owed_of(
+            &held,
+            Some(stft),
+            None,
+            &view,
+            200.0,
+            (512, 256, 0),
+            crate::host::frame::Reach::Around,
+        )
+        .is_some()
     };
     assert!(!owes(near.start), "the view held, with its margins");
     assert!(
@@ -792,9 +818,16 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
         start: frames as f64,
         len: 4.0,
     };
-    let owed =
-        crate::host::frame::columns_owed_of(stft, Some(stft), None, &tiny, 200.0, (512, 256, 0))
-            .expect("the windows under a few frames");
+    let owed = crate::host::frame::columns_owed_of(
+        stft,
+        Some(stft),
+        None,
+        &tiny,
+        200.0,
+        (512, 256, 0),
+        crate::host::frame::Reach::Around,
+    )
+    .expect("the windows under a few frames");
     let crate::host::frame::Owed::Columns(tiny) = owed else {
         panic!("{owed:?}")
     };
@@ -806,8 +839,16 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
         clausters_core::analysis::spectra::HOP,
         0,
     );
-    let owed = crate::host::frame::columns_owed_of(stft, Some(stft), None, &nav, 200.0, summary)
-        .expect("the summary's columns");
+    let owed = crate::host::frame::columns_owed_of(
+        stft,
+        Some(stft),
+        None,
+        &nav,
+        200.0,
+        summary,
+        crate::host::frame::Reach::Around,
+    )
+    .expect("the summary's columns");
     let crate::host::frame::Owed::Columns(whole) = owed else {
         panic!("{owed:?}")
     };
@@ -821,16 +862,30 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     // screen and not the whole take, which would read and analyze every
     // frame of it before the view saw anything.
     for analysis in [(2048, 1024, 0), (512, 128, 0), (512, 256, 4)] {
-        let owed =
-            crate::host::frame::columns_owed_of(stft, Some(stft), None, &nav, 200.0, analysis)
-                .expect("the columns of the analysis asked for");
+        let owed = crate::host::frame::columns_owed_of(
+            stft,
+            Some(stft),
+            None,
+            &nav,
+            200.0,
+            analysis,
+            crate::host::frame::Reach::Around,
+        )
+        .expect("the columns of the analysis asked for");
         let crate::host::frame::Owed::Columns(again) = owed else {
             panic!("{owed:?}")
         };
         assert_eq!((again.start, again.window), (0, analysis.0), "{analysis:?}");
-        let owed =
-            crate::host::frame::columns_owed_of(&held, Some(stft), None, &near, 200.0, analysis)
-                .expect("the span's columns of the analysis asked for");
+        let owed = crate::host::frame::columns_owed_of(
+            &held,
+            Some(stft),
+            None,
+            &near,
+            200.0,
+            analysis,
+            crate::host::frame::Reach::Around,
+        )
+        .expect("the span's columns of the analysis asked for");
         let crate::host::frame::Owed::Columns(shown) = owed else {
             panic!("{owed:?}")
         };
@@ -926,6 +981,7 @@ fn a_spectral_boxs_columns_are_asked_and_placed_under_its_key() {
         &nav,
         200.0,
         (512, 256, 0),
+        crate::host::frame::Reach::Around,
     ) else {
         panic!("the columns are owed")
     };

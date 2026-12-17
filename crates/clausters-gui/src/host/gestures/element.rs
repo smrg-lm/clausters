@@ -131,11 +131,61 @@ pub(super) fn with<R>(
     at: At,
     f: impl FnOnce(&mut dyn Element, &Input) -> R,
 ) -> Option<R> {
+    reach(host, ctx, at, false, f)
+}
+
+/// [`with`] for **a drag's step**, which moves what the element holds and
+/// nothing else of it: the widget is marked held
+/// (`Host::widget_held_mut`), so a frame draws again where what it holds
+/// was and is, as the element says (`Element::in_hand`).
+pub(super) fn step<R>(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    at: At,
+    f: impl FnOnce(&mut dyn Element, &Input) -> R,
+) -> Option<R> {
+    reach(host, ctx, at, true, f)
+}
+
+/// [`with`] for **a question that changes nothing**: the element read as it
+/// stands, and nothing marked.
+pub(super) fn look<R>(
+    host: &Host,
+    ctx: &GestureCtx,
+    at: At,
+    f: impl FnOnce(&dyn Element, &Input) -> R,
+) -> Option<R> {
     let metrics = host.metrics_for(ctx.def_id).at(at.scale);
     let time = time_of(host, ctx, at);
     let mut input = input(&metrics, ctx, at, time);
     input.header = header_slot(host, ctx, at.id);
-    let widget = host.widget_mut(ctx.def_id, at.id)?;
+    let widget = host.window_def(ctx.def_id)?.find(at.id)?;
+    let kind = match at.layer {
+        Some(layer) => widget.layer_body(layer)?,
+        None => &widget.kind,
+    };
+    match kind {
+        WidgetKind::Custom(el) => Some(f(&**el, &input)),
+        _ => None,
+    }
+}
+
+fn reach<R>(
+    host: &mut Host,
+    ctx: &GestureCtx,
+    at: At,
+    held: bool,
+    f: impl FnOnce(&mut dyn Element, &Input) -> R,
+) -> Option<R> {
+    let metrics = host.metrics_for(ctx.def_id).at(at.scale);
+    let time = time_of(host, ctx, at);
+    let mut input = input(&metrics, ctx, at, time);
+    input.header = header_slot(host, ctx, at.id);
+    let widget = if held && at.layer.is_none() {
+        host.widget_held_mut(ctx.def_id, at.id)?
+    } else {
+        host.widget_mut(ctx.def_id, at.id)?
+    };
     let before = widget.kind.content_span();
     let kind = match at.layer {
         Some(layer) => widget.layer_body_mut(layer)?,
@@ -245,7 +295,7 @@ pub(super) fn click(
 /// here, beside `press`, because there is one hit-test rule and an element that
 /// re-implemented it would be a second answer to a question the machine owns.
 pub(super) fn inside(host: &mut Host, ctx: &GestureCtx, at: At, cx: f64, cy: f64) -> bool {
-    with(host, ctx, at, |el, input| {
+    look(host, ctx, at, |el, input| {
         el.hit_area(input).hit(cx, cy, input.metrics.hit_slop)
     })
     .unwrap_or(false)
