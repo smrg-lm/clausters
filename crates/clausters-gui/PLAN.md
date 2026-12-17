@@ -1522,15 +1522,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **The dock composes again what did not change** *(2026-12-14,
-  reviewing the renderer's cost)*. On every frame any pane draws, the dock
-  builds its chrome and floats (`front::dock::picture`), uploads them, and
-  makes a binding for every pane (`Composer::compose`, `Copier::bind`, a
-  bind group a pane a frame), then copies every pane into its surface. The
-  copies stay (a surface keeps nothing past a present); the rest follows
-  what moved. **What it takes:** the chrome built and uploaded when it
-  changed, and a pane's binding kept while its texture is the same one.
-
 - ⬜ **A page asks for more animation frames than it draws** *(2026-12-14,
   the measurement that opened the review of the renderer's cost)*. Playing
   with the mixer open in the editor's page, about 80 animation frames a

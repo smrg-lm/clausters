@@ -44,7 +44,7 @@ use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::{Theme, over};
 
 use crate::gpu::Gpu;
-use crate::host::frame::Copier;
+use crate::host::frame::{Copier, Shifts};
 use crate::host::frame::{Readback, read_back, read_target};
 use crate::host::widget::size::control_box;
 use crate::painter::Painter;
@@ -1952,10 +1952,12 @@ fn measure(
 /// texture into its rectangle, the dividers left in the clear color.
 pub(crate) struct Composer {
     copier: Copier,
-    /// One shift buffer a pane, reused frame to frame.
-    shifts: Vec<wgpu::Buffer>,
-    /// One a pane's dialog layer copied ([`Overlay::dialogs`]).
-    dialog_shifts: Vec<wgpu::Buffer>,
+    /// Where each copy reads its texture: a slot a pane, then one a
+    /// dialog's layer ([`Overlay::dialogs`]), written when one moved.
+    shifts: Shifts,
+    /// The binding of each slot, with the texture it was made for: kept
+    /// while the slot copies the same texture.
+    bound: Vec<Option<(wgpu::TextureView, wgpu::BindGroup)>>,
     /// The dock's own chrome, drawn over the panes.
     chrome: Painter,
     /// What the panes draw over the dock, drawn over the chrome: a batch a
@@ -1973,8 +1975,8 @@ impl Composer {
         let chrome = Painter::new(device, target);
         Self {
             copier: Copier::new(device, target),
-            shifts: Vec::new(),
-            dialog_shifts: Vec::new(),
+            shifts: Shifts::default(),
+            bound: Vec::new(),
             floats: Vec::new(),
             chrome,
             target,
@@ -2001,61 +2003,32 @@ impl Composer {
     ) {
         let (device, queue) = (&dock.device, &dock.queue);
         let size = (dock.config.width, dock.config.height);
+        // the chrome and the floats change with the hand, not with the
+        // panes: what did not change since the last frame is not uploaded
         self.chrome
-            .upload(device, queue, &over.chrome, size.0.max(1), size.1.max(1));
+            .upload_changed(device, queue, &over.chrome, size.0.max(1), size.1.max(1));
         while self.floats.len() < over.floats.len() {
             let painter = Painter::sharing(device, self.target, &self.chrome);
             self.floats.push(painter);
         }
         for (painter, mesh) in self.floats.iter_mut().zip(&over.floats) {
-            painter.upload(device, queue, mesh, size.0.max(1), size.1.max(1));
+            painter.upload_changed(device, queue, mesh, size.0.max(1), size.1.max(1));
         }
-        while self.shifts.len() < panes.len() {
-            self.shifts
-                .push(device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("pane shift"),
-                    size: 16,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
+        // each pane read at its corner, each dialog's layer at its card's
+        for (i, (rect, view)) in panes.iter().enumerate() {
+            self.bind(device, i, view, (-(rect.x as f32), -(rect.y as f32)));
         }
-        let shift_buffer = |device: &wgpu::Device| {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("dialog shift"),
-                size: 16,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
-        };
-        while self.dialog_shifts.len() < over.dialogs.len() {
-            self.dialog_shifts.push(shift_buffer(device));
+        let mut copies = Vec::new();
+        for (k, place) in over.dialogs.iter().enumerate() {
+            let Some((_, view)) = dialogs.iter().find(|(pane, _)| *pane == place.pane) else {
+                continue;
+            };
+            let slot = panes.len() + k;
+            self.bind(device, slot, view, (-place.card.x, -place.card.y));
+            copies.push((place, slot));
         }
-        // each copy reads its layer at the card's corner
-        let copies: Vec<_> = over
-            .dialogs
-            .iter()
-            .zip(&self.dialog_shifts)
-            .filter_map(|(place, shift)| {
-                let (_, view) = dialogs.iter().find(|(pane, _)| *pane == place.pane)?;
-                let offset = [-place.card.x, -place.card.y, 0.0, 0.0];
-                queue.write_buffer(shift, 0, bytemuck::cast_slice(&offset));
-                Some((
-                    place,
-                    self.copier
-                        .bind(device, view, shift.as_entire_buffer_binding()),
-                ))
-            })
-            .collect();
-        let groups: Vec<_> = panes
-            .iter()
-            .zip(&self.shifts)
-            .map(|((rect, view), shift)| {
-                let offset = [-(rect.x as f32), -(rect.y as f32), 0.0, 0.0];
-                queue.write_buffer(shift, 0, bytemuck::cast_slice(&offset));
-                self.copier
-                    .bind(device, view, shift.as_entire_buffer_binding())
-            })
-            .collect();
+        self.shifts.flush(queue);
+        let bound = |slot: usize| &self.bound[slot].as_ref().expect("bound above").1;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("dock pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2074,7 +2047,8 @@ impl Composer {
         });
         pass.set_pipeline(&self.copier.single);
         let (sw, sh) = (size.0.max(1), size.1.max(1));
-        for ((rect, _), group) in panes.iter().zip(&groups) {
+        for (i, (rect, _)) in panes.iter().enumerate() {
+            let group = bound(i);
             // a pane is never drawn past the surface, whatever it was sized
             // to before the surface shrank
             let x = rect.x.min(sw);
@@ -2102,7 +2076,8 @@ impl Composer {
         if !copies.is_empty() {
             pass.set_pipeline(&self.copier.single);
         }
-        for (place, group) in &copies {
+        for &(place, slot) in &copies {
+            let group = bound(slot);
             let (x, y, w, h) = crate::host::frame::clamp_viewport(place.card, sw, sh);
             if w < 1.0 || h < 1.0 {
                 continue;
@@ -2123,6 +2098,32 @@ impl Composer {
         for painter in floats {
             painter.draw(&mut pass);
         }
+    }
+
+    /// **Slot `slot` copies `view`, read `shift` away**: the shift staged,
+    /// and the binding made again only for another texture, or for a shift
+    /// buffer made again.
+    fn bind(
+        &mut self,
+        device: &wgpu::Device,
+        slot: usize,
+        view: &wgpu::TextureView,
+        shift: (f32, f32),
+    ) {
+        if self.shifts.set(device, slot, shift) {
+            self.bound.clear();
+        }
+        if self.bound.len() <= slot {
+            self.bound.resize_with(slot + 1, || None);
+        }
+        if self.bound[slot]
+            .as_ref()
+            .is_some_and(|(kept, _)| kept == view)
+        {
+            return;
+        }
+        let group = self.copier.bind(device, view, self.shifts.binding(slot));
+        self.bound[slot] = Some((view.clone(), group));
     }
 
     /// **The dock's picture, read back**: the panes composed into a

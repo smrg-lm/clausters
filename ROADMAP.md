@@ -104,11 +104,10 @@ number, so one coming or going moves none of the others.
 ## Fixes
 
 - ⬜ **The rest of what the review of the renderer's cost found**
-  *(`crates/clausters-gui/PLAN.md`)*, each on its own: "The dock
-  composes again what did not change" and "A page asks for more
-  animation frames than it draws" (Found by use), and "A whole frame
-  draws and uploads every element again" (Future directions), a design
-  first.
+  *(`crates/clausters-gui/PLAN.md`)*, each on its own: "A page asks for
+  more animation frames than it draws" (Found by use), and "A whole
+  frame draws and uploads every element again" (Future directions), a
+  design first.
 - ⬜ **What the scroll left** *(`crates/clausters-gui/PLAN.md`)*, after
   the review's: "A scroll frame's strips cost most of a whole frame's
   drawing" (Found by use), then "A view that follows asks for its pictures

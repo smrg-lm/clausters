@@ -862,7 +862,10 @@ impl Underlay {
         view: &wgpu::TextureView,
         shift: (i32, i32),
     ) {
-        if self.shifts.set(device, slot, shift) {
+        if self
+            .shifts
+            .set(device, slot, (shift.0 as f32, shift.1 as f32))
+        {
             // a buffer made again: every binding read the old one
             self.bound.clear();
         }
@@ -883,9 +886,10 @@ impl Underlay {
 /// **The offsets the copies read at**: one uniform buffer, a slot of it
 /// each copy, written to the card once a pass ([`Self::flush`]) rather than
 /// once a copy; a frame of what moves copies two a box, and each write is a
-/// staging allocation of its own.
+/// staging allocation of its own. A window's kept picture and a dock's
+/// panes are copied through it.
 #[derive(Default)]
-struct Shifts {
+pub(crate) struct Shifts {
     buffer: Option<wgpu::Buffer>,
     /// Bytes from one slot to the next: the card's alignment of a uniform
     /// binding's offset.
@@ -898,7 +902,7 @@ struct Shifts {
 impl Shifts {
     /// Stages `shift` in `slot`. Answers whether the buffer was made again
     /// (a slot past its end), which unbinds every slot.
-    fn set(&mut self, device: &wgpu::Device, slot: usize, shift: (i32, i32)) -> bool {
+    pub(crate) fn set(&mut self, device: &wgpu::Device, slot: usize, shift: (f32, f32)) -> bool {
         let made = self.buffer.is_none() || slot >= self.staged.len();
         if made {
             let slots = (slot + 1).next_power_of_two().max(32);
@@ -913,7 +917,7 @@ impl Shifts {
             // the new buffer holds nothing: every slot is written again
             self.dirty = Some((0, slots));
         }
-        let value = [shift.0 as f32, shift.1 as f32, 0.0, 0.0];
+        let value = [shift.0, shift.1, 0.0, 0.0];
         if made || self.staged[slot] != value {
             self.staged[slot] = value;
             self.dirty = Some(match self.dirty {
@@ -925,7 +929,7 @@ impl Shifts {
     }
 
     /// The 16 bytes of `slot`, to bind.
-    fn binding(&self, slot: usize) -> wgpu::BufferBinding<'_> {
+    pub(crate) fn binding(&self, slot: usize) -> wgpu::BufferBinding<'_> {
         wgpu::BufferBinding {
             buffer: self.buffer.as_ref().expect("set before bound"),
             offset: self.stride * slot as u64,
@@ -934,7 +938,7 @@ impl Shifts {
     }
 
     /// **Writes the slots staged since the last flush**, in one write.
-    fn flush(&mut self, queue: &wgpu::Queue) {
+    pub(crate) fn flush(&mut self, queue: &wgpu::Queue) {
         let (Some((from, to)), Some(buffer)) = (self.dirty.take(), &self.buffer) else {
             return;
         };

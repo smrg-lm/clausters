@@ -38,6 +38,34 @@ pub struct Painter {
     /// is built on the first batch that needs it, and it has to agree with
     /// the flat one on the format **and** the sample count.
     target: crate::view::Target,
+    /// What [`upload_changed`](Painter::upload_changed) uploaded last, to
+    /// say whether the next is the same; `None` for a painter that uploads
+    /// every time.
+    last: Option<Uploaded>,
+}
+
+/// A batch as it was uploaded: its vertices of each kind, and the
+/// framebuffer they were put in clip space for.
+#[derive(PartialEq)]
+struct Uploaded {
+    size: (u32, u32),
+    flat: Vec<f32>,
+    glyphs: Vec<f32>,
+    images: Vec<f32>,
+}
+
+impl Uploaded {
+    fn of(mesh: &Mesh, size: (u32, u32)) -> Self {
+        Self {
+            size,
+            flat: mesh.flat_vertices().to_vec(),
+            #[cfg(feature = "font-atlas")]
+            glyphs: mesh.glyph_vertices().to_vec(),
+            #[cfg(not(feature = "font-atlas"))]
+            glyphs: Vec::new(),
+            images: mesh.image_vertices().to_vec(),
+        }
+    }
 }
 
 /// One batch's textured vertices -- its glyphs or its pictures: what a
@@ -527,6 +555,7 @@ impl Painter {
             pictures: None,
             picture_sheet: Default::default(),
             target,
+            last: None,
         }
     }
 
@@ -555,6 +584,27 @@ impl Painter {
         fb_h: u32,
     ) -> usize {
         self.upload_at(device, queue, mesh, (0.0, 0.0), (fb_w, fb_h))
+    }
+
+    /// **Uploads `mesh` unless it is what was uploaded last**, for a batch
+    /// drawn on every frame that changes now and then (a dock's chrome):
+    /// the same vertices for the same framebuffer write nothing. Answers the
+    /// bytes written.
+    pub fn upload_changed(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        mesh: &Mesh,
+        fb_w: u32,
+        fb_h: u32,
+    ) -> usize {
+        let now = Uploaded::of(mesh, (fb_w, fb_h));
+        if self.last.as_ref() == Some(&now) {
+            return 0;
+        }
+        let bytes = self.upload(device, queue, mesh, fb_w, fb_h);
+        self.last = Some(now);
+        bytes
     }
 
     /// Uploads `mesh` as [`upload`](Self::upload) does, for a viewport of
@@ -587,6 +637,7 @@ impl Painter {
     ) -> usize {
         let (clip, parts) = clipped(mesh.flat_vertices(), FLOATS_PER_VERTEX, views);
         self.parts = parts;
+        self.last = None;
         let needed = (clip.len() / FLOATS_PER_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
@@ -740,5 +791,34 @@ mod tests {
         assert_eq!(clip.len(), 6 * stride);
         // the second viewport's corner is its own clip space's top-left
         assert_eq!(&clip[6..8], &[((100.0 - 95.0) / 20.0) * 2.0 - 1.0, 1.0]);
+    }
+
+    /// **A batch uploaded again unchanged writes nothing**, and one that
+    /// changed, or the same one for another framebuffer, is written.
+    /// Skipped, and said so, where no adapter answers.
+    #[test]
+    #[cfg(not(target_arch = "wasm32"))]
+    fn an_unchanged_batch_is_not_uploaded_again() {
+        let Ok(gpu) = pollster::block_on(crate::gpu::Gpu::offscreen(64, 64, 1)) else {
+            eprintln!("no adapter on this machine: nothing to upload to");
+            return;
+        };
+        let mut painter = Painter::new(&gpu.device, gpu.target());
+        let mut mesh = Mesh::new();
+        mesh.rect(
+            clausters_gui_draw::rect::Rect::new(1.0, 1.0, 10.0, 10.0),
+            [1.0; 4],
+        );
+        let up = |painter: &mut Painter, mesh: &Mesh, w: u32| {
+            painter.upload_changed(&gpu.device, &gpu.queue, mesh, w, 64)
+        };
+        assert!(up(&mut painter, &mesh, 64) > 0, "the first");
+        assert_eq!(up(&mut painter, &mesh, 64), 0, "the same again");
+        assert!(up(&mut painter, &mesh, 32) > 0, "another framebuffer");
+        mesh.rect(
+            clausters_gui_draw::rect::Rect::new(20.0, 1.0, 10.0, 10.0),
+            [1.0; 4],
+        );
+        assert!(up(&mut painter, &mesh, 32) > 0, "a batch that changed");
     }
 }

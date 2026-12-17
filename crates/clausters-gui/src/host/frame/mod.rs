@@ -33,7 +33,7 @@ mod owed;
 mod scroll;
 mod slots;
 mod underlay;
-pub(crate) use underlay::Copier;
+pub(crate) use underlay::{Copier, Shifts};
 
 use crate::host::diag;
 use clausters_core::analysis::spectra;
