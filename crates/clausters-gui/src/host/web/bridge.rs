@@ -382,6 +382,6 @@ pub fn start() -> GuiBridge {
         outbox: outbox.clone(),
     };
     log("clausters-gui web host starting");
-    event_loop.register_app(WebHosts::new(id, outbox));
+    event_loop.register_app(crate::gpu::Answering(WebHosts::new(id, outbox)));
     bridge
 }

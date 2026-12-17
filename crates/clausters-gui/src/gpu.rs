@@ -578,14 +578,89 @@ pub(crate) fn ask_redraw(window: &dyn winit::window::Window) {
 }
 
 /// **Window `id` is drawing the frame it was asked**: the next ask asks
-/// again. Each front reads it where every event of its windows comes in,
-/// before the frame is drawn, so a frame that asks for the next is heard.
-pub(crate) fn redraw_answered(id: winit::window::WindowId) {
+/// again. Only [`Answering`] calls it, on every `RedrawRequested`.
+fn redraw_answered(id: winit::window::WindowId) {
     if let Some(asked) = ASKED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .as_mut()
     {
         asked.remove(&id);
+    }
+}
+
+/// **An application whose windows' asks are answered**: every event loop
+/// of the crate runs its handler inside this, which hands each event on and
+/// answers [`ask_redraw`] on a `RedrawRequested` before the handler draws,
+/// so a frame that asks for the next is heard. A handler run without it
+/// would draw one frame and never be asked again, which is why the answer
+/// is here and not in each handler (`clausters-checks`, `redraws.rs`, reads
+/// that every loop is run so).
+pub(crate) struct Answering<H>(pub(crate) H);
+
+use winit::application::ApplicationHandler;
+use winit::event_loop::ActiveEventLoop;
+
+// every method handed on, so one winit adds with a default is not
+// silently answered by the default instead of the handler
+#[deny(clippy::missing_trait_methods)]
+impl<H: ApplicationHandler> ApplicationHandler for Answering<H> {
+    fn new_events(&mut self, event_loop: &dyn ActiveEventLoop, cause: winit::event::StartCause) {
+        self.0.new_events(event_loop, cause);
+    }
+
+    fn resumed(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.resumed(event_loop);
+    }
+
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.can_create_surfaces(event_loop);
+    }
+
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.proxy_wake_up(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        window_id: winit::window::WindowId,
+        event: winit::event::WindowEvent,
+    ) {
+        if matches!(event, winit::event::WindowEvent::RedrawRequested) {
+            redraw_answered(window_id);
+        }
+        self.0.window_event(event_loop, window_id, event);
+    }
+
+    fn device_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        device_id: Option<winit::event::DeviceId>,
+        event: winit::event::DeviceEvent,
+    ) {
+        self.0.device_event(event_loop, device_id, event);
+    }
+
+    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.about_to_wait(event_loop);
+    }
+
+    fn suspended(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.suspended(event_loop);
+    }
+
+    fn destroy_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.destroy_surfaces(event_loop);
+    }
+
+    fn memory_warning(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.0.memory_warning(event_loop);
+    }
+
+    fn macos_handler(
+        &mut self,
+    ) -> Option<&mut dyn winit::application::macos::ApplicationHandlerExtMacOS> {
+        self.0.macos_handler()
     }
 }

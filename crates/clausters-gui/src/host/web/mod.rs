@@ -1533,9 +1533,6 @@ impl ApplicationHandler for WebHosts {
     /// thousands -- and asking them is what keeps the routing correct across
     /// every attach and detach without a second index to maintain.
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::RedrawRequested) {
-            crate::gpu::redraw_answered(id);
-        }
         let owner = self
             .apps
             .iter()

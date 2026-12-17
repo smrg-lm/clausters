@@ -168,12 +168,12 @@ impl ApplicationHandler for App {
         self.state = Some(State::new(gpu, factory));
     }
 
-    fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        // the frame asked is being drawn: the next is asked again
-        // ([`crate::gpu::ask_redraw`])
-        if matches!(event, WindowEvent::RedrawRequested) {
-            crate::gpu::redraw_answered(id);
-        }
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        _id: WindowId,
+        event: WindowEvent,
+    ) {
         let Some(state) = self.state.as_mut() else {
             return;
         };
@@ -284,5 +284,7 @@ pub fn run(title: impl Into<String>, factory: ViewFactory) {
         factory: Some(factory),
         state: None,
     };
-    event_loop.run_app(app).expect("run app");
+    event_loop
+        .run_app(crate::gpu::Answering(app))
+        .expect("run app");
 }

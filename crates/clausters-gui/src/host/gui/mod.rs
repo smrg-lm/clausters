@@ -275,7 +275,7 @@ pub fn run(
     let mut app = App::new(host, socket, bus, inflight, false);
     app.proxy = Some(proxy.clone());
     event_loop
-        .run_app(app::Shown { app, events })
+        .run_app(crate::gpu::Answering(app::Shown { app, events }))
         .map_err(|e| e.to_string())
 }
 
@@ -387,7 +387,7 @@ pub fn run_local(
     app.proxy = Some(proxy);
     app.local = Some(replies);
     event_loop
-        .run_app(app::Shown { app, events })
+        .run_app(crate::gpu::Answering(app::Shown { app, events }))
         .map_err(|e| e.to_string())
 }
 
