@@ -12720,3 +12720,24 @@ module of its own.
   (`Painter::upload_at` culls). A pass a box, each with textures of its
   own size, was tried first and dropped: it cost about a millisecond of
   CPU more a frame natively, eight passes against one.
+
+- ✅ **A live frame's submission costs more than its passes** *(2026-12-14,
+  reviewing the renderer's cost)*. Of the 1.3 to 1.5 ms a frame of what
+  moves spends encoding (native, release, the multitrack with its mixer),
+  recording its passes is 0.64 and submitting them about 0.85: the
+  frame's writes to the card (a uniform buffer written for every copy and
+  every box, each box's vertices) and the submission itself. **What it
+  takes:** finding which of them it is, with a timer around each, and
+  making the frame write once what it writes many times (one buffer of
+  offsets read at a dynamic offset, the vertices uploaded once).
+  **Fixed 2026-12-16.** Timed natively in a release build, playing the
+  multitrack with its mixer (eight live boxes): placing the boxes took 0.5
+  ms of the 1.5 the frame spent encoding, and the writes were it, two
+  shifts and the vertices of every box, each a `write_buffer` with its own
+  staging. The shifts of every copy are now slots of one uniform buffer
+  written once a pass (`underlay::Shifts`, each binding a slot's range),
+  and the boxes' vertices one upload with a range a box
+  (`Painter::upload_parts`, `draw_part`): placing went to 0.17 ms and
+  encoding to 1.13. What is left is wgpu's own work over the frame's
+  commands (finishing the encoder 0.4 ms, the submission 0.3), which no
+  write of ours changes.

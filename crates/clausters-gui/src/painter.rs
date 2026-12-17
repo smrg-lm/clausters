@@ -16,6 +16,8 @@ pub struct Painter {
     vertex_buffer: wgpu::Buffer,
     capacity_vertices: u64,
     num_vertices: u32,
+    /// Where each viewport's flat vertices are ([`Painter::upload_parts`]).
+    parts: Vec<std::ops::Range<u32>>,
     /// The glyph vertices of this batch, when the crate was built with a
     /// rasterizer. Absent until the batch first carries a glyph.
     #[cfg(feature = "font-atlas")]
@@ -44,6 +46,8 @@ struct Layer {
     vertex_buffer: wgpu::Buffer,
     capacity_vertices: u64,
     num_vertices: u32,
+    /// Where each viewport's vertices are in the buffer ([`Painter::upload_parts`]).
+    parts: Vec<std::ops::Range<u32>>,
 }
 
 impl Layer {
@@ -60,21 +64,22 @@ impl Layer {
             vertex_buffer,
             capacity_vertices,
             num_vertices: 0,
+            parts: Vec::new(),
         }
     }
 
-    /// `verts`, moved to clip space for a viewport of `fw` x `fh` at `origin`,
-    /// into this layer's buffer: the triangles that reach it ([`to_clip`]).
+    /// `verts`, moved to clip space for each viewport of `views` (a corner
+    /// and a size), one after the other into this layer's buffer: the
+    /// triangles that reach each ([`to_clip`]).
     fn upload(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         verts: &[f32],
-        origin: (f32, f32),
-        fw: f32,
-        fh: f32,
+        views: &[Viewport],
     ) {
-        let clip = to_clip(verts, FLOATS_PER_GLYPH_VERTEX, origin, fw, fh);
+        let (clip, parts) = clipped(verts, FLOATS_PER_GLYPH_VERTEX, views);
+        self.parts = parts;
         let needed = (clip.len() / FLOATS_PER_GLYPH_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
@@ -93,18 +98,45 @@ impl Layer {
         self.num_vertices = needed as u32;
     }
 
-    /// Draws this layer through `sheet`.
-    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sheet: &Shared) {
-        if self.num_vertices == 0 {
+    /// Draws this layer through `sheet`: all of it, or the vertices of
+    /// viewport `part`.
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, sheet: &Shared, part: Option<usize>) {
+        let range = match part {
+            None => 0..self.num_vertices,
+            Some(i) => self.parts.get(i).cloned().unwrap_or(0..0),
+        };
+        if range.is_empty() {
             return;
         }
         if let Some(sheet) = sheet.borrow().as_ref() {
             pass.set_pipeline(&sheet.pipeline);
             pass.set_bind_group(0, &sheet.bind_group, &[]);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            pass.draw(0..self.num_vertices, 0..1);
+            pass.draw(range, 0..1);
         }
     }
+}
+
+/// A viewport a batch is drawn for: its top-left corner in the
+/// framebuffer's pixels, and its size.
+pub type Viewport = ((f32, f32), (u32, u32));
+
+/// `verts` in clip space for each of `views` in turn ([`to_clip`]), and
+/// where each viewport's vertices are among them.
+fn clipped(
+    verts: &[f32],
+    stride: usize,
+    views: &[Viewport],
+) -> (Vec<f32>, Vec<std::ops::Range<u32>>) {
+    let mut clip = Vec::new();
+    let mut parts = Vec::with_capacity(views.len());
+    for &(origin, size) in views {
+        let from = (clip.len() / stride) as u32;
+        let (fw, fh) = (size.0.max(1) as f32, size.1.max(1) as f32);
+        clip.extend(to_clip(verts, stride, origin, fw, fh));
+        parts.push(from..(clip.len() / stride) as u32);
+    }
+    (clip, parts)
 }
 
 /// **`verts` in clip space** for a viewport of `fw` x `fh` whose corner is
@@ -487,6 +519,7 @@ impl Painter {
             vertex_buffer,
             capacity_vertices,
             num_vertices: 0,
+            parts: Vec::new(),
             #[cfg(feature = "font-atlas")]
             text: None,
             #[cfg(feature = "font-atlas")]
@@ -537,8 +570,23 @@ impl Painter {
         origin: (f32, f32),
         size: (u32, u32),
     ) -> usize {
-        let (fw, fh) = (size.0.max(1) as f32, size.1.max(1) as f32);
-        let clip = to_clip(mesh.flat_vertices(), FLOATS_PER_VERTEX, origin, fw, fh);
+        self.upload_parts(device, queue, mesh, &[(origin, size)])
+    }
+
+    /// Uploads `mesh` for each viewport of `views` in turn, into one buffer
+    /// a layer, so a frame that draws a batch into several boxes writes to
+    /// the card once a layer rather than once a box: each box then draws
+    /// its own range ([`draw_part`](Self::draw_part)). Answers the bytes
+    /// written.
+    pub fn upload_parts(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        mesh: &Mesh,
+        views: &[Viewport],
+    ) -> usize {
+        let (clip, parts) = clipped(mesh.flat_vertices(), FLOATS_PER_VERTEX, views);
+        self.parts = parts;
         let needed = (clip.len() / FLOATS_PER_VERTEX) as u64;
         if needed > self.capacity_vertices {
             self.capacity_vertices = needed.next_power_of_two();
@@ -556,13 +604,13 @@ impl Painter {
         }
         self.num_vertices = needed as u32;
         #[cfg(feature = "font-atlas")]
-        self.upload_glyphs(device, queue, mesh, origin, fw, fh);
-        self.upload_pictures(device, queue, mesh, origin, fw, fh);
-        let pictures = mesh.image_vertices().len();
+        self.upload_glyphs(device, queue, mesh, views);
+        self.upload_pictures(device, queue, mesh, views);
+        let pictures = mesh.image_vertices().len() * views.len();
         let glyphs = {
             #[cfg(feature = "font-atlas")]
             {
-                mesh.glyph_vertices().len()
+                mesh.glyph_vertices().len() * views.len()
             }
             #[cfg(not(feature = "font-atlas"))]
             {
@@ -581,20 +629,19 @@ impl Painter {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         mesh: &Mesh,
-        origin: (f32, f32),
-        fw: f32,
-        fh: f32,
+        views: &[Viewport],
     ) {
         let verts = mesh.glyph_vertices();
         if verts.is_empty() {
             if let Some(text) = &mut self.text {
                 text.num_vertices = 0;
+                text.parts.clear();
             }
             return;
         }
         self.text
             .get_or_insert_with(|| Layer::new(device))
-            .upload(device, queue, verts, origin, fw, fh);
+            .upload(device, queue, verts, views);
         // The window's sheet, made on the first letter any of its batches
         // carries, and brought up to what the cache has rasterized since.
         let target = self.target;
@@ -613,20 +660,19 @@ impl Painter {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         mesh: &Mesh,
-        origin: (f32, f32),
-        fw: f32,
-        fh: f32,
+        views: &[Viewport],
     ) {
         let verts = mesh.image_vertices();
         if verts.is_empty() {
             if let Some(pictures) = &mut self.pictures {
                 pictures.num_vertices = 0;
+                pictures.parts.clear();
             }
             return;
         }
         self.pictures
             .get_or_insert_with(|| Layer::new(device))
-            .upload(device, queue, verts, origin, fw, fh);
+            .upload(device, queue, verts, views);
         let target = self.target;
         clausters_gui_draw::image::with(|atlas| {
             let source = SheetSource::from(&**atlas);
@@ -638,19 +684,61 @@ impl Painter {
     }
 
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if self.num_vertices > 0 {
+        self.draw_range(pass, None);
+    }
+
+    /// Draws what [`upload_parts`](Self::upload_parts) uploaded for viewport
+    /// `part`.
+    pub fn draw_part(&self, pass: &mut wgpu::RenderPass<'_>, part: usize) {
+        self.draw_range(pass, Some(part));
+    }
+
+    fn draw_range(&self, pass: &mut wgpu::RenderPass<'_>, part: Option<usize>) {
+        let flat = match part {
+            None => 0..self.num_vertices,
+            Some(i) => self.parts.get(i).cloned().unwrap_or(0..0),
+        };
+        if !flat.is_empty() {
             pass.set_pipeline(&self.pipeline);
             pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            pass.draw(0..self.num_vertices, 0..1);
+            pass.draw(flat, 0..1);
         }
         // the pictures of this batch over its flat geometry, and its glyphs
         // over both: one bind group and one draw each for the whole window
         if let Some(pictures) = &self.pictures {
-            pictures.draw(pass, &self.picture_sheet);
+            pictures.draw(pass, &self.picture_sheet, part);
         }
         #[cfg(feature = "font-atlas")]
         if let Some(text) = &self.text {
-            text.draw(pass, &self.sheet);
+            text.draw(pass, &self.sheet, part);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **One upload for several viewports**: each viewport's triangles, in
+    /// clip space for it, one range after the other, and a triangle that
+    /// reaches no viewport in none of them.
+    #[test]
+    fn a_batch_for_several_viewports_is_one_range_each() {
+        let stride = 2;
+        // a triangle at the left, one at the right
+        let verts = [
+            0.0, 0.0, 10.0, 0.0, 0.0, 10.0, //
+            100.0, 0.0, 110.0, 0.0, 100.0, 10.0,
+        ];
+        let views = [
+            ((0.0, 0.0), (20, 20)),
+            ((95.0, 0.0), (20, 20)),
+            ((50.0, 50.0), (5, 5)),
+        ];
+        let (clip, parts) = clipped(&verts, stride, &views);
+        assert_eq!(parts, vec![0..3, 3..6, 6..6]);
+        assert_eq!(clip.len(), 6 * stride);
+        // the second viewport's corner is its own clip space's top-left
+        assert_eq!(&clip[6..8], &[((100.0 - 95.0) / 20.0) * 2.0 - 1.0, 1.0]);
     }
 }

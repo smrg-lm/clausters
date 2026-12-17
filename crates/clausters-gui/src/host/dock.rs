@@ -2039,7 +2039,11 @@ impl Composer {
                 let (_, view) = dialogs.iter().find(|(pane, _)| *pane == place.pane)?;
                 let offset = [-place.card.x, -place.card.y, 0.0, 0.0];
                 queue.write_buffer(shift, 0, bytemuck::cast_slice(&offset));
-                Some((place, self.copier.bind(device, view, shift)))
+                Some((
+                    place,
+                    self.copier
+                        .bind(device, view, shift.as_entire_buffer_binding()),
+                ))
             })
             .collect();
         let groups: Vec<_> = panes
@@ -2048,7 +2052,8 @@ impl Composer {
             .map(|((rect, view), shift)| {
                 let offset = [-(rect.x as f32), -(rect.y as f32), 0.0, 0.0];
                 queue.write_buffer(shift, 0, bytemuck::cast_slice(&offset));
-                self.copier.bind(device, view, shift)
+                self.copier
+                    .bind(device, view, shift.as_entire_buffer_binding())
             })
             .collect();
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

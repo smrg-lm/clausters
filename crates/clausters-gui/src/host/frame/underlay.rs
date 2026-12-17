@@ -225,13 +225,13 @@ impl Copier {
         }
     }
 
-    /// **A binding of `view`, read `shift` texels away** through `shift`, a
-    /// uniform buffer of 16 bytes the caller writes the offset into.
+    /// **A binding of `view`, read `shift` texels away** through `shift`, 16
+    /// bytes of a uniform buffer the caller writes the offset into.
     pub(crate) fn bind(
         &self,
         device: &wgpu::Device,
         view: &wgpu::TextureView,
-        shift: &wgpu::Buffer,
+        shift: wgpu::BufferBinding<'_>,
     ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("copy bg"),
@@ -243,7 +243,7 @@ impl Copier {
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: shift.as_entire_binding(),
+                    resource: wgpu::BindingResource::Buffer(shift),
                 },
             ],
         })
@@ -260,13 +260,15 @@ pub(crate) struct Underlay {
     /// The atlas the frame's boxes are packed into ([`pack`]), about the
     /// size they need ([`atlas_size`], [`serves`]).
     atlas: Option<Atlas>,
-    /// What draws the live layers into each box.
-    painters: Vec<Painter>,
+    /// What draws the live layers into the boxes, each its own range of
+    /// one upload ([`Painter::upload_parts`]).
+    painter: Option<Painter>,
     /// Where each box of the frame lies in the atlas.
     at: Vec<(u32, u32)>,
-    /// The offsets each copy reads at, one buffer a copy, and the binding
-    /// of each with the texture it copies, as of the textures' `epoch`.
-    shifts: Vec<wgpu::Buffer>,
+    /// The offsets each copy reads at, a slot each of one buffer written
+    /// once a pass ([`Shifts`]), and the binding of each slot with the
+    /// texture it copies, as of the textures' `epoch`.
+    shifts: Shifts,
     bound: Vec<Option<(u64, wgpu::BindGroup)>>,
     /// Counts the textures made: a binding of an older one is made again.
     epoch: u64,
@@ -452,9 +454,9 @@ impl Underlay {
             target,
             held: None,
             atlas: None,
-            painters: Vec::new(),
+            painter: None,
             at: Vec::new(),
-            shifts: Vec::new(),
+            shifts: Shifts::default(),
             bound: Vec::new(),
             epoch: 0,
             boxes: Vec::new(),
@@ -483,6 +485,7 @@ impl Underlay {
         }
         let view = self.held.as_ref().expect("made above").view.clone();
         self.binding(device, queue, 0, &view, (0, 0));
+        self.shifts.flush(queue);
         view
     }
 
@@ -535,6 +538,7 @@ impl Underlay {
         for (j, shift) in shifts.iter().enumerate() {
             self.binding(device, queue, shifted(j), &picture, (-shift.dx, 0));
         }
+        self.shifts.flush(queue);
         let mut pass = super::begin_into(encoder, &spare, None, Some(wgpu::Color::TRANSPARENT));
         pass.set_pipeline(&self.copier.single);
         pass.set_bind_group(0, self.bound(0), &[]);
@@ -637,6 +641,7 @@ impl Underlay {
             &from,
             (-(b[0] as i32), -(b[1] as i32)),
         );
+        self.shifts.flush(queue);
         let mut pass = super::begin_into(encoder, &into, None, None);
         let [x, y, w, h] = b;
         pass.set_pipeline(&self.copier.single);
@@ -659,6 +664,7 @@ impl Underlay {
         self.epoch += 1;
         let view = self.held.as_ref().expect("swapped in").view.clone();
         self.binding(device, queue, 0, &view, (0, 0));
+        self.shifts.flush(queue);
         self.drew_picture();
     }
 
@@ -705,22 +711,20 @@ impl Underlay {
             });
         }
         let resolved = self.atlas.as_ref().expect("made above").resolved.clone();
-        while self.painters.len() < boxes.len() {
-            self.painters
-                .push(Painter::sharing(device, self.target, base));
-        }
         for (i, (b, &(ax, ay))) in boxes.iter().zip(&at).enumerate() {
             let shift = (b[0] as i32 - ax as i32, b[1] as i32 - ay as i32);
             self.binding(device, queue, under(i), &picture, shift);
             self.binding(device, queue, out(i), &resolved, (-shift.0, -shift.1));
-            self.painters[i].upload_at(
-                device,
-                queue,
-                live,
-                (b[0] as f32, b[1] as f32),
-                (b[2], b[3]),
-            );
         }
+        self.shifts.flush(queue);
+        let views: Vec<_> = boxes
+            .iter()
+            .map(|b| ((b[0] as f32, b[1] as f32), (b[2], b[3])))
+            .collect();
+        let target = self.target;
+        self.painter
+            .get_or_insert_with(|| Painter::sharing(device, target, base))
+            .upload_parts(device, queue, live, &views);
         self.at = at;
         self.placed = true;
         true
@@ -743,7 +747,9 @@ impl Underlay {
             pass.set_pipeline(&self.copier.multi);
             pass.set_bind_group(0, self.bound(under(i)), &[]);
             pass.draw(0..3, 0..1);
-            self.painters[i].draw(pass);
+            if let Some(painter) = &self.painter {
+                painter.draw_part(pass, i);
+            }
         }
         if let Some(atlas) = &self.atlas {
             whole(pass, atlas.size);
@@ -851,31 +857,93 @@ impl Underlay {
     fn binding(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        _queue: &wgpu::Queue,
         slot: usize,
         view: &wgpu::TextureView,
         shift: (i32, i32),
     ) {
-        while self.shifts.len() <= slot {
-            self.shifts
-                .push(device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some("kept picture shift"),
-                    size: 16,
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
-            self.bound.push(None);
+        if self.shifts.set(device, slot, shift) {
+            // a buffer made again: every binding read the old one
+            self.bound.clear();
         }
-        let offset = [shift.0 as f32, shift.1 as f32, 0.0, 0.0];
-        queue.write_buffer(&self.shifts[slot], 0, bytemuck::cast_slice(&offset));
+        if self.bound.len() <= slot {
+            self.bound.resize_with(slot + 1, || None);
+        }
         if self.bound[slot]
             .as_ref()
             .is_some_and(|(epoch, _)| *epoch == self.epoch)
         {
             return;
         }
-        let group = self.copier.bind(device, view, &self.shifts[slot]);
+        let group = self.copier.bind(device, view, self.shifts.binding(slot));
         self.bound[slot] = Some((self.epoch, group));
+    }
+}
+
+/// **The offsets the copies read at**: one uniform buffer, a slot of it
+/// each copy, written to the card once a pass ([`Self::flush`]) rather than
+/// once a copy; a frame of what moves copies two a box, and each write is a
+/// staging allocation of its own.
+#[derive(Default)]
+struct Shifts {
+    buffer: Option<wgpu::Buffer>,
+    /// Bytes from one slot to the next: the card's alignment of a uniform
+    /// binding's offset.
+    stride: u64,
+    /// What each slot holds, and the slots written since the last flush.
+    staged: Vec<[f32; 4]>,
+    dirty: Option<(usize, usize)>,
+}
+
+impl Shifts {
+    /// Stages `shift` in `slot`. Answers whether the buffer was made again
+    /// (a slot past its end), which unbinds every slot.
+    fn set(&mut self, device: &wgpu::Device, slot: usize, shift: (i32, i32)) -> bool {
+        let made = self.buffer.is_none() || slot >= self.staged.len();
+        if made {
+            let slots = (slot + 1).next_power_of_two().max(32);
+            self.stride = u64::from(device.limits().min_uniform_buffer_offset_alignment).max(16);
+            self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("kept picture shifts"),
+                size: self.stride * slots as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+            self.staged.resize(slots, [0.0; 4]);
+            // the new buffer holds nothing: every slot is written again
+            self.dirty = Some((0, slots));
+        }
+        let value = [shift.0 as f32, shift.1 as f32, 0.0, 0.0];
+        if made || self.staged[slot] != value {
+            self.staged[slot] = value;
+            self.dirty = Some(match self.dirty {
+                Some((from, to)) => (from.min(slot), to.max(slot + 1)),
+                None => (slot, slot + 1),
+            });
+        }
+        made
+    }
+
+    /// The 16 bytes of `slot`, to bind.
+    fn binding(&self, slot: usize) -> wgpu::BufferBinding<'_> {
+        wgpu::BufferBinding {
+            buffer: self.buffer.as_ref().expect("set before bound"),
+            offset: self.stride * slot as u64,
+            size: wgpu::BufferSize::new(16),
+        }
+    }
+
+    /// **Writes the slots staged since the last flush**, in one write.
+    fn flush(&mut self, queue: &wgpu::Queue) {
+        let (Some((from, to)), Some(buffer)) = (self.dirty.take(), &self.buffer) else {
+            return;
+        };
+        let stride = self.stride as usize;
+        let mut bytes = vec![0u8; (to - from) * stride];
+        for (k, slot) in self.staged[from..to].iter().enumerate() {
+            bytes[k * stride..k * stride + 16].copy_from_slice(bytemuck::cast_slice(slot));
+        }
+        queue.write_buffer(buffer, (from * stride) as u64, &bytes);
     }
 }
 

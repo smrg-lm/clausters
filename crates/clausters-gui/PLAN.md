@@ -1522,16 +1522,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **A live frame's submission costs more than its passes** *(2026-12-14,
-  reviewing the renderer's cost)*. Of the 1.3 to 1.5 ms a frame of what
-  moves spends encoding (native, release, the multitrack with its mixer),
-  recording its passes is 0.64 and submitting them about 0.85: the
-  frame's writes to the card (a uniform buffer written for every copy and
-  every box, each box's vertices) and the submission itself. **What it
-  takes:** finding which of them it is, with a timer around each, and
-  making the frame write once what it writes many times (one buffer of
-  offsets read at a dynamic offset, the vertices uploaded once).
-
 - ⬜ **Each tick asks every widget for its needs twice** *(2026-12-14,
   reviewing the renderer's cost)*. With the mixer open a tick reads every
   tree's needs for the reasons the window ticks (`Host::tree_demand`, 85 to
