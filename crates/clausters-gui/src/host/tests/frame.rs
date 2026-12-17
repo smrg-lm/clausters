@@ -444,9 +444,12 @@ fn a_scrolled_frame_is_the_whole_frame() {
         &format!(
             r#"{{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":1,"sample_rate":48000}}}},
                 "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
-                    "axes":{{"x":{{"sample_rate":48000}}}},"data":[{}]}}]}},
+                    "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},
+               {{"id":10,"type":"pane","weight":2,"axes":{{"x":{{"link":1,"sample_rate":48000}}}},
+                "children":[{{"id":11,"type":"signal","view":"spectrogram","channels":1,
+                    "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},
                {{"id":6,"#,
-            take.join(",")
+            take = take.join(",")
         ),
     );
     let (w, h) = (1400, 800);
@@ -546,6 +549,7 @@ fn a_scrolled_frame_is_the_whole_frame() {
             )
         };
         assert_eq!(draw(&host, 0.0, false), Drawn::Whole);
+        let heavy_before = crate::host::frame::heavy_rects_drawn();
         let mut at = 0.0;
         for clock in [60_000.0, 61_000.0, 61_330.0, 75_000.0] {
             at = clock;
@@ -560,6 +564,10 @@ fn a_scrolled_frame_is_the_whole_frame() {
                 "{samples} samples, at {at}: the picture moved"
             );
         }
+        assert!(
+            crate::host::frame::heavy_rects_drawn() > heavy_before,
+            "{samples} samples: a strip over the spectrogram was drawn in a pass of its own"
+        );
         let rect = PaneRect { x: 0, y: 0, w, h };
         let views = [(rect, pane.pane_view().expect("a pane"))];
         let readback = Composer::new(&dock.device, dock.config.format)

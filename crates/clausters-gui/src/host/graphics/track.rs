@@ -26,7 +26,9 @@ use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
+use clausters_gui_draw::paint::Mesh;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Theme;
 
 /// A piano-roll note. Re-exported from [`super::pianoroll`], the module that
 /// owns the note model and the drawing/hit-test primitives -- a clip's roll and
@@ -615,6 +617,35 @@ pub fn draw(
     // axis starts its body at the same x. What the track puts in that band is
     // its own (a name, and the controls it offers).
     let band = timeline::gutter_band(rect, indent);
+    // a header out of the clip draws nothing of itself: a strip of the
+    // body a scroll draws again asks no name and no controls
+    let shown = mesh.clip().is_none_or(|c| {
+        c.x < band.x + band.w && band.x < c.x + c.w && c.y < band.y + band.h && band.y < c.y + c.h
+    });
+    if shown {
+        draw_band(mesh, m, theme, rect, band, label, header, indent, selected);
+    }
+    let body = track_body(rect, ruler, indent, m);
+    if body.w > 0.0 && body.h > 0.0 {
+        mesh.rect(body, theme.track);
+        mesh.border(body, m.divider_w, theme.frame);
+    }
+}
+
+/// **The header band of [`draw`]**: its ground, the track's color, the
+/// selection's wash, the name and the controls.
+#[allow(clippy::too_many_arguments)] // `draw`'s own, handed on
+fn draw_band(
+    mesh: &mut Mesh,
+    m: &Metrics,
+    theme: &Theme,
+    rect: Rect,
+    band: Rect,
+    label: Option<&str>,
+    header: &Header,
+    indent: f32,
+    selected: bool,
+) {
     mesh.rect(band, theme.header);
     let parts = header_parts(band, header, m);
     let band = own_band(band, header, m);
@@ -648,11 +679,6 @@ pub fn draw(
         timeline::gutter_band(rect, indent),
         header,
     );
-    let body = track_body(rect, ruler, indent, m);
-    if body.w > 0.0 && body.h > 0.0 {
-        mesh.rect(body, theme.track);
-        mesh.border(body, m.divider_w, theme.frame);
-    }
 }
 
 /// Draws one clip's own box into the rectangle the layout placed it at: its
@@ -1088,6 +1114,36 @@ pub(crate) fn draw_take(
 mod tests {
 
     use super::*;
+
+    /// **A header out of the clip draws nothing of itself**: a track drawn
+    /// clipped to its body is its body's picture alone.
+    #[test]
+    fn a_header_out_of_the_clip_draws_nothing() {
+        let (m, theme) = (Metrics::default(), Theme::default());
+        let rect = Rect::new(0.0, 0.0, 400.0, 60.0);
+        let body = track_body(rect, false, 120.0, &m);
+        let clip = Rect::new(body.x + 50.0, 0.0, 100.0, 60.0);
+        let header = Header {
+            w: Some(120.0),
+            ..Header::default()
+        };
+        let mut drawn = Mesh::new();
+        drawn.set_clip(Some(clip));
+        draw(
+            &mut Draw::new(&mut drawn, &m, &theme),
+            rect,
+            Some("strings"),
+            &header,
+            false,
+            120.0,
+            true,
+        );
+        let mut alone = Mesh::new();
+        alone.set_clip(Some(clip));
+        alone.rect(body, theme.track);
+        alone.border(body, m.divider_w, theme.frame);
+        assert_eq!(drawn.triangle_bounds(), alone.triangle_bounds());
+    }
     use clausters_gui_draw::paint::Mesh;
     use clausters_gui_draw::theme::Theme;
 

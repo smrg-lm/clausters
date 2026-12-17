@@ -728,6 +728,33 @@ pub(crate) fn measuring<R>(lay_out: impl FnOnce() -> R) -> R {
     out
 }
 
+/// **A layout pass, named to be entered again** ([`Again`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Pass(u64);
+
+/// The layout pass begun last.
+pub(crate) fn last_pass() -> Pass {
+    Pass(PASSES.get())
+}
+
+/// **A layout pass entered again** while it lives: a frame drawn over the
+/// layout it was placed in asks the sizes that layout measured (a scroll's
+/// content, under its bars) and measures none of them again, since nothing
+/// a size reads changes between the two ([`Measured`]).
+pub(crate) struct Again(u64);
+
+impl Again {
+    pub(crate) fn enter(pass: Pass) -> Self {
+        Self(PASS.replace(pass.0))
+    }
+}
+
+impl Drop for Again {
+    fn drop(&mut self) {
+        PASS.set(self.0);
+    }
+}
+
 /// Which end of a widget's range a fitting walk is asking for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Want {
@@ -968,6 +995,20 @@ mod tests {
     /// The smallest size it still says what it is at, same conditions.
     fn keeps(json: &str) -> Natural {
         tree(json).floor_size(&Metrics::default(), 1.0)
+    }
+
+    /// **A pass entered again is the pass it names**, while it lives, and
+    /// the pass that ran before it after: a frame drawn over a layout asks
+    /// what that layout measured.
+    #[test]
+    fn a_pass_entered_again_is_the_one_it_names() {
+        let laid = measuring(last_pass);
+        assert_eq!(PASS.get(), 0, "outside a pass");
+        {
+            let _again = Again::enter(laid);
+            assert_eq!(Pass(PASS.get()), laid);
+        }
+        assert_eq!(PASS.get(), 0, "left as it was");
     }
 
     /// **A floor is settled against what was wanted**, so no caller has to

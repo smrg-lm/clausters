@@ -30,12 +30,16 @@ mod dialog_layer;
 pub(crate) mod draw;
 pub(crate) mod items;
 mod owed;
+mod rects;
+#[cfg(test)]
+pub(crate) use rects::heavy_rects_drawn;
 mod scroll;
 mod slots;
 mod underlay;
 pub(crate) use underlay::{Copier, Shifts};
 
 use crate::host::diag;
+use crate::host::widget::size;
 use clausters_core::analysis::spectra;
 use dialog_layer::{DialogLayer, FloatDialog};
 pub(crate) use draw::StatusReadings;
@@ -1532,6 +1536,9 @@ struct Laid<'a> {
     /// Where each element with a live layer was placed, or `None` when one
     /// of them cannot be found again from the root.
     places: Option<Vec<LivePlace>>,
+    /// The layout pass it was placed in, which the picture drawn over it
+    /// enters again ([`size::Again`]).
+    pass: size::Pass,
 }
 
 impl Laid<'_> {
@@ -1562,6 +1569,7 @@ fn lay_out<'a>(tree: &'a Widget, inputs: &FrameInputs, (fb_w, fb_h): (u32, u32))
     // so the layout of a multitrack follows the zoom and the pan.
     let laying = web_time::Instant::now();
     let placed = layout::layout_over(area, inputs.float, tree, inputs.metrics);
+    let pass = size::last_pass();
     let layout = laying.elapsed();
     // **What moves, apart**: the window's live layers, kept by the placements
     // they were drawn in so the next tick can draw them alone.
@@ -1577,6 +1585,7 @@ fn lay_out<'a>(tree: &'a Widget, inputs: &FrameInputs, (fb_w, fb_h): (u32, u32))
         placed,
         layout,
         places,
+        pass,
     }
 }
 
@@ -1594,6 +1603,7 @@ fn picture_of(
     within: Option<Rect>,
 ) -> Picture {
     let (window, bar, menu_bar, area) = (laid.window, laid.bar, laid.menu_bar, laid.area);
+    let _pass = size::Again::enter(laid.pass);
     let layout_time = laid.layout;
     let mut placed = laid.placed.clone();
     if let Some(within) = within {

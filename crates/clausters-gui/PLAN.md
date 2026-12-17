@@ -1503,20 +1503,21 @@ holds what is open.
     rects cover most of the window, draw it whole; otherwise draw the rects
     and the live layer over the result. A scroll is the same frame with a
     move first: its strips are its rects.
-  - **The rects drawn in one walk, into one atlas.** Every rect of a frame
-    is packed into one texture, as the live boxes are (`underlay::pack`):
-    one walk of the placed tree draws each widget once for each rect it
-    reaches and skips the ones that reach none, one upload, one pass
-    multisampled and resolved, one copy of each rect into the kept picture.
-    It replaces the scroll's pass a strip, which is how "A scroll frame's
-    strips cost most of a whole frame's drawing" (Found by use) is fixed.
+  - **The rects drawn into one atlas** *(shipped 2026-12-16 with the
+    scroll's strips, `frame::rects`)*. Every rect of a frame is packed into
+    one texture, as the live boxes are (`underlay::pack`): each rect is a
+    walk of the placed tree in the frame's order with its clips narrowed,
+    the widgets that reach none skipped, and what a widget asks of more
+    than its rect asked once a frame; one upload, one pass multisampled
+    and resolved (a rect with a heavy view in a pass of its own, its
+    framing being one uniform), one copy of each rect into the picture.
   - **Checked against the whole frame.** A test drives the multitrack with
     its mixer, the audio editor and a window of controls through changes
     (a selection, a toggle, a value set, a hover, a focus, a panel shown)
     and compares each frame of parts with the window drawn whole, as
     `a_scrolled_frame_is_the_whole_frame` does for a scroll.
   **The steps**, each measured on the multitrack with its mixer: (1) the
-  rects in one walk and one atlas, the scroll moved onto it; (2) the
+  rects in one atlas, the scroll moved onto it (shipped); (2) the
   damage marked at the host's doors, the whole window by default;
   (3) `Wanted::Parts` and the test against the whole frame; (4) the doors
   a hand uses most narrowed to their widget (a gesture, a set, a tick),
@@ -1564,15 +1565,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **A scroll frame's strips cost most of a whole frame's drawing**
-  *(2026-12-15, measuring the scroll)*. A frame that moves a view following
-  the cursor draws four strips (the ruler's ends and the lanes'), each a
-  walk of the whole placed tree with its clips narrowed: 3.4 ms in a release
-  build for the multitrack with its mixer, of which the multitrack's own
-  drawing in the strips is 0.25 to 0.7 ms and the scroll bars, the views'
-  chrome and the overlays' walks about as much again, against 4.4 for the
-  whole picture; the card is where it saves (45% busy to 32%). **What it
-  takes:** the first step of "A whole frame draws and uploads every element
-  again" (Future directions, designed): every rect of a frame drawn in one
-  walk into one atlas, the elements that reach no rect never asked.

@@ -12795,3 +12795,34 @@ module of its own.
   multitrack with its mixer, four takes playing, 5 s after it settled:
   81 to 86 requests a second for 52 to 56 frames, 30 of them cancelled,
   became 58 requests for 58 frames, none cancelled.
+
+- ✅ **A scroll frame's strips cost most of a whole frame's drawing**
+  *(2026-12-15, measuring the scroll)*. A frame that moves a view following
+  the cursor draws four strips (the ruler's ends and the lanes'), each a
+  walk of the whole placed tree with its clips narrowed: 3.4 ms in a release
+  build for the multitrack with its mixer, of which the multitrack's own
+  drawing in the strips is 0.25 to 0.7 ms and the scroll bars, the views'
+  chrome and the overlays' walks about as much again, against 4.4 for the
+  whole picture; the card is where it saves (45% busy to 32%). **What it
+  takes:** the first step of "A whole frame draws and uploads every element
+  again" (Future directions, designed): every rect of a frame drawn in one
+  walk into one atlas, the elements that reach no rect never asked.
+  **Fixed 2026-12-16.** The strips are rects of the picture drawn again
+  (`frame::rects`): packed into one atlas, uploaded once and drawn in one
+  pass, the scroll's move in the same submission, where each strip was an
+  upload, a pass and a submission of its own. The walks were not what
+  cost: a walk skips the widgets that reach no strip, and what the
+  widgets that reach one asked beyond it was what each strip paid again.
+  So each strip is still its own walk in the frame's order, and what is
+  beyond the strip is asked once: the picture enters its layout's pass
+  again (`size::Again`), so a scroll's content under its bars is not
+  measured again; a trace's merge of its body, decided over the whole
+  span, is asked once a frame (`trace::answering_once`); a track's
+  header out of the clip is not drawn; and a curve's level stretch is
+  one line rather than a line a column (six resting automation curves
+  were 10,000 lines a whole frame). Joining strips that cost more as
+  walks than as pixels (`JOIN_SHARE`) makes the ruler's and the lanes'
+  ends one column each side. Measured as before, release, the multitrack
+  with its mixer following the cursor: a scroll frame's drawing 3.4 ms
+  to 2.55, its card work 1.75 ms to 1.32, the mean drawing of all frames
+  1.95 ms to 1.43, the card busy 33% to 31%.

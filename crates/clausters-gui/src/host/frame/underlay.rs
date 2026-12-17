@@ -265,13 +265,9 @@ pub(crate) struct Underlay {
     painter: Option<Painter>,
     /// Where each box of the frame lies in the atlas.
     at: Vec<(u32, u32)>,
-    /// The offsets each copy reads at, a slot each of one buffer written
-    /// once a pass ([`Shifts`]), and the binding of each slot with the
-    /// texture it copies, as of the textures' `epoch`.
+    /// The offsets each copy reads at and the binding of each, a slot each
+    /// of one buffer written once a pass ([`Shifts`]).
     shifts: Shifts,
-    bound: Vec<Option<(u64, wgpu::BindGroup)>>,
-    /// Counts the textures made: a binding of an older one is made again.
-    epoch: u64,
     /// The boxes of the frame being encoded, in the window's pixels.
     boxes: Vec<PxBox>,
     /// The boxes are drawn through the atlas, the multisampled way.
@@ -288,10 +284,11 @@ pub(crate) struct Underlay {
     /// picture into (a copy cannot read and write one texture), the two
     /// swapped once it has ([`Self::end_scroll`]).
     spare: Option<Held>,
-    /// The texture a scroll's strip is drawn in, multisampled and resolved,
-    /// and what draws the strip's two batches into it.
-    strip: Option<Atlas>,
-    strip_painters: Vec<Painter>,
+    /// The atlas the rects a frame draws again are drawn in, multisampled
+    /// and resolved ([`super::rects`]), and what draws their two batches
+    /// into it, a range a rect.
+    rects: Option<Atlas>,
+    rects_painters: Vec<Painter>,
 }
 
 /// The picture's texture at one size; the binding in slot 0 copies it whole.
@@ -325,12 +322,18 @@ fn out(i: usize) -> usize {
     2 + 2 * i
 }
 
-/// The binding that copies a scroll's strip into its place in the picture.
-const STRIP: usize = 1 + 2 * MAX_BOXES;
+/// The first binding that copies a rect drawn again into its place in the
+/// picture, one a rect.
+const RECTS: usize = 1 + 2 * MAX_BOXES;
+
+/// The binding that copies rect `i` of the atlas into the picture.
+fn rect_slot(i: usize) -> usize {
+    RECTS + i
+}
 
 /// The binding that copies the picture into the moved rect `j` of a scroll.
 fn shifted(j: usize) -> usize {
-    STRIP + 1 + j
+    RECTS + super::rects::MAX_RECTS + j
 }
 
 /// Device pixels the atlas grows by, so boxes that change their size by a
@@ -358,7 +361,7 @@ fn serves(have: (u32, u32), need: (u32, u32), limit: u32) -> bool {
 
 /// Boxes packed into an atlas: the corner of each, and the extent they
 /// cover.
-type Packed = (Vec<(u32, u32)>, (u32, u32));
+pub(super) type Packed = (Vec<(u32, u32)>, (u32, u32));
 
 /// **Where boxes of `sizes` lie in an atlas**, packed bottom-left on a
 /// skyline, the tallest first: the corner of each, in the order given, and
@@ -372,7 +375,7 @@ type Packed = (Vec<(u32, u32)>, (u32, u32));
 /// width serves both a mixer's row of meters and a playhead's tall line.
 /// Packed in a single row, that line set every box beside it to its
 /// height, and the atlas was several times the pixels the boxes cover.
-fn pack(sizes: &[(u32, u32)], limit: u32) -> Option<Packed> {
+pub(super) fn pack(sizes: &[(u32, u32)], limit: u32) -> Option<Packed> {
     let area: u64 = sizes
         .iter()
         .map(|&(w, h)| u64::from(w) * u64::from(h))
@@ -457,16 +460,14 @@ impl Underlay {
             painter: None,
             at: Vec::new(),
             shifts: Shifts::default(),
-            bound: Vec::new(),
-            epoch: 0,
             boxes: Vec::new(),
             placed: false,
             fresh: false,
             pictures: 0,
             shown: None,
             spare: None,
-            strip: None,
-            strip_painters: Vec::new(),
+            rects: None,
+            rects_painters: Vec::new(),
         }
     }
 
@@ -512,12 +513,12 @@ impl Underlay {
         self.fresh = false;
         self.shown = None;
         self.spare = None;
-        self.strip = None;
+        self.rects = None;
     }
 
     /// **A scroll begins**: the picture copied into the second texture,
     /// each rect of `shifts` from where it was before the move. The strips
-    /// are drawn over it next ([`Self::copy_strip`]).
+    /// are drawn over it next ([`super::rects`]).
     pub(super) fn begin_scroll(
         &mut self,
         device: &wgpu::Device,
@@ -553,102 +554,95 @@ impl Underlay {
         whole(&mut pass, size);
     }
 
-    /// **Uploads a strip's batches**, `meshes` under and over its heavy
-    /// views, for the strip at `b` drawn into its own texture. Answers the
-    /// bytes written.
-    pub(super) fn upload_strip(
+    /// **Uploads the batches of the rects a frame draws again**, `meshes`
+    /// under and over their heavy views, a range a rect of `views` (its
+    /// corner in the window and its size). Answers the bytes written.
+    pub(super) fn upload_rects(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         base: &Painter,
         meshes: [&Mesh; 2],
-        b: PxBox,
+        views: &[crate::painter::Viewport],
     ) -> usize {
-        while self.strip_painters.len() < meshes.len() {
-            self.strip_painters
+        while self.rects_painters.len() < meshes.len() {
+            self.rects_painters
                 .push(Painter::sharing(device, self.target, base));
         }
         meshes
             .iter()
-            .zip(&mut self.strip_painters)
-            .map(|(mesh, painter)| {
-                painter.upload_at(
-                    device,
-                    queue,
-                    mesh,
-                    (b[0] as f32, b[1] as f32),
-                    (b[2], b[3]),
-                )
-            })
+            .zip(&mut self.rects_painters)
+            .map(|(mesh, painter)| painter.upload_parts(device, queue, mesh, views))
             .sum()
     }
 
-    /// What draws batch `k` of the strip uploaded last.
-    pub(super) fn strip_painter(&self, k: usize) -> &Painter {
-        &self.strip_painters[k]
+    /// What draws batch `k` of the rects uploaded last.
+    pub(super) fn rects_painter(&self, k: usize) -> &Painter {
+        &self.rects_painters[k]
     }
 
-    /// **The texture a strip of `size` is drawn in**: its samples, what
-    /// they are resolved into when they are many, and its size, made again
-    /// about the strip's size when it does not serve it ([`serves`]).
-    pub(super) fn strip_views(
-        &mut self,
-        device: &wgpu::Device,
-        size: (u32, u32),
-    ) -> (wgpu::TextureView, Option<wgpu::TextureView>, (u32, u32)) {
+    /// **The atlas the rects are drawn in**, at least `need`, made again
+    /// about it when it does not serve it ([`serves`]). Answers its size.
+    pub(super) fn rects_atlas(&mut self, device: &wgpu::Device, need: (u32, u32)) -> (u32, u32) {
         let limit = device.limits().max_texture_dimension_2d;
         if self
-            .strip
+            .rects
             .as_ref()
-            .is_none_or(|a| !serves(a.size, size, limit))
+            .is_none_or(|a| !serves(a.size, need, limit))
         {
-            let made = atlas_size(size, limit);
+            let made = atlas_size(need, limit);
             let samples = self.target.samples.max(1);
-            let drawn = self.texture(device, "scroll strip", made, samples);
+            let drawn = self.texture(device, "rects drawn again", made, samples);
             let resolved = if samples > 1 {
-                self.texture(device, "scroll strip resolved", made, 1)
+                self.texture(device, "rects drawn again resolved", made, 1)
             } else {
                 drawn.clone()
             };
-            self.strip = Some(Atlas {
+            self.rects = Some(Atlas {
                 size: made,
                 samples: drawn,
                 resolved,
             });
         }
-        let strip = self.strip.as_ref().expect("made above");
-        let resolved = (self.target.samples > 1).then(|| strip.resolved.clone());
-        (strip.samples.clone(), resolved, strip.size)
+        self.rects.as_ref().expect("made above").size
     }
 
-    /// **The strip drawn last, copied into its place `b`** in the second
-    /// texture.
-    pub(super) fn copy_strip(
+    /// The rects' atlas to draw into: its samples, and what they are
+    /// resolved into when they are many.
+    pub(super) fn rects_views(&self) -> (wgpu::TextureView, Option<wgpu::TextureView>) {
+        let rects = self.rects.as_ref().expect("made by rects_atlas");
+        let resolved = (self.target.samples > 1).then(|| rects.resolved.clone());
+        (rects.samples.clone(), resolved)
+    }
+
+    /// **Rects of the atlas copied into their places** in the second
+    /// texture, which a scroll moved the picture into: each `(where it goes,
+    /// where the atlas holds it)`.
+    pub(super) fn copy_rects(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        b: PxBox,
+        boxes: &[(PxBox, (u32, u32))],
     ) {
-        let (Some(strip), Some(spare)) = (&self.strip, &self.spare) else {
+        let (Some(rects), Some(into)) = (&self.rects, &self.spare) else {
             return;
         };
-        let (from, into, size) = (strip.resolved.clone(), spare.view.clone(), spare.size);
-        self.binding(
-            device,
-            queue,
-            STRIP,
-            &from,
-            (-(b[0] as i32), -(b[1] as i32)),
-        );
+        let (from, into, size) = (rects.resolved.clone(), into.view.clone(), into.size);
+        for (i, (b, (ax, ay))) in boxes.iter().enumerate() {
+            let shift = (*ax as i32 - b[0] as i32, *ay as i32 - b[1] as i32);
+            self.binding(device, queue, rect_slot(i), &from, shift);
+        }
         self.shifts.flush(queue);
         let mut pass = super::begin_into(encoder, &into, None, None);
-        let [x, y, w, h] = b;
         pass.set_pipeline(&self.copier.single);
-        pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
-        pass.set_scissor_rect(x, y, w, h);
-        pass.set_bind_group(0, self.bound(STRIP), &[]);
-        pass.draw(0..3, 0..1);
+        for (i, (b, _)) in boxes.iter().enumerate() {
+            let [x, y, w, h] = *b;
+            pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+            pass.set_scissor_rect(x, y, w, h);
+            pass.set_bind_group(0, self.bound(rect_slot(i)), &[]);
+            pass.draw(0..3, 0..1);
+        }
         whole(&mut pass, size);
     }
 
@@ -660,8 +654,6 @@ impl Underlay {
             return;
         }
         std::mem::swap(&mut self.held, &mut self.spare);
-        // every binding of the old picture reads the other texture now
-        self.epoch += 1;
         let view = self.held.as_ref().expect("swapped in").view.clone();
         self.binding(device, queue, 0, &view, (0, 0));
         self.shifts.flush(queue);
@@ -818,7 +810,7 @@ impl Underlay {
     }
 
     fn bound(&self, slot: usize) -> &wgpu::BindGroup {
-        &self.bound[slot].as_ref().expect("bound as placed").1
+        self.shifts.group(slot)
     }
 
     fn texture(
@@ -828,7 +820,6 @@ impl Underlay {
         size: (u32, u32),
         samples: u32,
     ) -> wgpu::TextureView {
-        self.epoch += 1;
         let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
         if samples == 1 {
             usage |= wgpu::TextureUsages::TEXTURE_BINDING;
@@ -862,24 +853,8 @@ impl Underlay {
         view: &wgpu::TextureView,
         shift: (i32, i32),
     ) {
-        if self
-            .shifts
-            .set(device, slot, (shift.0 as f32, shift.1 as f32))
-        {
-            // a buffer made again: every binding read the old one
-            self.bound.clear();
-        }
-        if self.bound.len() <= slot {
-            self.bound.resize_with(slot + 1, || None);
-        }
-        if self.bound[slot]
-            .as_ref()
-            .is_some_and(|(epoch, _)| *epoch == self.epoch)
-        {
-            return;
-        }
-        let group = self.copier.bind(device, view, self.shifts.binding(slot));
-        self.bound[slot] = Some((self.epoch, group));
+        let shift = (shift.0 as f32, shift.1 as f32);
+        self.shifts.bind(device, &self.copier, slot, view, shift);
     }
 }
 
@@ -891,6 +866,9 @@ impl Underlay {
 #[derive(Default)]
 pub(crate) struct Shifts {
     buffer: Option<wgpu::Buffer>,
+    /// The binding of each slot, with the texture it copies: kept while the
+    /// slot copies that texture, made again with the buffer.
+    bound: Vec<Option<(wgpu::TextureView, wgpu::BindGroup)>>,
     /// Bytes from one slot to the next: the card's alignment of a uniform
     /// binding's offset.
     stride: u64,
@@ -900,9 +878,51 @@ pub(crate) struct Shifts {
 }
 
 impl Shifts {
+    /// **Slot `slot` copies `view` through `copier`, each pixel reading the
+    /// texel `shift` away**: the shift staged for the next [`Self::flush`],
+    /// and the binding made again only for another texture. A slot past the
+    /// buffer's end makes it again, and every binding with it, so a slot
+    /// bound earlier in the same pass stays bound.
+    pub(crate) fn bind(
+        &mut self,
+        device: &wgpu::Device,
+        copier: &Copier,
+        slot: usize,
+        view: &wgpu::TextureView,
+        shift: (f32, f32),
+    ) {
+        if self.set(device, slot, shift) {
+            for (k, kept) in self.bound.iter_mut().enumerate() {
+                if let Some((view, group)) = kept {
+                    let buffer = self.buffer.as_ref().expect("made by set");
+                    *group = copier.bind(device, view, slot_binding(buffer, self.stride, k));
+                }
+            }
+        }
+        if self.bound.len() <= slot {
+            self.bound.resize_with(slot + 1, || None);
+        }
+        if self.bound[slot]
+            .as_ref()
+            .is_some_and(|(kept, _)| kept == view)
+        {
+            return;
+        }
+        let group = copier.bind(device, view, self.binding(slot));
+        self.bound[slot] = Some((view.clone(), group));
+    }
+
+    /// The binding of `slot` ([`Self::bind`]).
+    pub(crate) fn group(&self, slot: usize) -> &wgpu::BindGroup {
+        &self.bound[slot]
+            .as_ref()
+            .expect("bound before it is drawn")
+            .1
+    }
+
     /// Stages `shift` in `slot`. Answers whether the buffer was made again
-    /// (a slot past its end), which unbinds every slot.
-    pub(crate) fn set(&mut self, device: &wgpu::Device, slot: usize, shift: (f32, f32)) -> bool {
+    /// (a slot past its end).
+    fn set(&mut self, device: &wgpu::Device, slot: usize, shift: (f32, f32)) -> bool {
         let made = self.buffer.is_none() || slot >= self.staged.len();
         if made {
             let slots = (slot + 1).next_power_of_two().max(32);
@@ -929,12 +949,12 @@ impl Shifts {
     }
 
     /// The 16 bytes of `slot`, to bind.
-    pub(crate) fn binding(&self, slot: usize) -> wgpu::BufferBinding<'_> {
-        wgpu::BufferBinding {
-            buffer: self.buffer.as_ref().expect("set before bound"),
-            offset: self.stride * slot as u64,
-            size: wgpu::BufferSize::new(16),
-        }
+    fn binding(&self, slot: usize) -> wgpu::BufferBinding<'_> {
+        slot_binding(
+            self.buffer.as_ref().expect("set before bound"),
+            self.stride,
+            slot,
+        )
     }
 
     /// **Writes the slots staged since the last flush**, in one write.
@@ -951,11 +971,20 @@ impl Shifts {
     }
 }
 
+/// The 16 bytes of slot `slot` of `buffer`, slots `stride` apart.
+fn slot_binding(buffer: &wgpu::Buffer, stride: u64, slot: usize) -> wgpu::BufferBinding<'_> {
+    wgpu::BufferBinding {
+        buffer,
+        offset: stride * slot as u64,
+        size: wgpu::BufferSize::new(16),
+    }
+}
+
 /// **A pass left over all of its target.** WebGL resolves a multisampled
 /// attachment and presents a surface by blitting it, and a blit is clipped by
 /// the scissor still set: a pass that ended on a box's scissor left the page
 /// with the box transparent wherever a live layer was drawn.
-fn whole(pass: &mut wgpu::RenderPass<'_>, (w, h): (u32, u32)) {
+pub(super) fn whole(pass: &mut wgpu::RenderPass<'_>, (w, h): (u32, u32)) {
     pass.set_viewport(0.0, 0.0, w as f32, h as f32, 0.0, 1.0);
     pass.set_scissor_rect(0, 0, w, h);
 }

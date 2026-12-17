@@ -157,7 +157,7 @@ pub(super) fn plan(kept: &Kept, inputs: &FrameInputs, fb: (u32, u32)) -> Option<
 
 /// **`strips` joined where a picture drawn over both costs about what two
 /// would**: two that meet or touch, whose union adds little to what they
-/// cover -- the ends of bodies stacked one over another become one column
+/// cover ([`JOIN_AREA`], [`JOIN_SHARE`]) -- the ends of bodies stacked one over another become one column
 /// each, and a row a fractional edge leaves across a body stays a row
 /// rather than taking the whole body in with the ends it touches.
 fn joined(mut strips: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
@@ -178,7 +178,8 @@ fn joined(mut strips: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
             for j in i + 1..strips.len() {
                 let (a, b) = (strips[i], strips[j]);
                 let u = union(&a, &b);
-                if touch(&a, &b) && area(&u) - area(&a) - area(&b) <= JOIN_AREA {
+                let added = area(&u) - area(&a) - area(&b);
+                if touch(&a, &b) && added <= JOIN_AREA.max(JOIN_SHARE * (area(&a) + area(&b))) {
                     strips[i] = u;
                     strips.swap_remove(j);
                     continue 'join;
@@ -189,8 +190,14 @@ fn joined(mut strips: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
     }
 }
 
-/// The pixels a join of two strips may add to what they cover.
+/// The pixels a join of two strips may add to what they cover, at least.
 const JOIN_AREA: f32 = 1024.0;
+
+/// What a join may add, as a share of what the two cover: every strip is
+/// a walk of the placed tree, which costs more than the pixels drawn over
+/// (the ends of a ruler over the ends of lanes, of different margins, are
+/// one column).
+const JOIN_SHARE: f32 = 0.5;
 
 /// **A scroll frame's picture**: the plan made, the strips drawn and the
 /// kept picture moved on the card, what is kept brought up to the views as
@@ -211,7 +218,6 @@ pub(super) fn scroll(
     let fb = (gpu.config.width.max(1), gpu.config.height.max(1));
     let plan = plan(&batches.kept, inputs, fb);
     let plan = plan?;
-    let epoch = atlas_epoch();
     let started = web_time::Instant::now();
     // laid out once: every strip is drawn from the same placements
     let mut laid = lay_out(tree, inputs, fb);
@@ -223,28 +229,17 @@ pub(super) fn scroll(
         return None;
     }
     let places = Some(laid.places.take()?);
-    let pictures: Vec<Picture> = plan
-        .strips
-        .iter()
-        .map(|b| {
-            let within = Rect::new(b[0] as f32, b[1] as f32, b[2] as f32, b[3] as f32);
-            picture_of(
-                &laid,
-                Some(Vec::new()),
-                tree,
-                inputs,
-                theme,
-                waveforms,
-                spectrograms,
-                Some(within),
-            )
-        })
-        .collect();
-    // a glyph a strip needs packed the sheet again: what the picture's text
-    // points at is not there any more
-    if atlas_epoch() != epoch {
-        return None;
-    }
+    let limit = gpu.device.limits().max_texture_dimension_2d;
+    let prepared = rects::prepare(
+        &laid,
+        tree,
+        inputs,
+        theme,
+        waveforms,
+        spectrograms,
+        &plan.strips,
+        limit,
+    )?;
     let mut live = Mesh::new();
     if let Some(collected) = &batches.kept.collected {
         draw_timeline_heads(&mut live, collected, waveforms, spectrograms, inputs, theme);
@@ -272,59 +267,18 @@ pub(super) fn scroll(
     batches
         .underlay
         .begin_scroll(&gpu.device, &gpu.queue, &mut encoder, &plan.shifts);
-    gpu.queue.submit(std::iter::once(encoder.finish()));
-    let mut uploaded = 0;
-    for (b, picture) in plan.strips.iter().zip(&pictures) {
-        // a strip at a time, each its own submission: a heavy view's framing
-        // is one uniform, written for the strip it is drawn in
-        let space = Space {
-            origin: (b[0] as f32, b[1] as f32),
-            fb: (b[2], b[3]),
-        };
-        uploaded += batches.underlay.upload_strip(
-            &gpu.device,
-            &gpu.queue,
-            &batches.base,
-            [&picture.base, &picture.over],
-            *b,
-        );
-        upload_heavy(
-            gpu,
-            renderers,
-            spectrograms,
-            canvases,
-            &picture.collected,
-            inputs,
-            space,
-        );
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("gui scroll strip"),
-            });
-        let (samples, resolved, size) = batches.underlay.strip_views(&gpu.device, (b[2], b[3]));
-        {
-            let mut pass = begin_into(&mut encoder, &samples, resolved.as_ref(), Some(clear));
-            pass.set_viewport(0.0, 0.0, b[2] as f32, b[3] as f32, 0.0, 1.0);
-            pass.set_scissor_rect(0, 0, b[2], b[3]);
-            batches.underlay.strip_painter(0).draw(&mut pass);
-            draw_heavy(
-                &mut pass,
-                renderers,
-                spectrograms,
-                canvases,
-                &picture.collected,
-                space,
-            );
-            batches.underlay.strip_painter(1).draw(&mut pass);
-            pass.set_viewport(0.0, 0.0, size.0 as f32, size.1 as f32, 0.0, 1.0);
-            pass.set_scissor_rect(0, 0, size.0, size.1);
-        }
-        batches
-            .underlay
-            .copy_strip(&gpu.device, &gpu.queue, &mut encoder, *b);
-        gpu.queue.submit(std::iter::once(encoder.finish()));
-    }
+    let uploaded = rects::draw(
+        gpu,
+        renderers,
+        &mut batches.underlay,
+        &batches.base,
+        spectrograms,
+        canvases,
+        inputs,
+        &prepared,
+        clear,
+        encoder,
+    );
     batches.underlay.end_scroll(&gpu.device, &gpu.queue);
     batches.cost.upload = uploading.elapsed();
     batches.cost.uploaded = uploaded as u64;

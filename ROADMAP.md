@@ -105,10 +105,8 @@ number, so one coming or going moves none of the others.
 
 - ⬜ **A frame that draws again only the rects that changed**
   *(`crates/clausters-gui/PLAN.md`)*: "A whole frame draws and uploads
-  every element again" (Future directions), designed, in its four steps.
-  The first, every rect of a frame drawn in one walk into one atlas, is
-  also the fix of "A scroll frame's strips cost most of a whole frame's
-  drawing" (Found by use), and closes it.
+  every element again" (Future directions), designed, in its four steps;
+  the first, the rects in one atlas, shipped with the scroll's strips.
 - ⬜ **What else the scroll left** *(`crates/clausters-gui/PLAN.md`)*,
   after the above: "A view that follows asks for its pictures ahead" and
   "A drag held against an edge scrolls by the same frame" (Future

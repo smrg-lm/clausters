@@ -34,6 +34,7 @@ use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
+use clausters_gui_draw::theme::Color;
 
 /// The **display mapping** a break-point curve is drawn and grabbed through:
 /// the field it occupies, the slice of its time domain that field spans, and
@@ -264,6 +265,10 @@ pub fn draw_marked(
     }
     let x0 = ax.body.x + seen.start as f32;
     let mut prev = [x0, ax.y(value_at(points, ax.t(x0 as f64)))];
+    // **A level stretch is one line**: the columns a curve holds still
+    // through (a resting line, a hold) are joined, the same pixels at a
+    // column's cost each
+    let mut level: Option<([f32; 2], [f32; 2], f32, Color)> = None;
     for c in seen.start + 1..=seen.end {
         let x = ax.body.x + c as f32;
         let p = [x, ax.y(value_at(points, ax.t(x as f64)))];
@@ -280,8 +285,23 @@ pub fn draw_marked(
         } else {
             (m.trace_w, theme.trace)
         };
-        mesh.line(prev, p, w, color);
+        match &mut level {
+            Some((from, to, lw, lc))
+                if from[1] == p[1] && to[1] == p[1] && *lw == w && *lc == color =>
+            {
+                *to = p;
+            }
+            _ => {
+                if let Some((from, to, lw, lc)) = level.take() {
+                    mesh.line(from, to, lw, lc);
+                }
+                level = Some((prev, p, w, color));
+            }
+        }
         prev = p;
+    }
+    if let Some((from, to, w, color)) = level {
+        mesh.line(from, to, w, color);
     }
     for (t, v_lo, v_hi) in discontinuities(points, ax.dom) {
         let x = ax.x(t);
@@ -340,6 +360,36 @@ mod tests {
             1.0,
             false,
         )
+    }
+
+    /// **A level stretch is one line**: a curve holding still across its
+    /// field draws the triangles of one line, from one end to the other.
+    #[test]
+    fn a_level_stretch_is_one_line() {
+        let held = parse_points(
+            &serde_json::json!([0.0, 0.5, 1, 0.0, 2.0, 0.5, 1, 0.0]),
+            0.0,
+            1.0,
+        )
+        .unwrap();
+        let ax = axes100();
+        let (m, theme) = (
+            Metrics::default(),
+            clausters_gui_draw::theme::Theme::default(),
+        );
+        let mut mesh = clausters_gui_draw::paint::Mesh::new();
+        draw_marked(
+            &mut Draw::new(&mut mesh, &m, &theme),
+            &ax,
+            &held,
+            None,
+            None,
+            &|_| false,
+        );
+        let mut one = clausters_gui_draw::paint::Mesh::new();
+        let y = ax.y(0.5);
+        one.line([0.0, y], [100.0, y], m.trace_w, theme.trace);
+        assert_eq!(mesh.triangle_bounds(), one.triangle_bounds());
     }
 
     #[test]

@@ -1952,12 +1952,10 @@ fn measure(
 /// texture into its rectangle, the dividers left in the clear color.
 pub(crate) struct Composer {
     copier: Copier,
-    /// Where each copy reads its texture: a slot a pane, then one a
-    /// dialog's layer ([`Overlay::dialogs`]), written when one moved.
+    /// Where each copy reads its texture and its binding: a slot a pane,
+    /// then one a dialog's layer ([`Overlay::dialogs`]), written when one
+    /// moved and bound again for another texture.
     shifts: Shifts,
-    /// The binding of each slot, with the texture it was made for: kept
-    /// while the slot copies the same texture.
-    bound: Vec<Option<(wgpu::TextureView, wgpu::BindGroup)>>,
     /// The dock's own chrome, drawn over the panes.
     chrome: Painter,
     /// What the panes draw over the dock, drawn over the chrome: a batch a
@@ -1976,7 +1974,6 @@ impl Composer {
         Self {
             copier: Copier::new(device, target),
             shifts: Shifts::default(),
-            bound: Vec::new(),
             floats: Vec::new(),
             chrome,
             target,
@@ -2028,7 +2025,7 @@ impl Composer {
             copies.push((place, slot));
         }
         self.shifts.flush(queue);
-        let bound = |slot: usize| &self.bound[slot].as_ref().expect("bound above").1;
+        let bound = |slot: usize| self.shifts.group(slot);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("dock pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -2100,9 +2097,7 @@ impl Composer {
         }
     }
 
-    /// **Slot `slot` copies `view`, read `shift` away**: the shift staged,
-    /// and the binding made again only for another texture, or for a shift
-    /// buffer made again.
+    /// **Slot `slot` copies `view`, read `shift` away** ([`Shifts::bind`]).
     fn bind(
         &mut self,
         device: &wgpu::Device,
@@ -2110,20 +2105,7 @@ impl Composer {
         view: &wgpu::TextureView,
         shift: (f32, f32),
     ) {
-        if self.shifts.set(device, slot, shift) {
-            self.bound.clear();
-        }
-        if self.bound.len() <= slot {
-            self.bound.resize_with(slot + 1, || None);
-        }
-        if self.bound[slot]
-            .as_ref()
-            .is_some_and(|(kept, _)| kept == view)
-        {
-            return;
-        }
-        let group = self.copier.bind(device, view, self.shifts.binding(slot));
-        self.bound[slot] = Some((view.clone(), group));
+        self.shifts.bind(device, &self.copier, slot, view, shift);
     }
 
     /// **The dock's picture, read back**: the panes composed into a
