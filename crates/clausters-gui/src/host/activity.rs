@@ -129,6 +129,9 @@ pub enum Count {
     /// A frame moved the kept picture with a view the host moved, and drew
     /// the strips it uncovered and the live layers, in this long.
     Scroll(Duration),
+    /// A frame drew the rects of the widgets that changed over the kept
+    /// picture, and the live layers, in this long.
+    Parts(Duration),
     /// A frame was asked for and found nothing to draw.
     Still,
     /// A `/clock_query` the window's playheads asked for.
@@ -154,9 +157,11 @@ pub struct Activity {
     pub live: u64,
     pub still: u64,
     pub scroll: u64,
+    pub parts: u64,
     pub whole_time: Duration,
     pub live_time: Duration,
     pub scroll_time: Duration,
+    pub parts_time: Duration,
     pub clock_queries: u64,
     pub transport_queries: u64,
     pub read_backs: u64,
@@ -198,6 +203,10 @@ impl Activity {
                 self.scroll += 1;
                 self.scroll_time += took;
             }
+            Count::Parts(took) => {
+                self.parts += 1;
+                self.parts_time += took;
+            }
             Count::Still => self.still += 1,
             Count::ClockQuery => self.clock_queries += 1,
             Count::TransportQuery => self.transport_queries += 1,
@@ -230,7 +239,7 @@ impl Activity {
             .map(|r| r.name())
             .collect::<Vec<_>>()
             .join(",");
-        let pairs: [(&str, OscType); 24] = [
+        let pairs: [(&str, OscType); 26] = [
             ("ticks", long(self.ticks)),
             ("whole", long(self.whole)),
             ("live", long(self.live)),
@@ -239,6 +248,8 @@ impl Activity {
             ("live_us", micros(self.live_time)),
             ("scroll", long(self.scroll)),
             ("scroll_us", micros(self.scroll_time)),
+            ("parts", long(self.parts)),
+            ("parts_us", micros(self.parts_time)),
             ("clock_queries", long(self.clock_queries)),
             ("transport_queries", long(self.transport_queries)),
             ("read_backs", long(self.read_backs)),

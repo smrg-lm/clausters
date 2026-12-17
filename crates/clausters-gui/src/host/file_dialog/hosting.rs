@@ -136,7 +136,7 @@ impl Host {
         match built {
             Ok(dialog) if self.registry.add(window, id, &node) => {
                 let theme = Arc::new(self.theme.clone());
-                if let Some(tree) = self.window_defs.get_mut(&window) {
+                if let Some(tree) = self.window_def_mut(window) {
                     tree.children.push(dialog);
                     crate::host::widget::resolve_style(tree, &theme);
                 }

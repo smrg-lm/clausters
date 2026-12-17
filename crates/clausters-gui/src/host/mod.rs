@@ -179,6 +179,7 @@ pub mod pointer;
 mod answer;
 mod apps;
 mod concerns;
+mod damage;
 mod picture;
 mod project;
 mod quit;
@@ -472,6 +473,10 @@ pub enum HostEffect {
     /// A live `/gui_set` changed a widget in the window rooted at this id; the
     /// front should repaint it (the typed tree is already updated in place).
     Redraw(i32),
+    /// A set changed widgets of the window rooted at this id and nothing
+    /// else of it, and marked them ([`damage`]): the front may draw again
+    /// the parts of the picture they cover.
+    RedrawParts(i32),
     /// A set wrote only what a widget draws on its **live layer**
     /// ([`Element::live_prop`](widget::Element::live_prop)) in the window
     /// rooted at this id: the front may keep the window's picture and draw
@@ -530,6 +535,9 @@ pub struct Host {
     /// documents the windowed front builds windows from. Non-window roots live
     /// only in the generic registry.
     window_defs: HashMap<i32, Widget>,
+    /// **What changed in each window since its picture was drawn**
+    /// ([`damage`]), by def id: marked by the doors that change it.
+    damage: HashMap<i32, damage::Damage>,
     /// The application whose menu the dock's bar showed last
     /// ([`Host::show_menus`]): kept while the keyboard is elsewhere.
     menu_chosen: Option<i32>,
@@ -955,6 +963,7 @@ impl Host {
             drawn_clocks: HashMap::new(),
             glides: std::cell::RefCell::new(HashMap::new()),
             window_defs: HashMap::new(),
+            damage: HashMap::new(),
             menu_chosen: None,
             watched_buses: Vec::new(),
             buffer_stream: (Vec::new(), 0),
@@ -1645,9 +1654,44 @@ impl Host {
     }
 
     /// Mutable access to a window document, for the front to write back a value
-    /// a user interaction produced (a turned knob, a moved slider).
+    /// a user interaction produced (a turned knob, a moved slider). Marks all
+    /// of the window changed ([`damage`]): a door that changes one widget is
+    /// [`widget_kind_mut`](Self::widget_kind_mut).
     pub fn window_def_mut(&mut self, id: i32) -> Option<&mut Widget> {
-        self.window_defs.get_mut(&id)
+        let tree = self.window_defs.get_mut(&id)?;
+        self.damage.entry(id).or_default().all();
+        Some(tree)
+    }
+
+    /// **Widget `id` of window `def` changed**, and nothing else of it.
+    pub(crate) fn damage_widget(&mut self, def: i32, id: i32) {
+        self.damage.entry(def).or_default().widget(id);
+    }
+
+    /// **All of window `def` changed**.
+    pub(crate) fn damage_whole(&mut self, def: i32) {
+        self.damage.entry(def).or_default().all();
+    }
+
+    /// **All of every window changed**: what the host's look, sizes or
+    /// clipboard reach.
+    pub(crate) fn damage_all(&mut self) {
+        let defs: Vec<i32> = self.window_defs.keys().copied().collect();
+        for def in defs {
+            self.damage_whole(def);
+        }
+    }
+
+    /// What changed in window `def` since its picture was drawn: nothing,
+    /// where nothing was marked.
+    pub(crate) fn damage(&self, def: i32) -> Option<&damage::Damage> {
+        self.damage.get(&def)
+    }
+
+    /// **Window `def`'s picture is drawn as it stands**: a whole frame, or one
+    /// that drew the parts its marks named.
+    pub(crate) fn damage_drawn(&mut self, def: i32) {
+        self.damage.remove(&def);
     }
 
     /// The typed kind of widget `widget_id` inside window `def_id` -- the whole
@@ -1661,9 +1705,13 @@ impl Host {
         Some(&self.window_def(def_id)?.find(widget_id)?.kind)
     }
 
-    /// [`widget_kind`](Self::widget_kind), mutably -- the write half of an edit.
+    /// [`widget_kind`](Self::widget_kind), mutably -- the write half of an
+    /// edit. Marks that widget changed and nothing else of the window
+    /// ([`damage`]).
     pub fn widget_kind_mut(&mut self, def_id: i32, widget_id: i32) -> Option<&mut WidgetKind> {
-        Some(&mut self.window_def_mut(def_id)?.find_mut(widget_id)?.kind)
+        let widget = self.window_defs.get_mut(&def_id)?.find_mut(widget_id)?;
+        self.damage.entry(def_id).or_default().widget(widget_id);
+        Some(&mut widget.kind)
     }
 
     /// Window `def_id`'s tree laid out over a `fb_w` x `fb_h` framebuffer, on

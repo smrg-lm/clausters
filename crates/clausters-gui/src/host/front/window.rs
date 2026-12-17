@@ -417,6 +417,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
             float: host.floating_area(def),
             caret: host.caret_shown(def, now),
             entrance: if still { None } else { host.entrance(def) },
+            damage: host.damage(def),
         };
         let Some(render) = parts.render else {
             return capture.then(|| Err(Self::NO_DEVICE.into()));
@@ -430,8 +431,11 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         }
         let started = Self::frame_ms();
         let drawn = render.draw(tree, &inputs, &host.theme, whole);
-        let cost = matches!(drawn, Drawn::Whole | Drawn::Live | Drawn::Scroll)
-            .then(|| render.batches.cost());
+        let cost = matches!(
+            drawn,
+            Drawn::Whole | Drawn::Live | Drawn::Scroll | Drawn::Parts
+        )
+        .then(|| render.batches.cost());
         let reading = matches!(drawn, Drawn::Whole).then(|| render.batches.reading.clone());
         drop(statuses);
         // **a dock's footer follows the pane whose bar it is**: what this
@@ -440,6 +444,10 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
             self.host().set_reading(def, reading);
         }
         self.host().status_drawn(def);
+        // what was marked changed is in the picture now
+        if matches!(drawn, Drawn::Whole | Drawn::Parts) {
+            self.host_mut().damage_drawn(def);
+        }
         if self.host().status_away(def) {
             for footer in self.host().status_footers() {
                 if self.host().status_moved(footer) && self.window_open(footer) {
@@ -458,6 +466,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
             Drawn::Whole => Some(Count::Whole(took)),
             Drawn::Live => Some(Count::Live(took)),
             Drawn::Scroll => Some(Count::Scroll(took)),
+            Drawn::Parts => Some(Count::Parts(took)),
             Drawn::Still => Some(Count::Still),
             Drawn::Owed => None,
         };

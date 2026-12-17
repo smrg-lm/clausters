@@ -979,11 +979,12 @@ class GuiHost:
         """``/gui_activity <window>`` -- **what window ``id`` costs**, and why.
 
         A dict of what the host did for the window since it opened: ``ticks``
-        (frame ticks that reached it), ``whole``, ``live``, ``scroll`` and
-        ``still`` (frames that drew the whole picture, only the live layers,
-        the picture moved with a view that follows the cursor, or found
-        nothing to draw) with ``whole_us``, ``live_us`` and ``scroll_us``
-        (their time, in microseconds),
+        (frame ticks that reached it), ``whole``, ``live``, ``scroll``,
+        ``parts`` and ``still`` (frames that drew the whole picture, only the
+        live layers, the picture moved with a view that follows the cursor,
+        the parts of it that changed, or found nothing to draw) with
+        ``whole_us``, ``live_us``, ``scroll_us`` and ``parts_us`` (their
+        time, in microseconds),
         ``clock_queries``, ``transport_queries``, ``read_backs`` and
         ``tree_queries`` (the questions a tick sent the server for it),
         ``fetches`` and ``fetched_bytes`` (what downloads brought it) and
@@ -2047,7 +2048,9 @@ def format_window_profile(profile: dict) -> str:
     if not profile:
         return "window profile: no such window"
     seconds = profile["seconds"]
-    drawn = profile["whole"] + profile["live"] + profile.get("scroll", 0)
+    drawn = (
+        profile["whole"] + profile["live"] + profile.get("scroll", 0) + profile.get("parts", 0)
+    )
     rate = drawn / seconds if seconds > 0 else 0.0
 
     def per_frame(key):
@@ -2058,7 +2061,8 @@ def format_window_profile(profile: dict) -> str:
     lines = [
         f"window profile over {seconds:.2f} s",
         f"  frames     {profile['whole']} whole, {profile['live']} live, "
-        f"{profile.get('scroll', 0)} scrolled, {profile['still']} still "
+        f"{profile.get('scroll', 0)} scrolled, {profile.get('parts', 0)} in parts, "
+        f"{profile['still']} still "
         f"({rate:.1f} drawn per s), {profile['ticks']} ticks",
         "  per frame  " + ", ".join(f"{p} {per_frame(p + '_us')}" for p in phases) + " ms",
         f"  uploaded   {profile['uploaded_bytes']} bytes, "

@@ -271,6 +271,13 @@ pub(crate) trait Front {
     /// [`Batches::want_scroll`]: crate::host::frame::Batches::want_scroll
     fn redraw_scroll(&self, def: i32);
 
+    /// Asks for a frame that draws again the parts of the picture the
+    /// window keeps that the host's doors marked, and what moves over it
+    /// ([`Batches::want_parts`]).
+    ///
+    /// [`Batches::want_parts`]: crate::host::frame::Batches::want_parts
+    fn redraw_parts(&self, def: i32);
+
     /// Sends `msg` to client `to`.
     fn send(&self, to: ClientId, msg: OscMessage);
 
@@ -395,6 +402,15 @@ pub(crate) trait Front {
                 // a live prop is a reading: nothing it writes retargets a
                 // source, and the window's picture stands
                 HostEffect::RedrawLive(id) => self.redraw_live(id),
+                // widgets changed and marked: the parts of the picture they
+                // cover, after what the set may have retargeted
+                HostEffect::RedrawParts(id) => {
+                    if self.window_open(id) {
+                        self.tree_changed();
+                        self.redraw_parts(id);
+                        changed.insert(id);
+                    }
+                }
                 // a script's step, said done once it is performed, so the
                 // next waits for what it asked of an application
                 HostEffect::Perform {
@@ -530,6 +546,7 @@ pub(crate) trait Front {
                 }
                 GestureEffect::Redraw(def_id) => self.redraw(def_id),
                 GestureEffect::Scroll(def_id) => self.redraw_scroll(def_id),
+                GestureEffect::Parts(def_id) => self.redraw_parts(def_id),
                 GestureEffect::FocusOut(def_id) => self.focus_out(def_id),
                 GestureEffect::Perform { window, verb } => self.perform_verb(window, &verb),
                 GestureEffect::TabGap(gap) => self.carry_gap(gap),

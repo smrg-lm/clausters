@@ -78,8 +78,8 @@ const UNANSWERED: Duration = Duration::from_millis(500);
 pub(super) struct FrameTally {
     since: Option<Instant>,
     /// Count and total time, by [`frame::Drawn`]: whole, live, still,
-    /// scroll.
-    kinds: [(u32, Duration); 4],
+    /// scroll, parts.
+    kinds: [(u32, Duration); 5],
 }
 
 impl FrameTally {
@@ -89,6 +89,7 @@ impl FrameTally {
             frame::Drawn::Live => 1,
             frame::Drawn::Still => 2,
             frame::Drawn::Scroll => 3,
+            frame::Drawn::Parts => 4,
             frame::Drawn::Owed => return,
         };
         self.kinds[kind].0 += 1;
@@ -106,11 +107,12 @@ impl FrameTally {
             format!("{n} at {mean:.3} ms")
         };
         tracing::debug!(
-            "window {def_id} frames: whole {}, live {}, still {}, scroll {}",
+            "window {def_id} frames: whole {}, live {}, still {}, scroll {}, parts {}",
             each(self.kinds[0]),
             each(self.kinds[1]),
             each(self.kinds[2]),
             each(self.kinds[3]),
+            each(self.kinds[4]),
         );
         *self = Self::default();
     }
@@ -137,6 +139,14 @@ impl WindowState {
     /// uncovered.
     pub(super) fn repaint_scroll(&self) {
         self.render.batches.want_scroll();
+        self.ask();
+    }
+
+    /// **Widgets changed, and the host's doors marked them**: asks for a
+    /// frame that may draw again the parts of the window's picture they
+    /// cover.
+    pub(super) fn repaint_parts(&self) {
+        self.render.batches.want_parts();
         self.ask();
     }
 

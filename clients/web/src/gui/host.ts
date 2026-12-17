@@ -207,7 +207,7 @@ export function formatWindowProfile(profile: WindowProfile): string {
     if (Object.keys(profile).length === 0) return "window profile: no such window";
     const n = (key: string): number => Number(profile[key] ?? 0);
     const seconds = n("seconds");
-    const drawn = n("whole") + n("live") + n("scroll");
+    const drawn = n("whole") + n("live") + n("scroll") + n("parts");
     const rate = seconds > 0 ? drawn / seconds : 0;
     const perFrame = (key: string): string => (drawn ? formatFixed(n(key) / drawn / 1000, 2) : "-");
     const phases = ["layout", "build", "upload", "encode", "present"];
@@ -215,7 +215,8 @@ export function formatWindowProfile(profile: WindowProfile): string {
     const demand = (profile.demand as string[] | undefined) ?? [];
     return [
         `window profile over ${formatFixed(seconds, 2)} s`,
-        `  frames     ${n("whole")} whole, ${n("live")} live, ${n("scroll")} scrolled, ${n("still")} still ` +
+        `  frames     ${n("whole")} whole, ${n("live")} live, ${n("scroll")} scrolled, ` +
+            `${n("parts")} in parts, ${n("still")} still ` +
             `(${formatFixed(rate, 1)} drawn per s), ${n("ticks")} ticks`,
         "  per frame  " + phases.map((p) => `${p} ${perFrame(`${p}_us`)}`).join(", ") + " ms",
         `  uploaded   ${n("uploaded_bytes")} bytes, ` +
@@ -1223,10 +1224,11 @@ export class GuiHost {
      * `/gui_activity <window>` -- **what window `id` costs**, and why.
      *
      * What the host did for the window since it opened: `ticks` (frame ticks
-     * that reached it), `whole`, `live`, `scroll` and `still` (frames that
-     * drew the whole picture, only the live layers, the picture moved with a
-     * view that follows the cursor, or found nothing to draw) with
-     * `whole_us`, `live_us` and `scroll_us` (their time, in microseconds),
+     * that reached it), `whole`, `live`, `scroll`, `parts` and `still`
+     * (frames that drew the whole picture, only the live layers, the picture
+     * moved with a view that follows the cursor, the parts of it that
+     * changed, or found nothing to draw) with `whole_us`, `live_us`,
+     * `scroll_us` and `parts_us` (their time, in microseconds),
      * `clock_queries`,
      * `transport_queries`, `read_backs` and `tree_queries` (the questions a
      * tick sent the server for it), `fetches` and `fetched_bytes` (what

@@ -1484,7 +1484,10 @@ holds what is open.
     without keeping anything by element: keeping meshes by element and
     joining them is what `paint::KeptParts` does inside an element, and it
     saved drawing but not uploading nor the card.
-  - **What changed is said where it changes: damage.** A change of a widget
+  - **What changed is said where it changes: damage** *(shipped
+    2026-12-16, `host::damage`; the readers of the host's state are found
+    by the frame, comparing what the picture was drawn from, `parts::Seen`)*.
+    A change of a widget
     marks the widget, and the frame turns the marks into rects: the widget's
     rect in the picture kept and in the new layout, its clip and what it
     declares drawing outside its rect, joined, padded for the
@@ -1497,7 +1500,10 @@ holds what is open.
     readers when that state changes: the focus and the hover the widgets
     they leave and reach, a group's view, cursor or selection its members,
     the theme, the sizes, the scale or the window's size everything.
-  - **A frame of parts, and when it is a whole one.** `Wanted::Parts`
+  - **A frame of parts, and when it is a whole one** *(shipped 2026-12-16,
+    `frame::parts`, compared with the whole frame by
+    `a_frame_of_parts_is_the_whole_frame`; nothing asks for one yet)*.
+    `Wanted::Parts`
     beside `Live`, `Scroll` and `Whole`: lay out once; if a placement
     changed since the picture kept, a dialog or a menu is open, or the
     rects cover most of the window, draw it whole; otherwise draw the rects
@@ -1518,8 +1524,9 @@ holds what is open.
     `a_scrolled_frame_is_the_whole_frame` does for a scroll.
   **The steps**, each measured on the multitrack with its mixer: (1) the
   rects in one atlas, the scroll moved onto it (shipped); (2) the
-  damage marked at the host's doors, the whole window by default;
-  (3) `Wanted::Parts` and the test against the whole frame; (4) the doors
+  damage marked at the host's doors, the whole window by default
+  (shipped); (3) `Wanted::Parts` and the test against the whole frame
+  (shipped); (4) the doors
   a hand uses most narrowed to their widget (a gesture, a set, a tick),
   until a selection or a toggle draws its rect and nothing else.
 

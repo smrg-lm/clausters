@@ -128,7 +128,30 @@ pub(super) fn plan(kept: &Kept, inputs: &FrameInputs, fb: (u32, u32)) -> Option<
                 .filter(|s| s[2] > s[0] && s[3] > s[1]),
         );
     }
-    out.strips = joined(strips)
+    out.strips = pixel_boxes(strips, fb);
+    // the bands and the menus are in the picture, over what moves
+    let meets = |b: &PxBox| meets_over(b, &kept.over);
+    if out.shifts.iter().any(|s| meets(&s.to)) || out.strips.iter().any(meets) {
+        return None;
+    }
+    Some(out)
+}
+
+/// Whether `b` meets one of the rects (`[x0, y0, x1, y1]`) drawn `over`
+/// the picture: a band or a menu, which a frame that draws part of the
+/// picture again would draw under.
+pub(super) fn meets_over(b: &PxBox, over: &[[f32; 4]]) -> bool {
+    let (x0, y0) = (b[0] as f32, b[1] as f32);
+    let (x1, y1) = (x0 + b[2] as f32, y0 + b[3] as f32);
+    over.iter()
+        .any(|o| x0 < o[2] && o[0] < x1 && y0 < o[3] && o[1] < y1)
+}
+
+/// **`rects` (`[x0, y0, x1, y1]`) joined ([`joined`]) and rounded out to
+/// the whole pixels of a framebuffer of `fb`**: what a frame draws again.
+pub(super) fn pixel_boxes(rects: Vec<[f32; 4]>, (fw, fh): (u32, u32)) -> Vec<PxBox> {
+    let (fw, fh) = (fw as f32, fh as f32);
+    joined(rects)
         .iter()
         .filter_map(|b| {
             let (x0, y0) = (b[0].floor().max(0.0), b[1].floor().max(0.0));
@@ -140,19 +163,7 @@ pub(super) fn plan(kept: &Kept, inputs: &FrameInputs, fb: (u32, u32)) -> Option<
                 (y1 - y0) as u32,
             ])
         })
-        .collect();
-    // the bands and the menus are in the picture, over what moves
-    let meets = |b: &PxBox| {
-        let (x0, y0) = (b[0] as f32, b[1] as f32);
-        let (x1, y1) = (x0 + b[2] as f32, y0 + b[3] as f32);
-        kept.over
-            .iter()
-            .any(|o| x0 < o[2] && o[0] < x1 && y0 < o[3] && o[1] < y1)
-    };
-    if out.shifts.iter().any(|s| meets(&s.to)) || out.strips.iter().any(meets) {
-        return None;
-    }
-    Some(out)
+        .collect()
 }
 
 /// **`strips` joined where a picture drawn over both costs about what two
@@ -240,18 +251,16 @@ pub(super) fn scroll(
         &plan.strips,
         limit,
     )?;
-    let mut live = Mesh::new();
-    if let Some(collected) = &batches.kept.collected {
-        draw_timeline_heads(&mut live, collected, waveforms, spectrograms, inputs, theme);
-    }
     let kept_places = places.as_deref().unwrap_or(&batches.kept.places);
-    draw_live_places(&mut live, tree, kept_places, inputs, theme);
-    if let Some(kept) = &batches.kept.status {
-        let row = status_row(inputs, batches.reading.as_deref());
-        if !draw_status_live(&mut live, &row, kept, inputs.metrics, theme) {
-            return None;
-        }
-    }
+    let live = live_over_kept(
+        batches,
+        kept_places,
+        waveforms,
+        spectrograms,
+        tree,
+        inputs,
+        theme,
+    )?;
     // the frame after this one draws the live layers in boxes over the
     // picture, never the batches, which are behind it
     underlay::plan(&live, &batches.kept.over, fb)?;
@@ -277,6 +286,7 @@ pub(super) fn scroll(
         inputs,
         &prepared,
         clear,
+        rects::Into::Spare,
         encoder,
     );
     batches.underlay.end_scroll(&gpu.device, &gpu.queue);
@@ -289,6 +299,7 @@ pub(super) fn scroll(
         batches.kept.places = places;
     }
     batches.kept.behind = true;
+    batches.kept.seen = Some(super::parts::Seen::of(inputs));
     Some(live)
 }
 

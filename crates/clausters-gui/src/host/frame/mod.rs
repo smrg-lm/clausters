@@ -30,6 +30,7 @@ mod dialog_layer;
 pub(crate) mod draw;
 pub(crate) mod items;
 mod owed;
+mod parts;
 mod rects;
 #[cfg(test)]
 pub(crate) use rects::heavy_rects_drawn;
@@ -188,6 +189,10 @@ pub(crate) struct FrameInputs<'a> {
     /// **How far in what opens over the window is** ([`super::motion`]):
     /// `None` draws every list, tip, card and dialog standing.
     pub(crate) entrance: Option<&'a super::motion::Entrance>,
+    /// **What changed in the window since its picture was drawn**
+    /// ([`super::damage`]): what a frame of parts draws again. `None` where
+    /// nothing was marked.
+    pub(crate) damage: Option<&'a super::damage::Damage>,
 }
 
 impl Default for FrameInputs<'_> {
@@ -214,6 +219,7 @@ impl Default for FrameInputs<'_> {
             float: None,
             caret: true,
             entrance: None,
+            damage: None,
         }
     }
 }
@@ -377,6 +383,10 @@ enum Wanted {
     /// A navigation group's view moved under a picture that can move with
     /// it, and what moves beside: the host's follow of the playing cursor.
     Scroll,
+    /// Widgets the host's doors marked changed ([`super::damage`]), and
+    /// what moves: the rects they cover drawn again over the kept picture
+    /// ([`parts`]).
+    Parts,
     /// The picture: something it is drawn from changed.
     Whole,
 }
@@ -408,17 +418,32 @@ impl Asked {
     }
 
     fn want_scroll(&self) {
-        if matches!(self.0.get(), Wanted::Unsaid | Wanted::Live) {
-            self.0.set(Wanted::Scroll);
+        match self.0.get() {
+            Wanted::Unsaid | Wanted::Live => self.0.set(Wanted::Scroll),
+            // a move and a change are drawn as a whole frame
+            Wanted::Parts => self.0.set(Wanted::Whole),
+            Wanted::Scroll | Wanted::Whole => {}
+        }
+    }
+
+    fn want_parts(&self) {
+        match self.0.get() {
+            Wanted::Unsaid | Wanted::Live => self.0.set(Wanted::Parts),
+            Wanted::Scroll => self.0.set(Wanted::Whole),
+            Wanted::Parts | Wanted::Whole => {}
         }
     }
 
     fn whole(&self) -> bool {
-        !matches!(self.0.get(), Wanted::Live | Wanted::Scroll)
+        !matches!(self.0.get(), Wanted::Live | Wanted::Scroll | Wanted::Parts)
     }
 
     fn scroll(&self) -> bool {
         self.0.get() == Wanted::Scroll
+    }
+
+    fn parts(&self) -> bool {
+        self.0.get() == Wanted::Parts
     }
 
     fn drawn(&self) {
@@ -477,6 +502,14 @@ impl Batches {
         self.asked.want_scroll();
     }
 
+    /// **Widgets changed, and the host's doors marked them**
+    /// ([`super::damage`]): the next frame may draw again the rects they
+    /// cover over the kept picture ([`parts`]) -- unless something asked for
+    /// the whole of it, or the marks cannot be drawn so.
+    pub(crate) fn want_parts(&self) {
+        self.asked.want_parts();
+    }
+
     /// Whether the frame about to be drawn has to be a whole one, read once
     /// by the front that draws it. A frame nobody of this host asked for is.
     pub(crate) fn whole_wanted(&self) -> bool {
@@ -494,6 +527,9 @@ pub(crate) enum Drawn {
     /// The kept picture moved with a view the host moved, the strips it
     /// uncovered drawn, and the live layers over it ([`scroll`]).
     Scroll,
+    /// The rects of the widgets that changed drawn again over the kept
+    /// picture, and the live layers over it ([`parts`]).
+    Parts,
     /// Nothing: the live layers were where they are on screen.
     Still,
     /// Nothing, and the frame is still owed: the surface had no drawable.
@@ -552,6 +588,9 @@ struct Kept {
     /// its strips, and the batches still hold the whole frame before. A frame
     /// that would draw the picture from them draws a whole one.
     behind: bool,
+    /// What the picture was drawn from of the host's state, beside the tree
+    /// ([`parts::Seen`]): what a frame of parts finds changed since.
+    seen: Option<parts::Seen>,
 }
 
 /// **A rect of the kept picture a scroll of group `key` moves**: what its
@@ -768,6 +807,27 @@ pub(crate) fn render(
         .flatten();
     let was_scroll = scrolled.is_some();
     let whole = whole || (asked_scroll && !was_scroll);
+    // **Widgets the host's doors marked**: the rects they cover drawn again
+    // over the kept picture, or, where they cannot be, a whole frame.
+    let asked_parts = !whole && batches.asked.parts();
+    let parted = (asked_parts && kept(batches) && batches.underlay.holds(fb))
+        .then(|| {
+            parts::parts(
+                gpu,
+                renderers,
+                batches,
+                waveforms,
+                spectrograms,
+                canvases,
+                tree,
+                inputs,
+                theme,
+            )
+        })
+        .flatten();
+    let was_parts = parted.is_some();
+    let whole = whole || (asked_parts && !was_parts);
+    let scrolled = scrolled.or(parted);
     // **Only what moves**: the picture is in the batches, so the live layers
     // are drawn again where they were placed -- built first, since a glyph
     // one of them needs may be the one the atlas has to be packed again for,
@@ -776,26 +836,15 @@ pub(crate) fn render(
         (!whole && kept(batches))
             .then(|| {
                 let started = web_time::Instant::now();
-                let mut live = Mesh::new();
-                if let Some(collected) = &batches.kept.collected {
-                    draw_timeline_heads(
-                        &mut live,
-                        collected,
-                        waveforms,
-                        spectrograms,
-                        inputs,
-                        theme,
-                    );
-                }
-                draw_live_places(&mut live, tree, &batches.kept.places, inputs, theme);
-                // The bar's readings where they stand, or a whole frame to place
-                // them anew.
-                if let Some(kept) = &batches.kept.status {
-                    let row = status_row(inputs, batches.reading.as_deref());
-                    if !draw_status_live(&mut live, &row, kept, inputs.metrics, theme) {
-                        return None;
-                    }
-                }
+                let live = live_over_kept(
+                    batches,
+                    &batches.kept.places,
+                    waveforms,
+                    spectrograms,
+                    tree,
+                    inputs,
+                    theme,
+                )?;
                 batches.cost.build = started.elapsed();
                 Some(live)
             })
@@ -814,7 +863,7 @@ pub(crate) fn render(
         // One that is where it was -- a line that crossed no fraction of a
         // pixel worth showing, a meter at rest -- is the frame already on
         // screen.
-        if !was_scroll && live.near(&batches.kept.live, LIVE_SLACK) {
+        if !was_scroll && !was_parts && live.near(&batches.kept.live, LIVE_SLACK) {
             batches.asked.drawn();
             return Drawn::Still;
         }
@@ -827,6 +876,8 @@ pub(crate) fn render(
         batches.kept.live = live;
         if was_scroll {
             Drawn::Scroll
+        } else if was_parts {
+            Drawn::Parts
         } else {
             Drawn::Live
         }
@@ -910,6 +961,34 @@ pub(crate) fn render(
     batches.cost.present = acquired + presenting.elapsed();
     batches.asked.drawn();
     drawn
+}
+
+/// **The live layers over the picture kept in `batches`**: the heavy views'
+/// heads, the elements' live layers where `places` puts them and the status
+/// bar's readings where they stand; `None` where a reading has to be placed
+/// anew, which is a whole frame's.
+#[allow(clippy::too_many_arguments)] // what a frame's live layers read
+fn live_over_kept(
+    batches: &Batches,
+    places: &[LivePlace],
+    waveforms: &HashMap<SlotAt, WaveformSlot>,
+    spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
+    tree: &Widget,
+    inputs: &FrameInputs,
+    theme: &Theme,
+) -> Option<Mesh> {
+    let mut live = Mesh::new();
+    if let Some(collected) = &batches.kept.collected {
+        draw_timeline_heads(&mut live, collected, waveforms, spectrograms, inputs, theme);
+    }
+    draw_live_places(&mut live, tree, places, inputs, theme);
+    if let Some(kept) = &batches.kept.status {
+        let row = status_row(inputs, batches.reading.as_deref());
+        if !draw_status_live(&mut live, &row, kept, inputs.metrics, theme) {
+            return None;
+        }
+    }
+    Some(live)
 }
 
 /// **The passes a window's frame is**, into `target`: the batches as they
@@ -1429,6 +1508,7 @@ fn draw_whole(
         fixed,
         layout: std::mem::take(&mut picture.placements),
         behind: false,
+        seen: Some(parts::Seen::of(inputs)),
     };
     batches.underlay.fresh = false;
     batches.float = std::mem::take(&mut picture.float);

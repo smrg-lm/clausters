@@ -69,8 +69,7 @@ impl Host {
     /// What element `id` floats of its own accord goes: a later menu won.
     pub(crate) fn close_own_popups_of(&mut self, id: i32) {
         if let Some(root) = self.registry.root_of(id)
-            && let Some(widget) = self.window_defs.get_mut(&root).and_then(|t| t.find_mut(id))
-            && let widget::WidgetKind::Custom(el) = &mut widget.kind
+            && let Some(widget::WidgetKind::Custom(el)) = self.widget_kind_mut(root, id)
         {
             el.close_own_popups();
         }

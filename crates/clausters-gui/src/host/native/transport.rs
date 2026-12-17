@@ -210,7 +210,7 @@ fn perform(
                 }
             }
             // nothing to repaint headless
-            HostEffect::Redraw(_) | HostEffect::RedrawLive(_) => {}
+            HostEffect::Redraw(_) | HostEffect::RedrawLive(_) | HostEffect::RedrawParts(_) => {}
             HostEffect::Pointer { window, .. } => {
                 diag::info!("gui_pointer {window}: no window to play a hand to (headless)");
                 host.performed(window);

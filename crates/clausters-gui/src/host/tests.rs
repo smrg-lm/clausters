@@ -2051,7 +2051,7 @@ fn a_registered_element_defines_through_the_rust_door() {
 /// **A write of a reading asks for the live layers alone.** A label that
 /// says `live` draws its text there, so a set of that text leaves the
 /// window's picture standing; any other prop of it, and any prop of a label
-/// that does not say so, is a change of the picture.
+/// that does not say so, is a change of the picture where the label is.
 #[test]
 fn a_set_of_a_live_prop_asks_for_the_live_layers_alone() {
     let mut host = Host::new();
@@ -2074,13 +2074,14 @@ fn a_set_of_a_live_prop_asks_for_the_live_layers_alone() {
         set(2, vec![("text", "1.250 s".into())]).as_slice(),
         [HostEffect::RedrawLive(1)]
     ));
+    // a prop of the picture: the parts of it the label covers
     assert!(matches!(
         set(2, vec![("text", "1.5 s".into()), ("text_size", 2.0.into())]).as_slice(),
-        [HostEffect::Redraw(1)]
+        [HostEffect::RedrawParts(1)]
     ));
     assert!(matches!(
         set(3, vec![("text", "other".into())]).as_slice(),
-        [HostEffect::Redraw(1)]
+        [HostEffect::RedrawParts(1)]
     ));
 }
 

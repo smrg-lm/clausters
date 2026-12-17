@@ -615,17 +615,22 @@ impl Underlay {
         (rects.samples.clone(), resolved)
     }
 
-    /// **Rects of the atlas copied into their places** in the second
-    /// texture, which a scroll moved the picture into: each `(where it goes,
-    /// where the atlas holds it)`.
+    /// **Rects of the atlas copied into their places** in the picture held
+    /// or in the second texture a scroll moved it into: each `(where it
+    /// goes, where the atlas holds it)`.
     pub(super) fn copy_rects(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         boxes: &[(PxBox, (u32, u32))],
+        into: super::rects::Into,
     ) {
-        let (Some(rects), Some(into)) = (&self.rects, &self.spare) else {
+        let into = match into {
+            super::rects::Into::Held => &self.held,
+            super::rects::Into::Spare => &self.spare,
+        };
+        let (Some(rects), Some(into)) = (&self.rects, into) else {
             return;
         };
         let (from, into, size) = (rects.resolved.clone(), into.view.clone(), into.size);

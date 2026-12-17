@@ -145,6 +145,7 @@ impl Host {
             match self.build_tree(id, &node, blobs, held, &was) {
                 Ok(tree) => {
                     self.window_defs.insert(id, tree);
+                    self.damage_whole(id);
                     // A list that was open hung off the tree that just went.
                     self.popups.remove(&id);
                     self.tree_changed(id, effects);
@@ -202,6 +203,7 @@ impl Host {
             let held = self.window_defs.get(&root).and_then(|tree| tree.find(id));
             match self.build_tree(id, &node, blobs, held, &was) {
                 Ok(subtree) => {
+                    self.damage_whole(root);
                     if let Some(tree) = self.window_defs.get_mut(&root)
                         && let Some(held) = tree.find_mut(id)
                     {
@@ -368,6 +370,7 @@ impl Host {
         self.remember_window(id);
         self.told_kept.remove(&id);
         self.handed_kept.remove(&id);
+        self.damage_drawn(id);
         if self.window_defs.remove(&id).is_some() {
             // The lists it drew go with it, unless another window names them.
             self.sync_lists();

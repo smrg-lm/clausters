@@ -175,7 +175,9 @@ impl Host {
             effects
                 .into_iter()
                 .filter_map(|e| match e {
-                    HostEffect::Redraw(root) | HostEffect::RedrawLive(root) => Some(root),
+                    HostEffect::Redraw(root)
+                    | HostEffect::RedrawLive(root)
+                    | HostEffect::RedrawParts(root) => Some(root),
                     _ => None,
                 })
                 .collect(),

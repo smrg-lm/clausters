@@ -167,6 +167,7 @@ pub(super) fn redraws(out: &mut Vec<GestureEffect>, effects: Vec<HostEffect>) {
             HostEffect::Redraw(root) | HostEffect::RedrawLive(root) => {
                 out.push(GestureEffect::Redraw(root))
             }
+            HostEffect::RedrawParts(root) => out.push(GestureEffect::Parts(root)),
             other => diag::warn!("a binding's apply asked for {other:?}, which it cannot do"),
         }
     }

@@ -218,6 +218,17 @@ impl CanvasSlot {
         self.owed.set(true);
         crate::gpu::ask_redraw(&*self.window);
     }
+
+    /// **Widgets changed, and the host's doors marked them**: asks for a
+    /// frame that may draw again the parts of the canvas' picture they
+    /// cover.
+    pub(super) fn request_redraw_parts(&self) {
+        if let Some(render) = &self.render {
+            render.batches.want_parts();
+        }
+        self.owed.set(true);
+        crate::gpu::ask_redraw(&*self.window);
+    }
 }
 
 /// **Follows the browser's button state and modifier keys on `window`'s

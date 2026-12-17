@@ -1198,7 +1198,7 @@ fn a_folded_channel_redraws_the_window() {
     while !redrawn {
         assert!(std::time::Instant::now() < deadline, "never redrawn");
         redrawn = host.take_effects().iter().any(
-            |e| matches!(e, HostEffect::Redraw(id) | HostEffect::RedrawLive(id) if *id == def_id),
+            |e| matches!(e, HostEffect::Redraw(id) | HostEffect::RedrawLive(id) | HostEffect::RedrawParts(id) if *id == def_id),
         ) && host.registry.get(widget).unwrap().props.get("folded") == Some(&json!([1]));
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

@@ -652,6 +652,263 @@ fn a_scrolled_frame_is_the_whole_frame() {
     }
 }
 
+/// **A frame of parts is the whole frame**: a window whose widgets change
+/// through the host's doors (a toggle, a slider and a knob set, the focus
+/// moved, a selection on its timeline, a number set) draws again only
+/// the rects they cover over the picture it keeps -- and the picture that
+/// comes of it reads back as the window drawn whole. A set that moves a
+/// placement draws a whole frame. Skipped, and said so, where no adapter
+/// answers.
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn a_frame_of_parts_is_the_whole_frame() {
+    use crate::host::dock::{Composer, Overlay, PaneRect};
+    use crate::host::world::HeadClocks;
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+
+    let take: Vec<String> = (0..96_000)
+        .map(|i| {
+            let t = f64::from(i) / 48_000.0;
+            format!("{:.4}", (t * t * 0.9 * std::f64::consts::TAU).sin() * 0.7)
+        })
+        .collect();
+    let tree = SCROLLING.replace(
+        r#"{"type":"window","children":["#,
+        &format!(
+            r#"{{"type":"window","children":[
+               {{"id":19,"type":"layout","flow":"row","h":64,"children":[
+                 {{"id":20,"type":"toggle","label":"loop"}},
+                 {{"id":21,"type":"slider","value":0.3}},
+                 {{"id":22,"type":"knob","value":0.5}},
+                 {{"id":23,"type":"number","value":1.5}},
+                 {{"id":24,"type":"button","label":"play"}},
+                 {{"id":25,"type":"text","text":"a name"}}]}},
+               {{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":3,"sample_rate":48000}}}},
+                "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
+                    "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},"#,
+            take = take.join(",")
+        ),
+    );
+    let from = crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+        std::net::Ipv4Addr::LOCALHOST,
+        9000,
+    )));
+    let set = |host: &mut crate::host::Host, id: i32, key: &str, value: OscType| {
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: crate::host::protocol::GUI_SET.into(),
+                args: vec![OscType::Int(id), OscType::String(key.into()), value],
+            }),
+            from,
+        );
+    };
+    let (w, h) = (1200, 900);
+    for samples in [1, 4] {
+        let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
+            eprintln!("no adapter on this machine: nothing to draw offscreen with");
+            return;
+        };
+        let mut host = crate::host::Host::new();
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: crate::host::protocol::GUI_DEF.into(),
+                args: vec![OscType::Int(1), OscType::String(tree.clone())],
+            }),
+            from,
+        );
+        host.set_timeline_total(5, 480_000);
+        host.set_timeline_view(5, Some(0.0), Some(96_000.0));
+        // a playhead, so the window keeps its picture under a live layer
+        set(&mut host, 5, "playhead_at", OscType::Double(0.0));
+        let mut pane = Gpu::pane(&dock, w, h);
+        let mut renderers = Renderers::new(&pane.device, pane.target());
+        let mut batches = Batches::new(&pane.device, pane.target());
+        let (mut waveforms, mut spectrograms) = (HashMap::new(), HashMap::new());
+        let fill = |host: &mut crate::host::Host,
+                    gpu: &Gpu,
+                    renderers: &Renderers,
+                    waveforms: &mut HashMap<_, _>,
+                    spectrograms: &mut HashMap<_, _>| {
+            let tree = host.window_def_mut(1).expect("the window is defined");
+            slots_dropped(tree);
+            let mut extents = Vec::new();
+            fill_slots(
+                tree,
+                None,
+                gpu,
+                renderers,
+                waveforms,
+                spectrograms,
+                &mut extents,
+            );
+            host.apply_extents(extents);
+        };
+        fill(
+            &mut host,
+            &pane,
+            &renderers,
+            &mut waveforms,
+            &mut spectrograms,
+        );
+        host.set_timeline_total(5, 480_000);
+        host.set_timeline_view(5, Some(0.0), Some(96_000.0));
+        fn inputs_of(host: &crate::host::Host) -> FrameInputs<'_> {
+            FrameInputs {
+                metrics: host.metrics_for(1),
+                focused: host.focused().filter(|(d, _)| *d == 1).map(|(_, id)| id),
+                ring: host.focus_ring(1),
+                world: World {
+                    clocks: HeadClocks::uniform(1_000.0),
+                    timelines: host.timelines(),
+                    ..World::default()
+                },
+                damage: host.damage(1),
+                ..FrameInputs::default()
+            }
+        }
+        let mut draw = |host: &mut crate::host::Host, parts: bool| {
+            if parts {
+                batches.want_parts();
+            }
+            let whole = !parts || batches.whole_wanted();
+            let drawn = render(
+                &mut pane,
+                &mut renderers,
+                &mut batches,
+                &mut waveforms,
+                &mut spectrograms,
+                &mut HashMap::new(),
+                host.window_def(1).expect("the window is defined"),
+                &inputs_of(host),
+                &host.theme,
+                whole,
+            );
+            if matches!(drawn, Drawn::Whole | Drawn::Parts) {
+                host.damage_drawn(1);
+            }
+            (drawn, pane.pane_view().expect("a pane").clone())
+        };
+        // what the pane holds against the window drawn whole as it stands
+        let compare = |host: &mut crate::host::Host, view: wgpu::TextureView, step: &str| {
+            let rect = PaneRect { x: 0, y: 0, w, h };
+            let readback = Composer::new(&dock.device, dock.config.format)
+                .capture(
+                    &dock,
+                    clear_color(&host.theme),
+                    &[(rect, &view)],
+                    &Overlay {
+                        chrome: Mesh::new(),
+                        floats: Vec::new(),
+                        dialogs: Vec::new(),
+                    },
+                    &[],
+                )
+                .expect("the dock reads back");
+            readback.wait(&dock.device).expect("the card maps it");
+            let parted = readback.pixels().2;
+            let mut alone = Gpu::pane(&dock, w, h);
+            let mut alone_renderers = Renderers::new(&alone.device, alone.target());
+            let mut alone_batches = Batches::new(&alone.device, alone.target());
+            let (mut alone_waves, mut alone_spectra) = (HashMap::new(), HashMap::new());
+            fill(
+                host,
+                &alone,
+                &alone_renderers,
+                &mut alone_waves,
+                &mut alone_spectra,
+            );
+            // the fill reached the tree whole: what it marked is drawn
+            host.damage_drawn(1);
+            let readback = capture(
+                &mut alone,
+                &mut alone_renderers,
+                &mut alone_batches,
+                &mut alone_waves,
+                &mut alone_spectra,
+                &mut HashMap::new(),
+                host.window_def(1).expect("the window is defined"),
+                &inputs_of(host),
+                &host.theme,
+            )
+            .expect("the window reads back");
+            readback.wait(&alone.device).expect("the card maps it");
+            let whole = readback.pixels().2;
+            let (mut off, mut worst) = (0, 0);
+            let mut bounds = [u32::MAX, u32::MAX, 0, 0];
+            for (i, (a, b)) in parted
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(whole.as_chunks::<4>().0)
+                .enumerate()
+            {
+                let d = (0..3)
+                    .map(|c| (i32::from(a[c]) - i32::from(b[c])).abs())
+                    .max()
+                    .unwrap_or(0);
+                if d > 2 {
+                    off += 1;
+                    let (x, y) = (i as u32 % w, i as u32 / w);
+                    bounds = [
+                        bounds[0].min(x),
+                        bounds[1].min(y),
+                        bounds[2].max(x),
+                        bounds[3].max(y),
+                    ];
+                }
+                worst = worst.max(d);
+            }
+            assert!(
+                off == 0,
+                "{samples} samples, {step}: {off} pixels differ, by up to {worst}, within {bounds:?}"
+            );
+        };
+        host.damage_drawn(1);
+        assert_eq!(draw(&mut host, false).0, Drawn::Whole);
+        type Change<'a> = &'a dyn Fn(&mut crate::host::Host);
+        let steps: [(&str, Change); 7] = [
+            ("a toggle set", &|host| {
+                set(host, 20, "value", OscType::Int(1))
+            }),
+            ("a slider set", &|host| {
+                set(host, 21, "value", OscType::Float(0.8));
+            }),
+            ("a knob set", &|host| {
+                set(host, 22, "value", OscType::Float(0.1))
+            }),
+            ("the focus moved by the keyboard", &|host| {
+                host.set_focus_visible(true);
+                set(host, 25, "focus", OscType::Int(1));
+            }),
+            ("the focus moved on", &|host| {
+                set(host, 21, "focus", OscType::Int(1));
+            }),
+            ("a selection", &|host| {
+                set(host, 9, "sel_start", OscType::Double(12_000.0));
+                set(host, 9, "sel_len", OscType::Double(20_000.0));
+            }),
+            ("a number set", &|host| {
+                set(host, 23, "value", OscType::Float(7.25));
+            }),
+        ];
+        for (step, change) in steps {
+            change(&mut host);
+            let (drawn, view) = draw(&mut host, true);
+            assert_eq!(
+                drawn,
+                Drawn::Parts,
+                "{samples} samples, {step}: drawn in parts"
+            );
+            compare(&mut host, view, step);
+        }
+        // a placement moved: the whole window
+        set(&mut host, 8, "h", OscType::Float(300.0));
+        let (drawn, view) = draw(&mut host, true);
+        compare(&mut host, view, "a pane grew");
+        assert_eq!(drawn, Drawn::Whole, "{samples} samples: a pane grew");
+    }
+}
+
 /// The window the reference picture is of, drawn offscreen -- on a
 /// software adapter when `software` -- as `(width, height, rgba)`.
 #[cfg(all(not(target_arch = "wasm32"), feature = "font-atlas"))]

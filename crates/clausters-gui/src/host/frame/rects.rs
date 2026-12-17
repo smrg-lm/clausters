@@ -137,8 +137,17 @@ fn has_heavy(collected: &Collected) -> bool {
             .any(|item| item.look.layers.has(Paint::Spectrogram))
 }
 
-/// **The rects [`prepare`] made, drawn on the card into the picture a
-/// scroll moved** ([`underlay::Underlay::copy_rects`]),
+/// Into which of the picture's textures the rects are drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Into {
+    /// The picture held: the rects changed in place ([`super::parts`]).
+    Held,
+    /// The second texture, which a scroll moved the picture into.
+    Spare,
+}
+
+/// **The rects [`prepare`] made, drawn on the card into the picture**
+/// ([`underlay::Underlay::copy_rects`]),
 /// cleared to `clear` under each, the first of its submissions carrying
 /// what `encoder` holds already (a scroll's move). Answers the bytes
 /// uploaded.
@@ -153,6 +162,7 @@ pub(super) fn draw(
     inputs: &FrameInputs,
     prepared: &Prepared,
     clear: wgpu::Color,
+    into: Into,
     encoder: wgpu::CommandEncoder,
 ) -> usize {
     let (device, queue) = (&gpu.device, &gpu.queue);
@@ -239,7 +249,7 @@ pub(super) fn draw(
             .iter()
             .map(|&i| (prepared.rects[i], prepared.at[i]))
             .collect();
-        underlay.copy_rects(device, queue, &mut encoder, &boxes);
+        underlay.copy_rects(device, queue, &mut encoder, &boxes, into);
         queue.submit(std::iter::once(encoder.finish()));
     }
     // no rect to draw: what the encoder holds is still to be done

@@ -67,6 +67,10 @@ pub enum GestureEffect {
     /// the host moved lies (the follow of the playing cursor), and draw what
     /// moves: a whole frame where the picture cannot be moved so.
     Scroll(i32),
+    /// **Draw again the parts of the picture of the window rooted at this
+    /// def id that the host's doors marked** ([`crate::host::damage`]), and
+    /// what moves: a whole frame where they cannot be drawn so.
+    Parts(i32),
     /// The keyboard focus **left this window's tree** -- Tab stepped past the
     /// last stop on the ring, or there was no ring at all.
     ///

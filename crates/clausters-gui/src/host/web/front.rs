@@ -103,6 +103,12 @@ impl Front for WebApp {
         }
     }
 
+    fn redraw_parts(&self, def: i32) {
+        if let Some(slot) = self.canvases.get(&def) {
+            slot.request_redraw_parts();
+        }
+    }
+
     fn send(&self, to: ClientId, msg: OscMessage) {
         self.queue_to(to, msg);
     }

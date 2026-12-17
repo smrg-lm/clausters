@@ -216,6 +216,10 @@ impl Host {
         // Whether an answer the set carried opened something the element
         // floats of its own accord (its list, a note, a card).
         let mut opened = false;
+        // What the set changed of the window's picture, marked once the
+        // tree is let go: the widget, or all of the window for a style that
+        // cascades down it
+        let mut damaged = None;
         if let Some(root) = self.registry.root_of(id)
             && let Some(tree) = self.window_defs.get_mut(&root)
         {
@@ -261,9 +265,18 @@ impl Host {
             if changed {
                 tree.sync_docks();
             }
+            // what a set changed of one widget alone, marked, is drawn again
+            // where the widget is: a source retargeted, a recording, a
+            // dialog or a style cascading down the tree are the window's
+            let alone = !styled && !touches_source && !touches_stream && !touches_dialog;
+            if changed && !(live && !styled) {
+                damaged = Some((root, !alone));
+            }
             if changed {
                 effects.push(if live && !styled {
                     HostEffect::RedrawLive(root)
+                } else if alone {
+                    HostEffect::RedrawParts(root)
                 } else {
                     HostEffect::Redraw(root)
                 });
@@ -278,6 +291,11 @@ impl Host {
                     effects.push(HostEffect::Retitle(root));
                 }
             }
+        }
+        match damaged {
+            Some((root, true)) => self.damage_whole(root),
+            Some((root, false)) => self.damage_widget(root, id),
+            None => {}
         }
         // **The last floating thing opened wins**: what the answer opened
         // takes down whatever else floats over any window, unless a menu

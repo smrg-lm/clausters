@@ -327,7 +327,7 @@ impl Host {
         else {
             return;
         };
-        let Some(tree) = self.window_defs.get_mut(&window) else {
+        let Some(tree) = self.window_def_mut(window) else {
             return;
         };
         /// The dock inside `widget`'s subtree.
