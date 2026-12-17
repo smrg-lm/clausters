@@ -213,8 +213,20 @@ impl Host {
     /// (the shared segment natively, the streams in a page). What only the
     /// front knows -- a recording, a download, a gesture -- the front adds.
     pub fn tree_demand(&self, def_id: i32, segment: bool) -> Vec<Reason> {
+        self.tree_needs(def_id, segment).1
+    }
+
+    /// **What window `def_id`'s tree needs, and why it ticks**, in one walk
+    /// of it: a tick reads both, and walking the tree for each asked every
+    /// widget for its needs twice a tick ([`tree_demand`](Self::tree_demand),
+    /// [`live::tick_frame`](crate::host::live::tick_frame)).
+    pub(crate) fn tree_needs(
+        &self,
+        def_id: i32,
+        segment: bool,
+    ) -> (crate::host::live::LiveNeeds, Vec<Reason>) {
         let Some(tree) = self.window_def(def_id) else {
-            return Vec::new();
+            return Default::default();
         };
         let live = crate::host::live::LiveNeeds::of(tree);
         let mut out = Vec::new();
@@ -227,7 +239,7 @@ impl Host {
         if self.playhead_ticks(def_id) {
             out.push(Reason::Playhead);
         }
-        out
+        (live, out)
     }
 }
 

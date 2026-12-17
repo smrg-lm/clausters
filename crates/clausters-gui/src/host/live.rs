@@ -365,8 +365,11 @@ pub(crate) enum TickFrame {
 /// whole frame, one that keeps them to its live layer and a playhead ask for
 /// the live layers alone. A still element that would draw into the picture
 /// asks for nothing, whatever moved beside it.
-pub(crate) fn tick_frame(tree: &Widget, moved: Moved, heads: bool) -> TickFrame {
-    let live = LiveNeeds::of(tree);
+///
+/// `live` is the tree's needs as the tick read them, once
+/// ([`Host::tree_needs`](super::Host::tree_needs)): the same walk that
+/// said why the window ticks says what its frame is.
+pub(crate) fn tick_frame(live: LiveNeeds, moved: Moved, heads: bool) -> TickFrame {
     if live.clock_picture || moved.picture {
         TickFrame::Whole
     } else if moved.live || heads || live.animated {
@@ -882,7 +885,7 @@ pub(crate) mod tests {
                 picture: false,
             };
             assert_eq!(
-                tick_frame(&window, moved, false),
+                tick_frame(LiveNeeds::of(&window), moved, false),
                 TickFrame::Live,
                 "{control}"
             );
@@ -967,13 +970,16 @@ pub(crate) mod tests {
             },
             "the meter moved, on its live layer"
         );
-        assert_eq!(tick_frame(&window, moved, false), TickFrame::Live);
+        assert_eq!(
+            tick_frame(LiveNeeds::of(&window), moved, false),
+            TickFrame::Live
+        );
         let picture = Moved {
             live: false,
             picture: true,
         };
         assert_eq!(
-            tick_frame(&window, picture, false),
+            tick_frame(LiveNeeds::of(&window), picture, false),
             TickFrame::Whole,
             "what moved in the picture still draws it"
         );

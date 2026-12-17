@@ -983,11 +983,12 @@ impl WebApp {
         // Applied after the loop: registering an axis' length borrows the
         // host, which the loop holds a tree of.
         let mut extents: Vec<(i32, frame::Extent)> = Vec::new();
-        let mut ticked: Vec<(i32, live::Moved)> = Vec::new();
+        let mut ticked: Vec<(i32, live::Moved, live::LiveNeeds)> = Vec::new();
         for def in self.visible_defs() {
             // **Only a canvas that asks is ticked**: one whose tree has
             // nothing that can move costs the tick nothing.
-            if self.host.tree_demand(def, true).is_empty() {
+            let (needs, reasons) = self.host.tree_needs(def, true);
+            if reasons.is_empty() {
                 continue;
             }
             let Some(slot) = self.canvases.get_mut(&def) else {
@@ -1012,11 +1013,11 @@ impl WebApp {
             if let Some(render) = slot.render.as_mut() {
                 extents.extend(render.fill_slots(tree));
             }
-            ticked.push((def, moved));
+            ticked.push((def, moved, needs));
         }
         self.host.apply_extents(extents);
         self.host.settle_transports();
-        for (def, moved) in ticked {
+        for (def, moved, needs) in ticked {
             self.host.count(def, Count::Tick);
             // A frame is drawn for what moved ([`live::tick_frame`]): the
             // same rule the desktop draws by.
@@ -1026,12 +1027,7 @@ impl WebApp {
             let followed = self.host.follow_heads(def, &clocks);
             self.apply_gesture_effects(followed);
             let heads = self.host.playheads_moved(def, clocks);
-            let frame = self
-                .host
-                .window_def(def)
-                .map_or(live::TickFrame::None, |tree| {
-                    live::tick_frame(tree, moved, heads)
-                });
+            let frame = live::tick_frame(needs, moved, heads);
             if let Some(slot) = self.canvases.get(&def) {
                 match frame {
                     live::TickFrame::Whole => slot.request_redraw(),

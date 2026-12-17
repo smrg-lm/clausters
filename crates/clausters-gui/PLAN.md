@@ -1522,16 +1522,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **Each tick asks every widget for its needs twice** *(2026-12-14,
-  reviewing the renderer's cost)*. With the mixer open a tick reads every
-  tree's needs for the reasons the window ticks (`Host::tree_demand`, 85 to
-  100 us in a release build), then ticks it (160 us), and deciding the
-  frame walks the tree for its needs again (`live::tick_frame`,
-  `LiveNeeds::of`); each asks every widget's `needs`, which builds its
-  lists. **What it takes:** a tree's needs read when the tree changes (a
-  def, a redefine, a set that changes what an element reads) and kept
-  with it, and the tick walking only the elements that tick.
-
 - ⬜ **The dock composes again what did not change** *(2026-12-14,
   reviewing the renderer's cost)*. On every frame any pane draws, the dock
   builds its chrome and floats (`front::dock::picture`), uploads them, and

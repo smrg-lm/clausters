@@ -265,6 +265,9 @@ pub(super) struct App {
     /// Why each window asked for the frame tick when it was last read, once
     /// a frame ([`App::tick_demand`]).
     tick_reasons: HashMap<i32, Vec<Reason>>,
+    /// What each shown window's tree needs, read in the walk that read
+    /// `tick_reasons`, for the frame its tick asks ([`live::tick_frame`]).
+    tick_needs: HashMap<i32, live::LiveNeeds>,
     /// **The dock**, once a window opened as a pane of it
     /// (`Host::dock`), and the floating panels, each a window taken out of
     /// it: their windows, their surfaces and their panes.
@@ -331,6 +334,7 @@ impl App {
             midi_warned: false,
             tick_clock: Default::default(),
             tick_reasons: HashMap::new(),
+            tick_needs: HashMap::new(),
             shells: Default::default(),
             cursors: Default::default(),
             carried: HashMap::new(),
@@ -426,12 +430,12 @@ impl App {
     /// **Why window `def_id` needs the frame tick**: what its tree asks for
     /// ([`Host::tree_demand`]) and what this front holds for it -- a clip
     /// held against an edge, a gesture timer.
-    fn tick_demand(&self, def_id: i32) -> Vec<Reason> {
-        let mut out = self.host.tree_demand(def_id, self.reads_fed(def_id));
+    fn tick_demand(&self, def_id: i32) -> (live::LiveNeeds, Vec<Reason>) {
+        let (needs, mut out) = self.host.tree_needs(def_id, self.reads_fed(def_id));
         if self.edge_scrolling(def_id) {
             out.push(Reason::EdgeScroll);
         }
-        out
+        (needs, out)
     }
 
     /// Renders window `def_id` through the shared frame path ([`frame::render`]),
@@ -604,10 +608,12 @@ impl App {
         // each reading walks every widget. Idle, the frame time has passed and
         // the first event reads it again.
         if now >= self.next_frame {
-            self.tick_reasons = shown
+            let read: Vec<_> = shown
                 .iter()
                 .map(|id| (*id, self.tick_demand(*id)))
                 .collect();
+            self.tick_needs = read.iter().map(|(id, (needs, _))| (*id, *needs)).collect();
+            self.tick_reasons = read.into_iter().map(|(id, (_, why))| (id, why)).collect();
         }
         let demand: HashMap<i32, Vec<Reason>> = shown
             .iter()
@@ -758,10 +764,12 @@ impl App {
                     let followed = self.host.follow_heads(*id, &clocks);
                     self.apply_gesture_effects(followed);
                     let heads = self.host.playheads_moved(*id, clocks);
-                    let frame = self.host.window_def(*id).map_or(TickFrame::None, |tree| {
-                        let what = moved.iter().find(|(def, _)| def == id);
-                        live::tick_frame(tree, what.map_or_else(Default::default, |m| m.1), heads)
-                    });
+                    let what = moved.iter().find(|(def, _)| def == id);
+                    let frame = live::tick_frame(
+                        self.tick_needs.get(id).copied().unwrap_or_default(),
+                        what.map_or_else(Default::default, |m| m.1),
+                        heads,
+                    );
                     let edge = self.edge_scrolling(*id);
                     let Some(ws) = self.windows.get(id) else {
                         continue;
