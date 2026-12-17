@@ -1520,7 +1520,7 @@ fn picture_in(
 /// what is left, and where its live layers are drawn -- what every picture
 /// of the frame is drawn from, so a scroll lays the window out once for all
 /// the strips it draws.
-pub(super) struct Laid<'a> {
+struct Laid<'a> {
     window: Rect,
     /// The status bar's band, the menu bar's, and the area left between.
     bar: Option<Rect>,
@@ -1528,16 +1528,16 @@ pub(super) struct Laid<'a> {
     area: Rect,
     placed: Vec<layout::Placed<'a>>,
     /// How long placing the tree took.
-    pub(super) layout: std::time::Duration,
+    layout: std::time::Duration,
     /// Where each element with a live layer was placed, or `None` when one
     /// of them cannot be found again from the root.
-    pub(super) places: Option<Vec<LivePlace>>,
+    places: Option<Vec<LivePlace>>,
 }
 
 impl Laid<'_> {
     /// **Where each widget was placed** ([`Placement`]), in the order laid
     /// out: two layouts with the same are the same picture's.
-    pub(super) fn placements(&self) -> Vec<Placement> {
+    fn placements(&self) -> Vec<Placement> {
         self.placed
             .iter()
             .map(|p| (p.rect, p.clip, p.indent))
@@ -1546,11 +1546,7 @@ impl Laid<'_> {
 }
 
 /// **`tree` laid out in a framebuffer of `fb`** ([`Laid`]).
-pub(super) fn lay_out<'a>(
-    tree: &'a Widget,
-    inputs: &FrameInputs,
-    (fb_w, fb_h): (u32, u32),
-) -> Laid<'a> {
+fn lay_out<'a>(tree: &'a Widget, inputs: &FrameInputs, (fb_w, fb_h): (u32, u32)) -> Laid<'a> {
     let window = Rect::new(0.0, 0.0, fb_w as f32, fb_h as f32);
     // The header's band comes off the top first, then the status band off
     // the bottom, before anything is placed: the same calls the hit test
@@ -1587,7 +1583,7 @@ pub(super) fn lay_out<'a>(
 /// **The picture of a window laid out**, within `within` when it names a
 /// rect ([`picture_in`]), its live layers drawn where `places` says.
 #[allow(clippy::too_many_arguments)] // a frame's inputs, and what it is drawn within
-pub(super) fn picture_of(
+fn picture_of(
     laid: &Laid<'_>,
     places: Option<Vec<LivePlace>>,
     tree: &Widget,
