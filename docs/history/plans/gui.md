@@ -12969,3 +12969,55 @@ module of its own.
   to 0.05, 137 MB uploaded to 8.6. Checked by
   `a_frame_of_parts_is_the_whole_frame`, which carries a box through the
   gesture machine and holds it against the edge.
+
+- ✅ **A note dragged in a roll is drawn again with the whole roll**
+  *(2026-12-17, left by "A drag held against an edge scrolls by the same
+  frame", `docs/history/plans/gui.md`)*. The roll (`elements/notes.rs`)
+  scrolls when a drag is held against an edge
+  (`Claim::take().edge_scrolling()`), but it says nothing of what its
+  hand holds (`Element::in_hand` empty), so a drag's step draws it again
+  whole, and held against the edge the scroll frame is a whole one.
+  **What it takes:** the roll answers `Element::in_hand` with the notes
+  held, before and after the step, as the multitrack answers with its
+  boxes, and `a_frame_of_parts_is_the_whole_frame` carries a note
+  through the gesture machine and holds it against the edge. The next
+  of the elements to take the contract, and the one to close alongside
+  the multitrack's edge drag.
+  **Done 2026-12-17.** The roll answers the columns of the notes a hand
+  moves (a note, a block, an edge, a stretch), from a note's start to its
+  end and a mark's width past it, the roll's whole height so a velocity
+  bar moves with its note; nothing for a velocity, an erase, a curve or
+  a note a slur joins. Making it count found that a dragged element was
+  drawn whole anyway: every element under a pointer that moved was a
+  reader of it, and a drag always moves the pointer, so `Element::in_hand`
+  had never narrowed a drag, the multitrack's included, and the frame
+  test, which checked only what was kept, did not see it. A held element
+  is now no reader of the pointer, the frame asks every element where its
+  hand is after each frame (the press frame left the box's place unknown),
+  and the test asserts that fewer pixels than the element were drawn. The
+  same pass found three more: an owner's answer marked a widget for a
+  pending edit it no longer held, thousands of times a second; the
+  desktop's edge scroll stepped a frame's worth at every wake of its loop,
+  some seventy a frame (the view ran a whole width a frame); and a group's
+  view was held to whole pixels of its widest body, a ruler, which left the
+  tracks moving by part of a pixel and drawn whole. Each is fixed where it
+  is decided (`Host::settle`, the desktop's tick, the frame's note of a
+  group's width, now its largest body), and the bar's reading under the
+  pointer is asked of the window's clips rather than of a rect's. Measured
+  in a release build, a note of a roll carried at 60 steps a second: 15
+  whole frames to 3 whole and 12 in parts, 3.4 MB uploaded to 0.75; held
+  against the edge, the drawing 0.84 ms a frame to 0.51.
+
+- ✅ **A note dragged on a score page is drawn again with the whole page**
+  *(2026-12-17, left by "A drag held against an edge scrolls by the same
+  frame", `docs/history/plans/gui.md`)*. The score keeps its ink a staff
+  to a part (`paint::KeptParts`), but a drag's step draws the page again
+  whole in a frame of parts. **What it takes:** a drag of a note answers
+  `Element::in_hand` with the staff it touches, before and after, and the
+  frame test carries a note across a staff.
+  **Done 2026-12-17.** The page answers the column its note moves in
+  (`ScoreData::drag_column`): across the note's boxes with the
+  highlight's padding and its ledger lines, down the whole page, since a
+  drag moves a note up and down and nothing across. The frame test
+  selects a note of an editable page, holds it and drags it off the
+  staff.

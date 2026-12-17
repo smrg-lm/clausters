@@ -49,13 +49,19 @@ pub(super) struct Seen {
     /// The rectangle a hand sweeps over a widget, which the frame draws.
     marquee: Option<(i32, Rect)>,
     /// What the status bar says, which is drawn in its band.
-    said: (
-        Option<crate::host::status::Line>,
-        Option<(f32, String)>,
-        Option<String>,
-    ),
+    said: Said,
     /// What no one widget reads: a change of it is a whole frame.
     rest: Rest,
+}
+
+/// **What a status bar says**: its last line, its progress, the reading a
+/// host set on it and its sections.
+#[derive(Clone, Debug, PartialEq)]
+struct Said {
+    line: Option<crate::host::status::Line>,
+    progress: Option<(f32, String)>,
+    reading: Option<String>,
+    sections: Vec<(i32, crate::host::status::Section)>,
 }
 
 /// What a group's members draw of it in their pictures.
@@ -106,7 +112,6 @@ struct Rest {
     header: Option<crate::host::header::Place>,
     float: Option<Rect>,
     status_away: bool,
-    status_sections: usize,
     entrance: bool,
     metrics: clausters_gui_draw::metrics::Metrics,
     theme: Theme,
@@ -140,11 +145,12 @@ impl Seen {
                 Grab::Marquee(id, rect) => Some((id, rect)),
                 _ => None,
             },
-            said: (
-                inputs.status.and_then(|s| s.last()).cloned(),
-                inputs.status_progress.clone(),
-                inputs.status_reading.clone(),
-            ),
+            said: Said {
+                line: inputs.status.and_then(|s| s.last()).cloned(),
+                progress: inputs.status_progress.clone(),
+                reading: inputs.status_reading.clone(),
+                sections: inputs.status_sections.clone(),
+            },
             rest: Rest {
                 open: (
                     popups.stack,
@@ -157,7 +163,6 @@ impl Seen {
                 header: inputs.header,
                 float: inputs.float,
                 status_away: inputs.status_away,
-                status_sections: inputs.status_sections.len(),
                 entrance: inputs.entrance.is_some(),
                 metrics: *inputs.metrics,
                 theme: theme.clone(),
@@ -180,6 +185,7 @@ impl Seen {
         placed: &[layout::Placed],
         bar: Option<Rect>,
         moved: &[GroupKey],
+        held: &[i32],
     ) -> (Vec<i32>, Vec<Rect>) {
         let mut out = Vec::new();
         if self.focused != before.focused || self.ring != before.ring {
@@ -228,9 +234,12 @@ impl Seen {
             };
             let editor = p.widget.kind.editor();
             // a view on a group that moved, and one under the pointer that moved
-            // (an element reads it for its readout and what it lights)
+            // (an element reads it for its readout and what it lights) but
+            // for one a hand holds, whose step the pointer moved, and which
+            // says what of it the step changes (`Element::in_hand`)
             if editor.is_some_and(|e| moved(&group_key(id, e.link)))
                 || (pointer_moved
+                    && !held.contains(&id)
                     && (editor.is_some() || p.widget.kind.as_element().is_some())
                     && pointed(p))
             {
@@ -346,6 +355,13 @@ pub(super) fn parts(
     over.batches.kept.behind = true;
     over.batches.kept.seen = Some(seen);
     over.batches.kept.held = held;
+    #[cfg(test)]
+    {
+        over.batches.kept.drew = rects
+            .iter()
+            .map(|b| u64::from(b[2]) * u64::from(b[3]))
+            .sum();
+    }
     Some(live)
 }
 
@@ -386,7 +402,8 @@ pub(super) fn changed(
         .damage
         .map(|d| d.widgets().to_vec())
         .unwrap_or_default();
-    let (readers, mut around) = seen.readers(before, &laid.placed, laid.bar, moved);
+    let held_marks = inputs.damage.map_or(&[][..], |d| d.held());
+    let (readers, mut around) = seen.readers(before, &laid.placed, laid.bar, moved, held_marks);
     ids.extend(readers);
     // what a hand holds, where it was in the picture (moved with it by a
     // scroll) and where it is now; a widget that says nothing is drawn whole
@@ -396,7 +413,6 @@ pub(super) fn changed(
             .find(|(h, _)| *h == id)
             .map_or(&[][..], |(_, rects)| rects.as_slice())
     };
-    let held_marks = inputs.damage.map_or(&[][..], |d| d.held());
     for &id in held_marks {
         let now = super::in_hand_of(&laid.placed, inputs, id);
         let was = was(id);
@@ -410,23 +426,14 @@ pub(super) fn changed(
             around.extend(shifts.iter().filter_map(|s| s.carries(r)));
         }
     }
-    let held = kept
-        .held
-        .iter()
-        .map(|(id, _)| *id)
-        .chain(held_marks.iter().copied())
-        .fold(Vec::new(), |mut out: Vec<i32>, id| {
-            if !out.contains(&id) {
-                out.push(id);
-            }
-            out
-        })
-        .into_iter()
-        .filter_map(|id| {
-            let now = super::in_hand_of(&laid.placed, inputs, id);
-            (!now.is_empty()).then_some((id, now))
-        })
-        .collect();
+    let held = super::in_hand_all(&laid.placed, inputs);
+    // **the bar says what is under the pointer**, which whatever else the
+    // frame draws may change: an element's state, the pointer, the view
+    if let Some(bar) = laid.bar
+        && !(ids.is_empty() && around.is_empty() && moved.is_empty())
+    {
+        around.push(bar);
+    }
     let fb = (laid.window.w as u32, laid.window.h as u32);
     let pad = inputs.metrics.focus_ring + PAD;
     Some(Changed {

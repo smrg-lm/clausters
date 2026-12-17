@@ -40,8 +40,14 @@ impl Host {
         diag::debug!("retired {} pending edit(s)", settled.len());
         // What the owner pushed is already in the samples, so letting go is
         // what makes the picture the document's again rather than the hand's.
+        // Only a widget that holds one is changed, and marked: an answer
+        // that retires what a widget no longer holds draws nothing again.
         for p in &settled {
-            if let Some(w) = self.widget_mut(p.def_id, p.widget_id) {
+            let holds = self
+                .window_def(p.def_id)
+                .and_then(|tree| tree.find(p.widget_id))
+                .is_some_and(|w| w.kind.pending_edit().is_some());
+            if holds && let Some(w) = self.widget_mut(p.def_id, p.widget_id) {
                 w.kind.set_pending_edit(None);
             }
         }

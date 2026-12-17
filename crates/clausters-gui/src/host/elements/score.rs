@@ -360,6 +360,18 @@ impl Element for Score {
         }
     }
 
+    /// **The column a note dragged up or down the page draws in**
+    /// (`ScoreData::drag_column`), cut to where the page is seen.
+    fn in_hand(&self, ctx: &Ctx) -> Vec<clausters_gui_draw::rect::Rect> {
+        let clip = ctx.clip.map_or(ctx.rect, |c| ctx.rect.intersect(c));
+        self.data
+            .drag_column(ctx.rect)
+            .map(|r| r.intersect(clip))
+            .filter(|r| r.w > 0.0 && r.h > 0.0)
+            .into_iter()
+            .collect()
+    }
+
     fn info(&self) -> Vec<(String, Value)> {
         // The one prop a gesture changes: a click selects, and `/gui_set
         // selected` is how a script would reproduce it.

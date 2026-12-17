@@ -408,6 +408,7 @@ const SCROLLING: &str = r#"{"type":"window","children":[
                   "b","two",60000,200000,0,"second",-1,
                   "c","one",150000,30000,0,"c",-1]},
         {"id":6,"type":"notes","link":1,"sample_rate":48000,"autofit":false,"weight":2,
+         "min":56,"max":72,
          "notes":[0,48000,60,100,0, 50000,20000,64,100,0, 130000,9000,67,90,0]},
         {"type":"layout","flow":"free","h":130,"children":[
           {"id":12,"type":"notes","link":1,"sample_rate":48000,"autofit":false,
@@ -685,6 +686,17 @@ fn a_frame_of_parts_is_the_whole_frame() {
                  {{"id":23,"type":"number","value":1.5}},
                  {{"id":24,"type":"button","label":"play"}},
                  {{"id":25,"type":"text","text":"a name"}}]}},
+                {{"id":26,"type":"score","h":160,"vb":[1000,1000],"step":90,"editable":true,
+                 "glyphs":{{"E0A4":"M0 0 L100 0 L100 -100 L0 -100 Z"}},
+                 "prims":[
+                   {{"k":"line","pts":[[0,320],[1000,320]],"w":4}},
+                   {{"k":"line","pts":[[0,410],[1000,410]],"w":4}},
+                   {{"k":"line","pts":[[0,500],[1000,500]],"w":4}},
+                   {{"k":"line","pts":[[0,590],[1000,590]],"w":4}},
+                   {{"k":"line","pts":[[0,680],[1000,680]],"w":4}},
+                   {{"k":"glyph","cp":"E0A4","xf":[300,500,1,-1],"id":"n1"}},
+                   {{"k":"glyph","cp":"E0A4","xf":[600,590,1,-1],"id":"n2"}}],
+                 "kinds":{{"n1":"note","n2":"note"}}}},
                {{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":3,"sample_rate":48000}}}},
                 "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
                     "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},"#,
@@ -771,6 +783,9 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 ..FrameInputs::default()
             }
         }
+        // the elements a frame drew where their hand is, not whole
+        let in_hand = std::cell::RefCell::new(Vec::new());
+        let drew = std::cell::Cell::new(0u64);
         // a frame asked for the whole window, its parts or a scroll
         let mut draw = |host: &mut crate::host::Host, asked: &str| {
             match asked {
@@ -794,6 +809,8 @@ fn a_frame_of_parts_is_the_whole_frame() {
             if matches!(drawn, Drawn::Whole | Drawn::Parts | Drawn::Scroll) {
                 host.damage_drawn(1);
             }
+            in_hand.replace(batches.in_hand());
+            drew.set(batches.drew());
             (drawn, pane.pane_view().expect("a pane").clone())
         };
         // what the pane holds against the window drawn whole as it stands
@@ -993,6 +1010,22 @@ fn a_frame_of_parts_is_the_whole_frame() {
             );
             let (drawn, view) = draw(&mut host, "parts");
             assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            assert_eq!(
+                *in_hand.borrow(),
+                [5],
+                "{samples} samples, {step}: drawn where the hand is"
+            );
+            let whole = host
+                .layout_window(1, w, h)
+                .expect("the window lays out")
+                .iter()
+                .find(|p| p.widget.id == in_hand.borrow().first().copied())
+                .map_or(0.0, |p| p.rect.w.min(w as f32) * p.rect.h);
+            assert!(
+                (drew.get() as f32) < whole,
+                "{samples} samples, {step}: {} pixels drawn, the element is {whole}",
+                drew.get()
+            );
             compare(&mut host, view, step);
         }
         for tick in 0..3 {
@@ -1008,6 +1041,154 @@ fn a_frame_of_parts_is_the_whole_frame() {
         g.release(&mut host, &ctx, edge, y);
         let (_, view) = draw(&mut host, "parts");
         compare(&mut host, view, "a box let go");
+        // **a note of the roll carried**, the same way
+        let roll = host
+            .layout_window(1, w, h)
+            .expect("the window lays out")
+            .iter()
+            .find(|p| p.widget.id == Some(6))
+            .map(|p| p.rect)
+            .expect("the roll is placed");
+        let grid = {
+            let at = (
+                f64::from(roll.x + roll.w * 0.5),
+                f64::from(roll.y + roll.h * 0.5),
+            );
+            let hit = crate::host::interact::hit(&host, 1, w, h, at.0, at.1, &|_, _| 1)
+                .expect("the roll is hit");
+            crate::host::interact::time_of(&hit.chain)
+                .expect("the roll is on an axis")
+                .1
+                .body
+        };
+        let key = host.timeline_key(6).expect("the roll is on a group");
+        let nav = host.timelines().state(key).expect("its group").nav;
+        let x_of = |t: f64| f64::from(grid.x) + (t - nav.start) / nav.len * f64::from(grid.w);
+        let y64 = f64::from(crate::host::graphics::pianoroll::pitch_to_y(
+            64.0, 56.0, 72.0, grid,
+        ));
+        let from = x_of(60_000.0);
+        let edge = f64::from(grid.x + grid.w - 8.0);
+        pointer.set(Some((from, y64)));
+        g.press(&mut host, &ctx, from, y64);
+        let (_, view) = draw(&mut host, "parts");
+        compare(&mut host, view, "a note pressed");
+        for (step, at) in [
+            ("a note carried", (from + 40.0, y64 - 20.0)),
+            ("a note carried to the edge", (edge, y64 - 20.0)),
+        ] {
+            pointer.set(Some(at));
+            let effects = g.drag_to(&mut host, &ctx, at.0, at.1);
+            assert!(
+                effects.contains(&GestureEffect::Parts(1)),
+                "{samples} samples, {step}: asks for parts, {effects:?}"
+            );
+            assert!(
+                host.damage(1).is_some_and(|d| d.held() == [6]),
+                "{samples} samples, {step}: marks what the hand holds, {:?}",
+                host.damage(1)
+            );
+            let (drawn, view) = draw(&mut host, "parts");
+            assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+            assert_eq!(
+                *in_hand.borrow(),
+                [6],
+                "{samples} samples, {step}: drawn where the hand is"
+            );
+            let whole = host
+                .layout_window(1, w, h)
+                .expect("the window lays out")
+                .iter()
+                .find(|p| p.widget.id == in_hand.borrow().first().copied())
+                .map_or(0.0, |p| p.rect.w.min(w as f32) * p.rect.h);
+            assert!(
+                (drew.get() as f32) < whole,
+                "{samples} samples, {step}: {} pixels drawn, the element is {whole}",
+                drew.get()
+            );
+            compare(&mut host, view, step);
+        }
+        for tick in 0..2 {
+            let effects = g.tick(&mut host, &ctx, edge, y64 - 20.0, 1.0 / 60.0);
+            assert!(
+                effects.contains(&GestureEffect::Scroll(1)),
+                "{samples} samples, roll edge step {tick}: asks for a scroll, {effects:?}"
+            );
+            let (drawn, view) = draw(&mut host, "scroll");
+            assert_eq!(
+                drawn,
+                Drawn::Scroll,
+                "{samples} samples, roll edge step {tick}"
+            );
+            compare(&mut host, view, "a note held against the edge");
+        }
+        g.release(&mut host, &ctx, edge, y64 - 20.0);
+        let (_, view) = draw(&mut host, "parts");
+        compare(&mut host, view, "a note let go");
+        // (the page is the notation family's, which a build may leave out)
+        #[cfg(feature = "notation")]
+        {
+            // **a note of a page dragged up the staff**, its ledger lines with it
+            let page = host
+                .layout_window(1, w, h)
+                .expect("the window lays out")
+                .iter()
+                .find(|p| p.widget.id == Some(26))
+                .map(|p| p.rect)
+                .expect("the page is placed");
+            let fit = page.w.min(page.h) / 1000.0;
+            let (px, py) = (
+                f64::from(page.x + (page.w - 1000.0 * fit) * 0.5 + 350.0 * fit),
+                f64::from(page.y + (page.h - 1000.0 * fit) * 0.5 + 550.0 * fit),
+            );
+            pointer.set(Some((px, py)));
+            // a press selects it, and a press on it selected holds it
+            g.press(&mut host, &ctx, px, py);
+            g.release(&mut host, &ctx, px, py);
+            let (_, view) = draw(&mut host, "parts");
+            compare(&mut host, view, "a page's note selected");
+            g.press(&mut host, &ctx, px, py);
+            let (_, view) = draw(&mut host, "parts");
+            compare(&mut host, view, "a page's note pressed");
+            for (step, dy) in [
+                ("a page's note dragged up", -30.0),
+                ("off the staff", -80.0),
+            ] {
+                pointer.set(Some((px, py + dy)));
+                let effects = g.drag_to(&mut host, &ctx, px, py + dy);
+                assert!(
+                    effects.contains(&GestureEffect::Parts(1)),
+                    "{samples} samples, {step}: asks for parts, {effects:?}"
+                );
+                assert!(
+                    host.damage(1).is_some_and(|d| d.held() == [26]),
+                    "{samples} samples, {step}: marks what the hand holds, {:?}",
+                    host.damage(1)
+                );
+                let (drawn, view) = draw(&mut host, "parts");
+                assert_eq!(drawn, Drawn::Parts, "{samples} samples, {step}");
+                assert_eq!(
+                    *in_hand.borrow(),
+                    [26],
+                    "{samples} samples, {step}: drawn where the hand is"
+                );
+                let whole = host
+                    .layout_window(1, w, h)
+                    .expect("the window lays out")
+                    .iter()
+                    .find(|p| p.widget.id == in_hand.borrow().first().copied())
+                    .map_or(0.0, |p| p.rect.w.min(w as f32) * p.rect.h);
+                assert!(
+                    (drew.get() as f32) < whole,
+                    "{samples} samples, {step}: {} pixels drawn, the element is {whole}",
+                    drew.get()
+                );
+                compare(&mut host, view, step);
+            }
+            g.release(&mut host, &ctx, px, py - 80.0);
+            let (_, view) = draw(&mut host, "parts");
+            compare(&mut host, view, "a page's note let go");
+        }
         pointer.set(None);
         // a placement moved: the whole window
         set(&mut host, 8, "h", OscType::Float(300.0));

@@ -508,6 +508,22 @@ impl Batches {
         self.asked.want_parts();
     }
 
+    /// The pixels the last frame of parts or scroll drew again.
+    #[cfg(test)]
+    pub(crate) fn drew(&self) -> u64 {
+        self.kept.drew
+    }
+
+    /// The elements whose hand the picture keeps where it is drawn
+    /// ([`Element::in_hand`](crate::host::widget::Element::in_hand)).
+    #[cfg(test)]
+    pub(crate) fn in_hand(&self) -> Vec<i32> {
+        let held = self.kept.held.iter();
+        held.filter(|(_, rects)| !rects.is_empty())
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
     /// Whether the frame about to be drawn has to be a whole one, read once
     /// by the front that draws it. A frame nobody of this host asked for is.
     pub(crate) fn whole_wanted(&self) -> bool {
@@ -613,6 +629,10 @@ struct Kept {
     ///
     /// [`Element::in_hand`]: crate::host::widget::Element::in_hand
     held: Vec<(i32, Vec<Rect>)>,
+    /// The pixels the last frame of parts or scroll drew again, for a test
+    /// that what a hand moved was not drawn whole.
+    #[cfg(test)]
+    drew: u64,
 }
 
 /// **A rect of the kept picture a scroll of group `key` moves**: what its
@@ -753,9 +773,27 @@ fn element_ctx<'a>(
 ///
 /// [`Element::in_hand`]: crate::host::widget::Element::in_hand
 fn in_hand_of(placed: &[layout::Placed], inputs: &FrameInputs, id: i32) -> Vec<Rect> {
-    let Some(p) = placed.iter().find(|p| p.widget.id == Some(id)) else {
-        return Vec::new();
-    };
+    placed
+        .iter()
+        .find(|p| p.widget.id == Some(id))
+        .map_or_else(Vec::new, |p| in_hand_at(p, inputs))
+}
+
+/// **Where what every element of `placed` holds is drawn now**, for those
+/// that hold something: what a frame keeps with its picture, so the next
+/// step of a hand draws again where it was.
+fn in_hand_all(placed: &[layout::Placed], inputs: &FrameInputs) -> Vec<(i32, Vec<Rect>)> {
+    placed
+        .iter()
+        .filter_map(|p| {
+            let rects = in_hand_at(p, inputs);
+            p.widget.id.zip((!rects.is_empty()).then_some(rects))
+        })
+        .collect()
+}
+
+/// What the element placed at `p` holds, where it is drawn ([`in_hand_of`]).
+fn in_hand_at(p: &layout::Placed, inputs: &FrameInputs) -> Vec<Rect> {
     let WidgetKind::Custom(el) = &p.widget.kind else {
         return Vec::new();
     };
@@ -1547,13 +1585,17 @@ fn draw_whole(
         let nav = inputs.world.timelines.state(key).map(|state| state.nav);
         match scrolls.zip(nav) {
             Some((scrolls, nav)) => {
-                // the view is held to whole pixels of its widest body
-                let widest = moving
+                // **the view is held to whole pixels of its largest body**:
+                // one of another width moves by part of a pixel and is drawn
+                // again whole, so that one is the thinnest (a ruler over the
+                // tracks), never the tracks
+                let area = |r: &Rect| r.w * r.h;
+                let largest = moving
                     .iter()
                     .filter(|m: &&Moving| m.key == key)
-                    .map(|m| m.scrolls.body.w)
-                    .fold(scrolls.body.w, f32::max);
-                inputs.world.timelines.note_px(key, widest);
+                    .map(|m| m.scrolls.body)
+                    .fold(scrolls.body, |a, b| if area(&b) > area(&a) { b } else { a });
+                inputs.world.timelines.note_px(key, largest.w);
                 moving.push(Moving { key, scrolls, nav });
             }
             None => fixed.push(key),
@@ -1578,6 +1620,8 @@ fn draw_whole(
         behind: false,
         seen: Some(parts::Seen::of(inputs, theme)),
         held,
+        #[cfg(test)]
+        drew: 0,
     };
     batches.underlay.fresh = false;
     batches.float = std::mem::take(&mut picture.float);
@@ -1806,7 +1850,8 @@ fn picture_of(
         &mut mesh, &mut over, &collected, inputs, theme, tree, &empty,
     );
     // an element's reading, else the time view's under the pointer
-    let reading = draw_element_overlays(&mut over, base, inputs, theme).or(timeline_reading);
+    let hit = &laid.placed[..base.len()];
+    let reading = draw_element_overlays(&mut over, base, hit, inputs, theme).or(timeline_reading);
     draw_bars(&mut over, base, inputs, theme);
     draw_docks(&mut over, base, theme);
 
@@ -1877,7 +1922,8 @@ fn picture_of(
             theme,
         );
         draw_static_meshes(&mut under, &mut above, &inside, inputs, theme, tree, &empty);
-        draw_element_overlays(&mut above, dialog, inputs, theme);
+        let hit = &laid.placed[base.len()..base.len() + dialog.len()];
+        draw_element_overlays(&mut above, dialog, hit, inputs, theme);
         draw_bars(&mut above, dialog, inputs, theme);
         draw_docks(&mut above, dialog, theme);
         draw_timeline_heads(&mut above, &inside, waveforms, spectrograms, inputs, theme);
@@ -2021,7 +2067,7 @@ fn draw_question(
 ) {
     let mut card = Mesh::new();
     collect_widgets(question, &mut card, inputs, theme);
-    draw_element_overlays(&mut card, question, inputs, theme);
+    draw_element_overlays(&mut card, question, question, inputs, theme);
     let (came, scrim) = dialog_comes(&question[0], inputs, theme);
     card.move_since(Default::default(), came);
     into.set_clip(None);

@@ -1138,10 +1138,13 @@ fn draw_marker_lines(
 /// layer's now ([`draw_popups`]).
 /// Answers what the element under the pointer says of the point it is over
 /// ([`Element::reading`](super::super::widget::Element::reading)), for the
-/// status band.
+/// status band. Which element is under it is asked of `hit`, the same
+/// placements as the window clips them, so a frame that draws a part of
+/// the window says what the whole one would.
 pub(super) fn draw_element_overlays(
     over: &mut Mesh,
     placed: &[layout::Placed],
+    hit: &[layout::Placed],
     inputs: &FrameInputs,
     theme: &Theme,
 ) -> Option<String> {
@@ -1242,8 +1245,9 @@ pub(super) fn draw_element_overlays(
         }
         el.draw_over(&mut Draw::new(over, &p.metrics, th), &ctx);
         // the topmost element under the pointer is the one that says it
+        let clip = hit.get(i).map_or(p.clip, |h| h.clip);
         let under = inputs.world.cursor.is_some_and(|(x, y)| {
-            p.rect.contains(x, y) && p.clip.is_none_or(|clip| clip.contains(x, y))
+            p.rect.contains(x, y) && clip.is_none_or(|clip| clip.contains(x, y))
         });
         // what it reads at the point, else the control it is, by its tip
         // first ([`crate::host::status::control_said`])

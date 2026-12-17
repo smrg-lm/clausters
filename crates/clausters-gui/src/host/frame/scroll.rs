@@ -163,7 +163,8 @@ pub(super) fn meets_over(b: &PxBox, over: &[[f32; 4]]) -> bool {
 }
 
 /// **`rects` (`[x0, y0, x1, y1]`) joined ([`joined`]), rounded out to the
-/// whole pixels of a framebuffer of `fb` and cut apart ([`disjoint`])**:
+/// whole pixels of a framebuffer of `fb` and cut apart where they still
+/// meet ([`disjoint`])**:
 /// what a frame draws again.
 pub(super) fn pixel_boxes(rects: Vec<[f32; 4]>, (fw, fh): (u32, u32)) -> Vec<PxBox> {
     let (fw, fh) = (fw as f32, fh as f32);
@@ -222,38 +223,63 @@ fn joined(mut strips: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
 }
 
 /// **`boxes` cut so that no two meet**, each later one less what the ones
-/// before it cover, in as many pieces as that leaves. The rects of a frame
-/// are drawn from one picture each and uploaded as one mesh that each
-/// rect's viewport cuts, so where two met, what is translucent there would
-/// be drawn once by each.
+/// before it cover. The rects of a frame are drawn from one picture each
+/// and uploaded as one mesh that each rect's viewport cuts, so where two
+/// met, what is translucent there would be drawn once by each. What two
+/// that meet would cost joined was joined before ([`joined`]), so what
+/// meets here is mostly an edge a rounding out overlapped: of the two, the
+/// one cut in fewer pieces gives way (a box the other crosses whole is
+/// trimmed by it, in one piece), and a box is cut in up to four only where
+/// the other bites into it, since each piece is a walk over the window.
 fn disjoint(boxes: Vec<[f32; 4]>) -> Vec<[f32; 4]> {
     let mut out: Vec<[f32; 4]> = Vec::new();
     for b in boxes {
         let mut pieces = vec![b];
-        for o in &out {
-            pieces = pieces
-                .into_iter()
-                .flat_map(|p| {
-                    if p[0] >= o[2] || o[0] >= p[2] || p[1] >= o[3] || o[1] >= p[3] {
-                        return vec![p];
-                    }
-                    // above, below, then left and right in the rows between
-                    let (y0, y1) = (p[1].max(o[1]), p[3].min(o[3]));
-                    [
-                        [p[0], p[1], p[2], y0],
-                        [p[0], y1, p[2], p[3]],
-                        [p[0], y0, p[0].max(o[0]).min(p[2]), y1],
-                        [p[0].max(o[2]).min(p[2]), y0, p[2], y1],
-                    ]
-                    .into_iter()
-                    .filter(|q| q[2] > q[0] && q[3] > q[1])
-                    .collect()
-                })
-                .collect();
+        let mut at = 0;
+        while at < out.len() {
+            let o = out[at];
+            // whichever of the two is cut in fewer pieces gives way
+            let ours: Vec<[f32; 4]> = pieces.iter().flat_map(|p| cut(*p, &o)).collect();
+            let theirs = pieces.iter().fold(vec![o], |left, p| {
+                left.into_iter().flat_map(|q| cut(q, p)).collect()
+            });
+            if theirs.len() < ours.len() {
+                out.splice(at..=at, theirs.iter().copied());
+                at += theirs.len();
+            } else {
+                pieces = ours;
+                at += 1;
+            }
         }
         out.extend(pieces);
     }
     out
+}
+
+/// `p` less what `o` covers of it, in as few boxes as that takes.
+fn cut(p: [f32; 4], o: &[f32; 4]) -> Vec<[f32; 4]> {
+    if p[0] >= o[2] || o[0] >= p[2] || p[1] >= o[3] || o[1] >= p[3] {
+        return vec![p];
+    }
+    let (across_x, across_y) = (o[0] <= p[0] && o[2] >= p[2], o[1] <= p[1] && o[3] >= p[3]);
+    // crossed whole one way: what is left is one box, or two either side
+    let kept: Vec<[f32; 4]> = if across_x {
+        vec![[p[0], p[1], p[2], o[1]], [p[0], o[3], p[2], p[3]]]
+    } else if across_y {
+        vec![[p[0], p[1], o[0], p[3]], [o[2], p[1], p[2], p[3]]]
+    } else {
+        // above, below, then left and right in the rows between
+        let (y0, y1) = (p[1].max(o[1]), p[3].min(o[3]));
+        vec![
+            [p[0], p[1], p[2], y0],
+            [p[0], y1, p[2], p[3]],
+            [p[0], y0, o[0].max(p[0]), y1],
+            [o[2].min(p[2]), y0, p[2], y1],
+        ]
+    };
+    kept.into_iter()
+        .filter(|q| q[2] > q[0] && q[3] > q[1])
+        .collect()
 }
 
 /// The pixels a join of two strips may add to what they cover, at least.
@@ -398,6 +424,13 @@ pub(super) fn scroll(
     over.batches.kept.behind = true;
     over.batches.kept.seen = Some(seen);
     over.batches.kept.held = held;
+    #[cfg(test)]
+    {
+        over.batches.kept.drew = strips
+            .iter()
+            .map(|b| u64::from(b[2]) * u64::from(b[3]))
+            .sum();
+    }
     Some(live)
 }
 
@@ -406,16 +439,27 @@ mod tests {
     use super::*;
 
     /// **No two rects of a frame meet**: one that meets another is cut to
-    /// what the other leaves, and the two cover what they covered.
+    /// what the other leaves, in one piece where the other crosses it, and
+    /// the two cover what they covered.
     #[test]
-    fn the_rects_of_a_frame_are_cut_apart() {
-        // two that a join would cost too much for, meeting in a corner
+    fn the_rects_of_a_frame_never_meet() {
+        // two that a join would cost too much for, meeting in a corner; a
+        // row a column overlaps by a pixel; and one apart
         let boxes = pixel_boxes(
-            vec![[0.0, 0.0, 100.0, 100.0], [90.0, 90.0, 300.0, 300.0]],
-            (400, 400),
+            vec![
+                [0.0, 0.0, 100.0, 100.0],
+                [90.0, 90.0, 300.0, 300.0],
+                [500.0, 0.0, 540.0, 301.0],
+                [400.0, 300.0, 800.0, 330.0],
+                [900.0, 0.0, 910.0, 10.0],
+            ],
+            (1000, 400),
         );
         let area: u32 = boxes.iter().map(|b| b[2] * b[3]).sum();
-        assert_eq!(area, 100 * 100 + 210 * 210 - 10 * 10, "{boxes:?}");
+        let covered = 100 * 100 + 210 * 210 - 10 * 10 + 40 * 301 + 400 * 30 - 40 + 100;
+        assert_eq!(area, covered, "{boxes:?}");
+        // the column and the row are two boxes, not four
+        assert_eq!(boxes.len(), 3 + 2 + 1, "{boxes:?}");
         for (i, a) in boxes.iter().enumerate() {
             for b in &boxes[i + 1..] {
                 let apart = a[0] + a[2] <= b[0]

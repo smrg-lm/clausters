@@ -1473,29 +1473,23 @@ holds what is open.
   says nothing is drawn again whole, as now, so the contract is taken
   one element at a time; each one that answers adds its step to
   `a_frame_of_parts_is_the_whole_frame`, since the risk is an element
-  saying less than what changed.
+  saying less than what changed. The pointer is the same question: an
+  element under a pointer that moved is drawn again whole, for what it
+  lights there, unless a hand holds it.
 
-- ⬜ **A note dragged in a roll is drawn again with the whole roll**
-  *(2026-12-17, left by "A drag held against an edge scrolls by the same
-  frame", `docs/history/plans/gui.md`)*. The roll (`elements/notes.rs`)
-  scrolls when a drag is held against an edge
-  (`Claim::take().edge_scrolling()`), but it says nothing of what its
-  hand holds (`Element::in_hand` empty), so a drag's step draws it again
-  whole, and held against the edge the scroll frame is a whole one.
-  **What it takes:** the roll answers `Element::in_hand` with the notes
-  held, before and after the step, as the multitrack answers with its
-  boxes, and `a_frame_of_parts_is_the_whole_frame` carries a note
-  through the gesture machine and holds it against the edge. The next
-  of the elements to take the contract, and the one to close alongside
-  the multitrack's edge drag.
-
-- ⬜ **A note dragged on a score page is drawn again with the whole page**
-  *(2026-12-17, left by "A drag held against an edge scrolls by the same
-  frame", `docs/history/plans/gui.md`)*. The score keeps its ink a staff
-  to a part (`paint::KeptParts`), but a drag's step draws the page again
-  whole in a frame of parts. **What it takes:** a drag of a note answers
-  `Element::in_hand` with the staff it touches, before and after, and the
-  frame test carries a note across a staff.
+- ⬜ **A frame of rects walks the window once a rect**
+  *(2026-12-17, left by "A note dragged in a roll is drawn again with the
+  whole roll", `docs/history/plans/gui.md`)*. Each rect a frame of parts
+  or a scroll draws again is the window drawn with every clip narrowed to
+  it (`rects.rs`, `picture_of`), and an element's kept parts are keyed on
+  its clip (`paint::KeptParts`), so a narrower clip draws them again. A
+  box of the multitrack held against the edge draws four rects a frame
+  (the two margins its labels are pinned in, about 200 pixels each, the
+  box and the bar), and the drawing costs 1.9 ms a frame against 2.0 for
+  the whole window: the upload and the card's work fell, the CPU's did
+  not. **What it takes:** a walk that asks only the elements a rect
+  meets, and kept parts that a narrower clip copies cut rather than
+  draws again; measured on the same drag.
 
 ## Found by use: the running list of fixes
 

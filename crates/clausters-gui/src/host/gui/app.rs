@@ -230,6 +230,9 @@ pub(super) struct App {
     /// with what opens over them standing ([`crate::host::motion`]).
     pub(super) still: bool,
     pub(super) next_frame: Instant,
+    /// When a hand held against an edge last moved the view: its next step
+    /// is as long as the time since, however often the loop wakes.
+    pub(super) edge_at: Option<Instant>,
     /// The server-buffer fetch machine (`/buffer_query` -> chunked `/buffer_getRange`),
     /// shared with the browser front.
     pub(super) fetches: BufferFetches,
@@ -327,6 +330,7 @@ impl App {
             caret_drawn: None,
             still: false,
             next_frame: Instant::now(),
+            edge_at: None,
             fetches: BufferFetches::default(),
             hold: Default::default(),
             notified: false,
@@ -600,7 +604,19 @@ impl App {
         // A clip drag held against a lane's edge scrolls the view under a
         // standing cursor, so it needs the frame tick exactly as an animated
         // window does -- and it must run before the repaint below.
-        self.advance_edge_scroll(FRAME.as_secs_f64());
+        // by the time since its last step, as the page's is by its period: the
+        // loop wakes for every event, not once a frame
+        let edging = self
+            .hand_defs()
+            .into_iter()
+            .any(|def| self.edge_scrolling(def));
+        let since = self
+            .edge_at
+            .filter(|_| edging)
+            .map(|at| now.saturating_duration_since(at));
+        self.edge_at = edging.then_some(now);
+        let dt = since.map_or(FRAME, |since| since.min(FRAME * 6));
+        self.advance_edge_scroll(dt.as_secs_f64());
 
         // **What the last frame could not draw.** A view zoomed finer than its
         // summary leaves the span it was asked for on its slot; here that note

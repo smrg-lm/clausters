@@ -1099,6 +1099,39 @@ impl Element for Notes {
         mesh.rect(Rect::new(x, grid.y, m.trace_w, grid.h), theme.playhead);
     }
 
+    /// **The columns of the notes a hand moves**, the roll's whole height
+    /// each, from a note's start to its end and a mark's width past it (a
+    /// breath): what a note draws in its box, its bar in a velocity lane and
+    /// its mark at the grid's edge when it is out of range. None for a
+    /// velocity, an erase or a curve in hand, which reach past the notes, for
+    /// a held note a slur joins, which reaches the note it joins, and for a
+    /// roll on no axis of a group, whose axis is its notes' own extent.
+    fn in_hand(&self, ctx: &Ctx) -> Vec<Rect> {
+        let held: Vec<usize> = match &self.drag {
+            Some(Drag::Note { index, .. }) => vec![*index],
+            Some(Drag::Block { orig, .. }) => orig.iter().map(|&(i, ..)| i).collect(),
+            Some(Drag::Resize { orig, .. }) => orig.iter().map(|&(i, _)| i).collect(),
+            Some(Drag::Stretch { orig, .. }) => orig.iter().map(|&(i, ..)| i).collect(),
+            _ => return Vec::new(),
+        };
+        let slurred = |i: usize| self.written.slurs.iter().any(|s| s[0] == i || s[1] == i);
+        if ctx.time.is_none() || held.iter().any(|&i| slurred(i)) {
+            return Vec::new();
+        }
+        let grid = self.regions(ctx.rect, ctx.indent, ctx.metrics).grid;
+        let nav = self.view(ctx.time);
+        let past = f64::from(ctx.metrics.control_h);
+        held.iter()
+            .filter_map(|&i| self.notes.get(i))
+            .filter_map(|n| {
+                let x0 = pianoroll::to_x(n.start, &nav, grid).max(f64::from(grid.x));
+                let x1 = (pianoroll::to_x(n.start + n.dur, &nav, grid) + past)
+                    .min(f64::from(grid.x + grid.w));
+                (x1 > x0).then(|| Rect::new(x0 as f32, ctx.rect.y, (x1 - x0) as f32, ctx.rect.h))
+            })
+            .collect()
+    }
+
     fn info(&self) -> Vec<(String, Value)> {
         // Each list as the JSON string its own `/gui_set` accepts: a query
         // gives back exactly what a set would take.

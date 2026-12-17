@@ -248,6 +248,30 @@ impl ScoreData {
         parts.get(at).copied().unwrap_or(0)
     }
 
+    /// **The column a drag draws in**, in the screen's pixels with the page
+    /// fitted into `rect`: a drag moves its element up or down the page and
+    /// nothing across it, so what it changes of the page -- the element and
+    /// its highlight, its ledger lines and the engraved ones they replace --
+    /// is across the element's boxes and the ledgers', down the whole of
+    /// `rect`. `None` with no drag in flight.
+    pub fn drag_column(&self, rect: Rect) -> Option<Rect> {
+        let drag = self.drag.as_ref()?;
+        // the highlight's padding, as `draw_selection` grows a box
+        let (mut x0, mut x1) = self
+            .boxes_of(&drag.id)
+            .map(|h| (h.bounds.x0 - 20.0, h.bounds.x1 + 20.0))
+            .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
+        if let Some(l) = self.drag_ledgers() {
+            x0 = x0.min(l.x0);
+            x1 = x1.max(l.x1);
+        }
+        let fit = self.fit(rect);
+        // a pixel either side for what a stroke's edge covers
+        let (a, b) = (fit.apply(x0, 0.0)[0] - 1.0, fit.apply(x1, 0.0)[0] + 1.0);
+        let (a, b) = (a.floor().max(rect.x), b.ceil().min(rect.x + rect.w));
+        (b > a).then(|| Rect::new(a, rect.y, b - a, rect.h))
+    }
+
     /// **The parts the ink state reaches**: those that hold a primitive of
     /// the element being dragged, or one its ledger lines replace, or the
     /// text being typed over -- and the part the drag's own ledger lines are

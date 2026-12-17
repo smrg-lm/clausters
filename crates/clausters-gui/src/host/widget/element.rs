@@ -1789,13 +1789,18 @@ pub trait Element: fmt::Debug {
     /// [`Self::drawn_width`]). Takes `&self`: the frame reads the tree.
     fn note_width(&self, _px: f32) {}
 
-    /// **Where what a hand holds is drawn**: the rects a drag's step moves
-    /// and nothing else of the element changes in (a box carried with the
-    /// boxes held beside it, an edge a hand trims), in the window's pixels
-    /// at `ctx`. A frame draws again where they were and are, rather than
-    /// all of the element. Empty, the default, for an element whose drag
-    /// reaches past what it holds, or holds nothing: the element is then
-    /// drawn again whole.
+    /// **Where what a hand holds is drawn**: the rects outside which a
+    /// drag's step changes nothing of the element (the boxes carried, the
+    /// columns of the notes moved, the column a note moves up a page in),
+    /// in the window's pixels at `ctx`. The frame asks every element after
+    /// each frame and keeps the answer with its picture, and a step draws
+    /// again where they were and where they are, rather than all of the
+    /// element. While held the element is not drawn again for the pointer
+    /// it reads either, so the rects hold whatever the step changes: what
+    /// the pointer lights, a guide, a label that follows. Empty, the
+    /// default, for an element that holds nothing or whose drag reaches
+    /// past what it holds (a slur to another note, a track's whole row):
+    /// the element is then drawn again whole, which is always correct.
     fn in_hand(&self, _ctx: &Ctx) -> Vec<Rect> {
         Vec::new()
     }
