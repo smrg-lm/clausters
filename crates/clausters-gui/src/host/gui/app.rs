@@ -952,6 +952,11 @@ impl App {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        // the frame asked of the window is being drawn: the next is asked
+        // again ([`crate::gpu::ask_redraw`])
+        if matches!(event, WindowEvent::RedrawRequested) {
+            crate::gpu::redraw_answered(window_id);
+        }
         // files dragged in from the desktop, onto a window or a pane
         if self.drag_event(event_loop, window_id, &event) {
             return;

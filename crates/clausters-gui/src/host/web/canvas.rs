@@ -194,7 +194,7 @@ impl CanvasSlot {
             render.batches.want_whole();
         }
         self.owed.set(true);
-        ask(&*self.window);
+        crate::gpu::ask_redraw(&*self.window);
     }
 
     /// **Only what moves moved** -- a playhead's counter, a fed value, a
@@ -205,7 +205,7 @@ impl CanvasSlot {
             render.batches.want_live();
         }
         self.owed.set(true);
-        ask(&*self.window);
+        crate::gpu::ask_redraw(&*self.window);
     }
 
     /// **A view the host moved, and what moves**: asks for a frame that may
@@ -216,32 +216,8 @@ impl CanvasSlot {
             render.batches.want_scroll();
         }
         self.owed.set(true);
-        ask(&*self.window);
+        crate::gpu::ask_redraw(&*self.window);
     }
-}
-
-thread_local! {
-    /// The canvases a frame is asked of and not drawn yet.
-    static ASKED: std::cell::RefCell<std::collections::HashSet<winit::window::WindowId>> =
-        std::cell::RefCell::new(std::collections::HashSet::new());
-}
-
-/// **Asks `window` for a frame, once until it is drawn.** Each ask of
-/// winit's cancels the animation frame the canvas was waiting for and
-/// requests another, and a dock's panes share its canvas: playing with
-/// the mixer open, a page asked for about 80 animation frames a second to
-/// draw 47. Asked again before the frame came, it is the same frame.
-pub(super) fn ask(window: &dyn Window) {
-    if ASKED.with(|asked| asked.borrow_mut().insert(window.id())) {
-        window.request_redraw();
-    }
-}
-
-/// **Canvas `id` is drawing the frame it was asked**: the next ask asks
-/// again. Read where every event of the page's canvases comes in, before
-/// the frame is drawn, so a frame that asks for the next one is heard.
-pub(super) fn answered(id: winit::window::WindowId) {
-    ASKED.with(|asked| asked.borrow_mut().remove(&id));
 }
 
 /// **Follows the browser's button state and modifier keys on `window`'s

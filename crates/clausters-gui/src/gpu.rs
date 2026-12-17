@@ -267,14 +267,15 @@ impl Gpu {
         frame.present();
     }
 
-    /// Asks the window for a frame; offscreen there is no window to ask, and
-    /// a frame is drawn when a capture wants one.
+    /// Asks the window for a frame ([`ask_redraw`]); offscreen there is no
+    /// window to ask, and a frame is drawn when a capture wants one. A pane
+    /// asks its dock's window.
     pub(crate) fn request_redraw(&self) {
         if let Some(window) = self
             .window()
             .or_else(|| self.pane.as_ref().and_then(|p| p.redraws.as_ref()))
         {
-            window.request_redraw();
+            ask_redraw(&**window);
         }
     }
 
@@ -550,5 +551,41 @@ pub(crate) fn keep_min_size(
     *told = min;
     if let Some((w, h)) = min {
         window.set_min_surface_size(Some(winit::dpi::PhysicalSize::new(w, h).into()));
+    }
+}
+
+/// The windows a frame is asked of and not drawn yet.
+static ASKED: std::sync::Mutex<Option<std::collections::HashSet<winit::window::WindowId>>> =
+    std::sync::Mutex::new(None);
+
+/// **Asks `window` for a frame, once until it is drawn**: the one door
+/// both fronts ask through. A window's frame is asked by every pane of a
+/// dock, every tick, every gesture; however often it is asked before it is
+/// drawn, it is one frame, asked of the window system once. winit does not
+/// promise that its asks come together: its desktop backends happen to join
+/// them, and in a page each ask cancelled the animation frame the canvas
+/// waited for and requested another (a page asked for 80 frames a second to
+/// draw 47). Answered by [`redraw_answered`].
+pub(crate) fn ask_redraw(window: &dyn winit::window::Window) {
+    let first = ASKED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get_or_insert_with(Default::default)
+        .insert(window.id());
+    if first {
+        window.request_redraw();
+    }
+}
+
+/// **Window `id` is drawing the frame it was asked**: the next ask asks
+/// again. Each front reads it where every event of its windows comes in,
+/// before the frame is drawn, so a frame that asks for the next is heard.
+pub(crate) fn redraw_answered(id: winit::window::WindowId) {
+    if let Some(asked) = ASKED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_mut()
+    {
+        asked.remove(&id);
     }
 }
