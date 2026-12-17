@@ -1467,17 +1467,60 @@ holds what is open.
   2.1 uploading (3 MB), and the whole picture drawn into the kept texture,
   multisampled at the window's size. `paint::KeptParts` keeps the parts of
   the elements that use it, but only as meshes the frame then joins and
-  uploads whole. **What it takes, a design first:** the picture kept by
-  element (or by a run of elements in the order they draw), each with the
-  key that says when it is drawn again, and a whole frame that draws
-  again only the elements whose key moved, uploads only their vertices,
-  and draws on the card only the rects they cover, over the kept picture,
-  the way a frame of what moves does. The order of the batches (an
-  element's flat geometry, its glyphs, what is over it) is what makes a
-  rect drawn alone the single pass's picture, so it is the first thing to
-  settle, and the decision "A moved picture moves what changes with the
-  view alone, decided by the frame" (`docs/decisions/gui.md`) answers the
-  same question for a region that moved.
+  uploads whole.
+  **Designed 2026-12-16.** What a frame draws again is said in **rects of
+  the window, not in elements**, and the picture is kept whole, as it is
+  now; the scroll already draws this way and its test proves the rule the
+  design rests on.
+  - **A rect drawn alone is the single pass's picture there.** A pixel
+    belongs to the frame's composition (the decision "A moved picture moves
+    what changes with the view alone, decided by the frame",
+    `docs/decisions/gui.md`), so a rect is drawn again by drawing **every**
+    widget that reaches it, in the frame's order, each clipped to the rect
+    (`frame::picture_of` with its clips narrowed, the scroll's strips):
+    the flat geometry, the glyphs and what is over them come out in the
+    order a whole frame draws them, restricted to the rect, and nothing
+    outside the rect reaches it. This settles the order of the batches
+    without keeping anything by element: keeping meshes by element and
+    joining them is what `paint::KeptParts` does inside an element, and it
+    saved drawing but not uploading nor the card.
+  - **What changed is said where it changes: damage.** A change of a widget
+    marks the widget, and the frame turns the marks into rects: the widget's
+    rect in the picture kept and in the new layout, its clip and what it
+    declares drawing outside its rect, joined, padded for the
+    antialiasing's fringe. The marks are made by the host's doors, not by
+    the elements: a widget reached mutably by id (`Host::widget_kind_mut`,
+    a set, a gesture on it, a tick that moved its picture) marks it; the
+    whole tree reached mutably (`Host::window_def_mut`) marks the window
+    whole, which is today's frame, so a door not yet narrowed draws more and
+    never less. What an element reads from the host's state marks its
+    readers when that state changes: the focus and the hover the widgets
+    they leave and reach, a group's view, cursor or selection its members,
+    the theme, the sizes, the scale or the window's size everything.
+  - **A frame of parts, and when it is a whole one.** `Wanted::Parts`
+    beside `Live`, `Scroll` and `Whole`: lay out once; if a placement
+    changed since the picture kept, a dialog or a menu is open, or the
+    rects cover most of the window, draw it whole; otherwise draw the rects
+    and the live layer over the result. A scroll is the same frame with a
+    move first: its strips are its rects.
+  - **The rects drawn in one walk, into one atlas.** Every rect of a frame
+    is packed into one texture, as the live boxes are (`underlay::pack`):
+    one walk of the placed tree draws each widget once for each rect it
+    reaches and skips the ones that reach none, one upload, one pass
+    multisampled and resolved, one copy of each rect into the kept picture.
+    It replaces the scroll's pass a strip, which is how "A scroll frame's
+    strips cost most of a whole frame's drawing" (Found by use) is fixed.
+  - **Checked against the whole frame.** A test drives the multitrack with
+    its mixer, the audio editor and a window of controls through changes
+    (a selection, a toggle, a value set, a hover, a focus, a panel shown)
+    and compares each frame of parts with the window drawn whole, as
+    `a_scrolled_frame_is_the_whole_frame` does for a scroll.
+  **The steps**, each measured on the multitrack with its mixer: (1) the
+  rects in one walk and one atlas, the scroll moved onto it; (2) the
+  damage marked at the host's doors, the whole window by default;
+  (3) `Wanted::Parts` and the test against the whole frame; (4) the doors
+  a hand uses most narrowed to their widget (a gesture, a set, a tick),
+  until a selection or a toggle draws its rect and nothing else.
 
 - ⬜ **A view that follows asks for its pictures ahead** *(2026-12-15, left
   by "A time axis that scrolls on every frame", `docs/history/plans/gui.md`,
@@ -1530,6 +1573,6 @@ finished work, where a pending item reads as done.
   drawing in the strips is 0.25 to 0.7 ms and the scroll bars, the views'
   chrome and the overlays' walks about as much again, against 4.4 for the
   whole picture; the card is where it saves (45% busy to 32%). **What it
-  takes:** the strips drawn in one walk (each element drawing into the
-  strips it reaches), the elements that reach no strip never asked, and a
-  timer around each strip's passes on the card.
+  takes:** the first step of "A whole frame draws and uploads every element
+  again" (Future directions, designed): every rect of a frame drawn in one
+  walk into one atlas, the elements that reach no rect never asked.
