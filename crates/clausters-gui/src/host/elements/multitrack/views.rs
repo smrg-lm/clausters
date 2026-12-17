@@ -151,19 +151,19 @@ impl Multitrack {
         for at in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             self.box_slots(at, None, &gains, ctx, &mut out);
         }
-        // **a group's row draws the sum of what reaches it**, greyed, since
-        // it is edited on its tracks ([`Self::sum_slots`]); a spectral
-        // picture does not add, so it draws each box's own view again,
-        // overlaid. A box held is drawn in full over either
-        // ([`super::summary`]).
-        let summed = self.view == Presentation::Signal;
-        if summed {
+        // **a group's row draws the sum of what reaches it** and nothing
+        // else, greyed, since it is edited on its tracks
+        // ([`Self::sum_slots`]); a box held there is framed, not drawn again
+        // ([`super::summary`]). A spectral picture does not add, so it draws
+        // each box's own view again, overlaid, the held one in full.
+        if self.view == Presentation::Signal {
             self.sum_slots(ctx, &gains, &mut out);
+            return out;
         }
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             let held = self.selected.contains(&s.clip);
-            // a box not heard is no part of the sum, unless the hand holds it
-            if s.sums && (held || (!summed && s.heard)) {
+            // a box not heard is not drawn, unless the hand holds it
+            if s.sums && (held || s.heard) {
                 self.box_slots(
                     (s.clip, s.rect, s.local),
                     Some(!held),

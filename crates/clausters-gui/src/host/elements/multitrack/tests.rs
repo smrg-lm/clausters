@@ -2737,11 +2737,10 @@ fn a_join_is_a_list_and_its_box_stops_where_the_list_does() {
 /// its own, drawn in the box over the box's window onto the take -- and
 /// what a read past the summary brings lands on that box's view and no
 /// other, since two boxes over one take show two spans of it.
-/// **A group's row draws the sum of what reaches it, greyed, and a held
-/// box in full over it**: one slot on the group's row, its channels
-/// overlaid in one row and its traces greyed, summing the box of its track
-/// on its fader; a box held is drawn again over it, not greyed, and a
-/// folder's row draws no samples.
+/// **A group's row draws the sum of what reaches it, greyed, and nothing
+/// else**: one slot on the group's row, its channels overlaid in one row
+/// and its traces greyed, summing the box of its track on its fader; a box
+/// held is not drawn again over it, and a folder's row draws no samples.
 #[test]
 fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     use crate::host::widget::element::{Loaded, SlotFrame};
@@ -2830,16 +2829,12 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     );
     mt.selected = vec![0];
     let held = frames(&mut mt);
-    assert_eq!(
-        held.iter()
-            .filter(|(y, _, greyed, sum)| *y >= row0.y
-                && *y < row0.y + row0.h
-                && !greyed
-                && sum.is_none())
-            .count(),
-        1,
-        "a held box is drawn in full over the sum"
-    );
+    let on_group: Vec<_> = held
+        .iter()
+        .filter(|(y, ..)| *y >= row0.y && *y < row0.y + row0.h)
+        .collect();
+    assert_eq!(on_group.len(), 1, "a held box is not drawn over the sum");
+    assert!(on_group[0].3.is_some(), "the one picture is the sum");
     let mut mt = group(0);
     assert_eq!(frames(&mut mt).len(), 1, "a folder's row draws no samples");
 }
@@ -4673,6 +4668,12 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     assert!(edges == 0 && drawn > 0, "drawn, and not held");
     assert!(mt.set("folder_sums", &serde_json::json!(["f", 1])));
     assert_eq!(held_edge(&mt).1, 0, "a group draws no strips");
+    mt.selected = vec![0];
+    let (edges, drawn) = held_edge(&mt);
+    assert!(
+        edges > 0 && edges == drawn,
+        "a box held on a group's row is framed, and only framed"
+    );
     assert!(
         mt.summaries(rect, 100.0, &m, ctx.time)
             .iter()

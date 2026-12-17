@@ -7,11 +7,9 @@
 //! one evaluation of the envelope at the column's middle, never a pass over
 //! the samples, so a box with an envelope costs what one without does.
 //!
-//! The two kinds of gain are drawn apart because they say two things. The
-//! level and the gain curve are what the box *is*: the samples are drawn at
-//! that amplitude and nothing else is shown. A fade is a shape put over the
-//! box's edges, and what it takes away is still shown, greyed, around what
-//! it leaves ([`TraceStyle::faded`](super::trace::TraceStyle::faded)).
+//! Only what sounds is drawn: under a fade the samples are the take times
+//! what the fade leaves, and what it takes away is not shown at all, the
+//! fade's own curve over the box being the picture of its shape.
 
 use std::sync::Arc;
 
@@ -104,12 +102,6 @@ impl Gain {
         let t = self.time(s);
         self.envelope.fade(t) * self.envelope.amp(t)
     }
-
-    /// Whether any fade is there to be drawn greyed.
-    pub fn fades(&self) -> bool {
-        self.envelope.fade_in.is_some_and(|e| e.length > 0.0)
-            || self.envelope.fade_out.is_some_and(|e| e.length > 0.0)
-    }
 }
 
 #[cfg(test)]
@@ -147,7 +139,6 @@ mod tests {
             envelope: Arc::new(env),
         };
         assert!((gain.at(1005.0) - 0.25).abs() < 1e-6);
-        assert!(gain.fades());
         let curved = Envelope {
             curve: Some(vec![
                 BpfPoint {

@@ -914,9 +914,7 @@ pub(super) fn draw_timeline_meshes(
                             .with_layers(measures)
                             .with_overs(th.meter_clip)
                             .with_rate(item.editor.sample_rate)
-                            .with_written(item.written)
-                            // what a fade takes away, greyed
-                            .with_faded(with_alpha(th.text_disabled, layer.alpha));
+                            .with_written(item.written);
                             if let Some(peak) = crate::waveform::draw_channel(
                                 target,
                                 row,

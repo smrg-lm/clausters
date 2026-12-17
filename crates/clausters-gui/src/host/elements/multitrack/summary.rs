@@ -12,9 +12,11 @@
 //!   its gain and its track's fader, a group it holds as its own sum, read
 //!   once -- with its channels overlaid, no box drawn round any of it and
 //!   the row's ground as every track's: what goes into its sum, edited on
-//!   the tracks it comes from (`crate::host::graphics::signal::sum`). A box
-//!   held is drawn in full over it. A spectral picture does not add, so in
-//!   that view the row draws each box's own picture, overlaid.
+//!   the tracks it comes from (`crate::host::graphics::signal::sum`). The
+//!   sum is all the row draws of the samples: a box held there is framed
+//!   where it is, never drawn again over the sum. A spectral picture does
+//!   not add, so in that view the row draws each box's own picture,
+//!   overlaid, the held one in full.
 //!
 //! **Both show what sounds** ([`Multitrack::heard_on`]): a box that is not
 //! heard -- its track or one between muted, the box muted, or silent by the
@@ -205,11 +207,15 @@ impl Multitrack {
     }
 
     /// **A folder's minimap**: each box a strip in its track's band, in its
-    /// color -- greyed where it is not heard -- held as a box is. A group's row is the sum of its boxes'
-    /// samples ([`Self::view_slots`]).
+    /// color -- greyed where it is not heard -- held as a box is. A group's
+    /// row is the sum of its boxes' samples ([`Self::view_slots`]), and a
+    /// box held there is only framed.
     pub(super) fn paint_summaries(&self, d: &mut Draw, ctx: &Ctx) {
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             if s.sums {
+                if self.selected.contains(&s.clip) {
+                    track::draw_clip_held(d, s.rect);
+                }
                 continue;
             }
             let (mesh, _, theme) = d.parts();

@@ -427,11 +427,6 @@ pub struct TraceStyle {
     /// which is the same curve the `signal` layer draws and the same one the
     /// reader interpolates.
     pub grid: Option<(f64, f64)>,
-    /// **The ink of what a fade takes away**: a source drawn at a box's gain
-    /// ([`Trace::Gained`]) shows, under a fade, the samples at the box's
-    /// amplitude in this ink and what the fade leaves of them over it.
-    /// Transparent (the default) draws only what sounds.
-    pub faded: Color,
 }
 
 /// Whether sample dots are drawn at `spacing` pixels apart: they need to read
@@ -483,15 +478,7 @@ impl TraceStyle {
             body_window: 0.0,
             written: None,
             grid: None,
-            faded: [0.0, 0.0, 0.0, 0.0],
         }
-    }
-
-    /// The same trace, showing what a fade takes away in `ink`
-    /// ([`TraceStyle::faded`]).
-    pub fn with_faded(mut self, ink: Color) -> Self {
-        self.faded = ink;
-        self
     }
 
     /// The same trace, drawn on **the samples a placement reads**, given as
@@ -668,19 +655,9 @@ pub fn draw_channel(
         mesh.set_clip(outer);
         return None;
     }
-    // **What a fade takes away is drawn greyed under what it leaves**: the
-    // column is read once, from the source under the gain, and drawn at the
-    // box's amplitude in the faded ink and at the whole gain over it.
-    let (base, gain) = match trace {
-        Trace::Gained { inner, gain } if style.faded[3] > 0.0 && gain.fades() => {
-            (*inner, Some(*gain))
-        }
-        _ => (trace, None),
-    };
     if columns {
         // What the column before this one reached -- see [`peaks::join`].
         let mut prev: Option<(f32, f32)> = None;
-        let mut prev_faded: Option<(f32, f32)> = None;
         for c in seen_columns(rect, cw, cols, outer) {
             let x = rect.x + c as f32 * cw;
             // Past the written frontier there is no samples yet, so there is
@@ -696,33 +673,14 @@ pub fn draw_channel(
                     (s1.ceil().max(0.0) as usize + 1).min(frames),
                 );
             let (lo, hi) = if line {
-                line_column(base, ch, s0, s1, frames)
+                line_column(trace, ch, s0, s1, frames)
             } else {
-                base.column(ch, per_px, s0, s1)
+                trace.column(ch, per_px, s0, s1)
             };
             if lo > hi {
                 prev = None;
-                prev_faded = None;
                 continue;
             }
-            let (lo, hi) = match gain {
-                Some(gain) => {
-                    let (fade, amp) = gain.factors(s0, s1);
-                    let (alo, ahi) = (lo * amp, hi * amp);
-                    if fade < 1.0 {
-                        let (vlo, vhi) = peaks::join(alo, ahi, prev_faded.take());
-                        prev_faded = Some((alo, ahi));
-                        let (top, bottom) = (y_at(vhi), y_at(vlo));
-                        let (w, h) = (cw.max(style.width), (bottom - top).max(style.width));
-                        let (cx, cy) = (x + cw * 0.5, (top + bottom) * 0.5);
-                        mesh.rect(Rect::new(cx - w * 0.5, cy - h * 0.5, w, h), style.faded);
-                    } else {
-                        prev_faded = None;
-                    }
-                    (alo * fade, ahi * fade)
-                }
-                None => (lo, hi),
-            };
             // **Joined to the column before it**, which is what keeps the
             // trace one curve: see [`peaks::join`]. The walk is the renderer's
             // -- a column that held nothing starts the run again above.
@@ -803,7 +761,6 @@ pub fn draw_channel(
         const ON_EDGE: f64 = 1e-6;
         let (from, to) = (src(rect.x), src(rect.x + rect.w));
         let mut prev: Option<[f32; 2]> = None;
-        let mut prev_faded_sample: Option<[f32; 2]> = None;
         for at in samples_drawn(style.grid, first, last.max(first)) {
             // The sample past an edge the line reaches for may be one the
             // view does not hold yet: the line stops at the edge rather than
@@ -820,19 +777,6 @@ pub fn draw_channel(
                 Some(_) => played_at(trace, ch, at, end),
             };
             let p = [x_of(at), y_at(v)];
-            // under a fade, the sample at the box's amplitude, greyed
-            if let Some(gain) = gain {
-                let (fade, amp) = gain.factors(at, at);
-                if fade < 1.0 {
-                    let q = [p[0], y_at(base.at(ch, at) * amp)];
-                    if let (true, Some(prev)) = (line, prev_faded_sample) {
-                        mesh.line(prev, q, style.width, style.faded);
-                    }
-                    prev_faded_sample = Some(q);
-                } else {
-                    prev_faded_sample = None;
-                }
-            }
             if let (true, Some(q)) = (line, prev) {
                 mesh.line(q, p, style.width, style.color);
             }
@@ -1908,12 +1852,11 @@ mod tests {
         );
     }
 
-    /// **A box's gain is drawn per column, and what a fade takes away
-    /// greyed**: under a fade in, the samples at the box's level in the faded
-    /// ink and what the fade leaves over them; past it, only what sounds, at
-    /// the level. The column is read once either way.
+    /// **A box's gain is drawn per column, and only what sounds**: past a
+    /// fade in, the samples at the box's level; under it, what the fade
+    /// leaves of them and nothing of what it takes away.
     #[test]
-    fn a_gained_trace_draws_its_level_and_greys_what_a_fade_takes_away() {
+    fn a_gained_trace_draws_only_what_sounds() {
         use super::super::gain::{Envelope, Gain};
         use crate::host::graphics::track::FadeEdge;
         let rect = Rect::new(0.0, 0.0, 100.0, 100.0);
@@ -1941,7 +1884,7 @@ mod tests {
             inner: &data,
             gain: &gain,
         };
-        let draw = |x0: f32, x1: f32, faded: [f32; 4]| {
+        let draw = |x0: f32, x1: f32| {
             let mut mesh = Mesh::new();
             mesh.set_clip(Some(Rect::new(x0, 0.0, x1 - x0, 100.0)));
             draw_channel(
@@ -1952,18 +1895,14 @@ mod tests {
                 |x| (x - rect.x) as f64 / rect.w as f64 * n,
                 |s| rect.x + (s / n) as f32 * rect.w,
                 |v| rect.y + rect.h * (1.0 - crate::host::graphics::meters::fraction(v, -1.0, 1.0)),
-                TraceStyle::new([1.0, 1.0, 1.0, 1.0], 1.0).with_faded(faded),
+                TraceStyle::new([1.0, 1.0, 1.0, 1.0], 1.0),
             );
             mesh.extent().expect("the signal drew").h
         };
-        let grey = [0.5, 0.5, 0.5, 1.0];
         // past the fade: the level, half the lane
-        assert!((draw(70.0, 90.0, grey) - 50.0).abs() < 3.0);
-        // under the fade: the greyed level reaches half the lane however
-        // little the fade leaves
-        assert!((draw(2.0, 6.0, grey) - 50.0).abs() < 3.0);
-        // with no faded ink, only what the fade leaves
-        assert!(draw(2.0, 6.0, [0.0; 4]) < 10.0);
+        assert!((draw(70.0, 90.0) - 50.0).abs() < 3.0);
+        // early in the fade: only the little it leaves
+        assert!(draw(2.0, 6.0) < 10.0);
     }
 
     /// A **subsonic** signal is the case that proves the zoom could not have

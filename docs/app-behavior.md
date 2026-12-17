@@ -811,13 +811,17 @@ code that keeps it lives.
   samples in a row taller than itself, cut at its edges.)*
 - **A box is drawn at the level it plays, and a group's row at what reaches
   it.** A box's samples are drawn times its gain, read per column: its
-  level and the curve over its gain scale them, and under a fade what the
-  fade leaves is drawn over what it takes away, greyed; a box of notes is
+  level and the curve over its gain scale them, and under a fade only what
+  the fade leaves is drawn, nothing of what it takes away; a box of notes is
   veiled, translucent, over its fades, so its notes stay in sight. A
   group's row is one signal, the sum of the columns of the boxes that reach
   it at their gains and their tracks' faders, a group it holds counted as
-  its own sum, read once a frame. Neither costs a read the picture did not
-  already make.
+  its own sum, read once a frame, and nothing else of the samples is drawn
+  there: a box held on the row is framed, never drawn again over the sum.
+  Neither costs a read the picture did not already make. *(Found
+  2026-12-17: a held box drawn over the sum, and a fade's greyed samples
+  under what it leaves, gave a row several waveforms and no way to tell
+  which one was heard.)*
 - **A group's sum and a folder's minimap show what sounds.** What does not
   sound -- a track muted, a box muted, a solo elsewhere, a folder or a VCA
   muted over a track -- is left out of a group's sum and greyed on a
