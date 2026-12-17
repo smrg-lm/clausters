@@ -1522,17 +1522,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **A page asks for more animation frames than it draws** *(2026-12-14,
-  the measurement that opened the review of the renderer's cost)*. Playing
-  with the mixer open in the editor's page, about 80 animation frames a
-  second were asked for and 47 drawn, and encoding cost more than building
-  (96 ms against 67 in three seconds). Natively the same window draws
-  sixty frames a second for thirty ticks, which is the display pacing a
-  playhead, by design. **What it takes:** the page's trace, to say who
-  asks for the frames nothing draws (each pane's canvas and the dock
-  asking apart, the display pacing asking beside the tick), and the draws
-  and bindings a frame makes counted, since each is a call into WebGL.
-
 - ⬜ **A scroll frame's strips cost most of a whole frame's drawing**
   *(2026-12-15, measuring the scroll)*. A frame that moves a view following
   the cursor draws four strips (the ruler's ends and the lanes'), each a

@@ -105,7 +105,7 @@ impl Docked for WebApp {
 
     fn shell_redraw(&self, which: Which) {
         if let Some(shell) = self.shells.get(which) {
-            shell.own.window.request_redraw();
+            super::canvas::ask(&*shell.own.window);
         }
     }
 
@@ -331,7 +331,7 @@ impl WebApp {
         log(&format!("def {def_id}: a pane of the dock"));
         self.pane_render(def_id);
         self.settle_dock();
-        window.request_redraw();
+        super::canvas::ask(&*window);
     }
 
     /// **The dock's clock**, on the page's tick: a tab rested on long
@@ -340,7 +340,7 @@ impl WebApp {
         let now = js_sys::Date::now();
         for shell in self.shells.iter_mut() {
             if shell.layout.waiting() && shell.layout.elapsed(now) {
-                shell.own.window.request_redraw();
+                super::canvas::ask(&*shell.own.window);
             }
         }
     }
@@ -579,7 +579,7 @@ impl WebApp {
                 shell
                     .layout
                     .set_size((size.width.max(1), size.height.max(1)));
-                shell.own.window.request_redraw();
+                super::canvas::ask(&*shell.own.window);
                 self.settle_dock();
             }
             _ => {}
@@ -622,7 +622,7 @@ impl WebApp {
         );
         // the dock's menu or a tab's tip coming in asks for the next frame
         if shell.layout.entering(now) {
-            shell.own.window.request_redraw();
+            super::canvas::ask(&*shell.own.window);
         }
         let Some((gpu, composer)) = shell.own.render.as_mut() else {
             return;
@@ -631,7 +631,7 @@ impl WebApp {
             return;
         }
         let Some(frame) = gpu.next_frame() else {
-            shell.own.window.request_redraw();
+            super::canvas::ask(&*shell.own.window);
             return;
         };
         let target = frame
