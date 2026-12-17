@@ -108,6 +108,11 @@ number, so one coming or going moves none of the others.
   reads is drawn again over the whole view" (the audio editor's selection
   and cursor), then "A frame of rects walks the window once a rect".
 
+- ⬜ **A parallel group's workers cost more than a light graph's work**
+  *(`crates/clausters-server/PLAN.md`, Found by use)*, after the GUI's
+  entry above: the pool forks only when a stage's work asks for it, and
+  the applications' engine takes its worker count as an option.
+
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in

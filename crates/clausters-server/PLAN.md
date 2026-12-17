@@ -1173,3 +1173,35 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A parallel group's workers cost more than a light graph's work**
+  *(2026-12-17, the user, watching the CPU while playing a multitrack in
+  `clausters-editor`)*. The multitrack's tracks' group is parallel
+  (`clausters_core::graphs::mixer::tracks_graph`) and the applications'
+  engine starts with `clausters_app_engine::workers()` workers, four on a
+  machine of twenty threads. Any stage of two units or more is published to
+  the pool (`NodeTree::process_parallel`), so with two tracks or more every
+  block wakes every worker, however small a track's work, and after the
+  callback each one spins 4000 times and yields 64 before parking
+  (`server/workers.rs`). Measured on an i7-12700H, 500 blocks rendered by
+  `the_tracks_group_in_parallel_measured` with process CPU time added: eight
+  tracks without effects took 28 ms over 50 ms of CPU with no workers and
+  13 ms over 100 ms with four, the worst block 87 against 80 us of a
+  1333 us period, so the CPU doubles for nothing a listener gets; sixty-four
+  tracks with an effect of 32 filters took 795 ms over 1990 ms with none
+  and 212 ms over 2250 ms with four, the worst block down from 1971 us,
+  past the period, to 709 us, which is what the workers are for. In real
+  time the cost is larger than the render shows, since the spin before
+  parking is paid once a callback rather than spread over blocks run back
+  to back. Two fixes, both wanted:
+  - ⬜ **(a) The pool is used when a stage's work asks for it.** The
+    `WorkerPool` decides, from the work it measured for the stage (the
+    meters already bracket it), whether to fork or run the stage in
+    sequence: a stage whose work is a small part of the block's period runs
+    on the conductor and wakes no one. The rule lives in the pool, the
+    owner of the dispatch, never in a caller; parallel and sequential stay
+    bit-identical (`docs/parallel.md`, "Determinism").
+  - ⬜ **(b) The applications' engine takes its worker count as an
+    option.** `clausters_app_engine::workers()` is the default, not the
+    only value: the program that opens the engine (the editor, the
+    standalone host, a client) can name a count, none included.
