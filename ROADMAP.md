@@ -181,6 +181,13 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **`X81` - the applications' engine booted again with another
+  configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
+  engine is booted again with another configuration")*. Taken with the
+  Fixes' "A parallel group's workers cost more than a light graph's work",
+  whose worker count is one of its options; two questions settle first,
+  written in the milestone.
+
 - ⬜ **The multitrack's open entries, each with the pass that touches it**
   *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,
   Future directions and Found by use)*. The multitrack's milestones are

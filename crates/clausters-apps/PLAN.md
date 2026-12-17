@@ -3456,6 +3456,45 @@ over the opened file) carries over.
     and takes a change of the page's into the window's history, in Chrome
     and in Firefox.
 
+## The applications' engine is booted again with another configuration
+
+*Opened 2026-12-17 by the user.* Continues "The second turn: an editing
+application holds its engine" (`X30`), which gave the applications an
+engine of their own in the host's process. That engine is opened once, on
+the first application opened (`Host::audio_host`, a `MakeEngine` that is a
+`FnOnce`), and lives until the process ends, with a configuration written
+in code (`AppEngine::open_at`: the default output device, the device's
+rate, `clausters_app_engine::workers()`, the default buses and the
+applications' transports). A server a client boots is quit and booted
+again with other options; the engine the host embeds cannot be, from a
+client or from an application, so the same server behaves two ways
+depending on who holds it. It is also what lets the applications' audio be
+configured apart from a server a client boots for its own work.
+
+- ⬜ **X81 - The applications' engine booted again with another
+  configuration.** The applications' engine has a **configuration of its
+  own** (output and input device, sample rate, period, channels, and the
+  worker count the server plan's Found by use entry "A parallel group's
+  workers cost more than a light graph's work" (b) makes an option), kept
+  with the host's settings and read when the engine is booted. Changing it
+  **boots the engine again** while the host runs, from a verb the clients'
+  handler calls and an application's menu is only a caller of
+  (`docs/app-behavior.md`): the transports are stopped, the old engine is
+  quit, the new one is booted with the new configuration, and **every open
+  application is brought back onto it** as it was, its takes, its tracks'
+  graph (`MultitrackPlayback::sync`), its transport's position, loop and
+  end mark, and the clients' connection to the ring. Nothing a reader
+  edited is lost across it: the takes are the applications' (`X31`), so a
+  restart reads them again rather than holding them in the engine that
+  goes. A configuration the device refuses leaves the previous one running
+  and says why. The host is one, so the page boots its engine again the
+  same way, on the page's output. **To decide first:** whether the device
+  half and the computing half split, as an editor's on-demand session and
+  its player already may (`docs/decisions/engine.md`, "One segment has one
+  owner, and every other server on it is a guest"), so a change of device
+  touches only the half that holds it; and which of the configuration's
+  fields a running engine can take without a boot at all.
+
 ## Definition of done (per milestone)
 
 The project rule: code plus tests, a clear commit message, this file's checkbox,
