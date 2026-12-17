@@ -1009,8 +1009,9 @@ pub(crate) trait Front {
         // the first draw is what says how wide a view is, and a window
         // widened past its level asks again at the finer one.
         let mut summaries: Vec<(i32, usize, OwedSummary)> = Vec::new();
+        // what is asked of the server changes nothing drawn
         for &def_id in defs {
-            let Some(tree) = self.host_mut().window_def_mut(def_id) else {
+            let Some(tree) = self.host_mut().tree_unmarked(def_id) else {
                 continue;
             };
             crate::host::takes::samples_views(tree, &mut |el| {

@@ -998,7 +998,7 @@ impl WebApp {
             // application's, whose engine is the application's -- and the
             // server's streams otherwise, as the desktop reads its segment.
             let own = self.host.source_of(def);
-            let Some(tree) = self.host.window_def_mut(def) else {
+            let Some(tree) = self.host.tree_unmarked(def) else {
                 continue;
             };
             let streamed = live::StreamedSource {
@@ -1027,10 +1027,17 @@ impl WebApp {
             let followed = self.host.follow_heads(def, &clocks);
             self.apply_gesture_effects(followed);
             let heads = self.host.playheads_moved(def, clocks);
-            let frame = live::tick_frame(needs, moved, heads);
+            let frame = live::tick_frame(needs, &moved, heads);
+            // what the tick moved of the picture, marked where it is
+            if frame == live::TickFrame::Parts {
+                for widget in moved.pictures.iter().flatten() {
+                    self.host.damage_widget(def, *widget);
+                }
+            }
             if let Some(slot) = self.canvases.get(&def) {
                 match frame {
                     live::TickFrame::Whole => slot.request_redraw(),
+                    live::TickFrame::Parts => slot.request_redraw_parts(),
                     live::TickFrame::Live => slot.request_redraw_live(),
                     live::TickFrame::None => {}
                 }

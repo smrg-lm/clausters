@@ -12826,3 +12826,97 @@ module of its own.
   with its mixer following the cursor: a scroll frame's drawing 3.4 ms
   to 2.55, its card work 1.75 ms to 1.32, the mean drawing of all frames
   1.95 ms to 1.43, the card busy 33% to 31%.
+
+- ✅ **A whole frame draws and uploads every element again** *(2026-12-14,
+  found reviewing the renderer's cost)*. A change of one element (a
+  selection, a toggle, a value set) lays the window out, draws every
+  element into the four batches and uploads all of them: 4.4 to 7.6 ms in
+  a release build for the multitrack with its mixer, up to 4.4 drawing and
+  2.1 uploading (3 MB), and the whole picture drawn into the kept texture,
+  multisampled at the window's size. `paint::KeptParts` keeps the parts of
+  the elements that use it, but only as meshes the frame then joins and
+  uploads whole.
+  **Designed 2026-12-16.** What a frame draws again is said in **rects of
+  the window, not in elements**, and the picture is kept whole, as it is
+  now; the scroll already draws this way and its test proves the rule the
+  design rests on.
+  - **A rect drawn alone is the single pass's picture there.** A pixel
+    belongs to the frame's composition (the decision "A moved picture moves
+    what changes with the view alone, decided by the frame",
+    `docs/decisions/gui.md`), so a rect is drawn again by drawing **every**
+    widget that reaches it, in the frame's order, each clipped to the rect
+    (`frame::picture_of` with its clips narrowed, the scroll's strips):
+    the flat geometry, the glyphs and what is over them come out in the
+    order a whole frame draws them, restricted to the rect, and nothing
+    outside the rect reaches it. This settles the order of the batches
+    without keeping anything by element: keeping meshes by element and
+    joining them is what `paint::KeptParts` does inside an element, and it
+    saved drawing but not uploading nor the card.
+  - **What changed is said where it changes: damage** *(shipped
+    2026-12-16, `host::damage`; the readers of the host's state are found
+    by the frame, comparing what the picture was drawn from, `parts::Seen`)*.
+    A change of a widget
+    marks the widget, and the frame turns the marks into rects: the widget's
+    rect in the picture kept and in the new layout, its clip and what it
+    declares drawing outside its rect, joined, padded for the
+    antialiasing's fringe. The marks are made by the host's doors, not by
+    the elements: a widget reached mutably by id (`Host::widget_kind_mut`,
+    a set, a gesture on it, a tick that moved its picture) marks it; the
+    whole tree reached mutably (`Host::window_def_mut`) marks the window
+    whole, which is today's frame, so a door not yet narrowed draws more and
+    never less. What an element reads from the host's state marks its
+    readers when that state changes: the focus and the hover the widgets
+    they leave and reach, a group's view, cursor or selection its members,
+    the theme, the sizes, the scale or the window's size everything.
+  - **A frame of parts, and when it is a whole one** *(shipped 2026-12-16,
+    `frame::parts`, compared with the whole frame by
+    `a_frame_of_parts_is_the_whole_frame`)*.
+    `Wanted::Parts`
+    beside `Live`, `Scroll` and `Whole`: lay out once; if a placement
+    changed since the picture kept, a dialog or a menu is open, or the
+    rects cover most of the window, draw it whole; otherwise draw the rects
+    and the live layer over the result. A scroll is the same frame with a
+    move first: its strips are its rects.
+  - **The rects drawn into one atlas** *(shipped 2026-12-16 with the
+    scroll's strips, `frame::rects`)*. Every rect of a frame is packed into
+    one texture, as the live boxes are (`underlay::pack`): each rect is a
+    walk of the placed tree in the frame's order with its clips narrowed,
+    the widgets that reach none skipped, and what a widget asks of more
+    than its rect asked once a frame; one upload, one pass multisampled
+    and resolved (a rect with a heavy view in a pass of its own, its
+    framing being one uniform), one copy of each rect into the picture.
+  - **Checked against the whole frame.** A test drives the multitrack with
+    its mixer, the audio editor and a window of controls through changes
+    (a selection, a toggle, a value set, a hover, a focus, a panel shown)
+    and compares each frame of parts with the window drawn whole, as
+    `a_scrolled_frame_is_the_whole_frame` does for a scroll.
+  **The steps**, each measured on the multitrack with its mixer: (1) the
+  rects in one atlas, the scroll moved onto it (shipped); (2) the
+  damage marked at the host's doors, the whole window by default
+  (shipped); (3) `Wanted::Parts` and the test against the whole frame
+  (shipped); (4) the doors
+  a hand uses most narrowed to their widget (a gesture, a set, a tick),
+  until a selection or a toggle draws its rect and nothing else (shipped).
+  **Done 2026-12-17.** The gestures on an element, the focus, the hover,
+  a selection, a cursor and a marquee mark their widget
+  (`Host::widget_mut`) and ask for parts; a tick answers the widgets it
+  moved and marks nothing itself (`Host::tree_unmarked`, also the door
+  of what only asks the server or takes an element's reports); the frame
+  of parts reads what the hand changed of the host's state too (the
+  pointer, what lights, the marquee, the status line), and refreshes the
+  slots before it draws. Measuring found the frame asked whole by what
+  wrote nothing new: an application corrects every widget of its panels
+  after each edit, and every set counted as a change. **A set marks what
+  differs from where the widget stands** (its document as last set, under
+  what a hand has since left it at, `live_props`), a value compared as the
+  widget reads it (an integer and a float, a flag and its 0 or 1, a menu
+  and its JSON text); a key that writes into an element, reads again or
+  opens is told every time. The timeline keys ask by kind: a view moved
+  whole, a selection, a cursor or a loop in parts, a playhead live.
+  Measured in a release build, the multitrack with its mixer, against the
+  build before: a fader dragged 45 whole frames to 1 whole and 43 in
+  parts, 166 MB uploaded to 4 MB, its upload 1.2 ms a frame to 0.04; a
+  mute clicked 9 whole to 1 and 7 in parts; a selection dragged 5 whole
+  to 2 and 4 in parts. The audio editor's selection is still whole: its
+  view covers more than half the window, which the frame draws whole
+  ("A change a view reads is drawn again over the whole view").

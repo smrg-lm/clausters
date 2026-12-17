@@ -515,6 +515,24 @@ impl Batches {
     pub(crate) fn whole_wanted(&self) -> bool {
         self.asked.whole()
     }
+
+    /// Whether the frame about to be drawn was asked for the parts its
+    /// doors marked ([`want_parts`](Self::want_parts)).
+    pub(crate) fn parts_wanted(&self) -> bool {
+        self.asked.parts()
+    }
+}
+
+/// **What a frame over the kept picture draws with**: the window's card,
+/// its batches and the slots of its heavy views, lent by [`render`] to the
+/// scroll and the parts frames.
+pub(crate) struct OverKept<'a> {
+    gpu: &'a mut Gpu,
+    renderers: &'a mut Renderers,
+    batches: &'a mut Batches,
+    waveforms: &'a mut HashMap<SlotAt, WaveformSlot>,
+    spectrograms: &'a mut HashMap<SlotAt, SpectrogramSlot>,
+    canvases: &'a mut HashMap<i32, CanvasView>,
 }
 
 /// What a call to [`render`] came to.
@@ -793,12 +811,14 @@ pub(crate) fn render(
     let scrolled = (asked_scroll && kept(batches) && batches.underlay.holds(fb))
         .then(|| {
             scroll::scroll(
-                gpu,
-                renderers,
-                batches,
-                waveforms,
-                spectrograms,
-                canvases,
+                OverKept {
+                    gpu,
+                    renderers,
+                    batches,
+                    waveforms,
+                    spectrograms,
+                    canvases,
+                },
                 tree,
                 inputs,
                 theme,
@@ -813,12 +833,14 @@ pub(crate) fn render(
     let parted = (asked_parts && kept(batches) && batches.underlay.holds(fb))
         .then(|| {
             parts::parts(
-                gpu,
-                renderers,
-                batches,
-                waveforms,
-                spectrograms,
-                canvases,
+                OverKept {
+                    gpu,
+                    renderers,
+                    batches,
+                    waveforms,
+                    spectrograms,
+                    canvases,
+                },
                 tree,
                 inputs,
                 theme,
@@ -1508,7 +1530,7 @@ fn draw_whole(
         fixed,
         layout: std::mem::take(&mut picture.placements),
         behind: false,
-        seen: Some(parts::Seen::of(inputs)),
+        seen: Some(parts::Seen::of(inputs, theme)),
     };
     batches.underlay.fresh = false;
     batches.float = std::mem::take(&mut picture.float);

@@ -87,7 +87,7 @@ impl Host {
             if self.focused == Some((root, id))
                 && let Some(old) = self.clear_focus()
             {
-                effects.push(HostEffect::Redraw(old));
+                effects.push(HostEffect::RedrawParts(old));
             }
             return;
         }
@@ -100,9 +100,9 @@ impl Host {
             return diag::warn!("{GUI_SET} {id}: this widget does not take the keyboard focus");
         }
         if let Some(other) = self.focus(root, id) {
-            effects.push(HostEffect::Redraw(other));
+            effects.push(HostEffect::RedrawParts(other));
         }
-        effects.push(HostEffect::Redraw(root));
+        effects.push(HostEffect::RedrawParts(root));
     }
 
     /// The mutation a `/gui_set` performs, without its wire form: apply `props`
@@ -162,6 +162,22 @@ impl Host {
                 .and_then(|tree| tree.find(id))
                 .is_some_and(|w| matches!(&w.kind, widget::WidgetKind::Custom(el) if el.writes(k)))
         };
+        // **What a set changes is what differs from where the widget
+        // stands**: the document as last set, under what a hand has since
+        // left it at. A key written with the value it stands at is applied
+        // and marks nothing, so an owner that corrects every widget of a
+        // panel after an edit draws again only what moved. What writes into
+        // an element, reads again or opens is told every time.
+        let stands = self.stands(id);
+        let fresh: std::collections::HashSet<String> = props
+            .iter()
+            .filter(|(k, v)| {
+                writes(k)
+                    || matches!(k.as_str(), "reload" | "open")
+                    || !stands.get(k.as_str()).is_some_and(|was| same_value(was, v))
+            })
+            .map(|(k, _)| k.clone())
+            .collect();
         let kept: Vec<(String, Value)> =
             props.iter().filter(|(k, _)| !writes(k)).cloned().collect();
         if !self.registry.set(id, kept) {
@@ -191,18 +207,18 @@ impl Host {
         }
         // A set can retarget a view's source or widen its channel run, which
         // changes what has to be recorded; the diff below is a no-op otherwise.
-        let touches_source = keys
+        let touches_source = fresh
             .iter()
             .any(|k| matches!(k.as_str(), "bus" | "rate" | "channels"));
         // And a set can start or stop a *recording* being followed: `fills` is
         // the client saying this buffer is being written into, and `buffer` is
         // which one it is.
-        let touches_stream = keys
+        let touches_stream = fresh
             .iter()
             .any(|k| matches!(k.as_str(), "fills" | "buffer"));
         // And a set can bring a dialog up or take it down: its `open`, a
         // stack's page, a subtree shown or hidden, `modal` itself.
-        let touches_dialog = keys
+        let touches_dialog = fresh
             .iter()
             .any(|k| matches!(k.as_str(), "open" | "index" | "visible" | "modal"));
         // Mirror the change into the typed window tree the front renders. A
@@ -233,10 +249,12 @@ impl Host {
                 span_before = widget.kind.content_span();
                 for (k, v) in &props {
                     if !(is_timeline && concerns::is_timeline_key(k)) {
-                        live &= matches!(
-                            &widget.kind,
-                            widget::WidgetKind::Custom(el) if el.live_prop(k)
-                        );
+                        let fresh = fresh.contains(k);
+                        live &= !fresh
+                            || matches!(
+                                &widget.kind,
+                                widget::WidgetKind::Custom(el) if el.live_prop(k)
+                            );
                         // The generic place props (`w`/`h`/`weight`/`x`/`y`)
                         // and the style props (`theme`/`color`) apply to any
                         // widget; everything else is the kind's own.
@@ -245,11 +263,12 @@ impl Host {
                         // composes down the tree like a theme, so it takes the
                         // same re-resolve.
                         let style = widget.style_apply(k, v) || widget.common_apply(k, v);
-                        styled |= style;
-                        changed |= style
+                        let applied = style
                             || (k == "gestures" && widget.gestures_apply(v))
                             || widget.place.apply(k, v)
                             || widget::apply_widget(widget, k, v);
+                        styled |= fresh && style;
+                        changed |= fresh && applied;
                     }
                 }
                 if let widget::WidgetKind::Custom(el) = &mut widget.kind {
@@ -367,5 +386,110 @@ impl Host {
             effects.push(HostEffect::Redraw(bar));
         }
         true
+    }
+}
+
+impl Host {
+    /// **Where widget `id` stands**: the props its document was last set
+    /// to, under what a hand has since left it at (`live_props`).
+    fn stands(&self, id: i32) -> serde_json::Map<String, Value> {
+        let mut props = self
+            .registry
+            .get(id)
+            .map(|w| w.props.clone())
+            .unwrap_or_default();
+        props.extend(self.live_props(id));
+        props
+    }
+}
+
+/// Whether two values of a prop are the same as the widget reads them: a
+/// number by its value whether it came as an integer or a float, a flag as
+/// a flag or as its 0 or 1, and a list or a map as itself or as its JSON
+/// text.
+fn same_value(a: &Value, b: &Value) -> bool {
+    let flag = |v: &Value| match v {
+        Value::Bool(on) => Some(f64::from(u8::from(*on))),
+        _ => v.as_f64(),
+    };
+    let parsed = |text: &str| serde_json::from_str::<Value>(text).ok();
+    match (a, b) {
+        (Value::Number(_) | Value::Bool(_), Value::Number(_) | Value::Bool(_)) => {
+            flag(a) == flag(b)
+        }
+        (Value::String(text), Value::Array(_) | Value::Object(_)) => {
+            parsed(text).is_some_and(|a| same_value(&a, b))
+        }
+        (Value::Array(_) | Value::Object(_), Value::String(text)) => {
+            parsed(text).is_some_and(|b| same_value(a, &b))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same_value(a, b))
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, a)| y.get(k).is_some_and(|b| same_value(a, b)))
+        }
+        _ => a == b,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+    use serde_json::json;
+
+    fn window() -> Host {
+        let mut host = Host::new();
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_DEF.into(),
+                args: vec![
+                    OscType::Int(1),
+                    OscType::String(
+                        r#"{"type":"window","children":[
+                            {"id":3,"type":"slider","value":0.25},
+                            {"id":4,"type":"toggle","label":"loop","value":0},
+                            {"id":5,"type":"button","label":"go","menu":[{"label":"New","verb":"new"}]}]}"#
+                            .into(),
+                    ),
+                ],
+            }),
+            crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+                std::net::Ipv4Addr::LOCALHOST,
+                9000,
+            ))),
+        );
+        host.damage_drawn(1);
+        host
+    }
+
+    /// **A set that writes what a widget stands at marks nothing and asks
+    /// for no frame**, whatever form the value comes in (a float for an
+    /// integer, a flag for its 0 or 1, a menu as its JSON text), and one
+    /// that changes a value marks that widget alone.
+    #[test]
+    fn a_set_marks_what_it_changed_and_nothing_else() {
+        let mut host = window();
+        let mut effects = Vec::new();
+        host.set_props(3, vec![("value".into(), json!(0.25))], &mut effects);
+        host.set_props(4, vec![("value".into(), json!(false))], &mut effects);
+        host.set_props(4, vec![("label".into(), json!("loop"))], &mut effects);
+        let menu = json!(r#"[{"label":"New","verb":"new"}]"#);
+        host.set_props(5, vec![("menu".into(), menu)], &mut effects);
+        assert!(effects.is_empty(), "{effects:?}");
+        assert!(
+            host.damage(1)
+                .is_none_or(|d| !d.is_whole() && d.widgets().is_empty())
+        );
+        host.set_props(4, vec![("value".into(), json!(1))], &mut effects);
+        assert!(
+            matches!(effects[..], [HostEffect::RedrawParts(1)]),
+            "{effects:?}"
+        );
+        let marks = host.damage(1).expect("the window is marked");
+        assert_eq!((marks.is_whole(), marks.widgets()), (false, &[4][..]));
     }
 }

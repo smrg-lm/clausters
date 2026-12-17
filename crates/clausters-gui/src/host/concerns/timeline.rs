@@ -1049,7 +1049,12 @@ impl Host {
         // A start/len pair gathered from one message, so setting both keys in
         // one `/gui_set` is order-independent.
         type Span = (Option<f64>, Option<f64>);
+        // what moved the views' pictures is drawn whole, what they read over
+        // them (a selection, a cursor, a loop) in parts, and the playhead
+        // is the live layer's
         let mut roots: Vec<i32> = Vec::new();
+        let mut parts: Vec<i32> = Vec::new();
+        let mut live: Vec<i32> = Vec::new();
         let (mut view, mut sel): (Span, Span) = ((None, None), (None, None));
         let mut loop_span: Span = (None, None);
         let mut cursor = None;
@@ -1063,12 +1068,12 @@ impl Host {
                 "playhead_loop_len" => loop_span.1 = v.as_f64(),
                 "playhead_at" => {
                     if let Some(at) = v.as_f64() {
-                        roots.extend(self.set_timeline_playhead(id, at));
+                        live.extend(self.set_timeline_playhead(id, at));
                     }
                 }
                 "playhead" => {
                     if let Some(pos) = v.as_f64() {
-                        roots.extend(self.park_timeline_head(id, pos));
+                        live.extend(self.park_timeline_head(id, pos));
                     }
                 }
                 "cursor" => cursor = v.as_f64(),
@@ -1095,16 +1100,16 @@ impl Host {
             roots.extend(self.set_timeline_view(id, view.0, view.1));
         }
         if sel != (None, None) {
-            roots.extend(self.set_timeline_selection(id, sel.0, sel.1));
+            parts.extend(self.set_timeline_selection(id, sel.0, sel.1));
         }
         if loop_span != (None, None) {
-            roots.extend(self.set_timeline_playhead_loop(id, loop_span.0, loop_span.1));
+            parts.extend(self.set_timeline_playhead_loop(id, loop_span.0, loop_span.1));
         }
         // **After the selection**: a cursor put down with no selection beside
         // it is where a paste goes, and the empty selection that came with it
         // in the same set would otherwise give that up again.
         if let Some(pos) = cursor {
-            roots.extend(self.set_timeline_cursor(id, pos));
+            parts.extend(self.set_timeline_cursor(id, pos));
         }
         if props
             .iter()
@@ -1112,12 +1117,14 @@ impl Host {
         {
             self.follow_after_set(id, effects);
         }
-        roots.dedup();
         let mut seen: Vec<i32> = Vec::new();
-        for root in roots {
+        let asks = (roots.into_iter().map(|r| (r, HostEffect::Redraw(r))))
+            .chain(parts.into_iter().map(|r| (r, HostEffect::RedrawParts(r))))
+            .chain(live.into_iter().map(|r| (r, HostEffect::RedrawLive(r))));
+        for (root, ask) in asks {
             if !seen.contains(&root) {
                 seen.push(root);
-                effects.push(HostEffect::Redraw(root));
+                effects.push(ask);
             }
         }
     }
@@ -1398,7 +1405,9 @@ mod tests {
             from(),
         );
         assert!(
-            effects.iter().any(|e| matches!(e, HostEffect::Redraw(1))),
+            effects
+                .iter()
+                .any(|e| matches!(e, HostEffect::RedrawParts(1))),
             "the members' window repaints"
         );
         // Both members read the group; the unlinked one is untouched.
@@ -1430,7 +1439,11 @@ mod tests {
             ),
             from(),
         );
-        assert!(effects.iter().any(|e| matches!(e, HostEffect::Redraw(1))));
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, HostEffect::RedrawParts(1)))
+        );
         for id in [10, 11] {
             let e = chrome_of(&host, id);
             assert_eq!(e.playhead_loop(), Some((2.0, 4.0)), "member {id}");

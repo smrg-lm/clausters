@@ -135,7 +135,7 @@ pub(super) fn with<R>(
     let time = time_of(host, ctx, at);
     let mut input = input(&metrics, ctx, at, time);
     input.header = header_slot(host, ctx, at.id);
-    let widget = host.window_def_mut(ctx.def_id)?.find_mut(at.id)?;
+    let widget = host.widget_mut(ctx.def_id, at.id)?;
     let before = widget.kind.content_span();
     let kind = match at.layer {
         Some(layer) => widget.layer_body_mut(layer)?,
@@ -233,7 +233,7 @@ pub(super) fn click(
     if let Some(events) = with(host, ctx, at, |el, input| el.release((cx, cy), true, input)) {
         report(host, out, ctx, at.id, events);
     }
-    out.push(GestureEffect::Redraw(ctx.def_id));
+    out.push(GestureEffect::Parts(ctx.def_id));
     true
 }
 
@@ -322,10 +322,14 @@ pub(super) fn report(
         out.extend(super::Gestures::default().command(host, ctx, &name));
     }
     let voiced = !events.voices().is_empty() || selected.is_some() || opened.is_some();
+    // a note sounding lights the element that sounds it
+    if !events.voices().is_empty() {
+        host.damage_widget(ctx.def_id, id);
+    }
     let messages = events.into_messages();
     if messages.is_empty() {
         if voiced || reported {
-            out.push(GestureEffect::Redraw(ctx.def_id));
+            out.push(GestureEffect::Parts(ctx.def_id));
         }
         return;
     }
@@ -335,5 +339,5 @@ pub(super) fn report(
             _ => deliver_args(host, out, ctx.def_id, id, Some(args)),
         }
     }
-    out.push(GestureEffect::Redraw(ctx.def_id));
+    out.push(GestureEffect::Parts(ctx.def_id));
 }

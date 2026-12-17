@@ -654,7 +654,8 @@ fn a_scrolled_frame_is_the_whole_frame() {
 
 /// **A frame of parts is the whole frame**: a window whose widgets change
 /// through the host's doors (a toggle, a slider and a knob set, the focus
-/// moved, a selection on its timeline, a number set) draws again only
+/// moved, a selection on its timeline, a number set, a hand over the
+/// slider, then pressing, dragging and letting it go) draws again only
 /// the rects they cover over the picture it keeps -- and the picture that
 /// comes of it reads back as the window drawn whole. A set that moves a
 /// placement draws a whole frame. Skipped, and said so, where no adapter
@@ -663,6 +664,7 @@ fn a_scrolled_frame_is_the_whole_frame() {
 #[cfg(not(target_arch = "wasm32"))]
 fn a_frame_of_parts_is_the_whole_frame() {
     use crate::host::dock::{Composer, Overlay, PaneRect};
+    use crate::host::gestures::GestureEffect;
     use crate::host::world::HeadClocks;
     use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
 
@@ -752,7 +754,9 @@ fn a_frame_of_parts_is_the_whole_frame() {
         );
         host.set_timeline_total(5, 480_000);
         host.set_timeline_view(5, Some(0.0), Some(96_000.0));
-        fn inputs_of(host: &crate::host::Host) -> FrameInputs<'_> {
+        // where the pointer is, as the front hands it to the frame
+        let pointer = std::cell::Cell::new(None);
+        fn inputs_of(host: &crate::host::Host, cursor: Option<(f64, f64)>) -> FrameInputs<'_> {
             FrameInputs {
                 metrics: host.metrics_for(1),
                 focused: host.focused().filter(|(d, _)| *d == 1).map(|(_, id)| id),
@@ -760,6 +764,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 world: World {
                     clocks: HeadClocks::uniform(1_000.0),
                     timelines: host.timelines(),
+                    cursor,
                     ..World::default()
                 },
                 damage: host.damage(1),
@@ -779,7 +784,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 &mut spectrograms,
                 &mut HashMap::new(),
                 host.window_def(1).expect("the window is defined"),
-                &inputs_of(host),
+                &inputs_of(host, pointer.get()),
                 &host.theme,
                 whole,
             );
@@ -827,7 +832,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 &mut alone_spectra,
                 &mut HashMap::new(),
                 host.window_def(1).expect("the window is defined"),
-                &inputs_of(host),
+                &inputs_of(host, pointer.get()),
                 &host.theme,
             )
             .expect("the window reads back");
@@ -901,6 +906,57 @@ fn a_frame_of_parts_is_the_whole_frame() {
             );
             compare(&mut host, view, step);
         }
+        // a hand over the slider, then a drag of it through the gesture
+        // machine: each step asks for parts and is drawn so
+        let ctx = crate::host::gestures::GestureCtx::new(1, w, h);
+        let slider = host
+            .layout_window(1, w, h)
+            .expect("the window lays out")
+            .iter()
+            .find(|p| p.widget.id == Some(21))
+            .expect("the slider is placed")
+            .rect;
+        let (x0, y) = (
+            f64::from(slider.x + slider.w * 0.25),
+            f64::from(slider.y + slider.h * 0.5),
+        );
+        let x1 = f64::from(slider.x + slider.w * 0.75);
+        let mut g = crate::host::gestures::Gestures::default();
+        pointer.set(Some((x0, y)));
+        let (drawn, view) = draw(&mut host, true);
+        assert_eq!(drawn, Drawn::Parts, "{samples} samples: a hover");
+        compare(&mut host, view, "a hover");
+        type Hand<'a> = &'a dyn Fn(
+            &mut crate::host::gestures::Gestures,
+            &mut crate::host::Host,
+        ) -> Vec<GestureEffect>;
+        let hand: [(&str, (f64, f64), Hand); 3] = [
+            ("a press on the slider", (x0, y), &|g, host| {
+                g.press(host, &ctx, x0, y)
+            }),
+            ("the slider dragged", (x1, y), &|g, host| {
+                g.drag_to(host, &ctx, x1, y)
+            }),
+            ("the slider let go", (x1, y), &|g, host| {
+                g.release(host, &ctx, x1, y)
+            }),
+        ];
+        for (step, at, gesture) in hand {
+            pointer.set(Some(at));
+            let effects = gesture(&mut g, &mut host);
+            assert!(
+                effects.contains(&GestureEffect::Parts(1)),
+                "{samples} samples, {step}: asks for parts, {effects:?}"
+            );
+            let (drawn, view) = draw(&mut host, true);
+            assert_eq!(
+                drawn,
+                Drawn::Parts,
+                "{samples} samples, {step}: drawn in parts"
+            );
+            compare(&mut host, view, step);
+        }
+        pointer.set(None);
         // a placement moved: the whole window
         set(&mut host, 8, "h", OscType::Float(300.0));
         let (drawn, view) = draw(&mut host, true);

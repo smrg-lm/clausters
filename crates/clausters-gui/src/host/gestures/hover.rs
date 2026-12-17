@@ -142,8 +142,10 @@ impl Gestures {
         self.pointer = at.map_or(crate::host::pointer::Pointer::Default, |(x, y)| {
             self.pointer_at(host, ctx, x, y)
         });
+        // what lights is read by the widgets under it, and a tip or the
+        // bar's title is the window's: the parts frame tells them apart
         if changed {
-            out.push(GestureEffect::Redraw(def_id));
+            out.push(GestureEffect::Parts(def_id));
         }
         out
     }
@@ -244,7 +246,7 @@ impl Gestures {
         };
         if let Some(Some(events)) = element::with(host, ctx, spot, |el, input| el.rest(at, input)) {
             element::report(host, out, ctx, widget, events);
-            out.push(GestureEffect::Redraw(ctx.def_id));
+            out.push(GestureEffect::Parts(ctx.def_id));
         }
     }
 

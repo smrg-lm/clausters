@@ -185,9 +185,7 @@ fn the_row_lit_follows_the_pointer_from_row_to_row() {
     for y in (0..400).step_by(2) {
         let effects = g.motion(&mut host, &ctx, 100.0, f64::from(y));
         let now = lit(&host);
-        let redrew = effects
-            .iter()
-            .any(|e| matches!(e, GestureEffect::Redraw(1)));
+        let redrew = effects.iter().any(|e| matches!(e, GestureEffect::Parts(1)));
         assert_eq!(redrew, now != was, "at y {y}: {was:?} -> {now:?}");
         if let (Some(20), Some(row)) = now
             && seen.last() != Some(&row)

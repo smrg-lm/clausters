@@ -170,7 +170,7 @@ fn a_knob_turns_on_cursor_motion_and_captures_nothing() {
     // Dragging up turns it, from wherever the cursor now is -- including well
     // off the disc, which is where a knob's travel normally ends up.
     let effects = g.drag_to(&mut host, &ctx, 22.0, 10.0);
-    assert!(effects.contains(&GestureEffect::Redraw(1)));
+    assert!(effects.contains(&GestureEffect::Parts(1)));
     let turned = host
         .window_def(1)
         .unwrap()

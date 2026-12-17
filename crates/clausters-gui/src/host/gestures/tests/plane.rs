@@ -179,14 +179,14 @@ fn slider_press_and_drag_set_the_value_and_emit() {
         e,
         GestureEffect::Emit { widget_id: 10, args, .. } if args.len() == 1
     )));
-    assert!(effects.contains(&GestureEffect::Redraw(1)));
+    assert!(effects.contains(&GestureEffect::Parts(1)));
     // Dragging to the far right pins the value at max.
     g.drag_to(&mut host, &ctx, 399.0, 25.0);
     assert_eq!(slider_value(&host, 10), 10.0);
     // The release reports nothing -- the value left on every step -- but the
     // window repaints: an element that drew itself held has to be drawn let go.
     let effects = g.release(&mut host, &ctx, 399.0, 25.0);
-    assert_eq!(effects, vec![GestureEffect::Redraw(1)]);
+    assert_eq!(effects, vec![GestureEffect::Parts(1)]);
     assert!(!g.dragging());
 }
 

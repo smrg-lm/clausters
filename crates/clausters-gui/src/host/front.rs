@@ -537,8 +537,10 @@ pub(crate) trait Front {
                     // what it draws is delivered it in memory, and every other
                     // one sends it and waits.
                     let message = self.host().event_message(widget_id, seq, args);
+                    // what the owner changes comes back through the
+                    // host's doors, which mark it
                     if self.host_mut().deliver(def_id, &message) {
-                        self.redraw(def_id);
+                        self.redraw_parts(def_id);
                         self.host_acted();
                     } else {
                         self.emit(def_id, message);

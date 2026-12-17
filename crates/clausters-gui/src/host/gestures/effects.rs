@@ -202,6 +202,14 @@ pub(super) fn redraw_all(out: &mut Vec<GestureEffect>, roots: &[i32]) {
     }
 }
 
+/// The parts of every window in `roots` asked again: what a group's cursor
+/// or selection moved is read by the views on it, and drawn where they are.
+pub(super) fn parts_all(out: &mut Vec<GestureEffect>, roots: &[i32]) {
+    for root in roots {
+        out.push(GestureEffect::Parts(*root));
+    }
+}
+
 /// Emits a timeline view's visible range as a `/gui_event id "view" start len`
 /// -- once per gesture step, carrying the interacted member's id (linked
 /// members repaint but do not re-emit).
@@ -233,7 +241,8 @@ pub(crate) fn view_args(host: &Host, id: i32) -> Option<Vec<OscType>> {
 /// [`Element::take_marks`]: crate::host::widget::Element::take_marks
 pub(super) fn tell_marks(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32) {
     let mut said = Vec::new();
-    if let Some(tree) = host.window_def_mut(def_id) {
+    // taking the reports out changes nothing drawn
+    if let Some(tree) = host.tree_unmarked(def_id) {
         tree.walk_mut(&mut |widget| {
             if let (Some(id), crate::host::widget::WidgetKind::Custom(element)) =
                 (widget.id, &mut widget.kind)

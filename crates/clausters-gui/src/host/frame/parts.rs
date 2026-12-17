@@ -24,24 +24,36 @@ use clausters_gui_draw::theme::Theme;
 
 use super::underlay::{self, PxBox};
 use super::{
-    Batches, FrameInputs, Grab, Renderers, SlotAt, SpectrogramSlot, WaveformSlot, clear_color,
-    lay_out, layout, live_over_kept, rects, scroll,
+    FrameInputs, Grab, OverKept, clear_color, lay_out, layout, live_over_kept, rects, scroll,
 };
-use crate::canvas::CanvasView;
-use crate::gpu::Gpu;
 use crate::host::timeline::{GroupKey, GroupTime, group_key};
 use crate::host::widget::Widget;
 
 /// **What a picture was drawn from of the host's state, beside the tree**:
-/// what a frame of parts compares with the picture it keeps.
+/// what a frame of parts compares with the picture it keeps. What a widget
+/// reads of it, a change draws again where the widget is ([`Self::readers`]);
+/// the rest is the window's, and a change of it draws a whole frame.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Seen {
     focused: Option<i32>,
     ring: Option<i32>,
     caret: bool,
-    /// Each group's view, cursor and selection: what its members draw in
-    /// their pictures (the playhead is the live layer's).
+    /// Each group's view, cursor, selection and extent: what its members
+    /// draw in their pictures (the playhead is the live layer's).
     groups: HashMap<GroupKey, Looked>,
+    /// The pointer, which the views under it read (a readout, a lit part).
+    cursor: Option<(f64, f64)>,
+    /// What the hand lights: the widget it is over and the part, a
+    /// dialog's close mark, a section's fold mark, a carry's target.
+    hover: [Option<i32>; 5],
+    /// The rectangle a hand sweeps over a widget, which the frame draws.
+    marquee: Option<(i32, Rect)>,
+    /// What the status bar says, which is drawn in its band.
+    said: (
+        Option<crate::host::status::Line>,
+        Option<(f32, String)>,
+        Option<String>,
+    ),
     /// What no one widget reads: a change of it is a whole frame.
     rest: Rest,
 }
@@ -60,22 +72,35 @@ impl Looked {
     }
 }
 
+/// What is open over the window: lists, a tip, a card, a title of the
+/// menu bar, a carry.
+type Open = (
+    Option<crate::host::popup::Stack>,
+    Option<crate::host::popup::Tip>,
+    Option<crate::host::popup::Card>,
+    Option<crate::host::menubar::Title>,
+    Option<crate::host::popup::Carried>,
+);
+
 #[derive(Clone, Debug, PartialEq)]
 struct Rest {
-    grab: Grab,
-    popups: bool,
+    open: Open,
     selected: Option<bool>,
     header: Option<crate::host::header::Place>,
     float: Option<Rect>,
-    status_progress: Option<(f32, String)>,
-    status_reading: Option<String>,
     status_away: bool,
+    status_sections: usize,
     entrance: bool,
-    scale: f32,
+    metrics: clausters_gui_draw::metrics::Metrics,
+    theme: Theme,
+    server_attached: bool,
+    sample_rate: f64,
+    totals: HashMap<i32, usize>,
 }
 
 impl Seen {
-    pub(super) fn of(inputs: &FrameInputs) -> Self {
+    pub(super) fn of(inputs: &FrameInputs, theme: &Theme) -> Self {
+        let popups = inputs.popups.cloned().unwrap_or_default();
         Self {
             focused: inputs.focused,
             ring: inputs.ring,
@@ -87,25 +112,59 @@ impl Seen {
                 .iter()
                 .map(|(key, time)| (*key, Looked::of(time)))
                 .collect(),
+            cursor: inputs.world.cursor,
+            hover: [
+                popups.hover,
+                popups.hover.filter(|_| popups.hover_part.is_some()),
+                popups.close_hover,
+                popups.fold_hover,
+                popups.taking,
+            ],
+            marquee: match inputs.grab {
+                Grab::Marquee(id, rect) => Some((id, rect)),
+                _ => None,
+            },
+            said: (
+                inputs.status.and_then(|s| s.last()).cloned(),
+                inputs.status_progress.clone(),
+                inputs.status_reading.clone(),
+            ),
             rest: Rest {
-                grab: inputs.grab,
-                popups: inputs.popups.is_some(),
+                open: (
+                    popups.stack,
+                    popups.tip,
+                    popups.card,
+                    popups.bar_hover,
+                    popups.carried,
+                ),
                 selected: inputs.selected,
                 header: inputs.header,
                 float: inputs.float,
-                status_progress: inputs.status_progress.clone(),
-                status_reading: inputs.status_reading.clone(),
                 status_away: inputs.status_away,
+                status_sections: inputs.status_sections.len(),
                 entrance: inputs.entrance.is_some(),
-                scale: inputs.metrics.ui_scale,
+                metrics: *inputs.metrics,
+                theme: theme.clone(),
+                server_attached: inputs.world.server_attached,
+                sample_rate: inputs.world.sample_rate,
+                totals: inputs.world.timelines.totals.clone(),
             },
         }
     }
 
-    /// **The widgets of `placed` that read what changed since `before`**:
-    /// the focus's and the ring's, before and now, the focused one when its
-    /// caret blinked, and the members of a group that moved.
-    fn readers(&self, before: &Self, placed: &[layout::Placed]) -> Vec<i32> {
+    /// **Where what changed since `before` is read**: the widgets of
+    /// `placed` that read it (the focus's and the ring's before and now, the
+    /// focused one when its caret blinked, the members of a group that
+    /// moved, what the hand lit and lights, the views under the pointer
+    /// before and now, the widget a sweep is over) and the rects it is drawn
+    /// in beside them (the status bar's band, `bar`, when what it says
+    /// changed).
+    fn readers(
+        &self,
+        before: &Self,
+        placed: &[layout::Placed],
+        bar: Option<Rect>,
+    ) -> (Vec<i32>, Vec<Rect>) {
         let mut out = Vec::new();
         if self.focused != before.focused || self.ring != before.ring {
             out.extend(
@@ -117,45 +176,78 @@ impl Seen {
         if self.caret != before.caret {
             out.extend(self.focused);
         }
+        for (now, was) in self.hover.iter().zip(&before.hover) {
+            if now != was {
+                out.extend([*now, *was].into_iter().flatten());
+            }
+        }
+        if self.marquee != before.marquee {
+            out.extend(
+                [self.marquee, before.marquee]
+                    .into_iter()
+                    .flatten()
+                    .map(|(id, _)| id),
+            );
+        }
         let moved = |key: &GroupKey| self.groups.get(key) != before.groups.get(key);
+        let pointed = |p: &layout::Placed| {
+            [self.cursor, before.cursor]
+                .into_iter()
+                .flatten()
+                .any(|(x, y)| {
+                    p.rect.contains(x, y) && p.clip.is_none_or(|clip| clip.contains(x, y))
+                })
+        };
+        let pointer_moved = self.cursor != before.cursor;
         for p in placed {
-            if let (Some(id), Some(editor)) = (p.widget.id, p.widget.kind.editor())
-                && moved(&group_key(id, editor.link))
+            let Some(id) = p.widget.id else {
+                continue;
+            };
+            let editor = p.widget.kind.editor();
+            // a view on a group that moved, and one under the pointer that moved
+            // (an element reads it for its readout and what it lights)
+            if editor.is_some_and(|e| moved(&group_key(id, e.link)))
+                || (pointer_moved
+                    && (editor.is_some() || p.widget.kind.as_element().is_some())
+                    && pointed(p))
             {
                 out.push(id);
             }
         }
-        out
+        let rects = bar
+            .filter(|_| self.said != before.said)
+            .into_iter()
+            .collect();
+        (out, rects)
+    }
+
+    /// Whether what no one widget reads is as it was `before`.
+    fn rest_as(&self, before: &Self) -> bool {
+        self.rest == before.rest
     }
 }
 
 /// **A frame of parts**, the live layers to draw over the picture it drew
 /// into, or `None`, having changed nothing, where it has to be a whole one.
-#[allow(clippy::too_many_arguments)] // the per-window resource set, both fronts
 pub(super) fn parts(
-    gpu: &mut Gpu,
-    renderers: &mut Renderers,
-    batches: &mut Batches,
-    waveforms: &mut HashMap<SlotAt, WaveformSlot>,
-    spectrograms: &mut HashMap<SlotAt, SpectrogramSlot>,
-    canvases: &mut HashMap<i32, CanvasView>,
+    over: OverKept<'_>,
     tree: &Widget,
     inputs: &FrameInputs,
     theme: &Theme,
 ) -> Option<Mesh> {
-    let kept = &batches.kept;
+    let kept = &over.batches.kept;
     if kept.inside.is_some() || kept.dialog.is_some() {
         return None;
     }
     if inputs.damage.is_some_and(|d| d.is_whole()) {
         return None;
     }
-    let seen = Seen::of(inputs);
+    let seen = Seen::of(inputs, theme);
     let before = kept.seen.as_ref()?;
-    if seen.rest != before.rest {
+    if !seen.rest_as(before) {
         return None;
     }
-    let fb = (gpu.config.width.max(1), gpu.config.height.max(1));
+    let fb = (over.gpu.config.width.max(1), over.gpu.config.height.max(1));
     let started = web_time::Instant::now();
     let laid = lay_out(tree, inputs, fb);
     let layout = laid.layout;
@@ -168,9 +260,10 @@ pub(super) fn parts(
         .damage
         .map(|d| d.widgets().to_vec())
         .unwrap_or_default();
-    ids.extend(seen.readers(before, &laid.placed));
+    let (readers, around) = seen.readers(before, &laid.placed, laid.bar);
+    ids.extend(readers);
     let pad = inputs.metrics.focus_ring + PAD;
-    let rects = rects_of(&laid.placed, &ids, pad, fb);
+    let rects = rects_of(&laid.placed, &ids, &around, pad, fb);
     let area: u64 = rects
         .iter()
         .map(|b| u64::from(b[2]) * u64::from(b[3]))
@@ -182,7 +275,7 @@ pub(super) fn parts(
     if rects.iter().any(|b| scroll::meets_over(b, &kept.over)) {
         return None;
     }
-    let limit = gpu.device.limits().max_texture_dimension_2d;
+    let limit = over.gpu.device.limits().max_texture_dimension_2d;
     let prepared = if rects.is_empty() {
         None
     } else {
@@ -191,54 +284,59 @@ pub(super) fn parts(
             tree,
             inputs,
             theme,
-            waveforms,
-            spectrograms,
+            over.waveforms,
+            over.spectrograms,
             &rects,
             limit,
         )?)
     };
     let live = live_over_kept(
-        batches,
-        &batches.kept.places,
-        waveforms,
-        spectrograms,
+        over.batches,
+        &over.batches.kept.places,
+        over.waveforms,
+        over.spectrograms,
         tree,
         inputs,
         theme,
     )?;
     // the frame after this one draws the live layers in boxes over the
-    // picture, never the batches, which are behind it
-    underlay::plan(&live, &batches.kept.over, fb)?;
-    batches.cost.layout = layout;
-    batches.cost.build = started.elapsed().saturating_sub(layout);
+    // picture, never the over.batches, which are behind it
+    underlay::plan(&live, &over.batches.kept.over, fb)?;
+    over.batches.cost.layout = layout;
+    over.batches.cost.build = started.elapsed().saturating_sub(layout);
     let uploading = web_time::Instant::now();
     if let Some(prepared) = &prepared {
-        let clear = batches.kept.clear.unwrap_or_else(|| clear_color(theme));
-        let encoder = gpu
+        let clear = over
+            .batches
+            .kept
+            .clear
+            .unwrap_or_else(|| clear_color(theme));
+        let encoder = over
+            .gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("gui parts"),
             });
         let uploaded = rects::draw(
-            gpu,
-            renderers,
-            &mut batches.underlay,
-            &batches.base,
-            spectrograms,
-            canvases,
+            over.gpu,
+            over.renderers,
+            &mut over.batches.underlay,
+            &over.batches.base,
+            over.spectrograms,
+            over.canvases,
             inputs,
             prepared,
             clear,
             rects::Into::Held,
             encoder,
         );
-        batches.cost.uploaded = uploaded as u64;
+        over.batches.cost.uploaded = uploaded as u64;
         // a target that showed the picture before is out of date in the rects
-        batches.underlay.drew_picture();
+        over.batches.underlay.drew_picture();
     }
-    batches.cost.upload = uploading.elapsed();
-    batches.kept.behind = true;
-    batches.kept.seen = Some(seen);
+    over.batches.cost.upload = uploading.elapsed();
+    over.batches.kept.behind = true;
+    over.batches.kept.seen = Some(seen);
     Some(live)
 }
 
@@ -246,21 +344,23 @@ pub(super) fn parts(
 /// fringe, beside its focus ring.
 const PAD: f32 = 2.0;
 
-/// **Where the widgets `ids` are drawn**, each where it is placed, cut by
-/// its clip and padded by `pad`, joined and in whole pixels.
-fn rects_of(placed: &[layout::Placed], ids: &[i32], pad: f32, fb: (u32, u32)) -> Vec<PxBox> {
+/// **Where the widgets `ids` are drawn**, each where it is placed and cut by
+/// its clip, and the rects `around` them, padded by `pad`, joined and in
+/// whole pixels.
+fn rects_of(
+    placed: &[layout::Placed],
+    ids: &[i32],
+    around: &[Rect],
+    pad: f32,
+    fb: (u32, u32),
+) -> Vec<PxBox> {
     let rects = placed
         .iter()
         .filter(|p| p.widget.id.is_some_and(|id| ids.contains(&id)))
-        .filter_map(|p| {
-            let r = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
-            (r.w > 0.0 && r.h > 0.0).then_some([
-                r.x - pad,
-                r.y - pad,
-                r.x + r.w + pad,
-                r.y + r.h + pad,
-            ])
-        })
+        .map(|p| p.clip.map_or(p.rect, |c| c.intersect(p.rect)))
+        .chain(around.iter().copied())
+        .filter(|r| r.w > 0.0 && r.h > 0.0)
+        .map(|r| [r.x - pad, r.y - pad, r.x + r.w + pad, r.y + r.h + pad])
         .collect();
     scroll::pixel_boxes(rects, fb)
 }

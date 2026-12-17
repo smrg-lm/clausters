@@ -1459,76 +1459,16 @@ holds what is open.
   for one of them; the hit-test entry in "Found by use" is what made the
   question concrete, since it is a press on a staff that raised it.
 
-- ⬜ **A whole frame draws and uploads every element again** *(2026-12-14,
-  found reviewing the renderer's cost)*. A change of one element (a
-  selection, a toggle, a value set) lays the window out, draws every
-  element into the four batches and uploads all of them: 4.4 to 7.6 ms in
-  a release build for the multitrack with its mixer, up to 4.4 drawing and
-  2.1 uploading (3 MB), and the whole picture drawn into the kept texture,
-  multisampled at the window's size. `paint::KeptParts` keeps the parts of
-  the elements that use it, but only as meshes the frame then joins and
-  uploads whole.
-  **Designed 2026-12-16.** What a frame draws again is said in **rects of
-  the window, not in elements**, and the picture is kept whole, as it is
-  now; the scroll already draws this way and its test proves the rule the
-  design rests on.
-  - **A rect drawn alone is the single pass's picture there.** A pixel
-    belongs to the frame's composition (the decision "A moved picture moves
-    what changes with the view alone, decided by the frame",
-    `docs/decisions/gui.md`), so a rect is drawn again by drawing **every**
-    widget that reaches it, in the frame's order, each clipped to the rect
-    (`frame::picture_of` with its clips narrowed, the scroll's strips):
-    the flat geometry, the glyphs and what is over them come out in the
-    order a whole frame draws them, restricted to the rect, and nothing
-    outside the rect reaches it. This settles the order of the batches
-    without keeping anything by element: keeping meshes by element and
-    joining them is what `paint::KeptParts` does inside an element, and it
-    saved drawing but not uploading nor the card.
-  - **What changed is said where it changes: damage** *(shipped
-    2026-12-16, `host::damage`; the readers of the host's state are found
-    by the frame, comparing what the picture was drawn from, `parts::Seen`)*.
-    A change of a widget
-    marks the widget, and the frame turns the marks into rects: the widget's
-    rect in the picture kept and in the new layout, its clip and what it
-    declares drawing outside its rect, joined, padded for the
-    antialiasing's fringe. The marks are made by the host's doors, not by
-    the elements: a widget reached mutably by id (`Host::widget_kind_mut`,
-    a set, a gesture on it, a tick that moved its picture) marks it; the
-    whole tree reached mutably (`Host::window_def_mut`) marks the window
-    whole, which is today's frame, so a door not yet narrowed draws more and
-    never less. What an element reads from the host's state marks its
-    readers when that state changes: the focus and the hover the widgets
-    they leave and reach, a group's view, cursor or selection its members,
-    the theme, the sizes, the scale or the window's size everything.
-  - **A frame of parts, and when it is a whole one** *(shipped 2026-12-16,
-    `frame::parts`, compared with the whole frame by
-    `a_frame_of_parts_is_the_whole_frame`; nothing asks for one yet)*.
-    `Wanted::Parts`
-    beside `Live`, `Scroll` and `Whole`: lay out once; if a placement
-    changed since the picture kept, a dialog or a menu is open, or the
-    rects cover most of the window, draw it whole; otherwise draw the rects
-    and the live layer over the result. A scroll is the same frame with a
-    move first: its strips are its rects.
-  - **The rects drawn into one atlas** *(shipped 2026-12-16 with the
-    scroll's strips, `frame::rects`)*. Every rect of a frame is packed into
-    one texture, as the live boxes are (`underlay::pack`): each rect is a
-    walk of the placed tree in the frame's order with its clips narrowed,
-    the widgets that reach none skipped, and what a widget asks of more
-    than its rect asked once a frame; one upload, one pass multisampled
-    and resolved (a rect with a heavy view in a pass of its own, its
-    framing being one uniform), one copy of each rect into the picture.
-  - **Checked against the whole frame.** A test drives the multitrack with
-    its mixer, the audio editor and a window of controls through changes
-    (a selection, a toggle, a value set, a hover, a focus, a panel shown)
-    and compares each frame of parts with the window drawn whole, as
-    `a_scrolled_frame_is_the_whole_frame` does for a scroll.
-  **The steps**, each measured on the multitrack with its mixer: (1) the
-  rects in one atlas, the scroll moved onto it (shipped); (2) the
-  damage marked at the host's doors, the whole window by default
-  (shipped); (3) `Wanted::Parts` and the test against the whole frame
-  (shipped); (4) the doors
-  a hand uses most narrowed to their widget (a gesture, a set, a tick),
-  until a selection or a toggle draws its rect and nothing else.
+- ⬜ **A change a view reads is drawn again over the whole view**
+  *(2026-12-17, left by "A whole frame draws and uploads every element
+  again", `docs/history/plans/gui.md`)*. A frame of parts draws again the
+  rect of every widget that reads what changed, so a selection, a cursor
+  or a loop on a group draws again each view on it whole; where a view
+  covers more than half the window (the audio editor's) the frame is a
+  whole one. **What it takes:** a view says the part of its rect a change
+  of its group reaches (the span the selection had and has, the columns
+  of a cursor), as it says what moves with its axis for a scroll
+  (`Element::scrolls`), and the frame draws those rects.
 
 - ⬜ **A view that follows asks for its pictures ahead** *(2026-12-15, left
   by "A time axis that scrolls on every frame", `docs/history/plans/gui.md`,

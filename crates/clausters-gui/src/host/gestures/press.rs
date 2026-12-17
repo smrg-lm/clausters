@@ -500,7 +500,7 @@ impl Gestures {
                     element: (!range).then_some(element),
                     banded: range.then_some(element),
                 });
-                out.push(GestureEffect::Redraw(def_id));
+                out.push(GestureEffect::Parts(def_id));
                 true
             }
             // **The marquee**: the objects the rectangle covers, and no span --
@@ -524,7 +524,7 @@ impl Gestures {
                     origin: (cx, cy),
                     cursor: (cx, cy),
                 });
-                out.push(GestureEffect::Redraw(def_id));
+                out.push(GestureEffect::Parts(def_id));
                 true
             }
             // **The ruler's one edit.** A press adds a marker at the time it
@@ -765,7 +765,7 @@ impl Gestures {
             }
         });
         element::report(host, out, ctx, at.id, take.events);
-        out.push(GestureEffect::Redraw(ctx.def_id));
+        out.push(GestureEffect::Parts(ctx.def_id));
         true
     }
 
@@ -892,7 +892,7 @@ impl Gestures {
         };
         super::focus::set(host, &mut out, ctx, Some(id));
         element::report(host, &mut out, ctx, id, events);
-        out.push(GestureEffect::Redraw(ctx.def_id));
+        out.push(GestureEffect::Parts(ctx.def_id));
         out
     }
 }

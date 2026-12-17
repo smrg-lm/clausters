@@ -352,7 +352,8 @@ impl App {
             return;
         };
         let (gpu, renderers) = (&ws.render.gpu, &ws.render.renderers);
-        if let Some(tree) = self.host.window_def_mut(def_id) {
+        // a walk that loads nothing changes nothing drawn
+        if let Some(tree) = self.host.tree_unmarked(def_id) {
             load_bulk(
                 tree,
                 None,
@@ -369,6 +370,7 @@ impl App {
         if waveforms.is_empty() && spectrograms.is_empty() && buffer_refs.is_empty() {
             return;
         }
+        self.host.damage_whole(def_id);
         if let Some(ws) = self.windows.get(&def_id) {
             frame::reread_spectrograms(&ws.render.spectrograms, &buffer_refs);
         }

@@ -1709,9 +1709,25 @@ impl Host {
     /// edit. Marks that widget changed and nothing else of the window
     /// ([`damage`]).
     pub fn widget_kind_mut(&mut self, def_id: i32, widget_id: i32) -> Option<&mut WidgetKind> {
+        Some(&mut self.widget_mut(def_id, widget_id)?.kind)
+    }
+
+    /// **Window `id`'s tree, for what changes nothing it draws or says
+    /// itself what it moved**: a tick (what moves in it on its own or as it
+    /// is fed, and the GPU slots it fills, answered as [`live::Moved`] for
+    /// the front to ask the frame that draws it), and the reports a
+    /// gesture's end takes out of its elements. Marks nothing.
+    pub(crate) fn tree_unmarked(&mut self, id: i32) -> Option<&mut Widget> {
+        self.window_defs.get_mut(&id)
+    }
+
+    /// Widget `widget_id` of window `def_id`, mutably: what a gesture on it
+    /// reaches, its layers included. Marks that widget changed and nothing
+    /// else of the window ([`damage`]).
+    pub(crate) fn widget_mut(&mut self, def_id: i32, widget_id: i32) -> Option<&mut Widget> {
         let widget = self.window_defs.get_mut(&def_id)?.find_mut(widget_id)?;
         self.damage.entry(def_id).or_default().widget(widget_id);
-        Some(&mut widget.kind)
+        Some(widget)
     }
 
     /// Window `def_id`'s tree laid out over a `fb_w` x `fb_h` framebuffer, on

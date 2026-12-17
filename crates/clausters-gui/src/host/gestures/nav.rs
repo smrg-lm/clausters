@@ -13,7 +13,7 @@ use super::super::interact::{self, Hit};
 use super::super::protocol::frames_arg;
 use super::super::widget::element::{FreqAxis, ValueAxis};
 use super::super::widget::{ScrollView, Widget, WidgetKind};
-use super::effects::{emit, emit_view, redraw_all, report};
+use super::effects::{emit, emit_view, parts_all, redraw_all, report};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
 
@@ -223,15 +223,14 @@ pub(super) fn set_selection(
         return;
     };
     if let Some(editor) = host
-        .window_def_mut(def_id)
-        .and_then(|t| t.find_mut(id))
+        .widget_mut(def_id, id)
         .and_then(|w| w.kind.editor_mut())
     {
         // The cleared case is the empty pair the reader already means by "no
         // restriction", so there is one convention rather than a second flag.
         (editor.sel_min, editor.sel_max) = value.unwrap_or((0.0, 0.0));
     }
-    redraw_all(out, &roots);
+    parts_all(out, &roots);
     let mut args = vec![
         OscType::String("selection".into()),
         // A count of whole samples, as longs: see `frames_arg`.
@@ -259,13 +258,12 @@ pub(super) fn let_go_range(host: &mut Host, out: &mut Vec<GestureEffect>, def_id
     // Not by `set_selection`: a span from a sample to itself holds that sample.
     let roots = host.set_timeline_selection(id, None, Some(0.0));
     if let Some(editor) = host
-        .window_def_mut(def_id)
-        .and_then(|t| t.find_mut(id))
+        .widget_mut(def_id, id)
         .and_then(|w| w.kind.editor_mut())
     {
         (editor.sel_min, editor.sel_max) = (0.0, 0.0);
     }
-    redraw_all(out, &roots);
+    parts_all(out, &roots);
     transport_follows_selection(host, def_id, id, start, 0.0, false);
     report(
         host,
@@ -699,8 +697,8 @@ pub(super) fn locate_at(
     if !host.window_plays(ctx.def_id) {
         host.cue_monitor(id, placed.max(0.0) as u64);
     }
-    redraw_all(out, &roots);
-    out.push(GestureEffect::Redraw(ctx.def_id));
+    parts_all(out, &roots);
+    out.push(GestureEffect::Parts(ctx.def_id));
 }
 
 /// Places the **position cursor**: the timeline position under the pointer

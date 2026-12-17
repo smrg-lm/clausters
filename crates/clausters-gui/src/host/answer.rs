@@ -41,10 +41,7 @@ impl Host {
         // What the owner pushed is already in the samples, so letting go is
         // what makes the picture the document's again rather than the hand's.
         for p in &settled {
-            if let Some(w) = self
-                .window_def_mut(p.def_id)
-                .and_then(|t| t.find_mut(p.widget_id))
-            {
+            if let Some(w) = self.widget_mut(p.def_id, p.widget_id) {
                 w.kind.set_pending_edit(None);
             }
         }

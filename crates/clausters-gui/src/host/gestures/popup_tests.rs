@@ -93,7 +93,7 @@ fn emitted(effects: &[GestureEffect], id: i32) -> Vec<Vec<OscType>> {
 fn redraws(effects: &[GestureEffect]) -> bool {
     effects
         .iter()
-        .any(|e| matches!(e, GestureEffect::Redraw(1)))
+        .any(|e| matches!(e, GestureEffect::Redraw(1) | GestureEffect::Parts(1)))
 }
 
 const CHOOSER: &str = r#"{"type":"window","margin":0,"flow":"col","children":[

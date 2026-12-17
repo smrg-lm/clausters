@@ -214,20 +214,14 @@ const JOIN_SHARE: f32 = 0.5;
 /// kept picture moved on the card, what is kept brought up to the views as
 /// they stand. Answers the live layers to draw over the new picture, or
 /// `None`, having changed nothing, where the frame has to be a whole one.
-#[allow(clippy::too_many_arguments)] // the per-window resource set, both fronts
 pub(super) fn scroll(
-    gpu: &mut Gpu,
-    renderers: &mut Renderers,
-    batches: &mut Batches,
-    waveforms: &mut HashMap<SlotAt, WaveformSlot>,
-    spectrograms: &mut HashMap<SlotAt, SpectrogramSlot>,
-    canvases: &mut HashMap<i32, CanvasView>,
+    over: OverKept<'_>,
     tree: &Widget,
     inputs: &FrameInputs,
     theme: &Theme,
 ) -> Option<Mesh> {
-    let fb = (gpu.config.width.max(1), gpu.config.height.max(1));
-    let plan = plan(&batches.kept, inputs, fb);
+    let fb = (over.gpu.config.width.max(1), over.gpu.config.height.max(1));
+    let plan = plan(&over.batches.kept, inputs, fb);
     let plan = plan?;
     let started = web_time::Instant::now();
     // laid out once: every strip is drawn from the same placements
@@ -236,70 +230,80 @@ pub(super) fn scroll(
     // a picture is moved over the layout it was drawn in, and no other: a
     // widget placed elsewhere since (a gutter that grew, a panel shown) is
     // a whole frame's
-    if laid.placements() != batches.kept.layout {
+    if laid.placements() != over.batches.kept.layout {
         return None;
     }
     let places = Some(laid.places.take()?);
-    let limit = gpu.device.limits().max_texture_dimension_2d;
+    let limit = over.gpu.device.limits().max_texture_dimension_2d;
     let prepared = rects::prepare(
         &laid,
         tree,
         inputs,
         theme,
-        waveforms,
-        spectrograms,
+        over.waveforms,
+        over.spectrograms,
         &plan.strips,
         limit,
     )?;
-    let kept_places = places.as_deref().unwrap_or(&batches.kept.places);
+    let kept_places = places.as_deref().unwrap_or(&over.batches.kept.places);
     let live = live_over_kept(
-        batches,
+        over.batches,
         kept_places,
-        waveforms,
-        spectrograms,
+        over.waveforms,
+        over.spectrograms,
         tree,
         inputs,
         theme,
     )?;
     // the frame after this one draws the live layers in boxes over the
-    // picture, never the batches, which are behind it
-    underlay::plan(&live, &batches.kept.over, fb)?;
-    batches.cost.layout = layout;
-    batches.cost.build = started.elapsed().saturating_sub(layout);
+    // picture, never the over.batches, which are behind it
+    underlay::plan(&live, &over.batches.kept.over, fb)?;
+    over.batches.cost.layout = layout;
+    over.batches.cost.build = started.elapsed().saturating_sub(layout);
     let uploading = web_time::Instant::now();
-    let clear = batches.kept.clear.unwrap_or_else(|| clear_color(theme));
-    let mut encoder = gpu
+    let clear = over
+        .batches
+        .kept
+        .clear
+        .unwrap_or_else(|| clear_color(theme));
+    let mut encoder = over
+        .gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("gui scroll"),
         });
-    batches
-        .underlay
-        .begin_scroll(&gpu.device, &gpu.queue, &mut encoder, &plan.shifts);
+    over.batches.underlay.begin_scroll(
+        &over.gpu.device,
+        &over.gpu.queue,
+        &mut encoder,
+        &plan.shifts,
+    );
     let uploaded = rects::draw(
-        gpu,
-        renderers,
-        &mut batches.underlay,
-        &batches.base,
-        spectrograms,
-        canvases,
+        over.gpu,
+        over.renderers,
+        &mut over.batches.underlay,
+        &over.batches.base,
+        over.spectrograms,
+        over.canvases,
         inputs,
         &prepared,
         clear,
         rects::Into::Spare,
         encoder,
     );
-    batches.underlay.end_scroll(&gpu.device, &gpu.queue);
-    batches.cost.upload = uploading.elapsed();
-    batches.cost.uploaded = uploaded as u64;
+    over.batches
+        .underlay
+        .end_scroll(&over.gpu.device, &over.gpu.queue);
+    over.batches.cost.upload = uploading.elapsed();
+    over.batches.cost.uploaded = uploaded as u64;
     for (i, now) in plan.moved {
-        batches.kept.moving[i].nav = now;
+        over.batches.kept.moving[i].nav = now;
     }
     if let Some(places) = places {
-        batches.kept.places = places;
+        over.batches.kept.places = places;
     }
-    batches.kept.behind = true;
-    batches.kept.seen = Some(super::parts::Seen::of(inputs));
+    over.batches.kept.behind = true;
+    over.batches.kept.seen = Some(super::parts::Seen::of(inputs, theme));
     Some(live)
 }
 

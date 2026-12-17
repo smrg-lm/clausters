@@ -350,6 +350,9 @@ pub(crate) enum TickFrame {
     None,
     /// Only what is drawn on the live layers moved.
     Live,
+    /// The picture itself moved, where the widgets that moved it are
+    /// ([`Moved::pictures`]): a frame of their parts.
+    Parts,
     /// The picture itself moved.
     Whole,
 }
@@ -369,9 +372,11 @@ pub(crate) enum TickFrame {
 /// `live` is the tree's needs as the tick read them, once
 /// ([`Host::tree_needs`](super::Host::tree_needs)): the same walk that
 /// said why the window ticks says what its frame is.
-pub(crate) fn tick_frame(live: LiveNeeds, moved: Moved, heads: bool) -> TickFrame {
-    if live.clock_picture || moved.picture {
+pub(crate) fn tick_frame(live: LiveNeeds, moved: &Moved, heads: bool) -> TickFrame {
+    if live.clock_picture || (moved.picture && moved.pictures.is_none()) {
         TickFrame::Whole
+    } else if moved.picture {
+        TickFrame::Parts
     } else if moved.live || heads || live.animated {
         TickFrame::Live
     } else {
@@ -381,19 +386,36 @@ pub(crate) fn tick_frame(live: LiveNeeds, moved: Moved, heads: bool) -> TickFram
 
 /// **What a tick moved, by the layer it is drawn on**: what [`tick_tree`]
 /// answers and [`tick_frame`] decides from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Moved {
     /// An element drawn on its live layer
     /// ([`Needs::live`](super::widget::Needs::live)) moved.
     pub live: bool,
     /// An element that draws into the window's picture moved.
     pub picture: bool,
+    /// The elements that moved the picture, by id: what a frame of parts
+    /// draws again, or `None` where one of them has no id to be found by.
+    pub pictures: Option<Vec<i32>>,
+}
+
+impl Default for Moved {
+    fn default() -> Self {
+        Self {
+            live: false,
+            picture: false,
+            pictures: Some(Vec::new()),
+        }
+    }
 }
 
 impl std::ops::BitOrAssign for Moved {
     fn bitor_assign(&mut self, other: Self) {
         self.live |= other.live;
         self.picture |= other.picture;
+        self.pictures = self.pictures.take().zip(other.pictures).map(|(mut a, b)| {
+            a.extend(b);
+            a
+        });
     }
 }
 
@@ -445,6 +467,7 @@ pub(crate) fn tick_tree(tree: &mut Widget, live: &super::widget::element::Live) 
             moved.live = true;
         } else {
             moved.picture = true;
+            moved.pictures = tree.id.map(|id| vec![id]);
         }
     }
     for child in &mut tree.children {
@@ -882,10 +905,10 @@ pub(crate) mod tests {
             assert!(window.children[1].kind.needs().live, "{control}");
             let moved = Moved {
                 live: true,
-                picture: false,
+                ..Moved::default()
             };
             assert_eq!(
-                tick_frame(LiveNeeds::of(&window), moved, false),
+                tick_frame(LiveNeeds::of(&window), &moved, false),
                 TickFrame::Live,
                 "{control}"
             );
@@ -966,22 +989,32 @@ pub(crate) mod tests {
             moved,
             Moved {
                 live: true,
-                picture: false
+                ..Moved::default()
             },
             "the meter moved, on its live layer"
         );
         assert_eq!(
-            tick_frame(LiveNeeds::of(&window), moved, false),
+            tick_frame(LiveNeeds::of(&window), &moved, false),
             TickFrame::Live
         );
         let picture = Moved {
             live: false,
             picture: true,
+            pictures: Some(vec![5]),
         };
         assert_eq!(
-            tick_frame(LiveNeeds::of(&window), picture, false),
+            tick_frame(LiveNeeds::of(&window), &picture, false),
+            TickFrame::Parts,
+            "what moved in the picture draws it again where it is"
+        );
+        let anonymous = Moved {
+            pictures: None,
+            ..picture
+        };
+        assert_eq!(
+            tick_frame(LiveNeeds::of(&window), &anonymous, false),
             TickFrame::Whole,
-            "what moved in the picture still draws it"
+            "and all of it, where what moved cannot be found"
         );
     }
 

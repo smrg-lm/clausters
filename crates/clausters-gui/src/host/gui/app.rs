@@ -375,7 +375,7 @@ impl App {
             // application's, whose engine is the application's -- and the
             // segment otherwise.
             let source = self.host.source_of(*def_id).or_else(|| self.shm.clone());
-            let Some(tree) = self.host.window_def_mut(*def_id) else {
+            let Some(tree) = self.host.tree_unmarked(*def_id) else {
                 continue;
             };
             // **No source still ticks what moves on its own**: an element
@@ -416,7 +416,7 @@ impl App {
         // window's.
         if let (Some(ws), Some(tree)) = (
             self.windows.get_mut(&def_id),
-            self.host.window_def_mut(def_id),
+            self.host.tree_unmarked(def_id),
         ) {
             let extents = ws.render.fill_slots(tree);
             self.host.apply_extents(extents);
@@ -774,12 +774,22 @@ impl App {
                     let followed = self.host.follow_heads(*id, &clocks);
                     self.apply_gesture_effects(followed);
                     let heads = self.host.playheads_moved(*id, clocks);
-                    let what = moved.iter().find(|(def, _)| def == id);
+                    let what = moved
+                        .iter()
+                        .find(|(def, _)| def == id)
+                        .map(|m| m.1.clone())
+                        .unwrap_or_default();
                     let frame = live::tick_frame(
                         self.tick_needs.get(id).copied().unwrap_or_default(),
-                        what.map_or_else(Default::default, |m| m.1),
+                        &what,
                         heads,
                     );
+                    // what the tick moved of the picture, marked where it is
+                    if frame == TickFrame::Parts {
+                        for widget in what.pictures.iter().flatten() {
+                            self.host.damage_widget(*id, *widget);
+                        }
+                    }
                     let edge = self.edge_scrolling(*id);
                     let Some(ws) = self.windows.get(id) else {
                         continue;
@@ -788,6 +798,7 @@ impl App {
                     match frame {
                         _ if edge => ws.repaint(),
                         TickFrame::Whole => ws.repaint(),
+                        TickFrame::Parts => ws.repaint_parts(),
                         TickFrame::Live => ws.repaint_live(),
                         TickFrame::None => {}
                     }

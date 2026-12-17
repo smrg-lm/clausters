@@ -236,7 +236,7 @@ fn dragging_a_selection_repaints_even_though_it_reports_nothing() {
         "a selection is not a value: {out:?}"
     );
     assert!(
-        out.iter().any(|e| matches!(e, GestureEffect::Redraw(1))),
+        out.iter().any(|e| matches!(e, GestureEffect::Parts(1))),
         "and it still asks for the frame that draws it: {out:?}"
     );
 }

@@ -135,7 +135,7 @@ impl Gestures {
                     origin,
                     cursor: (cx, cy),
                 });
-                out.push(GestureEffect::Redraw(def_id));
+                out.push(GestureEffect::Parts(def_id));
             }
             Drag::Carry { .. } => self.carry_step(host, ctx, (cx, cy), false, &mut out),
             Drag::InPlace => {
@@ -164,7 +164,7 @@ impl Gestures {
                     let silent = events.is_empty();
                     element::report(host, &mut out, ctx, at.id, events);
                     if silent {
-                        out.push(GestureEffect::Redraw(def_id));
+                        out.push(GestureEffect::Parts(def_id));
                     }
                 }
             }
@@ -505,7 +505,7 @@ impl Gestures {
             }) {
                 element::report(host, &mut out, ctx, at.id, events);
             }
-            out.push(GestureEffect::Redraw(ctx.def_id));
+            out.push(GestureEffect::Parts(ctx.def_id));
             return out;
         }
         self.release_drag(host, ctx, cx, cy)
@@ -629,7 +629,7 @@ impl Gestures {
         // [`Gestures::release`]'s, not this arm's.
         if let Some(Drag::Marquee { .. }) = self.drag {
             self.drag = None;
-            out.push(GestureEffect::Redraw(def_id));
+            out.push(GestureEffect::Parts(def_id));
             return out;
         }
         // A divider reports where it was left, once, at the end -- what moved
@@ -663,7 +663,7 @@ impl Gestures {
             }
             // The hold is one entry of the window's own order, closed here.
             host.panel_gesture_over(def_id, at.id);
-            out.push(GestureEffect::Redraw(def_id));
+            out.push(GestureEffect::Parts(def_id));
         }
         out
     }

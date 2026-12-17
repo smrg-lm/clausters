@@ -350,11 +350,17 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
             || self
                 .window_render(def)
                 .is_none_or(|render| render.batches.whole_wanted());
-        if whole {
-            // Whatever an element has for its slot reaches the card before
-            // the frame that draws it -- a window with nothing live in it
-            // never ticks.
+        // Whatever an element has for its slot reaches the card before the
+        // frame that draws it -- a window with nothing live in it never
+        // ticks, and a set that drew a widget's parts may have changed it.
+        if whole
+            || self
+                .window_render(def)
+                .is_some_and(|render| render.batches.parts_wanted())
+        {
             self.refresh_window(def);
+        }
+        if whole {
             // the window is never made smaller than its root's floor
             let min = self.host().window_min_px(def);
             self.keep_min_size(def, min);

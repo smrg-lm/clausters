@@ -405,7 +405,7 @@ impl Framed for WebApp {
 
     fn refresh_window(&mut self, def: i32) {
         if let (Some(slot), Some(tree)) =
-            (self.canvases.get_mut(&def), self.host.window_def_mut(def))
+            (self.canvases.get_mut(&def), self.host.tree_unmarked(def))
             && let Some(render) = slot.render.as_mut()
         {
             let extents = render.fill_slots(tree);

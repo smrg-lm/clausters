@@ -124,7 +124,7 @@ fn dragging_a_note_up_the_staff_transposes_it_in_diatonic_steps() {
     // it, and the edit only travels on release.
     let moving = g.drag_to(&mut host, &ctx, 556.0, 16.0);
     assert!(transpose_emits(&moving).is_empty(), "nothing until release");
-    assert!(moving.iter().any(|e| matches!(e, GestureEffect::Redraw(1))));
+    assert!(moving.iter().any(|e| matches!(e, GestureEffect::Parts(1))));
     // the release asks the client for the edit, in steps
     let effects = g.release(&mut host, &ctx, 556.0, 16.0);
     assert_eq!(transpose_emits(&effects), vec![("n1".to_string(), 2)]);
