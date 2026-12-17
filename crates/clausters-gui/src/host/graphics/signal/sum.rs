@@ -23,14 +23,15 @@ use std::sync::Arc;
 
 use super::gain::Gain;
 use super::trace::Trace;
-use crate::host::widget::element::SlotKey;
 
 /// **A group's sum, as stated**: its key, which names its columns in the
 /// frame's memo, its parts, and whether a group holds it -- the one case its
 /// columns are read twice in a frame, and so the one case they are kept.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SumDef {
-    pub key: SlotKey,
+    /// The number its picture is kept under, which also names its columns:
+    /// the drawing element's slot key, which this layer only carries.
+    pub key: i64,
     pub parts: Vec<SumPart>,
     pub nested: bool,
 }
@@ -38,8 +39,9 @@ pub struct SumDef {
 /// What a part of a sum reads.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SumSource {
-    /// A run of a box over its take, by the slot its picture is in.
-    Take(SlotKey),
+    /// A run of a box over its take, by the number of the slot its picture
+    /// is in.
+    Take(i64),
     /// A group the group holds, summed already.
     Group(Arc<SumDef>),
 }
@@ -66,11 +68,11 @@ pub struct SumPart {
 
 impl SumDef {
     /// **The slots of the takes it reads**, at any depth, in order.
-    pub fn takes(&self) -> Box<dyn Iterator<Item = SlotKey> + '_> {
+    pub fn takes(&self) -> Box<dyn Iterator<Item = i64> + '_> {
         Box::new(
             self.parts
                 .iter()
-                .flat_map(|p| -> Box<dyn Iterator<Item = SlotKey> + '_> {
+                .flat_map(|p| -> Box<dyn Iterator<Item = i64> + '_> {
                     match &p.source {
                         SumSource::Take(key) => Box::new(std::iter::once(*key)),
                         SumSource::Group(group) => group.takes(),
@@ -124,7 +126,7 @@ pub struct Part<'a> {
 
 /// **A sum resolved against the frame's slots**: what the trace reads.
 pub struct Sum<'a> {
-    pub key: SlotKey,
+    pub key: i64,
     /// Only the parts the span drawn meets: a column asks each of them.
     pub parts: Vec<Part<'a>>,
     pub columns: &'a Columns,
@@ -140,7 +142,7 @@ impl<'a> Sum<'a> {
     pub fn resolve(
         def: &'a SumDef,
         span: (f64, f64),
-        take: &impl Fn(SlotKey) -> Option<Trace<'a>>,
+        take: &impl Fn(i64) -> Option<Trace<'a>>,
         columns: &'a Columns,
     ) -> Sum<'a> {
         let parts = def
@@ -216,7 +218,7 @@ impl<'a> Sum<'a> {
     /// **The column of the row's channel `ch` over `[s0, s1)`**: each part's
     /// column at its gain, summed -- or what this frame already summed.
     pub fn column(&self, ch: usize, per_px: f64, s0: f64, s1: f64) -> (f32, f32) {
-        let key = (self.key.0, ch, s0.to_bits(), s1.to_bits());
+        let key = (self.key, ch, s0.to_bits(), s1.to_bits());
         if self.nested
             && let Some(&kept) = self.columns.borrow().get(&key)
         {
@@ -281,7 +283,7 @@ mod tests {
 
     fn part(key: i64, from: f64, to: f64) -> SumPart {
         SumPart {
-            source: SumSource::Take(SlotKey(key)),
+            source: SumSource::Take(key),
             from,
             to,
             origin: 0.0,
@@ -299,18 +301,18 @@ mod tests {
     fn a_sum_adds_its_parts_columns_and_reads_a_nested_group_once() {
         let a: Vec<f32> = vec![0.5; 100];
         let b: Vec<f32> = vec![-0.25; 100];
-        let take = |key: SlotKey| match key.0 {
+        let take = |key: i64| match key {
             1 => Some(Trace::samples(&a, 1)),
             2 => Some(Trace::samples(&b, 1)),
             _ => None,
         };
         let inner = Arc::new(SumDef {
-            key: SlotKey(-2),
+            key: -2,
             parts: vec![part(2, 50.0, 150.0)],
             nested: true,
         });
         let outer = SumDef {
-            key: SlotKey(-1),
+            key: -1,
             nested: false,
             parts: vec![
                 part(1, 0.0, 100.0),

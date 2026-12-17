@@ -260,7 +260,11 @@ impl Multitrack {
             let def = self.sum_def(row, holdings, 0);
             // the picture of the first take it reads, which is the one every
             // box here is drawn in
-            let Some(view) = def.takes().next().and_then(|key| self.view_of(key)) else {
+            let Some(view) = def
+                .takes()
+                .next()
+                .and_then(|key| self.view_of(SlotKey(key)))
+            else {
                 continue;
             };
             let rect = track::clip_rect(body, body.x, body.x + body.w);
@@ -301,7 +305,7 @@ impl Multitrack {
                     },
                 );
             if let Some(frame) = frame {
-                out.push((def.key, frame));
+                out.push((SlotKey(def.key), frame));
             }
         }
     }
@@ -342,7 +346,7 @@ impl Multitrack {
         let quiet = self.quiet_on(name);
         self.sum_parts(name, 1.0, quiet, &mut parts, holdings, depth);
         let def = Arc::new(SumDef {
-            key: SlotKey(-1 - group as i64),
+            key: -1 - group as i64,
             parts,
             nested: self.summed_by_another(&self.tracks[group].name),
         });
@@ -449,7 +453,7 @@ impl Multitrack {
         let envelope = self.envelope_of(clip, gains);
         for (from, to, source) in window.runs(0.0, clip.place.dur, clip.place.dur, frames) {
             parts.push(SumPart {
-                source: SumSource::Take(view.key),
+                source: SumSource::Take(view.key.0),
                 from: clip.place.offset + from,
                 to: clip.place.offset + to,
                 origin: source,

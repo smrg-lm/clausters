@@ -38,6 +38,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "the editing crate's is the wire's form of the document's, which it calls",
     ),
     (
+        "silent(&Multitrack)",
+        "the editing crate's is the wire's form of the document's, which it calls",
+    ),
+    (
         "ffi_lock()",
         "each serializes its own library (libfaust, the engraver)",
     ),

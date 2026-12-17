@@ -466,9 +466,9 @@ fn draw_sum(
         return;
     };
     let m = inputs.metrics;
-    let resolved = |key: SlotKey| {
+    let resolved = |key: i64| {
         waveforms
-            .get(&(item.id, key))
+            .get(&(item.id, SlotKey(key)))
             .filter(|s| s.view.num_channels() > 0)
     };
     let sum = Sum::resolve(
@@ -485,7 +485,7 @@ fn draw_sum(
         def: &SumDef,
         span: (f64, f64),
         width: f64,
-        resolved: &dyn Fn(SlotKey) -> Option<&'a WaveformSlot>,
+        resolved: &dyn Fn(i64) -> Option<&'a WaveformSlot>,
         reach: super::Reach,
     ) {
         for part in &def.parts {
