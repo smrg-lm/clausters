@@ -543,7 +543,10 @@ impl Multitrack {
                             }),
                             mirrored: rate < 0.0,
                             route: route.clone(),
-                            greyed: summed == Some(true),
+                            // a group's row greys what it sums, and a box
+                            // muted is greyed on its own track
+                            greyed: summed == Some(true)
+                                || (summed.is_none() && self.silent.contains(&clip.name)),
                             gain: gain.clone(),
                             sum: None,
                         },

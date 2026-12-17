@@ -327,6 +327,7 @@ impl Multitrack {
                 ..SourceWindow::default()
             });
             let selected = self.selected.contains(&n);
+            let muted = self.silent.contains(&clip.name);
             let key = BoxKey {
                 rect: cr,
                 area: ctx.rect,
@@ -336,6 +337,7 @@ impl Multitrack {
                 theme: d.theme.clone(),
                 metrics: *d.m,
                 selected,
+                muted,
                 color: self.box_color(clip),
                 space,
                 contents: self.contents,
@@ -344,16 +346,37 @@ impl Multitrack {
             let (m, theme) = (d.m, d.theme);
             self.kept.draw(d.mesh, n, key, |mesh| {
                 let d = &mut Draw::new(mesh, m, theme);
-                self.paint_box(d, n, cr, &space, selected);
+                self.paint_box(d, n, cr, &space, selected, muted);
             });
         }
     }
 
     /// **One box, its frame and its body**: what [`paint`](Self::paint)
     /// keeps of it.
-    fn paint_box(&self, d: &mut Draw, n: usize, cr: Rect, space: &TimeSpace, selected: bool) {
+    fn paint_box(
+        &self,
+        d: &mut Draw,
+        n: usize,
+        cr: Rect,
+        space: &TimeSpace,
+        selected: bool,
+        muted: bool,
+    ) {
         let clip = self.drawn_box(n);
-        track::draw_clip(d, cr, selected, self.box_color(clip));
+        // **a box muted is drawn greyed**: its ground untinted and its notes
+        // in the quieter roles a control out of reach is drawn in; its
+        // samples are greyed by its view ([`Self::view_slots`])
+        let quiet;
+        let d = &mut if muted {
+            let (mesh, m, theme) = d.parts();
+            quiet = theme.disabled();
+            Draw::new(mesh, m, &quiet)
+        } else {
+            let (mesh, m, theme) = d.parts();
+            Draw::new(mesh, m, theme)
+        };
+        let color = if muted { None } else { self.box_color(clip) };
+        track::draw_clip(d, cr, selected, color);
         // **The base view is what its contents are.** Samples are the
         // audio editor's view of the take, drawn in the box's own slot
         // over the box's window onto it ([`Self::view_slots`]) -- so they
@@ -393,10 +416,16 @@ impl Multitrack {
                 track::draw_clip_fades(d, cr, &local, clip.place.dur, fade_in, fade_out);
             }
             // a matrix that mixes the take's channels is not drawn, so said
-            if matches!(self.routes.get(&clip.name), Some(None)) {
-                track::draw_clip_label(d, cr, &format!("{} (mix)", clip.shown()));
+            let label = if matches!(self.routes.get(&clip.name), Some(None)) {
+                std::borrow::Cow::Owned(format!("{} (mix)", clip.shown()))
             } else {
-                track::draw_clip_label(d, cr, clip.shown());
+                std::borrow::Cow::Borrowed(clip.shown())
+            };
+            // a box muted is marked where its name is
+            if self.silent.contains(&clip.name) {
+                track::draw_clip_label_muted(d, cr, &label);
+            } else {
+                track::draw_clip_label(d, cr, &label);
             }
             if self.selected.contains(&n) {
                 track::draw_clip_held(d, cr);

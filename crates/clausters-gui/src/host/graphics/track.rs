@@ -941,6 +941,23 @@ const LANE_VEIL: f32 = 0.5;
 /// starts there, which is the one place it must never be. It truncates with the
 /// ellipsis instead, the rule every other single line in the host follows, and
 /// a clip with no room for a glyph draws no name rather than a stray mark.
+/// **A box muted says so where its name is**: an `M` in the meter's clip
+/// red on a plate at its top left, and its label after it in the disabled
+/// text's grey -- the box is there and edited, and it does not sound.
+pub fn draw_clip_label_muted(d: &mut Draw, cr: Rect, label: &str) {
+    let (pad, scale) = (d.m.pad, d.m.caption_scale);
+    let red = d.theme.meter_clip;
+    let Some(mark) =
+        super::plate_text(d, "M", cr.x + pad, cr.y + pad, cr.w - 2.0 * pad, scale, red)
+    else {
+        return;
+    };
+    // the label's plate a pad clear of the mark's
+    let x = mark.x + mark.w + pad * 1.5;
+    let grey = d.theme.text_disabled;
+    super::plate_text(d, label, x, cr.y + pad, cr.x + cr.w - pad - x, scale, grey);
+}
+
 pub fn draw_clip_label(d: &mut Draw, cr: Rect, label: &str) {
     let (pad, scale, color) = (d.m.pad, d.m.caption_scale, d.theme.text);
     super::plate_text(
@@ -1425,6 +1442,28 @@ mod tests {
             "a take",
         );
         assert!(none.is_empty(), "a sliver of a clip draws no name");
+    }
+
+    /// **A box muted is marked where its name is**: a red `M` first and its
+    /// name after it, in grey, still inside the box.
+    #[test]
+    fn a_muted_box_is_marked_with_a_red_m_before_its_name() {
+        let metrics = Metrics::default();
+        let theme = Theme::default();
+        let cr = Rect::new(0.0, 0.0, 400.0, 40.0);
+        let mut muted = Mesh::new();
+        draw_clip_label_muted(&mut Draw::new(&mut muted, &metrics, &theme), cr, "a take");
+        let inks: Vec<_> = muted.colors_by_y().map(|(_, c)| c).collect();
+        assert!(inks.contains(&theme.meter_clip), "the red mark");
+        assert!(inks.contains(&theme.text_disabled), "the name, greyed");
+        let right = muted.positions().map(|(x, _)| x).fold(f32::MIN, f32::max);
+        let mut plain = Mesh::new();
+        draw_clip_label(&mut Draw::new(&mut plain, &metrics, &theme), cr, "a take");
+        let plain_right = plain.positions().map(|(x, _)| x).fold(f32::MIN, f32::max);
+        assert!(
+            right > plain_right && right <= cr.w,
+            "the name moves past the mark"
+        );
     }
 
     #[test]

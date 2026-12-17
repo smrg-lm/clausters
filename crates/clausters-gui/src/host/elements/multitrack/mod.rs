@@ -85,6 +85,8 @@ pub(super) struct BoxKey {
     pub(super) theme: clausters_gui_draw::theme::Theme,
     pub(super) metrics: clausters_gui_draw::metrics::Metrics,
     pub(super) selected: bool,
+    /// Muted, which draws it greyed.
+    pub(super) muted: bool,
     pub(super) color: Option<clausters_gui_draw::theme::Color>,
     pub(super) space: TimeSpace,
     pub(super) contents: u64,

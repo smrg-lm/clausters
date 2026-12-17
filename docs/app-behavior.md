@@ -824,7 +824,9 @@ code that keeps it lives.
   folder's minimap, by the document's one rule (`nodes::silent`, the
   `silent` prop). A row does not read its own silence: a muted group still
   shows what it holds, its header saying it is muted. What changes in time
-  (a curve over a mute, an effect) is not read.
+  (a curve over a mute, an effect) is not read. A box muted is drawn greyed
+  on its own track, with a red `M` before its name; a track muted is its
+  header's to show, and its boxes are drawn as they are.
 - **One object, one colour.** The channels of a take stacked in rows are drawn
   in one colour, since colours of their own read as separate tracks; only
   channels overlaid on one row are told apart by colour.

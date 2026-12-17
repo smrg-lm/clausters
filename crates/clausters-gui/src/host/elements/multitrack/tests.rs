@@ -2934,6 +2934,21 @@ fn a_group_sums_what_sounds_and_a_folder_greys_what_does_not() {
     assert!(mt.set("tracks", &tracks(0)));
     assert!(mt.set("silent", &Value::from("b")));
     assert_eq!(summed(&mt), 1, "a box muted");
+    let greyed_boxes = mt
+        .slots(&ctx)
+        .into_iter()
+        .filter(|(_, f)| {
+            matches!(
+                f,
+                SlotFrame::Signal {
+                    greyed: true,
+                    sum: None,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert_eq!(greyed_boxes, 1, "and is greyed on its own track");
     assert!(mt.set("silent", &Value::from("one three")));
     assert_eq!(summed(&mt), 1, "a track a solo elsewhere silences");
     assert_eq!(heard(&mt, 2), Some(false));
