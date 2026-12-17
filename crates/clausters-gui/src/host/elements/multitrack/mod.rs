@@ -222,6 +222,11 @@ pub struct Multitrack {
     /// here is what an edge drag may do and how the samples are drawn under a
     /// box longer than they are.
     loops: Vec<String>,
+    /// **What does not sound**, tracks and boxes by name -- the `silent`
+    /// prop, the owner's rule (a mute, a solo elsewhere, a muted folder or
+    /// VCA over a track, a box muted). A group's sum leaves it out and a
+    /// folder's minimap greys it ([`summary`]).
+    pub(super) silent: HashSet<String>,
     /// **Which tracks are frozen**, by name -- the `frozen` prop, a name set
     /// as `loops` is. Given at all, a track's menu offers **Freeze** where
     /// it or a track its group holds is not frozen and plays something, and
@@ -470,6 +475,7 @@ impl Default for Multitrack {
             resting: Vec::new(),
             holding: None,
             loops: Vec::new(),
+            silent: HashSet::new(),
             frozen: None,
             naming: None,
             boxless: Vec::new(),

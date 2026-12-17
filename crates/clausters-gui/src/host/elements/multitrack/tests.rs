@@ -2844,6 +2844,103 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     assert_eq!(frames(&mut mt).len(), 1, "a folder's row draws no samples");
 }
 
+/// **A group's sum is what sounds, and a folder's minimap greys what does
+/// not**: a track muted, a box muted and what the owner says is silent (a
+/// solo elsewhere) are left out of the sum; a group silent itself still
+/// shows what it holds, its own mute being its header's; and a box of a
+/// muted track is drawn greyed on a folder's row.
+#[test]
+fn a_group_sums_what_sounds_and_a_folder_greys_what_does_not() {
+    use crate::host::widget::element::{Loaded, SlotFrame};
+    let tracks = |two_muted: u8| {
+        serde_json::json!([
+            "g", "", 100, 0, 0, 1, 1, 0, 1, "one", "", 100, 0, 0, 1, 1, 0, 1, "two", "", 100,
+            two_muted, 0, 1, 1, 0, 1, "f", "", 100, 0, 0, 1, 1, 0, 1, "three", "", 100, two_muted,
+            0, 1, 1, 0, 1
+        ])
+    };
+    let mut mt = from_props(&props(
+        r#"{"tracks": [],
+            "clips": ["a", "one", 0, 400, 0, "", 1,
+                      "b", "two", 0, 400, 0, "", 1,
+                      "c", "three", 0, 400, 0, "", 1],
+            "folders": ["one", "g", "two", "g", "three", "f"],
+            "folder_sums": ["g", 1, "f", 0],
+            "folded": "",
+            "lists": {"1": {"channels": 1, "sample_rate": 48000.0, "parts": [
+                {"path": "/take.wav", "start": 0, "frames": 1000,
+                 "source_channels": 1, "source_frames": 1000,
+                 "source_rate": 48000.0}]}}}"#,
+    ));
+    assert!(mt.set("tracks", &tracks(0)));
+    for body in mt.secondary_samples() {
+        assert!(body.name_list(-7));
+    }
+    let samples: Vec<f32> = (0..1000).map(|i| (i as f32 / 100.0).sin()).collect();
+    mt.bulk_of(
+        -7,
+        Loaded::Peaks(std::sync::Arc::new(
+            crate::waveform::WaveformData::with_multi_pyramid(
+                clausters_core::analysis::peaks::MultiPyramid::build_interleaved(&samples, 1, 64),
+            ),
+        )),
+    );
+    let world = crate::host::world::World::default();
+    let metrics = Metrics::default();
+    let ctx = Ctx {
+        world: &world,
+        metrics: &metrics,
+        rect: Rect::new(0.0, 0.0, 1000.0, 600.0),
+        indent: 0.0,
+        scale: 1.0,
+        time: Some(TimeSpace::of(
+            View {
+                start: 0.0,
+                len: 1000.0,
+            },
+            1000.0,
+        )),
+        clip: None,
+        focused: false,
+        hovered: false,
+        clock: 0.0,
+        text_fit: 1.0,
+        header: None,
+    };
+    let summed = |mt: &Multitrack| {
+        mt.slots(&ctx)
+            .into_iter()
+            .find_map(|(_, f)| match f {
+                SlotFrame::Signal { sum: Some(sum), .. } => Some(sum.parts.len()),
+                _ => None,
+            })
+            .unwrap_or(0)
+    };
+    let heard = |mt: &Multitrack, clip: usize| {
+        mt.summaries(ctx.rect, 0.0, &metrics, ctx.time)
+            .iter()
+            .find(|s| s.clip == clip)
+            .map(|s| s.heard)
+    };
+    assert_eq!(summed(&mt), 2, "both tracks reach the group");
+    assert_eq!(heard(&mt, 2), Some(true));
+    assert!(mt.set("tracks", &tracks(1)));
+    assert_eq!(summed(&mt), 1, "a track muted is no part of the sum");
+    assert_eq!(
+        heard(&mt, 2),
+        Some(false),
+        "and is greyed on a folder's row"
+    );
+    assert!(mt.set("tracks", &tracks(0)));
+    assert!(mt.set("silent", &Value::from("b")));
+    assert_eq!(summed(&mt), 1, "a box muted");
+    assert!(mt.set("silent", &Value::from("one three")));
+    assert_eq!(summed(&mt), 1, "a track a solo elsewhere silences");
+    assert_eq!(heard(&mt, 2), Some(false));
+    assert!(mt.set("silent", &Value::from("g one two")));
+    assert_eq!(summed(&mt), 2, "a group silent itself shows what it holds");
+}
+
 #[test]
 fn each_box_is_its_own_view_of_its_take_drawn_at_its_window() {
     use crate::host::widget::element::{Loaded, SlotFill, SlotFrame, SlotKey};

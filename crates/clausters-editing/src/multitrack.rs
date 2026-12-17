@@ -635,6 +635,18 @@ pub fn routes(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
+/// **What does not sound**, by name, space separated: the tracks and the
+/// boxes the plan silences (`nodes::silent`) -- a mute, a solo elsewhere, a
+/// muted folder or VCA over a track, a box muted -- which a group's sum
+/// leaves out and a folder's minimap greys.
+pub fn silent(multitrack: &Multitrack) -> String {
+    nodes::silent(multitrack)
+        .iter()
+        .map(|id| id.0.to_string())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// **The boxes not played at unity**, as flat `name level` pairs: the
 /// linear gain each plays its samples at, which a box's samples are drawn
 /// at. The fade layer's top says it too, but only up to unity, and a box
@@ -1036,6 +1048,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("rates".into(), Value::Array(rates(multitrack, look)));
     out.insert("routes".into(), Value::Array(routes(multitrack)));
     out.insert("levels".into(), Value::Array(levels(multitrack)));
+    out.insert("silent".into(), json!(silent(multitrack)));
     out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("targets".into(), Value::Array(targets(multitrack)));

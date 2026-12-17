@@ -16,6 +16,12 @@
 //!   held is drawn in full over it. A spectral picture does not add, so in
 //!   that view the row draws each box's own picture, overlaid.
 //!
+//! **Both show what sounds** ([`Multitrack::heard_on`]): a box that is not
+//! heard -- its track or one between muted, the box muted, or silent by the
+//! owner's rule (the `silent` prop: a solo elsewhere, a muted VCA) -- is no
+//! part of a group's sum and is greyed on a folder's minimap. A row does not
+//! read its own silence, which its header shows.
+//!
 //! Each one on the row **is that box**: a press holds it and a drag moves it
 //! in time on its own track, Ctrl and Shift select as they do on a box, a
 //! sweep across the row takes the ones it crosses, and its menu is the box's.
@@ -37,6 +43,10 @@ pub(super) struct Summary {
     pub(super) local: View,
     /// Whether the row's track sums (a group), so the box draws its samples.
     pub(super) sums: bool,
+    /// **Whether the box is heard on the row** ([`Multitrack::heard_on`]):
+    /// a group's sum leaves out a box that is not, and a folder's minimap
+    /// greys it.
+    pub(super) heard: bool,
 }
 
 impl Multitrack {
@@ -52,6 +62,8 @@ impl Multitrack {
     ) -> Vec<Summary> {
         let nav = self.view(time);
         let at = self.track_rects(rect, metrics);
+        let rows: HashMap<&str, &TrackRow> =
+            self.tracks.iter().map(|t| (t.name.as_str(), t)).collect();
         let mut out = Vec::new();
         for (row, track) in self.tracks.iter().enumerate() {
             if !self.is_folder(&track.name) {
@@ -70,6 +82,7 @@ impl Multitrack {
             }
             let held = self.held_by(&track.name);
             let sums = self.has_strip(&track.name);
+            let quiet = self.quiet_on(&track.name);
             let inner = Rect::new(body.x, body.y + 2.0, body.w, (body.h - 4.0).max(0.0));
             let band_h = inner.h / held.len().max(1) as f32;
             for (clip, c) in self.clips.iter().enumerate() {
@@ -96,6 +109,8 @@ impl Multitrack {
                     band,
                     local,
                     sums,
+                    heard: !self.silent.contains(&c.name)
+                        && self.heard_on(&c.track, &track.name, quiet, &rows),
                 });
             }
         }
@@ -151,8 +166,46 @@ impl Multitrack {
         out
     }
 
+    /// **Whether a holder's row reads `silent` of what it holds**: not when
+    /// the holder is silent itself -- a row shows what it holds, and a mute
+    /// of its own or over it is its header's to show.
+    pub(super) fn quiet_on(&self, holder: &str) -> bool {
+        !self.silent.contains(holder)
+    }
+
+    /// **Whether what `track` plays is heard on `holder`'s row**: not where
+    /// `track`, or a track between it and `holder`, is muted, nor -- where the
+    /// row reads it (`quiet`, [`Self::quiet_on`]) -- where the owner says it
+    /// is silent. A folder that does not sum carries no sound of its own, so
+    /// only its mute is read. `rows` finds a track by name.
+    pub(super) fn heard_on(
+        &self,
+        track: &str,
+        holder: &str,
+        quiet: bool,
+        rows: &HashMap<&str, &TrackRow>,
+    ) -> bool {
+        let mut at = track;
+        for _ in 0..=self.tracks.len() {
+            if at == holder {
+                return true;
+            }
+            let Some(row) = rows.get(at) else {
+                return true;
+            };
+            if row.mute || (quiet && self.has_strip(at) && self.silent.contains(at)) {
+                return false;
+            }
+            match self.folders.get(at) {
+                Some(up) => at = up,
+                None => return true,
+            }
+        }
+        true
+    }
+
     /// **A folder's minimap**: each box a strip in its track's band, in its
-    /// color, held as a box is. A group's row is the sum of its boxes'
+    /// color -- greyed where it is not heard -- held as a box is. A group's row is the sum of its boxes'
     /// samples ([`Self::view_slots`]).
     pub(super) fn paint_summaries(&self, d: &mut Draw, ctx: &Ctx) {
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
@@ -161,7 +214,11 @@ impl Multitrack {
             }
             let (mesh, _, theme) = d.parts();
             let clip = &self.clips[s.clip];
-            let ink = self.box_color(clip).unwrap_or(theme.object_edge);
+            let ink = if s.heard {
+                self.box_color(clip).unwrap_or(theme.object_edge)
+            } else {
+                theme.text_disabled
+            };
             mesh.rect(s.rect, ink);
             if self.selected.contains(&s.clip) {
                 track::draw_clip_held(d, s.rect);

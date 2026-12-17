@@ -94,6 +94,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         off: parse_names(props, "off"),
         resting: parse_names(props, "resting"),
         loops: parse_names(props, "loops"),
+        silent: parse_names(props, "silent").into_iter().collect(),
         frozen: props.get("frozen").map(names_of),
         naming: None,
         boxless: parse_names(props, "boxless"),
@@ -866,6 +867,10 @@ impl Multitrack {
             }
             "loops" => {
                 self.loops = names_of(v);
+                true
+            }
+            "silent" => {
+                self.silent = names_of(v).into_iter().collect();
                 true
             }
             "frozen" => {

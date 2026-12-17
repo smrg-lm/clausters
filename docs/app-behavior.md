@@ -818,6 +818,13 @@ code that keeps it lives.
   it at their gains and their tracks' faders, a group it holds counted as
   its own sum, read once a frame. Neither costs a read the picture did not
   already make.
+- **A group's sum and a folder's minimap show what sounds.** What does not
+  sound -- a track muted, a box muted, a solo elsewhere, a folder or a VCA
+  muted over a track -- is left out of a group's sum and greyed on a
+  folder's minimap, by the document's one rule (`nodes::silent`, the
+  `silent` prop). A row does not read its own silence: a muted group still
+  shows what it holds, its header saying it is muted. What changes in time
+  (a curve over a mute, an effect) is not read.
 - **One object, one colour.** The channels of a take stacked in rows are drawn
   in one colour, since colours of their own read as separate tracks; only
   channels overlaid on one row are told apart by colour.

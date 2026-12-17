@@ -162,7 +162,8 @@ impl Multitrack {
         }
         for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
             let held = self.selected.contains(&s.clip);
-            if s.sums && (held || !summed) {
+            // a box not heard is no part of the sum, unless the hand holds it
+            if s.sums && (held || (!summed && s.heard)) {
                 self.box_slots(
                     (s.clip, s.rect, s.local),
                     Some(!held),
@@ -337,7 +338,9 @@ impl Multitrack {
             return def.clone();
         }
         let mut parts = Vec::new();
-        self.sum_parts(&self.tracks[group].name, 1.0, &mut parts, holdings, depth);
+        let name = &self.tracks[group].name;
+        let quiet = self.quiet_on(name);
+        self.sum_parts(name, 1.0, quiet, &mut parts, holdings, depth);
         let def = Arc::new(SumDef {
             key: SlotKey(-1 - group as i64),
             parts,
@@ -362,11 +365,15 @@ impl Multitrack {
         false
     }
 
-    /// The parts of what `holder` holds, at `level`, into `parts`.
+    /// **The parts of what `holder` holds that are heard**, at `level`,
+    /// into `parts`: a track muted, a box muted and -- where the row reads it
+    /// (`quiet`, [`Self::quiet_on`]) -- what the owner says is silent are no
+    /// part of it ([`Self::heard_on`] is the same rule for one box).
     fn sum_parts(
         &self,
         holder: &str,
         level: f32,
+        quiet: bool,
         parts: &mut Vec<SumPart>,
         holdings: &mut Holdings,
         depth: usize,
@@ -378,16 +385,22 @@ impl Multitrack {
         let held = holdings.held.get(holder).cloned().unwrap_or_default();
         for i in held {
             let track = &self.tracks[i];
-            if track.mute {
+            let strip = self.has_strip(&track.name);
+            if track.mute || (quiet && strip && self.silent.contains(&track.name)) {
                 continue;
             }
             let level = level * track.gain;
-            if !self.is_folder(&track.name) {
+            // a folder is a track that holds others, or one stated as one
+            let folder = holdings.held.contains_key(track.name.as_str())
+                || self.folder_sums.contains_key(&track.name);
+            if !folder {
                 let boxes = holdings.boxes.get(track.name.as_str()).cloned();
                 for clip in boxes.into_iter().flatten() {
-                    self.box_parts(clip, level, holdings.gains, parts);
+                    if !self.silent.contains(&clip.name) {
+                        self.box_parts(clip, level, holdings.gains, parts);
+                    }
                 }
-            } else if self.has_strip(&track.name) {
+            } else if strip {
                 // **a group it holds is summed already**: one part, read
                 // once a frame whatever rows draw it
                 let def = self.sum_def(i, holdings, depth + 1);
@@ -404,7 +417,7 @@ impl Multitrack {
                 });
             } else {
                 // a folder does not sum: its tracks reach the group
-                self.sum_parts(&track.name, level, parts, holdings, depth + 1);
+                self.sum_parts(&track.name, level, quiet, parts, holdings, depth + 1);
             }
         }
     }

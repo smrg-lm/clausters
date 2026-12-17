@@ -809,6 +809,35 @@ pub fn track_mute(multitrack: &Multitrack, track: &Track) -> f32 {
     if silent { 1.0 } else { 0.0 }
 }
 
+/// **Everything the multitrack holds that does not sound**, by the rules the
+/// plan plays it by: each track its own mute, a solo elsewhere or a folder
+/// muted over it silences ([`track_mute`]) or a muted VCA scales to nothing
+/// (`vca_stage`), and each region muted under no curve over its mute
+/// ([`super::read::silenced`]). What a picture of what sounds leaves out or
+/// greys. Only what stands still is read: a curve, an effect or anything
+/// else that changes in time is not.
+pub fn silent(multitrack: &Multitrack) -> BTreeSet<NodeId> {
+    let silenced = super::routing::silenced(multitrack);
+    let vca_muted = |track: &Track| {
+        super::links::vca_of(multitrack, track.id)
+            .iter()
+            .any(|vca| multitrack.track(*vca).is_some_and(|held| held.muted))
+    };
+    let mut out: BTreeSet<NodeId> = multitrack
+        .tracks
+        .iter()
+        .filter(|t| t.muted || silenced.contains(&t.id) || vca_muted(t))
+        .map(|t| t.id)
+        .collect();
+    out.extend(
+        multitrack
+            .regions()
+            .filter(|r| super::read::silenced(r))
+            .map(|r| r.id),
+    );
+    out
+}
+
 /// **One track's strip and curves**, around the clips planned for it.
 ///
 /// Its fader, image and mute are its fields, and a curve over any of them
@@ -1615,6 +1644,35 @@ mod tests {
             track_mute(&p, &p.tracks[1]),
             1.0,
             "a mute is about this track and a solo about the others, so a mute wins"
+        );
+    }
+
+    /// **What does not sound is listed whole**: a region muted, a track a
+    /// solo elsewhere silences, and a track under a muted VCA, with the VCA.
+    #[test]
+    fn what_does_not_sound_is_a_muted_region_a_solo_elsewhere_and_a_muted_vca() {
+        let mut p = multitrack();
+        p.tracks.push(Track::new(NodeId(5), NodeId(6)));
+        let region = p.tracks[0].take_lanes[0].regions[0].id;
+        assert!(!silent(&p).contains(&region));
+        p.tracks[0].take_lanes[0].regions[0].muted = true;
+        assert!(silent(&p).contains(&region), "a region muted");
+        p.tracks[1].soloed = true;
+        let first = p.tracks[0].id;
+        assert!(silent(&p).contains(&first), "a solo elsewhere");
+        assert!(!silent(&p).contains(&NodeId(5)), "the soloed one sounds");
+        p.tracks[1].soloed = false;
+        p.tracks.push(Track::new(NodeId(7), NodeId(8)));
+        p.links.push(crate::multitrack::links::LinkSet {
+            vca: Some(NodeId(7)),
+            ..crate::multitrack::links::LinkSet::new(NodeId(9), vec![NodeId(5)])
+        });
+        assert!(!silent(&p).contains(&NodeId(5)));
+        p.tracks[2].muted = true;
+        let quiet = silent(&p);
+        assert!(
+            quiet.contains(&NodeId(5)) && quiet.contains(&NodeId(7)),
+            "a muted VCA"
         );
     }
 
