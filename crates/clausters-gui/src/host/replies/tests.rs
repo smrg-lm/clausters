@@ -1025,6 +1025,7 @@ fn a_texture_is_asked_of_what_answers_it() {
         window: 2048,
         analysis: 0,
         wintype: 0,
+        keep: false,
         sample_rate: 48_000.0,
         total: 96_000,
     });

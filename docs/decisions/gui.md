@@ -3717,3 +3717,43 @@ what is left as it is are explicit, and the frame decides them:
 and nothing of what is drawn over it or of what cuts it; the frame holds
 every placement, its clip and its order. Asking the element what moves is
 how a band over the lanes came to move with them.
+
+## An analysis a view keeps is summarized beside the take's peaks (2026-12-18)
+
+*Revises the store left open in "A list's spectrogram is analyzed where it
+is looked at".* A view set to an analysis other than the file's spectral
+summary analyzed what it showed at every move: with a window of 2048 at
+87.5% over a four-minute stereo take, each page a following view turned, each
+zoom and each jump waited 60 to 100 ms for its columns, all of it the same
+windows transformed again. A view now asks for **the file's summary of its
+own analysis** (`clausters_core::analysis::spectra::Analysis::of`: every
+window of the transform, a column each, the levels above halving it), made
+the first time a view asks for it and read from then on like the summary,
+a block of columns at a time. Measured live, those asks came in 5 to 25 ms,
+and a jump in 17 ms instead of 93.
+
+**It costs a byte a bin a window**, two hundred megabytes for those four
+minutes, against the summary's eighth of a byte a frame, which is why it is
+made only for a view that asks for it (`keep_analysis`), and only up to
+`BUILT_BYTES` (512 MB, about ten minutes of that stereo): it is made whole in
+memory before it is written, and a larger file's views go on analyzing what
+they show, keeping in memory the columns they analyzed. A summary of every
+window is what a view at the analysis's own hop draws, so a coarser finest
+level would have kept the zoomed-in views, the ones that move most, on the
+samples.
+
+**It is the host's to make and the application's to delete.** The host's
+disk side is what answers a view's columns, so it finds the summary missing
+and makes it off its turn: a thread of its own natively, between frames in
+a page, with the reads it already makes for the answerer
+(`host::disk::build`), and writes it beside the peaks under the analysis's
+name (`beside_peaks_of`). The application that sets `keep_analysis` is the
+one that deletes it: the audio editor notes every analysis its settings came
+to and deletes each summary by that exact name with the peaks, so nothing is
+deleted by a pattern and a view that keeps nothing (the multitrack's) leaves
+nothing behind. A summary that failed to be written is not made again in
+the session, since a folder that refuses it would be analyzed again at every
+ask.
+
+The format's head now says which analysis a file keeps (version 2); a
+summary of version 1 is unusable and is made again where a view asks for it.

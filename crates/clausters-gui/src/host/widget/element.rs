@@ -745,6 +745,9 @@ pub enum SlotKind {
         hop: usize,
         /// The window's shape, as an `FFT`'s `wintype`.
         wintype: i32,
+        /// Whether the analysis is kept beside the take's peaks
+        /// (`keep_analysis`).
+        keep: bool,
         /// The rate to place the analysis on (`0.0` = the server's).
         sample_rate: f64,
     },

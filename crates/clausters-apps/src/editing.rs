@@ -1126,11 +1126,14 @@ impl Editing {
         self.seats
             .iter()
             .filter_map(|seat| match &seat.member {
-                Member::Audio(editor) => Some(editor.files_read(None)),
+                Member::Audio(editor) => Some(
+                    editor
+                        .files_read(None)
+                        .flat_map(|(_, source)| source.files(editor.analyses())),
+                ),
                 _ => None,
             })
             .flatten()
-            .flat_map(|(_, source)| source.files())
             .chain(self.copied_files())
             .collect()
     }

@@ -3,88 +3,182 @@
 //! beside its peaks.
 //!
 //! A peaks file keeps a signal's extremes at levels that halve; this keeps
-//! its spectrum the same way. The analysis is one transform ([`WINDOW`]
-//! frames, Hann, every [`HOP`]: the time-frequency view's defaults, the
-//! columns [`crate::analysis::stft::column_into`] makes), and what is kept is not those
-//! columns: a column a frame of the transform would take as many bytes as the
-//! samples it describes. The finest level keeps one column for every
-//! [`BASE`] of them, each bin the **largest** it was over them, and every
-//! level above halves that, as the time pyramid of a stored transform does
-//! ([`crate::analysis::stft::Stft::build_pyramid`]) and for the reason a peak pyramid
-//! keeps the minimum and the maximum: a pixel that stands for seconds shows
-//! what happened in them, a click included, rather than whichever window a
-//! sampler landed on. The bins are kept whole (a column is the frequency axis
-//! at every scale) and a byte apiece, as the texture they are drawn into
-//! stores them.
+//! its spectrum the same way. The analysis is one transform ([`Analysis`]: a
+//! window, its shape and the hop between windows, the columns
+//! [`crate::analysis::stft::column_into`] makes), and the finest level keeps
+//! one column for every [`Analysis::base`] windows of it, each bin the
+//! **largest** it was over them, and every level above halves that, as the
+//! time pyramid of a stored transform does
+//! ([`crate::analysis::stft::Stft::build_pyramid`]) and for the reason a peak
+//! pyramid keeps the minimum and the maximum: a pixel that stands for seconds
+//! shows what happened in them, a click included, rather than whichever
+//! window a sampler landed on. The bins are kept whole (a column is the
+//! frequency axis at every scale) and a byte apiece, as the texture they are
+//! drawn into stores them.
 //!
-//! So a summary costs an eighth of a byte a frame and a channel, levels
-//! included: a take of an hour in stereo keeps 43 MB of it, beside 32 MB of
-//! peaks and 1.4 GB of float samples. Finer than its first level a view is
-//! drawn from the samples, over what it shows.
+//! **Two kinds are kept, by what they are for.** The **summary**
+//! ([`Analysis::SUMMARY`]: the time-frequency view's default transform,
+//! [`WINDOW`] frames of Hann every [`HOP`], a column every [`BASE`] windows)
+//! costs an eighth of a byte a frame and a channel, levels included: a take
+//! of an hour in stereo keeps 43 MB of it, beside 32 MB of peaks and 1.4 GB of
+//! float samples, and finer than its first level a view is drawn from the
+//! samples. An **analysis of its own** ([`Analysis::of`]), the transform a
+//! view was set to, keeps every window (a base of one), so a view at the
+//! analysis's own hop reads its columns rather than transforming the samples
+//! again: it costs a byte a bin a window, two hundred megabytes for four
+//! minutes of stereo analyzed in windows of 2048 every 256 frames
+//! ([`Head::size`]), which is why it is made only for a view that asks for
+//! it.
 //!
 //! **Where it is made is where the peaks are.** [`Accumulator`] folds the
 //! columns as the samples go by, with nothing allocated per frame (the
-//! transform is on the stack), so the UGen that writes a render's peaks
-//! writes this beside them in the same pass ([`beside_peaks`]). The file is
-//! read a block of columns at a time ([`Head`]), by whoever draws.
+//! transform is on the stack), so the measure that writes a file's peaks
+//! writes the summary beside them in the same pass ([`beside_peaks`]), and an
+//! analysis of its own is folded the same way when a view first asks for it
+//! ([`beside_peaks_of`]). The file is read a block of columns at a time
+//! ([`Head`]), by whoever draws.
 
-use crate::analysis::stft::{analysis_window, column_into, quantize};
+use crate::analysis::stft::{analysis_window_of, column_into, quantize};
 use crate::formats::bytes;
 
 const MAGIC: &[u8; 4] = b"CLSP";
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
-/// The analysis window, in frames.
+/// The summary's analysis window, in frames.
 pub const WINDOW: usize = 1024;
 
-/// Frames between two windows: half a window.
+/// Frames between two of the summary's windows: half a window.
 pub const HOP: usize = WINDOW / 2;
 
-/// Windows the finest level keeps one column for.
+/// Windows the summary's finest level keeps one column for.
 pub const BASE: usize = 16;
 
-/// Bins of a column: half the window.
+/// Bins of a column of the summary: half the window.
 pub const BINS: usize = WINDOW / 2;
 
-/// **Frames a column of the finest level stands for**: [`BASE`] hops, 8192.
+/// **Frames a column of the summary's finest level stands for**: [`BASE`]
+/// hops, 8192.
 pub const COLUMN_FRAMES: usize = HOP * BASE;
+
+/// **The transform a summary keeps**, and how many of its windows a column
+/// of its finest level stands for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Analysis {
+    /// The window, in frames: a power of two.
+    pub window: usize,
+    /// Frames between two windows.
+    pub hop: usize,
+    /// The window's shape, as an `FFT`'s `wintype`.
+    pub wintype: i32,
+    /// Windows a column of the finest level stands for.
+    pub base: usize,
+}
+
+impl Analysis {
+    /// The summary every measured file has beside its peaks.
+    pub const SUMMARY: Analysis = Analysis {
+        window: WINDOW,
+        hop: HOP,
+        wintype: 0,
+        base: BASE,
+    };
+
+    /// **An analysis of its own**: every window of `window` frames of shape
+    /// `wintype` every `hop` (half the window for `0`) kept, a column each.
+    pub fn of(window: usize, hop: usize, wintype: i32) -> Analysis {
+        Analysis {
+            window,
+            hop: if hop == 0 { window / 2 } else { hop }.max(1),
+            wintype,
+            base: 1,
+        }
+    }
+
+    /// Bins of a column: half the window.
+    pub fn bins(self) -> usize {
+        self.window / 2
+    }
+
+    /// Frames a column of the finest level stands for.
+    pub fn column_frames(self) -> usize {
+        self.hop * self.base
+    }
+
+    /// How many windows a signal of `frames` frames is analyzed with: one
+    /// every hop that starts inside it, the last ones reaching past its end
+    /// into silence, and one for a signal shorter than a hop.
+    pub fn windows(self, frames: usize) -> usize {
+        frames.div_ceil(self.hop).max(1)
+    }
+
+    /// The columns of each level of the summary of `frames` frames, finest
+    /// first, down to one.
+    pub fn level_lens(self, frames: usize) -> Vec<usize> {
+        let mut lens = vec![self.windows(frames).div_ceil(self.base)];
+        while *lens.last().expect("one level") > 1 {
+            lens.push(lens.last().expect("one level").div_ceil(2));
+        }
+        lens
+    }
+
+    /// Whether it is one a summary may keep: a window a power of two the
+    /// transform supports, and a hop and a base of a frame at least.
+    pub fn valid(self) -> bool {
+        crate::dsp::fft::supports_analysis(self.window) && self.hop > 0 && self.base > 0
+    }
+}
 
 /// **The summary beside the peaks file at `peaks`**: its extension replaced
 /// by `.spectra`, or `.spectra` added to a name with none. The writer of the
 /// peaks and their reader both name it so.
 pub fn beside_peaks(peaks: &str) -> String {
+    beside_peaks_of(peaks, Analysis::SUMMARY)
+}
+
+/// **The summary of `analysis` beside the peaks file at `peaks`**: the
+/// summary's own name ([`beside_peaks`]) for [`Analysis::SUMMARY`], and for
+/// any other the analysis named before the extension (`take.w2048h256s4.spectra`),
+/// so each analysis a file was asked for has a file of its own.
+pub fn beside_peaks_of(peaks: &str, analysis: Analysis) -> String {
     let name_at = peaks.rfind('/').map_or(0, |s| s + 1);
-    match peaks.rfind('.') {
-        Some(dot) if dot > name_at => format!("{}.spectra", &peaks[..dot]),
-        _ => format!("{peaks}.spectra"),
+    let stem = match peaks.rfind('.') {
+        Some(dot) if dot > name_at => &peaks[..dot],
+        _ => peaks,
+    };
+    if analysis == Analysis::SUMMARY {
+        format!("{stem}.spectra")
+    } else {
+        let Analysis {
+            window,
+            hop,
+            wintype,
+            base,
+        } = analysis;
+        format!("{stem}.w{window}h{hop}s{wintype}b{base}.spectra")
     }
 }
 
-/// How many windows a signal of `frames` frames is analyzed with: one every
-/// [`HOP`] that starts inside it, the last ones reaching past its end into
-/// silence, and one for a signal shorter than a hop.
+/// How many windows a signal of `frames` frames is analyzed with by the
+/// summary ([`Analysis::windows`]).
 pub fn windows(frames: usize) -> usize {
-    frames.div_ceil(HOP).max(1)
+    Analysis::SUMMARY.windows(frames)
 }
 
 /// The columns of each level of the summary of `frames` frames, finest first,
-/// down to one.
+/// down to one ([`Analysis::level_lens`]).
 pub fn level_lens(frames: usize) -> Vec<usize> {
-    let mut lens = vec![windows(frames).div_ceil(BASE)];
-    while *lens.last().expect("one level") > 1 {
-        lens.push(lens.last().expect("one level").div_ceil(2));
-    }
-    lens
+    Analysis::SUMMARY.level_lens(frames)
 }
 
-/// **Folds the summary's finest columns as the samples go by.** Built for a
-/// number of channels at most, with every buffer it needs, so a channel count
-/// set later and every frame pushed allocate nothing: it runs where a render's
-/// samples are made, on the audio thread.
+/// **Folds the summary's finest columns as the samples go by.** Built for an
+/// analysis and a number of channels at most, with every buffer it needs, so
+/// a channel count set later and every frame pushed allocate nothing: it
+/// runs where a render's samples are made, on the audio thread.
 pub struct Accumulator {
+    analysis: Analysis,
     max_channels: usize,
     channels: usize,
-    /// The last [`WINDOW`] frames of each channel, a ring.
+    /// The last window of frames of each channel, a ring.
     ring: Box<[f32]>,
     at: usize,
     /// Frames pushed, and frames through the ring, the silence `finish`
@@ -97,7 +191,7 @@ pub struct Accumulator {
     /// The column being made, each channel's bins in turn: the largest each
     /// bin was over the windows folded.
     column: Box<[u8]>,
-    hann: Box<[f32]>,
+    taper: Box<[f32]>,
     gain: f32,
     frame: Box<[f32]>,
     windowed: Box<[f32]>,
@@ -106,26 +200,34 @@ pub struct Accumulator {
 }
 
 impl Accumulator {
-    /// An accumulator for up to `max_channels` channels.
+    /// An accumulator of the summary ([`Analysis::SUMMARY`]) for up to
+    /// `max_channels` channels.
     pub fn new(max_channels: usize) -> Self {
+        Self::of(Analysis::SUMMARY, max_channels)
+    }
+
+    /// An accumulator of `analysis` for up to `max_channels` channels.
+    pub fn of(analysis: Analysis, max_channels: usize) -> Self {
         let max_channels = max_channels.max(1);
-        let (hann, gain) = analysis_window(WINDOW);
+        let (window, bins) = (analysis.window, analysis.bins());
+        let (taper, gain) = analysis_window_of(window, analysis.wintype);
         Self {
+            analysis,
             max_channels,
             channels: 0,
-            ring: vec![0.0; max_channels * WINDOW].into_boxed_slice(),
+            ring: vec![0.0; max_channels * window].into_boxed_slice(),
             at: 0,
             frames: 0,
             through: 0,
             analyzed: 0,
             folded: 0,
-            column: vec![0; max_channels * BINS].into_boxed_slice(),
-            hann: hann.into_boxed_slice(),
+            column: vec![0; max_channels * bins].into_boxed_slice(),
+            taper: taper.into_boxed_slice(),
             gain,
-            frame: vec![0.0; WINDOW].into_boxed_slice(),
-            windowed: vec![0.0; WINDOW].into_boxed_slice(),
-            spectrum: vec![0.0; BINS].into_boxed_slice(),
-            magnitudes: vec![0.0; BINS].into_boxed_slice(),
+            frame: vec![0.0; window].into_boxed_slice(),
+            windowed: vec![0.0; window].into_boxed_slice(),
+            spectrum: vec![0.0; bins].into_boxed_slice(),
+            magnitudes: vec![0.0; bins].into_boxed_slice(),
         }
     }
 
@@ -148,7 +250,7 @@ impl Accumulator {
     }
 
     /// **One frame**, its channel `c` read from `sample(c)`; a finished
-    /// column is handed to `done`, each channel's [`BINS`] in turn.
+    /// column is handed to `done`, each channel's bins in turn.
     pub fn push(&mut self, sample: impl Fn(usize) -> f32, done: &mut impl FnMut(&[u8])) {
         if self.channels == 0 {
             self.channels = 1;
@@ -162,7 +264,7 @@ impl Accumulator {
     /// over silence, and the column they fold into. A signal of no frames
     /// has none.
     pub fn finish(&mut self, done: &mut impl FnMut(&[u8])) {
-        let total = windows(self.frames as usize);
+        let total = self.analysis.windows(self.frames as usize);
         if self.frames == 0 {
             return;
         }
@@ -175,47 +277,49 @@ impl Accumulator {
     }
 
     /// Writes a frame into the ring, and analyzes the window it ends: window
-    /// `j` starts at frame `j * HOP` and ends a window later.
+    /// `j` starts at frame `j * hop` and ends a window later.
     fn step(&mut self, sample: impl Fn(usize) -> f32, done: &mut impl FnMut(&[u8])) {
+        let window = self.analysis.window;
         for c in 0..self.channels {
-            self.ring[c * WINDOW + self.at] = sample(c);
+            self.ring[c * window + self.at] = sample(c);
         }
-        self.at = (self.at + 1) % WINDOW;
+        self.at = (self.at + 1) % window;
         self.through += 1;
-        if self.through >= WINDOW && (self.through - WINDOW).is_multiple_of(HOP) {
+        if self.through >= window && (self.through - window).is_multiple_of(self.analysis.hop) {
             self.window_at_ring(done);
         }
     }
 
     /// Analyzes the window the ring holds and folds it into the column.
     fn window_at_ring(&mut self, done: &mut impl FnMut(&[u8])) {
+        let (window, bins) = (self.analysis.window, self.analysis.bins());
         for c in 0..self.channels {
-            let ring = &self.ring[c * WINDOW..(c + 1) * WINDOW];
-            for (i, x) in self.frame.iter_mut().enumerate() {
-                *x = ring[(self.at + i) % WINDOW];
-            }
+            let ring = &self.ring[c * window..(c + 1) * window];
+            let (older, newer) = ring.split_at(self.at);
+            self.frame[..newer.len()].copy_from_slice(newer);
+            self.frame[newer.len()..].copy_from_slice(older);
             column_into(
                 &self.frame,
-                &self.hann,
+                &self.taper,
                 self.gain,
                 &mut self.windowed,
                 &mut self.spectrum,
                 &mut self.magnitudes,
             );
-            let out = &mut self.column[c * BINS..(c + 1) * BINS];
+            let out = &mut self.column[c * bins..(c + 1) * bins];
             for (o, m) in out.iter_mut().zip(self.magnitudes.iter()) {
                 *o = (*o).max(quantize(*m));
             }
         }
         self.analyzed += 1;
         self.folded += 1;
-        if self.folded == BASE {
+        if self.folded == self.analysis.base {
             self.hand(done);
         }
     }
 
     fn hand(&mut self, done: &mut impl FnMut(&[u8])) {
-        let n = self.channels * BINS;
+        let n = self.channels * self.analysis.bins();
         done(&self.column[..n]);
         self.column[..n].fill(0);
         self.folded = 0;
@@ -236,26 +340,37 @@ impl Spectra {
     /// each channel's bins in turn. `None` when they are not the columns
     /// such a signal has.
     pub fn from_columns(frames: usize, channels: usize, columns: &[u8]) -> Option<Self> {
+        Self::of_columns(Analysis::SUMMARY, frames, channels, columns)
+    }
+
+    /// [`Self::from_columns`] of `analysis`.
+    pub fn of_columns(
+        analysis: Analysis,
+        frames: usize,
+        channels: usize,
+        columns: &[u8],
+    ) -> Option<Self> {
         let channels = channels.max(1);
-        let lens = level_lens(frames);
-        if columns.len() != lens[0] * channels * BINS {
+        let bins = analysis.bins();
+        let lens = analysis.level_lens(frames);
+        if columns.len() != lens[0] * channels * bins {
             return None;
         }
         let levels = (0..channels)
             .map(|c| {
                 let mut levels = vec![
                     columns
-                        .chunks_exact(channels * BINS)
-                        .flat_map(|col| &col[c * BINS..(c + 1) * BINS])
+                        .chunks_exact(channels * bins)
+                        .flat_map(|col| &col[c * bins..(c + 1) * bins])
                         .copied()
                         .collect::<Vec<u8>>(),
                 ];
                 for &n in &lens[1..] {
                     let below = levels.last().expect("the finest level");
-                    let mut level = vec![0u8; n * BINS];
-                    for (k, out) in level.as_chunks_mut::<BINS>().0.iter_mut().enumerate() {
+                    let mut level = vec![0u8; n * bins];
+                    for (k, out) in level.chunks_exact_mut(bins).enumerate() {
                         for j in [2 * k, 2 * k + 1] {
-                            if let Some(col) = below.get(j * BINS..(j + 1) * BINS) {
+                            if let Some(col) = below.get(j * bins..(j + 1) * bins) {
                                 for (o, m) in out.iter_mut().zip(col) {
                                     *o = (*o).max(*m);
                                 }
@@ -268,14 +383,15 @@ impl Spectra {
             })
             .collect();
         Some(Self {
-            head: Head::of(frames, channels),
+            head: Head::of_analysis(analysis, frames, channels),
             levels,
         })
     }
 
     /// Column `k` of level `level` of channel `channel`.
     pub fn column(&self, channel: usize, level: usize, k: usize) -> &[u8] {
-        &self.levels[channel][level][k * BINS..(k + 1) * BINS]
+        let bins = self.head.analysis.bins();
+        &self.levels[channel][level][k * bins..(k + 1) * bins]
     }
 
     /// The file's bytes: the head, then each channel's levels, finest first.
@@ -296,12 +412,13 @@ impl Spectra {
         if data.len() as u64 != head.size() {
             return Err("a spectral summary of another size than its head says".into());
         }
+        let bins = head.analysis.bins();
         let levels = (0..head.channels)
             .map(|c| {
                 (0..head.lens.len())
                     .map(|l| {
                         let at = head.offset(c, l, 0) as usize;
-                        data[at..at + head.lens[l] * BINS].to_vec()
+                        data[at..at + head.lens[l] * bins].to_vec()
                     })
                     .collect()
             })
@@ -319,6 +436,8 @@ impl Spectra {
 /// column in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Head {
+    /// The transform it keeps.
+    pub analysis: Analysis,
     /// The frames summarized.
     pub frames: usize,
     pub channels: usize,
@@ -328,24 +447,34 @@ pub struct Head {
 
 impl Head {
     /// The bytes the head is.
-    pub const BYTES: usize = 4 + 4 + 6 * 8;
+    pub const BYTES: usize = 4 + 4 + 7 * 8;
 
-    /// The head of the summary of `frames` frames of `channels` channels.
+    /// The head of the summary ([`Analysis::SUMMARY`]) of `frames` frames of
+    /// `channels` channels.
     pub fn of(frames: usize, channels: usize) -> Self {
+        Self::of_analysis(Analysis::SUMMARY, frames, channels)
+    }
+
+    /// The head of the summary of `analysis` of `frames` frames of
+    /// `channels` channels.
+    pub fn of_analysis(analysis: Analysis, frames: usize, channels: usize) -> Self {
         Self {
+            analysis,
             frames,
             channels: channels.max(1),
-            lens: level_lens(frames),
+            lens: analysis.level_lens(frames),
         }
     }
 
     fn write(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(MAGIC);
         bytes::push_u32(out, VERSION);
+        let a = self.analysis;
         for v in [
-            WINDOW,
-            HOP,
-            BASE,
+            a.window,
+            a.hop,
+            a.base,
+            a.wintype as u32 as usize,
             self.frames,
             self.channels,
             self.lens.len(),
@@ -354,8 +483,9 @@ impl Head {
         }
     }
 
-    /// **Reads a head**, refusing one of another analysis than this build
-    /// draws with: a summary is a picture of one transform.
+    /// **Reads a head**, of whatever analysis it keeps: the reader says
+    /// which it wants by the name it reads ([`beside_peaks_of`]) and checks
+    /// it against [`Head::analysis`].
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() < Self::BYTES {
             return Err("not a spectral summary".into());
@@ -369,15 +499,21 @@ impl Head {
             ));
         }
         let mut field = || r.usize().ok_or("a spectral summary's head is cut short");
-        let (window, hop, base) = (field()?, field()?, field()?);
+        let (window, hop, base, wintype) = (field()?, field()?, field()?, field()?);
         let (frames, channels, levels) = (field()?, field()?, field()?);
-        if (window, hop, base) != (WINDOW, HOP, BASE) {
+        let analysis = Analysis {
+            window,
+            hop,
+            // written as its 32 bits, so a negative shape comes back whole
+            wintype: wintype as u32 as i32,
+            base,
+        };
+        if !analysis.valid() {
             return Err(format!(
-                "a spectral summary of a window of {window} every {hop} in columns of {base}, \
-                 not {WINDOW} every {HOP} in columns of {BASE}"
+                "a spectral summary of a window of {window} every {hop} in columns of {base}"
             ));
         }
-        let head = Self::of(frames, channels);
+        let head = Self::of_analysis(analysis, frames, channels);
         if channels == 0 || head.lens.len() != levels {
             return Err("a spectral summary whose head does not add up".into());
         }
@@ -392,11 +528,19 @@ impl Head {
     /// Where column `k` of level `level` of channel `channel` begins.
     pub fn offset(&self, channel: usize, level: usize, k: usize) -> u64 {
         let before: usize = self.lens[..level].iter().sum();
-        (Self::BYTES + channel * self.channel_bytes() + (before + k) * BINS) as u64
+        (Self::BYTES + channel * self.channel_bytes() + (before + k) * self.analysis.bins()) as u64
+    }
+
+    /// The head's own bytes, [`Head::BYTES`] of them: what a summary made
+    /// in place starts with.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(Self::BYTES);
+        self.write(&mut out);
+        out
     }
 
     fn channel_bytes(&self) -> usize {
-        self.lens.iter().sum::<usize>() * BINS
+        self.lens.iter().sum::<usize>() * self.analysis.bins()
     }
 }
 
@@ -524,6 +668,53 @@ mod tests {
         assert_eq!(beside_peaks("/w/take-1a.peaks"), "/w/take-1a.spectra");
         assert_eq!(beside_peaks("/w.d/r1"), "/w.d/r1.spectra");
         assert_eq!(beside_peaks("r1.peaks"), "r1.spectra");
+        let own = Analysis::of(2048, 256, 4);
+        assert_eq!(
+            beside_peaks_of("/w/take-1a.peaks", own),
+            "/w/take-1a.w2048h256s4b1.spectra"
+        );
+        assert_eq!(
+            beside_peaks_of("/w/take-1a.peaks", Analysis::SUMMARY),
+            beside_peaks("/w/take-1a.peaks")
+        );
+    }
+
+    /// **An analysis of its own keeps every window**, a column each, in
+    /// the shape it was asked in, and its file says which analysis it is.
+    #[test]
+    fn an_analysis_of_its_own_keeps_every_window() {
+        let own = Analysis::of(512, 128, 4);
+        let frames = 20_000;
+        let samples = signal(frames, 1);
+        let mut acc = Accumulator::of(own, 1);
+        acc.set_channels(1);
+        let mut columns = Vec::new();
+        let mut done = |col: &[u8]| columns.extend_from_slice(col);
+        for &x in &samples {
+            acc.push(|_| x, &mut done);
+        }
+        acc.finish(&mut done);
+        let spectra = Spectra::of_columns(own, frames, 1, &columns).expect("columns");
+        assert_eq!(spectra.head.lens[0], own.windows(frames));
+        let (taper, gain) = crate::analysis::stft::analysis_window_of(512, 4);
+        let (mut w, mut s, mut m) = (vec![0.0; 512], vec![0.0; 256], vec![0.0; 256]);
+        for k in [0, 7, 100] {
+            let frame = &samples[k * 128..k * 128 + 512];
+            column_into(frame, &taper, gain, &mut w, &mut s, &mut m);
+            let want: Vec<u8> = m.iter().map(|x| quantize(*x)).collect();
+            assert_eq!(spectra.column(0, 0, k), &want[..], "window {k}");
+        }
+        let bytes = spectra.to_bytes();
+        let head = Head::parse(&bytes).unwrap();
+        assert_eq!(head.analysis, own);
+        assert_eq!(Spectra::from_bytes(&bytes).unwrap(), spectra);
+        let negative = Analysis::of(512, 128, -1);
+        assert_eq!(
+            Head::parse(&Head::of_analysis(negative, frames, 1).to_bytes())
+                .unwrap()
+                .analysis,
+            negative
+        );
     }
 
     /// Pushing frames allocates nothing once built: it runs on the audio

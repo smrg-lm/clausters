@@ -223,6 +223,7 @@ impl SignalElement {
                 window_size: self.spectral.fft_size,
                 hop: self.spectral.hop,
                 wintype: self.spectral.wintype,
+                keep: self.spectral.keep,
                 sample_rate: self.editor.sample_rate,
             }
         } else {

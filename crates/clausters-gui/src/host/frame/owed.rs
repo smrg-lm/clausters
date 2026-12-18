@@ -265,6 +265,7 @@ pub(crate) fn columns_owed_of(
             window,
             analysis: 0,
             wintype: 0,
+            keep: false,
             sample_rate: held.sample_rate(),
             total,
         })

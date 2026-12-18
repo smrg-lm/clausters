@@ -313,6 +313,12 @@ pub struct Spectral {
     pub interpolate: bool,
     /// The reference A4, in hertz, of a note axis.
     pub tuning: f32,
+    /// **The analysis kept beside the take's peaks**: a view of a list asks
+    /// for its files' summary of this analysis to be made where it is not
+    /// there, and draws from it once it is. Off, a view analyzes what it
+    /// shows; whoever turns it on deletes what it names
+    /// (`clausters_core::analysis::spectra::beside_peaks_of`).
+    pub keep: bool,
 }
 
 /// **A reference tuning as a note axis takes it**: between 200 and 1000 Hz,
@@ -341,6 +347,7 @@ impl Default for Spectral {
             normalize: false,
             interpolate: false,
             tuning: 440.0,
+            keep: false,
         }
     }
 }

@@ -114,6 +114,7 @@ impl App {
                 hop,
                 wintype,
                 sample_rate: declared,
+                ..
             }) = slot
             {
                 let rate = if declared > 0.0 {

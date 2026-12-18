@@ -176,9 +176,18 @@ impl Settings {
             .unwrap_or(0)
     }
 
-    /// **The spectrogram's props** these settings come to.
+    /// **The analysis these settings come to**, as the summary kept of it
+    /// beside a take's peaks names it.
+    pub fn analysis(&self) -> clausters_core::analysis::spectra::Analysis {
+        clausters_core::analysis::spectra::Analysis::of(self.window, self.hop(), self.wintype())
+    }
+
+    /// **The spectrogram's props** these settings come to: the analysis is
+    /// kept beside the take's peaks (`keep_analysis`), which the editor
+    /// deletes with them ([`Self::analysis`]).
     pub fn props(&self) -> Value {
         json!({
+            "keep_analysis": 1,
             "window_size": self.window,
             "hop": self.hop(),
             "wintype": self.wintype(),
@@ -427,7 +436,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             s.props(),
-            json!({"window_size": 2048, "hop": 512, "wintype": 4, "freq_scale": "note",
+            json!({"keep_analysis": 1, "window_size": 2048, "hop": 512, "wintype": 4, "freq_scale": "note",
                 "tuning": 432.0, "colormap": 1, "db_ceil": -20.0, "db_floor": -80.0,
                 "interpolate": 1, "normalize": 1})
         );

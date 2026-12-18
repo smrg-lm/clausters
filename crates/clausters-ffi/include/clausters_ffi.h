@@ -17,7 +17,7 @@
 
 #define FileHead_BYTES 40
 
-#define Head_BYTES ((4 + 4) + (6 * 8))
+#define Head_BYTES ((4 + 4) + (7 * 8))
 
 #define Parameter_STEPPED 1
 
@@ -28,6 +28,8 @@
 #define Parameter_AUTOMATABLE (1 << 5)
 
 #define Parameter_LIST (1 << 16)
+
+typedef struct Analysis Analysis;
 
 typedef struct FadeShape FadeShape;
 
@@ -101,6 +103,8 @@ typedef struct Shape {
   uint64_t transports;
   uint64_t transport_stride;
 } Shape;
+
+
 
 
 

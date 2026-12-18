@@ -1082,6 +1082,10 @@ struct AudioWindowState {
     /// **The spectrogram's settings**, the window's whatever file is in focus,
     /// and whether their panel stands beside the take.
     settings: settings::Settings,
+    /// **Every analysis the settings came to**, the first one included:
+    /// the summaries a take's views asked to be made beside its peaks,
+    /// which go with them ([`sources::FileSource::files`]).
+    analyses: Vec<clausters_core::analysis::spectra::Analysis>,
     settings_visible: bool,
     /// **The take's processes in hand**: the list of effects the
     /// processes' panel edits and *Apply processes* renders, the panel's
@@ -1199,6 +1203,7 @@ impl AudioEditor {
                 files_widget: None,
                 files_visible: true,
                 settings: settings::Settings::default(),
+                analyses: vec![settings::Settings::default().analysis()],
                 settings_visible: false,
                 processes: Vec::new(),
                 fx: crate::effects::Effects::default(),
@@ -1552,10 +1557,10 @@ impl AudioEditor {
             if let Some(gone) = file.sources.remove(&source) {
                 file.rates.remove(&source);
                 if gone.render && !out.contains(&gone.path) {
-                    let spectra = sources::spectra_beside(&gone.peaks);
+                    let spectra = sources::spectra_beside(&gone.peaks, &self.window_state.analyses);
                     out.push(gone.path);
                     out.push(gone.peaks);
-                    out.push(spectra);
+                    out.extend(spectra);
                 }
             }
         }
@@ -1860,7 +1865,22 @@ impl AudioEditor {
         if let Err(why) = self.window_state.settings.set(request) {
             return (Some(why), Vec::new());
         }
+        self.analyzed();
         (None, self.settings_corrections(true))
+    }
+
+    /// Notes the analysis the settings come to now among those a take's
+    /// summaries may have been made of.
+    fn analyzed(&mut self) {
+        let analysis = self.window_state.settings.analysis();
+        if !self.window_state.analyses.contains(&analysis) {
+            self.window_state.analyses.push(analysis);
+        }
+    }
+
+    /// The analyses a take's summaries may have been made of.
+    pub(crate) fn analyses(&self) -> &[clausters_core::analysis::spectra::Analysis] {
+        &self.window_state.analyses
     }
 
     /// **A report from the settings panel**: the setting it changes, and the
@@ -1872,6 +1892,7 @@ impl AudioEditor {
         if let Err(why) = self.window_state.settings.set(&request) {
             return (Some(why), self.settings_corrections(true));
         }
+        self.analyzed();
         (None, self.settings_corrections(false))
     }
 

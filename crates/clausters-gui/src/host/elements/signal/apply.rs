@@ -131,6 +131,7 @@ impl SignalElement {
                 .map(|n| self.spectral.wintype = n as i32)
                 .is_some(),
             "normalize" => truthy(v).map(|b| self.spectral.normalize = b).is_some(),
+            "keep_analysis" => truthy(v).map(|b| self.spectral.keep = b).is_some(),
             "interpolate" => truthy(v).map(|b| self.spectral.interpolate = b).is_some(),
             "tuning" => v
                 .as_f64()

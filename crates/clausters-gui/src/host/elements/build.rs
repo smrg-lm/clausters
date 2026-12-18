@@ -212,6 +212,7 @@ fn spectral_props(
         peak_hold: props.get("peak_hold").and_then(truthy).unwrap_or(false),
         colormap: int_prop(props, "colormap", base.colormap),
         wintype: int_prop(props, "wintype", base.wintype),
+        keep: props.get("keep_analysis").and_then(truthy).unwrap_or(false),
         normalize: props
             .get("normalize")
             .and_then(truthy)

@@ -314,7 +314,43 @@ pub struct Answerer {
     /// taper and gain: a column of a list is one window among thousands of
     /// the same, and filling the taper cost more than transforming it.
     taper: Option<((usize, i32), Taper)>,
+    /// Summaries to be made, not handed over yet ([`Self::take_builds`]),
+    /// and those handed over and not written yet, or that failed to be, by
+    /// the name they are written at.
+    builds: Vec<super::build::BuildOrder>,
+    building: HashSet<Arc<str>>,
 }
+
+/// **The analysis the summary an answer reads keeps**, or `None` where
+/// none is read: the file's summary ([`spectra::Analysis::SUMMARY`]) for
+/// columns of its transform as wide as its finest or wider, and an analysis
+/// of its own (every window of the view's transform, [`spectra::Analysis::of`])
+/// for any other. `analysis` is the hop between the view's windows.
+fn kept_analysis(
+    window: usize,
+    analysis: usize,
+    wintype: i32,
+    hop: usize,
+) -> Option<spectra::Analysis> {
+    let summary = spectra::Analysis::SUMMARY;
+    let own = spectra::Analysis::of(window, analysis, wintype);
+    if own.window == summary.window
+        && own.hop == summary.hop
+        && own.wintype == summary.wintype
+        && hop >= summary.column_frames()
+    {
+        Some(summary)
+    } else {
+        own.valid().then_some(own)
+    }
+}
+
+/// **The largest summary of an analysis of its own made for a file**, in
+/// bytes: about ten minutes of stereo analyzed in windows of 2048 every 256
+/// frames. A summary is made whole in memory before it is written, and a
+/// larger file's views go on analyzing what they show, keeping the columns
+/// they analyzed (`COLUMN_BYTES_HELD`).
+pub const BUILT_BYTES: u64 = 512 << 20;
 
 /// A window's taper and its gain, as `analysis_window_of` gives them.
 type Taper = Arc<(Vec<f32>, f32)>;
@@ -847,17 +883,15 @@ impl Answerer {
         }
         .max(1);
         let wintype = args.get(5).and_then(as_i64).unwrap_or(0) as i32;
+        let keep = int(6) != 0;
         if !clausters_core::dsp::fft::supports_analysis(window) || columns == 0 {
             return Answer::None;
         }
         let channels = list.channels.max(1);
         let mut needs = Vec::new();
-        let stored = window == spectra::WINDOW
-            && analysis == spectra::HOP
-            && wintype == 0
-            && hop >= spectra::COLUMN_FRAMES;
-        if stored {
-            self.spectra_shapes(list, &mut needs);
+        let stored = kept_analysis(window, analysis, wintype, hop);
+        if let Some(kept) = stored {
+            self.spectra_shapes(list, kept, keep, &mut needs);
             if !needs.is_empty() {
                 return Answer::Need(dedup(needs));
             }
@@ -925,13 +959,13 @@ impl Answerer {
         list: &List,
         (first, hop): (usize, usize),
         (window, analysis, wintype): (usize, usize, i32),
-        stored: bool,
+        stored: Option<spectra::Analysis>,
         needs: &mut Vec<Need>,
     ) -> Option<Vec<Arc<[u8]>>> {
         let channels = list.channels.max(1);
-        if stored {
+        if let Some(kept) = stored {
             let end = (first + hop).min(list.frames);
-            match self.summarized(list, (first, end), hop, channels, needs) {
+            match self.summarized(list, (first, end), hop, channels, kept, needs) {
                 Composed::Columns(columns) => {
                     self.columns_summarized += 1;
                     return Some(columns);
@@ -1076,19 +1110,46 @@ impl Answerer {
         }
     }
 
-    /// What every file of `list` needs before its spectral summary can be
-    /// read: the summary's size and age, and its head. A file with no peaks
-    /// has none.
-    fn spectra_shapes(&mut self, list: &List, needs: &mut Vec<Need>) {
+    /// What every file of `list` needs before its spectral summary of
+    /// `kept` can be read: the summary's size and age, and its head. A file
+    /// with no peaks has none. Where the view `keep`s its analysis, a file
+    /// whose summary is not there, or is of another file than the one there
+    /// now, is handed to be analyzed ([`Self::take_builds`]), once, where its
+    /// summary is no larger than [`BUILT_BYTES`].
+    fn spectra_shapes(
+        &mut self,
+        list: &List,
+        kept: spectra::Analysis,
+        keep: bool,
+        needs: &mut Vec<Need>,
+    ) {
         let clock = self.clock;
         for taken in list.files.values() {
             let Some(peaks) = &taken.peaks else {
                 continue;
             };
-            let name: Arc<str> = spectra::beside_peaks(peaks).into();
+            let name: Arc<str> = spectra::beside_peaks_of(peaks, kept).into();
             let file = self.files.entry(Arc::clone(&taken.path)).or_default();
             let summary = self.spectra.entry(Arc::clone(&name)).or_default();
-            if usable_spectra(file, summary) == Some(false) && clock >= summary.checked + RECHECK {
+            let usable = usable_spectra(file, summary);
+            if keep
+                && usable == Some(false)
+                && let Some(Ok(layout)) = &file.layout
+                && !self.building.contains(&name)
+            {
+                let head =
+                    spectra::Head::of_analysis(kept, layout.frames as usize, layout.channels);
+                if head.size() <= BUILT_BYTES {
+                    self.building.insert(Arc::clone(&name));
+                    self.builds.push(super::build::BuildOrder {
+                        source: Arc::clone(&taken.path),
+                        target: Arc::clone(&name),
+                        layout: layout.clone(),
+                        analysis: kept,
+                    });
+                }
+            }
+            if usable == Some(false) && clock >= summary.checked + RECHECK {
                 *summary = SpectraFile {
                     checked: clock,
                     ..SpectraFile::default()
@@ -1107,6 +1168,41 @@ impl Answerer {
         }
     }
 
+    /// **The files whose summary of an analysis is to be made**, handed
+    /// over once each: whoever drives the answerer analyzes them off its
+    /// turn ([`super::build`]) and says when one is written ([`Self::built`]).
+    pub fn take_builds(&mut self) -> Vec<super::build::BuildOrder> {
+        std::mem::take(&mut self.builds)
+    }
+
+    /// **The summary at `target` was written**, or failed to be (`made`
+    /// false): what was known of it is let go, so the next ask reads it
+    /// afresh. One that failed is not handed over again: a folder that
+    /// cannot be written would be analyzed again at every ask.
+    pub fn built(&mut self, target: &str, made: bool) {
+        self.spectra.remove(target);
+        if made {
+            self.building.remove(target);
+        }
+    }
+
+    /// **Makes what `order` names**, reading the file through `read`: the
+    /// file's bytes, or why there are none. The drivers' one loop, a block
+    /// at a time.
+    pub fn make(
+        order: super::build::BuildOrder,
+        mut read: impl FnMut(&Need) -> Result<Got, String>,
+    ) -> Result<Vec<u8>, String> {
+        let mut building = super::build::Building::new(order);
+        while let Some(need) = building.next_read() {
+            match read(&need)? {
+                Got::Bytes(bytes) => building.feed(&bytes),
+                Got::Stat(_) => return Err("a read that brought no bytes".into()),
+            }
+        }
+        Ok(building.finish())
+    }
+
     /// **A column of the list over frames `a..b` from its files' spectral
     /// summaries**: for each part the span crosses, the columns of its
     /// file's finest level whose middle falls in what the part plays there,
@@ -1121,19 +1217,21 @@ impl Answerer {
         (a, b): (usize, usize),
         hop: usize,
         channels: usize,
+        kept: spectra::Analysis,
         needs: &mut Vec<Need>,
     ) -> Composed {
         // Edges on the grid of a level an eighth of the column wide, so a
         // column reads the levels it is drawn at, as a coarse column of
         // peaks does.
         let mut grid = 1;
-        while grid * 2 <= hop / spectra::COLUMN_FRAMES / 8 {
+        while grid * 2 <= hop / kept.column_frames() / 8 {
             grid *= 2;
         }
         if b <= a {
             return Composed::No;
         }
-        let mut out = vec![vec![0u8; spectra::BINS]; channels];
+        let bins = kept.bins();
+        let mut out = vec![vec![0u8; bins]; channels];
         let mut missing = false;
         let placed: Vec<_> = list
             .tree
@@ -1149,8 +1247,8 @@ impl Answerer {
             let Some(peaks) = &part.peaks else {
                 return Composed::No;
             };
-            let name: Arc<str> = spectra::beside_peaks(peaks).into();
-            let Some(head) = self.summary_head(&part.path, &name) else {
+            let name: Arc<str> = spectra::beside_peaks_of(peaks, kept).into();
+            let Some(head) = self.summary_head(&part.path, &name, kept) else {
                 return Composed::No;
             };
             let (pa, pb) = (a.max(span.start()), b.min(span.end()));
@@ -1162,7 +1260,12 @@ impl Answerer {
                 continue;
             }
             let from = span.src_start + (pa - span.start());
-            let (k0, k1) = middles(from, from + (pb - pa), head.lens[0], grid);
+            let (k0, k1) = middles(
+                from,
+                from + (pb - pa),
+                (head.lens[0], kept.column_frames()),
+                grid,
+            );
             for (ch, into) in out.iter_mut().enumerate() {
                 let Some(source) = span
                     .map
@@ -1175,7 +1278,7 @@ impl Answerer {
                 for (level, k) in aligned_blocks(head.lens.len(), k0, k1) {
                     match self.summary_column(&name, &head, source, level, k, needs) {
                         Some((block, at)) => {
-                            for (o, m) in into.iter_mut().zip(&block[at..at + spectra::BINS]) {
+                            for (o, m) in into.iter_mut().zip(&block[at..at + bins]) {
                                 *o = (*o).max(m.saturating_sub(shift));
                             }
                         }
@@ -1191,14 +1294,25 @@ impl Answerer {
     }
 
     /// The head of the spectral summary `name` of the file at `path`, when
-    /// it is there and describes the file.
-    fn summary_head(&self, path: &str, name: &str) -> Option<spectra::Head> {
+    /// it is there, describes the file and keeps the analysis `kept`.
+    fn summary_head(
+        &self,
+        path: &str,
+        name: &str,
+        kept: spectra::Analysis,
+    ) -> Option<spectra::Head> {
         let file = self.files.get(path)?;
         let summary = self.spectra.get(name)?;
         if usable_spectra(file, summary) != Some(true) {
             return None;
         }
-        summary.head.as_ref()?.as_ref().ok().cloned()
+        summary
+            .head
+            .as_ref()?
+            .as_ref()
+            .ok()
+            .filter(|head| head.analysis == kept)
+            .cloned()
     }
 
     /// Column `k` of level `level` of channel `channel` of the summary
@@ -1219,7 +1333,7 @@ impl Answerer {
             held.used = clock;
             return Some((
                 Arc::clone(&held.value),
-                (k - block * SPECTRA_BLOCK) * spectra::BINS,
+                (k - block * SPECTRA_BLOCK) * head.analysis.bins(),
             ));
         }
         let first = block * SPECTRA_BLOCK;
@@ -1227,7 +1341,7 @@ impl Answerer {
         needs.push(Need::Read {
             path: Arc::clone(name),
             offset: head.offset(channel, level, first),
-            len: n * spectra::BINS,
+            len: n * head.analysis.bins(),
             what: What::Spectra {
                 channel,
                 level,
@@ -1245,9 +1359,9 @@ impl Answerer {
 /// view column a few dozen summary columns wide gains is reading the levels
 /// it is drawn at and not the finest, off by at most half a grid. A span
 /// narrower than a column takes the column it starts in. `n` is how many the
-/// level has.
-fn middles(from: usize, to: usize, n: usize, grid: usize) -> (usize, usize) {
-    let (width, half) = (spectra::COLUMN_FRAMES, spectra::COLUMN_FRAMES / 2);
+/// level has, and `width` the frames each of its columns stands for.
+fn middles(from: usize, to: usize, (n, width): (usize, usize), grid: usize) -> (usize, usize) {
+    let half = width / 2;
     let first = |f: usize| (f.saturating_sub(half).div_ceil(width) + grid / 2) / grid * grid;
     let (k0, k1) = (first(from).min(n), first(to).min(n));
     if k0 < k1 {
@@ -1734,7 +1848,7 @@ impl PartSamples<ListPart> for FileSamples<'_> {
 }
 
 /// Samples of `bytes` as `layout` encodes them, interleaved.
-fn decode(layout: &Layout, bytes: &[u8]) -> Vec<f32> {
+pub(super) fn decode(layout: &Layout, bytes: &[u8]) -> Vec<f32> {
     let width = layout.encoding.bytes();
     bytes
         .chunks_exact(width)

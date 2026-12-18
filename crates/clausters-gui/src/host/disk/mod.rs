@@ -28,7 +28,9 @@
 //! The answering is [`answer::Answerer`], which does no I/O: it says what it
 //! needs read ([`answer::Need`]) and is handed the bytes, so one answerer
 //! serves the native front, whose thread reads the disk ([`native`]), and a
-//! page, which reads OPFS with promises.
+//! page, which reads OPFS with promises. What it finds missing that a view
+//! asks for again and again, a file's summary of the analysis the view was
+//! set to, is made off its turn ([`build`]) and read like any summary.
 
 use std::sync::Arc;
 
@@ -43,6 +45,7 @@ use clausters_document::{Lifetime, Range, SourceId, SourceRef};
 use serde::Deserialize;
 
 pub mod answer;
+pub mod build;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
 #[cfg(test)]

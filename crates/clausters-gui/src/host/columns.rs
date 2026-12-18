@@ -43,6 +43,8 @@ struct ColumnsAsk {
     analysis: usize,
     /// The window's shape, as an `FFT`'s `wintype`.
     wintype: i32,
+    /// Whether the files' summary of the analysis is to be made.
+    keep: bool,
     sample_rate: f32,
     /// The take's length, which the transform of a span carries for the
     /// axis that has to know how long the take is.
@@ -71,6 +73,7 @@ impl ColumnsAsk {
                 OscType::Int(self.window as i32),
                 OscType::Int(self.analysis as i32),
                 OscType::Int(self.wintype),
+                OscType::Int(i32::from(self.keep)),
             ],
         }
     }
@@ -104,6 +107,9 @@ pub(crate) struct ColumnSpan {
     /// set by whoever knows the element's analysis.
     pub analysis: usize,
     pub wintype: i32,
+    /// Whether the files' summary of the analysis is to be made
+    /// (`keep_analysis`), set with the analysis.
+    pub keep: bool,
     pub sample_rate: f32,
     pub total: usize,
 }
@@ -142,6 +148,7 @@ impl ColumnAsks {
             window: span.window,
             analysis: span.analysis,
             wintype: span.wintype,
+            keep: span.keep,
             sample_rate: span.sample_rate,
             total: span.total,
             got: Vec::new(),
@@ -288,6 +295,7 @@ mod tests {
             window: 8,
             analysis: 0,
             wintype: 0,
+            keep: false,
             sample_rate: 48_000.0,
             total: 10_000,
         }

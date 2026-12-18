@@ -261,6 +261,7 @@ quoted title lands here, on the link to the entry.
 - [The windowing crate is a prerelease, pinned exactly, for drops from outside (2026-12-05)](decisions/gui.md#the-windowing-crate-is-a-prerelease-pinned-exactly-for-drops-from-outside-2026-12-05)
 - [A double click puts a control back at its default (2026-12-10)](decisions/gui.md#a-double-click-puts-a-control-back-at-its-default-2026-12-10)
 - [A moved picture moves what changes with the view alone, decided by the frame (2026-12-15)](decisions/gui.md#a-moved-picture-moves-what-changes-with-the-view-alone-decided-by-the-frame-2026-12-15)
+- [An analysis a view keeps is summarized beside the take's peaks (2026-12-18)](decisions/gui.md#an-analysis-a-view-keeps-is-summarized-beside-the-takes-peaks-2026-12-18)
 
 ## [The document and the applications](decisions/apps.md)
 

@@ -13,6 +13,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use clausters_core::wire::osc::OscMessage;
 
 use super::answer::{Answer, Answerer, Got, Need, Stat};
+use super::build::BuildOrder;
 use super::{DiskLink, List};
 
 /// How many rounds of reading one ask may take before it is given up: the
@@ -27,6 +28,8 @@ enum Order {
     Define(i32, Arc<List>),
     Forget(i32),
     Ask(OscMessage),
+    /// A summary was written at the path, or failed to be.
+    Built(Arc<str>, bool),
 }
 
 /// The front's way to the thread.
@@ -38,9 +41,15 @@ impl NativeDisk {
     /// Starts the thread; `reply` takes each answer, on the thread.
     pub fn spawn(reply: impl Fn(OscMessage) + Send + 'static) -> Result<Self, String> {
         let (orders, rx) = channel();
+        let (builds, to_build) = channel();
+        let told = orders.clone();
+        std::thread::Builder::new()
+            .name("clausters-gui-spectra".into())
+            .spawn(move || make_all(to_build, told))
+            .map_err(|e| e.to_string())?;
         std::thread::Builder::new()
             .name("clausters-gui-disk".into())
-            .spawn(move || serve(rx, reply))
+            .spawn(move || serve(rx, builds, reply))
             .map_err(|e| e.to_string())?;
         Ok(Self { orders })
     }
@@ -60,7 +69,7 @@ impl DiskLink for NativeDisk {
     }
 }
 
-fn serve(orders: Receiver<Order>, reply: impl Fn(OscMessage)) {
+fn serve(orders: Receiver<Order>, builds: Sender<BuildOrder>, reply: impl Fn(OscMessage)) {
     let mut answerer = Answerer::default();
     let mut io = Disk::default();
     while let Ok(order) = orders.recv() {
@@ -71,7 +80,34 @@ fn serve(orders: Receiver<Order>, reply: impl Fn(OscMessage)) {
                 if let Some(answer) = answer(&mut answerer, &mut io, &msg) {
                     reply(answer);
                 }
+                for order in answerer.take_builds() {
+                    let _ = builds.send(order);
+                }
             }
+            Order::Built(target, made) => answerer.built(&target, made),
+        }
+    }
+}
+
+/// **Makes the summaries the answerer hands over**, one after another, on a
+/// thread of their own, so a file analyzed whole holds no answer back, and
+/// tells the answerer's thread when each is written.
+fn make_all(orders: Receiver<BuildOrder>, told: Sender<Order>) {
+    let mut io = Disk::default();
+    while let Ok(order) = orders.recv() {
+        let target = Arc::clone(&order.target);
+        let made = Answerer::make(order, |need| io.read(need))
+            .and_then(|bytes| {
+                clausters_core::platform::files::write(&*target, bytes)
+                    .map_err(|e| format!("{target}: {e}"))
+            })
+            .inspect_err(|e| crate::host::diag::warn!("spectral summary not made: {e}"))
+            .is_ok();
+        if made {
+            crate::host::diag::info!("spectral summary made: {target}");
+        }
+        if told.send(Order::Built(target, made)).is_err() {
+            return;
         }
     }
 }

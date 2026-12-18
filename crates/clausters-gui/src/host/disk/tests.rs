@@ -791,6 +791,91 @@ fn a_lists_columns_are_analyzed_through_the_window_asked_for() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **A view that keeps its analysis draws from a summary made for it**:
+/// its first asks are analyzed from the samples and hand the file over to
+/// be summarized, once; the summary made is the same columns, and once it
+/// is written the asks read it and analyze nothing. A view that does not
+/// keep its analysis hands nothing over.
+#[test]
+fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
+    use clausters_core::analysis::spectra::{Analysis, beside_peaks_of};
+    let dir = scratch("kept");
+    let (frames, channels) = (150_000, 2);
+    let data = noise(frames * channels, 9);
+    let (path, peaks) = take(&dir, "a", &data, channels, true);
+    let (window, hop, wintype) = (1024usize, 256usize, 4);
+    let columns = 300;
+    let asked = |answerer: &mut Answerer, io: &mut Disk, keep: bool| -> Vec<u8> {
+        let mut got = Vec::new();
+        while got.len() < columns * channels * window / 2 {
+            let done = got.len() / (channels * window / 2);
+            let reply = ask(
+                answerer,
+                io,
+                "/buffer_spectrum",
+                vec![
+                    OscType::Int(-2),
+                    OscType::Long((1000 + done * hop) as i64),
+                    OscType::Int(hop as i32),
+                    OscType::Int((columns - done) as i32),
+                    OscType::Int(window as i32),
+                    OscType::Int(hop as i32),
+                    OscType::Int(wintype),
+                    OscType::Int(i32::from(keep)),
+                ],
+            );
+            let Some(OscType::Blob(blob)) = reply.args.last() else {
+                panic!("{reply:?}");
+            };
+            got.extend_from_slice(blob);
+        }
+        got
+    };
+    let the_list = || {
+        list(
+            channels,
+            vec![part(&path, Some(&peaks), 0, frames, (2, frames))],
+        )
+    };
+    let mut io = Disk::default();
+    // not kept: nothing handed over
+    let mut answerer = Answerer::default();
+    answerer.define(-2, the_list());
+    asked(&mut answerer, &mut io, false);
+    asked(&mut answerer, &mut io, false);
+    assert!(
+        answerer.take_builds().is_empty(),
+        "a view that keeps nothing"
+    );
+    // kept: analyzed first, and the file handed over once
+    let mut answerer = Answerer::default();
+    answerer.define(-2, the_list());
+    let analyzed = asked(&mut answerer, &mut io, true);
+    asked(&mut answerer, &mut io, true);
+    let builds = answerer.take_builds();
+    let own = Analysis::of(window, hop, wintype);
+    assert_eq!(builds.len(), 1, "once: {builds:?}");
+    assert_eq!(&*builds[0].target, beside_peaks_of(&peaks, own));
+    asked(&mut answerer, &mut io, true);
+    assert!(
+        answerer.take_builds().is_empty(),
+        "not while it is being made"
+    );
+    // made and written: the same columns, and nothing analyzed for them
+    let target = std::sync::Arc::clone(&builds[0].target);
+    let bytes = Answerer::make(builds[0].clone(), |need| io.read(need)).unwrap();
+    std::fs::write(&*target, bytes).unwrap();
+    answerer.built(&target, true);
+    let spent = answerer.columns_analyzed + answerer.list_windows;
+    let summarized = answerer.columns_summarized;
+    let read = asked(&mut answerer, &mut io, true);
+    assert_eq!(answerer.columns_analyzed + answerer.list_windows, spent);
+    assert_eq!(answerer.columns_summarized - summarized, columns);
+    assert_eq!(read, analyzed, "the summary's columns are the analysis's");
+    assert!(answerer.take_builds().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **Reads that lie close together in one file are read as one slice**:
 /// near blocks join whatever order they were asked in, a gap past the
 /// bound or another file starts a slice of its own, and a stat is none.

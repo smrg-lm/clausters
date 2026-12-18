@@ -422,6 +422,7 @@ pub(crate) trait Front {
                     hop,
                     wintype,
                     sample_rate: declared,
+                    ..
                 }) => {
                     let rate = if declared > 0.0 {
                         declared
@@ -1138,7 +1139,9 @@ pub(crate) trait Front {
                 ),
                 Owed::Columns(mut span) => {
                     // the picture's own hop, which only it knows
-                    if let Some(SlotKind::Texture { hop, wintype, .. }) = self
+                    if let Some(SlotKind::Texture {
+                        hop, wintype, keep, ..
+                    }) = self
                         .host()
                         .window_def(def_id)
                         .and_then(|t| t.find(widget_id))
@@ -1146,6 +1149,7 @@ pub(crate) trait Front {
                     {
                         span.analysis = hop;
                         span.wintype = wintype;
+                        span.keep = keep;
                     }
                     self.fetches()
                         .columns

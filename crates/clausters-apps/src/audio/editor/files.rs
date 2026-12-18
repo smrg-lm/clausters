@@ -291,14 +291,14 @@ impl AudioEditor {
                 self.open_files.rows.clear();
                 self.open_files.open = false;
                 self.window_state.binding_generation += 1;
-                return Ok(self.file.closed());
+                return Ok(self.file.closed(&self.window_state.analyses));
             }
         }
         let file = self.open_files.parked.remove(&FileId(id)).unwrap();
         self.open_files
             .rows
             .retain(|f| f["id"].as_i64() != Some(id));
-        Ok(file.closed())
+        Ok(file.closed(&self.window_state.analyses))
     }
 
     /// **What the window is corrected with when this file comes into
@@ -1088,7 +1088,7 @@ impl AudioFileState {
     /// **What closing this file lets go of**: the renders its list was made
     /// of, to delete -- the history that could walk back to them goes with
     /// the file.
-    fn closed(&self) -> Closed {
+    fn closed(&self, analyses: &[clausters_core::analysis::spectra::Analysis]) -> Closed {
         // its renders, and the peaks the editor measured of a file it opened
         // with the spectral summary beside them
         let files = self
@@ -1097,8 +1097,10 @@ impl AudioFileState {
             .flat_map(|s| {
                 let measured = s.peaks != sources::peaks_beside(&s.path);
                 let path = s.render.then(|| s.path.clone());
-                let peaks = (s.render || measured)
-                    .then(|| [s.peaks.clone(), sources::spectra_beside(&s.peaks)]);
+                let peaks = (s.render || measured).then(|| {
+                    std::iter::once(s.peaks.clone())
+                        .chain(sources::spectra_beside(&s.peaks, analyses))
+                });
                 path.into_iter().chain(peaks.into_iter().flatten())
             })
             .collect();

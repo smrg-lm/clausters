@@ -10,6 +10,7 @@
 //! file keeps its id across the files an editor holds, the history that
 //! names it and the clipboard a copy of it crosses.
 
+use clausters_core::analysis::spectra::Analysis;
 use std::collections::BTreeMap;
 
 use clausters_document::clipboard::SegmentPart;
@@ -33,13 +34,13 @@ pub(crate) struct FileSource {
 }
 
 impl FileSource {
-    /// Its file, its peaks and the spectral summary beside them.
-    pub(crate) fn files(&self) -> [String; 3] {
-        [
-            self.path.clone(),
-            self.peaks.clone(),
-            spectra_beside(&self.peaks),
-        ]
+    /// Its file, its peaks and the spectral summaries beside them, of
+    /// each of `analyses` ([`spectra_beside`]).
+    pub(crate) fn files(&self, analyses: &[Analysis]) -> Vec<String> {
+        [self.path.clone(), self.peaks.clone()]
+            .into_iter()
+            .chain(spectra_beside(&self.peaks, analyses))
+            .collect()
     }
 }
 
@@ -83,11 +84,16 @@ pub(crate) fn peaks_beside(path: &str) -> String {
     }
 }
 
-/// **Where the spectral summary beside the peaks at `peaks` is**: what the
-/// UGen that writes the peaks writes beside them, and goes with them
-/// (`clausters_core::analysis::spectra::beside_peaks`).
-pub(crate) fn spectra_beside(peaks: &str) -> String {
-    clausters_core::analysis::spectra::beside_peaks(peaks)
+/// **Where the spectral summaries beside the peaks at `peaks` are**: the
+/// summary the measure writes beside them, and the one of each of
+/// `analyses` a view kept (`keep_analysis`), all of which go with them
+/// (`clausters_core::analysis::spectra::beside_peaks_of`). A summary of
+/// an analysis never made is a name with no file.
+pub(crate) fn spectra_beside(peaks: &str, analyses: &[Analysis]) -> Vec<String> {
+    std::iter::once(Analysis::SUMMARY)
+        .chain(analyses.iter().copied())
+        .map(|analysis| clausters_core::analysis::spectra::beside_peaks_of(peaks, analysis))
+        .collect()
 }
 
 /// **The list's parts by location**: each part a span of its file, its
