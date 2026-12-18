@@ -816,8 +816,9 @@ code that keeps it lives.
   veiled, translucent, over its fades, so its notes stay in sight. A
   group's row is one signal, a row per channel, each the sum of the
   columns of what reaches that channel at their gains and their tracks'
-  faders, a group it holds counted as its own sum, read once a frame. **A
-  group is not a folder**: its row shows, holds and edits no box, and
+  faders, a group it holds counted as its own sum, read once a frame; where
+  many parts meet, the sum is kept between frames by level of the pyramid
+  and refilled only where its parts changed. **A group is not a folder**: its row shows, holds and edits no box, and
   draws nothing of the samples but the sum. Neither costs a read the
   picture did not already make. *(Found 2026-12-17: a held box drawn over
   the sum, and a fade's greyed samples under what it leaves, gave a row

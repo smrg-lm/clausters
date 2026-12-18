@@ -13,12 +13,29 @@
 //! column a nested group answers is kept for the frame ([`Columns`]), so the
 //! row of the group around it adds it rather than reading its tracks again.
 //!
+//! **A sum of many parts is kept between frames**, by level of the pyramid:
+//! the row's axis cut in buckets a power of two frames wide, the widest
+//! under a column, each bucket the sum of its parts' columns over it, kept
+//! in chunks of buckets ([`Sum::column`]). A column folds the buckets that
+//! start in it, so a zoom inside one level, a scroll and a frame drawn again
+//! read what is kept rather than every part. A chunk is checked once a draw
+//! against a hash of the parts that reach it -- where they are, their gains,
+//! the stamp of the samples they read -- so an edit, a fader or samples
+//! that arrive refill the chunks they touch and no other. **A level is
+//! folded from the one under it** where that one is kept, two buckets into
+//! one, as a pyramid's levels are: a zoom out sums nothing again. A column
+//! that meets few parts is read directly, as it costs no more than a kept
+//! one.
+//!
 //! [`SumDef`] is the owned statement a multitrack hands the frame; [`Sum`] is
 //! that statement resolved against the frame's slots, which is what the trace
 //! reads ([`super::trace::Trace::Sum`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use super::gain::Gain;
@@ -133,6 +150,64 @@ impl SumPart {
 /// what lets a group read a group it holds once per frame.
 pub type Columns = RefCell<HashMap<(i64, usize, u64, u64), (f32, f32)>>;
 
+/// **Buckets kept together**: a chunk is checked and filled whole, so the
+/// edges of a span read past what is drawn by less than a chunk.
+const CHUNK: i64 = 16;
+/// **The parts a column has to meet before its sum is kept**: below that a
+/// column read directly costs what a kept one does.
+const KEPT_FROM: usize = 4;
+/// The chunks kept at most, of every sum drawn: about two megabytes.
+const KEPT_MAX: usize = 16_384;
+
+/// **Which chunk of which sum**: the element that draws it, the sum, the
+/// channel, the level (a bucket is `2^level` frames) and the chunk.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct ChunkKey {
+    owner: i32,
+    sum: i64,
+    ch: usize,
+    level: i32,
+    chunk: i64,
+}
+
+/// A chunk's buckets, each a `(lo, hi)` column.
+type Buckets = Rc<[(f32, f32)]>;
+
+/// A chunk kept: the hash of the parts it was summed from, when it was last
+/// read, and its buckets.
+struct Chunk {
+    hash: u64,
+    used: u64,
+    buckets: Buckets,
+}
+
+/// **The sums kept between frames**, every window's: the front is one
+/// thread, and a chunk is named by its element and checked by its hash, so
+/// one store serves them all.
+#[derive(Default)]
+struct Kept {
+    chunks: HashMap<ChunkKey, Chunk>,
+    clock: u64,
+}
+
+impl Kept {
+    /// **Room for one more**: past [`KEPT_MAX`], the half read longest ago
+    /// goes.
+    fn make_room(&mut self) {
+        if self.chunks.len() < KEPT_MAX {
+            return;
+        }
+        let mut used: Vec<u64> = self.chunks.values().map(|c| c.used).collect();
+        let mid = used.len() / 2;
+        let (_, &mut median, _) = used.select_nth_unstable(mid);
+        self.chunks.retain(|_, c| c.used > median);
+    }
+}
+
+thread_local! {
+    static KEPT: RefCell<Kept> = RefCell::new(Kept::default());
+}
+
 /// A part resolved against the frame's slots.
 pub struct Part<'a> {
     pub trace: Trace<'a>,
@@ -142,6 +217,8 @@ pub struct Part<'a> {
 /// **A sum resolved against the frame's slots**: what the trace reads.
 pub struct Sum<'a> {
     pub key: i64,
+    /// The element that draws it, which names its chunks with its key.
+    owner: i32,
     /// Only the parts the span drawn meets, in the order they start: a
     /// column asks only those that reach it ([`Sum::near`]).
     pub parts: Vec<Part<'a>>,
@@ -152,18 +229,26 @@ pub struct Sum<'a> {
     channels: usize,
     nested: bool,
     frames: usize,
+    /// Each part's hash ([`part_hash`]), made the first time a chunk is
+    /// checked, so a sum read directly never makes one.
+    hashes: RefCell<Option<Vec<u64>>>,
+    /// The chunks checked in this draw, which are not checked again.
+    checked: RefCell<Vec<ChunkKey>>,
+    /// The chunk the last column read, which the next one most often reads.
+    last: RefCell<Option<(ChunkKey, Buckets)>>,
 }
 
 impl<'a> Sum<'a> {
     /// **Resolves `def` over the row's `span`** with `take`, which finds a
     /// slot's samples: the parts the span does not meet are left out, so a
     /// column asks only what is on screen, and so is a part whose samples
-    /// are not there yet.
+    /// are not there yet. `owner` is the element that draws it.
     pub fn resolve(
         def: &'a SumDef,
         span: (f64, f64),
         take: &impl Fn(i64) -> Option<Trace<'a>>,
         columns: &'a Columns,
+        owner: i32,
     ) -> Sum<'a> {
         let mut parts: Vec<Part<'a>> = def
             .parts
@@ -174,7 +259,7 @@ impl<'a> Sum<'a> {
                     SumSource::Take(key) => take(*key)?,
                     // a group's part is on the row's own axis
                     SumSource::Group(group) => {
-                        Trace::Sum(Box::new(Sum::resolve(group, span, take, columns)))
+                        Trace::Sum(Box::new(Sum::resolve(group, span, take, columns, owner)))
                     }
                 };
                 Some(Part { trace, def: part })
@@ -190,6 +275,7 @@ impl<'a> Sum<'a> {
             .collect();
         Sum {
             key: def.key,
+            owner,
             parts,
             reach,
             columns,
@@ -201,6 +287,9 @@ impl<'a> Sum<'a> {
                 .map(|p| p.to.max(0.0).ceil() as usize)
                 .max()
                 .unwrap_or(0),
+            hashes: RefCell::new(None),
+            checked: RefCell::new(Vec::new()),
+            last: RefCell::new(None),
         }
     }
 
@@ -219,9 +308,14 @@ impl<'a> Sum<'a> {
     /// searches, so a column asks the parts near it and not every part of
     /// the row. Each still says whether it meets the span.
     fn near(&self, a: f64, b: f64) -> &[Part<'a>] {
+        self.parts.get(self.near_range(a, b)).unwrap_or_default()
+    }
+
+    /// [`Sum::near`], as the range of the parts it gives.
+    fn near_range(&self, a: f64, b: f64) -> Range<usize> {
         let first = self.reach.partition_point(|&r| r <= a);
         let end = self.parts.partition_point(|p| p.def.from <= b);
-        self.parts.get(first..end).unwrap_or_default()
+        first..end.max(first)
     }
 
     /// Whether every part can read its samples one by one.
@@ -246,17 +340,34 @@ impl<'a> Sum<'a> {
     }
 
     /// **The column of the row's channel `ch` over `[s0, s1)`**: each part's
-    /// column at its gain, summed -- or what this frame already summed.
+    /// column at its gain, summed -- or what is kept of it, the buckets that
+    /// start in the column folded, where it meets enough parts to be kept --
+    /// or what this frame already summed.
     pub fn column(&self, ch: usize, per_px: f64, s0: f64, s1: f64) -> (f32, f32) {
+        let near = self.near_range(s0, s1);
+        if near.len() >= KEPT_FROM
+            && let Some(kept) = self.kept_column(ch, per_px, s0, s1)
+        {
+            return kept;
+        }
         let key = (self.key, ch, s0.to_bits(), s1.to_bits());
         if self.nested
             && let Some(&kept) = self.columns.borrow().get(&key)
         {
             return kept;
         }
+        let (lo, hi) = self.direct(ch, per_px, s0, s1, near);
+        if self.nested {
+            self.columns.borrow_mut().insert(key, (lo, hi));
+        }
+        (lo, hi)
+    }
+
+    /// **The column summed from its parts**, those of `near` that meet it.
+    fn direct(&self, ch: usize, per_px: f64, s0: f64, s1: f64, near: Range<usize>) -> (f32, f32) {
         let (mut lo, mut hi) = (0.0f32, 0.0f32);
         let mut met = false;
-        for part in self.near(s0, s1) {
+        for part in self.parts.get(near).unwrap_or_default() {
             let Some((a, b)) = part.def.source_span(s0, s1) else {
                 continue;
             };
@@ -283,10 +394,159 @@ impl<'a> Sum<'a> {
         if !met {
             (lo, hi) = (f32::INFINITY, f32::NEG_INFINITY);
         }
-        if self.nested {
-            self.columns.borrow_mut().insert(key, (lo, hi));
-        }
         (lo, hi)
+    }
+
+    /// **The column folded from the kept buckets** that start in it, at the
+    /// level of the widest bucket under `per_px`; `None` for a column
+    /// narrower than a bucket, which is read directly.
+    fn kept_column(&self, ch: usize, per_px: f64, s0: f64, s1: f64) -> Option<(f32, f32)> {
+        if per_px.is_nan() || per_px <= 1.0 {
+            return None;
+        }
+        let level = per_px.log2().floor() as i32;
+        let bucket = 2f64.powi(level);
+        let (k0, k1) = ((s0 / bucket).ceil() as i64, (s1 / bucket).ceil() as i64);
+        if k1 <= k0 {
+            return None;
+        }
+        let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+        let mut k = k0;
+        while k < k1 {
+            let chunk = k.div_euclid(CHUNK);
+            let first = chunk * CHUNK;
+            let to = (first + CHUNK).min(k1);
+            let key = ChunkKey {
+                owner: self.owner,
+                sum: self.key,
+                ch,
+                level,
+                chunk,
+            };
+            let buckets = self.chunk(key, bucket);
+            for &(l, h) in &buckets[(k - first) as usize..(to - first) as usize] {
+                lo = lo.min(l);
+                hi = hi.max(h);
+            }
+            k = to;
+        }
+        Some((lo, hi))
+    }
+
+    /// **The buckets of chunk `key`**, `bucket` frames each: the last one
+    /// read, else the one kept where the parts that reach it are those it
+    /// was summed from, else summed now and kept.
+    fn chunk(&self, key: ChunkKey, bucket: f64) -> Buckets {
+        if let Some((last, buckets)) = &*self.last.borrow()
+            && *last == key
+        {
+            return buckets.clone();
+        }
+        let span = CHUNK as f64 * bucket;
+        let (a, b) = (key.chunk as f64 * span, (key.chunk + 1) as f64 * span);
+        let checked = self.checked.borrow().contains(&key);
+        let hash = (!checked).then(|| self.span_hash(a, b));
+        let hit = KEPT.with_borrow_mut(|kept| {
+            let clock = kept.clock;
+            let chunk = kept.chunks.get_mut(&key)?;
+            if hash.is_some_and(|h| h != chunk.hash) {
+                return None;
+            }
+            chunk.used = clock;
+            Some(chunk.buckets.clone())
+        });
+        let buckets = match hit {
+            Some(buckets) => buckets,
+            None => {
+                // summed with no borrow of what is kept, since a group it
+                // holds reads its own chunks while this one is summed
+                let hash = hash.unwrap_or_else(|| self.span_hash(a, b));
+                let buckets = self.fill(key, bucket, a);
+                KEPT.with_borrow_mut(|kept| {
+                    kept.make_room();
+                    kept.clock += 1;
+                    let used = kept.clock;
+                    kept.chunks.insert(
+                        key,
+                        Chunk {
+                            hash,
+                            used,
+                            buckets: buckets.clone(),
+                        },
+                    );
+                });
+                buckets
+            }
+        };
+        if !checked {
+            self.checked.borrow_mut().push(key);
+        }
+        *self.last.borrow_mut() = Some((key, buckets.clone()));
+        buckets
+    }
+
+    /// **Chunk `key`'s buckets summed**, from `a`: each half folded from the
+    /// two finer chunks under it where those are kept and current -- the
+    /// level below, a bucket of it half as wide, which is what a zoom out
+    /// from it finds -- and summed from the parts where they are not.
+    fn fill(&self, key: ChunkKey, bucket: f64, a: f64) -> Buckets {
+        const HALF: i64 = CHUNK / 2;
+        let half = HALF as f64 * bucket;
+        let mut out = Vec::with_capacity(CHUNK as usize);
+        for side in 0..2 {
+            let from = a + side as f64 * half;
+            let finer = ChunkKey {
+                level: key.level - 1,
+                chunk: key.chunk * 2 + side,
+                ..key
+            };
+            let hash = self.span_hash(from, from + half);
+            let folded = KEPT.with_borrow(|kept| {
+                let chunk = kept.chunks.get(&finer).filter(|c| c.hash == hash)?;
+                Some(
+                    chunk
+                        .buckets
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|[x, y]| (x.0.min(y.0), x.1.max(y.1)))
+                        .collect::<Vec<_>>(),
+                )
+            });
+            match folded {
+                Some(folded) => out.extend(folded),
+                None => out.extend((0..HALF).map(|i| {
+                    let s = from + i as f64 * bucket;
+                    let near = self.near_range(s, s + bucket);
+                    self.direct(key.ch, bucket, s, s + bucket, near)
+                })),
+            }
+        }
+        out.into()
+    }
+
+    /// **What the parts that reach `[a, b)` are**, as one hash: each one's
+    /// ([`part_hash`]) and, for a group, what of its own parts reach the
+    /// span.
+    fn span_hash(&self, a: f64, b: f64) -> u64 {
+        if self.hashes.borrow().is_none() {
+            let made = self.parts.iter().map(part_hash).collect();
+            *self.hashes.borrow_mut() = Some(made);
+        }
+        let mut h = DefaultHasher::new();
+        let hashes = self.hashes.borrow();
+        let hashes = hashes.as_deref().unwrap_or_default();
+        for i in self.near_range(a, b) {
+            let part = &self.parts[i];
+            let Some((x, y)) = part.def.source_span(a, b) else {
+                continue;
+            };
+            h.write_u64(hashes[i]);
+            if let Trace::Sum(inner) = &part.trace {
+                h.write_u64(inner.span_hash(x, y));
+            }
+        }
+        h.finish()
     }
 
     /// **The row's sample at `s`**: each part's there, at its gain, summed.
@@ -305,6 +565,46 @@ impl<'a> Sum<'a> {
         }
         sum
     }
+}
+
+/// **What a part is, as a hash**: what it reads (a take by its slot and the
+/// stamp of its samples, a group by its key), where it is on the row, how it
+/// reads its source and at what gain -- everything a column of it depends
+/// on but a group's own parts, which [`Sum::span_hash`] adds.
+fn part_hash(part: &Part) -> u64 {
+    let mut h = DefaultHasher::new();
+    let def = part.def;
+    match &def.source {
+        SumSource::Take(key) => {
+            (0u8, key, part.trace.stamp()).hash(&mut h);
+        }
+        SumSource::Group(group) => (1u8, group.key).hash(&mut h),
+    }
+    for v in [def.from, def.to, def.origin, def.rate] {
+        v.to_bits().hash(&mut h);
+    }
+    (def.level.to_bits(), &def.route, def.channels).hash(&mut h);
+    if let Some(gain) = &def.gain {
+        let env = &gain.envelope;
+        for v in [gain.origin, gain.per_frame, env.dur] {
+            v.to_bits().hash(&mut h);
+        }
+        for edge in [env.fade_in, env.fade_out] {
+            edge.map(|e| (e.length.to_bits(), e.shape, e.curve.to_bits()))
+                .hash(&mut h);
+        }
+        env.level.to_bits().hash(&mut h);
+        for p in env.curve.iter().flatten() {
+            (
+                p.time.to_bits(),
+                p.value.to_bits(),
+                p.shape,
+                p.curve.to_bits(),
+            )
+                .hash(&mut h);
+        }
+    }
+    h.finish()
 }
 
 #[cfg(test)]
@@ -356,7 +656,7 @@ mod tests {
         };
         // the inner group's own part reads its take from where it starts
         let columns = Columns::default();
-        let sum = Sum::resolve(&outer, (0.0, 150.0), &take, &columns);
+        let sum = Sum::resolve(&outer, (0.0, 150.0), &take, &columns, 0);
         assert_eq!(sum.frames(), 150);
         assert_eq!(sum.column(0, 10.0, 0.0, 10.0), (0.5, 0.5));
         let (lo, hi) = sum.column(0, 10.0, 60.0, 70.0);
@@ -383,22 +683,81 @@ mod tests {
             nested: false,
             parts: row,
         };
-        let many = Sum::resolve(&long, (0.0, 1000.0), &take, &columns);
+        let many = Sum::resolve(&long, (0.0, 1000.0), &take, &columns, 0);
         assert_eq!(many.parts.len(), 100);
         assert!(many.near(502.0, 504.0).len() <= 2);
         assert_eq!(many.column(0, 1.0, 502.0, 504.0), (0.5, 0.5));
         // a span that meets only the first take resolves only it
         assert_eq!(
-            Sum::resolve(&outer, (0.0, 20.0), &take, &columns)
+            Sum::resolve(&outer, (0.0, 20.0), &take, &columns, 0)
                 .parts
                 .len(),
             2
         );
         assert_eq!(
-            Sum::resolve(&outer, (110.0, 150.0), &take, &columns)
+            Sum::resolve(&outer, (110.0, 150.0), &take, &columns, 0)
                 .parts
                 .len(),
             1
         );
+    }
+
+    /// **A sum of many parts is kept between draws and refilled where it
+    /// changed**: a second draw reads the kept buckets (a take written in
+    /// place, under the same stamp, does not reach it), a part at another
+    /// level is a new hash and sums again, and a column meeting few parts is
+    /// read directly.
+    #[test]
+    fn a_sum_of_many_parts_is_kept_and_refilled_where_it_changed() {
+        let mut take_a: Vec<f32> = vec![0.25; 1024];
+        let five = |level: f32| SumDef {
+            key: -9,
+            nested: false,
+            parts: (0..5)
+                .map(|i| SumPart {
+                    level,
+                    ..part(1, 0.0, 1024.0 + i as f64)
+                })
+                .collect(),
+        };
+        let draw = |take_a: &[f32], def: &SumDef| {
+            let take = |_: i64| Some(Trace::samples(take_a, 1));
+            let columns = Columns::default();
+            let sum = Sum::resolve(def, (0.0, 1024.0), &take, &columns, 77);
+            sum.column(0, 16.0, 256.0, 272.0)
+        };
+        let def = five(1.0);
+        assert_eq!(draw(&take_a, &def), (1.25, 1.25), "five parts at a quarter");
+        take_a.iter_mut().for_each(|v| *v = 0.5);
+        assert_eq!(
+            draw(&take_a, &def),
+            (1.25, 1.25),
+            "the second draw reads what is kept"
+        );
+        assert_eq!(
+            draw(&take_a, &five(0.25)),
+            (0.625, 0.625),
+            "a part at another level sums again"
+        );
+        // **a level out is folded from the one under it**: the take written
+        // again, under the same stamp, and the coarser column still the kept
+        // one's
+        let at = |take_a: &[f32], def: &SumDef, per_px: f64| {
+            let take = |_: i64| Some(Trace::samples(take_a, 1));
+            let columns = Columns::default();
+            let sum = Sum::resolve(def, (0.0, 1024.0), &take, &columns, 78);
+            sum.column(0, per_px, 512.0, 512.0 + per_px)
+        };
+        let def = five(1.0);
+        assert_eq!(at(&take_a, &def, 16.0), (2.5, 2.5));
+        take_a.iter_mut().for_each(|v| *v = 0.125);
+        assert_eq!(at(&take_a, &def, 32.0), (2.5, 2.5), "folded from the finer");
+        // few parts: read directly, whatever is kept
+        let three = SumDef {
+            key: -9,
+            nested: false,
+            parts: (0..3).map(|_| part(1, 0.0, 1024.0)).collect(),
+        };
+        assert_eq!(draw(&take_a, &three), (0.375, 0.375));
     }
 }

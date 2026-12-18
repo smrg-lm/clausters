@@ -285,6 +285,18 @@ impl Detail {
 #[derive(Clone)]
 pub struct WaveformData {
     channels: Vec<Channel>,
+    /// **Which samples it holds**: a number no other data and no other
+    /// state of this one has, taken anew when it is made and at every write,
+    /// so a picture kept from it is known to be current by comparing one
+    /// number ([`Self::stamp`]). A copy holds the same samples and the same
+    /// number.
+    stamp: u64,
+}
+
+/// A number no data and no state of one has had yet ([`WaveformData::stamp`]).
+fn next_stamp() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// A summary, not a dump: the data behind a view is megabytes of samples, and it
@@ -301,6 +313,12 @@ impl std::fmt::Debug for WaveformData {
 }
 
 impl WaveformData {
+    /// **Which samples it holds now** ([`WaveformData`]'s `stamp`): equal for
+    /// two readings only where nothing was written between them.
+    pub fn stamp(&self) -> u64 {
+        self.stamp
+    }
+
     /// **Nothing to draw** -- no channels, no summary, no allocation.
     ///
     /// It exists so a view can *give the samples back* without becoming an
@@ -310,6 +328,7 @@ impl WaveformData {
     pub fn nothing() -> Self {
         Self {
             channels: Vec::new(),
+            stamp: next_stamp(),
         }
     }
 
@@ -322,6 +341,7 @@ impl WaveformData {
                 pyramid: pyramid.into(),
                 detail: None,
             }],
+            stamp: next_stamp(),
         }
     }
 
@@ -348,7 +368,10 @@ impl WaveformData {
                 }
             })
             .collect();
-        Self { channels }
+        Self {
+            channels,
+            stamp: next_stamp(),
+        }
     }
 
     /// A multichannel waveform from `samples` holding `channels` interleaved
@@ -368,7 +391,10 @@ impl WaveformData {
                 }
             })
             .collect();
-        Self { channels: built }
+        Self {
+            channels: built,
+            stamp: next_stamp(),
+        }
     }
 
     /// Build from samples and an already-computed pyramid (e.g. read back from a
@@ -384,6 +410,7 @@ impl WaveformData {
                 pyramid: pyramid.into(),
                 detail: None,
             }],
+            stamp: next_stamp(),
         }
     }
 
@@ -401,7 +428,10 @@ impl WaveformData {
                 detail: None,
             })
             .collect();
-        Self { channels }
+        Self {
+            channels,
+            stamp: next_stamp(),
+        }
     }
 
     /// A cache-only multichannel view from a mapped [`MultiPyramid`] (no raw
@@ -416,7 +446,10 @@ impl WaveformData {
                 detail: None,
             })
             .collect();
-        Self { channels }
+        Self {
+            channels,
+            stamp: next_stamp(),
+        }
     }
 
     /// The buffer length the view spans, in per-channel samples. Taken from the
@@ -528,6 +561,7 @@ impl WaveformData {
     /// about where the samples end, and silently shortening it would draw
     /// something nobody asked for.
     pub fn write_range(&mut self, ch: usize, start: usize, values: &[f32]) -> bool {
+        self.stamp = next_stamp();
         let Some(channel) = self.channels.get_mut(ch) else {
             return false;
         };
@@ -569,6 +603,7 @@ impl WaveformData {
     /// samples are the picture's own, so whoever changed them writes them
     /// here ([`Self::write_range`]).
     pub fn resummarize(&mut self, ch: usize, start: usize, len: usize) -> bool {
+        self.stamp = next_stamp();
         let Some(channel) = self.channels.get_mut(ch) else {
             return false;
         };
@@ -600,6 +635,7 @@ impl WaveformData {
     /// inside the samples), and a report that is not is refused whole rather
     /// than partly applied.
     pub fn write_buckets(&mut self, start_frame: usize, bucket: usize, stats: &[f32]) -> bool {
+        self.stamp = next_stamp();
         let channels = self.channels.len();
         if channels == 0 || bucket == 0 || !start_frame.is_multiple_of(bucket) {
             return false;
@@ -659,6 +695,7 @@ impl WaveformData {
     /// how long the buffer runs, and a window that disagreed would draw two
     /// different things in one picture.
     pub fn set_window(&mut self, start: usize, channels: usize, samples: &[f32]) -> bool {
+        self.stamp = next_stamp();
         let channels = channels.max(1);
         if self.channels.len() != channels || !samples.len().is_multiple_of(channels) {
             return false;
@@ -708,6 +745,7 @@ impl WaveformData {
         channels: usize,
         stats: &[f32],
     ) -> bool {
+        self.stamp = next_stamp();
         let channels = channels.max(1);
         if self.channels.len() != channels || bucket == 0 || bucket >= self.base_bucket() {
             return false;

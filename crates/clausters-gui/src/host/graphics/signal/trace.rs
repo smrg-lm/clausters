@@ -211,6 +211,23 @@ impl<'a> Trace<'a> {
         b > a && self.reads(a, b)
     }
 
+    /// **Which samples it reads now**: a number that changes when they do, so
+    /// what was drawn from them can be kept and known current. A summary's is
+    /// its data's stamp; borrowed samples are named by where they are and how
+    /// many, which holds for as long as nobody writes them in place. A sum
+    /// answers for its parts itself ([`super::sum::Sum`]).
+    pub fn stamp(&self) -> u64 {
+        match self {
+            Trace::Samples { samples, channels } => {
+                (samples.as_ptr() as u64) ^ ((samples.len() as u64) << 8) ^ *channels as u64
+            }
+            Trace::Data(data) => data.stamp(),
+            Trace::Loudness { profile, .. } => std::ptr::from_ref(*profile) as u64,
+            Trace::Gained { inner, .. } => inner.stamp(),
+            Trace::Sum(_) => 0,
+        }
+    }
+
     /// How many channels the source holds.
     pub fn channels(&self) -> usize {
         match self {

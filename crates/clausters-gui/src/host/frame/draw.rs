@@ -476,6 +476,7 @@ fn draw_sum(
         (local.start, local.start + local.len),
         &|key| resolved(key).map(|s| Trace::Data(s.view.data())),
         summed,
+        item.id,
     );
     if sum.parts.is_empty() {
         return;
