@@ -609,6 +609,7 @@ pub(crate) trait Front {
             PointerKind::Move if dragging => self.on_drag(def),
             PointerKind::Move => self.on_motion(def),
             PointerKind::Release => self.on_release(def),
+            PointerKind::Context => self.on_context(def),
         }
         if let Some(hand) = self.hand(def) {
             hand.mods.set(held);

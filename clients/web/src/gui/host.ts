@@ -1118,7 +1118,8 @@ export class GuiHost {
     /**
      * `/gui_pointer <id> <kind> <x> <y> [mods]` -- a hand played to window
      * `id` (an id or a handle): a `"press"`, a `"move"` or a `"release"` of the
-     * primary button at `(x, y)`.
+     * primary button at `(x, y)`, or a `"context"`, the secondary button's
+     * press, which opens the context menu of what is there.
      *
      * The host hands it to the window's gesture machine as its own pointer
      * input does, so a scripted drag *is* the drag: a move drags while the
@@ -1131,7 +1132,7 @@ export class GuiHost {
      */
     pointer(
         id: number | { id: number },
-        kind: "press" | "move" | "release",
+        kind: "press" | "move" | "release" | "context",
         x: number,
         y: number,
         mods = "",

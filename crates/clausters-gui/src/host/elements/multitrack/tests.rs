@@ -4826,3 +4826,59 @@ fn a_double_click_on_a_header_names_its_track() {
     );
     assert!(mt.in_place().is_none());
 }
+
+/// **A context menu holds what it is over and offers its kind's menu**: the
+/// secondary button over a box not held holds it alone and lists the box's
+/// own entries, then the owner's `box_menu`; over a box among several held
+/// the hold stays; over a track it holds the track and lists the
+/// `track_menu` after the track's own entries; the empty stack has neither.
+#[test]
+fn a_context_menu_holds_its_item_and_offers_its_kinds_menu() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    mt.set(
+        "box_menu",
+        &serde_json::json!([{"label": "Nudge Later", "verb": "nudge_later"}]),
+    );
+    mt.set(
+        "track_menu",
+        &serde_json::json!([{"label": "Add a Bus", "verb": "add_bus"}]),
+    );
+    mt.set("tell_marks", &Value::from(true));
+    let inp = input(&m, rect, len);
+    let last = |menu: &[crate::host::menu::Entry]| menu.last().and_then(|e| e.verb.clone());
+    // over box b, held by nothing: held alone, its menu after its own
+    let on_b = xy(&mt, &m, rect, 750.0, len, 1);
+    let menu = mt.context_held(on_b, &inp);
+    assert_eq!(mt.selected, [1]);
+    assert_eq!(last(&menu).as_deref(), Some("nudge_later"));
+    assert!(
+        menu.iter().any(crate::host::menu::Entry::is_separator),
+        "after its own entries"
+    );
+    let told = mt.take_marks();
+    assert!(
+        told.iter()
+            .any(|m| m.first() == Some(&OscType::String("marked".into()))),
+        "the owner is told what is held: {told:?}"
+    );
+    // over box a while both are held: both stay held
+    mt.selected = vec![0, 1];
+    let on_a = xy(&mt, &m, rect, 250.0, len, 0);
+    mt.context_held(on_a, &inp);
+    assert_eq!(mt.selected, [0, 1], "a menu over one of several held");
+    // over a track's header: the track held, the boxes let go
+    let at = mt.track_rects(rect, &m);
+    let header = (f64::from(rect.x) + 90.0, f64::from(at[1].y) + 2.0);
+    let menu = mt.context_held(header, &inp);
+    assert_eq!(mt.held_tracks, ["tone"]);
+    assert!(mt.selected.is_empty());
+    assert_eq!(mt.track, Some(1));
+    assert_eq!(last(&menu).as_deref(), Some("add_bus"));
+    // under the last track: the panel's own, and no kind's menu
+    let under = (f64::from(rect.x) + 4.0, f64::from(at[1].y + at[1].h) + 10.0);
+    let menu = mt.context_held(under, &inp);
+    assert_eq!(last(&menu).as_deref(), Some("compact_tracks"));
+}

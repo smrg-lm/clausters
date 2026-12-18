@@ -190,12 +190,14 @@ pub const GUI_VERB: &str = "/gui_verb";
 pub const GUI_CAPTURE: &str = "/gui_capture";
 /// `/gui_pointer <window> <kind> <x> <y> [mods]` -- a hand played to a
 /// window: a press, a move or a release of the primary button at `(x, y)`,
-/// handed to the window's gesture machine as the front's own pointer input
-/// is -- the same press, drag and release a mouse reaches, so a scripted drag
-/// *is* the drag.
+/// or a press of the secondary one, handed to the window's gesture machine
+/// as the front's own pointer input is -- the same press, drag and release a
+/// mouse reaches, so a scripted drag *is* the drag.
 ///
-/// `kind` is `"press"`, `"move"` or `"release"`; a move with the button
-/// pressed drags and one without hovers, exactly as the pointer's do. The
+/// `kind` is `"press"`, `"move"` or `"release"`, or `"context"` for the
+/// secondary button, which opens the context menu of what is under it; a
+/// move with the button pressed drags and one without hovers, exactly as the
+/// pointer's do. The
 /// point is in the window's **device pixels** -- the pixels of its
 /// framebuffer, which are a capture's ([`GUI_CAPTURE`]) -- so a script finds
 /// what to point at in the picture and points there. `mods` names the
@@ -361,6 +363,8 @@ pub enum PointerKind {
     Move,
     /// The primary button comes up.
     Release,
+    /// The secondary button goes down: the context menu of what is there.
+    Context,
 }
 
 impl PointerKind {
@@ -370,6 +374,7 @@ impl PointerKind {
             "press" => Some(Self::Press),
             "move" => Some(Self::Move),
             "release" => Some(Self::Release),
+            "context" => Some(Self::Context),
             _ => None,
         }
     }

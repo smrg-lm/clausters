@@ -229,6 +229,9 @@ pub struct Multitrack {
     /// VCA over a track, a box muted). A group's sum leaves it out and a
     /// folder's minimap greys it ([`summary`]).
     pub(super) silent: HashSet<String>,
+    /// **The boxes a lock holds**, by name -- the `locked` prop: each is
+    /// marked with a padlock where its name is.
+    pub(super) locked: HashSet<String>,
     /// **Which tracks are frozen**, by name -- the `frozen` prop, a name set
     /// as `loops` is. Given at all, a track's menu offers **Freeze** where
     /// it or a track its group holds is not frozen and plays something, and
@@ -328,6 +331,13 @@ pub struct Multitrack {
     /// `fx_ports` prop): offered by the context menu beside the strip's
     /// ports, each with the value its curve starts at.
     pub(super) fx_ports: Vec<FxPort>,
+    /// **The menu of a box's kind** (the `box_menu` prop): the owner's verbs
+    /// over the boxes held, which the context menu over a box offers after
+    /// its own entries, with the box held.
+    pub(super) box_menu: Vec<crate::host::menu::Entry>,
+    /// **The menu of a track's kind** (the `track_menu` prop): the same, over
+    /// a track, a group or a folder.
+    pub(super) track_menu: Vec<crate::host::menu::Entry>,
     /// **Whether its owner follows what the hand holds** (`tell_marks`): the
     /// boxes held are told as a roll tells its notes ([`Element::take_marks`]).
     pub(super) tell_marks: bool,
@@ -478,6 +488,7 @@ impl Default for Multitrack {
             holding: None,
             loops: Vec::new(),
             silent: HashSet::new(),
+            locked: HashSet::new(),
             frozen: None,
             naming: None,
             boxless: Vec::new(),
@@ -499,6 +510,8 @@ impl Default for Multitrack {
             colors: HashMap::new(),
             targets: HashMap::new(),
             fx_ports: Vec::new(),
+            box_menu: Vec::new(),
+            track_menu: Vec::new(),
             tell_marks: false,
             told: None,
             held_tracks: Vec::new(),
@@ -758,7 +771,7 @@ impl Element for Multitrack {
         at: (f64, f64),
         input: &Input,
     ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
-        Some((self.context_at(at, input), Events::none()))
+        Some((self.context_held(at, input), Events::none()))
     }
 
     /// What is held: an action over the selection reads it here first.

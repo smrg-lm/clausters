@@ -157,7 +157,8 @@ first, **Insert** opens time for it and moves on what is after.
 
 The **Region** menu acts on the selected boxes. A box of a group is selected
 with its group, so every verb acts on the group whole, and each verb is one
-step of the undo history.
+step of the undo history. The same menu opens with the secondary button over
+a box. A verb that finds nothing to change says so in the status bar.
 
 - **Nudge earlier**, **Nudge later** (`Alt+Left`, `Alt+Right`) move the boxes
   by one step of the grid. **Spot to the cursor** puts their start at the
@@ -169,8 +170,8 @@ step of the undo history.
   range** repeats them up to the end of the time range.
 - **Mute or unmute** (`M`).
 - **Lock** holds a box's position, its length, or everything: a locked box
-  refuses what would change what it holds, and the verbs over many boxes
-  leave it out. **Unlock** lets go.
+  shows a padlock before its name, refuses what would change what it holds,
+  and the verbs over many boxes leave it out. **Unlock** lets go.
 - **Trim to the range**, **Trim the start to the cursor**, **Trim the end to
   the cursor**. **Slip the content earlier**, **later** (`Alt+Shift+Left`,
   `Alt+Shift+Right`) slide what a box plays under it, the box staying where
@@ -241,8 +242,12 @@ step of the undo history.
   held.
 - View → Reset track heights and View → Compact tracks set every track to its
   default height, or all small enough to fit the window.
-- The secondary button opens the menu of what it is over, and only that.
-  Over a box, or a track, it shows or hides each of its curves, one at a
+- The secondary button opens the menu of what it is over, and only that,
+  holding it as a click would (a box or a track already held keeps the rest
+  of the selection, so the menu acts on all of it). Over a box it ends with
+  the **Region** menu, and over a track, a group or a folder with the
+  **Track** menu, the same entries the menu bar has. Before those, over a
+  box, or a track, it shows or hides each of its curves, one at a
   time, and adds a curve over each control it has none over (**Add Volume
   Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
   one per control of each of its effects, named by the effect and the

@@ -927,6 +927,16 @@ pub fn draw_clip_held(d: &mut Draw, cr: Rect) {
 /// from the comp's, little enough to read its take.
 const LANE_VEIL: f32 = 0.5;
 
+/// **What a box's name line says of it besides its name**, each a mark
+/// before the name ([`draw_clip_label`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ClipMarks {
+    /// A lock holds it: its position, its length or everything.
+    pub locked: bool,
+    /// It does not sound.
+    pub muted: bool,
+}
+
 /// Draws a clip's **name**, into whichever mesh is painted over its bodies.
 ///
 /// It is a separate call because a name has to read: drawn with the box, the
@@ -941,34 +951,35 @@ const LANE_VEIL: f32 = 0.5;
 /// starts there, which is the one place it must never be. It truncates with the
 /// ellipsis instead, the rule every other single line in the host follows, and
 /// a clip with no room for a glyph draws no name rather than a stray mark.
-/// **A box muted says so where its name is**: an `M` in the meter's clip
-/// red on a plate at its top left, and its label after it in the disabled
-/// text's grey -- the box is there and edited, and it does not sound.
-pub fn draw_clip_label_muted(d: &mut Draw, cr: Rect, label: &str) {
+///
+/// **A box's name, and what its marks say of it**, at its top left on the
+/// plates a caption is drawn on. **A box locked** has a padlock first, in the
+/// name's ink -- an edit of what the lock holds is refused, and the mark
+/// says so before the hand tries. **A box muted** has an `M` in the meter's
+/// clip red, and its name in the disabled text's grey -- the box is there
+/// and edited, and it does not sound. The name follows the marks, as long
+/// as the box has room for it.
+pub fn draw_clip_label(d: &mut Draw, cr: Rect, label: &str, marks: ClipMarks) {
     let (pad, scale) = (d.m.pad, d.m.caption_scale);
-    let red = d.theme.meter_clip;
-    let Some(mark) =
-        super::plate_text(d, "M", cr.x + pad, cr.y + pad, cr.w - 2.0 * pad, scale, red)
-    else {
-        return;
+    let ink = if marks.muted {
+        d.theme.text_disabled
+    } else {
+        d.theme.text
     };
-    // the label's plate a pad clear of the mark's
-    let x = mark.x + mark.w + pad * 1.5;
-    let grey = d.theme.text_disabled;
-    super::plate_text(d, label, x, cr.y + pad, cr.x + cr.w - pad - x, scale, grey);
-}
-
-pub fn draw_clip_label(d: &mut Draw, cr: Rect, label: &str) {
-    let (pad, scale, color) = (d.m.pad, d.m.caption_scale, d.theme.text);
-    super::plate_text(
-        d,
-        label,
-        cr.x + pad,
-        cr.y + pad,
-        cr.w - 2.0 * pad,
-        scale,
-        color,
-    );
+    let lock = super::controls::icon("lock", 'L').to_string();
+    let shown = [
+        (marks.locked, lock.as_str(), ink),
+        (marks.muted, "M", d.theme.meter_clip),
+    ];
+    let (mut x, end) = (cr.x + pad, cr.x + cr.w - pad);
+    for (_, mark, color) in shown.into_iter().filter(|(on, ..)| *on) {
+        let Some(plate) = super::plate_text(d, mark, x, cr.y + pad, end - x, scale, color) else {
+            return;
+        };
+        // the next plate a pad clear of this one's
+        x = plate.x + plate.w + pad * 1.5;
+    }
+    super::plate_text(d, label, x, cr.y + pad, end - x, scale, ink);
 }
 
 /// The **source** sample position an x pixel of a clip's body falls on: the
@@ -1406,6 +1417,7 @@ mod tests {
             &mut Draw::new(&mut over, &metrics, &Theme::default()),
             cr,
             "a",
+            ClipMarks::default(),
         );
         assert!(!over.is_empty(), "the name draws over the bodies");
     }
@@ -1420,12 +1432,22 @@ mod tests {
         let narrow = Rect::new(0.0, 0.0, 40.0, 40.0);
 
         let mut full = Mesh::new();
-        draw_clip_label(&mut Draw::new(&mut full, &metrics, &theme), wide, "a take");
+        draw_clip_label(
+            &mut Draw::new(&mut full, &metrics, &theme),
+            wide,
+            "a take",
+            ClipMarks::default(),
+        );
         let right = |m: &Mesh| m.positions().map(|(x, _)| x).fold(f32::MIN, f32::max);
         assert!(right(&full) <= wide.w, "a name that fits stays put");
 
         let mut cut = Mesh::new();
-        draw_clip_label(&mut Draw::new(&mut cut, &metrics, &theme), narrow, "a take");
+        draw_clip_label(
+            &mut Draw::new(&mut cut, &metrics, &theme),
+            narrow,
+            "a take",
+            ClipMarks::default(),
+        );
         assert!(!cut.is_empty(), "a narrow clip still says what it can");
         assert!(
             right(&cut) <= narrow.w,
@@ -1440,6 +1462,7 @@ mod tests {
             &mut Draw::new(&mut none, &metrics, &theme),
             Rect::new(0.0, 0.0, 2.0, 40.0),
             "a take",
+            ClipMarks::default(),
         );
         assert!(none.is_empty(), "a sliver of a clip draws no name");
     }
@@ -1452,18 +1475,62 @@ mod tests {
         let theme = Theme::default();
         let cr = Rect::new(0.0, 0.0, 400.0, 40.0);
         let mut muted = Mesh::new();
-        draw_clip_label_muted(&mut Draw::new(&mut muted, &metrics, &theme), cr, "a take");
+        let marks = ClipMarks {
+            muted: true,
+            ..ClipMarks::default()
+        };
+        draw_clip_label(
+            &mut Draw::new(&mut muted, &metrics, &theme),
+            cr,
+            "a take",
+            marks,
+        );
         let inks: Vec<_> = muted.colors_by_y().map(|(_, c)| c).collect();
         assert!(inks.contains(&theme.meter_clip), "the red mark");
         assert!(inks.contains(&theme.text_disabled), "the name, greyed");
         let right = muted.positions().map(|(x, _)| x).fold(f32::MIN, f32::max);
         let mut plain = Mesh::new();
-        draw_clip_label(&mut Draw::new(&mut plain, &metrics, &theme), cr, "a take");
+        draw_clip_label(
+            &mut Draw::new(&mut plain, &metrics, &theme),
+            cr,
+            "a take",
+            ClipMarks::default(),
+        );
         let plain_right = plain.positions().map(|(x, _)| x).fold(f32::MIN, f32::max);
         assert!(
             right > plain_right && right <= cr.w,
             "the name moves past the mark"
         );
+    }
+
+    /// **A box locked is marked where its name is**: a padlock first, in
+    /// the name's ink, and its name after it, still inside the box.
+    #[test]
+    fn a_locked_box_is_marked_with_a_padlock_before_its_name() {
+        let metrics = Metrics::default();
+        let theme = Theme::default();
+        let cr = Rect::new(0.0, 0.0, 400.0, 40.0);
+        let right = |marks: ClipMarks| {
+            let mut mesh = Mesh::new();
+            draw_clip_label(
+                &mut Draw::new(&mut mesh, &metrics, &theme),
+                cr,
+                "a take",
+                marks,
+            );
+            mesh.positions().map(|(x, _)| x).fold(f32::MIN, f32::max)
+        };
+        let locked = ClipMarks {
+            locked: true,
+            ..ClipMarks::default()
+        };
+        let both = ClipMarks {
+            muted: true,
+            ..locked
+        };
+        let (plain, locked, both) = (right(ClipMarks::default()), right(locked), right(both));
+        assert!(locked > plain, "the name moves past the padlock");
+        assert!(both > locked && both <= cr.w, "and past the M after it");
     }
 
     #[test]

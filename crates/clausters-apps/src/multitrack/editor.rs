@@ -769,6 +769,18 @@ impl WindowFile {
     }
 }
 
+/// **Who drew an edit before the owner applied it**, which says what the
+/// answer corrects ([`MultitrackEditor::landed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Drawn {
+    /// A hand on the multitrack, whose picture already shows what it moved:
+    /// only what the owner works out from that is corrected.
+    Hand,
+    /// The owner, for a verb, a panel's field or a policy: the window drew
+    /// nothing, so whatever the edit changed in its picture is corrected.
+    Owner,
+}
+
 /// What an unsaved reading was read at ([`MultitrackEditor::unsaved_at`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DirtyKey {
@@ -3408,21 +3420,40 @@ impl MultitrackEditor {
         self.exclusive_solo(&mut payloads);
         // and the quick link's mix
         self.quick_mix(&mut payloads);
-        self.edited(payloads, label, out)
+        self.landed(payloads, label, Drawn::Hand, out)
     }
 
-    /// **Applies `payloads` as one edit labelled `label`**: recorded with the
-    /// payloads that put it back, the version moved, and answered with what
-    /// the owner works out from it when that moved.
+    /// **Applies `payloads` as one edit labelled `label`**, which the
+    /// window did not draw -- a verb, a panel's field, a policy -- so the
+    /// window is corrected with its whole picture when the edit moved it
+    /// ([`landed`](Self::landed)).
     fn edited(
         &mut self,
         payloads: Vec<Value>,
         label: String,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
-        // **What the owner works out from what the hand moved**, before the
-        // edit: see `derived` below.
-        let before = self.widget.map(|id| self.derived(id));
+        self.landed(payloads, label, Drawn::Owner, out)
+    }
+
+    /// **Applies `payloads` as one edit labelled `label`**: recorded with the
+    /// payloads that put it back, the version moved, and answered with what
+    /// the window is not drawing yet: after a hand's gesture, what the owner
+    /// works out from what the hand moved; after an edit the window did not
+    /// draw, everything the edit changed.
+    fn landed(
+        &mut self,
+        payloads: Vec<Value>,
+        label: String,
+        drawn: Drawn,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        // **What the window will not draw by itself**, before the edit: see
+        // `derived` below, or the whole picture when no hand drew it.
+        let before = self.widget.map(|id| match drawn {
+            Drawn::Hand => self.derived(id),
+            Drawn::Owner => self.picture(id),
+        });
         let marks = self.ruler_marks();
         // **The gesture lands whole or not at all** (`domain::edit_all`): an
         // edit of it refused leaves the multitrack as it was, and the window
@@ -3487,7 +3518,10 @@ impl MultitrackEditor {
         let resent = self.told.as_ref().is_some_and(|told| *told != self.names());
         let corrections = match (moved && !resent, before, self.widget) {
             (true, Some(before), Some(id)) => {
-                let after = self.derived(id);
+                let after = match drawn {
+                    Drawn::Hand => self.derived(id),
+                    Drawn::Owner => self.picture(id),
+                };
                 if after == before {
                     Vec::new()
                 } else {
@@ -4426,6 +4460,30 @@ mod tests {
                 .unwrap()
                 .contains(region_verbs::NO_GRID)
         );
+    }
+
+    /// **A verb's edit is drawn by the owner**: the window drew nothing of
+    /// it, so the answer corrects the boxes where the edit put them. A nudge
+    /// from the menu moved the region and left its box where it was.
+    #[test]
+    fn a_verb_corrects_the_boxes_it_moved() {
+        let mut ed = editor();
+        ed.event(&event(40, 1, 1, "marked", vec![json!("12")]), 1);
+        let out = menu(&mut ed, "nudge_later", 2);
+        let Some(Answer::Push { corrections, .. }) = out.answer else {
+            panic!("the window is corrected: {:?}", out.answer);
+        };
+        let clips = corrections
+            .iter()
+            .find(|c| c.widget == 40)
+            .and_then(|c| c.props.get("clips").cloned())
+            .expect("the boxes corrected");
+        let clips = clips.as_array().expect("a flat list");
+        let at = clips
+            .chunks(7)
+            .find(|c| c[0] == json!("12"))
+            .map(|c| c[2].as_f64().unwrap_or_default());
+        assert_eq!(at, Some(crate::DEFAULT_GRID * SR), "box 12 one step later");
     }
 
     /// **The verbs over the boxes held, by the window and by a script**: a

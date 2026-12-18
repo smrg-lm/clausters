@@ -209,6 +209,10 @@ pub fn window(w: &Window<'_>) -> Value {
     multitrack.insert("type".into(), json!("multitrack"));
     multitrack.insert("id".into(), json!(w.widget));
     multitrack.extend(multitrack_props(w));
+    // **what the secondary button opens over a box and over a track**: the
+    // bar's Region and Track menus, which no edit changes, so they are in
+    // the definition and never in a correction
+    multitrack.extend(chrome::item_menus(App::Multitrack));
     // the window over the tracks, kept in the multitrack's file
     crate::chrome::remember(&mut multitrack, "tracks", crate::chrome::Kept::Document);
     let mut children = vec![ruler(w), Value::Object(multitrack)];

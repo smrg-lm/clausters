@@ -208,7 +208,11 @@ impl MultitrackEditor {
         };
         let done = self.region_edits(tag, &ids, args);
         Some(match done {
-            Ok((intents, _)) if intents.is_empty() => (None, Vec::new()),
+            // **a verb that changes nothing says so**, as a refusal does: a
+            // menu entry that silently does nothing reads as broken
+            Ok((intents, label)) if intents.is_empty() => {
+                (Some(format!("{label}: nothing changes")), Vec::new())
+            }
             Ok((intents, label)) => {
                 let payloads = intents
                     .iter()

@@ -64,7 +64,8 @@ class WindowVerbs:
 
     def pointer(self, kind: str, x: float, y: float, mods: str = "") -> bool:
         """**A hand played to the window**: a ``"press"``, ``"move"`` or
-        ``"release"`` at ``(x, y)`` in its device pixels, with ``mods`` held --
+        ``"release"`` at ``(x, y)`` in its device pixels, or a ``"context"``
+        (the secondary button, which opens a context menu), with ``mods`` held --
         `clausters.gui.host.GuiHost.pointer` on this editor's window. What it
         edits arrives as a gesture's edit does, through the event loop.
 

@@ -274,6 +274,122 @@ pub fn menu(app: App, files: bool, saves: bool) -> Value {
     verbs::titled(entries(app, files, saves))
 }
 
+/// **The multitrack's Track menu**: the verbs over the tracks held -- what
+/// a track is and holds, how it is linked and soloed, its timebase, its
+/// automation and its take lanes -- then the timeline's sections and the
+/// mixer's snapshots, and the templates.
+fn track_menu(app: App) -> Vec<Value> {
+    vec![
+        entry(app, "add_track"),
+        sep(),
+        entry(app, "add_bus"),
+        entry(app, "make_group"),
+        entry(app, "make_folder"),
+        entry(app, "set_folder"),
+        entry(app, "folder_sum"),
+        entry(app, "fold"),
+        sep(),
+        entry(app, "make_link"),
+        entry(app, "make_vca"),
+        entry(app, "quick_link"),
+        sep(),
+        entry(app, "solo_exclusive"),
+        sep(),
+        sub(
+            "Timebase",
+            vec![
+                entry(app, "track_timebase_time"),
+                entry(app, "track_timebase_beats"),
+                entry(app, "track_timebase_stretched"),
+            ],
+        ),
+        sub(
+            "Automation",
+            [
+                "automation_off",
+                "automation_read",
+                "automation_touch",
+                "automation_latch",
+                "automation_write",
+                "automation_trim",
+            ]
+            .map(|v| entry(app, v))
+            .to_vec(),
+        ),
+        entry(app, "record_inputs"),
+        sep(),
+        sub(
+            "Curves",
+            [
+                "curve_enable",
+                "curve_remove",
+                "add_trim",
+                "coalesce_trims",
+                "make_curve_region",
+                "copy_curve_regions",
+                "link_curve_regions",
+                "unlink_curve_regions",
+                "dissolve_curve_regions",
+            ]
+            .map(|v| entry(app, v))
+            .to_vec(),
+        ),
+        sub(
+            "Take lanes",
+            [
+                "play_lane",
+                "next_alternate",
+                "explode_lanes",
+                "collapse_tracks",
+                "crop_to_comp",
+                "show_lanes",
+            ]
+            .map(|v| entry(app, v))
+            .to_vec(),
+        ),
+        sep(),
+        sub(
+            "Sections",
+            [
+                "add_section",
+                "copy_section",
+                "delete_section",
+                "flatten_chain",
+            ]
+            .map(|v| entry(app, v))
+            .to_vec(),
+        ),
+        sub(
+            "Snapshots",
+            ["take_snapshot", "recall_snapshot"]
+                .map(|v| entry(app, v))
+                .to_vec(),
+        ),
+        sep(),
+        entry(app, "save_template"),
+        entry(app, "add_from_template"),
+    ]
+}
+
+/// **The menus of the multitrack's items**, which the secondary button
+/// opens over one, held: over a box, the Region menu; over a track, a group
+/// or a folder, the Track menu -- the bar's own lists, in its words, so the
+/// two never differ (`docs/app-behavior.md`, "A context menu is its
+/// item's"). The multitrack widget's `box_menu` and `track_menu` props.
+#[must_use]
+pub fn item_menus(app: App) -> Map<String, Value> {
+    let mut out = Map::new();
+    out.insert(
+        "box_menu".into(),
+        verbs::titled(Value::Array(region_menu(app))),
+    );
+    out.insert(
+        "track_menu".into(),
+        verbs::titled(Value::Array(track_menu(app))),
+    );
+    out
+}
+
 /// **The multitrack's Region menu**: the verbs over the boxes held, in
 /// the order of use -- where they are, copies of them, what holds them, what
 /// they show and read, and what they are related to.
@@ -566,99 +682,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         ));
     }
     if app == App::Multitrack {
-        bar.push(sub(
-            "Track",
-            vec![
-                entry(app, "add_track"),
-                sep(),
-                entry(app, "add_bus"),
-                entry(app, "make_group"),
-                entry(app, "make_folder"),
-                entry(app, "set_folder"),
-                entry(app, "folder_sum"),
-                entry(app, "fold"),
-                sep(),
-                entry(app, "make_link"),
-                entry(app, "make_vca"),
-                entry(app, "quick_link"),
-                sep(),
-                entry(app, "solo_exclusive"),
-                sep(),
-                sub(
-                    "Timebase",
-                    vec![
-                        entry(app, "track_timebase_time"),
-                        entry(app, "track_timebase_beats"),
-                        entry(app, "track_timebase_stretched"),
-                    ],
-                ),
-                sub(
-                    "Automation",
-                    [
-                        "automation_off",
-                        "automation_read",
-                        "automation_touch",
-                        "automation_latch",
-                        "automation_write",
-                        "automation_trim",
-                    ]
-                    .map(|v| entry(app, v))
-                    .to_vec(),
-                ),
-                entry(app, "record_inputs"),
-                sep(),
-                sub(
-                    "Curves",
-                    [
-                        "curve_enable",
-                        "curve_remove",
-                        "add_trim",
-                        "coalesce_trims",
-                        "make_curve_region",
-                        "copy_curve_regions",
-                        "link_curve_regions",
-                        "unlink_curve_regions",
-                        "dissolve_curve_regions",
-                    ]
-                    .map(|v| entry(app, v))
-                    .to_vec(),
-                ),
-                sub(
-                    "Take lanes",
-                    [
-                        "play_lane",
-                        "next_alternate",
-                        "explode_lanes",
-                        "collapse_tracks",
-                        "crop_to_comp",
-                        "show_lanes",
-                    ]
-                    .map(|v| entry(app, v))
-                    .to_vec(),
-                ),
-                sep(),
-                sub(
-                    "Sections",
-                    [
-                        "add_section",
-                        "copy_section",
-                        "delete_section",
-                        "flatten_chain",
-                    ]
-                    .map(|v| entry(app, v))
-                    .to_vec(),
-                ),
-                sub(
-                    "Snapshots",
-                    ["take_snapshot", "recall_snapshot"]
-                        .map(|v| entry(app, v))
-                        .to_vec(),
-                ),
-                sep(),
-                entry(app, "save_template"),
-                entry(app, "add_from_template"),
-            ],
-        ));
+        bar.push(sub("Track", track_menu(app)));
         // the verbs over the boxes held, after the tracks, as the field
         // keeps its clip menu
         bar.push(sub("Region", region_menu(app)));

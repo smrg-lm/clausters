@@ -32,7 +32,8 @@ from pathlib import Path
 # clipboard-paste, trash; the file dialog's tools, folder-plus, pencil,
 # trash, upload, folder-up and download, and a tree's new file,
 # file-plus; its hidden files' switch, eye and
-# eye-off; the status bar's switch between light and dark, sun-moon).
+# eye-off; the status bar's switch between light and dark, sun-moon; a
+# locked box's mark, lock).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
     "audio-waveform",
@@ -40,7 +41,7 @@ SUBSET = [
     "circle", "clipboard-paste", "copy", "download", "ellipsis-vertical",
     "eraser", "eye", "eye-off", "file-plus", "file-text", "folder", "folder-open", "folder-plus", "folder-up",
     "grip-vertical", "house",
-    "keyboard-music", "layers", "list-video", "magnet", "menu", "minus",
+    "keyboard-music", "layers", "list-video", "lock", "magnet", "menu", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rotate-ccw", "scissors", "search", "skip-back",
     "skip-forward", "square", "sun-moon", "trash", "unfold-horizontal", "upload", "x",

@@ -647,6 +647,22 @@ pub fn silent(multitrack: &Multitrack) -> String {
         .join(" ")
 }
 
+/// **The boxes a lock holds**, by name, space separated: the `locked`
+/// prop, which marks each with a padlock where its name is. A lock of the
+/// position, of the length or of everything is one mark: what it refuses
+/// is said when an edit reaches it. Every take lane's boxes are named, as
+/// for [`routes`].
+pub fn locked(multitrack: &Multitrack) -> String {
+    multitrack
+        .tracks
+        .iter()
+        .flat_map(|t| t.take_lanes.iter().flat_map(|l| l.regions.iter()))
+        .filter(|r| r.lock.holds_any())
+        .map(|r| r.id.0.to_string())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// **The boxes not played at unity**, as flat `name level` pairs: the
 /// linear gain each plays its samples at, which a box's samples are drawn
 /// at. The fade layer's top says it too, but only up to unity, and a box
@@ -1049,6 +1065,7 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("routes".into(), Value::Array(routes(multitrack)));
     out.insert("levels".into(), Value::Array(levels(multitrack)));
     out.insert("silent".into(), json!(silent(multitrack)));
+    out.insert("locked".into(), json!(locked(multitrack)));
     out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
     out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("targets".into(), Value::Array(targets(multitrack)));

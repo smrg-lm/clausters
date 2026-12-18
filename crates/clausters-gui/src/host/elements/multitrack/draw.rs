@@ -423,12 +423,12 @@ impl Multitrack {
             } else {
                 std::borrow::Cow::Borrowed(clip.shown())
             };
-            // a box muted is marked where its name is
-            if self.silent.contains(&clip.name) {
-                track::draw_clip_label_muted(d, cr, &label);
-            } else {
-                track::draw_clip_label(d, cr, &label);
-            }
+            // a box locked or muted is marked where its name is
+            let marks = track::ClipMarks {
+                locked: self.locked.contains(&clip.name),
+                muted: self.silent.contains(&clip.name),
+            };
+            track::draw_clip_label(d, cr, &label, marks);
             if self.selected.contains(&n) {
                 track::draw_clip_held(d, cr);
             }

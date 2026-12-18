@@ -58,31 +58,36 @@ const REMOVE: &str = "curve_remove";
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
 
+/// **What the secondary button is over**, which says what its menu offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    /// A box, by its index among the clips.
+    Box(usize),
+    /// A track, a group or a folder, by its index, from its header, its
+    /// row, a take lane of it or one of its automation rows -- that curve's
+    /// own row, by its index among the curves, when it is one.
+    Track(usize, Option<usize>),
+    /// The stack's empty space, under the last track.
+    Stack,
+}
+
 impl Multitrack {
-    /// **The menu at `at`**, of what is under it alone: over a box, that
-    /// box's curves; over a track or one of its automation rows or take
-    /// lanes, the track's curves and its group; under the last track, the
-    /// panel's: a new track, group or folder, and the rows' heights.
-    pub(super) fn context_at(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
+    /// **The item under `at`**: a box first, then the track whose column,
+    /// row, take lane or automation row it is, or the empty stack.
+    fn item_at(&self, at: (f64, f64), input: &Input) -> Item {
         if let Some((clip, _)) = self.box_at(input, at) {
-            let owner = &self.clips[clip].name;
-            let mut out = self.curve_checks(&self.layers, owner, "No clip automation");
-            out.extend(self.curve_switches(&self.layers, owner));
-            out.extend(self.curve_offers(&self.layers, owner));
-            return out;
+            return Item::Box(clip);
         }
         // a nesting column is its track's, down every row it holds
         let column = self.column_at(input, at).map(|(i, _)| i);
+        let row = column.map_or_else(|| self.row_kind(input, at.1), |_| None);
         // **a curve's own row is that curve's first**: whether it drives
         // what it targets, and its removal, then its track's menu
-        let curve_row = match column.map_or_else(|| self.row_kind(input, at.1), |_| None) {
-            Some(stack::Row::Curve(n)) => self.curves.get(n),
+        let curve = match row {
+            Some(stack::Row::Curve(n)) if n < self.curves.len() => Some(n),
             _ => None,
         };
-        let track = match column
-            .map(stack::Row::TrackRow)
-            .or(self.row_kind(input, at.1))
-        {
+        let track = match column.map(stack::Row::TrackRow).or(row) {
             Some(stack::Row::TrackRow(i)) => Some(i),
             Some(stack::Row::Curve(n)) => self
                 .curves
@@ -94,15 +99,84 @@ impl Multitrack {
                 .and_then(|l| self.tracks.iter().position(|t| t.name == l.track)),
             None => None,
         };
-        let Some(i) = track else {
-            return vec![
-                Entry::action("New Track", &format!("{ADD_TRACK}:{}", self.tracks.len())),
-                Entry::action("New Group", MAKE_GROUP),
-                Entry::action("New Folder", MAKE_FOLDER),
-                Entry::separator(),
-                Entry::action("Reset Track Heights", RESET_HEIGHTS),
-                Entry::action("Compact Tracks", COMPACT),
-            ];
+        track.map_or(Item::Stack, |i| Item::Track(i, curve))
+    }
+
+    /// **The menu at `at`, with what it is over held**, as a click holds it:
+    /// a box not held is held alone, a track not held is held alone with
+    /// what a folder holds, and what is held already stays held, so a menu
+    /// over one of several boxes acts on all of them. Its own entries
+    /// ([`context_at`](Self::context_at)), then the menu of its kind, which
+    /// the owner gave (`box_menu`, `track_menu`): the bar's own list, whose
+    /// verbs act on what is held. The owner is told what is held before a
+    /// pick reaches it ([`Element::take_marks`]).
+    pub(super) fn context_held(&mut self, at: (f64, f64), input: &Input) -> Vec<Entry> {
+        let item = self.item_at(at, input);
+        let kind = match item {
+            Item::Box(clip) => {
+                if !self.selected.contains(&clip) {
+                    self.selected = vec![clip];
+                    self.held_tracks.clear();
+                }
+                self.box_menu.clone()
+            }
+            Item::Track(i, _) => {
+                let name = self.tracks[i].name.clone();
+                if !self.held_tracks.contains(&name) {
+                    // **a folder holds the tracks it holds with it**, as a
+                    // press on its header holds them
+                    let mut group = vec![name.clone()];
+                    if self.is_folder(&name) {
+                        group.extend(self.held_by(&name));
+                    }
+                    self.held_tracks = group;
+                    self.selected.clear();
+                }
+                self.track = Some(i);
+                self.track_menu.clone()
+            }
+            Item::Stack => Vec::new(),
+        };
+        let mut out = self.context_of(item);
+        if !kind.is_empty() {
+            if !out.is_empty() {
+                out.push(Entry::separator());
+            }
+            out.extend(kind);
+        }
+        out
+    }
+
+    /// **The menu at `at`**, of what is under it alone: over a box, that
+    /// box's curves; over a track or one of its automation rows or take
+    /// lanes, the track's curves and its group; under the last track, the
+    /// panel's: a new track, group or folder, and the rows' heights.
+    #[cfg(test)]
+    pub(super) fn context_at(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
+        self.context_of(self.item_at(at, input))
+    }
+
+    /// The entries of `item`'s own ([`context_at`](Self::context_at)).
+    fn context_of(&self, item: Item) -> Vec<Entry> {
+        let (i, curve_row) = match item {
+            Item::Box(clip) => {
+                let owner = &self.clips[clip].name;
+                let mut out = self.curve_checks(&self.layers, owner, "No clip automation");
+                out.extend(self.curve_switches(&self.layers, owner));
+                out.extend(self.curve_offers(&self.layers, owner));
+                return out;
+            }
+            Item::Stack => {
+                return vec![
+                    Entry::action("New Track", &format!("{ADD_TRACK}:{}", self.tracks.len())),
+                    Entry::action("New Group", MAKE_GROUP),
+                    Entry::action("New Folder", MAKE_FOLDER),
+                    Entry::separator(),
+                    Entry::action("Reset Track Heights", RESET_HEIGHTS),
+                    Entry::action("Compact Tracks", COMPACT),
+                ];
+            }
+            Item::Track(i, curve) => (i, curve.and_then(|n| self.curves.get(n))),
         };
         let owner = &self.tracks[i].name;
         // **a new row above or below it**, at its level

@@ -389,9 +389,30 @@ code that keeps it lives.
   heights); over a file, what is done to it; over a file list's empty
   space, what is done to the folder shown. What acts on something else is
   in the menu bar, or in that thing's own menu, and a menu with nothing of
-  its item's does not open (`Multitrack::context_at`, `Files::context_menu`).
+  its item's does not open (`Multitrack::context_held`, `Files::context_menu`).
   *(Decided 2026-12-12: a box's and a track's menus offered a new track and
   the heights of every row.)*
+- **A context menu holds its item, and ends with the bar's menu of its
+  kind.** The press holds what it is over as a click does (a box or a track
+  already held keeps the rest of what is held), the owner is told before a
+  pick reaches it, and after the item's own entries comes the menu bar's
+  list for that kind of item, the same list the application gave the bar
+  (over a box, the multitrack's Region menu; over a track, a group or a
+  folder, its Track menu), shown available or not as the bar shows it
+  (`chrome::item_menus`). *(Asked by the user 2026-12-17: a box's, a track's,
+  a group's and a folder's menus offered none of their menu bar's verbs.)*
+- **A verb that changes nothing says so.** A menu entry, a key or a tool whose
+  verb finds nothing to change answers with why on the status bar, as a
+  refusal does, rather than doing nothing silently. *(Found 2026-12-17: an
+  Unlock over boxes not locked, a split at the transients over a box with
+  none, said nothing.)*
+- **An edit the window did not draw is drawn by its owner.** A hand's
+  gesture is already in the picture when the owner applies it, so its answer
+  corrects only what the owner works out from it; a verb, a panel's field or
+  a policy changes a picture nobody drew, so its answer corrects everything
+  the edit changed (`MultitrackEditor::landed`). *(Found 2026-12-17: a nudge
+  and a lock from the Region menu changed the multitrack and left its boxes
+  drawn where they were.)*
 - **What is selected is selected by the same keys everywhere.** A click
   selects what it lands on alone; **Ctrl** and a click adds it or takes it
   out; **Shift** and a click takes the range to it: in a list the rows

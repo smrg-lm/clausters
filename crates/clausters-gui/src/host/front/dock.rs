@@ -835,7 +835,7 @@ pub(crate) trait Docked: Front {
         let layout = &mut shell.layout;
         let motion = layout.moved(x, y);
         let to = match kind {
-            PointerKind::Move => motion.to.map(|(def, _)| def),
+            PointerKind::Move | PointerKind::Context => motion.to.map(|(def, _)| def),
             PointerKind::Press => layout.pressed(),
             PointerKind::Release => layout.released(),
         };

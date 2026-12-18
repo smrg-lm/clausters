@@ -95,6 +95,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         resting: parse_names(props, "resting"),
         loops: parse_names(props, "loops"),
         silent: parse_names(props, "silent").into_iter().collect(),
+        locked: parse_names(props, "locked").into_iter().collect(),
         frozen: props.get("frozen").map(names_of),
         naming: None,
         boxless: parse_names(props, "boxless"),
@@ -122,6 +123,14 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
+        box_menu: props
+            .get("box_menu")
+            .map(crate::host::menu::parse)
+            .unwrap_or_default(),
+        track_menu: props
+            .get("track_menu")
+            .map(crate::host::menu::parse)
+            .unwrap_or_default(),
         tell_marks: props
             .get("tell_marks")
             .and_then(parse::truthy)
@@ -873,6 +882,10 @@ impl Multitrack {
                 self.silent = names_of(v).into_iter().collect();
                 true
             }
+            "locked" => {
+                self.locked = names_of(v).into_iter().collect();
+                true
+            }
             "frozen" => {
                 self.frozen = (!v.is_null()).then(|| names_of(v));
                 true
@@ -946,6 +959,14 @@ impl Multitrack {
             }
             "fx_ports" => {
                 self.fx_ports = parse_fx_ports(Some(v));
+                true
+            }
+            "box_menu" => {
+                self.box_menu = crate::host::menu::parse(v);
+                true
+            }
+            "track_menu" => {
+                self.track_menu = crate::host::menu::parse(v);
                 true
             }
             // **The takes drawn from their files**, replaced whole

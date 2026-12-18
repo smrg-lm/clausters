@@ -39,14 +39,17 @@ What to do in the window:
   while it plays and the hand is what is heard while it holds; let go and the
   curve has it again, with nothing written. The **tone** track's pan dial
   follows its pan curve the same way.
-- **The secondary button over a track** opens its **context menu**: each of
-  its curves, to show or hide one at a time -- the `A` shows or hides them
-  all -- a track added under it, and the rows' heights as a whole: **Reset
-  track heights** takes every zoom back, **Compact tracks** fits the stack.
-  Over a box, the menu lists **the box's own curves**. Below the curves, the
+- **The secondary button over a track** opens its **context menu**, holding
+  the track as a click does: each of its curves, to show or hide one at a
+  time -- the `A` shows or hides them all -- a track added above or below it,
+  then the **Track** menu of the bar. Over a box, it holds the box and lists
+  **the box's own curves**, then the **Region** menu: pick *Lock > Lock the
+  Position* and a padlock comes before the box's name. Below the curves, the
   menu offers **a curve over each port** the track or the box has none over:
   *Add Volume Curve*, *Add Pan Curve*, *Add Width Curve*, *Add Mute Curve*. A
-  mute's curve only steps: a point dragged lands on off or on.
+  mute's curve only steps: a point dragged lands on off or on. Under the last
+  track, the menu adds a track and sets the rows' heights as a whole: **Reset
+  track heights** takes every zoom back, **Compact tracks** fits the stack.
 - **The menu bar** names every verb of the window -- File, Edit, View,
   Transport, Track, Help -- with its key beside it, and the **toolbar** under
   it holds the transport and Split, Join and Quantize. A tool acts on what the

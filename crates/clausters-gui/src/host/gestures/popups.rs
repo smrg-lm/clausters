@@ -878,13 +878,25 @@ impl Gestures {
             own_context(host, ctx, &mut out, cx, cy)
                 .or_else(|| host.context_at(def_id, ctx.fb_w, ctx.fb_h, cx, cy))
         };
-        let Some((owner, entries)) = found else {
+        // **what the press held under the menu is told**, as a click's
+        // hold is, before a pick reaches the owner
+        super::effects::tell_marks(host, &mut out, def_id);
+        let Some((owner, mut entries)) = found else {
             if closed || !out.is_empty() {
                 out.push(GestureEffect::Redraw(def_id));
                 return Some(out);
             }
             return None;
         };
+        // **an element's menu that lists the window's verbs shows them as
+        // the bar does**: available or not, checked or not, as they read now
+        if let Owner::Own(_) = owner {
+            host.clipboard.refresh();
+            host.action_entries(
+                menubar::owner_of(host.window_def(def_id), def_id),
+                &mut entries,
+            );
+        }
         // A field's edit menu edits that field, so the field takes the focus
         // its menu acts on -- the caret and the selection show while it is up.
         if let Owner::Edit(id) = owner {
