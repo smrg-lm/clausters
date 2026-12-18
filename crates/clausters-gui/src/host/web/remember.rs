@@ -13,6 +13,7 @@
 //! and each read starts the copy's read again, so what another tab wrote
 //! is seen from the read after it.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::host::remember::{Merge, Record};
@@ -26,6 +27,11 @@ pub struct PageRecord {
     /// The changes not written to the storage yet, the first one being
     /// written; the one write under way takes the rest after it.
     waiting: Arc<Mutex<Vec<Merge>>>,
+    /// **How many changes this run has made to the copy held**: a read of
+    /// the storage started before one of them is older than the copy, even
+    /// where the change's write has already landed by the time the read
+    /// does, and is not taken.
+    changed: Arc<AtomicU64>,
     /// The file's path in the page's storage.
     path: String,
 }
@@ -37,6 +43,7 @@ impl PageRecord {
         let record = Self {
             held: Arc::default(),
             waiting: Arc::default(),
+            changed: Arc::default(),
             path: format!("/{name}"),
         };
         let held = record.held.clone();
@@ -56,12 +63,17 @@ impl Record for PageRecord {
     /// the next read after it lands.
     fn read(&self) -> Option<Vec<u8>> {
         let (held, waiting, path) = (self.held.clone(), self.waiting.clone(), self.path.clone());
+        let changed = self.changed.clone();
+        let since = changed.load(Ordering::SeqCst);
         wasm_bindgen_futures::spawn_local(async move {
             let Ok(bytes) = read_opfs(&path).await else {
                 return;
             };
-            // a write under way is newer than what was read
-            if waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+            // a write under way, or a change made since the read started,
+            // is newer than what was read
+            if waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+                && changed.load(Ordering::SeqCst) == since
+            {
                 *held.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
             }
         });
@@ -69,6 +81,7 @@ impl Record for PageRecord {
     }
 
     fn write(&self, bytes: Vec<u8>) -> Result<(), String> {
+        self.changed.fetch_add(1, Ordering::SeqCst);
         *self.held.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes.clone());
         let path = self.path.clone();
         wasm_bindgen_futures::spawn_local(async move {
@@ -80,6 +93,7 @@ impl Record for PageRecord {
     }
 
     fn update(&self, merge: Merge) -> Result<(), String> {
+        self.changed.fetch_add(1, Ordering::SeqCst);
         {
             let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
             let bytes = merge(held.as_deref());
@@ -109,7 +123,10 @@ impl Record for PageRecord {
                 let bytes = bytes.unwrap_or_default();
                 if let Err(e) = write_opfs(&path, &bytes).await {
                     crate::host::diag::warn!("{path}: not kept in the page's storage: {e}");
-                } else {
+                } else if waiting.lock().unwrap_or_else(|e| e.into_inner()).len() == count {
+                    // the copy is what the storage holds now, another tab's
+                    // changes and all -- unless a change came while it was
+                    // written, which the copy already holds and this does not
                     *held.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
                 }
                 // what came while it was written goes with the next round
