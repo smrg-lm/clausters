@@ -333,6 +333,7 @@
         0.0,
         1.0
       ],
+      "levels": [],
       "loops": "",
       "notes": [],
       "off": "",
@@ -381,6 +382,7 @@
       "rates": [],
       "resting": "",
       "routes": [],
+      "silent": "1",
       "snaps": [],
       "targets": [],
       "tracks": [
@@ -525,6 +527,7 @@
         0.0,
         1.0
       ],
+      "levels": [],
       "loops": "",
       "notes": [],
       "off": "",
@@ -573,6 +576,7 @@
       "rates": [],
       "resting": "",
       "routes": [],
+      "silent": "1",
       "snaps": [],
       "targets": [],
       "tracks": [
@@ -733,6 +737,7 @@
         0.0,
         1.0
       ],
+      "levels": [],
       "loops": "",
       "notes": [],
       "off": "",
@@ -781,6 +786,7 @@
       "rates": [],
       "resting": "",
       "routes": [],
+      "silent": "1",
       "snaps": [],
       "targets": [],
       "tracks": [
