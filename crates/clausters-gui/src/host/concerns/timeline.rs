@@ -488,16 +488,27 @@ impl Host {
 
     /// Anchor-preserving zoom of widget `id`'s group. Returns the roots to
     /// repaint (empty when the widget is in no group).
+    ///
+    /// **A group that follows the playing cursor keeps following**, and the
+    /// zoom keeps that cursor where it stands on screen rather than
+    /// `anchor`: the view stays the follow's, as its mode says, and the
+    /// cursor does not jump under the reader's eye
+    /// ([`Host::following_head`]).
     pub fn zoom_timeline(&mut self, id: i32, factor: f64, anchor: f64) -> Vec<i32> {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
-        self.hold_follow(key);
+        let head = self.following_head(key);
         let total = self.timeline_span(key);
         let Some(time) = self.timelines.states.get_mut(&key) else {
             return Vec::new();
         };
-        time.edit(|state| state.nav.zoom(factor, anchor, total));
+        time.edit(|state| {
+            let anchor = head.map_or(anchor, |head| {
+                ((head - state.nav.start) / state.nav.len.max(1.0)).clamp(0.0, 1.0)
+            });
+            state.nav.zoom(factor, anchor, total);
+        });
         self.timeline_roots(key)
     }
 
@@ -519,11 +530,23 @@ impl Host {
     /// Sets widget `id`'s group window from the `/gui_set` `view_start`/
     /// `view_len` keys (either alone keeps the other; a non-positive length
     /// resets to the full timeline). Returns the roots to repaint.
+    ///
+    /// A new length is a zoom, which keeps a follow that runs (as
+    /// [`Host::zoom_timeline`] does): the follow places the view at that
+    /// length as its mode says. A view moved at its length holds the follow
+    /// for the pass.
     pub fn set_timeline_view(&mut self, id: i32, start: Option<f64>, len: Option<f64>) -> Vec<i32> {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
-        self.hold_follow(key);
+        let zoom = len.is_some_and(|len| {
+            self.timelines
+                .state(key)
+                .is_none_or(|state| state.nav.len != len)
+        });
+        if !(zoom && self.following_head(key).is_some()) {
+            self.hold_follow(key);
+        }
         let span = self.timeline_span(key);
         let total = self.timeline_total(key);
         let unmeasured = self.awaits_extent(key);

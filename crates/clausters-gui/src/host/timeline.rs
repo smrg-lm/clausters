@@ -393,7 +393,7 @@ impl Follow {
 
 /// **A group's follow and where it stands**: the mode, whether a hand
 /// suspended it for this pass, and what the pass has done so far.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Following {
     pub(crate) mode: Follow,
     /// A hand moved the view or edited on it while the transport played:
@@ -404,6 +404,9 @@ pub(crate) struct Following {
     pub(crate) rolling: bool,
     /// The follow moved the view in this pass: told once, when it ends.
     pub(crate) moved: bool,
+    /// Where the cursor it follows stood at its last move in this pass: the
+    /// point a zoom keeps where it is on screen while it follows.
+    pub(crate) head: Option<f64>,
 }
 
 impl TimelineGroups {

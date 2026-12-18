@@ -641,9 +641,14 @@ code that keeps it lives.
   crosses a frame; each frame moves it again with the clock it draws the
   cursor by (`Host::follow_frame`), so a continuous follow keeps the cursor
   at the middle: moved only on the tick, a frame drawn between two ticks
-  showed the cursor run on past the middle and jump back with the next. A pan, a zoom, a set of the view or a drag on what the
-  group shows holds it for the rest of the pass, an owner that states the
-  same mode again does not take it back, and the next play follows again;
+  showed the cursor run on past the middle and jump back with the next. A
+  zoom keeps it: the play cursor stays where it stands on screen (at the
+  middle, or where it was on the page; inside the axis at its ends), and
+  the follow goes on over the new length, so the mode View > Follow ticks
+  is always the one the view keeps. A pan, a set of the view at its
+  length or a drag on what the group shows holds it for the rest of the
+  pass, an owner that states the same mode again does not take it back,
+  and the next play follows again;
   the view the pass left is told once, when the stop is set. It is window
   state: two windows over one take each follow their own axis, and nothing
   of it is recorded.

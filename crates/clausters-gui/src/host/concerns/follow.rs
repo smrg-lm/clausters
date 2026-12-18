@@ -5,7 +5,8 @@
 //!
 //! A pass is the stretch the transport plays. A hand that moves the group's
 //! view, or drags on what the group shows, holds the follow for the rest of
-//! the pass ([`Following::held`](crate::host::timeline::Following::held)): the view is the hand's until the next
+//! the pass; a zoom does not, and keeps the cursor where it stands on
+//! screen ([`Following::held`](crate::host::timeline::Following::held)): the view is the hand's until the next
 //! play. The view a pass left is told once, when it ends, with the event a
 //! pan sends (`"view" start len`), so the owner of the window's state hears
 //! where it stands without a message a frame.
@@ -41,9 +42,22 @@ impl Host {
             .map_or(Follow::Off, |f| f.mode)
     }
 
+    /// **Where group `key`'s follow holds the cursor while it plays**, `None`
+    /// where it does not follow now (no mode, stopped, or held): the point
+    /// a zoom keeps in place, so the follow goes on over the new length
+    /// with the cursor where it stood on screen
+    /// ([`Host::zoom_timeline`]).
+    pub(crate) fn following_head(&self, key: GroupKey) -> Option<f64> {
+        self.timelines
+            .follows
+            .get(&key)
+            .filter(|f| f.mode != Follow::Off && f.rolling && !f.held)
+            .and_then(|f| f.head)
+    }
+
     /// **Someone other than the follow wrote group `key`'s view** (a pan, a
-    /// zoom, a set): while the transport plays, the view is theirs until the
-    /// next pass.
+    /// set): while the transport plays, the view is theirs until the next
+    /// pass. A zoom keeps the follow ([`Host::following_head`]).
     pub(crate) fn hold_follow(&mut self, key: GroupKey) {
         if let Some(following) = self.timelines.follows.get_mut(&key)
             && following.rolling
@@ -79,6 +93,7 @@ impl Host {
         let moved = f.rolling && f.moved;
         f.rolling = false;
         f.moved = false;
+        f.head = None;
         moved
     }
 
@@ -189,6 +204,7 @@ impl Host {
             if f.held {
                 continue;
             }
+            f.head = Some(head);
             let Some(to) = following.mode.start_for(
                 head,
                 state.nav.start,
@@ -385,6 +401,82 @@ mod tests {
         );
         host.follow_heads(1, &HeadClocks::uniform(7000.0));
         assert_eq!(start(&host), 4800.0);
+    }
+
+    /// **A zoom while the view follows keeps it following**: the cursor
+    /// stands where it stood on screen, at the middle of a continuous
+    /// follow and where it was on a page, the follow goes on over the new
+    /// length, and the mode it states is the one it keeps.
+    #[test]
+    fn a_zoom_keeps_the_follow_and_the_cursor_where_it_stands() {
+        let mut host = host(r#","follow":"continuous""#);
+        set(&mut host, "playhead_at", OscType::Double(0.0));
+        host.follow_heads(1, &HeadClocks::uniform(10_000.0));
+        assert_eq!(start(&host), 10_000.0 - 2400.0);
+        // the pointer's anchor at the view's left edge: the cursor wins
+        host.zoom_timeline(10, 2.0, 0.0);
+        assert_eq!(start(&host), 10_000.0 - 4800.0, "the cursor at the middle");
+        host.follow_heads(1, &HeadClocks::uniform(12_000.0));
+        assert_eq!(start(&host), 12_000.0 - 4800.0, "it follows on");
+        assert_eq!(host.follow_mode(GroupKey::Solo(10)), Follow::Continuous);
+
+        let mut paged = self::host("");
+        let host = &mut paged;
+        set(host, "follow", OscType::String("page".into()));
+        set(host, "playhead_at", OscType::Double(0.0));
+        host.follow_heads(1, &HeadClocks::uniform(3000.0));
+        // the cursor at five eighths of the page, a zoom in by two
+        host.zoom_timeline(10, 0.5, 0.0);
+        assert_eq!(start(host), 3000.0 - 2400.0 * 0.625, "where it stood");
+        host.follow_heads(1, &HeadClocks::uniform(3500.0));
+        assert_eq!(start(host), 1500.0, "the page holds while it crosses");
+        host.follow_heads(1, &HeadClocks::uniform(3900.0));
+        assert_eq!(start(host), 3900.0, "and turns at its end");
+    }
+
+    /// **A view set to a new length while following keeps following**
+    /// (the window zoomed to fit, or to the selection), and one moved at its
+    /// length holds the follow for the pass.
+    #[test]
+    fn a_view_set_to_a_new_length_keeps_the_follow() {
+        let mut host = host(r#","follow":"continuous""#);
+        set(&mut host, "playhead_at", OscType::Double(0.0));
+        host.follow_heads(1, &HeadClocks::uniform(10_000.0));
+        host.set_timeline_view(10, Some(2000.0), Some(9600.0));
+        host.follow_heads(1, &HeadClocks::uniform(12_000.0));
+        assert_eq!(start(&host), 12_000.0 - 4800.0, "it follows on");
+        host.set_timeline_view(10, Some(30_000.0), Some(9600.0));
+        host.follow_heads(1, &HeadClocks::uniform(13_000.0));
+        assert_eq!(start(&host), 30_000.0, "a move at its length holds it");
+    }
+
+    /// **At the ends of the axis a zoom while following stays inside it**,
+    /// and the follow goes on: near the start the view starts at zero, and
+    /// near the end it ends at the axis' end.
+    #[test]
+    fn a_zoom_while_following_at_the_ends_stays_on_the_axis() {
+        let mut host = host(r#","follow":"continuous""#);
+        set(&mut host, "playhead_at", OscType::Double(0.0));
+        host.follow_heads(1, &HeadClocks::uniform(1000.0));
+        assert_eq!(start(&host), 0.0);
+        host.zoom_timeline(10, 4.0, 1.0);
+        assert_eq!(start(&host), 0.0, "never before the start");
+        host.follow_heads(1, &HeadClocks::uniform(20_000.0));
+        assert_eq!(start(&host), 20_000.0 - 9600.0, "it follows on");
+        host.follow_heads(1, &HeadClocks::uniform(47_500.0));
+        let end = |host: &Host| {
+            let nav = host.timelines().nav(GroupKey::Solo(10)).unwrap();
+            nav.start + nav.len
+        };
+        let before = end(&host);
+        host.zoom_timeline(10, 0.25, 0.0);
+        assert!(end(&host) <= before + 1e-6, "never past the end");
+        host.follow_heads(1, &HeadClocks::uniform(47_900.0));
+        let nav = host.timelines().nav(GroupKey::Solo(10)).unwrap();
+        assert!(
+            (nav.start..nav.start + nav.len).contains(&47_900.0),
+            "the cursor is in the view: {nav:?}"
+        );
     }
 
     /// **A hand that moves the view holds the follow for the pass**, a

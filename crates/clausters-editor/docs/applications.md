@@ -159,8 +159,9 @@ the transport plays: **No following** leaves them where they were, and the
 cursor walks off their edge; **A page at a time** turns a page when the cursor
 reaches the right edge, the cursor at the start of the new page; and
 **Continuously** keeps the cursor still at the middle while the lanes, the
-ruler and the take move under it. Scrolling, zooming or dragging on the views
-while they play hands them to you until the next play. Each window follows
+ruler and the take move under it. Zooming while they play keeps them
+following, with the play cursor where it stands on screen; scrolling or
+dragging on the views hands them to you until the next play. Each window follows
 its own way, and none is the default but No following.
 
 **The ruler's menu.** The secondary button over the ruler opens what is
