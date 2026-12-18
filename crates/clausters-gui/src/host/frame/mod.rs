@@ -351,6 +351,10 @@ pub(crate) struct Batches {
     #[cfg(test)]
     pub(crate) partial: bool,
     asked: Asked,
+    /// **What this frame recorded for the card and has not submitted**:
+    /// the rects a frame of parts drew again, which the frame's own pass
+    /// is recorded after and submitted with ([`rects::draw`]).
+    recorded: Option<wgpu::CommandEncoder>,
     /// What the last frame cost, phase by phase ([`FrameCost`]).
     cost: FrameCost,
     /// **What a pane draws over the dock**, in its own pixels, apart from
@@ -469,6 +473,7 @@ impl Batches {
             #[cfg(test)]
             partial: false,
             asked: Asked::default(),
+            recorded: None,
             cost: FrameCost::default(),
             float: Default::default(),
             reading: None,
@@ -1023,8 +1028,8 @@ pub(crate) fn render(
         let bytes = batches
             .live
             .upload(&gpu.device, &gpu.queue, &live, fb_w, fb_h);
-        batches.cost.upload = started.elapsed();
-        batches.cost.uploaded = bytes as u64;
+        batches.cost.upload += started.elapsed();
+        batches.cost.uploaded += bytes as u64;
         batches.kept.live = live;
         if was_scroll {
             Drawn::Scroll
@@ -1079,6 +1084,7 @@ pub(crate) fn render(
     // Offscreen there is nothing to present: the batches hold the frame, and
     // a capture draws it into a texture of its own.
     if gpu.surface().is_none() {
+        submit_recorded(gpu, batches);
         batches.asked.drawn();
         return drawn;
     }
@@ -1089,6 +1095,9 @@ pub(crate) fn render(
         // stale state once it is presentable again. What it was asked for
         // stands: the batches already hold it.
         gpu.request_redraw();
+        // what the frame drew into the picture is in it, though no
+        // drawable shows it this turn
+        submit_recorded(gpu, batches);
         return Drawn::Owed;
     };
     let acquired = acquiring.elapsed();
@@ -1143,6 +1152,14 @@ fn live_over_kept(
     Some(live)
 }
 
+/// **What the frame recorded, submitted** where it draws no pass of its own
+/// to submit it with.
+fn submit_recorded(gpu: &Gpu, batches: &mut Batches) {
+    if let Some(encoder) = batches.recorded.take() {
+        gpu.queue.submit(std::iter::once(encoder.finish()));
+    }
+}
+
 /// **The passes a window's frame is**, into `target`: the batches as they
 /// stand, the heavy views between them, resolved out of the multisampled
 /// attachment when the window has one. The screen's frame and a capture's
@@ -1173,11 +1190,13 @@ fn encode_pass(
 ) -> wgpu::CommandEncoder {
     let (fb_w, fb_h) = (gpu.config.width.max(1), gpu.config.height.max(1));
     let fb = (fb_w, fb_h);
-    let mut encoder = gpu
-        .device
-        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("gui frame"),
-        });
+    // after what the frame recorded already, in the same submission
+    let mut encoder = batches.recorded.take().unwrap_or_else(|| {
+        gpu.device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("gui frame"),
+            })
+    });
     let clear = batches.kept.clear.unwrap_or_else(|| clear_color(theme));
     let boxes = (batches.kept.valid && batches.kept.has_live())
         .then(|| underlay::plan(&batches.kept.live, &batches.kept.over, fb))

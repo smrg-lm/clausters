@@ -940,6 +940,7 @@ dependencies = [
  "skrifa",
  "unicode-bidi",
  "unicode-segmentation",
+ "yoke",
 ]
 
 [[package]]

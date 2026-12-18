@@ -397,7 +397,9 @@ pub(super) fn scroll(
         &mut encoder,
         &plan.shifts,
     );
-    let uploaded = rects::draw(
+    // submitted here: the scroll's end binds the picture's copy anew, which
+    // the move it recorded reads
+    let (uploaded, _) = rects::draw(
         over.gpu,
         over.renderers,
         &mut over.batches.underlay,
@@ -409,6 +411,7 @@ pub(super) fn scroll(
         clear,
         rects::Into::Spare,
         encoder,
+        false,
     );
     over.batches
         .underlay

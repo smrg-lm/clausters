@@ -11,7 +11,13 @@ default = ["font-atlas", "path"]
 # the rasterizer, the shaper, and the face drawn with when nobody names another
 # (`assets/fonts/`, a quarter of a megabyte). The bitmap stays the floor under
 # every build: what a host with no face loaded draws with.
-font-atlas = ["dep:skrifa", "dep:ab_glyph_rasterizer", "dep:rustybuzz", "dep:unicode-bidi"]
+font-atlas = [
+    "dep:skrifa",
+    "dep:ab_glyph_rasterizer",
+    "dep:rustybuzz",
+    "dep:unicode-bidi",
+    "dep:yoke",
+]
 # An outline's SVG path, scanned, filled and flattened (`lyon`): the score's
 # glyphs and the symbols a client sends as outlines.
 path = ["dep:lyon"]
@@ -45,6 +51,10 @@ ab_glyph_rasterizer = { version = "0.1", optional = true }
 # wasm32 with nothing else. It turns a run of text into glyph ids and
 # positions: ligatures, contextual forms, marks over their bases.
 rustybuzz = { version = "0.20", optional = true }
+# A face the shaper has read, kept beside the bytes it borrows from: reading
+# one reads its layout tables, which is most of what shaping a short run
+# costs, so it is read once a face and not once a string.
+yoke = { version = "0.8", features = ["derive"], optional = true }
 # The Unicode bidirectional algorithm: a label's paragraph reordered into
 # visual runs, right-to-left ones included, before each run is shaped.
 unicode-bidi = { version = "0.3", optional = true }

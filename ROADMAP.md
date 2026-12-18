@@ -103,11 +103,6 @@ number, so one coming or going moves none of the others.
 
 ## Fixes
 
-- ⬜ **A sweep's frame of parts costs more than a whole frame**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*: where a sweep's step
-  in the audio editor spends its drawing, counted in a headless frame, and
-  the step brought under a whole frame's cost.
-
 - ⬜ **A parallel group's workers cost more than a light graph's work**
   *(`crates/clausters-server/PLAN.md`, Found by use)*, after the GUI's
   entry above: the pool forks only when a stage's work asks for it, and

@@ -10,6 +10,11 @@
 //! drawing reads changes while a frame is drawn. So the frame draws within
 //! [`answering_once`], and a drawing that asks such a question asks it
 //! through [`once`], under a key of everything the answer depends on.
+//!
+//! An answer whose key names the samples it was read from, and not only
+//! where they are, holds past the frame, and the drawing that asks it may
+//! keep it across frames itself (a trace's level over a summary, by the
+//! summary's stamp).
 
 use std::any::Any;
 use std::cell::RefCell;

@@ -189,7 +189,12 @@ pub(super) enum Into {
 /// ([`underlay::Underlay::copy_rects`]),
 /// cleared to `clear` under each, the first of its submissions carrying
 /// what `encoder` holds already (a scroll's move). Answers the bytes
-/// uploaded.
+/// uploaded, and, where `open` asks and no rect holds a heavy view, the
+/// encoder holding all of it, not submitted: the frame records its own
+/// pass after it and submits the two at once, since a submission costs
+/// the card's driver more than drawing a few rects does. A heavy view's
+/// framing is a uniform the frame's own pass may write again, so a rect
+/// that holds one is submitted before the frame's pass is recorded.
 #[allow(clippy::too_many_arguments)] // the per-window resource set, both fronts
 pub(super) fn draw(
     gpu: &Gpu,
@@ -203,7 +208,8 @@ pub(super) fn draw(
     clear: wgpu::Color,
     into: Into,
     encoder: wgpu::CommandEncoder,
-) -> usize {
+    open: bool,
+) -> (usize, Option<wgpu::CommandEncoder>) {
     let (device, queue) = (&gpu.device, &gpu.queue);
     let size = underlay.rects_atlas(device, prepared.need);
     let views: Vec<_> = prepared
@@ -233,6 +239,7 @@ pub(super) fn draw(
     // the plain rects in one pass, then a pass for each heavy one; each
     // submission copies the rects it drew out of the atlas before the next
     // clears it
+    let open = open && !prepared.heavy.contains(&true);
     let groups = std::iter::once(plain)
         .filter(|g| !g.is_empty())
         .chain(heavy.map(|i| vec![i]));
@@ -289,13 +296,19 @@ pub(super) fn draw(
             .map(|&i| (prepared.rects[i], prepared.at[i]))
             .collect();
         underlay.copy_rects(device, queue, &mut encoder, &boxes, into);
+        if open {
+            return (uploaded, Some(encoder));
+        }
         queue.submit(std::iter::once(encoder.finish()));
     }
     // no rect to draw: what the encoder holds is still to be done
     if let Some(encoder) = first {
+        if open {
+            return (uploaded, Some(encoder));
+        }
         queue.submit(std::iter::once(encoder.finish()));
     }
-    uploaded
+    (uploaded, None)
 }
 
 #[cfg(test)]

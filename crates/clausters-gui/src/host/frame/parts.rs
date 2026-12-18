@@ -395,7 +395,7 @@ pub(super) fn parts(
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("gui parts"),
             });
-        let uploaded = rects::draw(
+        let (uploaded, recorded) = rects::draw(
             over.gpu,
             over.renderers,
             &mut over.batches.underlay,
@@ -407,7 +407,9 @@ pub(super) fn parts(
             clear,
             rects::Into::Held,
             encoder,
+            true,
         );
+        over.batches.recorded = recorded;
         over.batches.cost.uploaded = uploaded as u64;
         // a target that showed the picture before is out of date in the rects
         over.batches.underlay.drew_picture();

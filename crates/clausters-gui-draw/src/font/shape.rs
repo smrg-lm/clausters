@@ -233,12 +233,6 @@ fn shape_with(atlas: &Atlas, s: &str, scale: f32, family: Family) -> Shaped {
     if s.is_empty() || atlas.faces() == 0 {
         return out;
     }
-    // **A face is read only where a piece is drawn with it**: reading one
-    // reads its substitution tables, which is most of what a short run costs,
-    // and the atlas may hold half a dozen faces of which a run uses one.
-    let data: Vec<Option<std::sync::Arc<[u8]>>> =
-        (0..atlas.faces()).map(|i| atlas.data(i)).collect();
-    let mut parsed: Vec<Option<Option<rustybuzz::Face<'_>>>> = vec![None; data.len()];
     let info = BidiInfo::new(s, None);
     let mut pen = 0.0f32;
     for paragraph in &info.paragraphs {
@@ -278,17 +272,6 @@ fn shape_with(atlas: &Atlas, s: &str, scale: f32, family: Family) -> Shaped {
                         pen += advance;
                     }
                     Piece::Face(face) => {
-                        let Some(slot) = parsed.get_mut(face) else {
-                            continue;
-                        };
-                        let rb = slot.get_or_insert_with(|| {
-                            data[face]
-                                .as_deref()
-                                .and_then(|bytes| rustybuzz::Face::from_slice(bytes, 0))
-                        });
-                        let Some(rb) = rb.as_ref() else {
-                            continue;
-                        };
                         let to_px = atlas.units_to_px(face, scale);
                         let mut buffer = rustybuzz::UnicodeBuffer::new();
                         buffer.push_str(&s[range.clone()]);
@@ -297,8 +280,9 @@ fn shape_with(atlas: &Atlas, s: &str, scale: f32, family: Family) -> Shaped {
                         } else {
                             rustybuzz::Direction::LeftToRight
                         });
-                        buffer.guess_segment_properties();
-                        let glyphs = rustybuzz::shape(rb, &[], buffer);
+                        let Some(glyphs) = atlas.shape_run(face, buffer) else {
+                            continue;
+                        };
                         for (info, at) in glyphs.glyph_infos().iter().zip(glyphs.glyph_positions())
                         {
                             let advance = at.x_advance as f32 * to_px;
@@ -393,6 +377,49 @@ mod tests {
                 Kind::Char(_) => None,
             })
             .collect()
+    }
+
+    /// **A face is read once, and a plan made once a kind of run**: the
+    /// shaper's reading of a face's tables and its plan are most of what a
+    /// short run costs, so a reading that changes at every step of a drag
+    /// reads neither again. A run shaped by what is kept is the one the
+    /// shaper makes from scratch.
+    #[test]
+    fn a_face_is_read_once_for_every_run_shaped_with_it() {
+        let mut atlas = Atlas::new();
+        assert!(atlas.set_face(atlas::INTERFACE));
+        assert_eq!(atlas.shaper_kept(0), (false, 0));
+        for i in 0..8 {
+            let reading = format!("{:.3}  -1.000", f64::from(i) * 0.391);
+            shape_with(&atlas, &reading, 2.0, Family::Ui);
+        }
+        assert_eq!(atlas.shaper_kept(0), (true, 1));
+        let text = "AVATAR To fit, Wave";
+        let kept = shape_with(&atlas, text, 2.0, Family::Ui);
+        let face = rustybuzz::Face::from_slice(atlas::INTERFACE, 0).expect("a face");
+        let mut buffer = rustybuzz::UnicodeBuffer::new();
+        buffer.push_str(text);
+        let fresh = rustybuzz::shape(&face, &[], buffer);
+        let ids: Vec<u16> = fresh
+            .glyph_infos()
+            .iter()
+            .map(|g| g.glyph_id as u16)
+            .collect();
+        assert_eq!(
+            glyphs(&kept),
+            ids.iter().map(|id| (0, *id)).collect::<Vec<_>>()
+        );
+        let to_px = atlas.units_to_px(0, 2.0);
+        let width: f32 = fresh
+            .glyph_positions()
+            .iter()
+            .map(|p| p.x_advance as f32 * to_px)
+            .sum();
+        assert!(
+            (kept.width - width).abs() < 1e-3,
+            "{} against {width}",
+            kept.width
+        );
     }
 
     /// **Code is drawn on a grid**: in the monospaced family a narrow letter

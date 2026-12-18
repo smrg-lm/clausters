@@ -1484,18 +1484,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **A sweep's frame of parts costs more than a whole frame**
-  *(2026-12-18, left by "A frame of rects walks the window once a rect",
-  `docs/history/plans/gui.md`)*. Measured live in release, a selection
-  swept at 60 steps a second in the audio editor over a 30 s stereo take:
-  each step is a frame of parts of about 2.9 ms, 1.5 of them drawing,
-  where a whole frame of the same window takes 1.5 to 2.4 ms altogether.
-  The rect a step draws is a few columns wide and asks only the widgets it
-  meets, so what is left is outside the rect's drawing or is the signal
-  view's own: what `parts::changed` asks of every element (the readers,
-  `Element::reached`, `Element::in_hand` after each frame), the live
-  layers over the kept picture, and what the view draws of a column.
-  **What it takes:** a headless frame of the audio editor that reproduces
-  the step and counts where its time goes, then a step brought under a
-  whole frame's cost, measured on the same sweep.

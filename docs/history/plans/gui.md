@@ -13104,3 +13104,36 @@ module of its own.
   to 1.7; ten clicks of the cursor, 20 whole to 2 whole and 18 in parts,
   10.7 MB to 1.5. The drawing of each rect still walks the window: "A
   frame of rects walks the window once a rect".
+
+- ✅ **A sweep's frame of parts costs more than a whole frame**
+  *(2026-12-18, left by "A frame of rects walks the window once a rect",
+  `docs/history/plans/gui.md`)*. Measured live in release, a selection
+  swept at 60 steps a second in the audio editor over a 30 s stereo take:
+  each step is a frame of parts of about 2.9 ms, 1.5 of them drawing,
+  where a whole frame of the same window takes 1.5 to 2.4 ms altogether.
+  The rect a step draws is a few columns wide and asks only the widgets it
+  meets, so what is left is outside the rect's drawing or is the signal
+  view's own: what `parts::changed` asks of every element (the readers,
+  `Element::reached`, `Element::in_hand` after each frame), the live
+  layers over the kept picture, and what the view draws of a column.
+  **What it takes:** a headless frame of the audio editor that reproduces
+  the step and counts where its time goes, then a step brought under a
+  whole frame's cost, measured on the same sweep.
+  **Done 2026-12-18.** A headless frame does not reproduce the step: the
+  take's peaks reach the view through a front's fetch, so a host with no
+  front draws the view with no samples. It was counted live instead,
+  with timers in the frame and `/gui_activity`, and three costs came
+  out. The trace's level over its whole visible span (`merges_once`)
+  was read again at every frame, about 0.6 ms, for a step that draws a
+  few columns of a view standing still: of a summary, whose stamp names
+  its samples, it is now kept across frames by that stamp. Shaping a
+  new string read the face's layout tables and made a shaping plan at
+  every call, about 0.25 ms for the bar's reading at each step: the
+  face as the shaper reads it and its plans are now kept with the
+  loaded face. And the rects a frame of parts draws again were
+  submitted to the card on their own, which `/gui_activity` did not
+  count (the live layers' upload overwrote the phase): they are counted,
+  and without a heavy view they go in the frame's own submission.
+  Measured live in release against the build before, the same sweep and
+  window: a step 2.91 ms to 2.25, a whole frame of the window (forced by
+  setting the theme) 4.09 ms to 3.57.

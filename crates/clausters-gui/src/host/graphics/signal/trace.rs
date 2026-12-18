@@ -1068,9 +1068,12 @@ fn level_span(s0: f64, s1: f64, window: f64) -> (f64, f64) {
     }
 }
 
-/// **[`body_merges`], asked once a frame** ([`once`]): the answer is the
-/// whole visible span's, so every rect of a frame that reaches a body
-/// reads the one its first asked.
+/// **[`body_merges`], asked once**: the answer is the whole visible span's,
+/// so every rect of a frame that reaches a body reads the one its first
+/// asked ([`once`]); and of a summary, which says which samples it holds
+/// ([`WaveformData::stamp`]), it is kept across frames, so a frame that draws a
+/// few columns of a view standing still (a sweep's step, the bar under the
+/// pointer) does not read every column of it again.
 ///
 /// [`once`]: crate::host::graphics::once::once
 #[allow(clippy::too_many_arguments)] // `body_merges`'s, the same call
@@ -1090,19 +1093,59 @@ fn merges_once(
         rect: [rect.x, rect.y, rect.w, rect.h].map(f32::to_bits),
         span: [src(rect.x), src(rect.x + rect.w), per_px, window].map(f64::to_bits),
     };
-    *crate::host::graphics::once::once(key, || {
-        body_merges(trace, ch, src, rect, cols, cw, per_px, window)
-    })
+    // only a summary's stamp names its samples whatever is done to them; a
+    // buffer's names where it is, and a gained source's leaves the gain out
+    let Trace::Data(data) = trace else {
+        return *crate::host::graphics::once::once(key, || {
+            body_merges(trace, ch, src, rect, cols, cw, per_px, window)
+        });
+    };
+    let key = MergeKey {
+        source: data.stamp() as usize,
+        ..key
+    };
+    if let Some(kept) = KEPT_MERGES.with_borrow(|kept| {
+        kept.iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, merges)| *merges)
+    }) {
+        return kept;
+    }
+    let merges = body_merges(trace, ch, src, rect, cols, cw, per_px, window);
+    KEPT_MERGES.with_borrow_mut(|kept| {
+        if kept.len() >= KEPT_MERGES_MAX {
+            kept.remove(0);
+        }
+        kept.push((key, merges));
+    });
+    merges
 }
 
-/// What [`merges_once`] keeps an answer by: the source, the channel, the
-/// lane and the span it shows.
+/// What [`merges_once`] keeps an answer by: the source (where its data is,
+/// or which samples it holds), the channel, the lane and the span it shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct MergeKey {
     source: usize,
     ch: usize,
     rect: [u32; 4],
     span: [u64; 4],
+}
+
+/// How many answers [`merges_once`] keeps across frames: a channel of each
+/// view a window or two shows, the oldest going first.
+const KEPT_MERGES_MAX: usize = 64;
+
+#[cfg(test)]
+thread_local! {
+    /// How often [`body_merges`] read the columns: what a test counts.
+    static MERGES_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+thread_local! {
+    /// The answers of [`merges_once`] kept across frames, by the samples
+    /// they were read from, oldest first.
+    static KEPT_MERGES: std::cell::RefCell<Vec<(MergeKey, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// **Whether the level has met the envelope**, over the columns on screen: the
@@ -1132,6 +1175,8 @@ fn body_merges(
     per_px: f64,
     window: f64,
 ) -> bool {
+    #[cfg(test)]
+    MERGES_READ.with(|n| n.set(n.get() + 1));
     let (mut level, mut peak) = (0.0f32, 0.0f32);
     for c in 0..cols {
         let x = rect.x + c as f32 * cw;
@@ -1253,6 +1298,32 @@ mod tests {
             None,
             "gone with the frame"
         );
+    }
+
+    /// **A source that says which samples it holds is asked once across
+    /// frames**: frames over the same samples and the same span read the
+    /// columns once, and a write reads them again.
+    #[test]
+    fn a_body_merge_is_kept_while_its_samples_are() {
+        let samples: Vec<f32> = (0..8000).map(|i| (i as f32 * 0.05).sin() * 0.8).collect();
+        let mut data = WaveformData::from_interleaved(&samples, 1, 16);
+        let rect = Rect::new(0.0, 0.0, 200.0, 50.0);
+        let src = |x: f32| f64::from(x) * 40.0;
+        let ask = |data: &WaveformData| {
+            let trace = Trace::Data(data);
+            crate::host::graphics::once::answering_once(|| {
+                merges_once(&trace, 0, src, rect, 200, 1.0, 40.0, 0.0)
+            })
+        };
+        let read = || MERGES_READ.with(std::cell::Cell::get);
+        let before = read();
+        let first = ask(&data);
+        let second = ask(&data);
+        assert_eq!(first, second);
+        assert_eq!(read() - before, 1, "two frames read the columns once");
+        assert!(data.write_range(0, 0, &[0.0; 64]));
+        ask(&data);
+        assert_eq!(read() - before, 2, "a write reads them again");
     }
 
     /// **A trace computes the columns its clip shows**, and two before them

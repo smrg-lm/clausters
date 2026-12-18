@@ -33,6 +33,7 @@ use skrifa::outline::{
     Target,
 };
 use skrifa::{FontRef, GlyphId, MetadataProvider};
+use yoke::{Yoke, Yokeable};
 
 use super::Family;
 use crate::sheet::Sheet;
@@ -101,7 +102,25 @@ struct Loaded {
     /// The face's glyph styles, which the automatic hinter reads at every
     /// size: worked out once.
     styles: RefCell<Option<GlyphStyles>>,
+    /// **The face as the shaper reads it**, its layout tables read at the
+    /// first run shaped with it and kept beside the bytes they borrow:
+    /// `None` inside where the shaper cannot read the face.
+    shaper: std::cell::OnceCell<Option<Yoke<Shaper<'static>, std::sync::Arc<[u8]>>>>,
+    /// **The shaper's plans for this face**, one for each direction, script
+    /// and language a run was shaped in, made at the first such run.
+    plans: RefCell<Vec<(PlanKey, std::rc::Rc<rustybuzz::ShapePlan>)>>,
 }
+
+/// A face as the shaper reads it, borrowing the bytes of a [`Loaded`].
+#[derive(Yokeable)]
+struct Shaper<'a>(rustybuzz::Face<'a>);
+
+/// What a shaping plan is made for: a run's direction, script and language.
+type PlanKey = (
+    rustybuzz::Direction,
+    rustybuzz::Script,
+    Option<rustybuzz::Language>,
+);
 
 impl Loaded {
     /// `bytes` as a face: `None` when they are not a font, or a font none
@@ -117,7 +136,49 @@ impl Loaded {
                 data: std::sync::Arc::from(bytes),
                 hints: RefCell::new(HashMap::new()),
                 styles: RefCell::new(None),
+                shaper: std::cell::OnceCell::new(),
+                plans: RefCell::new(Vec::new()),
             })
+    }
+
+    /// **`buffer` shaped with this face**, by the face and the plan it
+    /// keeps (`None` where the shaper cannot read the face): rustybuzz's
+    /// `shape`, less reading the face's tables and making a plan, which it
+    /// does again at every call and which is most of what a short run costs.
+    fn shape(&self, mut buffer: rustybuzz::UnicodeBuffer) -> Option<rustybuzz::GlyphBuffer> {
+        let face = self
+            .shaper
+            .get_or_init(|| {
+                Yoke::try_attach_to_cart(self.data.clone(), |bytes: &[u8]| {
+                    rustybuzz::Face::from_slice(bytes, 0).map(Shaper).ok_or(())
+                })
+                .ok()
+            })
+            .as_ref()?;
+        let face = &face.get().0;
+        buffer.guess_segment_properties();
+        let key = (buffer.direction(), buffer.script(), buffer.language());
+        let kept = self
+            .plans
+            .borrow()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, plan)| plan.clone());
+        let plan = kept.unwrap_or_else(|| {
+            let (direction, script, language) = key.clone();
+            // the script the buffer did not settle is none, as `shape` asks
+            let script = (script != rustybuzz::script::UNKNOWN).then_some(script);
+            let plan = std::rc::Rc::new(rustybuzz::ShapePlan::new(
+                face,
+                direction,
+                script,
+                language.as_ref(),
+                &[],
+            ));
+            self.plans.borrow_mut().push((key, plan.clone()));
+            plan
+        });
+        Some(rustybuzz::shape_with_plan(face, &plan, buffer))
     }
 
     /// The face read from its bytes: a table directory, which costs next to
@@ -372,7 +433,7 @@ pub struct Atlas {
 }
 
 impl Atlas {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             code: [None, None],
             face: None,
@@ -609,6 +670,29 @@ impl Atlas {
             .as_ref()
             .and_then(|f| f.faces.get(face))
             .is_some_and(|f| f.has_glyph(c))
+    }
+
+    /// **`buffer` shaped with face `face`**, by what the face keeps of the
+    /// shaper's reading of it; `None` where there is no such face or the
+    /// shaper cannot read it.
+    pub fn shape_run(
+        &self,
+        face: usize,
+        buffer: rustybuzz::UnicodeBuffer,
+    ) -> Option<rustybuzz::GlyphBuffer> {
+        self.face.as_ref()?.faces.get(face)?.shape(buffer)
+    }
+
+    /// Whether face `face` keeps the shaper's reading of it, and how many
+    /// plans: what a test counts of the shaper's work.
+    #[cfg(test)]
+    pub(crate) fn shaper_kept(&self, face: usize) -> (bool, usize) {
+        self.face
+            .as_ref()
+            .and_then(|f| f.faces.get(face))
+            .map_or((false, 0), |f| {
+                (f.shaper.get().is_some(), f.plans.borrow().len())
+            })
     }
 
     /// Pixels per font unit of face `face` at `scale`: what turns the

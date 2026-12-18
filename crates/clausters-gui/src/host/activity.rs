@@ -309,7 +309,8 @@ pub struct FrameCost {
     /// what moves, the live layers alone.
     pub build: std::time::Duration,
     /// Writing the meshes and the heavy views' textures and uniforms to the
-    /// card.
+    /// card, and, in a frame of parts or a scroll, drawing the rects drawn
+    /// again into the picture.
     pub upload: std::time::Duration,
     /// Recording the render pass and submitting it.
     pub encode: std::time::Duration,
