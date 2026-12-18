@@ -64,9 +64,24 @@ pub struct SumPart {
     pub level: f32,
     pub gain: Option<Gain>,
     pub route: Option<Vec<i32>>,
+    /// **How many of the row's channels it reaches**: its route's, its
+    /// take's, a group's its own sum's -- known where the part is made, so
+    /// nothing asks for it again while the row is drawn.
+    pub channels: usize,
 }
 
 impl SumDef {
+    /// **The row's channels**: the most any part reaches, so the row has a
+    /// lane for each of them.
+    pub fn channels(&self) -> usize {
+        self.parts
+            .iter()
+            .map(|p| p.channels)
+            .max()
+            .unwrap_or(1)
+            .max(1)
+    }
+
     /// **The slots of the takes it reads**, at any depth, in order.
     pub fn takes(&self) -> Box<dyn Iterator<Item = i64> + '_> {
         Box::new(
@@ -127,9 +142,14 @@ pub struct Part<'a> {
 /// **A sum resolved against the frame's slots**: what the trace reads.
 pub struct Sum<'a> {
     pub key: i64,
-    /// Only the parts the span drawn meets: a column asks each of them.
+    /// Only the parts the span drawn meets, in the order they start: a
+    /// column asks only those that reach it ([`Sum::near`]).
     pub parts: Vec<Part<'a>>,
+    /// How far the parts up to each one reach, the most of their ends, which
+    /// rises with the order they start in.
+    reach: Vec<f64>,
     pub columns: &'a Columns,
+    channels: usize,
     nested: bool,
     frames: usize,
 }
@@ -145,7 +165,7 @@ impl<'a> Sum<'a> {
         take: &impl Fn(i64) -> Option<Trace<'a>>,
         columns: &'a Columns,
     ) -> Sum<'a> {
-        let parts = def
+        let mut parts: Vec<Part<'a>> = def
             .parts
             .iter()
             .filter(|part| part.to > span.0 && part.from < span.1)
@@ -160,10 +180,20 @@ impl<'a> Sum<'a> {
                 Some(Part { trace, def: part })
             })
             .collect();
+        parts.sort_by(|a, b| a.def.from.total_cmp(&b.def.from));
+        let reach = parts
+            .iter()
+            .scan(f64::NEG_INFINITY, |most, p| {
+                *most = most.max(p.def.to);
+                Some(*most)
+            })
+            .collect();
         Sum {
             key: def.key,
             parts,
+            reach,
             columns,
+            channels: def.channels(),
             nested: def.nested,
             frames: def
                 .parts
@@ -179,19 +209,19 @@ impl<'a> Sum<'a> {
         self.frames
     }
 
-    /// The row's channels: the most any part has, or its route's.
+    /// The row's channels ([`SumDef::channels`]).
     pub fn channels(&self) -> usize {
-        self.parts
-            .iter()
-            .map(|p| {
-                p.def
-                    .route
-                    .as_ref()
-                    .map_or_else(|| p.trace.channels(), Vec::len)
-            })
-            .max()
-            .unwrap_or(1)
-            .max(1)
+        self.channels
+    }
+
+    /// **The parts that may meet the row's span `[a, b]`**: those that start
+    /// by `b`, from the first whose run of parts reaches past `a` -- two
+    /// searches, so a column asks the parts near it and not every part of
+    /// the row. Each still says whether it meets the span.
+    fn near(&self, a: f64, b: f64) -> &[Part<'a>] {
+        let first = self.reach.partition_point(|&r| r <= a);
+        let end = self.parts.partition_point(|p| p.def.from <= b);
+        self.parts.get(first..end).unwrap_or_default()
     }
 
     /// Whether every part can read its samples one by one.
@@ -203,11 +233,11 @@ impl<'a> Sum<'a> {
     /// there**.
     pub fn reads(&self, a: usize, b: usize) -> bool {
         // a span no part meets has no samples to read, so the line stops
-        let met = self
-            .parts
+        let near = self.near(a as f64, b as f64);
+        let met = near
             .iter()
             .any(|p| p.def.source_span(a as f64, b as f64).is_some());
-        met && self.parts.iter().all(|p| {
+        met && near.iter().all(|p| {
             p.def.source_span(a as f64, b as f64).is_none_or(|(x, y)| {
                 let (x, y) = (x.floor().max(0.0) as usize, y.ceil().max(0.0) as usize);
                 p.trace.reads(x, (y + 1).min(p.trace.frames()).max(x + 1))
@@ -226,7 +256,7 @@ impl<'a> Sum<'a> {
         }
         let (mut lo, mut hi) = (0.0f32, 0.0f32);
         let mut met = false;
-        for part in &self.parts {
+        for part in self.near(s0, s1) {
             let Some((a, b)) = part.def.source_span(s0, s1) else {
                 continue;
             };
@@ -262,7 +292,7 @@ impl<'a> Sum<'a> {
     /// **The row's sample at `s`**: each part's there, at its gain, summed.
     pub fn at(&self, ch: usize, s: f64) -> f32 {
         let mut sum = 0.0;
-        for part in &self.parts {
+        for part in self.near(s, s) {
             if s < part.def.from || s >= part.def.to {
                 continue;
             }
@@ -291,6 +321,7 @@ mod tests {
             level: 1.0,
             gain: None,
             route: None,
+            channels: 1,
         }
     }
 
@@ -342,6 +373,20 @@ mod tests {
             !columns.borrow().keys().any(|k| k.0 == -1),
             "a group no group holds keeps nothing"
         );
+        // **a column asks the parts near it**, not every part of the row:
+        // a hundred boxes in a row, and a column inside one meets that one
+        let row: Vec<SumPart> = (0..100)
+            .map(|i| part(1, i as f64 * 10.0, i as f64 * 10.0 + 10.0))
+            .collect();
+        let long = SumDef {
+            key: -3,
+            nested: false,
+            parts: row,
+        };
+        let many = Sum::resolve(&long, (0.0, 1000.0), &take, &columns);
+        assert_eq!(many.parts.len(), 100);
+        assert!(many.near(502.0, 504.0).len() <= 2);
+        assert_eq!(many.column(0, 1.0, 502.0, 504.0), (0.5, 0.5));
         // a span that meets only the first take resolves only it
         assert_eq!(
             Sum::resolve(&outer, (0.0, 20.0), &take, &columns)

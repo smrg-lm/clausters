@@ -446,8 +446,8 @@ pub(super) fn draw_editor_overlay(
     None
 }
 
-/// **A group's row: the sum of what reaches it**, drawn in its one row with
-/// the measures its boxes are drawn with, and each part's slot told what it
+/// **A group's row: the sum of what reaches it**, a lane per channel, drawn
+/// with the measures its boxes are drawn with, and each part's slot told what it
 /// owes for the span the row shows of it, so a sum zoomed to the samples
 /// reads samples while the tracks it sums are folded away.
 fn draw_sum(
@@ -521,7 +521,10 @@ fn draw_sum(
     let trace = Trace::Sum(Box::new(sum));
     let look = &item.look;
     let measures = look.layers.measures();
-    let row = look.lanes.rect(body, 1, 0);
+    // **a lane per channel**, as a box's channels are, or one where the row
+    // overlays them
+    let channels = trace.channels();
+    let rows = if look.overlay { 1 } else { channels };
     for layer in look.layers.drawn() {
         let Paint::Measure(measure) = layer.paint else {
             continue;
@@ -529,10 +532,13 @@ fn draw_sum(
         if measure.is_loudness() {
             continue;
         }
-        for ch in 0..trace.channels() {
+        for ch in 0..channels {
+            let row = look
+                .lanes
+                .rect(body, rows, if look.overlay { 0 } else { ch });
             let style = TraceStyle::new(
                 with_alpha(
-                    measure_color(th, measure, th.series(channel_series(true, ch))),
+                    measure_color(th, measure, th.series(channel_series(look.overlay, ch))),
                     layer.alpha,
                 ),
                 m.trace_w,

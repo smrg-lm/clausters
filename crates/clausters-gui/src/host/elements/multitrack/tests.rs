@@ -2823,11 +2823,7 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     assert_eq!(sum.parts.len(), 1, "the box of the track it holds");
     assert_eq!((sum.parts[0].from, sum.parts[0].to), (0.0, 400.0));
     assert_eq!(sum.parts[0].origin, 100.0, "read from the box's start");
-    assert_eq!(
-        mt.sum_channels(sum),
-        2,
-        "as many rows as the take has channels"
-    );
+    assert_eq!(sum.channels(), 2, "as many rows as the take has channels");
     assert_eq!(
         drawn.iter().filter(|(_, _, greyed, _)| !greyed).count(),
         1,

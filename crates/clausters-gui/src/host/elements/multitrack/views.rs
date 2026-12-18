@@ -210,24 +210,6 @@ impl Multitrack {
         false
     }
 
-    /// **How many channels a sum has**: the most any part has, a box's its
-    /// route's or its take's, a group's its own sum's -- the count the
-    /// renderer reads it with ([`crate::host::graphics::signal::sum::Sum`]).
-    pub(super) fn sum_channels(&self, def: &SumDef) -> usize {
-        def.parts
-            .iter()
-            .map(|part| match (&part.source, &part.route) {
-                (_, Some(route)) => route.len(),
-                (SumSource::Take(key), None) => self
-                    .view_of(SlotKey(*key))
-                    .map_or(1, |view| view.body.channels()),
-                (SumSource::Group(group), None) => self.sum_channels(group),
-            })
-            .max()
-            .unwrap_or(1)
-            .max(1)
-    }
-
     /// **The curve over each box's gain**, by box name: the box's layer
     /// whose `targets` port is the strip's gain and that is not turned off.
     /// Read once a frame, for every box at once.
@@ -344,7 +326,7 @@ impl Multitrack {
                             lanes: placed_lanes(
                                 lanes,
                                 false,
-                                self.sum_channels(&def),
+                                def.channels(),
                                 rect.h,
                                 ctx.metrics.control_h,
                             ),
@@ -468,6 +450,7 @@ impl Multitrack {
                 // once a frame whatever rows draw it
                 let def = self.sum_def(i, holdings, depth + 1);
                 let to = def.parts.iter().map(|p| p.to).fold(0.0, f64::max);
+                let channels = def.channels();
                 parts.push(SumPart {
                     source: SumSource::Group(def),
                     from: 0.0,
@@ -477,6 +460,7 @@ impl Multitrack {
                     level,
                     gain: None,
                     route: None,
+                    channels,
                 });
             } else {
                 // a folder does not sum: its tracks reach the group
@@ -510,6 +494,9 @@ impl Multitrack {
         };
         let rate = window.signed_rate();
         let envelope = self.envelope_of(clip, gains);
+        let channels = route
+            .as_ref()
+            .map_or_else(|| view.body.channels(), Vec::len);
         for (from, to, source) in window.runs(0.0, clip.place.dur, clip.place.dur, frames) {
             parts.push(SumPart {
                 source: SumSource::Take(view.key.0),
@@ -520,6 +507,7 @@ impl Multitrack {
                 level,
                 gain: envelope.as_ref().map(|e| run_gain(e, from, source, rate)),
                 route: route.clone(),
+                channels,
             });
         }
     }

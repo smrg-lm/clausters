@@ -113,14 +113,17 @@ pub fn value_at(points: &[BpfPoint], t: f64) -> f32 {
     if t <= first.time {
         return first.value;
     }
-    for pair in points.windows(2) {
-        let (p, q) = (pair[0], pair[1]);
-        if t < q.time {
+    // **the segment `t` is in, found by halving**: the points are in time
+    // order, and a view reads a curve once a column, so a walk from the
+    // first point would cost its length every column
+    let next = points.partition_point(|p| p.time <= t);
+    match (points.get(next.wrapping_sub(1)), points.get(next)) {
+        (Some(p), Some(q)) => {
             let frac = ((t - p.time) / (q.time - p.time).max(1e-12)) as f32;
-            return shape_value(p.shape, p.curve, p.value, q.value, frac);
+            shape_value(p.shape, p.curve, p.value, q.value, frac)
         }
+        _ => points.last().map_or(0.0, |p| p.value),
     }
-    points.last().map_or(0.0, |p| p.value)
 }
 
 /// The 0..1 display fraction of `value` in `[lo, hi]` -- linear, or geometric
