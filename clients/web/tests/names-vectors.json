@@ -85,6 +85,8 @@
     "tablerand",
     "tempoEnv",
     "tempoSegments",
+    "timecode",
+    "timecodeSecs",
     "wchoose"
   ],
   "./base": [
