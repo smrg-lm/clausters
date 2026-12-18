@@ -141,7 +141,7 @@ impl Multitrack {
     /// a box not held is held alone, a track not held is held alone with
     /// what a folder holds, and what is held already stays held, so a menu
     /// over one of several boxes acts on all of them. Its own entries
-    /// ([`context_at`](Self::context_at)), then the menu of its kind, which
+    /// ([`context_of`](Self::context_of)), then the menu of its kind, which
     /// the owner gave (`box_menu`, `track_menu`): the bar's own list, whose
     /// verbs act on what is held. The owner is told what is held before a
     /// pick reaches it ([`Element::take_marks`]).
@@ -240,7 +240,7 @@ impl Multitrack {
         self.context_of(self.item_at(at, input))
     }
 
-    /// The entries of `item`'s own ([`context_at`](Self::context_at)).
+    /// The entries of `item`'s own, which its menu lists first.
     fn context_of(&self, item: Item) -> Vec<Entry> {
         let (i, curve_row) = match item {
             Item::Box(clip) => {

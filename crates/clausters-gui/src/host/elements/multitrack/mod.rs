@@ -333,7 +333,7 @@ pub struct Multitrack {
     /// `fx_ports` prop): offered by the context menu beside the strip's
     /// ports, each with the value its curve starts at.
     pub(super) fx_ports: Vec<FxPort>,
-    /// **The menus of the items' kinds**, by prop ([`ITEM_MENUS`]): the
+    /// **The menus of the items' kinds**, by prop ([`context::ITEM_MENUS`]): the
     /// owner's verbs over what is held, which the context menu over an item
     /// offers after its own entries, with the item held -- over a box, over
     /// a track, a group or a folder, over a take lane, over an automation
