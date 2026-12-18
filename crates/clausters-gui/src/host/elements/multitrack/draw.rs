@@ -151,7 +151,7 @@ impl Multitrack {
 
     /// **The boxes a hand holds, where they are drawn**: the block a body
     /// carries or the box an edge trims, with the strips that show them on
-    /// a folder's row; none while the hand holds anything else (a curve, a
+    /// a folder's row and their spans on a group's sum; none while the hand holds anything else (a curve, a
     /// track carried or sized, a dial, a comp), which reaches past a box.
     /// A drag's step changes nothing of the multitrack but these.
     pub(super) fn held_rects(&self, ctx: &Ctx) -> Vec<Rect> {
@@ -182,6 +182,8 @@ impl Multitrack {
                 .filter(|s| held.contains(&s.clip))
                 .map(|s| s.rect),
         );
+        // and where they reach a group's sum
+        out.extend(self.sum_rects(ctx, &held));
         out
     }
 

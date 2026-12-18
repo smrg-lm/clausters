@@ -2738,9 +2738,10 @@ fn a_join_is_a_list_and_its_box_stops_where_the_list_does() {
 /// what a read past the summary brings lands on that box's view and no
 /// other, since two boxes over one take show two spans of it.
 /// **A group's row draws the sum of what reaches it, greyed, and nothing
-/// else**: one slot on the group's row, its channels overlaid in one row
-/// and its traces greyed, summing the box of its track on its fader; a box
-/// held is not drawn again over it, and a folder's row draws no samples.
+/// else**: one slot on the group's row, a row per channel and its traces
+/// greyed, summing the box of its track on its fader; a box held is not
+/// drawn again over it, a drag of it redraws its span on the row, and a
+/// folder's row draws no samples.
 #[test]
 fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
     use crate::host::widget::element::{Loaded, SlotFrame};
@@ -2817,11 +2818,16 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
         .filter(|(y, ..)| *y >= row0.y && *y < row0.y + row0.h)
         .collect();
     assert_eq!(on_group.len(), 1, "one sum on the group's row");
-    assert!(on_group[0].1 && on_group[0].2, "overlaid and greyed");
+    assert!(!on_group[0].1 && on_group[0].2, "a row per channel, greyed");
     let sum = on_group[0].3.as_ref().expect("the row sums");
     assert_eq!(sum.parts.len(), 1, "the box of the track it holds");
     assert_eq!((sum.parts[0].from, sum.parts[0].to), (0.0, 400.0));
     assert_eq!(sum.parts[0].origin, 100.0, "read from the box's start");
+    assert_eq!(
+        mt.sum_channels(sum),
+        2,
+        "as many rows as the take has channels"
+    );
     assert_eq!(
         drawn.iter().filter(|(_, _, greyed, _)| !greyed).count(),
         1,
@@ -2835,6 +2841,9 @@ fn a_group_s_row_draws_the_sum_of_what_it_holds_greyed() {
         .collect();
     assert_eq!(on_group.len(), 1, "a held box is not drawn over the sum");
     assert!(on_group[0].3.is_some(), "the one picture is the sum");
+    let spans = mt.sum_rects(&ctx, &[0]);
+    assert_eq!(spans.len(), 1, "a drag redraws the box's span on the sum");
+    assert!(spans[0].y >= row0.y && spans[0].y + spans[0].h <= row0.y + row0.h);
     let mut mt = group(0);
     assert_eq!(frames(&mut mt).len(), 1, "a folder's row draws no samples");
 }
@@ -4666,20 +4675,20 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
     mt.selected.clear();
     let (edges, drawn) = held_edge(&mt);
     assert!(edges == 0 && drawn > 0, "drawn, and not held");
+    // **a group is not a folder**: its row is its sum, and shows, holds and
+    // sweeps no box
     assert!(mt.set("folder_sums", &serde_json::json!(["f", 1])));
-    assert_eq!(held_edge(&mt).1, 0, "a group draws no strips");
     mt.selected = vec![0];
-    let (edges, drawn) = held_edge(&mt);
+    assert_eq!(held_edge(&mt).1, 0, "a group draws no strips, held or not");
+    assert!(mt.summaries(rect, 100.0, &m, ctx.time).is_empty());
+    mt.selected.clear();
+    let inp = input(&m, rect, len);
+    let on_row = xy(&mt, &m, rect, 150.0, len, 0);
     assert!(
-        edges > 0 && edges == drawn,
-        "a box held on a group's row is framed, and only framed"
+        !matches!(mt.press(on_row, &inp), Claim::Take(_)) || mt.selected.is_empty(),
+        "a press on a group's row holds no box"
     );
-    assert!(
-        mt.summaries(rect, 100.0, &m, ctx.time)
-            .iter()
-            .all(|s| s.sums),
-        "its boxes are drawn as their samples"
-    );
+    assert!(mt.summaries_swept(0.0, len, 0.0, 0.0, &[]).is_empty());
 }
 
 /// **The nesting band says what holds each track**: a column per track with

@@ -149,31 +149,83 @@ impl Multitrack {
         let mut out = Vec::new();
         let gains = self.gain_curves();
         for at in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            self.box_slots(at, None, &gains, ctx, &mut out);
+            self.box_slots(at, &gains, ctx, &mut out);
         }
         // **a group's row draws the sum of what reaches it** and nothing
-        // else, greyed, since it is edited on its tracks
-        // ([`Self::sum_slots`]); a box held there is framed, not drawn again
-        // ([`super::summary`]). A spectral picture does not add, so it draws
-        // each box's own view again, overlaid, the held one in full.
+        // else ([`Self::sum_slots`]): the peaks of its parts added at the
+        // zoom's level of their pyramids. A spectral picture does not add,
+        // so in that view the row draws no samples.
         if self.view == Presentation::Signal {
             self.sum_slots(ctx, &gains, &mut out);
-            return out;
         }
-        for s in self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
-            let held = self.selected.contains(&s.clip);
-            // a box not heard is not drawn, unless the hand holds it
-            if s.sums && (held || s.heard) {
-                self.box_slots(
-                    (s.clip, s.rect, s.local),
-                    Some(!held),
-                    &gains,
-                    ctx,
-                    &mut out,
-                );
+        out
+    }
+
+    /// **Where the boxes `held` reach the groups' rows on screen**: each
+    /// one's span of time on every group row that sums its track, which is
+    /// where a drag changes the sum and nowhere else.
+    pub(super) fn sum_rects(&self, ctx: &Ctx, held: &[usize]) -> Vec<Rect> {
+        let nav = self.view(ctx.time);
+        let at = self.track_rects(ctx.rect, ctx.metrics);
+        let mut out = Vec::new();
+        for (row, track) in self.tracks.iter().enumerate() {
+            if !self.is_folder(&track.name) || !self.has_strip(&track.name) {
+                continue;
+            }
+            let Some(place) = at
+                .get(row)
+                .copied()
+                .filter(|r| r.h > 0.0 && Self::on_screen(*r, ctx.rect))
+            else {
+                continue;
+            };
+            let body = track::track_body(place, false, ctx.indent, ctx.metrics);
+            for &n in held {
+                let clip = self.drawn_box(n);
+                if !self.holds(&track.name, &clip.track) {
+                    continue;
+                }
+                if let Some((x0, x1)) =
+                    track::clip_x_range(body, &nav, clip.place.offset, clip.place.dur, 1.0)
+                {
+                    out.push(track::clip_rect(body, x0, x1));
+                }
             }
         }
         out
+    }
+
+    /// Whether `holder` holds `track`, at any depth.
+    fn holds(&self, holder: &str, track: &str) -> bool {
+        let mut at = track;
+        for _ in 0..self.tracks.len() {
+            let Some(up) = self.folders.get(at) else {
+                return false;
+            };
+            if up == holder {
+                return true;
+            }
+            at = up;
+        }
+        false
+    }
+
+    /// **How many channels a sum has**: the most any part has, a box's its
+    /// route's or its take's, a group's its own sum's -- the count the
+    /// renderer reads it with ([`crate::host::graphics::signal::sum::Sum`]).
+    pub(super) fn sum_channels(&self, def: &SumDef) -> usize {
+        def.parts
+            .iter()
+            .map(|part| match (&part.source, &part.route) {
+                (_, Some(route)) => route.len(),
+                (SumSource::Take(key), None) => self
+                    .view_of(SlotKey(*key))
+                    .map_or(1, |view| view.body.channels()),
+                (SumSource::Group(group), None) => self.sum_channels(group),
+            })
+            .max()
+            .unwrap_or(1)
+            .max(1)
     }
 
     /// **The curve over each box's gain**, by box name: the box's layer
@@ -286,9 +338,16 @@ impl Multitrack {
                             axis,
                             domain,
                             y,
-                            // the channels are one row, the way a sum reads
-                            overlay: true,
-                            lanes: placed_lanes(lanes, true, 1, rect.h, ctx.metrics.control_h),
+                            // **a row per channel**, each the sum of what
+                            // reaches that channel, as a box's channels are
+                            overlay: false,
+                            lanes: placed_lanes(
+                                lanes,
+                                false,
+                                self.sum_channels(&def),
+                                rect.h,
+                                ctx.metrics.control_h,
+                            ),
                             loudness,
                             look,
                             placed: Some(View {
@@ -466,13 +525,11 @@ impl Multitrack {
     }
 
     /// **Box `n`'s view, drawn in `cr`** over `local`, its window onto its
-    /// own time (the three as [`Self::boxes_on_screen`] gives them): the slots of each run of its take it reads. `summed` draws
-    /// it as a group's row does: its channels overlaid in one row, greyed
-    /// when it is `Some(true)`.
+    /// own time (the three as [`Self::boxes_on_screen`] gives them): the
+    /// slots of each run of its take it reads.
     fn box_slots(
         &self,
         (n, cr, local): (usize, Rect, View),
-        summed: Option<bool>,
         gains: &HashMap<&str, &str>,
         ctx: &Ctx,
         out: &mut Vec<(SlotKey, SlotFrame)>,
@@ -525,9 +582,6 @@ impl Multitrack {
                     ..
                 } = frame
                 {
-                    // a group's row overlays the channels in one row, the
-                    // way a sum reads, with no line between them
-                    let overlay = overlay || summed.is_some();
                     let lanes = placed_lanes(lanes, overlay, rows, cr.h, ctx.metrics.control_h);
                     out.push((
                         view.key,
@@ -547,10 +601,8 @@ impl Multitrack {
                             }),
                             mirrored: rate < 0.0,
                             route: route.clone(),
-                            // a group's row greys what it sums, and a box
-                            // muted is greyed on its own track
-                            greyed: summed == Some(true)
-                                || (summed.is_none() && self.silent.contains(&clip.name)),
+                            // a box muted is greyed on its own track
+                            greyed: self.silent.contains(&clip.name),
                             gain: gain.clone(),
                             sum: None,
                         },

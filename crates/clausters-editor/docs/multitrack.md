@@ -488,15 +488,19 @@ press brings them back.
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
 
-**A group's row and a folder's row show the boxes of what they hold**,
-folded or open, each at its own time: a group's row is its **sum**, the
-boxes' samples added and drawn as one signal in grey, their channels
-overlaid, with no box round them (they are edited on their own tracks), a
-box held there framed; a
-folder's row is its **minimap**, a strip for each box in its track's band. Each one there is that box: a click holds it, a drag moves
-it in time on its own track, `Ctrl` and `Shift` select as on a box, a sweep
-across the row holds the boxes it crosses, and its menu is the box's. A
-folded group is edited this way without opening it.
+**A group's row is its sum**: what reaches the group, drawn in grey, a
+row for each of its channels, each the sum of what the tracks and the
+groups it holds send to that channel, at their levels and faders. It shows
+no boxes and none is edited there; they are edited on their own tracks. In
+the spectral view a group's row draws no samples, since spectra do not
+add.
+
+**A folder's row is its minimap**: a strip for each box of the tracks it
+holds, folded or open, in its track's band and at its own time. Each strip
+is that box: a click holds it, a drag moves it in time on its own track,
+`Ctrl` and `Shift` select as on a box, a sweep across the row holds the
+boxes it crosses, and its menu is the box's. A folded folder is edited
+this way without opening it.
 
 **A box goes on a track that plays it.** A bus track, a folder and a VCA
 have no take of their own, so a box dragged over one of them stays on the
