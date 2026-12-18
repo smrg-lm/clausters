@@ -124,7 +124,7 @@ fn picture(answerer: &mut Answerer, disk: &mut Disk, bucket: usize) -> usize {
         let reply = loop {
             match answerer.answer(&msg) {
                 Answer::Reply(reply) => break reply,
-                Answer::None => panic!("no answer to {msg:?}"),
+                Answer::None | Answer::Wait => panic!("no answer to {msg:?}"),
                 Answer::Need(needs) => {
                     for need in needs {
                         let got = disk.read(&need);

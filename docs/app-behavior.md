@@ -704,8 +704,9 @@ code that keeps it lives.
   waveform's detail is. The whole take, analyzed as the file's spectral summary, is read
   from the summary. The audio editor's views keep their analysis: the first
   time a view asks for an analysis, each file's summary of it is made beside
-  the peaks while the view is analyzed as before, and every ask after it is
-  read from that summary; it is deleted with the peaks. After an edit the whole take is asked again first,
+  the peaks, and every ask after it is read from that summary; a view of a
+  few seconds is analyzed meanwhile, and one that shows much of the take
+  waits for the summary. The summary is deleted with the peaks. After an edit the whole take is asked again first,
   at the length the take has now, and the picture before the edit is drawn
   only where its columns reach. After a change of analysis (a window, an
   overlap, a shape) the span shown is asked first, and the whole take only

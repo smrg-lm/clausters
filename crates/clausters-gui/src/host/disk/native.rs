@@ -21,6 +21,10 @@ use super::{DiskLink, List};
 /// again from a larger head.
 const ROUNDS: usize = 6;
 
+/// **The most threads a summary is made on**: past them a few minutes of a
+/// take come no sooner, the reads of one file being what they wait on.
+const MAKE_THREADS: usize = 8;
+
 /// Files kept open at once.
 const OPEN_FILES: usize = 32;
 
@@ -72,19 +76,33 @@ impl DiskLink for NativeDisk {
 fn serve(orders: Receiver<Order>, builds: Sender<BuildOrder>, reply: impl Fn(OscMessage)) {
     let mut answerer = Answerer::default();
     let mut io = Disk::default();
+    // the asks that wait for a summary being made, asked again as each is
+    let mut waiting: Vec<OscMessage> = Vec::new();
     while let Ok(order) = orders.recv() {
-        match order {
-            Order::Define(key, list) => answerer.define(key, list),
-            Order::Forget(key) => answerer.forget(key),
-            Order::Ask(msg) => {
-                if let Some(answer) = answer(&mut answerer, &mut io, &msg) {
-                    reply(answer);
-                }
-                for order in answerer.take_builds() {
-                    let _ = builds.send(order);
-                }
+        let asks = match order {
+            Order::Define(key, list) => {
+                answerer.define(key, list);
+                continue;
             }
-            Order::Built(target, made) => answerer.built(&target, made),
+            Order::Forget(key) => {
+                answerer.forget(key);
+                continue;
+            }
+            Order::Ask(msg) => vec![msg],
+            Order::Built(target, made) => {
+                answerer.built(&target, made);
+                std::mem::take(&mut waiting)
+            }
+        };
+        for msg in asks {
+            match answer_or_wait(&mut answerer, &mut io, &msg) {
+                Answered::Reply(answer) => reply(answer),
+                Answered::Wait => waiting.push(msg),
+                Answered::Nothing => {}
+            }
+        }
+        for order in answerer.take_builds() {
+            let _ = builds.send(order);
         }
     }
 }
@@ -93,16 +111,22 @@ fn serve(orders: Receiver<Order>, builds: Sender<BuildOrder>, reply: impl Fn(Osc
 /// thread of their own, so a file analyzed whole holds no answer back, and
 /// tells the answerer's thread when each is written.
 fn make_all(orders: Receiver<BuildOrder>, told: Sender<Order>) {
-    let mut io = Disk::default();
+    // a stretch a core, leaving one to the frames and the answers
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |n| n.get().saturating_sub(1))
+        .clamp(1, MAKE_THREADS);
     while let Ok(order) = orders.recv() {
         let target = Arc::clone(&order.target);
-        let made = Answerer::make(order, |need| io.read(need))
-            .and_then(|bytes| {
-                clausters_core::platform::files::write(&*target, bytes)
-                    .map_err(|e| format!("{target}: {e}"))
-            })
-            .inspect_err(|e| crate::host::diag::warn!("spectral summary not made: {e}"))
-            .is_ok();
+        let made = Answerer::make(&order, threads, || {
+            let mut io = Disk::default();
+            move |need: &Need| io.read(need)
+        })
+        .and_then(|bytes| {
+            clausters_core::platform::files::write(&*target, bytes)
+                .map_err(|e| format!("{target}: {e}"))
+        })
+        .inspect_err(|e| crate::host::diag::warn!("spectral summary not made: {e}"))
+        .is_ok();
         if made {
             crate::host::diag::info!("spectral summary made: {target}");
         }
@@ -112,13 +136,30 @@ fn make_all(orders: Receiver<BuildOrder>, told: Sender<Order>) {
     }
 }
 
+/// What one ask came to, read through.
+pub enum Answered {
+    Reply(OscMessage),
+    /// It waits for a summary being made ([`Answer::Wait`]).
+    Wait,
+    Nothing,
+}
+
 /// **One ask, read through to its answer**: the answerer is asked, what it
-/// needs is read, and it is asked again.
+/// needs is read, and it is asked again. An ask that waits is no answer.
 pub fn answer(answerer: &mut Answerer, io: &mut Disk, msg: &OscMessage) -> Option<OscMessage> {
+    match answer_or_wait(answerer, io, msg) {
+        Answered::Reply(reply) => Some(reply),
+        Answered::Wait | Answered::Nothing => None,
+    }
+}
+
+/// [`answer`], saying when the ask waits for a summary being made.
+pub fn answer_or_wait(answerer: &mut Answerer, io: &mut Disk, msg: &OscMessage) -> Answered {
     for _ in 0..ROUNDS {
         match answerer.answer(msg) {
-            Answer::Reply(reply) => return Some(reply),
-            Answer::None => return None,
+            Answer::Reply(reply) => return Answered::Reply(reply),
+            Answer::None => return Answered::Nothing,
+            Answer::Wait => return Answered::Wait,
             Answer::Need(needs) => {
                 for need in needs {
                     let got = io.read(&need);
@@ -131,7 +172,7 @@ pub fn answer(answerer: &mut Answerer, io: &mut Disk, msg: &OscMessage) -> Optio
         "{}: still reading after {ROUNDS} rounds; given up",
         msg.addr
     );
-    None
+    Answered::Nothing
 }
 
 /// The disk, read at offsets, with the files last read kept open.

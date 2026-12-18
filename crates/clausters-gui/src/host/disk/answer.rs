@@ -158,6 +158,10 @@ pub enum Answer {
     Need(Vec<Need>),
     /// Nothing to answer: not a message about a list this answerer has.
     None,
+    /// **What it would analyze is being summarized**: ask again once a
+    /// summary is made ([`Answerer::built`]), rather than analyze for this
+    /// one ask what the summary is already analyzing.
+    Wait,
 }
 
 /// A held block and when it was last used.
@@ -315,10 +319,11 @@ pub struct Answerer {
     /// the same, and filling the taper cost more than transforming it.
     taper: Option<((usize, i32), Taper)>,
     /// Summaries to be made, not handed over yet ([`Self::take_builds`]),
-    /// and those handed over and not written yet, or that failed to be, by
-    /// the name they are written at.
+    /// those handed over and not written yet, and those that failed to be,
+    /// by the name they are written at.
     builds: Vec<super::build::BuildOrder>,
     building: HashSet<Arc<str>>,
+    failed: HashSet<Arc<str>>,
 }
 
 /// **The analysis the summary an answer reads keeps**, or `None` where
@@ -895,6 +900,9 @@ impl Answerer {
             if !needs.is_empty() {
                 return Answer::Need(dedup(needs));
             }
+            if self.waits(list, kept, (columns, hop)) {
+                return Answer::Wait;
+            }
         }
         let mut out: Vec<u8> = Vec::with_capacity(columns * channels * window / 2);
         let mut answered = 0;
@@ -1136,6 +1144,7 @@ impl Answerer {
                 && usable == Some(false)
                 && let Some(Ok(layout)) = &file.layout
                 && !self.building.contains(&name)
+                && !self.failed.contains(&name)
             {
                 let head =
                     spectra::Head::of_analysis(kept, layout.frames as usize, layout.channels);
@@ -1181,26 +1190,71 @@ impl Answerer {
     /// cannot be written would be analyzed again at every ask.
     pub fn built(&mut self, target: &str, made: bool) {
         self.spectra.remove(target);
-        if made {
-            self.building.remove(target);
+        if let Some(name) = self.building.take(target)
+            && !made
+        {
+            self.failed.insert(name);
         }
     }
 
-    /// **Makes what `order` names**, reading the file through `read`: the
-    /// file's bytes, or why there are none. The drivers' one loop, a block
-    /// at a time.
-    pub fn make(
-        order: super::build::BuildOrder,
-        mut read: impl FnMut(&Need) -> Result<Got, String>,
-    ) -> Result<Vec<u8>, String> {
-        let mut building = super::build::Building::new(order);
-        while let Some(need) = building.next_read() {
-            match read(&need)? {
-                Got::Bytes(bytes) => building.feed(&bytes),
-                Got::Stat(_) => return Err("a read that brought no bytes".into()),
+    /// **Whether an ask of `columns` columns `hop` frames apart waits for
+    /// the summaries of `list` being made**: where one of its files' is,
+    /// and analyzing the ask would take a quarter of the windows the
+    /// summary does or more. The whole take seen at once is such an ask,
+    /// and is as long to analyze as to summarize, which then reads it in a
+    /// moment; a view of a few seconds is analyzed long before.
+    fn waits(&self, list: &List, kept: spectra::Analysis, (columns, hop): (usize, usize)) -> bool {
+        let made = list.files.values().any(|taken| {
+            taken.peaks.as_ref().is_some_and(|peaks| {
+                self.building
+                    .contains(spectra::beside_peaks_of(peaks, kept).as_str())
+            })
+        });
+        // a column wider than a window is the largest of its windows a
+        // quarter of a window apart at the closest (see `column_of`)
+        let apart = (kept.window / 4).max(kept.hop);
+        let windows = columns * (hop / apart).max(1);
+        made && 4 * windows >= list.frames / kept.hop.max(1)
+    }
+
+    /// **Makes what `order` names**, reading the file through `read`, in
+    /// `n` stretches each on a thread of its own (`n` of one, on the
+    /// caller's): the file's bytes, or why there are none. `read` is made
+    /// once a stretch.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn make<R>(
+        order: &super::build::BuildOrder,
+        n: usize,
+        read: impl Fn() -> R + Sync,
+    ) -> Result<Vec<u8>, String>
+    where
+        R: FnMut(&Need) -> Result<Got, String>,
+    {
+        let one = |mut stretch: super::build::Stretch| -> Result<Vec<u8>, String> {
+            let mut read = read();
+            while let Some(need) = stretch.next_read() {
+                match read(&need)? {
+                    Got::Bytes(bytes) => stretch.feed(&bytes),
+                    Got::Stat(_) => return Err("a read that brought no bytes".into()),
+                }
             }
-        }
-        Ok(building.finish())
+            Ok(stretch.finish())
+        };
+        let stretches = super::build::stretches(order, n);
+        let columns: Result<Vec<Vec<u8>>, String> = if stretches.len() == 1 {
+            stretches.into_iter().map(one).collect()
+        } else {
+            std::thread::scope(|scope| {
+                let made: Vec<_> = stretches
+                    .into_iter()
+                    .map(|stretch| scope.spawn(|| one(stretch)))
+                    .collect();
+                made.into_iter()
+                    .map(|m| m.join().unwrap_or_else(|_| Err("a stretch failed".into())))
+                    .collect()
+            })
+        };
+        Ok(super::build::assemble(order, columns?))
     }
 
     /// **A column of the list over frames `a..b` from its files' spectral

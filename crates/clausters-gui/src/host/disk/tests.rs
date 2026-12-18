@@ -793,14 +793,15 @@ fn a_lists_columns_are_analyzed_through_the_window_asked_for() {
 
 /// **A view that keeps its analysis draws from a summary made for it**:
 /// its first asks are analyzed from the samples and hand the file over to
-/// be summarized, once; the summary made is the same columns, and once it
-/// is written the asks read it and analyze nothing. A view that does not
-/// keep its analysis hands nothing over.
+/// be summarized, once; an ask of the whole take waits for the summary
+/// meanwhile; the summary made is the same columns however it is split,
+/// and once it is written the asks read it and analyze nothing. A view that
+/// does not keep its analysis hands nothing over.
 #[test]
 fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
     use clausters_core::analysis::spectra::{Analysis, beside_peaks_of};
     let dir = scratch("kept");
-    let (frames, channels) = (150_000, 2);
+    let (frames, channels) = (600_000, 2);
     let data = noise(frames * channels, 9);
     let (path, peaks) = take(&dir, "a", &data, channels, true);
     let (window, hop, wintype) = (1024usize, 256usize, 4);
@@ -861,9 +862,37 @@ fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
         answerer.take_builds().is_empty(),
         "not while it is being made"
     );
+    let whole = OscMessage {
+        addr: "/buffer_spectrum".into(),
+        args: vec![
+            OscType::Int(-2),
+            OscType::Long(0),
+            OscType::Int(8192),
+            OscType::Int(frames.div_ceil(8192) as i32),
+            OscType::Int(window as i32),
+            OscType::Int(hop as i32),
+            OscType::Int(wintype),
+            OscType::Int(1),
+        ],
+    };
+    assert!(
+        matches!(
+            super::native::answer_or_wait(&mut answerer, &mut io, &whole),
+            super::native::Answered::Wait
+        ),
+        "the whole take waits for the summary"
+    );
     // made and written: the same columns, and nothing analyzed for them
     let target = std::sync::Arc::clone(&builds[0].target);
-    let bytes = Answerer::make(builds[0].clone(), |need| io.read(need)).unwrap();
+    let made = |n: usize| {
+        Answerer::make(&builds[0], n, || {
+            let mut io = Disk::default();
+            move |need: &Need| io.read(need)
+        })
+        .unwrap()
+    };
+    let bytes = made(1);
+    assert_eq!(made(5), bytes, "the same summary however it is split");
     std::fs::write(&*target, bytes).unwrap();
     answerer.built(&target, true);
     let spent = answerer.columns_analyzed + answerer.list_windows;
@@ -873,6 +902,10 @@ fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
     assert_eq!(answerer.columns_summarized - summarized, columns);
     assert_eq!(read, analyzed, "the summary's columns are the analysis's");
     assert!(answerer.take_builds().is_empty());
+    assert!(
+        super::native::answer(&mut answerer, &mut io, &whole).is_some(),
+        "and is answered once it is made"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -88,7 +88,7 @@ fn ask(answerer: &mut Answerer, disk: &mut Disk, msg: &OscMessage, cost: &mut Co
                 cost.replies += 1;
                 return reply;
             }
-            Answer::None => panic!("no answer to {msg:?}"),
+            Answer::None | Answer::Wait => panic!("no answer to {msg:?}"),
             Answer::Need(needs) => {
                 for need in needs {
                     let got = disk.read(&need);

@@ -4,19 +4,21 @@
 //!
 //! The answerer finds a file whose summary of the analysis a view asks for
 //! is not there ([`super::answer::Answerer::take_builds`]); whoever drives
-//! it reads the file a block at a time with the reads it already makes for
-//! the answerer ([`Building::next_read`]), folds each block in
-//! ([`Building::feed`]), writes what [`Building::finish`] gives beside the
-//! file's peaks, and tells the answerer ([`super::answer::Answerer::built`]).
-//! A thread of its own does it natively, and a page between its frames, so
-//! the same summary is made the same way in both.
+//! it splits the finest level into **stretches** of columns ([`stretches`]),
+//! reads each stretch's samples a block at a time with the reads it already
+//! makes for the answerer ([`Stretch::next_read`]), folds each block in
+//! ([`Stretch::feed`]), lays the stretches' columns out as the file and
+//! folds the levels above ([`assemble`]), writes it beside the file's peaks,
+//! and tells the answerer ([`super::answer::Answerer::built`]). A stretch
+//! reads from the first frame of its first window, so the stretches are
+//! independent of each other: natively each has a thread, and the summary of
+//! a few minutes is made in the time a few seconds of it take one; a page
+//! makes them one after another between its frames. The columns are the
+//! same however the level is split.
 //!
-//! **It is made whole in memory**, the file it becomes laid out from the
-//! first block (the head says where every column goes), each window's
-//! column written in place as the samples go by and the levels above folded
-//! once at the end. So what it holds is the file it writes, and nothing
-//! else; the answerer hands over none larger than
-//! [`super::answer::BUILT_BYTES`].
+//! **It is made whole in memory**, the columns of every stretch and then
+//! the file they are laid out into, so the answerer hands over none larger
+//! than [`super::answer::BUILT_BYTES`].
 
 use std::sync::Arc;
 
@@ -39,54 +41,74 @@ pub struct BuildOrder {
     pub analysis: Analysis,
 }
 
-/// **A summary being made**, block by block.
-pub struct Building {
-    order: BuildOrder,
+/// **A run of the finest level's columns being made**, block by block.
+pub struct Stretch {
+    layout: Layout,
+    source: Arc<str>,
+    analysis: Analysis,
+    columns: std::ops::Range<usize>,
     accumulator: Accumulator,
-    head: Head,
-    /// The file it becomes.
-    bytes: Vec<u8>,
-    /// The next frame to read, and the next finest column to write.
+    /// The next frame to read, and the frame its reads end at.
     next: u64,
-    column: usize,
+    end: u64,
+    /// Whether it ends the level, its last windows reaching past the end
+    /// of the file over silence.
+    last: bool,
+    /// Its columns so far, each channel's bins in turn.
+    out: Vec<u8>,
 }
 
-impl Building {
-    /// The making of what `order` names, nothing read yet.
-    pub fn new(order: BuildOrder) -> Self {
-        let channels = order.layout.channels.max(1);
-        let mut accumulator = Accumulator::of(order.analysis, channels);
-        accumulator.set_channels(channels);
-        let head = Head::of_analysis(order.analysis, order.layout.frames as usize, channels);
-        let mut bytes = vec![0u8; head.size() as usize];
-        bytes[..Head::BYTES].copy_from_slice(&head.to_bytes());
-        Self {
-            order,
-            accumulator,
-            head,
-            bytes,
-            next: 0,
-            column: 0,
-        }
-    }
+/// **The finest level of what `order` names, split into `n` stretches**
+/// of about as many columns each (one at least).
+pub fn stretches(order: &BuildOrder, n: usize) -> Vec<Stretch> {
+    let channels = order.layout.channels.max(1);
+    let frames = order.layout.frames as usize;
+    let len = order.analysis.level_lens(frames)[0];
+    let n = n.clamp(1, len.max(1));
+    let each = len.div_ceil(n);
+    (0..len)
+        .step_by(each.max(1))
+        .map(|first| {
+            let columns = first..(first + each).min(len);
+            let analysis = order.analysis;
+            let start = (columns.start * analysis.base * analysis.hop) as u64;
+            let last = columns.end == len;
+            // the last window of the stretch ends a window after it starts
+            let windows = columns.len() * analysis.base;
+            let reach = start + ((windows - 1) * analysis.hop + analysis.window) as u64;
+            let mut accumulator = Accumulator::of(analysis, channels);
+            accumulator.set_channels(channels);
+            Stretch {
+                layout: order.layout.clone(),
+                source: Arc::clone(&order.source),
+                analysis,
+                columns,
+                accumulator,
+                next: start,
+                end: if last {
+                    order.layout.frames
+                } else {
+                    reach.min(order.layout.frames)
+                },
+                last,
+                out: Vec::new(),
+            }
+        })
+        .collect()
+}
 
-    /// What it makes.
-    pub fn order(&self) -> &BuildOrder {
-        &self.order
-    }
-
+impl Stretch {
     /// **The next block of samples to read**, or `None` once every frame
-    /// was read.
+    /// of the stretch was read.
     pub fn next_read(&self) -> Option<Need> {
-        let layout = &self.order.layout;
-        if self.next >= layout.frames {
+        if self.next >= self.end {
             return None;
         }
-        let frames = BUILD_FRAMES.min(layout.frames - self.next);
-        let width = layout.frame_bytes() as u64;
+        let frames = BUILD_FRAMES.min(self.end - self.next);
+        let width = self.layout.frame_bytes() as u64;
         Some(Need::Read {
-            path: Arc::clone(&self.order.source),
-            offset: layout.data_offset + self.next * width,
+            path: Arc::clone(&self.source),
+            offset: self.layout.data_offset + self.next * width,
             len: (frames * width) as usize,
             what: What::Samples {
                 block: (self.next / BUILD_FRAMES) as usize,
@@ -96,67 +118,76 @@ impl Building {
 
     /// **Folds the block [`Self::next_read`] named in**, as its bytes.
     pub fn feed(&mut self, bytes: &[u8]) {
-        let layout = &self.order.layout;
-        let channels = layout.channels.max(1);
-        let samples = decode(layout, bytes);
+        let channels = self.layout.channels.max(1);
+        let samples = decode(&self.layout, bytes);
         let Self {
-            accumulator,
-            head,
-            bytes,
-            column,
-            ..
+            accumulator, out, ..
         } = self;
-        let mut place = |col: &[u8]| place(head, bytes, column, col);
         for frame in samples.chunks_exact(channels) {
-            accumulator.push(|c| frame[c], &mut place);
+            accumulator.push(|c| frame[c], &mut |col: &[u8]| out.extend_from_slice(col));
         }
         self.next += (samples.len() / channels) as u64;
     }
 
-    /// **The file**: the last windows, which reach past the end over
-    /// silence, folded in, and every level above the finest folded from the
-    /// one below.
+    /// Frames read, and frames it reads in all.
+    pub fn progress(&self) -> (u64, u64) {
+        let first = (self.columns.start * self.analysis.base * self.analysis.hop) as u64;
+        (
+            self.next.saturating_sub(first),
+            self.end.saturating_sub(first),
+        )
+    }
+
+    /// **Its columns**, the last stretch's windows past the end of the file
+    /// folded in over silence: as many as it was split to make.
     pub fn finish(mut self) -> Vec<u8> {
-        let Self {
-            accumulator,
-            head,
-            bytes,
-            column,
-            ..
-        } = &mut self;
-        accumulator.finish(&mut |col: &[u8]| place(head, bytes, column, col));
-        let bins = head.analysis.bins();
-        let mut pair = vec![0u8; bins];
-        for c in 0..head.channels {
-            for level in 1..head.lens.len() {
-                for k in 0..head.lens[level] {
-                    pair.fill(0);
-                    for j in [2 * k, 2 * k + 1] {
-                        if j < head.lens[level - 1] {
-                            let at = head.offset(c, level - 1, j) as usize;
-                            for (p, m) in pair.iter_mut().zip(&bytes[at..at + bins]) {
-                                *p = (*p).max(*m);
-                            }
-                        }
-                    }
-                    let at = head.offset(c, level, k) as usize;
-                    bytes[at..at + bins].copy_from_slice(&pair);
-                }
-            }
+        if self.last {
+            let Self {
+                accumulator, out, ..
+            } = &mut self;
+            accumulator.finish(&mut |col: &[u8]| out.extend_from_slice(col));
         }
-        std::mem::take(&mut self.bytes)
+        let size = self.columns.len() * self.layout.channels.max(1) * self.analysis.bins();
+        self.out.resize(size, 0);
+        self.out
     }
 }
 
-/// Writes finest column `column` (each channel's bins in turn) where the
-/// head says it goes, and counts it.
-fn place(head: &Head, bytes: &mut [u8], column: &mut usize, col: &[u8]) {
+/// **The file of what `order` names** from its stretches' columns, in
+/// order: each column laid where the head says it goes, and every level
+/// above the finest folded from the one below.
+pub fn assemble(order: &BuildOrder, stretches: Vec<Vec<u8>>) -> Vec<u8> {
+    let channels = order.layout.channels.max(1);
+    let head = Head::of_analysis(order.analysis, order.layout.frames as usize, channels);
+    let mut bytes = vec![0u8; head.size() as usize];
+    bytes[..Head::BYTES].copy_from_slice(&head.to_bytes());
     let bins = head.analysis.bins();
-    if *column < head.lens[0] {
-        for (c, channel) in col.chunks_exact(bins).enumerate().take(head.channels) {
-            let at = head.offset(c, 0, *column) as usize;
+    let columns = stretches
+        .iter()
+        .flat_map(|s| s.chunks_exact(channels * bins));
+    for (k, col) in columns.enumerate().take(head.lens[0]) {
+        for (c, channel) in col.chunks_exact(bins).enumerate() {
+            let at = head.offset(c, 0, k) as usize;
             bytes[at..at + bins].copy_from_slice(channel);
         }
     }
-    *column += 1;
+    let mut pair = vec![0u8; bins];
+    for c in 0..head.channels {
+        for level in 1..head.lens.len() {
+            for k in 0..head.lens[level] {
+                pair.fill(0);
+                for j in [2 * k, 2 * k + 1] {
+                    if j < head.lens[level - 1] {
+                        let at = head.offset(c, level - 1, j) as usize;
+                        for (p, m) in pair.iter_mut().zip(&bytes[at..at + bins]) {
+                            *p = (*p).max(*m);
+                        }
+                    }
+                }
+                let at = head.offset(c, level, k) as usize;
+                bytes[at..at + bins].copy_from_slice(&pair);
+            }
+        }
+    }
+    bytes
 }

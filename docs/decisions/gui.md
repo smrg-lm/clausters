@@ -3744,10 +3744,16 @@ samples.
 
 **It is the host's to make and the application's to delete.** The host's
 disk side is what answers a view's columns, so it finds the summary missing
-and makes it off its turn: a thread of its own natively, between frames in
-a page, with the reads it already makes for the answerer
-(`host::disk::build`), and writes it beside the peaks under the analysis's
-name (`beside_peaks_of`). The application that sets `keep_analysis` is the
+and makes it off its turn, with the reads it already makes for the
+answerer (`host::disk::build`), and writes it beside the peaks under the
+analysis's name (`beside_peaks_of`). Natively the finest level is split
+into stretches, a thread each (a stretch reads from its first window's
+first frame, so they need nothing of each other), and a page makes it in
+one stretch between its frames. **An ask as long to analyze as a quarter of
+the summary or more waits for it** instead of analyzing the same windows
+beside it: the whole take seen at once, which over that take came in 484 ms
+summary included, where analyzing it beside the summary took 1.1 s; a view
+of a few seconds is analyzed at once as before. The application that sets `keep_analysis` is the
 one that deletes it: the audio editor notes every analysis its settings came
 to and deletes each summary by that exact name with the peaks, so nothing is
 deleted by a pattern and a view that keeps nothing (the multitrack's) leaves

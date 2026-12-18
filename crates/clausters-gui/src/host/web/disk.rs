@@ -27,7 +27,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use super::files::{call, field};
 use super::{HostEvent, HostId, WebEvent, web_proxy};
 use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat};
-use crate::host::disk::build::{BuildOrder, Building};
+use crate::host::disk::build::{BuildOrder, assemble, stretches};
 use crate::host::disk::{DiskLink, List};
 
 /// Rounds of reading one ask may take, as natively.
@@ -50,6 +50,8 @@ pub(super) struct WebDisk {
     /// The summaries to make, one after another as natively, and whether
     /// one is being made.
     builds: Rc<RefCell<(VecDeque<BuildOrder>, bool)>>,
+    /// The asks that wait for a summary being made, asked again as each is.
+    waiting: Rc<RefCell<Vec<OscMessage>>>,
 }
 
 impl WebDisk {
@@ -59,6 +61,20 @@ impl WebDisk {
             answerer: Rc::new(RefCell::new(Answerer::default())),
             under_way: Rc::default(),
             builds: Rc::default(),
+            waiting: Rc::default(),
+        }
+    }
+}
+
+impl WebDisk {
+    /// Another handle on the same answerer, asks and summaries.
+    fn clone_shared(&self) -> WebDisk {
+        WebDisk {
+            host: self.host,
+            answerer: Rc::clone(&self.answerer),
+            under_way: Rc::clone(&self.under_way),
+            builds: Rc::clone(&self.builds),
+            waiting: Rc::clone(&self.waiting),
         }
     }
 }
@@ -79,28 +95,29 @@ impl DiskLink for WebDisk {
         if !self.under_way.borrow_mut().insert(key.clone()) {
             return;
         }
-        let (host, answerer) = (self.host, Rc::clone(&self.answerer));
-        let under_way = Rc::clone(&self.under_way);
-        let builds = Rc::clone(&self.builds);
+        let disk = self.clone_shared();
         wasm_bindgen_futures::spawn_local(async move {
-            drive(host, Rc::clone(&answerer), msg).await;
-            under_way.borrow_mut().remove(&key);
+            if drive(disk.host, Rc::clone(&disk.answerer), msg.clone()).await {
+                disk.waiting.borrow_mut().push(msg);
+            }
+            disk.under_way.borrow_mut().remove(&key);
             let start = {
-                let mut builds = builds.borrow_mut();
-                builds.0.extend(answerer.borrow_mut().take_builds());
+                let mut builds = disk.builds.borrow_mut();
+                builds.0.extend(disk.answerer.borrow_mut().take_builds());
                 let start = !builds.1 && !builds.0.is_empty();
                 builds.1 |= start;
                 start
             };
             if start {
-                make_all(answerer, builds).await;
+                make_all(&disk).await;
             }
         });
     }
 }
 
-/// One ask, read through to its answer and handed back.
-async fn drive(host: HostId, answerer: Rc<RefCell<Answerer>>, msg: OscMessage) {
+/// **One ask, read through to its answer and handed back**: answers
+/// whether it waits for a summary being made instead.
+async fn drive(host: HostId, answerer: Rc<RefCell<Answerer>>, msg: OscMessage) -> bool {
     // **A spectrum's answers give the page its turn.** Each analyzes a
     // bounded number of windows, but a reply's event asks for the next at
     // once, and a chain of answers run as promises would keep the page from
@@ -117,9 +134,10 @@ async fn drive(host: HostId, answerer: Rc<RefCell<Answerer>>, msg: OscMessage) {
                 {
                     let _ = proxy.send_event(HostEvent::To(host, WebEvent::DiskReply(bytes)));
                 }
-                return;
+                return false;
             }
-            Answer::None => return,
+            Answer::None => return false,
+            Answer::Wait => return true,
             Answer::Need(needs) => {
                 let got = read_all(&needs).await;
                 let mut answerer = answerer.borrow_mut();
@@ -133,47 +151,52 @@ async fn drive(host: HostId, answerer: Rc<RefCell<Answerer>>, msg: OscMessage) {
         "{}: still reading after {ROUNDS} rounds; given up",
         msg.addr
     );
+    false
 }
 
 /// **Makes the summaries the answerer handed over**, one after another and
-/// a block at a time, giving the page its turn between blocks, as the
-/// native front's thread of its own does
-/// ([`Answerer::make`](crate::host::disk::answer::Answerer::make)), and
-/// tells the answerer when each is written.
-async fn make_all(
-    answerer: Rc<RefCell<Answerer>>,
-    builds: Rc<RefCell<(VecDeque<BuildOrder>, bool)>>,
-) {
+/// a block at a time and in one stretch, giving the page its turn between
+/// blocks, where the native front makes a stretch on each of its threads
+/// (`Answerer::make`), and tells the answerer when each is written.
+async fn make_all(disk: &WebDisk) {
     loop {
-        let Some(order) = builds.borrow_mut().0.pop_front() else {
-            builds.borrow_mut().1 = false;
+        let Some(order) = disk.builds.borrow_mut().0.pop_front() else {
+            disk.builds.borrow_mut().1 = false;
             return;
         };
         let target = Arc::clone(&order.target);
-        let mut building = Building::new(order);
         let mut made: Result<(), String> = Ok(());
-        while let Some(need) = building.next_read() {
-            let _ = super::next_turn().await;
-            match read_all(std::slice::from_ref(&need)).await.pop() {
-                Some(Ok(Got::Bytes(bytes))) => building.feed(&bytes),
-                Some(Err(e)) => {
-                    made = Err(e);
-                    break;
-                }
-                _ => {
-                    made = Err("a read that brought no bytes".into());
-                    break;
+        let mut columns = Vec::new();
+        'stretches: for mut stretch in stretches(&order, 1) {
+            while let Some(need) = stretch.next_read() {
+                let _ = super::next_turn().await;
+                match read_all(std::slice::from_ref(&need)).await.pop() {
+                    Some(Ok(Got::Bytes(bytes))) => stretch.feed(&bytes),
+                    Some(Err(e)) => {
+                        made = Err(e);
+                        break 'stretches;
+                    }
+                    _ => {
+                        made = Err("a read that brought no bytes".into());
+                        break 'stretches;
+                    }
                 }
             }
+            columns.push(stretch.finish());
         }
         if made.is_ok() {
-            made = super::files::write_opfs(&target, &building.finish()).await;
+            made = super::files::write_opfs(&target, &assemble(&order, columns)).await;
         }
         match &made {
             Ok(()) => crate::host::diag::info!("spectral summary made: {target}"),
             Err(e) => crate::host::diag::warn!("spectral summary not made: {target}: {e}"),
         }
-        answerer.borrow_mut().built(&target, made.is_ok());
+        disk.answerer.borrow_mut().built(&target, made.is_ok());
+        // what waited for it is asked again
+        let waiting = std::mem::take(&mut *disk.waiting.borrow_mut());
+        for msg in waiting {
+            disk.ask(msg);
+        }
     }
 }
 
