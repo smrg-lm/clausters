@@ -277,7 +277,7 @@ pub fn write(tc: Timecode, rate: FrameRate) -> String {
 }
 
 /// **The timecode of the instant `secs`** at `rate`, written: the label of
-/// the frame the clock is in ([`frames_at`], [`of_frames`], [`write`]).
+/// the frame the clock is in ([`frames_at`], [`of_frames`], [`write()`]).
 #[must_use]
 pub fn timecode(secs: f64, rate: FrameRate) -> String {
     write(of_frames(frames_at(secs, rate), rate), rate)
