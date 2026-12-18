@@ -442,9 +442,9 @@ fn only_a_zoom_past_the_summary_over_uncovered_samples_asks_for_a_span() {
     assert_eq!(owed(&owned, &close, 800.0, None, Reach::Around), None);
 }
 
-/// **A view that follows asks a view's width ahead of it**, and nothing
-/// behind: the span is as wide as a view's around, and it is asked again
-/// only when what is held reaches less than half a view ahead.
+/// **A view that follows asks two views ahead of it**, and nothing
+/// behind, and asks again only when what is held reaches less than a
+/// whole view ahead: a page turned is then drawn from what is held.
 #[test]
 fn a_view_that_follows_asks_ahead_of_it() {
     use crate::waveform::WaveformData;
@@ -464,26 +464,26 @@ fn a_view_that_follows_asks_ahead_of_it() {
     };
     assert_eq!(
         owed(&held(0, 0), &close, 800.0, None, Reach::Ahead),
-        Some(Owed::Samples { a: 1_000, b: 5_000 }),
-        "the view and a view past its later edge"
+        Some(Owed::Samples { a: 1_000, b: 7_000 }),
+        "the view and two views past its later edge"
     );
     assert_eq!(
-        owed(&held(1_000, 4_000), &close, 800.0, None, Reach::Ahead),
+        owed(&held(1_000, 5_000), &close, 800.0, None, Reach::Ahead),
         None,
-        "half a view held ahead is enough"
+        "a view held ahead is enough"
     );
     assert_eq!(
-        owed(&held(1_000, 3_900), &close, 800.0, None, Reach::Ahead),
-        Some(Owed::Samples { a: 1_000, b: 5_000 }),
+        owed(&held(1_000, 4_900), &close, 800.0, None, Reach::Ahead),
+        Some(Owed::Samples { a: 1_000, b: 7_000 }),
         "less than that asks again"
     );
 }
 
 /// **A view that follows catches up with its columns**: where nothing
-/// held draws it (after a jump), what it asks first reaches as far ahead
-/// as what is held has to, so once it lands and the view has moved on, the
-/// view is still drawn by it and asks for the span ahead, and not for
-/// itself alone again at every step.
+/// held draws it (after a jump), what it asks first reaches half a view
+/// ahead, so once it lands and the view has moved on, the view is still
+/// drawn by it and asks for the span ahead, and not for itself alone again
+/// at every step; and that span holds the next page whole.
 #[test]
 fn a_view_that_follows_catches_up_with_its_columns() {
     let (window, hop, total) = (4096usize, 256usize, 14_400_000usize);
@@ -526,6 +526,10 @@ fn a_view_that_follows_catches_up_with_its_columns() {
         asked.0 as f64 <= at && asked.1 as f64 >= at + 1.5 * len,
         "the view and half a view ahead: {asked:?}"
     );
+    assert!(
+        (asked.1 as f64) < at + 2.0 * len,
+        "and no more, so it comes soon: {asked:?}"
+    );
     // it lands, and the view has moved on meanwhile
     let landed = held(asked);
     let moved = at + 0.1 * len;
@@ -540,8 +544,24 @@ fn a_view_that_follows_catches_up_with_its_columns() {
     ))
     .expect("the span ahead is asked");
     assert!(
-        next.1 as f64 >= moved + 2.0 * len - hop as f64,
-        "a view ahead of where it is, not itself alone: {next:?}"
+        next.1 as f64 >= moved + 3.0 * len - hop as f64,
+        "two views ahead of where it is, not itself alone: {next:?}"
+    );
+    // a page turned is drawn from what is held, and asks nothing yet
+    let held_far = held(next);
+    let turned = moved + len;
+    assert_eq!(
+        span_of(columns_owed_of(
+            &held_far,
+            None,
+            None,
+            &view(turned),
+            800.0,
+            analysis,
+            Reach::Ahead,
+        )),
+        None,
+        "the next page is held whole"
     );
 }
 

@@ -165,9 +165,9 @@ pub(crate) fn texture_owed(
 /// shows it. The span asked
 /// reaches half a view past either edge ([`OWED_REACH`]), once the view
 /// itself is held (a span comes whole, so what is on screen is asked alone
-/// first when nothing held draws it, and with as much ahead as has to be
-/// held where the view follows the playing cursor, which moves while it
-/// comes), and is asked again
+/// first when nothing held draws it, and with half a view ahead where the
+/// view follows the playing cursor, which moves while it comes; a view
+/// that follows reaches two views ahead, [`Reach`]), and is asked again
 /// once the view comes within a quarter of a view of the edge of what is
 /// held ([`OWED_NEAR`]), as a waveform's detail is: a pan or a zoom out at a
 /// hand's pace stays inside what is held while the next span comes, instead
@@ -340,11 +340,13 @@ pub(super) const OWED_REACH: f64 = 0.5;
 pub(super) const OWED_NEAR: f64 = 0.25;
 
 /// **Where past a view what it is owed reaches**: [`OWED_REACH`] past
-/// either edge for a view a hand moves, which may go either way, and as
-/// far again past the edge a view that follows the playing cursor moves
-/// toward, and nothing behind it. The span is as wide either way, so it
-/// costs the same, and a following view, which only goes forward, holds a
-/// view's width ahead of it while the next span comes.
+/// either edge for a view a hand moves, which may go either way, and two
+/// views past the edge a view that follows the playing cursor moves
+/// toward, and nothing behind it. A following view goes forward only, and
+/// a page at a time it moves a whole view at once: it holds the next page
+/// whole before it turns ([`Self::near`]), so a page turned is drawn from
+/// what is held and the one after it is asked while it is shown, where a
+/// reach of half a view left half of every page to come after it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Reach {
     /// Past both edges alike.
@@ -367,18 +369,19 @@ impl Reach {
     fn far(self) -> (f64, f64) {
         match self {
             Self::Around => (OWED_REACH, OWED_REACH),
-            Self::Ahead => (0.0, 2.0 * OWED_REACH),
+            Self::Ahead => (0.0, 4.0 * OWED_REACH),
         }
     }
 
     /// Before and after the view, in views, what is asked first reaches
     /// when nothing held draws the view: the view alone where a hand moves
-    /// it, and as far ahead as [`Self::near`] where it follows, since it
-    /// moves on while the columns come.
+    /// it, and [`OWED_REACH`] ahead where it follows, since it moves on
+    /// while the columns come. What is held then falls short of
+    /// [`Self::near`], so the far span is asked as soon as it lands.
     fn first(self) -> (f64, f64) {
         match self {
             Self::Around => (0.0, 0.0),
-            Self::Ahead => self.near(),
+            Self::Ahead => (0.0, OWED_REACH),
         }
     }
 
@@ -397,7 +400,8 @@ impl Reach {
 /// bound on the grid's cost -- two dozen replies of stereo at most from a
 /// server, one from the host's own answer over a list -- and not on one
 /// reply. It holds a span two views wide ([`OWED_REACH`]) at two buckets a
-/// column on a window a few thousand pixels wide.
+/// column on a window a few thousand pixels wide; the three views a view
+/// that follows asks ([`Reach`]) are summarized a bucket coarser there.
 pub(super) const DETAIL_GRID_BUCKETS: usize = 8192;
 
 /// **The grid to ask for a span of `span` frames at `per_px` samples a pixel**,
