@@ -973,7 +973,23 @@ impl WebApp {
     /// rolling history and refresh the audio-rate scopes' triggered windows
     /// from the `/bus_tapStream.reply` store (time-based, exactly like the native tick),
     /// then repaint.
+    /// Whether a canvas's frames left any of the groups' sums owed
+    /// ([`WindowRender::fill_sums`]), which the tick sums.
+    fn owes_sums(&self) -> bool {
+        self.canvases
+            .values()
+            .any(|slot| slot.render.as_ref().is_some_and(|r| r.owes_sums()))
+    }
+
     fn on_tick(&mut self) {
+        // **What the groups' sums owe is summed on the tick**, a slice a
+        // canvas, as the desktop sums it while its loop waits; nothing is
+        // drawn again, and the tick stops when none is left
+        for slot in self.canvases.values_mut() {
+            if let Some(render) = slot.render.as_mut() {
+                render.fill_sums();
+            }
+        }
         // The counters some visible playhead is drawn from: the device clock,
         // and each transport whose position one reads -- only while it can
         // move ([`Host::transport_ticks`]).
@@ -1114,6 +1130,7 @@ impl WebApp {
     /// edge.
     fn tick_wanted(&self) -> bool {
         self.demand().animated
+            || self.owes_sums()
             || self.shells.waiting()
             || self.timers_pending()
             || self.canvases.keys().any(|def| self.edge_scrolling(*def))

@@ -818,7 +818,10 @@ code that keeps it lives.
   columns of what reaches that channel at their gains and their tracks'
   faders, a group it holds counted as its own sum, read once a frame; where
   many parts meet, the sum is kept between frames by level of the pyramid
-  and refilled only where its parts changed. **A group is not a folder**: its row shows, holds and edits no box, and
+  and refilled only where its parts changed. **A draw never fills it**: what
+  it does not find kept it draws from the parts, as with nothing kept, and
+  the window sums that after the frame, a slice at a time while its loop
+  waits, so no draw costs more for the keeping. **A group is not a folder**: its row shows, holds and edits no box, and
   draws nothing of the samples but the sum. Neither costs a read the
   picture did not already make. *(Found 2026-12-17: a held box drawn over
   the sum, and a fade's greyed samples under what it leaves, gave a row

@@ -29,6 +29,8 @@ use crate::host::frame::{
     self, Batches, Drawn, Extent, FrameInputs, Readback, SlotAt, SpectrogramSlot, WaveformSlot,
 };
 use crate::host::gestures::GestureEffect;
+use crate::host::graphics::signal::sum::{self, OwedChunk};
+use crate::host::graphics::signal::trace::Trace;
 use crate::host::live::{self, BusHistory};
 use crate::host::replies::PictureHold;
 use crate::host::widget::Widget;
@@ -53,6 +55,9 @@ pub(crate) struct WindowRender {
     /// resource of this surface, and rebuilding it per frame would recompile
     /// a shader thirty times a second.
     pub(crate) canvases: HashMap<i32, CanvasView>,
+    /// **The chunks of groups' sums its frames did not find kept**, summed
+    /// after them while the loop waits ([`Self::fill_sums`]).
+    sums_owed: Vec<OwedChunk>,
 }
 
 impl WindowRender {
@@ -67,7 +72,33 @@ impl WindowRender {
             waveforms: HashMap::new(),
             spectrograms: HashMap::new(),
             canvases: HashMap::new(),
+            sums_owed: Vec::new(),
         }
+    }
+
+    /// **Sums a slice of what its frames left owed** of the groups' sums,
+    /// against the slots they read ([`sum::fill_owed`]): the picture drawn
+    /// is already right, and what this keeps makes the next draws of it
+    /// cheap. Answers whether any is left, for the loop to come back.
+    pub(crate) fn fill_sums(&mut self) -> bool {
+        if self.sums_owed.is_empty() {
+            return false;
+        }
+        let waveforms = &self.waveforms;
+        let take = |owner: i32, key: i64| {
+            waveforms
+                .get(&(owner, SlotKey(key)))
+                .filter(|s| s.view.num_channels() > 0)
+                .map(|s| Trace::Data(s.view.data()))
+        };
+        sum::fill_owed(&mut self.sums_owed, &take, sum::FILL_BUDGET)
+    }
+
+    /// Whether its frames left any of the groups' sums owed: what keeps a
+    /// page's tick going, where the desktop's loop asks [`Self::fill_sums`].
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn owes_sums(&self) -> bool {
+        !self.sums_owed.is_empty()
     }
 
     /// The window's framebuffer, never empty.
@@ -139,7 +170,7 @@ impl WindowRender {
         theme: &clausters_gui_draw::theme::Theme,
         whole: bool,
     ) -> Drawn {
-        frame::render(
+        let drawn = frame::render(
             &mut self.gpu,
             &mut self.renderers,
             &mut self.batches,
@@ -150,7 +181,10 @@ impl WindowRender {
             inputs,
             theme,
             whole,
-        )
+        );
+        // what the groups' sums did not find kept, this window's to sum
+        sum::owe(&mut self.sums_owed, sum::take_owed());
+        drawn
     }
 
     /// One whole frame of `tree` into a texture read back
@@ -161,7 +195,7 @@ impl WindowRender {
         inputs: &FrameInputs,
         theme: &clausters_gui_draw::theme::Theme,
     ) -> Result<Readback, String> {
-        frame::capture(
+        let read = frame::capture(
             &mut self.gpu,
             &mut self.renderers,
             &mut self.batches,
@@ -171,7 +205,9 @@ impl WindowRender {
             tree,
             inputs,
             theme,
-        )
+        );
+        sum::owe(&mut self.sums_owed, sum::take_owed());
+        read
     }
 }
 

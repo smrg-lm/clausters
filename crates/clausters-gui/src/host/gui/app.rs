@@ -855,6 +855,18 @@ impl App {
             next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
         }
 
+        // **What the groups' sums owe is summed while the loop waits**: a
+        // slice a turn, after the events that came, and the loop back at once
+        // while any is left ([`WindowRender::fill_sums`]). Nothing is drawn
+        // again: the picture is right, and this makes its next draws cheap.
+        let mut owes = false;
+        for ws in self.windows.values_mut() {
+            owes |= ws.render.fill_sums();
+        }
+        if owes {
+            next_wake = Some(now);
+        }
+
         // **The bound widgets read back**: what each binding writes, asked
         // for at the host's period ([`readback`](crate::host::readback)) --
         // for the windows that can be seen.

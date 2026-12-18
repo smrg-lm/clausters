@@ -453,7 +453,7 @@ pub(super) fn draw_editor_overlay(
 fn draw_sum(
     mesh: &mut Mesh,
     item: &TimelineItem,
-    def: &crate::host::graphics::signal::sum::SumDef,
+    def: &std::sync::Arc<crate::host::graphics::signal::sum::SumDef>,
     waveforms: &HashMap<SlotAt, WaveformSlot>,
     summed: &crate::host::graphics::signal::sum::Columns,
     inputs: &FrameInputs,

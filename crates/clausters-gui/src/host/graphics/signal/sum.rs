@@ -18,12 +18,17 @@
 //! under a column, each bucket the sum of its parts' columns over it, kept
 //! in chunks of buckets ([`Sum::column`]). A column folds the buckets that
 //! start in it, so a zoom inside one level, a scroll and a frame drawn again
-//! read what is kept rather than every part. A chunk is checked once a draw
+//! read what is kept rather than every part. **A draw never sums a chunk**:
+//! one it does not find kept is drawn from the parts, as a sum is with
+//! nothing kept, and left owed ([`take_owed`]); the window sums what it owes
+//! after the frame, a slice at a time while nothing else waits
+//! ([`fill_owed`]), so no draw costs more than it did with nothing kept. A chunk is checked once a draw
 //! against a hash of the parts that reach it -- where they are, their gains,
 //! the stamp of the samples they read -- so an edit, a fader or samples
 //! that arrive refill the chunks they touch and no other. **A level is
 //! folded from the one under it** where that one is kept, two buckets into
-//! one, as a pyramid's levels are: a zoom out sums nothing again. A column
+//! one, as a pyramid's levels are, and that a draw does: a zoom out sums
+//! nothing again. A column
 //! that meets few parts is read directly, as it costs no more than a kept
 //! one.
 //!
@@ -158,6 +163,12 @@ const CHUNK: i64 = 16;
 const KEPT_FROM: usize = 4;
 /// The chunks kept at most, of every sum drawn: about two megabytes.
 const KEPT_MAX: usize = 16_384;
+/// **The part reads a window spends on what it owes in one turn of its
+/// loop**: about a millisecond, so a hand's next event waits no longer.
+pub const FILL_BUDGET: usize = 16_384;
+/// The chunks a window owes at most; past it the oldest are let go, as a
+/// view since left no longer needs them.
+const OWED_MAX: usize = 4_096;
 
 /// **Which chunk of which sum**: the element that draws it, the sum, the
 /// channel, the level (a bucket is `2^level` frames) and the chunk.
@@ -168,6 +179,14 @@ struct ChunkKey {
     ch: usize,
     level: i32,
     chunk: i64,
+}
+
+impl ChunkKey {
+    /// The row's span the chunk covers, its buckets `bucket` frames each.
+    fn span(&self, bucket: f64) -> (f64, f64) {
+        let wide = CHUNK as f64 * bucket;
+        (self.chunk as f64 * wide, (self.chunk + 1) as f64 * wide)
+    }
 }
 
 /// A chunk's buckets, each a `(lo, hi)` column.
@@ -204,8 +223,72 @@ impl Kept {
     }
 }
 
+/// **A chunk a draw did not find kept**: what to sum it from (the sum, as
+/// the frame stated it, over the span the draw resolved it on) and which.
+pub struct OwedChunk {
+    def: Arc<SumDef>,
+    span: (f64, f64),
+    key: ChunkKey,
+    bucket: f64,
+}
+
 thread_local! {
     static KEPT: RefCell<Kept> = RefCell::new(Kept::default());
+    /// The chunks the draws since the last [`take_owed`] did not find.
+    static OWED: RefCell<Vec<OwedChunk>> = const { RefCell::new(Vec::new()) };
+}
+
+/// **The chunks the draws left owed**, taken: the window that drew them
+/// keeps them ([`owe`]) and sums them after the frame ([`fill_owed`]).
+pub fn take_owed() -> Vec<OwedChunk> {
+    OWED.take()
+}
+
+/// **`more` added to what a window owes**: one entry per chunk, the newest
+/// kept, at most [`OWED_MAX`].
+pub fn owe(owed: &mut Vec<OwedChunk>, more: Vec<OwedChunk>) {
+    if more.is_empty() {
+        return;
+    }
+    owed.retain(|o| !more.iter().any(|m| m.key == o.key));
+    owed.extend(more);
+    let over = owed.len().saturating_sub(OWED_MAX);
+    owed.drain(..over);
+}
+
+/// **Sums what a window owes, newest first, up to `budget` part reads**,
+/// reading each part's samples by `take` (the element and the slot key);
+/// answers whether any is left. A chunk summed is kept with the hash of the
+/// parts it was summed from, so the next draw that reaches it reads it; a
+/// group a chunk holds may owe chunks of its own, which join the list.
+pub fn fill_owed<'a>(
+    owed: &mut Vec<OwedChunk>,
+    take: &impl Fn(i32, i64) -> Option<Trace<'a>>,
+    budget: usize,
+) -> bool {
+    let mut spent = 0;
+    while let Some(next) = owed.pop() {
+        let owner = next.key.owner;
+        let columns = Columns::default();
+        let sum = Sum::resolve(
+            &next.def,
+            next.span,
+            &|key| take(owner, key),
+            &columns,
+            owner,
+        );
+        let (a, b) = next.key.span(next.bucket);
+        let cost = CHUNK as usize * sum.near_range(a, b).len().max(1);
+        if spent > 0 && spent + cost > budget {
+            drop(sum);
+            owed.push(next);
+            break;
+        }
+        spent += cost;
+        sum.sum_chunk(next.key, next.bucket);
+    }
+    owe(owed, take_owed());
+    !owed.is_empty()
 }
 
 /// A part resolved against the frame's slots.
@@ -219,6 +302,10 @@ pub struct Sum<'a> {
     pub key: i64,
     /// The element that draws it, which names its chunks with its key.
     owner: i32,
+    /// The sum as stated, and the span it is resolved on: what a chunk owed
+    /// is summed from after the frame.
+    def: &'a Arc<SumDef>,
+    span: (f64, f64),
     /// Only the parts the span drawn meets, in the order they start: a
     /// column asks only those that reach it ([`Sum::near`]).
     pub parts: Vec<Part<'a>>,
@@ -232,10 +319,12 @@ pub struct Sum<'a> {
     /// Each part's hash ([`part_hash`]), made the first time a chunk is
     /// checked, so a sum read directly never makes one.
     hashes: RefCell<Option<Vec<u64>>>,
-    /// The chunks checked in this draw, which are not checked again.
-    checked: RefCell<Vec<ChunkKey>>,
-    /// The chunk the last column read, which the next one most often reads.
-    last: RefCell<Option<(ChunkKey, Buckets)>>,
+    /// The chunks looked at in this draw and what was found, which are not
+    /// looked at again.
+    checked: RefCell<HashMap<ChunkKey, Option<Buckets>>>,
+    /// The chunk the last column looked at and what was found, which the
+    /// next one most often looks at too.
+    last: RefCell<Option<(ChunkKey, Option<Buckets>)>>,
 }
 
 impl<'a> Sum<'a> {
@@ -244,7 +333,7 @@ impl<'a> Sum<'a> {
     /// column asks only what is on screen, and so is a part whose samples
     /// are not there yet. `owner` is the element that draws it.
     pub fn resolve(
-        def: &'a SumDef,
+        def: &'a Arc<SumDef>,
         span: (f64, f64),
         take: &impl Fn(i64) -> Option<Trace<'a>>,
         columns: &'a Columns,
@@ -276,6 +365,8 @@ impl<'a> Sum<'a> {
         Sum {
             key: def.key,
             owner,
+            def,
+            span,
             parts,
             reach,
             columns,
@@ -288,7 +379,7 @@ impl<'a> Sum<'a> {
                 .max()
                 .unwrap_or(0),
             hashes: RefCell::new(None),
-            checked: RefCell::new(Vec::new()),
+            checked: RefCell::new(HashMap::new()),
             last: RefCell::new(None),
         }
     }
@@ -399,7 +490,8 @@ impl<'a> Sum<'a> {
 
     /// **The column folded from the kept buckets** that start in it, at the
     /// level of the widest bucket under `per_px`; `None` for a column
-    /// narrower than a bucket, which is read directly.
+    /// narrower than a bucket, and for one a chunk of which is not kept,
+    /// which is read directly and owed.
     fn kept_column(&self, ch: usize, per_px: f64, s0: f64, s1: f64) -> Option<(f32, f32)> {
         if per_px.is_nan() || per_px <= 1.0 {
             return None;
@@ -423,7 +515,7 @@ impl<'a> Sum<'a> {
                 level,
                 chunk,
             };
-            let buckets = self.chunk(key, bucket);
+            let buckets = self.kept(key, bucket)?;
             for &(l, h) in &buckets[(k - first) as usize..(to - first) as usize] {
                 lo = lo.min(l);
                 hi = hi.max(h);
@@ -433,96 +525,108 @@ impl<'a> Sum<'a> {
         Some((lo, hi))
     }
 
-    /// **The buckets of chunk `key`**, `bucket` frames each: the last one
-    /// read, else the one kept where the parts that reach it are those it
-    /// was summed from, else summed now and kept.
-    fn chunk(&self, key: ChunkKey, bucket: f64) -> Buckets {
-        if let Some((last, buckets)) = &*self.last.borrow()
+    /// **The buckets of chunk `key` where they are kept and current**: the
+    /// last one read, one looked at already in this draw, one kept from the
+    /// parts that reach it now, or one folded from the two finer chunks
+    /// under it where both are. None is summed here: a chunk that is none of
+    /// those is owed, for the window to sum after the frame.
+    fn kept(&self, key: ChunkKey, bucket: f64) -> Option<Buckets> {
+        if let Some((last, found)) = &*self.last.borrow()
             && *last == key
         {
-            return buckets.clone();
+            return found.clone();
         }
-        let span = CHUNK as f64 * bucket;
-        let (a, b) = (key.chunk as f64 * span, (key.chunk + 1) as f64 * span);
-        let checked = self.checked.borrow().contains(&key);
-        let hash = (!checked).then(|| self.span_hash(a, b));
-        let hit = KEPT.with_borrow_mut(|kept| {
-            let clock = kept.clock;
-            let chunk = kept.chunks.get_mut(&key)?;
-            if hash.is_some_and(|h| h != chunk.hash) {
-                return None;
-            }
-            chunk.used = clock;
-            Some(chunk.buckets.clone())
-        });
-        let buckets = match hit {
-            Some(buckets) => buckets,
+        let seen = self.checked.borrow().get(&key).cloned();
+        let found = match seen {
+            Some(found) => found,
             None => {
-                // summed with no borrow of what is kept, since a group it
-                // holds reads its own chunks while this one is summed
-                let hash = hash.unwrap_or_else(|| self.span_hash(a, b));
-                let buckets = self.fill(key, bucket, a);
-                KEPT.with_borrow_mut(|kept| {
-                    kept.make_room();
-                    kept.clock += 1;
-                    let used = kept.clock;
-                    kept.chunks.insert(
-                        key,
-                        Chunk {
-                            hash,
-                            used,
-                            buckets: buckets.clone(),
-                        },
-                    );
-                });
-                buckets
+                let found = self.current(key, bucket);
+                if found.is_none() {
+                    OWED.with_borrow_mut(|owed| {
+                        owed.push(OwedChunk {
+                            def: self.def.clone(),
+                            span: self.span,
+                            key,
+                            bucket,
+                        })
+                    });
+                }
+                self.checked.borrow_mut().insert(key, found.clone());
+                found
             }
         };
-        if !checked {
-            self.checked.borrow_mut().push(key);
-        }
-        *self.last.borrow_mut() = Some((key, buckets.clone()));
-        buckets
+        *self.last.borrow_mut() = Some((key, found.clone()));
+        found
     }
 
-    /// **Chunk `key`'s buckets summed**, from `a`: each half folded from the
-    /// two finer chunks under it where those are kept and current -- the
-    /// level below, a bucket of it half as wide, which is what a zoom out
-    /// from it finds -- and summed from the parts where they are not.
-    fn fill(&self, key: ChunkKey, bucket: f64, a: f64) -> Buckets {
-        const HALF: i64 = CHUNK / 2;
-        let half = HALF as f64 * bucket;
-        let mut out = Vec::with_capacity(CHUNK as usize);
-        for side in 0..2 {
-            let from = a + side as f64 * half;
-            let finer = ChunkKey {
-                level: key.level - 1,
-                chunk: key.chunk * 2 + side,
-                ..key
-            };
-            let hash = self.span_hash(from, from + half);
-            let folded = KEPT.with_borrow(|kept| {
-                let chunk = kept.chunks.get(&finer).filter(|c| c.hash == hash)?;
-                Some(
+    /// **Chunk `key` as kept, if it is current**: kept from the parts that
+    /// reach it now, or folded two buckets into one from the two finer
+    /// chunks under it, both current, and kept so.
+    fn current(&self, key: ChunkKey, bucket: f64) -> Option<Buckets> {
+        let finer = [0, 1].map(|side| ChunkKey {
+            level: key.level - 1,
+            chunk: key.chunk * 2 + side,
+            ..key
+        });
+        // **nothing is hashed for what is not kept**: a first view keeps
+        // nothing, and checks nothing
+        let (whole, halves) = KEPT.with_borrow(|kept| {
+            (
+                kept.chunks.contains_key(&key),
+                finer.iter().all(|f| kept.chunks.contains_key(f)),
+            )
+        });
+        if !whole && !halves {
+            return None;
+        }
+        let (a, b) = key.span(bucket);
+        let hash = self.span_hash(a, b);
+        if whole {
+            let kept = KEPT.with_borrow_mut(|kept| {
+                let clock = kept.clock;
+                let chunk = kept.chunks.get_mut(&key).filter(|c| c.hash == hash)?;
+                chunk.used = clock;
+                Some(chunk.buckets.clone())
+            });
+            if kept.is_some() || !halves {
+                return kept;
+            }
+        }
+        let mid = (a + b) * 0.5;
+        let hashes = [(a, mid), (mid, b)].map(|(x, y)| self.span_hash(x, y));
+        let folded: Option<Vec<(f32, f32)>> = KEPT.with_borrow(|kept| {
+            let mut out = Vec::with_capacity(CHUNK as usize);
+            for (finer, hash) in finer.iter().zip(hashes) {
+                let chunk = kept.chunks.get(finer).filter(|c| c.hash == hash)?;
+                out.extend(
                     chunk
                         .buckets
                         .as_chunks::<2>()
                         .0
                         .iter()
-                        .map(|[x, y]| (x.0.min(y.0), x.1.max(y.1)))
-                        .collect::<Vec<_>>(),
-                )
-            });
-            match folded {
-                Some(folded) => out.extend(folded),
-                None => out.extend((0..HALF).map(|i| {
-                    let s = from + i as f64 * bucket;
-                    let near = self.near_range(s, s + bucket);
-                    self.direct(key.ch, bucket, s, s + bucket, near)
-                })),
+                        .map(|[x, y]| (x.0.min(y.0), x.1.max(y.1))),
+                );
             }
-        }
-        out.into()
+            Some(out)
+        });
+        let buckets: Buckets = folded?.into();
+        keep(key, hash, buckets.clone());
+        Some(buckets)
+    }
+
+    /// **Chunk `key` summed from its parts** and kept, with the hash of the
+    /// parts it was summed from: what a window does with a chunk owed.
+    fn sum_chunk(&self, key: ChunkKey, bucket: f64) {
+        let (a, b) = key.span(bucket);
+        let hash = self.span_hash(a, b);
+        let buckets: Buckets = (0..CHUNK)
+            .map(|i| {
+                let s = a + i as f64 * bucket;
+                let near = self.near_range(s, s + bucket);
+                self.direct(key.ch, bucket, s, s + bucket, near)
+            })
+            .collect();
+        keep(key, hash, buckets);
     }
 
     /// **What the parts that reach `[a, b)` are**, as one hash: each one's
@@ -565,6 +669,23 @@ impl<'a> Sum<'a> {
         }
         sum
     }
+}
+
+/// **Keeps chunk `key`**, summed from the parts `hash` says.
+fn keep(key: ChunkKey, hash: u64, buckets: Buckets) {
+    KEPT.with_borrow_mut(|kept| {
+        kept.make_room();
+        kept.clock += 1;
+        let used = kept.clock;
+        kept.chunks.insert(
+            key,
+            Chunk {
+                hash,
+                used,
+                buckets,
+            },
+        );
+    });
 }
 
 /// **What a part is, as a hash**: what it reads (a take by its slot and the
@@ -642,7 +763,7 @@ mod tests {
             parts: vec![part(2, 50.0, 150.0)],
             nested: true,
         });
-        let outer = SumDef {
+        let outer = Arc::new(SumDef {
             key: -1,
             nested: false,
             parts: vec![
@@ -653,7 +774,7 @@ mod tests {
                     ..part(0, 0.0, 150.0)
                 },
             ],
-        };
+        });
         // the inner group's own part reads its take from where it starts
         let columns = Columns::default();
         let sum = Sum::resolve(&outer, (0.0, 150.0), &take, &columns, 0);
@@ -678,11 +799,11 @@ mod tests {
         let row: Vec<SumPart> = (0..100)
             .map(|i| part(1, i as f64 * 10.0, i as f64 * 10.0 + 10.0))
             .collect();
-        let long = SumDef {
+        let long = Arc::new(SumDef {
             key: -3,
             nested: false,
             parts: row,
-        };
+        });
         let many = Sum::resolve(&long, (0.0, 1000.0), &take, &columns, 0);
         assert_eq!(many.parts.len(), 100);
         assert!(many.near(502.0, 504.0).len() <= 2);
@@ -702,62 +823,84 @@ mod tests {
         );
     }
 
-    /// **A sum of many parts is kept between draws and refilled where it
-    /// changed**: a second draw reads the kept buckets (a take written in
-    /// place, under the same stamp, does not reach it), a part at another
-    /// level is a new hash and sums again, and a column meeting few parts is
-    /// read directly.
+    /// **A draw reads what is kept and sums nothing; the window sums what
+    /// it owes after it**: a first draw is the parts' sum and leaves its
+    /// chunk owed, a fill keeps it, and the next draw reads the kept buckets
+    /// (a take written in place, under the same stamp, does not reach them);
+    /// a part at another level is a new hash, read directly again; a level
+    /// out is folded from the one under it by the draw itself; a column
+    /// meeting few parts owes nothing.
     #[test]
-    fn a_sum_of_many_parts_is_kept_and_refilled_where_it_changed() {
+    fn a_draw_reads_what_is_kept_and_the_window_sums_what_it_owes() {
         let mut take_a: Vec<f32> = vec![0.25; 1024];
-        let five = |level: f32| SumDef {
-            key: -9,
-            nested: false,
-            parts: (0..5)
-                .map(|i| SumPart {
-                    level,
-                    ..part(1, 0.0, 1024.0 + i as f64)
-                })
-                .collect(),
+        let five = |level: f32| {
+            Arc::new(SumDef {
+                key: -9,
+                nested: false,
+                parts: (0..5)
+                    .map(|i| SumPart {
+                        level,
+                        ..part(1, 0.0, 1024.0 + i as f64)
+                    })
+                    .collect(),
+            })
         };
-        let draw = |take_a: &[f32], def: &SumDef| {
+        let draw_at = |take_a: &[f32], def: &Arc<SumDef>, per_px: f64, at: f64| {
             let take = |_: i64| Some(Trace::samples(take_a, 1));
             let columns = Columns::default();
             let sum = Sum::resolve(def, (0.0, 1024.0), &take, &columns, 77);
-            sum.column(0, 16.0, 256.0, 272.0)
+            sum.column(0, per_px, at, at + per_px)
         };
+        let draw =
+            |take_a: &[f32], def: &Arc<SumDef>, per_px: f64| draw_at(take_a, def, per_px, 256.0);
+        let fill = |take_a: &[f32], owed: &mut Vec<OwedChunk>| {
+            owe(owed, take_owed());
+            let take = |_: i32, _: i64| Some(Trace::samples(take_a, 1));
+            while fill_owed(owed, &take, 64) {}
+        };
+        let mut owed = Vec::new();
         let def = five(1.0);
-        assert_eq!(draw(&take_a, &def), (1.25, 1.25), "five parts at a quarter");
+        assert_eq!(
+            draw(&take_a, &def, 16.0),
+            (1.25, 1.25),
+            "five parts at a quarter"
+        );
+        assert_eq!(
+            OWED.with_borrow(Vec::len),
+            1,
+            "the chunk is owed, not summed"
+        );
+        // the chunk before it, which a level out folds with it
+        assert_eq!(draw_at(&take_a, &def, 16.0, 0.0), (1.25, 1.25));
+        fill(&take_a, &mut owed);
+        assert!(owed.is_empty());
         take_a.iter_mut().for_each(|v| *v = 0.5);
         assert_eq!(
-            draw(&take_a, &def),
+            draw(&take_a, &def, 16.0),
             (1.25, 1.25),
-            "the second draw reads what is kept"
+            "the next draw reads what is kept"
         );
+        assert!(take_owed().is_empty());
         assert_eq!(
-            draw(&take_a, &five(0.25)),
+            draw(&take_a, &five(0.25), 16.0),
             (0.625, 0.625),
-            "a part at another level sums again"
+            "a part at another level is read directly"
         );
-        // **a level out is folded from the one under it**: the take written
-        // again, under the same stamp, and the coarser column still the kept
-        // one's
-        let at = |take_a: &[f32], def: &SumDef, per_px: f64| {
-            let take = |_: i64| Some(Trace::samples(take_a, 1));
-            let columns = Columns::default();
-            let sum = Sum::resolve(def, (0.0, 1024.0), &take, &columns, 78);
-            sum.column(0, per_px, 512.0, 512.0 + per_px)
-        };
-        let def = five(1.0);
-        assert_eq!(at(&take_a, &def, 16.0), (2.5, 2.5));
-        take_a.iter_mut().for_each(|v| *v = 0.125);
-        assert_eq!(at(&take_a, &def, 32.0), (2.5, 2.5), "folded from the finer");
-        // few parts: read directly, whatever is kept
-        let three = SumDef {
+        assert_eq!(take_owed().len(), 1, "and owed");
+        // **a level out is folded from the one under it**, kept as it was
+        assert_eq!(
+            draw(&take_a, &def, 32.0),
+            (1.25, 1.25),
+            "folded from the finer"
+        );
+        assert!(take_owed().is_empty());
+        // few parts: read directly, nothing owed
+        let three = Arc::new(SumDef {
             key: -9,
             nested: false,
             parts: (0..3).map(|_| part(1, 0.0, 1024.0)).collect(),
-        };
-        assert_eq!(draw(&take_a, &three), (0.375, 0.375));
+        });
+        assert_eq!(draw(&take_a, &three, 16.0), (1.5, 1.5));
+        assert!(take_owed().is_empty());
     }
 }

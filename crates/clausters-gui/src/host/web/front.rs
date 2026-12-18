@@ -440,5 +440,9 @@ impl Framed for WebApp {
 
     fn frame_ends(&mut self, def: i32, _head: f64) {
         self.fetch_wanted_spans(def);
+        // a frame that left a group's sum owed starts the tick that sums it
+        if self.tick.is_none() && self.owes_sums() {
+            self.ensure_tick(true);
+        }
     }
 }
