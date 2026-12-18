@@ -1436,7 +1436,8 @@ code that keeps it lives.
   folder. A project is open in one program at a time: one another holds is
   refused, and that one comes to the front. With no project the editor is as
   it is without the feature: no panel, its session where the program was
-  started. The panel is the host's `files` element as a tree, a file
+  started. The panel is the host's `files` element as a tree, which
+  selects several entries as the storage's own dialog does, a file
   picked there opens in what `clausters_apps::kinds::opens` says, one already
   open in an application is shown instead of opened twice, and File > Open opens
   text as ever. Check it with the editor's tests and the `files` element's.

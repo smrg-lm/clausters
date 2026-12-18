@@ -24,20 +24,29 @@ the rest: opening a score in the roll or as text, importing a sound or MIDI
 file into a multitrack (**Import into** names each one open by its document,
 and **New Multitrack** opens one with the file in it), and managing the folder.
 
+The tree selects as a file explorer does: `Ctrl`+click (`Cmd`+click on a Mac)
+adds or takes away an entry, `Shift`+click or `Shift` and the arrows select a
+range, `Ctrl+A` selects every entry shown, and a drag from the empty part of
+the tree draws a rectangle that selects the entries it crosses. What follows
+acts on everything selected.
+
 - **New file** and **New folder** (also the buttons over the tree) make one in
   the folder selected, or in the one the file selected is in, its name typed in
   a row of the tree; `Enter` gives the name and `Escape` gives it up. A new
   file opens as a new tab.
-- **Rename** (or `F2`) types a new name over the file or folder selected.
+- **Rename** (or `F2`) types a new name over the file or folder selected,
+  when only one is.
 - **Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V` while the tree
-  has the focus) move or copy the file or folder selected into the folder
+  has the focus) move or copy the files and folders selected into the folder
   selected. A copy beside its original is called `name copy`.
-- **Dragging** a file or a folder onto a folder moves it there; let go over
-  the empty part of the tree, it goes to the project's folder. A file dragged
+- **Dragging** a file or a folder onto a folder moves it there, with the rest
+  of the selection it is in; let go over the empty part of the tree, they go
+  to the project's folder. A file dragged
   in from the desktop's file manager is **copied** into the folder under the
   pointer, whatever its kind; the tree opens nothing dropped on it.
-- **Delete** (or the `Delete` key) asks first, naming the file or folder, and
-  then moves it to the desktop's trash, from where it can be restored. What
+- **Delete** (or the `Delete` key) asks first, once for everything selected,
+  naming it, and then moves it to the desktop's trash, from where it can be
+  restored. What
   cannot go to the trash stays where it is, and the editor says why.
 
 Nothing is written over: a move or a rename to a name the folder already has is

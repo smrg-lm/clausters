@@ -2038,10 +2038,11 @@ on each of them, after a question. Only a rename stays of one entry: the
 explorers differ on several (one renames them all by a pattern of numbers,
 the others open a dialog of their own), and none renames one of a selection
 of several. The chooser selects several where its owner says `multiple`,
-which the storage's own dialog does; `change` takes a list, so one question
-gives one batch, and what a batch made is selected together. A delete on the
-disk is unchanged: it goes to the trash, a folder with what it holds, as it
-always did.
+which the storage's own dialog does, and so does the code editor's project
+tree, the same explorer over a project's folder on the disk as in a page;
+`change` takes a list, so one question gives one batch, and what a batch
+made is selected together. A delete on the disk is unchanged: it goes to the
+trash, a folder with what it holds, as it always did.
 
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 

@@ -139,9 +139,7 @@ impl App {
             "show_project" => self.toggle_project_panel(),
             _ => match verb.strip_prefix(TOOL_VERB) {
                 Some(tool) if tool == Tool::Delete.name() => {
-                    if let Some(path) = self.tree_entry.clone() {
-                        self.ask_to_delete(path);
-                    }
+                    self.ask_to_delete(self.tree_entries.clone());
                 }
                 Some(tool) => self.link.set(TREE, &[("tool", json!(tool))]),
                 None => return false,
@@ -194,15 +192,19 @@ impl App {
         self.show_dialog(dialog, MAKE_SPARE);
     }
 
-    /// **The entry of the tree at `path` is asked about before it is
-    /// deleted**, whichever way that was asked for: it is the one selected,
-    /// and never the project's folder.
-    fn ask_to_delete(&mut self, path: String) {
-        if self.dialog_up() {
+    /// **The entries of the tree at `paths` are asked about before they
+    /// are deleted**, all of them at once, whichever way that was asked for:
+    /// the ones selected, and never the project's folder. One that is no
+    /// file selected is a folder.
+    fn ask_to_delete(&mut self, paths: Vec<String>) {
+        if self.dialog_up() || paths.is_empty() {
             return;
         }
-        let folder = self.tree_file.as_ref() != Some(&path);
-        let (title, says) = delete_question(&[(&path, folder)]);
+        let entries: Vec<(&String, bool)> = paths
+            .iter()
+            .map(|path| (path, !self.tree_files.contains(path)))
+            .collect();
+        let (title, says) = delete_question(&entries);
         let dialog = json!({
             "id": DELETE_DIALOG, "type": "layout", "modal": 1, "alert": 1, "hug": 1,
             "title": title, "description": says, "flow": "col",
@@ -213,7 +215,7 @@ impl App {
                     "variant": "destructive"}),
             ])]
         });
-        self.deleting = Some(path);
+        self.deleting = Some(paths);
         self.show_dialog(dialog, DELETE_SPARE);
     }
 
@@ -280,7 +282,7 @@ impl App {
         for file in &self.files {
             self.link.set(file.win + CODE, &[("base", base.clone())]);
         }
-        (self.tree_file, self.tree_entry) = (None, None);
+        (self.tree_files, self.tree_entries) = (Vec::new(), Vec::new());
         self.platform.run_in(self.project.as_deref());
         self.keep_project();
         if self.project.is_some() {
@@ -323,7 +325,7 @@ impl App {
                 {"type": "layout", "flow": "row", "pack": 1, "hug": 1, "margin": 4, "gap": 0,
                     "children": buttons},
                 {"id": TREE, "type": "files", "path": root.to_string_lossy(), "tree": 1,
-                    "weight": 1, "tools": tools().map(Tool::name).collect::<Vec<_>>(),
+                    "multiple": 1, "weight": 1, "tools": tools().map(Tool::name).collect::<Vec<_>>(),
                     "actions": self.tree_actions()},
             ]
         }]);
@@ -495,11 +497,14 @@ impl App {
                     app => self.show_in(app, &path),
                 }
             }
-            (TREE, "select") => self.tree_file = args.first().map(|_| wire::text(args, 0)),
+            (TREE, "select") => self.tree_files = wire::texts(args),
             (TREE, "entry") => {
-                self.tree_entry = Some(wire::text(args, 0)).filter(|path| !path.is_empty());
+                self.tree_entries = wire::texts(args)
+                    .into_iter()
+                    .filter(|p| !p.is_empty())
+                    .collect();
             }
-            (TREE, "delete") => self.ask_to_delete(wire::text(args, 0)),
+            (TREE, "delete") => self.ask_to_delete(wire::texts(args)),
             (TREE, "made") => self.pick(&wire::text(args, 0)),
             (TREE, "renamed") => self.renamed(&wire::text(args, 0), &wire::text(args, 1)),
             (TREE, "changed") => {
@@ -516,11 +521,14 @@ impl App {
                 }
             }
             (DELETE, "click") => {
-                let path = self.deleting.take();
+                let paths = self.deleting.take();
                 self.close_dialog();
-                if let Some(path) = path {
-                    let change = json!({"op": "remove", "path": path});
-                    self.link.set(TREE, &[("change", change)]);
+                if let Some(paths) = paths {
+                    let changes: Vec<Value> = paths
+                        .iter()
+                        .map(|path| json!({"op": "remove", "path": path}))
+                        .collect();
+                    self.link.set(TREE, &[("change", json!(changes))]);
                 }
             }
             (MAKE_CANCEL | DELETE_CANCEL, "click") | (MAKE_DIALOG | DELETE_DIALOG, "cancel") => {

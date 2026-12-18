@@ -252,6 +252,12 @@ pub fn text(args: &[OscType], i: usize) -> String {
     }
 }
 
+/// Every argument of an event, each as a string: the paths a chooser
+/// reports.
+pub fn texts(args: &[OscType]) -> Vec<String> {
+    (0..args.len()).map(|i| text(args, i)).collect()
+}
+
 /// An event's argument as an integer.
 pub fn int(args: &[OscType], i: usize) -> i64 {
     match args.get(i) {

@@ -390,11 +390,12 @@ pub struct App {
     envs_open: bool,
     /// The folder the question about making it a project is up over.
     making: Option<PathBuf>,
-    /// What the project's tree has selected, a file or any entry, and the
-    /// entry the question before a delete is up over.
-    tree_file: Option<String>,
-    tree_entry: Option<String>,
-    deleting: Option<String>,
+    /// What the project's tree has selected: its files, and every entry,
+    /// the last selected first; and the entries the question before a
+    /// delete is up over.
+    tree_files: Vec<String>,
+    tree_entries: Vec<String>,
+    deleting: Option<Vec<String>>,
     /// The environment the question before a delete names.
     env_deleting: Option<String>,
     /// The project the editor is in, as its host is.
@@ -479,8 +480,8 @@ impl App {
             prefs_open: false,
             envs_open: false,
             making: None,
-            tree_file: None,
-            tree_entry: None,
+            tree_files: Vec::new(),
+            tree_entries: Vec::new(),
             deleting: None,
             env_deleting: None,
             project: None,
@@ -3874,17 +3875,31 @@ mod tests {
         app.on_event(tree, "select", &[]);
         app.on_event(tree, "entry", &[s("/piece/parts")]);
         app.project_verb("project:delete");
-        assert_eq!(app.deleting.as_deref(), Some("/piece/parts"));
+        assert_eq!(app.deleting, Some(vec!["/piece/parts".to_string()]));
         app.on_event(cancel, "click", &[]);
         assert!(!app.dialog_up() && changes.borrow().is_empty());
         app.on_event(tree, "delete", &[s("/piece/parts")]);
         assert!(app.dialog_up() && changes.borrow().is_empty());
         app.on_event(delete, "click", &[]);
         let asked: Value = serde_json::from_str(&changes.borrow()[0]).unwrap();
-        assert_eq!(asked, json!({"op": "remove", "path": "/piece/parts"}));
+        assert_eq!(asked, json!([{"op": "remove", "path": "/piece/parts"}]));
         app.on_event(tree, "entry", &[s("")]);
         app.project_verb("project:delete");
         assert!(app.deleting.is_none() && changes.borrow().len() == 1);
+        // several selected are asked about once, the file named as one
+        app.on_event(tree, "select", &[s("/piece/a.py")]);
+        app.on_event(tree, "entry", &[s("/piece/a.py"), s("/piece/parts")]);
+        app.project_verb("project:delete");
+        assert!(app.dialog_up());
+        app.on_event(delete, "click", &[]);
+        let asked: Value = serde_json::from_str(&changes.borrow()[1]).unwrap();
+        assert_eq!(
+            asked,
+            json!([
+                {"op": "remove", "path": "/piece/a.py"},
+                {"op": "remove", "path": "/piece/parts"},
+            ])
+        );
     }
 
     /// **Every tab can be closed**: the last one goes too, and a pane
