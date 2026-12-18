@@ -1267,14 +1267,10 @@ fn heavy_def(stages: usize) -> String {
     .to_string()
 }
 
-/// **The tracks' group run in parallel, measured**: `tracks` tracks, each
-/// with an effect of `stages` filters a channel, over `workers` (none is
-/// sequential). Answers the whole render's time and the worst block's.
-fn tracks_in_parallel(
-    tracks: usize,
-    stages: usize,
-    workers: usize,
-) -> (std::time::Duration, std::time::Duration) {
+/// **The tracks' group run in parallel, ready to measure**: `tracks`
+/// tracks, each with an effect of `stages` filters a channel, playing over
+/// `workers` (none is sequential).
+fn tracks_in_parallel(tracks: usize, stages: usize, workers: usize) -> NrtSession {
     use clausters_document::multitrack::Effect;
     use clausters_document::multitrack::nodes::EffectDef;
 
@@ -1293,7 +1289,7 @@ fn tracks_in_parallel(
             OscType::String(heavy_def(stages)),
         ],
     );
-    let take = 4096 * BLOCK;
+    let take = 16384 * BLOCK;
     send(
         &mut s,
         "/buffer_alloc",
@@ -1342,31 +1338,135 @@ fn tracks_in_parallel(
     assert!(playback.unplayed().is_empty(), "every effect plays");
     run(&mut s, playback.play(false, View::default()));
     s.settle_for(4);
-    let mut worst = std::time::Duration::ZERO;
-    let started = std::time::Instant::now();
-    for _ in 0..500 {
-        let block = std::time::Instant::now();
-        s.run_to_vec(BLOCK as u64).expect("the render ran");
-        worst = worst.max(block.elapsed());
-    }
-    (started.elapsed(), worst)
+    s
 }
 
-/// **The tracks' group in parallel, measured** for a render (the whole
-/// time) and for real time (the worst block against a block's period):
-/// each track writes a bus of its own into the master, so the tracks run
-/// side by side. Run in release with `--ignored --nocapture`.
+/// **A parallel group of `units` empty groups**, over `workers`: a stage
+/// with no work in it, so what a block costs is the fork and the join.
+fn empty_stage(units: usize, workers: usize) -> NrtSession {
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 2,
+        workers,
+        ..Default::default()
+    })
+    .expect("open");
+    send(
+        &mut s,
+        "/group_new",
+        vec![OscType::Int(100), OscType::Int(0), OscType::Int(0)],
+    );
+    send(
+        &mut s,
+        "/group_parallel",
+        vec![OscType::Int(100), OscType::Int(1)],
+    );
+    for n in 0..units as i32 {
+        send(
+            &mut s,
+            "/group_new",
+            vec![OscType::Int(101 + n), OscType::Int(1), OscType::Int(100)],
+        );
+    }
+    s.settle_for(4);
+    s
+}
+
+/// **The CPU the process has used**, every thread's added: the first field
+/// of each task's `schedstat`, in nanoseconds (Linux).
+fn cpu_time() -> std::time::Duration {
+    let mut total = 0u64;
+    for task in std::fs::read_dir("/proc/self/task").expect("the tasks") {
+        let path = task.expect("a task").path().join("schedstat");
+        if let Ok(text) = std::fs::read_to_string(path) {
+            total += text
+                .split_whitespace()
+                .next()
+                .and_then(|n| n.parse::<u64>().ok())
+                .unwrap_or(0);
+        }
+    }
+    std::time::Duration::from_nanos(total)
+}
+
+/// **One measurement**: per callback of `frames`, its wall time (median,
+/// 99th percentile, worst) and the CPU the whole process spent on it.
+struct Measured {
+    median: std::time::Duration,
+    p99: std::time::Duration,
+    worst: std::time::Duration,
+    cpu: std::time::Duration,
+}
+
+/// **Runs `callbacks` callbacks of `frames`**, back to back when `paced` is
+/// false (a render), or each at the start of its period when true (real
+/// time: the device asks, the engine answers, and the time left is idle).
+fn measure(s: &mut NrtSession, frames: usize, callbacks: usize, paced: bool) -> Measured {
+    use std::time::{Duration, Instant};
+
+    let period = Duration::from_secs_f64(frames as f64 / SR);
+    let mut walls = Vec::with_capacity(callbacks);
+    let cpu = cpu_time();
+    let started = Instant::now();
+    for n in 0..callbacks {
+        if paced {
+            let due = started + period * n as u32;
+            if let Some(wait) = due.checked_duration_since(Instant::now()) {
+                std::thread::sleep(wait);
+            }
+        }
+        let callback = Instant::now();
+        s.run_to_vec(frames as u64).expect("the render ran");
+        walls.push(callback.elapsed());
+    }
+    let cpu = (cpu_time() - cpu) / callbacks as u32;
+    walls.sort();
+    Measured {
+        median: walls[callbacks / 2],
+        p99: walls[callbacks * 99 / 100],
+        worst: walls[callbacks - 1],
+        cpu,
+    }
+}
+
+/// **The tracks' group in parallel, measured**: what a fork and a join
+/// cost on a stage with no work, then light and heavy multitracks over no
+/// workers and over some, as a render (callbacks back to back) and in real
+/// time (each callback at its period, the time between idle). Each line is
+/// per callback: its wall time against the period and the CPU the process
+/// spent on it, every thread's added. Run in release with `--ignored
+/// --nocapture`.
 #[test]
 #[ignore = "a measurement; run in release with --ignored --nocapture"]
 fn the_tracks_group_in_parallel_measured() {
-    let period = std::time::Duration::from_secs_f64(BLOCK as f64 / SR);
-    for stages in [0, 8, 32] {
-        for workers in [0, 2, 4, 8] {
-            let (total, worst) = tracks_in_parallel(64, stages, workers);
-            eprintln!(
-                "64 tracks, {stages:2} filters, {workers} workers: \
-                 500 blocks {total:?}, worst block {worst:?} (period {period:?})",
-            );
+    let us = |d: std::time::Duration| d.as_secs_f64() * 1e6;
+    for workers in [0, 1, 2, 4] {
+        let mut s = empty_stage(8, workers);
+        let m = measure(&mut s, BLOCK, 20_000, false);
+        eprintln!(
+            "an empty stage of 8, {workers} workers: block {:.1} us, cpu {:.1} us",
+            us(m.median),
+            us(m.cpu),
+        );
+    }
+    for (tracks, stages) in [(8, 0), (8, 8), (64, 0), (64, 32)] {
+        for workers in [0, 2, 4] {
+            let mut s = tracks_in_parallel(tracks, stages, workers);
+            for (frames, paced) in [(1024, false), (256, true), (1024, true)] {
+                let callbacks = if paced { 200 } else { 300 };
+                let m = measure(&mut s, frames, callbacks, paced);
+                let period = frames as f64 / SR * 1e6;
+                eprintln!(
+                    "{tracks:2} tracks x {stages:2}, {workers} workers, {} {frames:4}: \
+                     wall {:.0}/{:.0}/{:.0} us of {period:.0}, cpu {:.0} us ({:.0}%)",
+                    if paced { "rt    " } else { "render" },
+                    us(m.median),
+                    us(m.p99),
+                    us(m.worst),
+                    us(m.cpu),
+                    us(m.cpu) / period * 100.0,
+                );
+            }
         }
     }
 }
