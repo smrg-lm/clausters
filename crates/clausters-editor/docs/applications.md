@@ -163,8 +163,22 @@ ruler and the take move under it. Scrolling, zooming or dragging on the views
 while they play hands them to you until the next play. Each window follows
 its own way, and none is the default but No following.
 
-**Zoom.** `R` (View → Zoom to fit) shows everything. The wheel over the view
-zooms the time around the pointer, and `Shift` with a drag pans it.
+**The ruler's menu.** The secondary button over the ruler opens what is
+under it: over a marker, **Edit Marker...** (its card, as a double click
+opens it), **Remove Marker** and **Move the Cursor to the Marker**; over a
+section, **Edit Section...**, **Select the Section** and **Move the Cursor to
+Its Start**, then the multitrack's verbs over that section; anywhere else,
+**Add a Marker Here** and **Move the Cursor Here**. Every one of them ends
+with the units of View → Ruler, the Timecode submenu, Follow and Zoom to Fit.
+
+**Zoom.** `R` (View → Zoom to fit) shows everything, and `Shift+R` (View →
+Zoom to the selection) the time selected. The wheel over the view zooms the
+time around the pointer, and `Shift` with a drag pans it.
+
+**The menu over what a view holds.** The secondary button over a take opens
+the Edit verbs over the selection and the Process menu; over a roll's note,
+the note held as a click holds it, the roll's Edit verbs; over an element of
+a page, selected as a click selects it, the score's note and notation verbs.
 
 ## Undo and redo
 

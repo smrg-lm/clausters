@@ -63,6 +63,10 @@ pub struct Score {
     /// is drawn fresh under them every frame, so a press that selects keeps
     /// the page.
     kept: clausters_gui_draw::paint::KeptParts<PageKey>,
+    /// **The owner's menu over an element of the page** (the `item_menu`
+    /// prop): its verbs over what is selected, which the secondary button
+    /// opens with the element under it selected.
+    item_menu: Vec<crate::host::menu::Entry>,
 }
 
 /// **What a part of the page's ink is drawn from**: where the page is and in
@@ -109,6 +113,10 @@ pub(super) fn build(
         origin_y: None,
         typing: None,
         kept: Default::default(),
+        item_menu: props
+            .get("item_menu")
+            .map(crate::host::menu::parse)
+            .unwrap_or_default(),
     }))
 }
 
@@ -220,6 +228,10 @@ impl Element for Score {
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
+        if key == "item_menu" {
+            self.item_menu = crate::host::menu::parse(v);
+            return true;
+        }
         let data = &mut self.data;
         match key {
             // Replace the engraved page in place -- the answer to an edit, and
@@ -531,6 +543,29 @@ impl Element for Score {
         }
     }
 
+    /// **The owner's menu over the page**, with the element under it
+    /// selected as a click selects it -- alone, unless it is selected
+    /// already -- and reported as a click's selection is, before a pick
+    /// reaches the owner; over paper, what is selected stays.
+    fn context_menu(
+        &mut self,
+        at: (f64, f64),
+        input: &Input,
+    ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
+        if self.item_menu.is_empty() {
+            return None;
+        }
+        let picked = self.element_at(at, input).map(str::to_string);
+        let mut events = Events::none();
+        if let Some(id) = picked
+            && !self.data.selected.contains(&id)
+        {
+            self.data.selected = vec![id.clone()];
+            events = Events::message(vec![OscType::String("element".into()), OscType::String(id)]);
+        }
+        Some((self.item_menu.clone(), events))
+    }
+
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         // Absolute from the press, quantized to whole steps: the page is
         // redrawn only when the drag crosses one, so the pixels between two
@@ -695,6 +730,7 @@ mod tests {
             origin_y: None,
             typing: None,
             kept: Default::default(),
+            item_menu: Vec::new(),
         };
         let parts = score.data.ink_parts();
         assert_eq!(parts, 6, "a part to each staff");
@@ -753,6 +789,7 @@ mod tests {
             origin_y: None,
             typing: None,
             kept: Default::default(),
+            item_menu: Vec::new(),
         }
     }
 
@@ -803,6 +840,7 @@ mod tests {
             origin_y: None,
             typing: None,
             kept: Default::default(),
+            item_menu: Vec::new(),
         }
     }
 
@@ -828,6 +866,7 @@ mod tests {
             origin_y: None,
             typing: None,
             kept: Default::default(),
+            item_menu: Vec::new(),
         }
     }
 
@@ -1171,6 +1210,39 @@ mod tests {
         assert_eq!(read(at(&score, rect, 900.0, 900.0)), None, "blank paper");
     }
 
+    /// **The menu over an element is its owner's, with it selected**: the
+    /// element under the secondary button selected alone and said as a
+    /// click says it, one of several selected left as it is, and paper
+    /// leaving the selection alone; no menu where the owner gave none.
+    #[test]
+    fn a_context_menu_selects_its_element_and_offers_the_owner_s() {
+        let metrics = Metrics::default();
+        let input = input(&metrics);
+        let mut score = page(false);
+        assert!(score.context_menu((0.0, 0.0), &input).is_none());
+        score.set(
+            "item_menu",
+            &serde_json::json!([{"label": "Tie", "verb": "tie"}]),
+        );
+        let on_n1 = at(&score, input.rect, 150.0, 250.0);
+        let (menu, told) = score.context_menu(on_n1, &input).expect("a menu");
+        assert_eq!(menu[0].verb.as_deref(), Some("tie"));
+        assert_eq!(
+            told,
+            Events::message(vec![
+                OscType::String("element".into()),
+                OscType::String("n1".into()),
+            ])
+        );
+        assert_eq!(score.data.selected, ["n1"]);
+        score.data.selected = vec!["n1".into(), "n2".into()];
+        let (_, told) = score.context_menu(on_n1, &input).expect("a menu");
+        assert_eq!(told, Events::none(), "one of several selected stays");
+        let paper = at(&score, input.rect, 900.0, 380.0);
+        score.context_menu(paper, &input).expect("a menu");
+        assert_eq!(score.data.selected.len(), 2, "paper keeps the selection");
+    }
+
     /// A click names the element under it and clears on blank paper -- the
     /// inspection half, which is **not** gated by `editable`.
     #[test]
@@ -1492,6 +1564,7 @@ mod tests {
             origin_y: None,
             typing: None,
             kept: Default::default(),
+            item_menu: Vec::new(),
         };
         // Only the notehead sounds; the dynamic is drawn and named like any
         // other element of the score.
@@ -1577,6 +1650,7 @@ mod tests {
             origin_y: None,
             typing: None,
             kept: Default::default(),
+            item_menu: Vec::new(),
         };
         assert_eq!(score.data.staves.len(), 4, "four staves drawn");
         // A press on the *second* system's lower staff is staff 1 of the score

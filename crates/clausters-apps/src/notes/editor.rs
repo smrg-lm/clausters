@@ -1148,6 +1148,7 @@ impl NotesEditor {
             side: crate::ruler::Side::Top,
             follow: self.follow,
             axis,
+            menus: crate::chrome::ruler_menus(crate::chrome::App::Notes),
         };
         ruler.mark(&sequence.markers, &Axis::of(sequence, self.rate));
         Some(ruler)
@@ -1216,6 +1217,15 @@ impl NotesEditor {
             Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
                 .showing(display),
         ];
+        // what the secondary button opens over a note: the bar's verbs over
+        // the notes held
+        if let Some(children) = window.get_mut("children").and_then(Value::as_array_mut)
+            && let Some(roll) = children
+                .iter_mut()
+                .find(|c| self.widget.is_some_and(|w| c["id"] == json!(w)))
+        {
+            roll["item_menu"] = crate::chrome::item_menu(crate::chrome::App::Notes);
+        }
         if shows_events
             && let Some(children) = window.get_mut("children").and_then(Value::as_array_mut)
             && let Some(roll) = children

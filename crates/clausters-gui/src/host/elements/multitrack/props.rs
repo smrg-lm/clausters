@@ -123,14 +123,13 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         curve_regions: parse_curve_regions(props.get("curve_regions")),
         folded: props.get("folded").map(names_of),
         fx_ports: parse_fx_ports(props.get("fx_ports")),
-        box_menu: props
-            .get("box_menu")
-            .map(crate::host::menu::parse)
-            .unwrap_or_default(),
-        track_menu: props
-            .get("track_menu")
-            .map(crate::host::menu::parse)
-            .unwrap_or_default(),
+        item_menus: super::context::ITEM_MENUS
+            .iter()
+            .filter_map(|key| {
+                let menu = crate::host::menu::parse(props.get(*key)?);
+                Some(((*key).to_string(), menu))
+            })
+            .collect(),
         tell_marks: props
             .get("tell_marks")
             .and_then(parse::truthy)
@@ -961,12 +960,9 @@ impl Multitrack {
                 self.fx_ports = parse_fx_ports(Some(v));
                 true
             }
-            "box_menu" => {
-                self.box_menu = crate::host::menu::parse(v);
-                true
-            }
-            "track_menu" => {
-                self.track_menu = crate::host::menu::parse(v);
+            key if super::context::ITEM_MENUS.contains(&key) => {
+                self.item_menus
+                    .insert(key.to_string(), crate::host::menu::parse(v));
                 true
             }
             // **The takes drawn from their files**, replaced whole

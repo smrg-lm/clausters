@@ -51,6 +51,7 @@ The verdict is one of three:
 | `window` | `close_file` | `AudioEditor.close_file` `MultitrackEditor.close_file` `ScoreEditor.close_file` `NotesEditor.close_file` | `AudioEditor.closeFile` `MultitrackEditor.closeFile` `ScoreEditor.closeFile` `NotesEditor.closeFile` | **api** — the audio editor's file in focus, or one by its index in the list (`focus_file` focuses one); the multitrack's multitrack, the score or the roll's sequence, the window going on empty and what it held handed back to the handler |
 | `window` | `close` | `Editor.close` | `Editor.close` | **api** |
 | `window` | `view_all` | `Editor.view_all` | `Editor.viewAll` | **api** |
+| `window` | `view_selection` | `Editor.view_selection` | `Editor.viewSelection` | **api** |
 | `window` | `play` | `MultitrackTransport.play` `NotesEditor.play` `ScoreEditor.play` | `MultitrackTransport.play` `NotesEditor.play` `ScoreEditor.play` | **api** |
 | `window` | `pause` | `MultitrackTransport.pause` `AudioTransport.pause` `NotesEditor.pause` `ScoreEditor.pause` | `MultitrackTransport.pause` `AudioTransport.pause` `NotesEditor.pause` `ScoreEditor.pause` | **api** — the play tool plays or pauses; a script says which it means, and `play` after a pause goes on from there |
 | `window` | `stop` | `MultitrackTransport.stop` `AudioTransport.stop` `NotesEditor.stop` `ScoreEditor.stop` | `MultitrackTransport.stop` `AudioTransport.stop` `NotesEditor.stop` `ScoreEditor.stop` | **api** |

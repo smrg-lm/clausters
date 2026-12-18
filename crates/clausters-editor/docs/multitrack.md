@@ -260,7 +260,21 @@ a box. A verb that finds nothing to change says so in the status bar.
   and sets the rows' heights. Over a curve's own row it starts with that
   curve: **Curve Active** turns it on or off, and **Remove Curve** removes
   it; the menu of a box or a track does the same for each of its curves
-  under **Active Curves** and **Remove Curve**.
+  under **Active Curves** and **Remove Curve**. Over a curve's point it
+  starts with **Remove the Point**, and over a knob of a header with
+  **Reset** it (to unity, or the centre). Over a take lane's row the Track
+  menu's **Take lanes** come before the Track menu, and over a curve's row
+  its **Curves**.
+- Inside the **time range** the menu is the range's, over its boxes as over
+  the space between: **Play or Stop**, **Loop**, **Zoom to the Selection**
+  (`Shift+R`), **Cut**, **Copy**, **Delete**, **Delete Time**, **Insert
+  Time**, **Crop to Selection**, **Section From the Selection**, **Curve
+  Region From the Selection**, and the boxes held trimmed to it or filled
+  across it. Nothing held is let go.
+- Over a **section** on the ruler, after its own entries (see
+  [The time ruler](applications.md#the-time-ruler)), **Copy the Section to
+  the Cursor** and **Delete the Section** act on that section, wherever the
+  position cursor is.
 
 **The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
 time sideways. Over the headers it scrolls the tracks up and down; with

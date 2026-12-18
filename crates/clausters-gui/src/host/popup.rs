@@ -54,6 +54,10 @@ pub enum Owner {
     /// opened at the pointer where the widget carries no `context`. A pick is
     /// the element's command, performed rather than reported.
     Own(i32),
+    /// **A time ruler's context menu**, opened over its strip
+    /// (`gestures::ruler_menu`): the ruler's own entries, done by the host,
+    /// then the owner's lists, the one over a span acting on `span`.
+    Ruler { id: i32, span: Option<usize> },
     /// **The window's key sheet** (the `keys` verb, F1): what each key does
     /// in the window, read and never picked. It stands in the middle of the
     /// window under a title strip with a close mark, and only that mark and
@@ -163,7 +167,8 @@ impl Stack {
             | Owner::Context(id)
             | Owner::Button(id)
             | Owner::Edit(id)
-            | Owner::Own(id) => Some(id),
+            | Owner::Own(id)
+            | Owner::Ruler { id, .. } => Some(id),
             Owner::Bar(_)
             | Owner::Keys
             | Owner::Dock
@@ -1188,7 +1193,8 @@ pub fn owner_rect(
         | Owner::Context(id)
         | Owner::Button(id)
         | Owner::Edit(id)
-        | Owner::Own(id) => placed
+        | Owner::Own(id)
+        | Owner::Ruler { id, .. } => placed
             .iter()
             .find(|p| p.widget.id == Some(id))
             .map(|p| p.rect),

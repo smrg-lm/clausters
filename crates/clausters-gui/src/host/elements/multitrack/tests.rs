@@ -4882,3 +4882,67 @@ fn a_context_menu_holds_its_item_and_offers_its_kinds_menu() {
     let menu = mt.context_held(under, &inp);
     assert_eq!(last(&menu).as_deref(), Some("compact_tracks"));
 }
+
+/// **Inside the time range, the range's menu**: over a box or the slack
+/// between, what the owner offers over a range (`area_menu`), with nothing
+/// held or let go; outside it, the box's. Over a dial of a header, its
+/// default and a curve over it come first, and the reset is done as a
+/// double click does it.
+#[test]
+fn the_range_and_a_dial_have_menus_of_their_own() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    mt.set(
+        "box_menu",
+        &serde_json::json!([{"label": "Nudge Later", "verb": "nudge_later"}]),
+    );
+    mt.set(
+        "area_menu",
+        &serde_json::json!([{"label": "Delete Time", "verb": "delete_time"}]),
+    );
+    let mut inp = input(&m, rect, len);
+    inp.time = inp.time.map(|t| TimeSpace {
+        sel: Some((400.0, 400.0)),
+        ..t
+    });
+    let last = |menu: &[crate::host::menu::Entry]| menu.last().and_then(|e| e.verb.clone());
+    mt.selected = vec![0];
+    let menu = mt.context_held(xy(&mt, &m, rect, 600.0, len, 1), &inp);
+    assert_eq!(last(&menu).as_deref(), Some("delete_time"));
+    assert_eq!(mt.selected, [0], "what was held stays held");
+    let menu = mt.context_held(xy(&mt, &m, rect, 100.0, len, 0), &inp);
+    assert_eq!(last(&menu).as_deref(), Some("nudge_later"), "outside it");
+
+    // a dial: its default first, done as a double click does
+    let wide = Input {
+        indent: 260.0,
+        ..inp
+    };
+    let at = mt.track_rects(rect, &m)[0];
+    let band = crate::host::timeline::gutter_band(at, wide.indent);
+    let parts = track::header_parts(band, &mt.header(&mt.tracks[0], wide.indent), &m);
+    let cell = parts
+        .dials
+        .iter()
+        .flatten()
+        .next()
+        .copied()
+        .expect("a dial");
+    let on_dial = (
+        f64::from(cell.x + cell.w * 0.5),
+        f64::from(cell.y + cell.h * 0.5),
+    );
+    let menu = mt.context_held(on_dial, &wide);
+    let reset = menu[0].verb.clone().unwrap_or_default();
+    assert!(reset.starts_with("port_reset:noise:"), "{reset}");
+    let port = reset.rsplit(':').next().unwrap().to_string();
+    rows::set_port(&mut mt.tracks[0], &port, 0.25);
+    let told = mt.commanded(&reset).expect("done");
+    assert!(!told.is_empty(), "the tracks reported");
+    assert_eq!(
+        rows::port_value(&mt.tracks[0], &port),
+        rows::port_default(&port)
+    );
+}

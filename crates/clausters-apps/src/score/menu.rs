@@ -120,11 +120,100 @@ fn entries(state: &State<'_>) -> Value {
     bar
 }
 
-/// The menu bar's entries over a document.
-fn document_entries(state: &State<'_>) -> Value {
+/// **The Notes menu's verbs over the notes selected**: moved a step or an
+/// octave, made longer or shorter, tied, put in the other voice.
+fn note_verbs() -> Vec<Value> {
+    let sep = || json!("-");
+    vec![
+        act("Step up", json!({"action": "move", "steps": 1})),
+        act("Step down", json!({"action": "move", "steps": -1})),
+        act("Octave up", json!({"action": "move", "steps": 7})),
+        act("Octave down", json!({"action": "move", "steps": -7})),
+        sep(),
+        act("Longer", json!({"action": "scale", "factor": [2, 1]})),
+        act("Shorter", json!({"action": "scale", "factor": [1, 2]})),
+        act("Tie", json!({"action": "tie"})),
+        act("Other voice", json!({"action": "voice"})),
+    ]
+}
+
+/// **The Notation menu**: what is written over the notes selected -- a
+/// slur or a hairpin, a dynamic, an articulation, an ornament.
+fn notation_verbs() -> Vec<Value> {
     let sep = || json!("-");
     let mark =
         |label: &str, key: &str, name: &str| act(label, json!({"action": key, "name": name}));
+    vec![
+        act("Slur", json!({"action": "spanner", "kind": "slur"})),
+        act(
+            "Crescendo",
+            json!({"action": "spanner", "kind": "crescendo"}),
+        ),
+        act(
+            "Diminuendo",
+            json!({"action": "spanner", "kind": "diminuendo"}),
+        ),
+        sep(),
+        sub(
+            "Dynamic",
+            ["pp", "p", "mp", "mf", "f", "ff"]
+                .iter()
+                .map(|name| mark(name, "dynamic", name))
+                .chain([act("None", json!({"action": "dynamic"}))])
+                .collect(),
+        ),
+        sub(
+            "Articulation",
+            [
+                ("Staccato", "stacc"),
+                ("Accent", "acc"),
+                ("Tenuto", "ten"),
+                ("Marcato", "marc"),
+            ]
+            .iter()
+            .map(|(label, name)| mark(label, "articulation", name))
+            .collect(),
+        ),
+        sub(
+            "Ornament",
+            [
+                ("Trill", "trill"),
+                ("Mordent", "mordent"),
+                ("Turn", "turn"),
+                ("Fermata", "fermata"),
+            ]
+            .iter()
+            .map(|(label, name)| mark(label, "ornament", name))
+            .chain([act("None", json!({"action": "ornament"}))])
+            .collect(),
+        ),
+        sep(),
+        act("Clear marks", json!({"action": "clear_marks"})),
+    ]
+}
+
+/// **The menu over an element of the page**, which the secondary button
+/// opens with it selected (`docs/app-behavior.md`, "A context menu is its
+/// item's"): the bar's Notes and Notation verbs over what is selected,
+/// then its deletion and its silencing -- the bar's own entries, in its
+/// words. The page's `item_menu` prop.
+#[must_use]
+pub fn item_menu() -> Value {
+    let sep = || json!("-");
+    let mut menu = note_verbs();
+    menu.push(sep());
+    menu.extend(notation_verbs());
+    menu.extend([
+        sep(),
+        act("Delete", json!({"action": "delete"})),
+        act("Silence", json!({"action": "silence"})),
+    ]);
+    clausters_editing::verbs::titled(Value::Array(menu))
+}
+
+/// The menu bar's entries over a document.
+fn document_entries(state: &State<'_>) -> Value {
+    let sep = || json!("-");
     let transform = |label: &str, params: Value| {
         let mut action = json!({"action": "transform"});
         if let (Some(action), Value::Object(params)) = (action.as_object_mut(), params) {
@@ -209,67 +298,12 @@ fn document_entries(state: &State<'_>) -> Value {
                         .collect(),
                 ),
                 sep(),
-                act("Step up", json!({"action": "move", "steps": 1})),
-                act("Step down", json!({"action": "move", "steps": -1})),
-                act("Octave up", json!({"action": "move", "steps": 7})),
-                act("Octave down", json!({"action": "move", "steps": -7})),
-                sep(),
-                act("Longer", json!({"action": "scale", "factor": [2, 1]})),
-                act("Shorter", json!({"action": "scale", "factor": [1, 2]})),
-                act("Tie", json!({"action": "tie"})),
-                act("Other voice", json!({"action": "voice"})),
-            ],
+            ]
+            .into_iter()
+            .chain(note_verbs())
+            .collect(),
         ),
-        sub(
-            "Notation",
-            vec![
-                act("Slur", json!({"action": "spanner", "kind": "slur"})),
-                act(
-                    "Crescendo",
-                    json!({"action": "spanner", "kind": "crescendo"})
-                ),
-                act(
-                    "Diminuendo",
-                    json!({"action": "spanner", "kind": "diminuendo"})
-                ),
-                sep(),
-                sub(
-                    "Dynamic",
-                    ["pp", "p", "mp", "mf", "f", "ff"]
-                        .iter()
-                        .map(|name| mark(name, "dynamic", name))
-                        .chain([act("None", json!({"action": "dynamic"}))])
-                        .collect(),
-                ),
-                sub(
-                    "Articulation",
-                    [
-                        ("Staccato", "stacc"),
-                        ("Accent", "acc"),
-                        ("Tenuto", "ten"),
-                        ("Marcato", "marc"),
-                    ]
-                    .iter()
-                    .map(|(label, name)| mark(label, "articulation", name))
-                    .collect(),
-                ),
-                sub(
-                    "Ornament",
-                    [
-                        ("Trill", "trill"),
-                        ("Mordent", "mordent"),
-                        ("Turn", "turn"),
-                        ("Fermata", "fermata"),
-                    ]
-                    .iter()
-                    .map(|(label, name)| mark(label, "ornament", name))
-                    .chain([act("None", json!({"action": "ornament"}))])
-                    .collect(),
-                ),
-                sep(),
-                act("Clear marks", json!({"action": "clear_marks"})),
-            ],
-        ),
+        sub("Notation", notation_verbs()),
         sub(
             "Measures",
             vec![

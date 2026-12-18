@@ -284,6 +284,8 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         markers: None,
         spans: None,
         naming: None,
+        ruler_menu: Vec::new(),
+        span_menu: Vec::new(),
     }
 }
 

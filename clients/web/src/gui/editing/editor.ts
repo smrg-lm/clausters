@@ -1290,6 +1290,15 @@ export class Editor<S = unknown> implements Adopting {
         return this.verb("view_all");
     }
 
+    /**
+     * The time selection, in view: every view with one zoomed to it -- the
+     * window's `view_selection` ({@link Editor.verb}). Rejects with a
+     * `RangeError` where nothing is selected.
+     */
+    viewSelection(): Promise<boolean> {
+        return this.verb("view_selection");
+    }
+
     /** Cut what is selected -- the window's `cut` ({@link Editor.verb}). */
     cut(): Promise<boolean> {
         return this.verb("cut");

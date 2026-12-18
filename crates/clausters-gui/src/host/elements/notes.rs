@@ -141,6 +141,10 @@ pub struct Notes {
     tell_marks: bool,
     /// The marks last told, or set by the owner.
     told: Option<Vec<u64>>,
+    /// **The owner's menu over a note** (the `item_menu` prop): its verbs
+    /// over the notes held, which the secondary button opens with the note
+    /// under it held, and over the grid with what is held as it is.
+    item_menu: Vec<crate::host::menu::Entry>,
     /// **What a roll in notation mode draws beside its notes**, index by
     /// index: how long each sounds (`held`, in the axis' units -- a note is
     /// drawn as long as it is written, with this inside it), its `voices`
@@ -468,6 +472,10 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
         lines: props.get("lines").map(parse_lines).unwrap_or_default(),
         tell_marks: props.get("tell_marks").and_then(truthy).unwrap_or(false),
         told: None,
+        item_menu: props
+            .get("item_menu")
+            .map(crate::host::menu::parse)
+            .unwrap_or_default(),
         written: Written::read(props),
     };
     roll.rebuild_bodies();
@@ -963,6 +971,10 @@ impl Element for Notes {
             }
             "tell_marks" => {
                 self.tell_marks = truthy(v).unwrap_or(false);
+                true
+            }
+            "item_menu" => {
+                self.item_menu = crate::host::menu::parse(v);
                 true
             }
             "selected" => {
@@ -1815,6 +1827,27 @@ impl Element for Notes {
             return Some(Events::refused(name, "nothing is selected"));
         }
         Some(self.selection_event(name))
+    }
+
+    /// **The owner's menu over a note**, with the note under it held as a
+    /// click holds it -- alone, unless it is held already, so a menu over
+    /// one of several held acts on all of them; over the grid, what is held
+    /// stays held. The owner hears what is held before a pick reaches it
+    /// ([`Element::take_marks`]).
+    fn context_menu(
+        &mut self,
+        at: (f64, f64),
+        input: &Input,
+    ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
+        if self.item_menu.is_empty() {
+            return None;
+        }
+        if let Some(note) = self.hit(at, input).note
+            && !self.selected.contains(&note.index)
+        {
+            self.selected = vec![note.index];
+        }
+        Some((self.item_menu.clone(), Events::none()))
     }
 
     fn midi(&mut self, note: MidiNote, playhead: Option<f64>) -> Option<Events> {

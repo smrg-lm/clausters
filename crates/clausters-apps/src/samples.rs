@@ -171,6 +171,10 @@ pub fn window(w: &Window<'_>) -> Value {
     // A take drawn from a summary leaves the host no samples to copy: the
     // editor copies it, naming the takes the span is made of.
     picture.insert("copies".into(), json!("owner"));
+    // what the secondary button opens over the take: the bar's verbs over
+    // the selection
+    let menu = crate::chrome::item_menu(crate::chrome::App::Audio);
+    picture.insert("item_menu".into(), menu.clone());
     // the window over the take, kept with it
     crate::chrome::remember(&mut picture, "take", crate::chrome::Kept::Document);
     if !w.folded.is_empty() {
@@ -201,6 +205,7 @@ pub fn window(w: &Window<'_>) -> Value {
         lane.insert("takes".into(), takes());
         // A picture of the take, never a surface a hand edits samples on.
         lane.insert("editable".into(), json!(false));
+        lane.insert("item_menu".into(), menu.clone());
         crate::chrome::remember(&mut lane, "spectrogram", crate::chrome::Kept::Document);
         if !w.folded.is_empty() {
             lane.insert("folded".into(), json!(w.folded));
@@ -222,6 +227,7 @@ pub fn window(w: &Window<'_>) -> Value {
             side: crate::ruler::Side::Bottom,
             follow: w.follow,
             axis,
+            menus: crate::chrome::ruler_menus(crate::chrome::App::Audio),
         };
         ruler.mark_seconds(w.markers);
         ruler

@@ -178,6 +178,7 @@ fn report_in(
         Owner::Element(_)
         | Owner::Edit(_)
         | Owner::Own(_)
+        | Owner::Ruler { .. }
         | Owner::Keys
         | Owner::Dock
         | Owner::Panel { .. }
@@ -307,6 +308,11 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         Owner::Own(id) => {
             if let Some(verb) = verb {
                 out.extend(super::Gestures::default().context_command(host, ctx, id, &verb));
+            }
+        }
+        Owner::Ruler { id, span } => {
+            if let Some(verb) = verb {
+                super::ruler_menu::picked(host, ctx, out, (id, span), &verb);
             }
         }
         Owner::Button(_) | Owner::Context(_) => report_pick(host, ctx, out, owner, &path),
@@ -875,7 +881,8 @@ impl Gestures {
         let found = if on_bar {
             Some((Owner::StatusSections, host.status_menu(def_id)))
         } else {
-            own_context(host, ctx, &mut out, cx, cy)
+            super::ruler_menu::context(host, ctx, cx, cy)
+                .or_else(|| own_context(host, ctx, &mut out, cx, cy))
                 .or_else(|| host.context_at(def_id, ctx.fb_w, ctx.fb_h, cx, cy))
         };
         // **what the press held under the menu is told**, as a click's
@@ -890,7 +897,7 @@ impl Gestures {
         };
         // **an element's menu that lists the window's verbs shows them as
         // the bar does**: available or not, checked or not, as they read now
-        if let Owner::Own(_) = owner {
+        if let Owner::Own(_) | Owner::Ruler { .. } = owner {
             host.clipboard.refresh();
             host.action_entries(
                 menubar::owner_of(host.window_def(def_id), def_id),

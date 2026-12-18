@@ -384,12 +384,18 @@ code that keeps it lives.
 
 - **A context menu is its item's.** The secondary button opens the menu of
   what it is over, and every entry acts on that and nothing else: over a box,
-  the box's; over a track, the track's; over the stack's empty space under
-  the last track, the panel's (a new track, group or folder, the rows'
-  heights); over a file, what is done to it; over a file list's empty
-  space, what is done to the folder shown. What acts on something else is
-  in the menu bar, or in that thing's own menu, and a menu with nothing of
-  its item's does not open (`Multitrack::context_held`, `Files::context_menu`).
+  the box's; over a track, the track's; over a curve's break-point, its
+  removal; over a control of a track's header, its default; over the
+  stack's empty space under the last track, the panel's (a new track, group
+  or folder, the rows' heights); over a time ruler's marker, its card, its
+  removal and the cursor taken to it; over a ruler's section, its card, its
+  time selected and the cursor at its start; over the rest of a ruler, a
+  marker added and the cursor placed there; over a file, what is done to
+  it; over a file list's empty space, what is done to the folder shown.
+  What acts on something else is in the menu bar, or in that thing's own
+  menu, and a menu with nothing of its item's does not open
+  (`Multitrack::context_held`, `gestures::ruler_menu`,
+  `Files::context_menu`).
   *(Decided 2026-12-12: a box's and a track's menus offered a new track and
   the heights of every row.)*
 - **A context menu holds its item, and ends with the bar's menu of its
@@ -398,9 +404,23 @@ code that keeps it lives.
   pick reaches it, and after the item's own entries comes the menu bar's
   list for that kind of item, the same list the application gave the bar
   (over a box, the multitrack's Region menu; over a track, a group or a
-  folder, its Track menu), shown available or not as the bar shows it
-  (`chrome::item_menus`). *(Asked by the user 2026-12-17: a box's, a track's,
-  a group's and a folder's menus offered none of their menu bar's verbs.)*
+  folder, its Track menu, after its Take lanes over a take lane and its
+  Curves over an automation row; over a time ruler, View > Ruler with its
+  Follow and Zoom to fit, and over a section the Track menu's verbs over one
+  section, which act on that section and leave the cursor where it is; over
+  a take, the audio editor's Edit verbs and its Process menu; over a roll's
+  note, the Edit verbs; over an element of a page, the score's Notes and
+  Notation verbs), shown available or not as the bar shows it
+  (`chrome::item_menus`, `chrome::ruler_menus`, `chrome::item_menu`,
+  `score::menu::item_menu`). **Inside the multitrack's time range the range
+  is the item**, over its boxes as over the slack: its menu is the verbs
+  over a range, played, looped, zoomed to, cut, copied, deleted, taken out
+  or put in, cropped to, made a section or a curve region, and the boxes
+  held trimmed to it or filled across it, with nothing held or let go.
+  *(Asked by the user 2026-12-17: a box's, a track's, a group's and a
+  folder's menus offered none of their menu bar's verbs; 2026-12-18: the
+  ruler, its markers and sections, the range, and every application's
+  items had none.)*
 - **A verb that changes nothing says so.** A menu entry, a key or a tool whose
   verb finds nothing to change answers with why on the status bar, as a
   refusal does, rather than doing nothing silently. *(Found 2026-12-17: an

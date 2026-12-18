@@ -572,6 +572,13 @@ pub struct EditorProps {
     /// double click on a marker opens it, and the owner hears of the markers
     /// once it is given ([`Naming`]).
     pub naming: Option<Naming>,
+    /// **The owner's list a ruler's secondary button opens**, after the
+    /// ruler's own entries (`gestures::ruler_menu`): the bar's View > Ruler,
+    /// performed as from the bar. The `ruler_menu` prop.
+    pub ruler_menu: Vec<crate::host::menu::Entry>,
+    /// **The owner's list over a span**, each entry acting on the span it
+    /// was opened over: the `span_menu` prop.
+    pub span_menu: Vec<crate::host::menu::Entry>,
 }
 
 /// **A marker or a span as it is being edited** on its card, over its tag
@@ -808,6 +815,14 @@ impl EditorProps {
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
             naming: None,
+            ruler_menu: props
+                .get("ruler_menu")
+                .map(crate::host::menu::parse)
+                .unwrap_or_default(),
+            span_menu: props
+                .get("span_menu")
+                .map(crate::host::menu::parse)
+                .unwrap_or_default(),
         }
     }
 
@@ -1029,6 +1044,14 @@ impl EditorProps {
             },
             "view_start" => set_f64(&mut self.x_start, v),
             "view_len" => set_f64(&mut self.x_len, v),
+            "ruler_menu" => {
+                self.ruler_menu = crate::host::menu::parse(v);
+                true
+            }
+            "span_menu" => {
+                self.span_menu = crate::host::menu::parse(v);
+                true
+            }
             _ => false,
         }
     }

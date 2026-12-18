@@ -173,6 +173,12 @@ class WindowVerbs:
         """The whole of what the window's view holds, in view -- the window's ``view_all`` (`verb`)."""
         return self.verb("view_all")
 
+    def view_selection(self) -> bool:
+        """The time selection, in view: every view with one zoomed to it --
+        the window's ``view_selection`` (`verb`). Raises `ValueError` where
+        nothing is selected."""
+        return self.verb("view_selection")
+
     def cut(self) -> bool:
         """Cut what is selected -- the window's ``cut`` (`verb`)."""
         return self.verb("cut")

@@ -205,6 +205,11 @@ pub struct TimeRuler {
     /// Everything else the application's axis states: a tempo map, bars, a
     /// cursor, a playhead's anchor -- the `axes.x` keys of the views it rules.
     pub axis: Map<String, Value>,
+    /// **The owner's lists its secondary button opens**, after its own
+    /// entries: `ruler_menu`, and `span_menu` over a span
+    /// ([`crate::chrome::ruler_menus`]). Props of the strip, never of its
+    /// corrections.
+    pub menus: Map<String, Value>,
 }
 
 impl TimeRuler {
@@ -240,12 +245,16 @@ impl TimeRuler {
         x.insert("link".into(), json!(self.link));
         x.insert("dir".into(), json!(self.side.dir()));
         x.insert("follow".into(), json!(self.follow.prop()));
-        json!({
+        let mut strip = json!({
             "type": "field",
             "id": self.id,
             "h": self.height(),
             "axes": {"x": x},
-        })
+        });
+        if let Some(props) = strip.as_object_mut() {
+            props.extend(self.menus.clone());
+        }
+        strip
     }
 
     /// **How tall the strip is**: the row of its ticks and a lane for each
@@ -367,9 +376,17 @@ mod tests {
             side: Side::Top,
             follow: crate::follow::Follow::Page,
             axis,
+            menus: crate::chrome::ruler_menus(crate::chrome::App::Multitrack),
         };
         let strip = ruler.widget();
         assert_eq!(strip["axes"]["x"]["follow"], "page", "the window's follow");
+        // the owner's lists ride on the strip, beside its axis
+        assert!(
+            strip["ruler_menu"]
+                .to_string()
+                .contains("ruler_timecode_25")
+        );
+        assert!(strip["span_menu"].to_string().contains("delete_section"));
         assert_eq!(strip["type"], "field");
         assert_eq!(strip["axes"]["x"]["unit"], "samples");
         assert_eq!(strip["axes"]["x"]["link"], 40);

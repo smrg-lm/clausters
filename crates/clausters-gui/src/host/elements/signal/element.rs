@@ -151,6 +151,24 @@ impl Element for SignalElement {
         self.apply(key, v)
     }
 
+    /// **The owner's menu over the samples**: its verbs over the selection,
+    /// as the bar lists them, with the selection as it is.
+    fn context_menu(
+        &mut self,
+        _at: (f64, f64),
+        _input: &Input,
+    ) -> Option<(
+        Vec<crate::host::menu::Entry>,
+        crate::host::widget::element::Events,
+    )> {
+        (!self.item_menu.is_empty()).then(|| {
+            (
+                self.item_menu.clone(),
+                crate::host::widget::element::Events::none(),
+            )
+        })
+    }
+
     fn drawn_width(&self) -> f32 {
         self.drawn_px.get()
     }

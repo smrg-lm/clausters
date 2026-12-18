@@ -310,6 +310,10 @@ pub(crate) fn signal_element(
     };
 
     el.spectral = spectral_props(props, p.spectral, p.size_prop);
+    el.item_menu = props
+        .get("item_menu")
+        .map(crate::host::menu::parse)
+        .unwrap_or_default();
 
     // **The layer stack**: the pictures drawn on the one body, back to front.
     // Two names for one field, as `fft_size`/`window_size` already are -- the

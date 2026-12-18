@@ -1744,3 +1744,35 @@ fn a_note_drawn_with_a_small_wander_keeps_a_click_s_length() {
         assert!(r.notes[0].dur > clicked * 2.0, "{json}");
     }
 }
+
+/// **The menu over a note is its owner's, with the note held**: a note not
+/// held is held alone, one of several held leaves them held, and the grid
+/// between notes leaves what is held as it is; no menu where the owner
+/// gave none.
+#[test]
+fn a_context_menu_holds_its_note_and_offers_the_owner_s() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 300.0);
+    let mut r = roll(
+        r#"{"notes": [0, 4800, 60, 100, 0, 4800, 2400, 64, 100, 0],
+            "min": 48, "max": 72, "ruler": "off", "osc_markers": false}"#,
+    );
+    let inp = input(&m, rect, axis(9600.0));
+    assert!(r.context_menu((300.0, 150.0), &inp).is_none());
+    r.set(
+        "item_menu",
+        &serde_json::json!([{"label": "Step Up", "verb": "step_up"}]),
+    );
+    let on = |r: &Notes, index: usize| {
+        (0..120)
+            .flat_map(|i| (0..60).map(move |j| (f64::from(i) * 5.0, f64::from(j) * 5.0)))
+            .find(|at| r.hit(*at, &inp).note.is_some_and(|n| n.index == index))
+            .expect("the note is drawn")
+    };
+    let (menu, _) = r.context_menu(on(&r, 1), &inp).expect("a menu");
+    assert_eq!(menu[0].verb.as_deref(), Some("step_up"));
+    assert_eq!(r.selected, [1], "held alone");
+    r.selected = vec![0, 1];
+    r.context_menu(on(&r, 0), &inp);
+    assert_eq!(r.selected, [0, 1], "one of several held");
+}

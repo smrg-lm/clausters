@@ -3704,13 +3704,19 @@ impl MultitrackEditor {
 }
 
 /// The edits as the payloads a history records.
-/// **A verb's named arguments**: the object a script handed it, or nothing
-/// when it was called with none (a menu, a key) or with another shape.
+/// **A verb's named arguments**: the object a script handed it, or its
+/// JSON text, as the host's wire carries the subject of a context menu's
+/// entry (`{"span": 1}`); nothing when it was called with none (a menu, a
+/// key) or with another shape.
 fn verb_args<T: serde::de::DeserializeOwned>(values: &[Value]) -> Option<T> {
-    values
-        .first()
-        .filter(|v| v.is_object())
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
+    let value = match values.first()? {
+        Value::String(text) => serde_json::from_str::<Value>(text).ok()?,
+        other => other.clone(),
+    };
+    value
+        .is_object()
+        .then(|| serde_json::from_value(value).ok())
+        .flatten()
 }
 
 /// **The number a panel's widget said**: its first value, or its tag when
@@ -4287,6 +4293,29 @@ mod tests {
             assert!(ed.apply(&leg.backward).applied);
         }
         assert_eq!(ed.multitrack().markers[0].at, Second(3.0), "undone");
+    }
+
+    /// **A section's verb from the ruler's menu acts on the section it was
+    /// opened over**, named by its place as the ruler counts them, in the
+    /// JSON text the host's wire carries -- with the position cursor
+    /// nowhere near it.
+    #[test]
+    fn a_section_verb_from_the_ruler_acts_on_its_span() {
+        let mut ed = curved();
+        ed.window(40, 41);
+        for (seq, (start, end)) in [(1, (0.0, 1.0)), (2, (2.0, 3.0))] {
+            let section = json!({"start": start, "end": end});
+            ed.event(&event(39, seq, seq, "add_section", vec![section]), seq);
+        }
+        assert_eq!(ed.multitrack().sections.len(), 2);
+        let out = ed.event(
+            &event(39, 3, 3, "delete_section", vec![json!(r#"{"span": 1}"#)]),
+            3,
+        );
+        assert_eq!(out.record.expect("one entry").label, "delete a section");
+        let sections = &ed.multitrack().sections;
+        assert_eq!(sections.len(), 1);
+        assert_eq!(sections[0].span.start, Second(0.0), "the other one stays");
     }
 
     /// **The ruler names what the multitrack names on its timeline**: the

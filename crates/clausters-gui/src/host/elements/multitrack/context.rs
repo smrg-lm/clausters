@@ -57,6 +57,23 @@ const REMOVE: &str = "curve_remove";
 /// File > Import's two verbs, which land on the held track: the element
 /// names it to the owner, who asks for the files.
 const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
+/// A control of a track's header back at its default, as a double click
+/// puts it: `port_reset:<track>:<port>`.
+const PORT_RESET: &str = "port_reset";
+/// Removes a curve's break-point, as Ctrl and a click on it does:
+/// `point_remove:<curve>:<index>`.
+const POINT_REMOVE: &str = "point_remove";
+
+/// **The props of the menus of the items' kinds**, each the owner's list
+/// the context menu over that kind ends with: a box's, a track's, a take
+/// lane's, an automation row's and the time range's.
+pub(super) const ITEM_MENUS: [&str; 5] = [
+    "box_menu",
+    "track_menu",
+    "lane_menu",
+    "curve_menu",
+    "area_menu",
+];
 
 /// **What the secondary button is over**, which says what its menu offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,8 +82,11 @@ enum Item {
     Box(usize),
     /// A track, a group or a folder, by its index, from its header, its
     /// row, a take lane of it or one of its automation rows -- that curve's
-    /// own row, by its index among the curves, when it is one.
-    Track(usize, Option<usize>),
+    /// own row, by its index among the curves, when it is one, and whether
+    /// it is a take lane's row.
+    Track(usize, Option<usize>, bool),
+    /// The time range, over the tracks' bodies inside it.
+    Area,
     /// The stack's empty space, under the last track.
     Stack,
 }
@@ -75,6 +95,20 @@ impl Multitrack {
     /// **The item under `at`**: a box first, then the track whose column,
     /// row, take lane or automation row it is, or the empty stack.
     fn item_at(&self, at: (f64, f64), input: &Input) -> Item {
+        // **inside the time range, the range is what is under the hand**,
+        // over the boxes in it as over the slack: what a menu there offers
+        // acts on the range
+        let in_range = input
+            .time
+            .and_then(|t| t.sel)
+            .filter(|(_, len)| *len > 0.0)
+            .is_some_and(|(start, len)| (start..=start + len).contains(&self.time_at(input, at.0)));
+        let on_body = self.header_at(input, at).is_none()
+            && at.0 >= f64::from(input.rect.x + input.indent)
+            && self.track_at(input.rect, input.metrics, at.1).is_some();
+        if in_range && on_body {
+            return Item::Area;
+        }
         if let Some((clip, _)) = self.box_at(input, at) {
             return Item::Box(clip);
         }
@@ -99,7 +133,8 @@ impl Multitrack {
                 .and_then(|l| self.tracks.iter().position(|t| t.name == l.track)),
             None => None,
         };
-        track.map_or(Item::Stack, |i| Item::Track(i, curve))
+        let lane = matches!(row, Some(stack::Row::Lane(_)));
+        track.map_or(Item::Stack, |i| Item::Track(i, curve, lane))
     }
 
     /// **The menu at `at`, with what it is over held**, as a click holds it:
@@ -112,15 +147,16 @@ impl Multitrack {
     /// pick reaches it ([`Element::take_marks`]).
     pub(super) fn context_held(&mut self, at: (f64, f64), input: &Input) -> Vec<Entry> {
         let item = self.item_at(at, input);
-        let kind = match item {
+        let menu = |key: &str| self.item_menus.get(key).cloned().unwrap_or_default();
+        let kinds: Vec<Vec<Entry>> = match item {
             Item::Box(clip) => {
                 if !self.selected.contains(&clip) {
                     self.selected = vec![clip];
                     self.held_tracks.clear();
                 }
-                self.box_menu.clone()
+                vec![menu("box_menu")]
             }
-            Item::Track(i, _) => {
+            Item::Track(i, curve, lane) => {
                 let name = self.tracks[i].name.clone();
                 if !self.held_tracks.contains(&name) {
                     // **a folder holds the tracks it holds with it**, as a
@@ -133,16 +169,64 @@ impl Multitrack {
                     self.selected.clear();
                 }
                 self.track = Some(i);
-                self.track_menu.clone()
+                // **a take lane's row and an automation row first offer
+                // what is theirs** of the Track menu, then the whole of it
+                let row = if lane {
+                    menu("lane_menu")
+                } else if curve.is_some() {
+                    menu("curve_menu")
+                } else {
+                    Vec::new()
+                };
+                vec![row, menu("track_menu")]
             }
+            // **the range stays as it is**, and so does what is held
+            Item::Area => vec![menu("area_menu")],
             Item::Stack => Vec::new(),
         };
-        let mut out = self.context_of(item);
-        if !kind.is_empty() {
+        let mut out = self.under_hand(at, input);
+        let own = self.context_of(item);
+        for list in std::iter::once(own).chain(kinds) {
+            if list.is_empty() {
+                continue;
+            }
             if !out.is_empty() {
                 out.push(Entry::separator());
             }
-            out.extend(kind);
+            out.extend(list);
+        }
+        out
+    }
+
+    /// **What is under the hand itself**, before its item's entries: a
+    /// curve's break-point, to remove; a control of a track's header, back
+    /// at its default (a curve over it is among the track's own entries).
+    fn under_hand(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
+        let mut out = Vec::new();
+        if let Some(name) = self.curve_at(at, input)
+            && let Some((rect, space)) = self.curve_place(&name, input)
+            && let Some(i) = self
+                .bodies
+                .get(&name)
+                .and_then(|b| b.point_under(at, &Self::on_curve(input, rect, space)))
+        {
+            out.push(Entry::action(
+                "Remove the Point",
+                &format!("{POINT_REMOVE}:{name}:{i}"),
+            ));
+        }
+        if let Some((track, crate::host::graphics::track::HeaderPart::Dial(dial))) =
+            self.header_at(input, at)
+            && let Some(&port) = rows::DIAL_PORTS.get(dial)
+        {
+            let row = &self.tracks[track];
+            // a port a curve drives is the curve's
+            if self.automation_of(row, port).is_none() {
+                out.push(Entry::action(
+                    &format!("Reset {}", port_label(port)),
+                    &format!("{PORT_RESET}:{}:{port}", row.name),
+                ));
+            }
         }
         out
     }
@@ -176,7 +260,8 @@ impl Multitrack {
                     Entry::action("Compact Tracks", COMPACT),
                 ];
             }
-            Item::Track(i, curve) => (i, curve.and_then(|n| self.curves.get(n))),
+            Item::Area => return Vec::new(),
+            Item::Track(i, curve, _) => (i, curve.and_then(|n| self.curves.get(n))),
         };
         let owner = &self.tracks[i].name;
         // **a new row above or below it**, at its level
@@ -479,6 +564,21 @@ impl Multitrack {
             RESET_HEIGHTS => {
                 self.reset_heights();
                 Some(Events::none())
+            }
+            // **a control back at its default**, as a double click on it
+            PORT_RESET => {
+                let (track, port) = rest.rsplit_once(':')?;
+                let row = self.tracks.iter_mut().find(|t| t.name == track)?;
+                let port = rows::DIAL_PORTS.iter().find(|p| **p == port)?;
+                rows::set_port(row, port, rows::port_default(port));
+                Some(self.tracks_event())
+            }
+            // **a break-point removed**, as Ctrl and a click on it
+            POINT_REMOVE => {
+                let (curve, i) = rest.rsplit_once(':')?;
+                let i = i.parse().ok()?;
+                self.bodies.get_mut(curve)?.remove_point(i).then_some(())?;
+                Some(self.points_event())
             }
             COMPACT => {
                 self.compact_heights();

@@ -564,12 +564,7 @@ impl Gestures {
                         // **with no text**: the ruler numbers it, and its
                         // owner is told at once; a double click on it asks
                         // the owner to edit it
-                        markers.push(super::super::widget::Marker {
-                            time,
-                            label: String::new(),
-                            color: None,
-                        });
-                        markers.sort_by(|a, b| a.time.total_cmp(&b.time));
+                        markers = super::ruler_menu::added(markers, time);
                     }
                 }
                 super::nav::set_markers(host, out, def_id, id, markers);

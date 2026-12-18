@@ -50,6 +50,13 @@ What to do in the window:
   mute's curve only steps: a point dragged lands on off or on. Under the last
   track, the menu adds a track and sets the rows' heights as a whole: **Reset
   track heights** takes every zoom back, **Compact tracks** fits the stack.
+- **The secondary button over the ruler** opens the ruler's menu: *Add a
+  Marker Here*, the cursor placed there, and the ruler's units -- pick
+  *Timecode > Timecode, 25 fps* and it counts `HH:MM:SS:FF`. Over a marker it
+  edits or removes it. **Shift and a drag on the ruler** sweeps a time range;
+  the secondary button inside it opens the range's menu: *Zoom to the
+  Selection*, *Delete Time*, *Section From the Selection* -- and over that
+  section on the ruler, *Delete the Section* deletes it.
 - **The menu bar** names every verb of the window -- File, Edit, View,
   Transport, Track, Help -- with its key beside it, and the **toolbar** under
   it holds the transport and Split, Join and Quantize. A tool acts on what the

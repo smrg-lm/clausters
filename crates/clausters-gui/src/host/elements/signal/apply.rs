@@ -23,6 +23,10 @@ use crate::host::widget::parse::{
 impl SignalElement {
     /// Applies one `/gui_set` key/value to this element.
     pub(crate) fn apply(&mut self, key: &str, v: &Value) -> bool {
+        if key == "item_menu" {
+            self.item_menu = crate::host::menu::parse(v);
+            return true;
+        }
         let handled = match key {
             // The source.
             "bus" => match self.source.bus_mut() {

@@ -197,6 +197,11 @@ pub fn window(w: Window<'_>) -> Value {
     picture.insert("takes".into(), crate::kinds::takes(crate::kinds::SCORES));
     picture.insert("entry".into(), json!(entry));
     picture.insert("edit_cursor".into(), edit_cursor);
+    // **what the secondary button opens over an element**, where the window
+    // is the application and its menu bar reads the picks
+    if menu.is_some() {
+        picture.insert("item_menu".into(), menu::item_menu());
+    }
     // **The play cursor is anchored at the score's start**: the page draws it
     // over the engraver's timemap from whatever counter the window's head
     // clock names, which is the position of the transport the score plays on

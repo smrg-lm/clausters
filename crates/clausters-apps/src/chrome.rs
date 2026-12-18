@@ -105,13 +105,58 @@ fn sub(label: &str, entries: Vec<Value>) -> Value {
 /// **The Ruler submenu**: the units, then the timecodes at each standard
 /// frame rate in a submenu of their own.
 fn ruler_menu(app: App) -> Value {
+    sub("Ruler", ruler_units(app))
+}
+
+/// The Ruler submenu's entries.
+fn ruler_units(app: App) -> Vec<Value> {
     let (units, timecodes) = crate::ruler::VERBS.split_at(crate::ruler::TIMECODE);
     let mut entries: Vec<Value> = units.iter().map(|(v, _)| entry(app, v)).collect();
     entries.push(sub(
         "Timecode",
         timecodes.iter().map(|(v, _)| entry(app, v)).collect(),
     ));
-    sub("Ruler", entries)
+    entries
+}
+
+/// **The Follow submenu**: how the views follow the playing cursor.
+fn follow_menu(app: App) -> Value {
+    sub(
+        "Follow",
+        crate::follow::VERBS
+            .iter()
+            .map(|(v, _)| entry(app, v))
+            .collect(),
+    )
+}
+
+/// **The menus a time ruler's secondary button opens**, after its own
+/// entries (`docs/app-behavior.md`, "A context menu is its item's"): the
+/// bar's View > Ruler, its Follow and Zoom to fit (`ruler_menu`), and over a
+/// section of the multitrack's, the bar's verbs over one section
+/// (`span_menu`), which act on the section the menu was opened over. The
+/// strip's props.
+#[must_use]
+pub fn ruler_menus(app: App) -> Map<String, Value> {
+    let mut ruler = ruler_units(app);
+    ruler.extend([sep(), follow_menu(app), entry(app, "view_all")]);
+    let mut out = Map::new();
+    out.insert("ruler_menu".into(), verbs::titled(Value::Array(ruler)));
+    if app == App::Multitrack {
+        out.insert(
+            "span_menu".into(),
+            verbs::titled(Value::Array(section_verbs(app))),
+        );
+    }
+    out
+}
+
+/// The verbs over one section: a copy of it at the position cursor, and its
+/// deletion.
+fn section_verbs(app: App) -> Vec<Value> {
+    ["copy_section", "delete_section"]
+        .map(|v| entry(app, v))
+        .to_vec()
 }
 
 fn sep() -> Value {
@@ -330,47 +375,15 @@ fn track_menu(app: App) -> Vec<Value> {
         ),
         entry(app, "record_inputs"),
         sep(),
-        sub(
-            "Curves",
-            [
-                "curve_enable",
-                "curve_remove",
-                "add_trim",
-                "coalesce_trims",
-                "make_curve_region",
-                "copy_curve_regions",
-                "link_curve_regions",
-                "unlink_curve_regions",
-                "dissolve_curve_regions",
-            ]
-            .map(|v| entry(app, v))
-            .to_vec(),
-        ),
-        sub(
-            "Take lanes",
-            [
-                "play_lane",
-                "next_alternate",
-                "explode_lanes",
-                "collapse_tracks",
-                "crop_to_comp",
-                "show_lanes",
-            ]
-            .map(|v| entry(app, v))
-            .to_vec(),
-        ),
+        sub("Curves", curve_verbs(app)),
+        sub("Take lanes", lane_verbs(app)),
         sep(),
-        sub(
-            "Sections",
-            [
-                "add_section",
-                "copy_section",
-                "delete_section",
-                "flatten_chain",
-            ]
-            .map(|v| entry(app, v))
-            .to_vec(),
-        ),
+        sub("Sections", {
+            let mut sections = vec![entry(app, "add_section")];
+            sections.extend(section_verbs(app));
+            sections.push(entry(app, "flatten_chain"));
+            sections
+        }),
         sub(
             "Snapshots",
             ["take_snapshot", "recall_snapshot"]
@@ -383,11 +396,65 @@ fn track_menu(app: App) -> Vec<Value> {
     ]
 }
 
+/// The Track menu's Curves: the verbs over the curves shown on the tracks
+/// held.
+fn curve_verbs(app: App) -> Vec<Value> {
+    [
+        "curve_enable",
+        "curve_remove",
+        "add_trim",
+        "coalesce_trims",
+        "make_curve_region",
+        "copy_curve_regions",
+        "link_curve_regions",
+        "unlink_curve_regions",
+        "dissolve_curve_regions",
+    ]
+    .map(|v| entry(app, v))
+    .to_vec()
+}
+
+/// The Track menu's Take lanes: the verbs over the take lanes of the
+/// tracks held.
+fn lane_verbs(app: App) -> Vec<Value> {
+    [
+        "play_lane",
+        "next_alternate",
+        "explode_lanes",
+        "collapse_tracks",
+        "crop_to_comp",
+        "show_lanes",
+    ]
+    .map(|v| entry(app, v))
+    .to_vec()
+}
+
+/// **The verbs over the time range**, as the bar spreads them over its
+/// Transport, Edit, View, Region and Track menus: it played or looped, cut,
+/// copied or deleted, time taken out or put in, kept alone, made a section
+/// or a curve region, and the boxes held trimmed to it or filled across it.
+fn area_verbs(app: App) -> Vec<Value> {
+    let entries = |verbs: &[&str]| verbs.iter().map(|v| entry(app, v)).collect::<Vec<_>>();
+    let mut menu = entries(&["play", "loop", "view_selection"]);
+    menu.push(sep());
+    menu.extend(entries(&["cut", "copy", "delete"]));
+    menu.push(sep());
+    menu.extend(entries(&["delete_time", "insert_time", "crop"]));
+    menu.push(sep());
+    menu.extend(entries(&["add_section", "make_curve_region"]));
+    menu.push(sep());
+    menu.extend(entries(&["trim_to_range", "fill"]));
+    menu
+}
+
 /// **The menus of the multitrack's items**, which the secondary button
 /// opens over one, held: over a box, the Region menu; over a track, a group
-/// or a folder, the Track menu -- the bar's own lists, in its words, so the
+/// or a folder, the Track menu, after its Take lanes over a take lane and
+/// its Curves over an automation row; over the time range, the verbs over
+/// it -- the bar's own lists, in its words, so the
 /// two never differ (`docs/app-behavior.md`, "A context menu is its
-/// item's"). The multitrack widget's `box_menu` and `track_menu` props.
+/// item's"). The multitrack widget's `box_menu`, `track_menu`, `lane_menu`,
+/// `curve_menu` and `area_menu` props.
 #[must_use]
 pub fn item_menus(app: App) -> Map<String, Value> {
     let mut out = Map::new();
@@ -398,6 +465,18 @@ pub fn item_menus(app: App) -> Map<String, Value> {
     out.insert(
         "track_menu".into(),
         verbs::titled(Value::Array(track_menu(app))),
+    );
+    out.insert(
+        "lane_menu".into(),
+        verbs::titled(Value::Array(lane_verbs(app))),
+    );
+    out.insert(
+        "curve_menu".into(),
+        verbs::titled(Value::Array(curve_verbs(app))),
+    );
+    out.insert(
+        "area_menu".into(),
+        verbs::titled(Value::Array(area_verbs(app))),
     );
     out
 }
@@ -474,6 +553,77 @@ fn region_menu(app: App) -> Vec<Value> {
     menu
 }
 
+/// **The bar's Edit verbs over what is selected**: the clipboard's, the
+/// selection's, and what an application does with a selection of its own
+/// (a roll's split, join and steps, its selections by what a note holds).
+/// The Edit menu holds them after Undo and Redo, and the context menu over
+/// what a view selects ends with them.
+fn selection_verbs(app: App) -> Vec<Value> {
+    let mut edit = vec![entry(app, "cut"), entry(app, "copy"), entry(app, "paste")];
+    if app == App::Audio {
+        edit.push(entry(app, "mix"));
+    }
+    edit.extend([entry(app, "delete"), sep(), entry(app, "select_all")]);
+    if app != App::Audio {
+        edit.extend([sep(), entry(app, "split"), entry(app, "join")]);
+        if app == App::Notes {
+            edit.push(entry(app, "unjoin"));
+        }
+        if app == App::Multitrack {
+            // the boxes held made one, and rendered where they are
+            edit.extend([entry(app, "glue"), entry(app, "render_in_place")]);
+        }
+        edit.push(entry(app, "quantize"));
+    }
+    if app == App::Notes {
+        // the selection moved, and the selection by what it holds
+        edit.push(sep());
+        edit.extend(["step_up", "step_down", "octave_up", "octave_down"].map(|v| entry(app, v)));
+        edit.push(sep());
+        edit.extend(
+            [
+                "select_pitch",
+                "select_channel",
+                "select_voice",
+                "select_staff",
+            ]
+            .map(|v| entry(app, v)),
+        );
+    }
+    edit
+}
+
+/// **The audio editor's Process menu**: what renders into new samples --
+/// the selection reversed, the processes' list and the gain curve, each a
+/// panel beside the take and the render of what it holds.
+fn process_verbs(app: App) -> Vec<Value> {
+    vec![
+        entry(app, "reverse"),
+        sep(),
+        entry(app, "toggle_panel:processes"),
+        entry(app, "process"),
+        sep(),
+        entry(app, "analyze"),
+        sep(),
+        entry(app, "envelope"),
+        entry(app, "apply_envelope"),
+    ]
+}
+
+/// **The menu over what a view selects**, which the secondary button opens
+/// over it (`docs/app-behavior.md`, "A context menu is its item's"): the
+/// bar's Edit verbs over a selection, and over a take its Process menu --
+/// the bar's own lists, in its words. The view's `item_menu` prop.
+#[must_use]
+pub fn item_menu(app: App) -> Value {
+    let mut menu = selection_verbs(app);
+    if app == App::Audio {
+        menu.push(sep());
+        menu.extend(process_verbs(app));
+    }
+    verbs::titled(Value::Array(menu))
+}
+
 /// The menu bar's entries, in the verb table's words.
 fn entries(app: App, files: bool, saves: bool) -> Value {
     // a conversion opens a copy in another format in a roll of its own
@@ -509,43 +659,9 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         ..File::new(scope(app))
     });
 
-    let mut edit = vec![
-        entry(app, "undo"),
-        entry(app, "redo"),
-        sep(),
-        entry(app, "cut"),
-        entry(app, "copy"),
-        entry(app, "paste"),
-    ];
-    if app == App::Audio {
-        edit.push(entry(app, "mix"));
-    }
-    edit.extend([entry(app, "delete"), sep(), entry(app, "select_all")]);
-    if app != App::Audio {
-        edit.extend([sep(), entry(app, "split"), entry(app, "join")]);
-        if app == App::Notes {
-            edit.push(entry(app, "unjoin"));
-        }
-        if app == App::Multitrack {
-            // the boxes held made one, and rendered where they are
-            edit.extend([entry(app, "glue"), entry(app, "render_in_place")]);
-        }
-        edit.push(entry(app, "quantize"));
-    }
+    let mut edit = vec![entry(app, "undo"), entry(app, "redo"), sep()];
+    edit.extend(selection_verbs(app));
     if app == App::Notes {
-        // the selection moved, and the selection by what it holds
-        edit.push(sep());
-        edit.extend(["step_up", "step_down", "octave_up", "octave_down"].map(|v| entry(app, v)));
-        edit.push(sep());
-        edit.extend(
-            [
-                "select_pitch",
-                "select_channel",
-                "select_voice",
-                "select_staff",
-            ]
-            .map(|v| entry(app, v)),
-        );
         // what a plain press does, as the toolbar's tools say it
         edit.push(sub(
             "Tool",
@@ -601,15 +717,13 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     }
 
     // what the window's time ruler counts in
-    let mut view = vec![entry(app, "view_all"), ruler_menu(app)];
+    let mut view = vec![
+        entry(app, "view_all"),
+        entry(app, "view_selection"),
+        ruler_menu(app),
+    ];
     // how the views follow the playing cursor over that ruler
-    view.push(sub(
-        "Follow",
-        crate::follow::VERBS
-            .iter()
-            .map(|(v, _)| entry(app, v))
-            .collect(),
-    ));
+    view.push(follow_menu(app));
     if app == App::Audio {
         view.extend([
             sep(),
@@ -669,20 +783,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
         // what renders into new samples: the selection reversed, the
         // processes' list and the gain curve, each a panel beside the take
         // and the render of what it holds
-        bar.push(sub(
-            "Process",
-            vec![
-                entry(app, "reverse"),
-                sep(),
-                entry(app, "toggle_panel:processes"),
-                entry(app, "process"),
-                sep(),
-                entry(app, "analyze"),
-                sep(),
-                entry(app, "envelope"),
-                entry(app, "apply_envelope"),
-            ],
-        ));
+        bar.push(sub("Process", process_verbs(app)));
     }
     if app == App::Multitrack {
         bar.push(sub("Track", track_menu(app)));

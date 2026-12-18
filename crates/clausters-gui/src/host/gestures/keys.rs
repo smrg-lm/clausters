@@ -612,6 +612,7 @@ impl Gestures {
         let (cx, cy) = pointer.unwrap_or((-1.0, -1.0));
         match verb {
             Verb::ViewAll => Some(self.reset_timelines(host, ctx)),
+            Verb::ViewSelection => Some(self.view_selections(host, ctx)),
             // **A multitrack is the window's, not the pointer's.** Its readers
             // are resident and follow the transport, so with no take to play
             // the window is told, and whoever edits the multitrack answers:
@@ -1006,6 +1007,41 @@ impl Gestures {
     /// its vertical window, and a navigable spectrum's frequency window. The
     /// views are found by walking the window's tree, so no front slot list is
     /// needed.
+    /// **Every view with a time selection zoomed to it**: its group's
+    /// window made the selection, and reported as a pan's is. A window with
+    /// none says so.
+    fn view_selections(&mut self, host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect> {
+        let mut out = Vec::new();
+        let def_id = ctx.def_id;
+        let ids = host
+            .window_def(def_id)
+            .map(timeline_ids)
+            .unwrap_or_default();
+        let mut zoomed = false;
+        for id in ids {
+            let Some((start, len)) = host
+                .timeline_key(id)
+                .and_then(|key| host.timelines().state(key))
+                .filter(|state| state.sel_len > 0.0)
+                .map(|state| (state.sel_start, state.sel_len))
+            else {
+                continue;
+            };
+            let roots = host.set_timeline_view(id, Some(start), Some(len));
+            redraw_all(&mut out, &roots);
+            emit_view(host, &mut out, def_id, id);
+            zoomed = true;
+        }
+        if !zoomed {
+            host.say(
+                def_id,
+                Line::of_reason(None, "view_selection: nothing is selected"),
+            );
+        }
+        out.push(GestureEffect::Redraw(def_id));
+        out
+    }
+
     pub fn reset_timelines(&mut self, host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect> {
         let mut out = Vec::new();
         let def_id = ctx.def_id;

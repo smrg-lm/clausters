@@ -375,6 +375,7 @@ fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
         side: crate::ruler::Side::Top,
         follow: w.follow,
         axis,
+        menus: crate::chrome::ruler_menus(crate::chrome::App::Multitrack),
     };
     ruler.mark_seconds(&w.multitrack.markers);
     ruler

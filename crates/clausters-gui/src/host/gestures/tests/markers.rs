@@ -290,3 +290,130 @@ fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
     assert_eq!(span.label, "verse");
     assert_eq!((span.start, span.end), (24000.0, 72000.0));
 }
+
+/// **The ruler's context menu is what it was opened over**, then the
+/// owner's lists. Over a marker: its card, its removal and the cursor taken
+/// to it; over a span: its card, its time selected and the cursor at its
+/// start, then the owner's verbs over a span, reported with that span;
+/// anywhere else, a marker added and the cursor placed there. Each pick is
+/// the edit the hand's gesture makes, reported the same way.
+#[test]
+fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"col","children":[
+            {"id":60,"type":"field","link":9,"sample_rate":48000,
+             "markers":[12000, "a", ""],
+             "spans":[24000, 36000, "intro", ""],
+             "ruler_menu":[{"label":"Samples","verb":"ruler_samples"}],
+             "span_menu":[{"label":"Delete the Section","verb":"delete_section"}]},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "clips":["a","one",0,48000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let strip = placed_rect(&host, &ctx, 60);
+    let found = interact::hit(
+        &host,
+        1,
+        800,
+        400,
+        400.0,
+        f64::from(strip.y + 2.0),
+        &|_, _| 1,
+    )
+    .unwrap();
+    let (_, axis) = interact::time_of(&found.chain).unwrap();
+    let x_of = |t: f64| {
+        f64::from(axis.body.x) + f64::from(axis.body.w) * (t - axis.nav.start) / axis.nav.len
+    };
+    let editor = |host: &Host| {
+        host.window_def(1)
+            .and_then(|t| t.find(60))
+            .and_then(|w| w.kind.editor())
+            .cloned()
+            .unwrap()
+    };
+    let split = editor(&host).split_strip(strip, host.metrics_for(1));
+    let lane_y = |lane| {
+        let r = split.lane(lane).unwrap();
+        f64::from(r.y + r.h * 0.3)
+    };
+    let marker_y = lane_y(crate::host::ruler::lanes::Lane::Markers);
+    let span_y = lane_y(crate::host::ruler::lanes::Lane::Spans);
+    let labels = |host: &Host| -> Vec<String> {
+        host.popup(1).unwrap().levels[0]
+            .entries
+            .iter()
+            .map(|e| e.label.clone())
+            .collect()
+    };
+    let pick = |g: &mut Gestures, host: &mut Host, row: usize| {
+        let rows = host.popup_placed(1, 800, 400).unwrap()[0].rows.clone();
+        let r = rows[row];
+        let at = (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5));
+        let mut out = g.press(host, &ctx, at.0, at.1);
+        out.extend(g.release(host, &ctx, at.0, at.1));
+        out
+    };
+
+    // over a marker
+    g.context(&mut host, &ctx, x_of(12000.0), marker_y)
+        .expect("a menu");
+    assert_eq!(
+        labels(&host),
+        [
+            "Edit Marker...",
+            "Remove Marker",
+            "Move the Cursor to the Marker",
+            "",
+            "Samples"
+        ]
+    );
+    let removed = pick(&mut g, &mut host, 1);
+    assert!(has_emit_tag(&removed, 60, "markers"), "told as a hand's");
+    assert!(markers_of(&host, 60).is_empty());
+
+    // anywhere else: a marker added there
+    g.context(&mut host, &ctx, x_of(6000.0), marker_y)
+        .expect("a menu");
+    assert_eq!(
+        labels(&host)[..2],
+        ["Add a Marker Here", "Move the Cursor Here"]
+    );
+    let added = pick(&mut g, &mut host, 0);
+    assert!(has_emit_tag(&added, 60, "markers"));
+    let at = editor(&host).marks()[0].time;
+    assert!((at - 6000.0).abs() < 200.0, "{at}");
+
+    // over a span: its own, the owner's over a span, the ruler's
+    g.context(&mut host, &ctx, x_of(30000.0), span_y)
+        .expect("a menu");
+    assert_eq!(
+        labels(&host),
+        [
+            "Edit Section...",
+            "Select the Section",
+            "Move the Cursor to Its Start",
+            "",
+            "Delete the Section",
+            "",
+            "Samples"
+        ]
+    );
+    let deleted = pick(&mut g, &mut host, 4);
+    assert!(
+        emitted(&deleted, 1).contains(&vec![
+            OscType::String("menu".into()),
+            OscType::String("delete_section".into()),
+            OscType::String(r#"{"span":0}"#.into()),
+        ]),
+        "the owner's verb, with the span it was opened over: {deleted:?}"
+    );
+    g.context(&mut host, &ctx, x_of(30000.0), span_y)
+        .expect("a menu");
+    let selected = pick(&mut g, &mut host, 1);
+    assert!(has_emit_tag(&selected, 60, "selection"), "{selected:?}");
+}

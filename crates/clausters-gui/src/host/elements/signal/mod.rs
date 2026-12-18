@@ -486,6 +486,10 @@ pub struct SignalElement {
     /// the samples until the edit lands. So this draws *over* the trace and
     /// changes nothing under it.
     pub pending: Option<crate::host::widget::element::PendingEdit>,
+    /// **The owner's menu over the samples** (the `item_menu` prop): its
+    /// verbs over the selection, which the secondary button opens with the
+    /// selection as it is -- an audio editor's Edit and Process menus.
+    pub item_menu: Vec<crate::host::menu::Entry>,
 }
 
 impl SignalElement {
@@ -501,6 +505,7 @@ impl SignalElement {
             owner_copies: false,
             written: 0,
             pending: None,
+            item_menu: Vec::new(),
             source: if p.live {
                 Source::Bus(Bus {
                     bus: 0,

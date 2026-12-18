@@ -577,6 +577,7 @@ pub use keys::ClipVerb;
 pub use popups::MENU;
 pub use wheel::{Lines, Wheel, WheelDelta};
 mod press;
+mod ruler_menu;
 mod under;
 mod wheel;
 

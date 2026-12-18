@@ -276,6 +276,7 @@ pub const WINDOW: &[Verb] = &[
     verb("close_file", &[], "Close file"),
     verb("close", &[], "Close"),
     verb("view_all", &["R"], "Zoom to fit"),
+    verb("view_selection", &["Shift+R"], "Zoom to the selection"),
     verb("play", &["Space"], "Play or stop"),
     // **the transport's two buttons**: play or pause where it stands, and
     // stop, which goes back to the position cursor

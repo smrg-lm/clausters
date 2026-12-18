@@ -331,13 +331,12 @@ pub struct Multitrack {
     /// `fx_ports` prop): offered by the context menu beside the strip's
     /// ports, each with the value its curve starts at.
     pub(super) fx_ports: Vec<FxPort>,
-    /// **The menu of a box's kind** (the `box_menu` prop): the owner's verbs
-    /// over the boxes held, which the context menu over a box offers after
-    /// its own entries, with the box held.
-    pub(super) box_menu: Vec<crate::host::menu::Entry>,
-    /// **The menu of a track's kind** (the `track_menu` prop): the same, over
-    /// a track, a group or a folder.
-    pub(super) track_menu: Vec<crate::host::menu::Entry>,
+    /// **The menus of the items' kinds**, by prop ([`ITEM_MENUS`]): the
+    /// owner's verbs over what is held, which the context menu over an item
+    /// offers after its own entries, with the item held -- over a box, over
+    /// a track, a group or a folder, over a take lane, over an automation
+    /// row, and over the time range.
+    pub(super) item_menus: HashMap<String, Vec<crate::host::menu::Entry>>,
     /// **Whether its owner follows what the hand holds** (`tell_marks`): the
     /// boxes held are told as a roll tells its notes ([`Element::take_marks`]).
     pub(super) tell_marks: bool,
@@ -510,8 +509,7 @@ impl Default for Multitrack {
             colors: HashMap::new(),
             targets: HashMap::new(),
             fx_ports: Vec::new(),
-            box_menu: Vec::new(),
-            track_menu: Vec::new(),
+            item_menus: HashMap::new(),
             tell_marks: false,
             told: None,
             held_tracks: Vec::new(),

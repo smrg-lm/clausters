@@ -101,6 +101,10 @@ pub(super) struct Args {
     /// A section, by id.
     #[serde(default)]
     pub section: Option<u64>,
+    /// A section, by its place among the multitrack's: the span of the
+    /// ruler a context menu was opened over, as the ruler counts them.
+    #[serde(default)]
+    pub span: Option<usize>,
     /// The chain, section ids in order.
     #[serde(default)]
     pub chain: Option<Vec<u64>>,
@@ -769,6 +773,13 @@ impl MultitrackEditor {
     ) -> Result<NodeId, String> {
         if let Some(id) = args.section {
             return Ok(NodeId(id));
+        }
+        if let Some(i) = args.span {
+            return multitrack
+                .sections
+                .get(i)
+                .map(|s| s.id)
+                .ok_or_else(|| format!("no section {i}"));
         }
         let at = self.cursor;
         multitrack

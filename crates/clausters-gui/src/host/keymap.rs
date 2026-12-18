@@ -42,6 +42,8 @@ use super::widget::element::{Key, Mods};
 pub enum Verb {
     /// Every navigable view back to its whole extent.
     ViewAll,
+    /// Every navigable view that has a time selection zoomed to it.
+    ViewSelection,
     /// Play what is under the pointer, or stop what is playing.
     Play,
     /// Switch the take monitor's loop.
@@ -75,8 +77,9 @@ pub enum Verb {
 
 impl Verb {
     /// Every host verb, with the name the table and the wire spell it with.
-    pub const ALL: [(Verb, &'static str); 16] = [
+    pub const ALL: [(Verb, &'static str); 17] = [
         (Verb::ViewAll, "view_all"),
+        (Verb::ViewSelection, "view_selection"),
         (Verb::Play, "play"),
         (Verb::Loop, "loop"),
         (Verb::ToStart, "to_start"),

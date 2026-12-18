@@ -208,6 +208,27 @@ impl Curve {
         self.steps
     }
 
+    /// **The break-point under `at`** that Ctrl and a click would remove:
+    /// `None` on a curve that is read-only or a trapezoid, which keeps its
+    /// four, and off every point.
+    pub(crate) fn point_under(&self, at: (f64, f64), input: &Input) -> Option<usize> {
+        if !self.editable || self.trapezoid {
+            return None;
+        }
+        let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
+        self.grab_point(&ax, at, input.metrics)
+    }
+
+    /// **Removes break-point `i`**, as Ctrl and a click on it does: `false`
+    /// where it may not go (an end of the curve) and nothing changed.
+    pub(crate) fn remove_point(&mut self, i: usize) -> bool {
+        if !points::remove_point(&mut self.points, i) {
+            return false;
+        }
+        self.stepped();
+        true
+    }
+
     /// The point a press at `at` takes: any point within reach, or -- on a
     /// trapezoid -- one of the two corners of its top, the nearest of the two
     /// when both are in reach (a short fade puts one over the box's corner).
@@ -786,11 +807,13 @@ impl Element for Curve {
         // (which then drags until release).
         if input.mods.ctrl {
             match hit {
-                Some(i) if points::remove_point(&mut self.points, i) => {}
+                Some(i) if self.remove_point(i) => {}
                 Some(_) => return Claim::Decline,
-                None => self.grab = Some(Grab::Point(ax.add_point(&mut self.points, at.0, at.1))),
+                None => {
+                    self.grab = Some(Grab::Point(ax.add_point(&mut self.points, at.0, at.1)));
+                    self.stepped();
+                }
             }
-            self.stepped();
             // A point added or removed renumbers the segments after it, so
             // the one selected is no longer the one it was.
             let events = self.points_event();
