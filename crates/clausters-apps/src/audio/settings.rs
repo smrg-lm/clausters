@@ -109,14 +109,14 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             window: 1024,
-            shape: "hann".into(),
-            overlap: 0.5,
+            shape: "blackman".into(),
+            overlap: 0.75,
             scale: "linear".into(),
             tuning: 440.0,
-            colormap: "viridis".into(),
-            range: 90.0,
+            colormap: "magma".into(),
+            range: 110.0,
             gain: 0.0,
-            interpolate: false,
+            interpolate: true,
             normalize: false,
         }
     }
@@ -409,7 +409,7 @@ mod tests {
     #[test]
     fn an_overlap_is_the_window_less_its_hop() {
         let mut s = Settings::default();
-        assert_eq!(s.hop(), 512);
+        assert_eq!(s.hop(), 256);
         let hops: Vec<usize> = OVERLAPS
             .iter()
             .map(|(o, _)| {
@@ -475,9 +475,9 @@ mod tests {
         assert_eq!(analysis.len(), 3);
         assert_eq!(display.len(), 7);
         assert_eq!(analysis[0]["index"], 2, "1024 frames");
-        assert_eq!(analysis[2]["index"], 1, "half");
+        assert_eq!(analysis[2]["index"], 2, "three quarters");
         assert_eq!(display[0]["index"], 0, "a linear scale");
-        assert_eq!(display[3]["value"], 90.0, "the range");
+        assert_eq!(display[3]["value"], 110.0, "the range");
         assert_eq!(
             Settings::read("settings:window", &json!(3)),
             Some(json!({"window": 2048}))

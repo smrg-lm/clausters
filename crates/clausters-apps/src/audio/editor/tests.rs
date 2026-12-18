@@ -1512,12 +1512,12 @@ fn the_spectrogram_settings_panel_sets_the_pictures_props() {
     let corrections = &chosen["answer"]["corrections"];
     assert_eq!(corrections[0]["widget"], 12);
     assert_eq!(corrections[0]["props"]["window_size"], 2048);
-    assert_eq!(corrections[0]["props"]["hop"], 1024);
+    assert_eq!(corrections[0]["props"]["hop"], 512);
     // the overlap reports the index of the one chosen
-    event(&mut editor, json!([ids["settings:overlap"], 3, 0, 2]));
+    event(&mut editor, json!([ids["settings:overlap"], 3, 0, 3]));
     assert_eq!(
         call(&mut editor, json!({"verb": "spectrogram"}))["spectrogram"]["overlap"],
-        0.75
+        0.875
     );
     let set = call(
         &mut editor,

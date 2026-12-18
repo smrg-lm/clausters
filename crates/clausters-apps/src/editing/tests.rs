@@ -1111,7 +1111,7 @@ fn a_stroke_s_take_is_freed_when_no_entry_can_reach_it() {
             "/work/1-2-stroke.w64",
             "/work/1-2-stroke.peaks",
             "/work/1-2-stroke.spectra",
-            "/work/1-2-stroke.w1024h512s0b1.spectra",
+            "/work/1-2-stroke.w1024h256s4b1.spectra",
         ]}]),
         "the redo is gone, and the stroke's render with it, its summaries too"
     );
