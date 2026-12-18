@@ -500,7 +500,7 @@ pub(super) fn changed(
         around.push(bar);
     }
     let fb = (laid.window.w as u32, laid.window.h as u32);
-    let pad = inputs.metrics.focus_ring + PAD;
+    let pad = fringe(inputs);
     Some(Changed {
         rects: rects_of(&laid.placed, &ids, &around, pad, fb),
         seen,
@@ -511,6 +511,33 @@ pub(super) fn changed(
 /// Device pixels a widget's rect is drawn again past, for its antialiased
 /// fringe, beside its focus ring.
 const PAD: f32 = 2.0;
+
+/// **How far past its rect a widget draws**: its focus ring and its
+/// antialiased fringe, which a control's shadow lies within. What a frame
+/// of parts draws again of a widget that changed, and what a rect of the
+/// window asks of one ([`draws_in`]).
+fn fringe(inputs: &FrameInputs) -> f32 {
+    inputs.metrics.focus_ring + PAD
+}
+
+/// **Whether the widget placed at `p` draws anything in `rect`**: in its
+/// own rect grown by its [`fringe`], or in the header's slot when the
+/// window's header is its strip. A rect of the window drawn again asks
+/// nothing of one that does not ([`super::picture_of`]).
+pub(super) fn draws_in(p: &layout::Placed<'_>, inputs: &FrameInputs, rect: Rect) -> bool {
+    let pad = fringe(inputs);
+    let meets = |r: Rect| {
+        r.x - pad < rect.x + rect.w
+            && rect.x < r.x + r.w + pad
+            && r.y - pad < rect.y + rect.h
+            && rect.y < r.y + r.h + pad
+    };
+    let header = inputs
+        .header
+        .filter(|h| p.widget.id == Some(h.id))
+        .map(|h| h.slot);
+    meets(p.rect) || header.is_some_and(meets)
+}
 
 /// **Where the widgets `ids` are drawn**, each where it is placed and cut by
 /// its clip, and the rects `around` them, padded by `pad`, joined and in

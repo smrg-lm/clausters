@@ -19,7 +19,7 @@ result is checked. The audio thread is a stricter case with its own rules
   is shown (held, muted, selected, under a fade, summed, previewed) is an ink,
   a frame, a mark or a factor of that one drawing, never a second drawing of
   the same data under or over it. A read is made once a frame and shared by
-  whatever needs it (`trace::answering_once`, the frame's slots); a value is
+  whatever needs it (`graphics::once`, the frame's slots); a value is
   computed once per change of what it depends on, kept under a key of those
   dependencies, and never once per frame or once per caller.
 - **Only what is seen, only what changed.** Work is bounded by the screen and

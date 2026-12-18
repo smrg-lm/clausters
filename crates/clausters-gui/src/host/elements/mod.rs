@@ -58,6 +58,8 @@ mod knob;
 mod label;
 mod meter;
 mod multitrack;
+#[cfg(test)]
+pub(crate) use multitrack::box_walks;
 mod nodes;
 pub(crate) mod notes;
 mod number;

@@ -56,6 +56,8 @@ use clausters_gui_draw::rect::Rect;
 // with their question.
 mod context;
 mod draw;
+#[cfg(test)]
+pub(crate) use draw::box_walks;
 mod drop;
 mod hand;
 mod naming;
@@ -71,16 +73,16 @@ mod views;
 use hand::{Block, Carrying, Comping, Fading, Grab, Sizing};
 use views::{BoxView, take_frames};
 
-/// **What a box is drawn from**: where it is and what clips it, in what ink,
-/// theme and sizes, whether it is held, the axis its contents are read on,
-/// how notes are drawn, the contents and the text's generation. A box whose
-/// key is the one it was drawn under is copied.
+/// **What a box is drawn from**: where it is, in what ink, theme and sizes,
+/// whether it is held, the axis its contents are read on, how notes are
+/// drawn, the contents and the text's generation. A box whose key is the one
+/// it was drawn under is copied, cut to the clip it is asked under
+/// (`KeptParts`).
 #[derive(PartialEq)]
 pub(super) struct BoxKey {
     pub(super) rect: Rect,
     pub(super) area: Rect,
     pub(super) indent: f32,
-    pub(super) clip: Option<Rect>,
     pub(super) ink: clausters_gui_draw::paint::Ink,
     pub(super) theme: clausters_gui_draw::theme::Theme,
     pub(super) metrics: clausters_gui_draw::metrics::Metrics,

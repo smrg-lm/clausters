@@ -86,6 +86,80 @@ fn axis_aligned(p: &[[f32; 2]; 4]) -> Option<Rect> {
     Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
 }
 
+/// **A textured quad from `(x0, y0)` to `(x1, y1)` showing `uv`** (`[u0,
+/// v0, u1, v1]`), into `out` as [`Mesh::textured`] lays one down, its
+/// alpha already inked: cut to `clip` with its texture coordinates cut in
+/// the same proportion, so half a letter at an edge shows its half.
+fn textured_quad(out: &mut Vec<f32>, at: [f32; 4], uv: [f32; 4], color: Color, clip: Option<Rect>) {
+    let [mut x0, mut y0, mut x1, mut y1] = at;
+    let [mut u0, mut v0, mut u1, mut v1] = uv;
+    if x1 <= x0 || y1 <= y0 {
+        return;
+    }
+    if let Some(clip) = clip {
+        let (cx0, cy0) = (clip.x, clip.y);
+        let (cx1, cy1) = (clip.x + clip.w, clip.y + clip.h);
+        if x1 <= cx0 || x0 >= cx1 || y1 <= cy0 || y0 >= cy1 {
+            return; // fully outside
+        }
+        let (du, dv) = ((u1 - u0) / (x1 - x0), (v1 - v0) / (y1 - y0));
+        if x0 < cx0 {
+            u0 += (cx0 - x0) * du;
+            x0 = cx0;
+        }
+        if x1 > cx1 {
+            u1 -= (x1 - cx1) * du;
+            x1 = cx1;
+        }
+        if y0 < cy0 {
+            v0 += (cy0 - y0) * dv;
+            y0 = cy0;
+        }
+        if y1 > cy1 {
+            v1 -= (y1 - cy1) * dv;
+            y1 = cy1;
+        }
+    }
+    let mut vertex = |x: f32, y: f32, u: f32, v: f32| {
+        out.extend_from_slice(&[x, y, u, v, color[0], color[1], color[2], color[3]]);
+    };
+    vertex(x0, y1, u0, v1);
+    vertex(x1, y1, u1, v1);
+    vertex(x1, y0, u1, v0);
+    vertex(x0, y1, u0, v1);
+    vertex(x1, y0, u1, v0);
+    vertex(x0, y0, u0, v0);
+}
+
+/// **Textured quads laid down before, cut to `clip`** into `out`: each
+/// read back from two of its opposite corners (a mirrored one as well, its
+/// corners swapped), copied as it is when it lies inside and dropped when
+/// it lies outside.
+fn cut_textured(out: &mut Vec<f32>, quads: &[f32], clip: Rect) {
+    const QUAD: usize = 6 * FLOATS_PER_GLYPH_VERTEX;
+    let (cx1, cy1) = (clip.x + clip.w, clip.y + clip.h);
+    for q in quads.as_chunks::<QUAD>().0 {
+        // the first corner, then its opposite: (x0, y1) and (x1, y0)
+        let (a, b) = (&q[..8], &q[16..24]);
+        let ((x0, u0), (x1, u1)) = if a[0] <= b[0] {
+            ((a[0], a[2]), (b[0], b[2]))
+        } else {
+            ((b[0], b[2]), (a[0], a[2]))
+        };
+        let ((y0, v0), (y1, v1)) = if b[1] <= a[1] {
+            ((b[1], b[3]), (a[1], a[3]))
+        } else {
+            ((a[1], a[3]), (b[1], b[3]))
+        };
+        if x0 >= clip.x && y0 >= clip.y && x1 <= cx1 && y1 <= cy1 {
+            out.extend_from_slice(q);
+            continue;
+        }
+        let color = [a[4], a[5], a[6], a[7]];
+        textured_quad(out, [x0, y0, x1, y1], [u0, v0, u1, v1], color, Some(clip));
+    }
+}
+
 /// The four corner arcs of a rounded `r`, as `(centre x, centre y, the angle
 /// the quarter starts at)` -- top-left, top-right, bottom-right, bottom-left,
 /// in a y-downwards space. One table, so a filled box and the frame around it
@@ -181,6 +255,50 @@ impl Mesh {
         self.images.extend_from_slice(&other.images);
         #[cfg(feature = "font-atlas")]
         self.glyphs.extend_from_slice(&other.glyphs);
+    }
+
+    /// **What [`append`](Self::append) adds, cut to this batch's clip**:
+    /// `other` drawn under a wider clip (or none) joins this one as if it
+    /// had been drawn here. A triangle inside the clip is copied as it is,
+    /// one outside is dropped, and one across an edge is cut as
+    /// [`tri`](Self::tri) cuts it, its colors taken where the cut falls; a
+    /// picture's quad or a glyph's is cut with its texture coordinates.
+    pub fn append_cut(&mut self, other: &Mesh) {
+        let Some(clip) = self.clip else {
+            self.append(other);
+            return;
+        };
+        // the alphas are inked already: what cuts them adds no ink
+        let ink = std::mem::take(&mut self.ink);
+        let (x1, y1) = (clip.x + clip.w, clip.y + clip.h);
+        let out = |x: f32, y: f32| {
+            u8::from(x < clip.x)
+                | u8::from(x > x1) << 1
+                | u8::from(y < clip.y) << 2
+                | u8::from(y > y1) << 3
+        };
+        for t in other.verts.as_chunks::<{ 3 * FLOATS_PER_VERTEX }>().0 {
+            let (a, b, c) = (&t[..6], &t[6..12], &t[12..]);
+            let (oa, ob, oc) = (out(a[0], a[1]), out(b[0], b[1]), out(c[0], c[1]));
+            if oa | ob | oc == 0 {
+                self.verts.extend_from_slice(t);
+                continue;
+            }
+            if oa & ob & oc != 0 {
+                continue;
+            }
+            let corner = |v: &[f32]| ([v[0], v[1]], [v[2], v[3], v[4], v[5]]);
+            let (a, b, c) = (corner(a), corner(b), corner(c));
+            if a.1 == b.1 && b.1 == c.1 {
+                self.tri(a.0, b.0, c.0, a.1);
+            } else {
+                self.tri_shaded([a.0, b.0, c.0], [a.1, b.1, c.1]);
+            }
+        }
+        self.ink = ink;
+        cut_textured(&mut self.images, &other.images, clip);
+        #[cfg(feature = "font-atlas")]
+        cut_textured(&mut self.glyphs, &other.glyphs, clip);
     }
 
     /// What [`append`](Self::append) adds, moved by `(dx, dy)` device pixels:
@@ -303,42 +421,8 @@ impl Mesh {
         if r.w <= 0.0 || r.h <= 0.0 {
             return;
         }
-        let (mut x0, mut y0, mut x1, mut y1) = (r.x, r.y, r.x + r.w, r.y + r.h);
-        let [mut u0, mut v0, mut u1, mut v1] = uv;
-        if let Some(clip) = self.clip {
-            let (cx0, cy0) = (clip.x, clip.y);
-            let (cx1, cy1) = (clip.x + clip.w, clip.y + clip.h);
-            if x1 <= cx0 || x0 >= cx1 || y1 <= cy0 || y0 >= cy1 {
-                return; // fully outside
-            }
-            let (du, dv) = ((u1 - u0) / r.w, (v1 - v0) / r.h);
-            if x0 < cx0 {
-                u0 += (cx0 - x0) * du;
-                x0 = cx0;
-            }
-            if x1 > cx1 {
-                u1 -= (x1 - cx1) * du;
-                x1 = cx1;
-            }
-            if y0 < cy0 {
-                v0 += (cy0 - y0) * dv;
-                y0 = cy0;
-            }
-            if y1 > cy1 {
-                v1 -= (y1 - cy1) * dv;
-                y1 = cy1;
-            }
-        }
-        let alpha = self.ink.alpha;
-        let mut vertex = |x: f32, y: f32, u: f32, v: f32| {
-            out.extend_from_slice(&[x, y, u, v, color[0], color[1], color[2], color[3] * alpha]);
-        };
-        vertex(x0, y1, u0, v1);
-        vertex(x1, y1, u1, v1);
-        vertex(x1, y0, u1, v0);
-        vertex(x0, y1, u0, v1);
-        vertex(x1, y0, u1, v0);
-        vertex(x0, y0, u0, v0);
+        let color = [color[0], color[1], color[2], color[3] * self.ink.alpha];
+        textured_quad(out, [r.x, r.y, r.x + r.w, r.y + r.h], uv, color, self.clip);
     }
 
     /// The picture vertices accumulated, laid out as the glyphs'.
@@ -1174,19 +1258,47 @@ impl Motion {
 ///
 /// An element that draws much from little -- a page of notation, a stack of
 /// tracks -- splits its picture into parts and says, for each, the key it is
-/// drawn from: where it is, its clip, its ink, the theme's colors, the text's
+/// drawn from: where it is, its ink, the theme's colors, the text's
 /// generation and the part's own state. A part whose key is the one it was
 /// built under is copied; one whose key moved is drawn again, and nothing
 /// else is. Copying a part is appending finished vertices, so a frame drawn
 /// from kept parts is the frame drawn in one pass, part for part.
 ///
+/// **The clip is not part of the key**: a part is kept with the clip it was
+/// built under, and asked under a clip inside that one (a rect of the
+/// window drawn again, a strip a scroll uncovered) it is copied cut to it
+/// ([`Mesh::append_cut`]), which is what drawing it there would have drawn.
+/// Only a clip that reaches past the one it was built under draws it again,
+/// so a frame of rects copies the parts a whole frame kept and keeps them.
+///
 /// One facility for every element that keeps its picture, rather than a
 /// cache written into each.
 pub struct KeptParts<K> {
-    parts: std::cell::RefCell<Vec<Option<(K, Mesh)>>>,
+    parts: std::cell::RefCell<Vec<Option<Kept<K>>>>,
     /// How many parts were drawn again, for a test that counts them.
     #[cfg(any(test, feature = "probe"))]
     drawn: std::cell::Cell<usize>,
+}
+
+/// One part of a [`KeptParts`]: its key, the clip it was built under and
+/// what it drew.
+struct Kept<K> {
+    key: K,
+    clip: Option<Rect>,
+    mesh: Mesh,
+}
+
+/// Whether a part built under `built` holds all of what `now` lets through.
+fn holds(built: Option<Rect>, now: Option<Rect>) -> bool {
+    match (built, now) {
+        (None, _) => true,
+        (Some(_), None) => false,
+        (Some(b), Some(c)) => {
+            c.w <= 0.0
+                || c.h <= 0.0
+                || (c.x >= b.x && c.y >= b.y && c.x + c.w <= b.x + b.w && c.y + c.h <= b.y + b.h)
+        }
+    }
 }
 
 impl<K> Default for KeptParts<K> {
@@ -1214,26 +1326,38 @@ impl<K> std::fmt::Debug for KeptParts<K> {
 
 impl<K: PartialEq> KeptParts<K> {
     /// **Part `part`, drawn into `mesh`**: copied when it was built under
-    /// `key`, and built by `draw` first otherwise -- into a mesh of its own
-    /// carrying `mesh`'s clip and ink, as it would have been drawn there.
+    /// `key` and a clip that holds `mesh`'s, cut to `mesh`'s where that is
+    /// narrower. Otherwise it is built by `draw` first, into a mesh of its
+    /// own carrying `mesh`'s clip and ink, as it would have been drawn there.
     /// Answers whether it was drawn again.
     pub fn draw(&self, mesh: &mut Mesh, part: usize, key: K, draw: impl FnOnce(&mut Mesh)) -> bool {
         let mut parts = self.parts.borrow_mut();
         if parts.len() <= part {
             parts.resize_with(part + 1, || None);
         }
-        let again = parts[part].as_ref().is_none_or(|(was, _)| *was != key);
+        let clip = mesh.clip();
+        let again = parts[part]
+            .as_ref()
+            .is_none_or(|was| was.key != key || !holds(was.clip, clip));
         if again {
             let mut built = Mesh::new();
             built.set_ink(mesh.ink());
-            built.set_clip(mesh.clip());
+            built.set_clip(clip);
             draw(&mut built);
-            parts[part] = Some((key, built));
+            parts[part] = Some(Kept {
+                key,
+                clip,
+                mesh: built,
+            });
             #[cfg(any(test, feature = "probe"))]
             self.drawn.set(self.drawn.get() + 1);
         }
-        if let Some((_, built)) = &parts[part] {
-            mesh.append(built);
+        if let Some(kept) = &parts[part] {
+            if kept.clip == clip {
+                mesh.append(&kept.mesh);
+            } else {
+                mesh.append_cut(&kept.mesh);
+            }
         }
         again
     }
@@ -1269,8 +1393,8 @@ impl<K: PartialEq> KeptParts<K> {
     #[cfg(any(test, feature = "probe"))]
     pub fn joined(&self) -> Mesh {
         let mut out = Mesh::new();
-        for (_, part) in self.parts.borrow().iter().flatten() {
-            out.append(part);
+        for kept in self.parts.borrow().iter().flatten() {
+            out.append(&kept.mesh);
         }
         out
     }
@@ -1721,6 +1845,114 @@ mod tests {
         assert!(covers(&m, 10.6, 30.0), "the left edge is drawn");
         assert!(!covers(&m, 10.6, 10.6), "and the corner is not squared off");
         assert!(!covers(&m, 50.0, 30.0), "a frame is not a fill");
+    }
+
+    /// **A batch appended cut is the batch drawn under the clip**: flat
+    /// shapes, a gradient, a line and a disc cut across the clip's edges
+    /// cover the same pixels, inked once; a picture's quad is cut with its
+    /// texture coordinates, mirrored or not; and what lies inside is copied
+    /// as it is.
+    #[test]
+    fn a_batch_appended_cut_is_the_batch_drawn_under_the_clip() {
+        let clip = Rect::new(12.5, 8.0, 25.0, 30.0);
+        let draw = |m: &mut Mesh| {
+            m.set_ink(Ink {
+                alpha: 0.5,
+                radius: 0.0,
+            });
+            m.rect(Rect::new(4.0, 4.0, 30.0, 20.0), [1.0, 0.0, 0.0, 1.0]);
+            m.line([0.0, 40.0], [60.0, 2.0], 3.0, [0.0, 1.0, 0.0, 1.0]);
+            m.disc(30.0, 30.0, 12.0, [0.0, 0.0, 1.0, 1.0]);
+            let band = Rect::new(30.0, 0.0, 16.0, 60.0);
+            m.vgradient(band, [1.0, 1.0, 0.0, 1.0], [0.0, 1.0, 1.0, 1.0]);
+            m.image(Rect::new(10.0, 30.0, 40.0, 20.0), [0.0, 0.0, 80.0, 40.0]);
+            m.rect(Rect::new(20.0, 12.0, 4.0, 4.0), [1.0; 4]);
+        };
+        let mut wide = Mesh::new();
+        draw(&mut wide);
+        let mut there = Mesh::new();
+        there.set_clip(Some(clip));
+        draw(&mut there);
+        let mut cut = Mesh::new();
+        cut.set_clip(Some(clip));
+        cut.append_cut(&wide);
+        assert_eq!(cut.rasterize(64, 64), there.rasterize(64, 64));
+        assert!(cut.alphas().all(|a| a <= 0.5), "inked once");
+        assert_eq!(quads(&cut), quads(&there));
+        // a picture turned about a line keeps its texture turned
+        let turned = |clip: Option<Rect>| {
+            let mut m = Mesh::new();
+            m.set_clip(clip);
+            m.image(Rect::new(10.0, 30.0, 40.0, 20.0), [0.0, 0.0, 80.0, 40.0]);
+            m.move_since(Mark::default(), Motion::mirror(32.0));
+            m
+        };
+        let mirrored = Rect::new(64.0 - clip.x - clip.w, clip.y, clip.w, clip.h);
+        let mut cut = Mesh::new();
+        cut.set_clip(Some(clip));
+        cut.append_cut(&turned(None));
+        assert_eq!(quads(&cut), quads(&turned(Some(mirrored))));
+        // inside the clip, the batch as it is
+        let mut inside = Mesh::new();
+        inside.rect(Rect::new(20.0, 12.0, 4.0, 4.0), [1.0; 4]);
+        let mut cut = Mesh::new();
+        cut.set_clip(Some(clip));
+        cut.append_cut(&inside);
+        assert_eq!(cut.flat_vertices(), inside.flat_vertices());
+    }
+
+    /// Each picture's quad as its bounds and the texture at them, whichever
+    /// way its corners run, rounded to a thousandth.
+    fn quads(m: &Mesh) -> Vec<[i64; 8]> {
+        let round = |v: f32| (v * 1000.0).round() as i64;
+        m.image_vertices()
+            .as_chunks::<{ 6 * FLOATS_PER_GLYPH_VERTEX }>()
+            .0
+            .iter()
+            .map(|q| {
+                let (a, b) = (&q[..8], &q[16..24]);
+                let ((x0, u0), (x1, u1)) = if a[0] <= b[0] {
+                    ((a[0], a[2]), (b[0], b[2]))
+                } else {
+                    ((b[0], b[2]), (a[0], a[2]))
+                };
+                let ((y0, v0), (y1, v1)) = if a[1] <= b[1] {
+                    ((a[1], a[3]), (b[1], b[3]))
+                } else {
+                    ((b[1], b[3]), (a[1], a[3]))
+                };
+                [x0, y0, x1, y1, u0, v0, u1, v1].map(round)
+            })
+            .collect()
+    }
+
+    /// **A part kept is copied cut into a narrower clip**, and drawn again
+    /// only under a key that moved or a clip that reaches past the one it
+    /// was built under; the part built wide stays kept.
+    #[test]
+    fn a_kept_part_is_copied_cut_into_a_narrower_clip() {
+        let kept: KeptParts<u32> = KeptParts::default();
+        let ask = |clip: Option<Rect>, key: u32| {
+            let mut m = Mesh::new();
+            m.set_clip(clip);
+            let again = kept.draw(&mut m, 0, key, |m| {
+                m.rect(Rect::new(0.0, 0.0, 100.0, 40.0), [1.0; 4]);
+            });
+            (again, m)
+        };
+        let narrow = Rect::new(10.0, 5.0, 20.0, 10.0);
+        assert!(ask(None, 1).0, "built");
+        let (again, cut) = ask(Some(narrow), 1);
+        assert!(!again, "copied cut");
+        assert_eq!(cut.extent(), Some(narrow));
+        assert!(!ask(None, 1).0, "the wide part is still the one kept");
+        assert!(ask(Some(narrow), 2).0, "a key that moved");
+        let past = Rect::new(25.0, 5.0, 20.0, 10.0);
+        assert!(
+            ask(Some(past), 2).0,
+            "a clip past the one it was built under"
+        );
+        assert_eq!(kept.drawn(), 3);
     }
 
     #[test]

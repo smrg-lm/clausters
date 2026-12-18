@@ -33,7 +33,9 @@ mod owed;
 mod parts;
 mod rects;
 #[cfg(test)]
-pub(crate) use rects::heavy_rects_drawn;
+pub(crate) use items::elements_asked;
+#[cfg(test)]
+pub(crate) use rects::{drawn as rects_drawn, heavy_rects_drawn};
 mod scroll;
 mod slots;
 mod underlay;
@@ -1718,18 +1720,21 @@ pub(crate) fn picture(
     spectrograms: &HashMap<SlotAt, SpectrogramSlot>,
     (fb_w, fb_h): (u32, u32),
 ) -> Picture {
-    let mut laid = lay_out(tree, inputs, (fb_w, fb_h));
-    let places = laid.places.take();
-    picture_of(
-        &laid,
-        places,
-        tree,
-        inputs,
-        theme,
-        waveforms,
-        spectrograms,
-        None,
-    )
+    // what an element asks of itself from several passes is answered once
+    crate::host::graphics::once::answering_once(|| {
+        let mut laid = lay_out(tree, inputs, (fb_w, fb_h));
+        let places = laid.places.take();
+        picture_of(
+            &laid,
+            places,
+            tree,
+            inputs,
+            theme,
+            waveforms,
+            spectrograms,
+            None,
+        )
+    })
 }
 
 /// **A window laid out**: the host's bands taken off it, its tree placed in
@@ -1811,9 +1816,10 @@ struct Within<'s> {
 }
 
 /// **The picture of a window laid out**, its live layers drawn where
-/// `places` says; within `within` when it names a rect: every widget drawn
-/// with its clip narrowed to the rect, so a widget that does not reach it
-/// draws nothing and one that culls by its clip draws only what lies there.
+/// `places` says; within `within` when it names a rect: every widget that
+/// draws in the rect ([`parts::draws_in`]) drawn with its clip narrowed to
+/// it, so one that culls by its clip draws only what lies there, and every
+/// other cut away whole and asked nothing.
 /// What a frame of rects draws in each ([`rects`]). The live layers'
 /// placements are the layout's as it stands, unnarrowed, for the frame to
 /// draw them over the whole window.
@@ -1833,8 +1839,16 @@ fn picture_of(
     let layout_time = laid.layout;
     let mut placed = laid.placed.clone();
     if let Some(Within { rect: within, .. }) = within {
+        // a widget that draws nothing in the rect is cut away whole, so no
+        // pass asks it anything
+        let none = Rect::new(within.x, within.y, 0.0, 0.0);
         for p in &mut placed {
-            p.clip = Some(p.clip.map_or(within, |c| c.intersect(within)));
+            let reach = if parts::draws_in(p, inputs, within) {
+                within
+            } else {
+                none
+            };
+            p.clip = Some(p.clip.map_or(reach, |c| c.intersect(reach)));
         }
     }
     let placed = placed;
@@ -1867,7 +1881,12 @@ fn picture_of(
             );
         }
     }
-    let collected = collect_widgets(base, &mut mesh, inputs, theme);
+    let portion = if within.is_some() {
+        Portion::Part
+    } else {
+        Portion::Whole
+    };
+    let collected = collect_widgets(base, &mut mesh, inputs, theme, portion);
     draw_dividers(&mut mesh, &placed, 0..base.len(), inputs, theme);
 
     let (empty, timeline_reading) = draw_timeline_meshes(
@@ -1938,7 +1957,7 @@ fn picture_of(
         );
         let mut under = Mesh::new();
         let mut above = Mesh::new();
-        let inside = collect_widgets(dialog, &mut under, inputs, theme);
+        let inside = collect_widgets(dialog, &mut under, inputs, theme, portion);
         if inputs.float.is_some() {
             dialog_card = Some(dialog[0].rect);
         }
@@ -2098,7 +2117,7 @@ fn draw_question(
     theme: &Theme,
 ) {
     let mut card = Mesh::new();
-    collect_widgets(question, &mut card, inputs, theme);
+    collect_widgets(question, &mut card, inputs, theme, Portion::Whole);
     draw_element_overlays(&mut card, question, inputs, theme);
     let (came, scrim) = dialog_comes(&question[0], inputs, theme);
     card.move_since(Default::default(), came);

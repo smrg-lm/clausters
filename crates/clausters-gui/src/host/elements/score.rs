@@ -75,7 +75,6 @@ pub struct Score {
 #[derive(PartialEq)]
 struct PageKey {
     rect: clausters_gui_draw::rect::Rect,
-    clip: Option<clausters_gui_draw::rect::Rect>,
     colors: ScoreColors,
     ink: clausters_gui_draw::paint::Ink,
     text: u64,
@@ -336,7 +335,6 @@ impl Element for Score {
         for part in 0..parts {
             let key = PageKey {
                 rect: ctx.rect,
-                clip: ctx.clip,
                 colors,
                 ink: mesh.ink(),
                 text: clausters_gui_draw::font::generation(),

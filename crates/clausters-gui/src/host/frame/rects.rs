@@ -21,13 +21,18 @@
 //!    resolved, and copied into its place in the picture; a rect with a heavy
 //!    view in a pass of its own, since a heavy view's framing is one uniform.
 //!
-//! **A rect costs what reaches it.** A widget whose clip the rect leaves
-//! empty is never asked, and what a widget asks of more than the rect is
-//! asked once for all of them: the sizes its layout measured (the picture
-//! enters the layout's pass again, `size::Again`) and what a trace decides
-//! over its whole visible span (`trace::answering_once`). What a drawing
-//! does with the rect is its own to bound by its clip (a trace's columns, a
-//! curve's, a track's header).
+//! **A rect costs what reaches it.** A widget that draws nothing in the rect
+//! (`parts::draws_in`) is cut away whole and asked nothing; one that does
+//! is asked what the rect draws and no more, since what a scroll of its
+//! axis moves and where what a hand holds is drawn are a whole frame's to
+//! ask (`items::Portion`); and what a widget asks of more than the rect is asked
+//! once for all of them: the sizes its layout measured (the picture enters
+//! the layout's pass again, `size::Again`), what a trace decides over its
+//! whole visible span and the boxes a multitrack has on screen
+//! ([`crate::host::graphics::once`]). A part an element keeps is copied cut
+//! into the rect (`paint::KeptParts`), and what a drawing does with the rect
+//! is its own to bound by its clip (a trace's columns, a curve's, a track's
+//! header, a multitrack's rows).
 
 use std::collections::HashMap;
 
@@ -100,7 +105,7 @@ pub(super) fn prepare(
         )
     };
     // what a trace asks of its whole span is asked once for all the rects
-    let pictures = crate::host::graphics::signal::trace::answering_once(|| {
+    let pictures = crate::host::graphics::once::answering_once(|| {
         // **what the bar says is the window's under the pointer**, asked
         // once where a rect meets the bar: of a picture of the pixel under
         // it, since a rect's picture holds only what reaches the rect
@@ -142,6 +147,23 @@ pub(super) fn prepare(
         collected,
         heavy,
     })
+}
+
+/// **The rects of a window drawn again, as one mesh**: `tree` laid out in
+/// a framebuffer of `fb`, the pictures of `rects` prepared as a frame of
+/// rects draws them, and their batches under the heavy views joined: what
+/// a test outside the frame reads of one.
+#[cfg(test)]
+pub(crate) fn drawn(
+    tree: &Widget,
+    inputs: &FrameInputs,
+    theme: &Theme,
+    fb: (u32, u32),
+    rects: &[PxBox],
+) -> Option<Mesh> {
+    let laid = super::lay_out(tree, inputs, fb);
+    let none = (HashMap::new(), HashMap::new());
+    prepare(&laid, tree, inputs, theme, &none.0, &none.1, rects, 16_384).map(|p| p.base)
 }
 
 /// Whether `collected` draws a view on the card: a spectrogram's texture or

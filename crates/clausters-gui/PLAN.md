@@ -1459,22 +1459,6 @@ holds what is open.
   for one of them; the hit-test entry in "Found by use" is what made the
   question concrete, since it is a press on a staff that raised it.
 
-- ⬜ **A frame of rects walks the window once a rect**
-  *(2026-12-17, left by "A note dragged in a roll is drawn again with the
-  whole roll", `docs/history/plans/gui.md`)*. Each rect a frame of parts
-  or a scroll draws again is the window drawn with every clip narrowed to
-  it (`rects.rs`, `picture_of`), and an element's kept parts are keyed on
-  its clip (`paint::KeptParts`), so a narrower clip draws them again. A
-  box of the multitrack held against the edge draws four rects a frame
-  (the two margins its labels are pinned in, about 200 pixels each, the
-  box and the bar), and the drawing costs 1.9 ms a frame against 2.0 for
-  the whole window: the upload and the card's work fell, the CPU's did
-  not. A selection swept in the audio editor builds a frame of parts in
-  1.73 ms against 1.48 for a whole one. **What it takes:** a walk that
-  asks only the elements a rect meets, and kept parts that a narrower
-  clip copies cut rather than draws again; measured on the same drag
-  and the same sweep.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -1500,3 +1484,18 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **A sweep's frame of parts costs more than a whole frame**
+  *(2026-12-18, left by "A frame of rects walks the window once a rect",
+  `docs/history/plans/gui.md`)*. Measured live in release, a selection
+  swept at 60 steps a second in the audio editor over a 30 s stereo take:
+  each step is a frame of parts of about 2.9 ms, 1.5 of them drawing,
+  where a whole frame of the same window takes 1.5 to 2.4 ms altogether.
+  The rect a step draws is a few columns wide and asks only the widgets it
+  meets, so what is left is outside the rect's drawing or is the signal
+  view's own: what `parts::changed` asks of every element (the readers,
+  `Element::reached`, `Element::in_hand` after each frame), the live
+  layers over the kept picture, and what the view draws of a column.
+  **What it takes:** a headless frame of the audio editor that reproduces
+  the step and counts where its time goes, then a step brought under a
+  whole frame's cost, measured on the same sweep.

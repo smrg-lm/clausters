@@ -148,7 +148,10 @@ impl Multitrack {
     pub(super) fn view_slots(&self, ctx: &Ctx) -> Vec<(SlotKey, SlotFrame)> {
         let mut out = Vec::new();
         let gains = self.gain_curves();
-        for at in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+        for &at in self
+            .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+            .iter()
+        {
             self.box_slots(at, &gains, ctx, &mut out);
         }
         // **a group's row draws the sum of what reaches it** and nothing

@@ -2440,3 +2440,205 @@ fn the_control_under_the_pointer_is_said() {
     assert_eq!(read(middle(8)).as_deref(), Some("Wave: Saw"));
     assert_eq!(read((790.0, 590.0)), None, "off every control");
 }
+
+/// **A host holding a multitrack of `tracks` tracks, `boxes` boxes of notes
+/// on each**, under a row of eight buttons, in a window of `w` by `h`.
+fn multitrack_host(tracks: usize, boxes: usize, (w, h): (u32, u32)) -> crate::host::Host {
+    use serde_json::json;
+    let (mut track_list, mut clips, mut placed) = (Vec::new(), Vec::new(), Vec::new());
+    for t in 0..tracks {
+        let name = format!("t{t}");
+        track_list.extend([json!(name), json!(name), json!(60), json!(0), json!(0)]);
+        track_list.extend([json!(1), json!(0)]);
+        for b in 0..boxes {
+            let clip = format!("c{t}-{b}");
+            clips.extend([json!(clip), json!(name), json!(b * 24_000), json!(20_000)]);
+            clips.extend([json!(0), json!(clip), json!(-1)]);
+            for n in 0..8 {
+                placed.extend([json!(clip), json!(n * 2_500), json!(2_000)]);
+                placed.extend([json!(48 + (n * 5 + t) % 36), json!(100), json!(0)]);
+            }
+        }
+    }
+    let buttons: Vec<_> = (0..8)
+        .map(|i| json!({"id": 20 + i, "type": "button", "label": format!("tool {i}")}))
+        .collect();
+    let tree = json!({"type": "window", "w": w, "h": h, "children": [
+            {"type": "layout", "flow": "row", "h": 40, "children": buttons},
+            {"id": 3, "type": "multitrack", "tracks": track_list, "clips": clips,
+             "notes": placed, "sample_rate": 48_000}]});
+    let mut host = crate::host::Host::new();
+    host.handle_packet(
+        clausters_core::wire::osc::OscPacket::Message(clausters_core::wire::osc::OscMessage {
+            addr: crate::host::protocol::GUI_DEF.into(),
+            args: vec![
+                clausters_core::wire::osc::OscType::Int(1),
+                clausters_core::wire::osc::OscType::String(tree.to_string()),
+            ],
+        }),
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+            std::net::Ipv4Addr::LOCALHOST,
+            9000,
+        ))),
+    );
+    host
+}
+
+/// **A frame of rects walks the window once**: a widget a rect does not
+/// meet is asked nothing there; what an element asks of more than a rect
+/// (a multitrack's boxes on screen) is asked once for the frame, as it is
+/// once for a whole picture of several passes; and each rect is the whole
+/// picture there, its boxes copied cut from the ones the whole frame kept.
+#[test]
+fn a_frame_of_rects_walks_the_window_once() {
+    let fb = (480, 360);
+    let host = multitrack_host(6, 6, fb);
+    let inputs = FrameInputs {
+        metrics: host.metrics_for(1),
+        world: World {
+            timelines: host.timelines(),
+            ..World::default()
+        },
+        ..FrameInputs::default()
+    };
+    let tree = host.window_def(1).unwrap();
+    let none = (HashMap::new(), HashMap::new());
+    let walks = crate::host::elements::box_walks;
+    let before = walks();
+    let whole = picture(tree, &inputs, &host.theme, &none.0, &none.1, fb);
+    assert_eq!(walks() - before, 1, "a whole picture walks the boxes once");
+    let rects: [[u32; 4]; 3] = [[0, 60, 90, 300], [390, 60, 90, 300], [200, 100, 80, 50]];
+    let (before, asked) = (walks(), elements_asked());
+    let parts = rects_drawn(tree, &inputs, &host.theme, fb, &rects).expect("three rects");
+    assert_eq!(walks() - before, 1, "and so do three rects of it");
+    assert_eq!(
+        elements_asked() - asked,
+        3,
+        "the multitrack in each rect, and none of the buttons above them"
+    );
+    let (all, parts) = (
+        whole.base.rasterize(fb.0, fb.1),
+        parts.rasterize(fb.0, fb.1),
+    );
+    for [x, y, w, h] in rects {
+        for row in y..y + h {
+            let at = |px: &[u8]| {
+                let from = ((row * fb.0 + x) * 4) as usize;
+                px[from..from + (w * 4) as usize].to_vec()
+            };
+            assert_eq!(at(&parts), at(&all), "row {row} of the rect at {x}, {y}");
+        }
+    }
+}
+
+/// **What a frame of rects costs against a whole one**, on a multitrack of
+/// many tracks, each with boxes of notes: two margins along its sides and
+/// a box in the middle, as a box held against an edge draws them, after a
+/// whole frame kept every box. Prints the medians.
+///
+/// Run with `cargo test --release -p clausters-gui --lib
+/// what_a_frame_of_rects_costs -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing: only meaningful under --release"]
+fn what_a_frame_of_rects_costs() {
+    clausters_gui_draw::font::atlas::set_embedded();
+    let median = |mut took: Vec<f64>| {
+        took.sort_by(f64::total_cmp);
+        took[took.len() / 2]
+    };
+    let fb = (1280, 900);
+    let host = multitrack_host(32, 24, fb);
+    let inputs = FrameInputs {
+        metrics: host.metrics_for(1),
+        world: World {
+            timelines: host.timelines(),
+            ..World::default()
+        },
+        ..FrameInputs::default()
+    };
+    let tree = host.window_def(1).unwrap();
+    let none = (HashMap::new(), HashMap::new());
+    let whole = || picture(tree, &inputs, &host.theme, &none.0, &none.1, fb);
+    let timed = |f: &dyn Fn()| {
+        median(
+            (0..30)
+                .map(|_| {
+                    let start = std::time::Instant::now();
+                    f();
+                    start.elapsed().as_secs_f64() * 1e3
+                })
+                .collect(),
+        )
+    };
+    let rects: [[u32; 4]; 3] = [[0, 0, 200, 900], [1080, 0, 200, 900], [560, 300, 160, 60]];
+    let of_rects = || {
+        assert!(rects_drawn(tree, &inputs, &host.theme, fb, &rects).is_some());
+    };
+    let whole_ms = timed(&|| {
+        std::hint::black_box(whole());
+    });
+    std::hint::black_box(whole());
+    let rects_ms = timed(&of_rects);
+    println!("multitrack 32 x 24: a whole frame {whole_ms:.3} ms, three rects {rects_ms:.3} ms");
+
+    // ---- a take of ten seconds in a pane, under a row of controls ----
+    let frames = 480_000;
+    let take: Vec<String> = (0..frames * 2)
+        .map(|i| {
+            let t = (i / 2) as f64 / 48_000.0;
+            format!("{:.4}", (t * t * 0.7 * std::f64::consts::TAU).sin() * 0.8)
+        })
+        .collect();
+    let buttons: Vec<String> = (0..8)
+        .map(|i| format!(r#"{{"id":{},"type":"button","label":"tool {i}"}}"#, 20 + i))
+        .collect();
+    let tree = format!(
+        r#"{{"type":"window","children":[
+            {{"type":"layout","flow":"row","h":40,"children":[{buttons}]}},
+            {{"id":8,"type":"pane","weight":1,"axes":{{"x":{{"link":3,"sample_rate":48000}}}},
+             "children":[{{"id":9,"type":"signal","view":"trace","channels":2,
+               "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}}]}}"#,
+        buttons = buttons.join(","),
+        take = take.join(","),
+    );
+    let mut host = crate::host::Host::new();
+    host.handle_packet(
+        clausters_core::wire::osc::OscPacket::Message(clausters_core::wire::osc::OscMessage {
+            addr: crate::host::protocol::GUI_DEF.into(),
+            args: vec![
+                clausters_core::wire::osc::OscType::Int(1),
+                clausters_core::wire::osc::OscType::String(tree),
+            ],
+        }),
+        crate::host::protocol::ClientId::Udp(std::net::SocketAddr::from((
+            std::net::Ipv4Addr::LOCALHOST,
+            9000,
+        ))),
+    );
+    host.set_timeline_total(3, frames);
+    host.set_timeline_view(3, Some(0.0), Some(frames as f64));
+    let inputs = FrameInputs {
+        metrics: host.metrics_for(1),
+        world: World {
+            timelines: host.timelines(),
+            ..World::default()
+        },
+        ..FrameInputs::default()
+    };
+    let tree = host.window_def(1).unwrap();
+    let whole = || picture(tree, &inputs, &host.theme, &none.0, &none.1, fb);
+    let vertices = whole().base.vertex_count();
+    let whole_ms = timed(&|| {
+        std::hint::black_box(whole());
+    });
+    // the columns an edge of a selection swept through in one step
+    let rects: [[u32; 4]; 1] = [[600, 40, 8, 860]];
+    let of_rects = || {
+        assert!(rects_drawn(tree, &inputs, &host.theme, fb, &rects).is_some());
+    };
+    let rects_ms = timed(&of_rects);
+    println!(
+        "a stereo take of 10 s in a pane: a whole frame {whole_ms:.3} ms ({vertices} \
+         vertices), the columns a sweep's step moved through {rects_ms:.3} ms"
+    );
+}

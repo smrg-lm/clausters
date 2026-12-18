@@ -7445,6 +7445,50 @@ Recorded so no milestone reopens it: a styling language, selectors or a cascade 
   the asks ahead, the edge drag by the same frame and the strips' cost.
 
 
+- ✅ **A frame of rects walks the window once a rect**
+  *(2026-12-17, left by "A note dragged in a roll is drawn again with the
+  whole roll", `docs/history/plans/gui.md`)*. Each rect a frame of parts
+  or a scroll draws again is the window drawn with every clip narrowed to
+  it (`rects.rs`, `picture_of`), and an element's kept parts are keyed on
+  its clip (`paint::KeptParts`), so a narrower clip draws them again. A
+  box of the multitrack held against the edge draws four rects a frame
+  (the two margins its labels are pinned in, about 200 pixels each, the
+  box and the bar), and the drawing costs 1.9 ms a frame against 2.0 for
+  the whole window: the upload and the card's work fell, the CPU's did
+  not. A selection swept in the audio editor builds a frame of parts in
+  1.73 ms against 1.48 for a whole one. **What it takes:** a walk that
+  asks only the elements a rect meets, and kept parts that a narrower
+  clip copies cut rather than draws again; measured on the same drag
+  and the same sweep.
+  **Done 2026-12-18.** Three things a rect did that it did not need,
+  each fixed where it is decided. A widget the rect does not meet was
+  asked anyway, its clip narrowed to the rect and not to itself, so every
+  control of a toolbar drew its text into each rect to have it cut away:
+  a widget draws in its rect grown by its focus ring and its fringe, the
+  rule a frame of parts already drew a changed widget again by
+  (`parts::draws_in`), and one the rect misses is cut away whole. A rect
+  asked each element what only a whole frame reads (`Element::scrolls`,
+  which for the multitrack measures every box's name, and
+  `Element::in_hand`); a part asks only what it draws (`items::Portion`).
+  And what an element asks of more than the rect was asked again in each
+  pass and each rect: the multitrack walked its boxes four times a
+  picture. The trace's once-a-frame answer is now a facility any drawing
+  asks through (`graphics::once`), which a whole picture enters too; the
+  multitrack's walk is answered through it, and its rows are culled by
+  its clip. A kept part is kept with the clip it was built under, outside
+  its key, and a narrower clip copies it cut (`Mesh::append_cut`) and
+  leaves it kept. Measured headless in release
+  (`what_a_frame_of_rects_costs`): a multitrack of 32 tracks of 24 boxes,
+  three rects 0.39 ms to 0.09, against 0.28 to 0.25 for a whole frame;
+  the columns of a sweep's step over a pane under a row of controls,
+  0.12 ms to 0.03, against 0.05 whole. Measured live in release, the same
+  drag and sweep scripted through `/gui_pointer`: a box held against the
+  edge, eight tracks of 30 s stereo boxes, 0.75 to 0.80 ms of drawing a
+  frame to 0.50 to 0.57; a selection swept at 60 steps a second in the
+  audio editor over a 30 s stereo take, 2.07 to 2.20 ms to 1.48 to 1.66.
+  A sweep's step still draws more than a whole frame costs: "A sweep's
+  frame of parts costs more than a whole frame".
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

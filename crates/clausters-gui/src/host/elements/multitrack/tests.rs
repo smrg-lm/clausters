@@ -3839,8 +3839,9 @@ fn a_box_turns_from_its_waveform_to_its_spectrogram_keeping_its_take() {
 
 /// **A box is drawn again only when what it is drawn from moves**: a frame
 /// drawn from the kept boxes is the frame a fresh element draws in one pass,
-/// and a box moved by a set is the one box drawn again -- its neighbours on
-/// the track and the boxes of the other tracks are copied.
+/// a rect of it is drawn from them cut, and a box moved by a set is the one
+/// box drawn again: its neighbours on the track and the boxes of the other
+/// tracks are copied.
 #[test]
 fn a_moved_box_is_the_one_box_drawn_again() {
     use clausters_gui_draw::draw::Draw;
@@ -3893,6 +3894,17 @@ fn a_moved_box_is_the_one_box_drawn_again() {
     assert!(!stood() || mt.kept.drawn() == 3, "and copied after");
     assert!(!stood() || again.near(&first, 0.0));
     assert!(again.near(&drawn(&mt.clone()), 0.0), "the single pass");
+    // a rect of the window drawn again copies the boxes it meets, cut
+    let mut cut = Mesh::new();
+    let rect = Rect::new(150.0, 0.0, 200.0, 300.0);
+    let narrow = Ctx {
+        clip: Some(rect),
+        ..ctx
+    };
+    cut.set_clip(Some(rect));
+    mt.draw(&mut Draw::new(&mut cut, &metrics, &theme), &narrow);
+    assert!(!stood() || mt.kept.drawn() == 3, "copied cut into a rect");
+    assert!(!cut.is_empty() && cut.positions().all(|(x, _)| (150.0..=350.0).contains(&x)));
     let mut mt = mt;
     // inside the axis, which the last box's end bounds and this one does not
     assert!(mt.set("clips", &serde_json::from_str(&clips(40_000)).unwrap()));

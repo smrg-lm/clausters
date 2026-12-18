@@ -201,16 +201,32 @@ pub(crate) struct Collected {
     pub(super) held: Vec<(i32, Vec<Rect>)>,
 }
 
+/// **How much of the window a picture is**: all of it, which the frames
+/// after it keep and read, or a part of it, a rect a frame draws again over
+/// the picture kept ([`super::rects`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Portion {
+    Whole,
+    Part,
+}
+
 /// One immutable pass over the placed widgets: the flat widgets (labels,
 /// controls, panels, the patcher, the score, the piano) draw straight into
 /// `mesh`; every data-driven widget is copied out of the host tree into the
 /// returned [`Collected`], so the heavier meshes and the GPU uploads are built
 /// after the tree borrow is released.
+///
+/// **A part only draws.** What the frames after a whole one read of it
+/// (what a scroll of each axis moves, [`Collected::moving`], and where what
+/// a hand holds is drawn, [`Collected::held`]) is asked of each element
+/// for a whole picture alone: a rect's picture is copied into the one kept
+/// and read for nothing else, so a part costs what it draws.
 pub(super) fn collect_widgets(
     placed: &[layout::Placed<'_>],
     mesh: &mut Mesh,
     inputs: &FrameInputs,
     theme: &Theme,
+    portion: Portion,
 ) -> Collected {
     let mut timeline_items: Vec<TimelineItem> = Vec::new();
     let mut ruler_items: Vec<RulerItem> = Vec::new();
@@ -292,14 +308,16 @@ pub(super) fn collect_widgets(
                     ),
                     None => ruler_strip(p.rect, ruler_strip_body(p.rect, p.indent)),
                 };
-                moving.push((
-                    key,
-                    Some(Scrolls {
-                        body: p.clip.map_or(moves, |c| c.intersect(moves)),
-                        margin: ruler_pinned(m),
-                    }),
-                ));
-                moving_at.push(i);
+                if portion == Portion::Whole {
+                    moving.push((
+                        key,
+                        Some(Scrolls {
+                            body: p.clip.map_or(moves, |c| c.intersect(moves)),
+                            margin: ruler_pinned(m),
+                        }),
+                    ));
+                    moving_at.push(i);
+                }
                 ruler_items.push(RulerItem {
                     id: p.widget.id.unwrap_or(-1),
                     rect: if matches!(p.widget.kind, WidgetKind::Pane { .. }) {
@@ -323,6 +341,8 @@ pub(super) fn collect_widgets(
             // A registered element draws straight into the window's one mesh
             // during this walk, with the placement's theme and size table...
             WidgetKind::Custom(el) => {
+                #[cfg(test)]
+                ASKED.with(|n| n.set(n.get() + 1));
                 let ctx = Ctx {
                     world: &inputs.world,
                     metrics: m,
@@ -390,14 +410,19 @@ pub(super) fn collect_widgets(
                     el.draw_action(&mut Draw::new(mesh, m, th), &ctx, state.as_ref());
                 }
                 // where what a hand holds is drawn
-                if let Some(id) = p.widget.id {
+                if let Some(id) = p.widget.id.filter(|_| portion == Portion::Whole) {
                     let rects = el.in_hand(&ctx);
                     if !rects.is_empty() {
                         held.push((id, rects));
                     }
                 }
                 // what a scroll of its axis moves, for an element on one
-                if let Some((id, editor)) = p.widget.id.zip(p.widget.kind.editor()) {
+                if let Some((id, editor)) = p
+                    .widget
+                    .id
+                    .zip(p.widget.kind.editor())
+                    .filter(|_| portion == Portion::Whole)
+                {
                     // what it shows of its body: its clip cuts it, as it
                     // cuts what it draws
                     let scrolls = el.scrolls(&ctx).map(|s| Scrolls {
@@ -543,6 +568,17 @@ pub(super) fn collect_widgets(
         moving: uncovered(placed, &moving, &moving_at),
         held,
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many elements this thread's pictures asked to draw.
+#[cfg(test)]
+pub(crate) fn elements_asked() -> usize {
+    ASKED.with(std::cell::Cell::get)
 }
 
 /// **A widget cut away whole**, which draws nothing in any pass: one

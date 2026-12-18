@@ -14,13 +14,40 @@ impl Multitrack {
     /// A box whose track is gone, whose track is scrolled off, or which is off
     /// the window is absent rather than reported at zero size: what a caller
     /// wants is what it can draw.
+    ///
+    /// **A walk over every box, answered once a frame**
+    /// ([`once`](crate::host::graphics::once)): the passes of a picture and
+    /// every rect of a frame of rects ask it with the same rect and axis,
+    /// and read the one answer.
     pub(super) fn boxes_on_screen(
         &self,
         rect: Rect,
         indent: f32,
         metrics: &Metrics,
         time: Option<TimeSpace>,
+    ) -> std::rc::Rc<Vec<(usize, Rect, View)>> {
+        let key = (
+            std::ptr::from_ref(self) as usize,
+            rect,
+            indent,
+            *metrics,
+            time,
+        );
+        crate::host::graphics::once::once(key, || {
+            self.every_box_on_screen(rect, indent, metrics, time)
+        })
+    }
+
+    /// What [`boxes_on_screen`](Self::boxes_on_screen) answers, walked.
+    fn every_box_on_screen(
+        &self,
+        rect: Rect,
+        indent: f32,
+        metrics: &Metrics,
+        time: Option<TimeSpace>,
     ) -> Vec<(usize, Rect, View)> {
+        #[cfg(test)]
+        WALKS.with(|n| n.set(n.get() + 1));
         let nav = self.view(time);
         let at = self.track_rects(rect, metrics);
         let lanes = self.lane_rects(rect, metrics);
@@ -100,7 +127,7 @@ impl Multitrack {
                 self.space(nav, span, &curve.name),
             ));
         }
-        for (n, cr, local) in self.boxes_on_screen(rect, indent, metrics, time) {
+        for &(n, cr, local) in self.boxes_on_screen(rect, indent, metrics, time).iter() {
             let clip = self.drawn_box(n);
             for curve in &self.layers {
                 if curve.owner != clip.name || self.is_hidden(&curve.name) {
@@ -172,9 +199,9 @@ impl Multitrack {
         }
         let mut out: Vec<Rect> = self
             .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
-            .into_iter()
+            .iter()
             .filter(|(n, ..)| held.contains(n))
-            .map(|(_, r, _)| r)
+            .map(|&(_, r, _)| r)
             .collect();
         out.extend(
             self.summaries(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
@@ -192,8 +219,10 @@ impl Multitrack {
         let at = self.track_rects(ctx.rect, ctx.metrics);
         // A track scrolled off either end is skipped rather than drawn and
         // clipped: `stack` reports every track so a hit test reads the same
-        // rects, and the drawing is what decides it has nothing to do.
-        let shown = |r: Rect| Self::on_screen(r, ctx.rect);
+        // rects, and the drawing is what decides it has nothing to do. So is
+        // a row its clip leaves out, which a rect of the window drawn again
+        // leaves most of them.
+        let shown = |r: Rect| Self::on_screen(r, ctx.rect) && reaches(r, ctx.clip);
         // a name being typed is the field's to draw, over a label with none
         let named = self.naming.as_ref().map(|n| n.track.as_str());
         for (i, track) in self.tracks.iter().enumerate() {
@@ -315,7 +344,10 @@ impl Multitrack {
         // **a name being typed**, over the header it names
         self.paint_naming(d, ctx);
         self.kept.keep(self.clips.len() + self.lane_clips.len());
-        for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+        for &(n, cr, local) in self
+            .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+            .iter()
+        {
             if !reaches(cr, ctx.clip) {
                 continue;
             }
@@ -334,7 +366,6 @@ impl Multitrack {
                 rect: cr,
                 area: ctx.rect,
                 indent: ctx.indent,
-                clip: d.mesh.clip(),
                 ink: d.mesh.ink(),
                 theme: d.theme.clone(),
                 metrics: *d.m,
@@ -397,7 +428,10 @@ impl Multitrack {
     /// the views of the takes, which the frame draws after the boxes.
     pub(super) fn paint_over(&self, d: &mut Draw, ctx: &Ctx) {
         let nav = self.view(ctx.time);
-        for (n, cr, local) in self.boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time) {
+        for &(n, cr, local) in self
+            .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+            .iter()
+        {
             if !reaches(cr, ctx.clip) {
                 continue;
             }
@@ -567,6 +601,17 @@ impl Multitrack {
         }
         None
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static WALKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times this thread walked a multitrack's boxes.
+#[cfg(test)]
+pub(crate) fn box_walks() -> usize {
+    WALKS.with(std::cell::Cell::get)
 }
 
 /// **Whether what is drawn over `rect` reaches `clip`**: a box, its frame

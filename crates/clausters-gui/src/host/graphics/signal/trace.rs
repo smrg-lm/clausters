@@ -1068,9 +1068,11 @@ fn level_span(s0: f64, s1: f64, window: f64) -> (f64, f64) {
     }
 }
 
-/// **[`body_merges`], asked once while a frame draws its rects**
-/// ([`answering_once`]): the answer is the whole visible span's, so every
-/// rect of a frame that reaches a body reads the one its first asked.
+/// **[`body_merges`], asked once a frame** ([`once`]): the answer is the
+/// whole visible span's, so every rect of a frame that reaches a body
+/// reads the one its first asked.
+///
+/// [`once`]: crate::host::graphics::once::once
 #[allow(clippy::too_many_arguments)] // `body_merges`'s, the same call
 fn merges_once(
     trace: &Trace,
@@ -1088,19 +1090,9 @@ fn merges_once(
         rect: [rect.x, rect.y, rect.w, rect.h].map(f32::to_bits),
         span: [src(rect.x), src(rect.x + rect.w), per_px, window].map(f64::to_bits),
     };
-    if let Some(known) = MERGES.with_borrow(|m| {
-        m.as_ref()
-            .and_then(|m| m.iter().find(|(k, _)| *k == key).map(|(_, v)| *v))
-    }) {
-        return known;
-    }
-    let merges = body_merges(trace, ch, src, rect, cols, cw, per_px, window);
-    MERGES.with_borrow_mut(|m| {
-        if let Some(m) = m {
-            m.push((key, merges));
-        }
-    });
-    merges
+    *crate::host::graphics::once::once(key, || {
+        body_merges(trace, ch, src, rect, cols, cw, per_px, window)
+    })
 }
 
 /// What [`merges_once`] keeps an answer by: the source, the channel, the
@@ -1111,22 +1103,6 @@ struct MergeKey {
     ch: usize,
     rect: [u32; 4],
     span: [u64; 4],
-}
-
-thread_local! {
-    /// The answers kept while [`answering_once`] runs, `None` outside it.
-    static MERGES: std::cell::RefCell<Option<Vec<(MergeKey, bool)>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// **`draw` run as one frame's rects**: within it a question a trace asks of
-/// the whole visible span is answered once, whatever rects reach the trace
-/// ([`merges_once`]). Nothing a trace reads changes between them.
-pub fn answering_once<R>(draw: impl FnOnce() -> R) -> R {
-    let outer = MERGES.replace(Some(Vec::new()));
-    let out = draw();
-    MERGES.set(outer);
-    out
 }
 
 /// **Whether the level has met the envelope**, over the columns on screen: the
@@ -1264,15 +1240,19 @@ mod tests {
         let rect = Rect::new(0.0, 0.0, 200.0, 50.0);
         let src = |x: f32| f64::from(x) * 20.0;
         let alone = body_merges(&trace, 0, src, rect, 200, 1.0, 20.0, 0.0);
-        let (first, second, kept) = answering_once(|| {
+        let once = crate::host::graphics::once::answering_once;
+        let (first, second, kept) = once(|| {
             let first = merges_once(&trace, 0, src, rect, 200, 1.0, 20.0, 0.0);
             let second = merges_once(&trace, 0, src, rect, 200, 1.0, 20.0, 0.0);
-            let kept = MERGES.with_borrow(|m| m.as_ref().map(Vec::len));
-            (first, second, kept)
+            (first, second, crate::host::graphics::once::kept())
         });
         assert_eq!((first, second), (alone, alone));
         assert_eq!(kept, Some(1), "one answer kept for both");
-        assert!(MERGES.with_borrow(Option::is_none), "gone with the frame");
+        assert_eq!(
+            crate::host::graphics::once::kept(),
+            None,
+            "gone with the frame"
+        );
     }
 
     /// **A trace computes the columns its clip shows**, and two before them
