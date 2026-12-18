@@ -385,6 +385,7 @@ pub(super) fn draw_editor_overlay(
         let editor = &item.editor;
         let time = match editor.ruler {
             Ruler::Samples => ruler::readout_samples(s),
+            Ruler::Timecode(frames) => ruler::readout_timecode(s, rate, frames),
             Ruler::Beats => ruler::readout_beats(
                 s,
                 rate,

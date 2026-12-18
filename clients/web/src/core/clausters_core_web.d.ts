@@ -1874,6 +1874,23 @@ export function stftCache(samples: Float32Array, window_size: number, hop: numbe
 export function svgToDisplayList(svg: string): string;
 
 /**
+ * **The timecode of the instant `secs`** at `fps` frames a second, counted
+ * drop frame where `drop`: `HH:MM:SS:FF` (`HH:MM:SS;FF` drop frame).
+ *
+ * # Errors
+ * A rate that is none: a rate is a whole number or 1000/1001 of one, drop
+ * frame a slowed multiple of 30's alone.
+ */
+export function timecode(secs: number, fps: number, drop: boolean): string;
+
+/**
+ * **The second a written timecode starts at** at `fps` frames a second,
+ * drop frame where `drop`; NaN for text that is not one, or a rate that is
+ * none.
+ */
+export function timecode_secs(text: string, fps: number, drop: boolean): number;
+
+/**
  * Where a timeline's beat 0 falls after its pass wraps from `end` back to
  * `start`.
  */

@@ -42,6 +42,7 @@ import type { WindowHistory, WindowOver } from "../../document/multitrack.ts";
 import type { GuiHost } from "../host.ts";
 import { NotesEditor } from "./events.ts";
 import { Held, HostedEditor, MultitrackTransport } from "./hosted.ts";
+import type { RulerUnit } from "./hosted.ts";
 import { Marking, marking } from "./marking.ts";
 
 export { MultitrackTransport };
@@ -665,8 +666,10 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
 
     /**
      * **What the window's time ruler counts in**: `"beats"` (bars and beats,
-     * through the tempo map), `"time"` (minutes and seconds) or `"samples"` --
-     * the View menu's Ruler, the window's own and no edit. The multitrack's ruler is over its tracks, bars and beats
+     * through the tempo map), `"time"` (minutes and seconds), `"samples"`, or a
+     * timecode at a standard frame rate, `"timecode_"` and its rate
+     * (`"timecode_25"`, `"timecode_29_97_drop"`; `timecode` writes one)
+     * -- the View menu's Ruler, the window's own and no edit. The multitrack's ruler is over its tracks, bars and beats
      * until another is chosen.
      */
     async ruler(): Promise<string> {
@@ -674,7 +677,7 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /** Sets what the window's time ruler counts in: no edit. */
-    setRuler(unit: "beats" | "time" | "samples"): Promise<void> {
+    setRuler(unit: RulerUnit): Promise<void> {
         return this.chooseRuler(unit);
     }
 

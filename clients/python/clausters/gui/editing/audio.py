@@ -501,8 +501,11 @@ class AudioEditor(HostedEditor):
     @property
     def ruler(self) -> str:
         """**What the window's time ruler counts in**: ``"beats"`` (bars and
-        beats, through the tempo map), ``"time"`` (minutes and seconds) or
-        ``"samples"`` -- the View menu's Ruler, the window's own and no edit. A take's ruler is under it, seconds until another
+        beats, through the tempo map), ``"time"`` (minutes and seconds),
+        ``"samples"``, or a timecode at a standard frame rate,
+        ``"timecode_"`` and its rate (``"timecode_25"``,
+        ``"timecode_29_97_drop"``; `clausters.timecode` writes one) -- the
+        View menu's Ruler, the window's own and no edit. A take's ruler is under it, seconds until another
         is chosen; a take has no tempo, so ``"beats"`` is refused with why."""
         return self._ruler()
 

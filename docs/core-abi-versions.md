@@ -649,3 +649,8 @@ not change. Breaking: two symbols renamed.
 **v103 the project.** `clausters_core_project`, which folder is the project of
 a program, by the rule the server and the GUI host follow, and the nearest
 `clausters.toml` (`clausters_core::formats::project`). Additive.
+
+**v104 timecode.** `clausters_core_timecode`, the timecode of an instant at a
+frame rate (`HH:MM:SS:FF`, drop frame where asked), and
+`clausters_core_timecode_secs`, the second a written one starts at
+(`clausters_core::timing::timecode`). Additive.

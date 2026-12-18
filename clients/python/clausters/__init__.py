@@ -8,7 +8,8 @@ What the top level holds is what you name while playing: the free
 verbs (``play``, ``render``, ``plot``, ``scope``, ``edit``, ``open_app``), the three hosts (`Session`,
 `Server`, `GuiHost`), the server's resources, the three def formats, the
 timing types, the handful of grid and unit conversions beside them (``bar``,
-``beat_in_bar``, ``quant_delay``, ``secs_to_samples``, ``samples_to_secs``),
+``beat_in_bar``, ``quant_delay``, ``secs_to_samples``, ``samples_to_secs``,
+``timecode``, ``timecode_secs``),
 and the layer modules themselves. Everything enumerative -- the UGen and
 signal callables, the value patterns, the GUI widgets, the sixty-odd numeric
 builtins -- is named through its module (``defs.sine``, ``seq.pbind``,
@@ -103,6 +104,8 @@ from .base.time import (
     quant_delay,
     samples_to_secs,
     secs_to_samples,
+    timecode,
+    timecode_secs,
 )
 from .base.main import default_session, main
 from .base.rand import (
@@ -191,6 +194,8 @@ __all__ = [
     "quant_delay",
     "secs_to_samples",
     "samples_to_secs",
+    "timecode",
+    "timecode_secs",
     "Routine",
     "Event",
     "rest",

@@ -142,9 +142,14 @@ applications included. They recover at once: the next play sounds.
 
 The multitrack, the roll and the audio editor have a time ruler along their
 time axis. **View → Ruler** chooses what it counts: bars and beats, minutes and
-seconds, or samples. Bars and beats is the default of the multitrack and the
-roll; the audio editor counts seconds, and has no bars since a sound file has
-no tempo.
+seconds, samples, or **timecode** — hours, minutes, seconds and frames,
+`HH:MM:SS:FF`, at the frame rate its **Timecode** submenu names (23.976, 24,
+25, 29.97, 30, 50, 59.94 or 60 frames a second, and 29.97 and 59.94 drop
+frame, written `HH:MM:SS;FF`). Bars and beats is the default of the
+multitrack and the roll; the audio editor counts seconds, and has no bars
+since a sound file has no tempo. A script writes and reads a timecode with
+`clausters.timecode` and `clausters.timecode_secs` (`timecode` and
+`timecodeSecs` on the web), the same rule the ruler counts by.
 
 A click on the ruler places the position cursor, and `Alt` with a drag on it
 selects a time range. A click anywhere else lets go of the range.

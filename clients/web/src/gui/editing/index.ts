@@ -71,7 +71,7 @@ export type { EditOptions, OpenAppOptions } from "./edit.ts";
 export { NotesEditor } from "./events.ts";
 export { HostedEditor, HostedTransport } from "./hosted.ts";
 export type { Held } from "./hosted.ts";
-export type { HostedEditorOptions } from "./hosted.ts";
+export type { HostedEditorOptions, RulerUnit } from "./hosted.ts";
 export type { NotesEditorOptions } from "./events.ts";
 export { MultitrackEditor, MultitrackTransport } from "./multitrack.ts";
 export type { ChainOwner } from "./multitrack.ts";

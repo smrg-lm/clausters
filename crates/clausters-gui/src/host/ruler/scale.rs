@@ -35,6 +35,7 @@ use clausters_core::analysis::scale::{
 };
 use clausters_core::timing::tempoclock;
 use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::timing::timecode::{self, FrameRate};
 
 use crate::spectrogram::FreqScale;
 use crate::waveform::AMP_MARGIN;
@@ -83,6 +84,9 @@ pub(crate) enum TimeUnit<'a> {
         map: Option<&'a TempoMap>,
         bars: &'a [[f64; 3]],
     },
+    /// Timecode at a frame rate, `HH:MM:SS:FF` (needs the sample rate;
+    /// falls back to sample counts without one).
+    Timecode(FrameRate),
 }
 
 /// **The bars a run list puts on `[b0, b1]`**, in beats: `(beat, length,
@@ -345,6 +349,11 @@ pub(super) fn time_ticks_on(
             g,
         );
     }
+    if let TimeUnit::Timecode(frames) = unit
+        && sample_rate > 0.0
+    {
+        return timecode_ticks(g, start, len, width_px, sample_rate, frames);
+    }
     let seconds = unit == TimeUnit::Seconds && sample_rate > 0.0;
     let (axis_start, axis_len) = if seconds {
         (start / sample_rate, len / sample_rate)
@@ -383,6 +392,60 @@ pub(super) fn linear_ticks(
     let step = fit_step(&candidates, start, len, length_px, pos, fmt, g);
     let ticks = emit_ticks(start, len, length_px, step, step / 5.0, pos, fmt, g);
     (step, ticks)
+}
+
+/// **The `timecode` form of the time ruler**: ticks on whole labels -- a
+/// few frames, then seconds, minutes and hours of labels -- the finest whose
+/// `HH:MM:SS:FF` labels fit, and the next finer rung that divides it as the
+/// minor ticks. The steps are taken along the labels' own count
+/// ([`timecode::label_count`]), so a drop-frame count's ticks fall on the
+/// labels it keeps, and each is placed at the instant its frame starts.
+fn timecode_ticks(
+    g: Gaps,
+    start: f64,
+    len: f64,
+    width_px: f64,
+    rate: f64,
+    frames: FrameRate,
+) -> Vec<Tick> {
+    let count_at = |sample: f64| {
+        let frame = timecode::frames_at(sample / rate, frames);
+        timecode::label_count(timecode::of_frames(frame, frames), frames) as f64
+    };
+    let label = |n: f64| timecode::of_label_count(n.round() as i64, frames);
+    let (l0, l1) = (count_at(start), count_at(start + len) + 1.0);
+    let llen = (l1 - l0).max(1.0);
+    let pos = |n: f64| {
+        let frame = timecode::frames_of(label(n), frames);
+        (timecode::secs_at(frame, frames) * rate - start) / len
+    };
+    let fmt = |n: f64, _step: f64| timecode::write(label(n), frames);
+    let candidates = timecode_steps(frames.nominal());
+    let step = fit_step(&candidates, l0, llen, width_px, &pos, &fmt, g);
+    let minor = candidates
+        .iter()
+        .rev()
+        .find(|c| **c < step && (step / **c).fract().abs() < 1e-9)
+        .copied()
+        .unwrap_or(step);
+    emit_ticks(l0, llen, width_px, step, minor, &pos, &fmt, g)
+}
+
+/// **The rungs of a timecode ruler**, in labels at `nominal` a second: the
+/// counts of frames that divide a second, then 1, 2, 5, 10, 15 and 30
+/// seconds, the same in minutes, and hours.
+fn timecode_steps(nominal: u32) -> Vec<f64> {
+    let n = f64::from(nominal);
+    let mut out: Vec<f64> = [1u32, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30]
+        .into_iter()
+        .filter(|d| *d < nominal && nominal.is_multiple_of(*d))
+        .map(f64::from)
+        .collect();
+    for unit in [1.0, 60.0] {
+        out.extend([1.0, 2.0, 5.0, 10.0, 15.0, 30.0].map(|k| k * unit * n));
+    }
+    out.extend([1.0, 2.0, 5.0, 10.0, 24.0, 48.0, 100.0, 1000.0].map(|h| h * 3600.0 * n));
+    out
 }
 
 /// The `beats` form of the time ruler: the axis converted to beat positions,
@@ -821,6 +884,16 @@ pub(crate) fn readout_time(sample: f64, sample_rate: f64, secs_per_px: f64) -> S
             1e-3
         };
         fmt_time(sample.max(0.0) / sample_rate, step)
+    } else {
+        readout_samples(sample)
+    }
+}
+
+/// The cursor-readout form of a sample position as a timecode at `frames`,
+/// the label of the frame it is in; a sample count when no rate is known.
+pub(crate) fn readout_timecode(sample: f64, sample_rate: f64, frames: FrameRate) -> String {
+    if sample_rate > 0.0 {
+        timecode::timecode(sample.max(0.0) / sample_rate, frames)
     } else {
         readout_samples(sample)
     }

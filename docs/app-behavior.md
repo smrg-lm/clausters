@@ -1676,7 +1676,9 @@ code that keeps it lives.
   the take in the audio editor, drawn as its mirror there so its marks face
   the views. The views under it draw no strip of their own and count their
   readouts in its unit. View > Ruler (a client's `ruler`) chooses bars and
-  beats, minutes and seconds or samples, recorded nowhere; bars and beats
+  beats, minutes and seconds, samples or a timecode at a standard frame
+  rate (`clausters_core::timing::timecode`, the one rule the clients'
+  `timecode` binds too), recorded nowhere; bars and beats
   are the multitrack's and the roll's default, seconds the audio editor's,
   where bars and beats are refused since a take has no tempo. A press on the
   strip is the window's: a click places the position cursor and Shift and a

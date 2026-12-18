@@ -156,7 +156,7 @@ pub fn window(w: &Window<'_>) -> Value {
     let mut picture = catalogue::waveform(&Waveform {
         channels: Some(w.channels.max(1)),
         measure: w.layers.to_wire(),
-        ruler: w.unit.prop().into(),
+        ruler: w.unit.prop(),
         sample_rate: w.rate,
         // The application decides whether this file reads the transport.
         // Rebuilding a view must not re-enable another file's play cursor.
@@ -190,7 +190,7 @@ pub fn window(w: &Window<'_>) -> Value {
         let mut lane = catalogue::waveform(&Waveform {
             channels: Some(w.channels.max(1)),
             measure: "spectrogram".into(),
-            ruler: w.unit.prop().into(),
+            ruler: w.unit.prop(),
             sample_rate: w.rate,
             ..Waveform::default()
         });

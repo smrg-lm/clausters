@@ -29,6 +29,14 @@ import type { GuiHost, Stage, WindowActivity, WindowProfile } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
 
 /** One leg of a page's block: the change, and the edit that puts it back. */
+/**
+ * **What a window's time ruler counts in**: bars and beats, minutes and
+ * seconds, samples, or a timecode at a standard frame rate, `timecode_` and its
+ * rate (`"timecode_25"`, `"timecode_29_97_drop"`) -- the name after `ruler_` of
+ * the View menu's verb.
+ */
+export type RulerUnit = "beats" | "time" | "samples" | `timecode_${string}`;
+
 export interface Leg {
     forward: unknown;
     backward: unknown;
@@ -579,24 +587,32 @@ export abstract class HostedEditor {
         return this.query("actions");
     }
 
-    /** The unit the window's time ruler counts in, read off its actions. @internal */
+    /**
+     * The unit the window's time ruler counts in, read off its actions: the
+     * name after `ruler_` of the one checked. @internal
+     */
     protected async rulerUnit(): Promise<string> {
         const actions = await this.actions();
-        for (const unit of ["beats", "time", "samples"]) {
-            if (actions[`ruler_${unit}`]?.checked) return unit;
+        for (const [verb, reading] of Object.entries(actions)) {
+            if (verb.startsWith("ruler_") && reading?.checked) return verb.slice("ruler_".length);
         }
         return "";
     }
 
     /**
      * Asks the window's ruler verb for `unit`, resolving once the window has
-     * taken it; a `RangeError`, at once, for no unit. @internal
+     * taken it; a `RangeError` for no unit the window offers. @internal
      */
-    protected chooseRuler(unit: "beats" | "time" | "samples"): Promise<void> {
-        if (unit !== "beats" && unit !== "time" && unit !== "samples") {
-            throw new RangeError(`a ruler counts in "beats", "time" or "samples", not ${JSON.stringify(unit)}`);
+    protected async chooseRuler(unit: RulerUnit): Promise<void> {
+        const actions = await this.actions();
+        if (!(`ruler_${unit}` in actions)) {
+            const units = Object.keys(actions)
+                .filter((v) => v.startsWith("ruler_"))
+                .map((v) => v.slice("ruler_".length))
+                .sort();
+            throw new RangeError(`a ruler counts in one of ${JSON.stringify(units)}, not ${JSON.stringify(unit)}`);
         }
-        return this.verb(`ruler_${unit}`).then(() => undefined);
+        await this.verb(`ruler_${unit}`);
     }
 
     /** How the window's views follow the playing cursor, read off its actions. @internal */

@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 103
+CORE_ABI_VERSION = 104
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -416,6 +416,15 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
     lib.clausters_core_secs_to_samples.argtypes = [ctypes.c_double, ctypes.c_double]
     lib.clausters_core_samples_to_secs.restype = ctypes.c_double
     lib.clausters_core_samples_to_secs.argtypes = [ctypes.c_int64, ctypes.c_double]
+    lib.clausters_core_timecode.restype = ctypes.c_size_t
+    lib.clausters_core_timecode.argtypes = [
+        ctypes.c_double, ctypes.c_double, ctypes.c_bool,
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t,
+    ]
+    lib.clausters_core_timecode_secs.restype = ctypes.c_double
+    lib.clausters_core_timecode_secs.argtypes = [
+        ctypes.POINTER(ctypes.c_ubyte), ctypes.c_size_t, ctypes.c_double, ctypes.c_bool,
+    ]
     lib.clausters_core_unix_to_sample.restype = ctypes.c_int64
     lib.clausters_core_unix_to_sample.argtypes = [
         ctypes.c_double, ctypes.c_double, ctypes.c_int64, ctypes.c_double,
@@ -2988,6 +2997,26 @@ def secs_to_samples(secs: float, sample_rate: float) -> int:
 
 def samples_to_secs(samples: int, sample_rate: float) -> float:
     return lib().clausters_core_samples_to_secs(samples, sample_rate)
+
+
+def timecode(secs: float, fps: float, drop: bool) -> "str | None":
+    """The timecode of ``secs`` at ``fps``, or ``None`` for a rate that is
+    none."""
+    fn = lib().clausters_core_timecode
+    need = fn(secs, fps, drop, None, 0)
+    if need == 0:
+        return None
+    out = (ctypes.c_ubyte * need)()
+    n = fn(secs, fps, drop, out, need)
+    return ctypes.string_at(out, n).decode()
+
+
+def timecode_secs(text: str, fps: float, drop: bool) -> float:
+    """The second a written timecode starts at, NaN for text that is not one
+    or a rate that is none."""
+    raw = text.encode()
+    buf = (ctypes.c_ubyte * max(len(raw), 1)).from_buffer_copy(raw or b"\0")
+    return lib().clausters_core_timecode_secs(buf, len(raw), fps, drop)
 
 
 def unix_to_sample(unix_secs: float, anchor_unix: float, anchor_sample: int, sample_rate: float) -> int:

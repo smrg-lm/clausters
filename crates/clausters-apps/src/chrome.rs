@@ -102,6 +102,18 @@ fn sub(label: &str, entries: Vec<Value>) -> Value {
     json!({"label": label, "menu": entries})
 }
 
+/// **The Ruler submenu**: the units, then the timecodes at each standard
+/// frame rate in a submenu of their own.
+fn ruler_menu(app: App) -> Value {
+    let (units, timecodes) = crate::ruler::VERBS.split_at(crate::ruler::TIMECODE);
+    let mut entries: Vec<Value> = units.iter().map(|(v, _)| entry(app, v)).collect();
+    entries.push(sub(
+        "Timecode",
+        timecodes.iter().map(|(v, _)| entry(app, v)).collect(),
+    ));
+    sub("Ruler", entries)
+}
+
 fn sep() -> Value {
     json!("-")
 }
@@ -589,16 +601,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     }
 
     // what the window's time ruler counts in
-    let mut view = vec![
-        entry(app, "view_all"),
-        sub(
-            "Ruler",
-            crate::ruler::VERBS
-                .iter()
-                .map(|(v, _)| entry(app, v))
-                .collect(),
-        ),
-    ];
+    let mut view = vec![entry(app, "view_all"), ruler_menu(app)];
     // how the views follow the playing cursor over that ruler
     view.push(sub(
         "Follow",

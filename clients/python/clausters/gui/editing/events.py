@@ -438,8 +438,11 @@ class NotesEditor(Marking, SequenceHandler):
     @property
     def ruler(self) -> str:
         """**What the window's time ruler counts in**: ``"beats"`` (bars and
-        beats, through the tempo map), ``"time"`` (minutes and seconds) or
-        ``"samples"`` -- the View menu's Ruler, the window's own and no edit. The roll's ruler is over it, bars and beats until
+        beats, through the tempo map), ``"time"`` (minutes and seconds),
+        ``"samples"``, or a timecode at a standard frame rate,
+        ``"timecode_"`` and its rate (``"timecode_25"``,
+        ``"timecode_29_97_drop"``; `clausters.timecode` writes one) -- the
+        View menu's Ruler, the window's own and no edit. The roll's ruler is over it, bars and beats until
         another is chosen."""
         return self._ruler()
 

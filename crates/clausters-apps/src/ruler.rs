@@ -10,7 +10,8 @@
 //! in its unit.
 //!
 //! **Its unit is the window's**, chosen from the View menu's Ruler or a
-//! client's `ruler`: bars and beats, minutes and seconds, or samples. It is
+//! client's `ruler`: bars and beats, minutes and seconds, samples, or a
+//! timecode at a standard frame rate. It is
 //! window state, like the snap switch: recorded nowhere, and two windows
 //! over one object may count differently.
 //!
@@ -26,7 +27,7 @@
 //! on the right of its take, beside the meter. The view under it keeps no
 //! strip of its own, as the views under a time ruler keep none.
 
-use serde::{Deserialize, Serialize};
+use clausters_core::timing::timecode::FrameRate;
 use serde_json::{Map, Value, json};
 
 /// How tall the row of the strip's ticks is, in logical pixels.
@@ -45,8 +46,7 @@ pub const SPAN_LANE: f64 = 14.0;
 const LANES: [(&str, f64); 2] = [("markers", MARKER_LANE), ("spans", SPAN_LANE)];
 
 /// **What the ruler counts in.**
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Unit {
     /// Bars and beats, through the axis' tempo map.
     #[default]
@@ -55,27 +55,64 @@ pub enum Unit {
     Time,
     /// Samples.
     Samples,
+    /// Hours, minutes, seconds and frames of a frame rate
+    /// (`clausters_core::timing::timecode`).
+    Timecode(FrameRate),
 }
 
-/// **The verbs that choose the unit**, by unit: the View menu's Ruler.
+/// **The verbs that choose the unit**, by unit: the View menu's Ruler, its
+/// timecode at each standard rate in a list of its own ([`TIMECODE`]).
 pub const VERBS: &[(&str, Unit)] = &[
     ("ruler_beats", Unit::Beats),
     ("ruler_time", Unit::Time),
     ("ruler_samples", Unit::Samples),
+    (
+        "ruler_timecode_23_976",
+        Unit::Timecode(FrameRate::STANDARD[0]),
+    ),
+    ("ruler_timecode_24", Unit::Timecode(FrameRate::STANDARD[1])),
+    ("ruler_timecode_25", Unit::Timecode(FrameRate::STANDARD[2])),
+    (
+        "ruler_timecode_29_97",
+        Unit::Timecode(FrameRate::STANDARD[3]),
+    ),
+    (
+        "ruler_timecode_29_97_drop",
+        Unit::Timecode(FrameRate::STANDARD[4]),
+    ),
+    ("ruler_timecode_30", Unit::Timecode(FrameRate::STANDARD[5])),
+    ("ruler_timecode_50", Unit::Timecode(FrameRate::STANDARD[6])),
+    (
+        "ruler_timecode_59_94",
+        Unit::Timecode(FrameRate::STANDARD[7]),
+    ),
+    (
+        "ruler_timecode_59_94_drop",
+        Unit::Timecode(FrameRate::STANDARD[8]),
+    ),
+    ("ruler_timecode_60", Unit::Timecode(FrameRate::STANDARD[9])),
 ];
 
+/// How many of [`VERBS`] come before the timecodes: the units a menu lists
+/// first, the timecodes in a submenu after them.
+pub const TIMECODE: usize = 3;
+
 impl Unit {
-    /// The unit as the host's `ruler` prop spells it.
+    /// **The unit as the host's `ruler` prop and a client spell it**:
+    /// `beats`, `time`, `samples`, or `timecode_` and the rate's key
+    /// (`timecode_25`, `timecode_29_97_drop`) -- the verb's name after
+    /// `ruler_`.
     #[must_use]
-    pub fn prop(self) -> &'static str {
+    pub fn prop(self) -> String {
         match self {
-            Unit::Beats => "beats",
-            Unit::Time => "time",
-            Unit::Samples => "samples",
+            Unit::Beats => "beats".into(),
+            Unit::Time => "time".into(),
+            Unit::Samples => "samples".into(),
+            Unit::Timecode(rate) => format!("timecode_{}", rate.key()),
         }
     }
 
-    /// The unit a name says (`beats`, `time`, `samples`), as a client sets it.
+    /// The unit a name says ([`Unit::prop`]), as a client sets it.
     #[must_use]
     pub fn named(name: &str) -> Option<Unit> {
         VERBS
@@ -106,8 +143,9 @@ impl Unit {
     ///
     /// A name no unit has.
     pub fn parse(name: &str) -> Result<Unit, String> {
-        Unit::named(name)
-            .ok_or_else(|| format!("a ruler counts in beats, time or samples, not {name:?}"))
+        Unit::named(name).ok_or_else(|| {
+            format!("a ruler counts in beats, time, samples or a timecode, not {name:?}")
+        })
     }
 }
 
@@ -359,9 +397,16 @@ mod tests {
     fn a_unit_is_chosen_by_its_verb_or_its_name() {
         for (verb, unit) in VERBS {
             assert_eq!(Unit::of_verb(verb), Some(*unit));
-            assert_eq!(Unit::named(unit.prop()), Some(*unit));
+            assert_eq!(Unit::named(&unit.prop()), Some(*unit));
             assert_eq!(unit.chosen_by(verb), Some(true));
         }
         assert!(Unit::parse("bars").is_err());
+        assert_eq!(
+            Unit::named("timecode_29_97_drop"),
+            Unit::of_verb("ruler_timecode_29_97_drop")
+        );
+        for (verb, unit) in &VERBS[TIMECODE..] {
+            assert_eq!(format!("ruler_{}", unit.prop()), *verb);
+        }
     }
 }

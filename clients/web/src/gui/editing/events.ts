@@ -31,7 +31,7 @@ import { MidiItem } from "../../seq/event.ts";
 import { Timeline } from "../../seq/timeline.ts";
 import type { PlayDestination } from "../../seq/timeline.ts";
 import { Held, HostedEditor, HostedTransport } from "./hosted.ts";
-import type { HostedEditorOptions } from "./hosted.ts";
+import type { HostedEditorOptions, RulerUnit } from "./hosted.ts";
 import { Marking, marking } from "./marking.ts";
 import type { End, Pass } from "./playback.ts";
 
@@ -454,8 +454,10 @@ export class NotesEditor extends SequenceHandler {
 
     /**
      * **What the window's time ruler counts in**: `"beats"` (bars and beats,
-     * through the tempo map), `"time"` (minutes and seconds) or `"samples"` --
-     * the View menu's Ruler, the window's own and no edit. The roll's ruler is over it, bars and beats until another
+     * through the tempo map), `"time"` (minutes and seconds), `"samples"`, or a
+     * timecode at a standard frame rate, `"timecode_"` and its rate
+     * (`"timecode_25"`, `"timecode_29_97_drop"`; `timecode` writes one)
+     * -- the View menu's Ruler, the window's own and no edit. The roll's ruler is over it, bars and beats until another
      * is chosen.
      */
     async ruler(): Promise<string> {
@@ -463,7 +465,7 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /** Sets what the window's time ruler counts in: no edit. */
-    setRuler(unit: "beats" | "time" | "samples"): Promise<void> {
+    setRuler(unit: RulerUnit): Promise<void> {
         return this.chooseRuler(unit);
     }
 

@@ -78,3 +78,28 @@ pub fn unix_to_ntp(unix_secs: f64) -> u64 {
 pub fn unix_to_sample(unix_secs: f64, anchor_unix: f64, anchor_sample: f64, rate: f64) -> f64 {
     osc::unix_to_sample(unix_secs, anchor_unix, anchor_sample as i64, rate) as f64
 }
+
+/// **The timecode of the instant `secs`** at `fps` frames a second, counted
+/// drop frame where `drop`: `HH:MM:SS:FF` (`HH:MM:SS;FF` drop frame).
+///
+/// # Errors
+/// A rate that is none: a rate is a whole number or 1000/1001 of one, drop
+/// frame a slowed multiple of 30's alone.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn timecode(secs: f64, fps: f64, drop: bool) -> Result<String, JsError> {
+    let rate = clausters_core::timing::timecode::FrameRate::new(fps, drop)
+        .ok_or_else(|| JsError::new(&format!("no frame rate is {fps} frames a second here")))?;
+    Ok(clausters_core::timing::timecode::timecode(secs, rate))
+}
+
+/// **The second a written timecode starts at** at `fps` frames a second,
+/// drop frame where `drop`; NaN for text that is not one, or a rate that is
+/// none.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn timecode_secs(text: &str, fps: f64, drop: bool) -> f64 {
+    clausters_core::timing::timecode::FrameRate::new(fps, drop)
+        .and_then(|rate| clausters_core::timing::timecode::parse(text, rate))
+        .unwrap_or(f64::NAN)
+}

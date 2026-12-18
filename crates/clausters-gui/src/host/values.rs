@@ -24,6 +24,10 @@ pub enum Ruler {
     /// `tempo`/`beat_at`/`quant` props (falls back to sample counts when no
     /// rate or tempo is known).
     Beats,
+    /// Timecode, `HH:MM:SS:FF` at a frame rate
+    /// (`clausters_core::timing::timecode`): `timecode_` and the rate's key,
+    /// `timecode_25`, `timecode_29_97_drop`.
+    Timecode(clausters_core::timing::timecode::FrameRate),
     /// No ruler strip at all.
     Off,
 }

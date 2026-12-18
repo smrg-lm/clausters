@@ -152,6 +152,8 @@ reloads.
 | `clausters_core_secs_to_beats` | `secs_to_beats` | |
 | `clausters_core_secs_to_samples` | `secs_to_samples` | |
 | `clausters_core_samples_to_secs` | `samples_to_secs` | |
+| `clausters_core_timecode` | `timecode` | `idiom` — the timecode of an instant at a frame rate, `HH:MM:SS:FF`; C fills a buffer and answers 0 for a rate that is none, wasm returns the string and throws for one |
+| `clausters_core_timecode_secs` | `timecode_secs` | the second a written timecode starts at; NaN on both sides for text that is not one |
 | `clausters_core_unix_to_sample` | `unix_to_sample` | |
 | `clausters_core_quant_delay` | `quant_delay` | |
 | `clausters_core_bar` | `bar` | |

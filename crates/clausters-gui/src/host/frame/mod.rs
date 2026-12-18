@@ -290,6 +290,7 @@ pub(crate) fn rows_clip(clip: Option<Rect>, rect: Rect, body: Rect) -> Rect {
 pub(crate) fn time_unit(editor: &EditorProps) -> TimeUnit<'_> {
     match editor.ruler {
         Ruler::Samples => TimeUnit::Samples,
+        Ruler::Timecode(rate) => TimeUnit::Timecode(rate),
         Ruler::Beats => TimeUnit::Beats {
             tempo: editor.tempo,
             beat_at: editor.beat_at,

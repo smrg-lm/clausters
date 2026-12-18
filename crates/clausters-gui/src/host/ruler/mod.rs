@@ -29,8 +29,8 @@ mod tests;
 pub(crate) use draw::{Look, Shared};
 pub(crate) use scale::{
     Scale, Tick, TimeUnit, axis_floor, bars_in, display_to_hz, fmt_decimal, hz_to_display,
-    note_readout, readout_amp, readout_beats, readout_samples, readout_time, readout_value,
-    scale_tag, tuning_of,
+    note_readout, readout_amp, readout_beats, readout_samples, readout_time, readout_timecode,
+    readout_value, scale_tag, tuning_of,
 };
 
 use crate::host::values::RulerDir;

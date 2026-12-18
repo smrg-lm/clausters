@@ -83,7 +83,9 @@
  *
  * The free conversions beside it are the rest of the time seam every client
  * shares -- the beat grid (`bar`, `beatInBar`, `quantDelay`) and the sample axis
- * (`secsToSamples`, `samplesToSecs`) -- re-exported here so the whole of "what
+ * (`secsToSamples`, `samplesToSecs`), and timecode, the hours, minutes, seconds
+ * and frames of a frame rate (`timecode`, `timecodeSecs`) -- re-exported here so
+ * the whole of "what
  * time is it, in which unit" reads from one import.
  */
 
@@ -94,6 +96,8 @@ import {
     quant_delay as coreQuantDelay,
     samples_to_secs as coreSamplesToSecs,
     secs_to_samples as coreSecsToSamples,
+    timecode as coreTimecode,
+    timecode_secs as coreTimecodeSecs,
     TempoMap as CoreTempoMap,
 } from "../core/clausters_core_web.js";
 
@@ -394,4 +398,55 @@ export function secsToSamples(secs: number, sampleRate: number): number {
 export function samplesToSecs(samples: number, sampleRate: number): number {
     requireCore("samplesToSecs");
     return coreSamplesToSecs(samples, sampleRate);
+}
+
+/**
+ * **The timecode of the instant `secs`** at `fps` frames a second:
+ * `HH:MM:SS:FF`, the label of the frame the clock is in.
+ *
+ * `fps` is a whole number (24, 25, 30, 50, 60) or one slowed by 1000/1001
+ * (23.976, 29.97, 59.94), which still counts its frames by the whole number.
+ * `drop` counts a slowed multiple of 30 **drop frame**, skipping two labels a
+ * minute (four at 59.94) but each tenth so the count keeps with the clock,
+ * written `HH:MM:SS;FF`. The hours count on past 24, and a time before zero has
+ * a minus sign.
+ *
+ * ```ts
+ * timecode(3723.2, 25);          // "01:02:03:05"
+ * timecode(3600.0, 29.97, true); // "01:00:00;00"
+ * ```
+ *
+ * Throws a `RangeError` for a rate that is none.
+ */
+export function timecode(secs: number, fps: number, drop = false): string {
+    requireCore("timecode");
+    try {
+        return coreTimecode(secs, fps, drop);
+    } catch {
+        throw new RangeError(noRate(fps, drop));
+    }
+}
+
+/**
+ * **The second a written timecode starts at** at `fps` frames a second: the
+ * inverse of {@link timecode}. `HH:MM:SS:FF`, or fewer fields counted from the
+ * frames (`SS:FF`, `MM:SS:FF`), separated by `:`, `;` or `.`; a label a
+ * drop-frame count skips reads as the first one it keeps.
+ *
+ * Throws a `RangeError` for text that is not a timecode at that rate (a frame
+ * past the rate, a minute or a second past 59) and for a rate that is none.
+ */
+export function timecodeSecs(text: string, fps: number, drop = false): number {
+    timecode(0, fps, drop);
+    const secs = coreTimecodeSecs(String(text), fps, drop);
+    if (Number.isNaN(secs)) {
+        throw new RangeError(`${JSON.stringify(text)} is not a timecode at ${fps} frames a second`);
+    }
+    return secs;
+}
+
+function noRate(fps: number, drop: boolean): string {
+    return drop
+        ? `drop frame counts 29.97 or 59.94 frames a second, not ${fps}`
+        : `a frame rate is a whole number or 1000/1001 of one, not ${fps}`;
 }

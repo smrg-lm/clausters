@@ -333,6 +333,7 @@ impl Notes {
         let s = nav.start + nav.len * ((cx - grid.x as f64) / grid.w.max(1.0) as f64);
         let time = match self.editor.ruler {
             Ruler::Samples => ruler::readout_samples(s),
+            Ruler::Timecode(frames) => ruler::readout_timecode(s, rate, frames),
             Ruler::Beats => ruler::readout_beats(
                 s,
                 rate,

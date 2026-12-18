@@ -28,6 +28,7 @@ import { Segment } from "../../segments.ts";
 import type { GuiHost, Stage } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
 import { Held, HostedEditor } from "./hosted.ts";
+import type { RulerUnit } from "./hosted.ts";
 
 /** The containers a part of a list reads in place. */
 const STREAMED = ["wav", "w64", "rf64"];
@@ -593,8 +594,10 @@ export class AudioEditor extends HostedEditor {
 
     /**
      * **What the window's time ruler counts in**: `"beats"` (bars and beats,
-     * through the tempo map), `"time"` (minutes and seconds) or `"samples"` --
-     * the View menu's Ruler, the window's own and no edit. A take's ruler is under it, seconds until another is
+     * through the tempo map), `"time"` (minutes and seconds), `"samples"`, or a
+     * timecode at a standard frame rate, `"timecode_"` and its rate
+     * (`"timecode_25"`, `"timecode_29_97_drop"`; `timecode` writes one)
+     * -- the View menu's Ruler, the window's own and no edit. A take's ruler is under it, seconds until another is
      * chosen; a take has no tempo, so `"beats"` is refused with why.
      */
     async ruler(): Promise<string> {
@@ -602,7 +605,7 @@ export class AudioEditor extends HostedEditor {
     }
 
     /** Sets what the window's time ruler counts in: no edit. */
-    setRuler(unit: "beats" | "time" | "samples"): Promise<void> {
+    setRuler(unit: RulerUnit): Promise<void> {
         return this.chooseRuler(unit);
     }
 

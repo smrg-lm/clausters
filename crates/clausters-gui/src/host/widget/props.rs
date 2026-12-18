@@ -78,6 +78,13 @@ impl Align {
 }
 
 impl Ruler {
+    /// The timecode a `ruler` prop names: `timecode_` and a standard rate's
+    /// key (`timecode_25`, `timecode_29_97_drop`).
+    fn timecode(name: &str) -> Option<Ruler> {
+        let key = name.strip_prefix("timecode_")?;
+        clausters_core::timing::timecode::FrameRate::keyed(key).map(Ruler::Timecode)
+    }
+
     pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> Ruler {
         Self::parse_with(props, Ruler::Time)
     }
@@ -93,7 +100,7 @@ impl Ruler {
                 Some("samples") => Ruler::Samples,
                 Some("beats") => Ruler::Beats,
                 Some("off") | Some("none") => Ruler::Off,
-                Some(_) => Ruler::Time,
+                Some(name) => Ruler::timecode(name).unwrap_or(Ruler::Time),
                 None => match truthy(v) {
                     Some(false) => Ruler::Off,
                     _ => Ruler::Time,
@@ -108,6 +115,9 @@ impl Ruler {
             Some("beats") => *self = Ruler::Beats,
             Some("off") | Some("none") => *self = Ruler::Off,
             Some("time") => *self = Ruler::Time,
+            Some(name) if Ruler::timecode(name).is_some() => {
+                *self = Ruler::timecode(name).unwrap_or(Ruler::Time);
+            }
             // The live views' on/off spelling.
             None => match truthy(v) {
                 Some(b) => *self = if b { Ruler::Time } else { Ruler::Off },

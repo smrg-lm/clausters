@@ -1,6 +1,7 @@
 //! Beats, seconds, samples and NTP timetags -- the conversions every client must agree on.
 
 use super::*;
+use clausters_core::timing::timecode;
 
 /// Seconds at `beats` for the affine clock `(tempo, base_beats, base_seconds)`.
 #[unsafe(no_mangle)]
@@ -87,6 +88,52 @@ pub extern "C" fn clausters_core_unix_to_ntp(unix_secs: f64) -> u64 {
     clausters_core::wire::osc::timetag_bits(clausters_core::wire::osc::unix_to_ntp(unix_secs))
 }
 
+/// **The timecode of the instant `secs`** at `fps` frames a second, counted
+/// drop frame where `drop` (`HH:MM:SS:FF`, `HH:MM:SS;FF` drop frame), written
+/// into `out` as UTF-8: size-then-fill, the byte count it needs returned.
+/// 0, and nothing written, for a rate that is none (a rate is a whole number
+/// or 1000/1001 of one, drop frame a slowed multiple of 30's alone).
+///
+/// # Safety
+/// `out` must be null or writable for `out_cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_core_timecode(
+    secs: f64,
+    fps: f64,
+    drop: bool,
+    out: *mut u8,
+    out_cap: usize,
+) -> usize {
+    let Some(rate) = timecode::FrameRate::new(fps, drop) else {
+        return 0;
+    };
+    let text = timecode::timecode(secs, rate);
+    // SAFETY: forwarded from this function's own contract.
+    unsafe { out::fill(text.as_bytes(), out, out_cap) }
+}
+
+/// **The second a written timecode starts at** at `fps` frames a second,
+/// drop frame where `drop`: `HH:MM:SS:FF`, or fewer fields counted from the
+/// frames. NaN for text that is not one, or a rate that is none.
+///
+/// # Safety
+/// `text` must be null or readable for `len` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_core_timecode_secs(
+    text: *const u8,
+    len: usize,
+    fps: f64,
+    drop: bool,
+) -> f64 {
+    // SAFETY: forwarded from this function's own contract.
+    let Some(text) = (unsafe { out::text(text, len) }) else {
+        return f64::NAN;
+    };
+    timecode::FrameRate::new(fps, drop)
+        .and_then(|rate| timecode::parse(&text, rate))
+        .unwrap_or(f64::NAN)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,5 +158,25 @@ mod tests {
         }
         assert!((clausters_core_hz_to_mel(1000.0) - 1000.0).abs() < 0.1);
         assert!((clausters_core_hz_to_bark(1000.0) - 8.53).abs() < 0.05);
+    }
+
+    #[test]
+    fn a_timecode_crosses_the_boundary_both_ways() {
+        let mut buf = [0u8; 32];
+        let n =
+            unsafe { clausters_core_timecode(3600.0, 29.97, true, buf.as_mut_ptr(), buf.len()) };
+        assert_eq!(&buf[..n], b"01:00:00;00");
+        assert_eq!(
+            unsafe { clausters_core_timecode(1.0, 30.0, true, buf.as_mut_ptr(), buf.len()) },
+            0,
+            "no drop frame at 30"
+        );
+        let text = b"00:00:01:12";
+        let secs = unsafe { clausters_core_timecode_secs(text.as_ptr(), text.len(), 25.0, false) };
+        assert!((secs - 1.48).abs() < 1e-12);
+        let bad = b"00:00:01:25";
+        assert!(
+            unsafe { clausters_core_timecode_secs(bad.as_ptr(), bad.len(), 25.0, false) }.is_nan()
+        );
     }
 }

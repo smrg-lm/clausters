@@ -1500,3 +1500,53 @@ fn a_strip_is_reserved_off_the_side_it_stands_on() {
         );
     }
 }
+
+/// **A timecode ruler labels whole frames**: `HH:MM:SS:FF` at its rate, a
+/// tick on each label it shows and none crowding the next; zoomed in it
+/// reaches single frames, zoomed out whole minutes. A drop-frame count's
+/// minute that skips its first labels is ticked on the first one it keeps.
+#[test]
+fn a_timecode_ruler_labels_whole_frames_at_its_rate() {
+    use clausters_core::timing::timecode::FrameRate;
+    let m = Metrics::default();
+    let rate = 48_000.0;
+    let pal = TimeUnit::Timecode(FrameRate::new(25.0, false).unwrap());
+    // a quarter second over 600 px: frames
+    let ticks = time_ticks(0.0, rate / 4.0, 600.0, rate, pal, &m);
+    assert_no_h_collisions(&ticks, 600.0, "a quarter second");
+    let labels: Vec<&str> = ticks.iter().filter_map(|t| t.label.as_deref()).collect();
+    assert!(labels.contains(&"00:00:00:00"), "{labels:?}");
+    assert!(
+        labels.iter().all(|l| l.starts_with("00:00:00:")),
+        "{labels:?}"
+    );
+    // the tick of 00:00:00:05 stands where the fifth frame starts
+    let five = ticks
+        .iter()
+        .find(|t| t.label.as_deref() == Some("00:00:00:05"));
+    if let Some(five) = five {
+        assert!((five.frac - (5.0 / 25.0) / 0.25).abs() < 1e-9);
+    }
+    // ten minutes over 600 px: whole seconds or more, never frames
+    let ticks = time_ticks(0.0, 600.0 * rate, 600.0, rate, pal, &m);
+    assert_no_h_collisions(&ticks, 600.0, "ten minutes");
+    assert!(
+        ticks
+            .iter()
+            .filter_map(|t| t.label.as_deref())
+            .all(|l| l.ends_with(":00")),
+        "{ticks:?}"
+    );
+    // around a minute of 29.97 drop frame, the minute's tick reads ;02
+    let ntsc = FrameRate::new(29.97, true).unwrap();
+    let start = 59.5 * rate;
+    let ticks = time_ticks(start, rate, 900.0, rate, TimeUnit::Timecode(ntsc), &m);
+    let labels: Vec<&str> = ticks.iter().filter_map(|t| t.label.as_deref()).collect();
+    assert!(
+        labels.iter().all(|l| !l.ends_with("01:00;00")),
+        "{labels:?}"
+    );
+    assert!(labels.contains(&"00:01:00;02"), "{labels:?}");
+    // a second of the clock is 29.97 frames: still the 29th
+    assert_eq!(readout_timecode(rate, rate, ntsc), "00:00:00;29");
+}

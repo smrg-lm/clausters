@@ -85,9 +85,13 @@ inverting is the operation a clock cannot pay for on every read.
 
 The free conversions beside it are the rest of the time seam every client
 shares -- the beat grid (`bar`, `beat_in_bar`, `quant_delay`) and the sample
-axis (`secs_to_samples`, `samples_to_secs`) -- re-exported here so the whole of
-"what time is it, in which unit" reads from one import.
+axis (`secs_to_samples`, `samples_to_secs`), and timecode, the hours,
+minutes, seconds and frames of a frame rate (`timecode`, `timecode_secs`) --
+re-exported here so the whole of "what time is it, in which unit" reads from
+one import.
 """
+
+import math
 
 from .. import _native
 from .._native import TempoMap
@@ -99,6 +103,8 @@ __all__ = [
     "quant_delay",
     "secs_to_samples",
     "samples_to_secs",
+    "timecode",
+    "timecode_secs",
 ]
 
 
@@ -139,3 +145,52 @@ def samples_to_secs(samples: int, sample_rate: float) -> float:
     """A sample count -> seconds at ``sample_rate`` -- the inverse of
     `secs_to_samples`."""
     return _native.samples_to_secs(int(samples), float(sample_rate))
+
+
+def timecode(secs: float, fps: float, drop: bool = False) -> str:
+    """**The timecode of the instant ``secs``** at ``fps`` frames a second:
+    ``HH:MM:SS:FF``, the label of the frame the clock is in.
+
+    ``fps`` is a whole number (24, 25, 30, 50, 60) or one slowed by
+    1000/1001 (23.976, 29.97, 59.94), which still counts its frames by the
+    whole number. ``drop`` counts a slowed multiple of 30 **drop frame**,
+    skipping two labels a minute (four at 59.94) but each tenth so the count
+    keeps with the clock, written ``HH:MM:SS;FF``. The hours count on past
+    24, and a time before zero has a minus sign.
+
+    ```python
+    timecode(3723.2, 25)          # '01:02:03:05'
+    timecode(3600.0, 29.97, True) # '01:00:00;00'
+    ```
+
+    Raises `ValueError` for a rate that is none.
+    """
+    text = _native.timecode(float(secs), float(fps), bool(drop))
+    if text is None:
+        raise ValueError(_no_rate(fps, drop))
+    return text
+
+
+def timecode_secs(text: str, fps: float, drop: bool = False) -> float:
+    """**The second a written timecode starts at** at ``fps`` frames a
+    second: the inverse of `timecode`. ``HH:MM:SS:FF``, or fewer fields
+    counted from the frames (``SS:FF``, ``MM:SS:FF``), separated by ``:``,
+    ``;`` or ``.``; a label a drop-frame count skips reads as the first one
+    it keeps.
+
+    Raises `ValueError` for text that is not a timecode at that rate (a
+    frame past the rate, a minute or a second past 59) and for a rate that
+    is none.
+    """
+    if _native.timecode(0.0, float(fps), bool(drop)) is None:
+        raise ValueError(_no_rate(fps, drop))
+    secs = _native.timecode_secs(str(text), float(fps), bool(drop))
+    if math.isnan(secs):
+        raise ValueError(f"{text!r} is not a timecode at {fps} frames a second")
+    return secs
+
+
+def _no_rate(fps: float, drop: bool) -> str:
+    if drop:
+        return f"drop frame counts 29.97 or 59.94 frames a second, not {fps}"
+    return f"a frame rate is a whole number or 1000/1001 of one, not {fps}"

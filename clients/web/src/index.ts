@@ -90,6 +90,8 @@ export {
     samplesToSecs,
     secsToSamples,
     tempoEnv,
+    timecode,
+    timecodeSecs,
     tempoSegments } from "./base/time.ts";
 export type { CurveSpec, TempoChange, TempoEnvelope, TimeUnit } from "./base/time.ts";
 export { Routine } from "./base/stream.ts";
