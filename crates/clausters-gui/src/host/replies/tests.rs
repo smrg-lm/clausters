@@ -671,7 +671,7 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
     let (hann, gain) = clausters_core::analysis::stft::analysis_window(512);
     let (mut w, mut sp, mut col) = (vec![0.0; 512], vec![0.0; 256], vec![0.0; 256]);
     for c in 0..stft.n_frames() {
-        let mut want = vec![0u8; 256];
+        let mut mean = clausters_core::analysis::stft::PowerMean::new(256);
         let end = ((c + 1) * span.hop).min(2 * frames).max(c * span.hop + 1);
         for first in (c * span.hop..end).step_by(grid) {
             let frame: Vec<f32> = match inside(first) {
@@ -687,10 +687,13 @@ fn a_lists_spectrogram_is_analyzed_from_its_files_over_the_span_shown() {
             clausters_core::analysis::stft::column_into(
                 &frame, &hann, gain, &mut w, &mut sp, &mut col,
             );
-            for (o, m) in want.iter_mut().zip(&col) {
-                *o = (*o).max(clausters_core::analysis::stft::quantize(*m));
-            }
+            let bytes: Vec<u8> = col
+                .iter()
+                .map(|m| clausters_core::analysis::stft::quantize(*m))
+                .collect();
+            mean.add_bytes(&bytes, 1.0, 1.0);
         }
+        let want = mean.bytes();
         let got: Vec<u8> = stft
             .column(c)
             .iter()

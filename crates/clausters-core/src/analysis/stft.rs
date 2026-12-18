@@ -159,13 +159,13 @@ pub struct Stft {
     head: usize,
     /// **The time pyramid** of a stored transform, built for the view that
     /// draws it ([`Stft::build_pyramid`]): level `l` (index `l - 1`) holds a
-    /// column for every `2^l` of the transform's own, each bin the **largest**
-    /// of the columns it stands for, quantized as the texture stores them.
+    /// column for every `2^l` of the transform's own, each bin the **mean
+    /// power** of the columns it stands for ([`PowerMean`]), quantized as the
+    /// texture stores them.
     ///
-    /// The same reduction a peak pyramid makes of a signal, for the same
-    /// reason: zoomed out, a pixel column stands for many frames, and what it
-    /// has to show is what happened in them -- a click included -- rather than
-    /// whichever two of them a sampler landed between.
+    /// Zoomed out, a pixel column stands for many frames, and what it has to
+    /// show is their energy, rather than whichever two of them a sampler
+    /// landed between.
     levels: Vec<Vec<u8>>,
     /// **The sample its first frame starts at**: `0` for a transform of a
     /// whole signal, and where the span begins for one of a span
@@ -186,6 +186,91 @@ pub struct Stft {
 /// A magnitude as a texture stores it: one byte of the normalized range.
 pub fn quantize(m: f32) -> u8 {
     (m.clamp(0.0, 1.0) * 255.0).round() as u8
+}
+
+/// **The power a normalized magnitude stands for**: its decibels, from
+/// [`REF_FLOOR`] at `0` to full scale at `1`, as a power.
+pub fn power_of(m: f32) -> f32 {
+    10f32.powf(REF_FLOOR * (1.0 - m.clamp(0.0, 1.0)) / 10.0)
+}
+
+/// The normalized magnitude of a power ([`power_of`] the other way).
+pub fn magnitude_of_power(p: f32) -> f32 {
+    ((10.0 * p.max(f32::MIN_POSITIVE).log10() - REF_FLOOR) / -REF_FLOOR).clamp(0.0, 1.0)
+}
+
+/// The power each stored byte stands for, read once.
+fn byte_powers() -> &'static [f32; 256] {
+    static POWERS: std::sync::OnceLock<[f32; 256]> = std::sync::OnceLock::new();
+    POWERS.get_or_init(|| std::array::from_fn(|b| power_of(b as f32 / 255.0)))
+}
+
+/// **Columns folded in time by their mean power**, bin by bin: what a
+/// column standing for many of a transform's shows. A mean of the power
+/// rather than of the decibels, so a level read off it is the energy of the
+/// span; and not the largest of them, which reads a span of noise as loud
+/// as its loudest instant, the more so the more columns it stands for, so
+/// the same sound grew brighter as a view zoomed out. A brief event in a
+/// long span is lowered by the share of it it fills.
+#[derive(Clone, Debug)]
+pub struct PowerMean {
+    sums: Vec<f32>,
+    weight: f32,
+}
+
+impl PowerMean {
+    /// A fold of columns `bins` long, nothing in it.
+    pub fn new(bins: usize) -> Self {
+        Self {
+            sums: vec![0.0; bins],
+            weight: 0.0,
+        }
+    }
+
+    /// Empties it.
+    pub fn clear(&mut self) {
+        self.sums.fill(0.0);
+        self.weight = 0.0;
+    }
+
+    /// The weight folded so far.
+    pub fn weight(&self) -> f32 {
+        self.weight
+    }
+
+    /// Folds in a stored column standing for `weight` of the span, its power
+    /// scaled by `gain` (a fade over it).
+    pub fn add_bytes(&mut self, column: &[u8], weight: f32, gain: f32) {
+        let powers = byte_powers();
+        for (s, b) in self.sums.iter_mut().zip(column) {
+            *s += weight * gain * powers[usize::from(*b)];
+        }
+        self.weight += weight;
+    }
+
+    /// Folds in a column of normalized magnitudes standing for `weight`.
+    pub fn add_magnitudes(&mut self, column: &[f32], weight: f32) {
+        for (s, m) in self.sums.iter_mut().zip(column) {
+            *s += weight * power_of(*m);
+        }
+        self.weight += weight;
+    }
+
+    /// **The mean column**, stored, into `out`: the floor where nothing was
+    /// folded.
+    pub fn bytes_into(&self, out: &mut [u8]) {
+        let weight = self.weight.max(f32::MIN_POSITIVE);
+        for (o, s) in out.iter_mut().zip(&self.sums) {
+            *o = quantize(magnitude_of_power(s / weight));
+        }
+    }
+
+    /// The mean column, stored.
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = vec![0u8; self.sums.len()];
+        self.bytes_into(&mut out);
+        out
+    }
 }
 
 impl Stft {
@@ -415,24 +500,19 @@ impl Stft {
             let next = frames.div_ceil(2);
             let mut level = vec![0u8; next * bins];
             let below = self.levels.last();
+            let mut mean = PowerMean::new(bins);
             for (f, out) in level.chunks_exact_mut(bins).enumerate() {
+                mean.clear();
                 for k in [2 * f, 2 * f + 1] {
                     if k >= frames {
                         continue;
                     }
                     match below {
-                        Some(texels) => {
-                            for (o, m) in out.iter_mut().zip(&texels[k * bins..(k + 1) * bins]) {
-                                *o = (*o).max(*m);
-                            }
-                        }
-                        None => {
-                            for (o, m) in out.iter_mut().zip(self.column(k)) {
-                                *o = (*o).max(quantize(*m));
-                            }
-                        }
+                        Some(texels) => mean.add_bytes(&texels[k * bins..(k + 1) * bins], 1.0, 1.0),
+                        None => mean.add_magnitudes(self.column(k), 1.0),
                     }
                 }
+                mean.bytes_into(out);
             }
             frames = next;
             self.levels.push(level);
@@ -706,20 +786,25 @@ mod tests {
         assert_eq!(max_frames(1 << 16), MIN_FRAMES);
     }
 
-    /// **A level of the pyramid keeps what happened in the frames it stands
-    /// for.** One loud frame in a quiet transform is in every level above it,
-    /// at the column that covers it and at full height -- which is what a
-    /// zoomed-out picture has to show of a click.
+    /// **Each level of the pyramid is the mean power of the frames it stands
+    /// for.** One loud frame in a quiet transform is in every level above
+    /// it, at the column that covers it, lowered by the share of the column
+    /// it fills (about 3 dB a level), and nowhere else; a steady level is
+    /// the same at every level, so a view zoomed out reads the sound as it
+    /// reads it zoomed in.
     #[test]
-    fn the_pyramid_keeps_a_frame_s_peak_in_every_level() {
+    fn the_pyramid_keeps_the_mean_power_of_its_frames() {
         let (frames, bins) = (2000usize, 8usize);
-        let mut stft = Stft::rolling(1, bins, 64, 2 * bins, 48_000.0);
-        // A stored transform, written by hand: silence, and frame 1234 full.
-        stft.capacity = 0;
-        stft.n_frames = frames;
-        stft.mags = vec![0.0; frames * bins];
-        stft.mags[1234 * bins..1235 * bins].fill(1.0);
-        stft.build_pyramid();
+        let stored = |fill: &dyn Fn(usize) -> f32| {
+            let mut stft = Stft::rolling(1, bins, 64, 2 * bins, 48_000.0);
+            // A stored transform, written by hand.
+            stft.capacity = 0;
+            stft.n_frames = frames;
+            stft.mags = (0..frames * bins).map(|i| fill(i / bins)).collect();
+            stft.build_pyramid();
+            stft
+        };
+        let mut stft = stored(&|f| if f == 1234 { 1.0 } else { 0.0 });
         assert!(stft.levels() >= 2);
         let mut col = vec![0u8; bins];
         let mut at = frames;
@@ -728,9 +813,10 @@ mod tests {
             assert_eq!(stft.level_frames(level), at, "each level halves the frames");
             let k = 1234 >> level;
             stft.level_column(level, k, &mut col);
+            let want = quantize(magnitude_of_power(1.0 / (1 << level) as f32));
             assert!(
-                col.iter().all(|q| *q == 255),
-                "level {level} keeps the click"
+                col.iter().all(|q| q.abs_diff(want) <= 1),
+                "level {level} keeps the click's share: {col:?}, {want}"
             );
             stft.level_column(level, k + 1, &mut col);
             assert!(col.iter().all(|q| *q == 0), "and only where it was");
@@ -738,6 +824,15 @@ mod tests {
         assert!(stft.level_frames(stft.levels()) <= 256);
         stft.build_pyramid();
         assert_eq!(stft.level_frames(1), frames.div_ceil(2), "built once");
+        // a steady level is the same at every level
+        let steady = stored(&|_| 0.6);
+        for level in 1..=steady.levels() {
+            steady.level_column(level, 3, &mut col);
+            assert!(
+                col.iter().all(|q| q.abs_diff(quantize(0.6)) <= 1),
+                "level {level}"
+            );
+        }
     }
 
     #[test]

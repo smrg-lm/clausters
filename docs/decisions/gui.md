@@ -3763,3 +3763,31 @@ ask.
 
 The format's head now says which analysis a file keeps (version 2); a
 summary of version 1 is unusable and is made again where a view asks for it.
+
+## A spectrogram's column is the mean power of its windows (2026-12-18)
+
+*Revises "A spectrogram is as long as its take, and the card sees a window
+of it" (the levels keep the peak) and "A list's spectrogram is analyzed where
+it is looked at" (a column is each bin's largest).* A column standing for
+many windows kept each bin's largest over them, as a peak pyramid keeps a
+signal's extremes. Over a four-minute stereo take seen whole, a column stood
+for about 47 windows, and their largest was 12 dB above one window in the
+lowest band and 19 dB in the highest, where the mean of their power was 6
+and 9 dB above: a band that fluctuates (noise, cymbals, the highs) was drawn
+far louder than its energy, louder than steady tones beside it, and louder
+the further the view zoomed out, since a pixel then stands for more windows.
+Over a range of 110 dB the highs came out as bright as the lows.
+
+**A column is now the mean power of what it stands for**
+(`clausters_core::analysis::stft::PowerMean`), wherever time is folded: the
+windows of a summary's finest column and of a list's wide column, each level
+of a summary and of a stored transform's pyramid, the blocks and parts a
+column is composed from (a fade a gain on the power), and the columns under
+a pixel in the shader. The mean is of the power and not of the decibels,
+which is how the field averages a spectrum. Across frequency a pixel over
+several bins still shows the largest, so a tone narrower than a pixel stays
+lit. What it costs is the peak: a brief event in a long column is lowered by
+the share of it it fills (about 17 dB for one window in 47), so a loud click
+still shows zoomed out, dimmer, and at full level once the view is close
+enough. The summary's format is version 3: one of version 2 holds the
+largest and is made again where a view keeps its analysis.

@@ -624,8 +624,8 @@ fn summary_beside(
 
 /// **A zoomed-out spectrogram of a list is read from its files' spectral
 /// summaries, with no sample**: a column of the view is, for each part it
-/// crosses, the largest of the summary's columns whose middle falls in what
-/// the part plays there, a fade lowering what its part gives; and where a
+/// crosses, the mean power of the summary's columns whose middle falls in
+/// what the part plays there, a fade lowering what its part gives; and where a
 /// file has no summary the same columns are analyzed from the samples.
 #[test]
 fn a_zoomed_out_spectrogram_is_read_from_the_spectral_summaries() {
@@ -669,7 +669,7 @@ fn a_zoomed_out_spectrogram_is_read_from_the_spectral_summaries() {
     for c in 0..columns {
         let (a, b) = (c * hop, ((c + 1) * hop).min(edited.frames));
         for ch in 0..channels {
-            let mut want = vec![0u8; BINS];
+            let mut want = clausters_core::analysis::stft::PowerMean::new(BINS);
             for p in &parts {
                 let s = &p.span;
                 let (pa, pb) = (a.max(s.start()), b.min(s.end()));
@@ -697,17 +697,22 @@ fn a_zoomed_out_spectrogram_is_read_from_the_spectral_summaries() {
                     (20.0 * g.log10() / clausters_core::analysis::stft::REF_FLOOR * 255.0).round()
                         as u8
                 };
+                let gain = clausters_core::analysis::stft::power_of(1.0 - f32::from(shift) / 255.0);
                 for k in k0..k1 {
-                    for (w, m) in want.iter_mut().zip(kept.column(ch, 0, k)) {
-                        *w = (*w).max(m.saturating_sub(shift));
-                    }
+                    want.add_bytes(kept.column(ch, 0, k), 1.0, gain);
                 }
             }
+            // the mean of the finest columns, which the answer folds through
+            // the levels above, each a byte apiece: within a step or two
+            let want = want.bytes();
             let at = (c * channels + ch) * BINS;
-            assert_eq!(
-                &got[at..at + BINS],
-                want.as_slice(),
-                "column {c} channel {ch}"
+            assert!(
+                got[at..at + BINS]
+                    .iter()
+                    .zip(&want)
+                    .all(|(g, w)| g.abs_diff(*w) <= 2),
+                "column {c} channel {ch}: {:?} {want:?}",
+                &got[at..at + BINS]
             );
         }
     }

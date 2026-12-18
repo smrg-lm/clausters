@@ -8,7 +8,7 @@
 //! reads each stretch's samples a block at a time with the reads it already
 //! makes for the answerer ([`Stretch::next_read`]), folds each block in
 //! ([`Stretch::feed`]), lays the stretches' columns out as the file and
-//! folds the levels above ([`assemble`]), writes it beside the file's peaks,
+//! folds the levels above by their mean power ([`assemble`]), writes it beside the file's peaks,
 //! and tells the answerer ([`super::answer::Answerer::built`]). A stretch
 //! reads from the first frame of its first window, so the stretches are
 //! independent of each other: natively each has a thread, and the summary of
@@ -171,22 +171,17 @@ pub fn assemble(order: &BuildOrder, stretches: Vec<Vec<u8>>) -> Vec<u8> {
             bytes[at..at + bins].copy_from_slice(channel);
         }
     }
-    let mut pair = vec![0u8; bins];
     for c in 0..head.channels {
         for level in 1..head.lens.len() {
-            for k in 0..head.lens[level] {
-                pair.fill(0);
-                for j in [2 * k, 2 * k + 1] {
-                    if j < head.lens[level - 1] {
-                        let at = head.offset(c, level - 1, j) as usize;
-                        for (p, m) in pair.iter_mut().zip(&bytes[at..at + bins]) {
-                            *p = (*p).max(*m);
-                        }
-                    }
-                }
-                let at = head.offset(c, level, k) as usize;
-                bytes[at..at + bins].copy_from_slice(&pair);
-            }
+            // the level below ends where this one begins
+            let below = head.offset(c, level - 1, 0) as usize;
+            let at = head.offset(c, level, 0) as usize;
+            let (lower, upper) = bytes.split_at_mut(at);
+            clausters_core::analysis::spectra::halve(
+                &lower[below..],
+                &mut upper[..head.lens[level] * bins],
+                bins,
+            );
         }
     }
     bytes

@@ -33,6 +33,7 @@ use std::sync::Arc;
 use clausters_core::analysis::peaks::compose::{Ends, PartSamples, list_span};
 use clausters_core::analysis::peaks::{FileHead, SpanStats, aligned_blocks};
 use clausters_core::analysis::spectra;
+use clausters_core::analysis::stft::{PowerMean, power_of};
 use clausters_core::formats::pcm::Layout;
 use clausters_core::wire::osc::{OscMessage, OscType};
 
@@ -859,15 +860,15 @@ impl Answerer {
     ///
     /// A list is never read whole, so its spectrogram is never analyzed
     /// whole: a view asks for the span it shows at about a column of its
-    /// own, and asks again when it moves. **A column is what happened in the
-    /// frames it stands for**, each bin the largest it was there, as a pixel
-    /// of a waveform is the extremes of its samples:
+    /// own, and asks again when it moves. **A column is the energy of the
+    /// frames it stands for**, each bin the mean power it had there
+    /// (`PowerMean`):
     ///
     /// - one at least a column of the file's spectral summary wide is the
     ///   summary's, folded over the levels and read with no sample
     ///   ([`Self::summarized`]), when the view analyzes as the summary does;
     /// - one wider than the view's own hop (`analysis`, half the window when
-    ///   not said) is the largest of the windows on the grid of `analysis`
+    ///   not said) is the mean power of the windows on the grid of `analysis`
     ///   frames inside it, a quarter of a window apart at the closest and at
     ///   most [`COLUMN_WINDOWS`] of them;
     /// - one narrower is the one window at its start.
@@ -986,8 +987,9 @@ impl Answerer {
         if hop <= analysis {
             return self.one_window(list, first, shape, hop, channels, needs);
         }
-        // The largest of the windows the column stands for, each on the
-        // grid of the view's own hop, which an edit or a zoom finds again.
+        // The mean power of the windows the column stands for
+        // (`PowerMean`), each on the grid of the view's own hop, which an
+        // edit or a zoom finds again.
         // They are taken a quarter of a window apart at the closest, still on
         // that grid: a window's taper weighs a frame between two of them at
         // 85% or more, so a closer one measures nothing a pixel can show,
@@ -997,24 +999,22 @@ impl Answerer {
         let stride = (window / 4).max(hop / COLUMN_WINDOWS);
         let analysis = stride.div_ceil(analysis).max(1) * analysis;
         let bins = window / 2;
-        let mut largest = vec![vec![0u8; bins]; channels];
+        let mut means = vec![PowerMean::new(bins); channels];
         let mut whole = true;
         let end = (first + hop).min(list.frames).max(first + 1);
         let mut at = first;
         while at < end {
             match self.one_window(list, at, shape, analysis, channels, needs) {
                 Some(column) => {
-                    for (into, channel) in largest.iter_mut().zip(column) {
-                        for (o, m) in into.iter_mut().zip(channel.iter()) {
-                            *o = (*o).max(*m);
-                        }
+                    for (mean, channel) in means.iter_mut().zip(column) {
+                        mean.add_bytes(&channel, 1.0, 1.0);
                     }
                 }
                 None => whole = false,
             }
             at += analysis;
         }
-        whole.then(|| largest.into_iter().map(Arc::from).collect())
+        whole.then(|| means.iter().map(|m| Arc::from(m.bytes())).collect())
     }
 
     /// **The window of `window` frames at list frame `first`**: its file's
@@ -1210,7 +1210,7 @@ impl Answerer {
                     .contains(spectra::beside_peaks_of(peaks, kept).as_str())
             })
         });
-        // a column wider than a window is the largest of its windows a
+        // a column wider than a window is the mean of its windows a
         // quarter of a window apart at the closest (see `column_of`)
         let apart = (kept.window / 4).max(kept.hop);
         let windows = columns * (hop / apart).max(1);
@@ -1285,7 +1285,7 @@ impl Answerer {
             return Composed::No;
         }
         let bins = kept.bins();
-        let mut out = vec![vec![0u8; bins]; channels];
+        let mut out = vec![PowerMean::new(bins); channels];
         let mut missing = false;
         let placed: Vec<_> = list
             .tree
@@ -1313,6 +1313,9 @@ impl Answerer {
             if shift == u8::MAX {
                 continue;
             }
+            // the fade's lowering, as a power: a stored step is
+            // `-REF_FLOOR / 255` decibels
+            let gain = power_of(1.0 - f32::from(shift) / 255.0);
             let from = span.src_start + (pa - span.start());
             let (k0, k1) = middles(
                 from,
@@ -1329,12 +1332,11 @@ impl Answerer {
                 else {
                     continue;
                 };
+                // each block weighed by the finest columns it stands for
                 for (level, k) in aligned_blocks(head.lens.len(), k0, k1) {
                     match self.summary_column(&name, &head, source, level, k, needs) {
                         Some((block, at)) => {
-                            for (o, m) in into.iter_mut().zip(&block[at..at + bins]) {
-                                *o = (*o).max(m.saturating_sub(shift));
-                            }
+                            into.add_bytes(&block[at..at + bins], (1u64 << level) as f32, gain)
                         }
                         None => missing = true,
                     }
@@ -1344,7 +1346,7 @@ impl Answerer {
         if missing {
             return Composed::Need;
         }
-        Composed::Columns(out.into_iter().map(Arc::from).collect())
+        Composed::Columns(out.iter().map(|m| Arc::from(m.bytes())).collect())
     }
 
     /// The head of the spectral summary `name` of the file at `path`, when
@@ -1564,7 +1566,7 @@ impl Answerer {
 /// zoomed-out view, and a few megabytes of a stereo float file.
 pub const SPECTRUM_BLOCKS: usize = 192;
 
-/// **Windows one column is the largest of, at most**: past it the windows
+/// **Windows one column is the mean of, at most**: past it the windows
 /// are spread further apart, since a pixel cannot show what a finer hop adds
 /// and a column of seconds at a hop of a few frames would analyze thousands.
 pub const COLUMN_WINDOWS: usize = 64;

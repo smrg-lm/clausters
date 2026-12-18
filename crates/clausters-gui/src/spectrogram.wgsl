@@ -1,3 +1,9 @@
+// The decibels a stored magnitude of 0 stands for: the core's REF_FLOOR,
+// written in where the shader is made (`spectrogram::shader_source`).
+const REF_FLOOR: f32 = REF_FLOOR_DB;
+// log2(10): a power of ten as one of two, which WGSL has.
+const LOG2_10: f32 = 3.3219281;
+
 // Spectrogram shader. A single full-screen triangle samples the magnitude
 // texture (x = time/frame, y = frequency bin); `u.time` is the visible time
 // window over **what the texture holds** -- the whole ring of a live view, or
@@ -247,7 +253,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         if rows_per_px > 1.0 {
             ny = min(u32(y1 - y0) + 1u, 64u);
         }
-        mag = 0.0;
+        // The columns under the pixel by their mean power, as a level of
+        // the pyramid folds them (`PowerMean`), and in each the largest of
+        // the bins under it, so a tone narrower than a pixel stays lit.
+        var power = 0.0;
         for (var i = 0u; i < nx; i++) {
             // A column's middle, or the pixel's own place where a column is
             // wider than it, which the sampler reads as that column.
@@ -255,14 +264,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             if nx > 1u {
                 x = (x0 + floor(f32(i) * (x1 - x0 + 1.0) / f32(nx)) + 0.5) / dims.x;
             }
+            var column = 0.0;
             for (var j = 0u; j < ny; j++) {
                 var y = v;
                 if ny > 1u {
                     y = (y0 + floor(f32(j) * (y1 - y0 + 1.0) / f32(ny)) + 0.5) / bins;
                 }
-                mag = max(mag, smoothed(x, y, along_t, along_v));
+                column = max(column, smoothed(x, y, along_t, along_v));
             }
+            power += exp2(REF_FLOOR * (1.0 - column) / 10.0 * LOG2_10);
         }
+        let db = 10.0 * log2(max(power / f32(nx), 1e-30)) / LOG2_10;
+        mag = clamp((db - REF_FLOOR) / -REF_FLOOR, 0.0, 1.0);
     } else {
         mag = smoothed(t, v, along_t, along_v);
     }

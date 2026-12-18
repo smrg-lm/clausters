@@ -783,7 +783,10 @@ code that keeps it lives.
 - **A spectrogram shows only magnitudes the analysis measured.** A pixel
   inside one bin or one column shows that value, so a bin taller than a pixel
   is a block as tall as its band and a column wider than a pixel a block as
-  wide as its hop; a pixel over several shows the largest. Nothing is
+  wide as its hop; a pixel over several columns shows their mean power,
+  and one over several bins the largest of them, so the same sound reads
+  as loud zoomed in and out and a tone narrower than a pixel stays lit.
+  Nothing is
   interpolated between two values unless the view asks to be drawn smooth
   (`interpolate`), a look the settings offer beside the colours and the
   range of levels they span. No column is finer than the hop between

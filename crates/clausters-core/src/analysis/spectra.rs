@@ -7,12 +7,12 @@
 //! window, its shape and the hop between windows, the columns
 //! [`crate::analysis::stft::column_into`] makes), and the finest level keeps
 //! one column for every [`Analysis::base`] windows of it, each bin the
-//! **largest** it was over them, and every level above halves that, as the
-//! time pyramid of a stored transform does
-//! ([`crate::analysis::stft::Stft::build_pyramid`]) and for the reason a peak
-//! pyramid keeps the minimum and the maximum: a pixel that stands for seconds
-//! shows what happened in them, a click included, rather than whichever
-//! window a sampler landed on. The bins are kept whole (a column is the
+//! **mean power** it had over them, and every level above halves that, as
+//! the time pyramid of a stored transform does
+//! ([`crate::analysis::stft::Stft::build_pyramid`],
+//! [`crate::analysis::stft::PowerMean`]): a pixel that stands for seconds
+//! shows their energy, rather than whichever window a sampler landed on,
+//! and the same sound reads as loud however far a view is zoomed out. The bins are kept whole (a column is the
 //! frequency axis at every scale) and a byte apiece, as the texture they are
 //! drawn into stores them.
 //!
@@ -38,11 +38,13 @@
 //! ([`beside_peaks_of`]). The file is read a block of columns at a time
 //! ([`Head`]), by whoever draws.
 
-use crate::analysis::stft::{analysis_window_of, column_into, quantize};
+use crate::analysis::stft::{
+    PowerMean, analysis_window_of, column_into, magnitude_of_power, power_of, quantize,
+};
 use crate::formats::bytes;
 
 const MAGIC: &[u8; 4] = b"CLSP";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 
 /// The summary's analysis window, in frames.
 pub const WINDOW: usize = 1024;
@@ -188,9 +190,10 @@ pub struct Accumulator {
     /// Windows analyzed, and windows folded into the column being made.
     analyzed: usize,
     folded: usize,
-    /// The column being made, each channel's bins in turn: the largest each
-    /// bin was over the windows folded.
+    /// The column being made, each channel's bins in turn: the first
+    /// window's, and the power each bin had over the windows folded.
     column: Box<[u8]>,
+    powers: Box<[f32]>,
     taper: Box<[f32]>,
     gain: f32,
     frame: Box<[f32]>,
@@ -222,6 +225,7 @@ impl Accumulator {
             analyzed: 0,
             folded: 0,
             column: vec![0; max_channels * bins].into_boxed_slice(),
+            powers: vec![0.0; max_channels * bins].into_boxed_slice(),
             taper: taper.into_boxed_slice(),
             gain,
             frame: vec![0.0; window].into_boxed_slice(),
@@ -307,8 +311,12 @@ impl Accumulator {
                 &mut self.magnitudes,
             );
             let out = &mut self.column[c * bins..(c + 1) * bins];
-            for (o, m) in out.iter_mut().zip(self.magnitudes.iter()) {
-                *o = (*o).max(quantize(*m));
+            let powers = &mut self.powers[c * bins..(c + 1) * bins];
+            for ((o, p), m) in out.iter_mut().zip(powers).zip(self.magnitudes.iter()) {
+                if self.folded == 0 {
+                    *o = quantize(*m);
+                }
+                *p += power_of(*m);
             }
         }
         self.analyzed += 1;
@@ -318,11 +326,35 @@ impl Accumulator {
         }
     }
 
+    /// Hands the column over: a window's own where it stands for one, and
+    /// the mean power of its windows where it stands for more.
     fn hand(&mut self, done: &mut impl FnMut(&[u8])) {
         let n = self.channels * self.analysis.bins();
+        if self.folded > 1 {
+            let folded = self.folded as f32;
+            for (o, p) in self.column[..n].iter_mut().zip(&self.powers[..n]) {
+                *o = quantize(magnitude_of_power(p / folded));
+            }
+        }
         done(&self.column[..n]);
         self.column[..n].fill(0);
+        self.powers[..n].fill(0.0);
         self.folded = 0;
+    }
+}
+
+/// **A level from the one below it**: each column the mean power of the
+/// two it stands for, or the one where the level below ends.
+pub fn halve(below: &[u8], level: &mut [u8], bins: usize) {
+    let mut mean = PowerMean::new(bins);
+    for (k, out) in level.chunks_exact_mut(bins).enumerate() {
+        mean.clear();
+        for j in [2 * k, 2 * k + 1] {
+            if let Some(col) = below.get(j * bins..(j + 1) * bins) {
+                mean.add_bytes(col, 1.0, 1.0);
+            }
+        }
+        mean.bytes_into(out);
     }
 }
 
@@ -368,15 +400,7 @@ impl Spectra {
                 for &n in &lens[1..] {
                     let below = levels.last().expect("the finest level");
                     let mut level = vec![0u8; n * bins];
-                    for (k, out) in level.chunks_exact_mut(bins).enumerate() {
-                        for j in [2 * k, 2 * k + 1] {
-                            if let Some(col) = below.get(j * bins..(j + 1) * bins) {
-                                for (o, m) in out.iter_mut().zip(col) {
-                                    *o = (*o).max(*m);
-                                }
-                            }
-                        }
-                    }
+                    halve(below, &mut level, bins);
                     levels.push(level);
                 }
                 levels
@@ -574,11 +598,11 @@ mod tests {
         Spectra::from_columns(samples.len() / channels, channels, &columns).expect("columns")
     }
 
-    /// **A column of the finest level is the largest of the windows it
+    /// **A column of the finest level is the mean power of the windows it
     /// stands for**, each window the transform's own column at its hop, the
     /// last ones read past the end over silence.
     #[test]
-    fn a_column_keeps_the_largest_of_the_transforms_windows() {
+    fn a_column_keeps_the_mean_power_of_the_transforms_windows() {
         for frames in [100, HOP, WINDOW, 3 * COLUMN_FRAMES + 777] {
             let samples = signal(frames, 2);
             let spectra = summarize(&samples, 2);
@@ -590,15 +614,19 @@ mod tests {
                 padded.resize(windows(frames) * HOP + WINDOW, 0.0);
                 let stft = Stft::compute(&padded, WINDOW, HOP, 48_000.0);
                 for k in 0..spectra.head.lens[0] {
-                    let mut want = [0u8; BINS];
-                    for j in k * BASE..((k + 1) * BASE).min(windows(frames)) {
-                        for (w, m) in want.iter_mut().zip(stft.column(j)) {
-                            *w = (*w).max(quantize(*m));
+                    let js = k * BASE..((k + 1) * BASE).min(windows(frames));
+                    let want: Vec<u8> = if js.len() == 1 {
+                        stft.column(js.start).iter().map(|m| quantize(*m)).collect()
+                    } else {
+                        let mut mean = PowerMean::new(BINS);
+                        for j in js {
+                            mean.add_magnitudes(stft.column(j), 1.0);
                         }
-                    }
-                    assert_eq!(
-                        spectra.column(c, 0, k),
-                        &want[..],
+                        mean.bytes()
+                    };
+                    let got = spectra.column(c, 0, k);
+                    assert!(
+                        got.iter().zip(&want).all(|(g, w)| g.abs_diff(*w) <= 1),
                         "{frames}: ch {c} col {k}"
                     );
                 }
@@ -606,37 +634,33 @@ mod tests {
         }
     }
 
-    /// **Each level halves the one below, keeping each bin's largest**, so a
-    /// click is still in the one column of the coarsest.
+    /// **Each level halves the one below, each bin the mean power of the
+    /// two**, so a click is in the column over it at every level, lowered
+    /// by the share of the column it fills, and nowhere else.
     #[test]
-    fn a_level_keeps_the_largest_of_the_two_below_and_a_click_reaches_the_top() {
+    fn a_level_keeps_the_mean_power_of_the_two_below_and_a_click_reaches_the_top() {
         let frames = 9 * COLUMN_FRAMES;
         let spectra = summarize(&signal(frames, 2), 2);
         let lens = &spectra.head.lens;
         assert_eq!(lens, &vec![9, 5, 3, 2, 1]);
         for l in 1..lens.len() {
             for k in 0..lens[l] {
-                for b in 0..BINS {
-                    let below = |j: usize| {
-                        if j < lens[l - 1] {
-                            spectra.column(1, l - 1, j)[b]
-                        } else {
-                            0
-                        }
-                    };
-                    assert_eq!(
-                        spectra.column(1, l, k)[b],
-                        below(2 * k).max(below(2 * k + 1))
-                    );
+                let mut mean = PowerMean::new(BINS);
+                for j in [2 * k, 2 * k + 1] {
+                    if j < lens[l - 1] {
+                        mean.add_bytes(spectra.column(1, l - 1, j), 1.0, 1.0);
+                    }
                 }
+                assert_eq!(spectra.column(1, l, k), &mean.bytes()[..]);
             }
         }
         // The click is broadband: high bins the tone leaves dark are lit in
-        // the column over it, and so all the way up.
+        // the column over it, and so all the way up, above the channel with
+        // none.
         let high = |col: &[u8]| col[BINS - 40];
-        assert!(high(spectra.column(1, 0, 2)) > high(spectra.column(1, 0, 5)) + 40);
-        assert!(high(spectra.column(1, lens.len() - 1, 0)) >= high(spectra.column(1, 0, 2)));
-        assert!(high(spectra.column(0, lens.len() - 1, 0)) < high(spectra.column(1, 0, 2)));
+        assert!(high(spectra.column(1, 0, 2)) > high(spectra.column(1, 0, 5)) + 10);
+        let top = lens.len() - 1;
+        assert!(high(spectra.column(1, top, 0)) > high(spectra.column(0, top, 0)));
     }
 
     /// **The file is what the reader finds**: its bytes round-trip, the head

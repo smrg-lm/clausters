@@ -16,6 +16,17 @@ pub use clausters_core::analysis::stft::{
 use crate::view::{Framing, Renderers, TimelineView};
 use crate::viewport::{Axis, Unit, View};
 
+/// **The spectrogram's shader**, with the floor its magnitudes are
+/// normalized to written in from the one place it is defined
+/// (`clausters_core::analysis::stft::REF_FLOOR`), which its mean of the
+/// columns under a pixel converts them to power with.
+fn shader_source() -> String {
+    include_str!("spectrogram.wgsl").replace(
+        "REF_FLOOR_DB",
+        &format!("{:?}", clausters_core::analysis::stft::REF_FLOOR),
+    )
+}
+
 /// The widest magnitude texture the renderer uploads -- the WebGL2/WebGPU
 /// baseline `max_texture_dimension_2d`. It bounds what is **on the card at
 /// once**, not what a transform holds: a stored transform keeps every column
@@ -399,7 +410,7 @@ impl SpectrogramRenderer {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("spectrogram shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("spectrogram.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(shader_source().into()),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("spectrogram pl"),
@@ -834,7 +845,7 @@ impl SpectrogramView {
     ///
     /// This is what lets a transform be longer than a texture is wide, and
     /// what keeps a zoomed-out picture honest: the columns drawn are the
-    /// pyramid's, each the largest of the frames it stands for, where one
+    /// pyramid's, each the mean power of the frames it stands for, where one
     /// texture of every frame left a sampler to pick two of ten.
     fn hold(
         &mut self,
