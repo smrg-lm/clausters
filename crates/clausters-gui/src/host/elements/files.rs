@@ -15,8 +15,9 @@
 //! What it reports: its **value** is the path of the file selected, so a
 //! `text` field bound to it follows the selection, and `"select" <path>...`
 //! names every file selected, which reaches the owner whether or not the
-//! value is bound, with `"entry" <path>`, the entry selected last, a file or
-//! a directory (empty for none); a double click or Enter on a file reports
+//! value is bound, with `"entry" <path>...`, the entry selected last, a file
+//! or a directory (empty for none), and after it the others selected; a
+//! double click or Enter on a file reports
 //! `"pick" <path>`, and on a directory it goes into it, reported as
 //! `"path" <directory>`. Those two are what the hand did, so they reach the
 //! script whether or not the value is bound elsewhere.
@@ -29,6 +30,16 @@
 //! `table`'s does. The hidden entries (a name starting with a dot) are left
 //! out unless its `show_hidden` prop is on, and a name typed over the rows
 //! selects the first that starts with it.
+//!
+//! **With its `multiple` prop on, it selects as a file explorer does**:
+//! Ctrl (Command on a Mac) adds or takes away an entry, Shift selects a
+//! range, from a press or the arrows, the window's `select_all` verb
+//! (Ctrl+A) selects every entry, and a press on an entry of a selection of
+//! several keeps it until the release, so a drag carries them all, and a
+//! press on no entry starts a marquee (the host's, [`Element::select_in`])
+//! that selects the entries it crosses, Ctrl adding them to what is
+//! selected. Its tools act on every entry selected, but a rename, which is
+//! of one. Without it a press on no entry lets the selection go.
 //!
 //! **With its `tree` prop on, its folders open in place**: the one it is on is
 //! the root, a folder is opened and closed by its mark, a double click or the
@@ -51,17 +62,19 @@
 //! selected and shown, so an owner names no path: a rename is typed over the
 //! entry where it is listed, and a new file or folder in a row of its own
 //! ([`naming`]), Enter giving the name and Escape giving it up. A cut or a
-//! copy holds the entry selected and a paste puts it in the folder selected,
-//! moved or copied; **where the hand may cut it can also drag an entry, a file
-//! or a folder, onto a folder** (or onto the rows of none, the folder shown)
-//! to move it there. Nothing is written over: a move to a name taken is
-//! refused, a copy beside its original is given a name of its own, and a
-//! folder never goes into itself. **A delete is never done from here**: asked
-//! for, it is reported (`"delete" <path>`), and its owner asks the reader
-//! and then for the change. An owner that has the paths asks for the change
-//! itself (its `change` prop, a [`Change`]). Either way the front carries it
-//! out, the chooser reports `"changed" <why>` (empty when it went well) and
-//! lists its directory again, the entry made, moved or renamed selected and
+//! copy holds the entries selected and a paste puts them in the folder
+//! selected, moved or copied; **where the hand may cut it can also drag
+//! entries, files or folders, onto a folder** (or onto the rows of none, the
+//! folder shown) to move them there. Nothing is written over: a move to a
+//! name taken is refused, a copy beside its original is given a name of its
+//! own, and a folder never goes into itself. **A delete is never done from
+//! here**: asked for, it is reported (`"delete" <path>...`, every entry
+//! selected), and its owner asks the reader once and then for the changes.
+//! An owner that has the paths asks for the changes itself (its `change`
+//! prop, a [`Change`] or a list of them, carried out one after the other).
+//! Either way the front carries them out, the chooser reports `"changed"
+//! <why>` (empty when it went well) and lists its directory again, the
+//! entries made, moved or renamed selected and
 //! the folder it went into open; a file made is reported `"made" <path>`,
 //! for its owner to open. In a page it also says, under its rows, how much of
 //! the storage is used of what the browser gives the page.
@@ -82,7 +95,8 @@ use crate::host::files::{
 use crate::host::graphics::table::{Column, Row};
 use crate::host::menu::Entry;
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Verb, refusal,
+    Carry, Claim, Ctx, Element, Events, FILES, HitArea, Input, Key, KeyInput, Proxy, Swept, Verb,
+    refusal,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::size::Natural;
@@ -97,20 +111,25 @@ use naming::Naming;
 /// either side of a cell and the hairline between columns.
 const CELL_PAD: f32 = 16.0;
 
-/// **An entry cut or copied**, until it is pasted.
+/// **The entries cut or copied**, until they are pasted.
 #[derive(Debug, Clone)]
 struct Held {
-    item: Item,
+    items: Vec<Item>,
     /// Moved by the paste, and not copied.
     cut: bool,
 }
 
 /// **An entry pressed**, which a drag past the slop carries
-/// ([`Carry`]): what it is and where the press landed.
+/// ([`Carry`]) with the rest of the selection it is in: what it is, its
+/// row, where the press landed, and whether the press left a selection of
+/// several as it was, to be let go of at the release where nothing was
+/// dragged ([`Rows::press_keeps`]).
 #[derive(Debug, Clone)]
 struct Pressed {
     item: Item,
+    row: usize,
     from: (f64, f64),
+    waits: bool,
 }
 
 /// **One entry of the list**, as the hand picked it.
@@ -187,6 +206,10 @@ pub struct Files {
     /// What to select once what it shows is listed again after a change, by
     /// path.
     reselect: Vec<String>,
+    /// **What the changes asked together made**, by path, and whether each
+    /// is a file: all of it is selected once they are done, as a paste of
+    /// several entries leaves them.
+    made: Vec<(String, bool)>,
     /// The `actions` prop.
     actions: Vec<FileAction>,
     /// What a paste puts in a folder.
@@ -197,6 +220,12 @@ pub struct Files {
     /// **The folder a carry over the list would go into**, marked on its
     /// row until the carry leaves.
     drop_at: Option<String>,
+    /// **What a marquee over the rows adds to**, while one runs: what Ctrl
+    /// kept selected as it started, nothing without it.
+    swept: Option<Vec<usize>>,
+    /// Whether a marquee changed the selection since it was last told
+    /// ([`Element::take_marks`]).
+    marks: bool,
 }
 
 pub(super) fn build(
@@ -245,10 +274,13 @@ fn from_props(props: &Map<String, Value>) -> Files {
         tools: props.get("tools").map(tools_of).unwrap_or_default(),
         naming: None,
         reselect: Vec::new(),
+        made: Vec::new(),
         actions: props.get("actions").map(actions_of).unwrap_or_default(),
         held: None,
         pressed: None,
         drop_at: None,
+        swept: None,
+        marks: false,
     };
     if props
         .get("tree")
@@ -488,6 +520,37 @@ impl Files {
             .collect()
     }
 
+    /// The entries selected, in the order they are listed.
+    fn selected_items(&self) -> Vec<Item> {
+        self.rows
+            .selected
+            .iter()
+            .filter_map(|&i| self.entry(i))
+            .collect()
+    }
+
+    /// **`changes` asked for**, one after the other, what a change asked
+    /// before them replaced: the one door every change of the chooser goes
+    /// through, so what they make is selected together.
+    fn ask(&mut self, changes: Vec<Change>) {
+        self.made.clear();
+        self.chooser.ask_changes(changes);
+    }
+
+    /// **Every entry selected**, where several can be: the `select_all`
+    /// verb. The way up and a row a name is typed in are no entries.
+    fn select_all(&mut self) -> Events {
+        let before = self.rows.selected.clone();
+        self.rows.selected = (0..self.rows.len())
+            .filter(|&i| self.entry(i).is_some())
+            .collect();
+        if self.rows.selected == before {
+            Events::none()
+        } else {
+            self.selection()
+        }
+    }
+
     /// Selects the entries at `paths`, where they are shown.
     fn select_paths(&mut self, paths: &[String]) {
         if paths.is_empty() {
@@ -542,61 +605,69 @@ impl Files {
         if tool.names() {
             return self.start_naming(tool);
         }
-        let change = match tool {
-            Tool::Upload => Some(Change::Upload(self.folder_at())),
-            Tool::UploadFolder => Some(Change::UploadFolder(self.folder_at())),
-            Tool::Download => self.selected_entry().map(Change::Download),
+        let changes = match tool {
+            Tool::Upload => vec![Change::Upload(self.folder_at())],
+            Tool::UploadFolder => vec![Change::UploadFolder(self.folder_at())],
+            Tool::Download => self
+                .selected_items()
+                .iter()
+                .map(|item| Change::Download(item.path()))
+                .collect(),
             Tool::Cut | Tool::Copy => {
-                let Some(item) = self.rows.selected.last().and_then(|&i| self.entry(i)) else {
+                let items = self.selected_items();
+                if items.is_empty() {
                     return false;
-                };
+                }
                 self.held = Some(Held {
-                    item,
+                    items,
                     cut: tool == Tool::Cut,
                 });
                 return true;
             }
             Tool::Paste => self.pasting(),
-            Tool::Delete | Tool::NewFile | Tool::NewFolder | Tool::Rename => None,
+            Tool::Delete | Tool::NewFile | Tool::NewFolder | Tool::Rename => Vec::new(),
         };
-        let Some(change) = change else {
+        if changes.is_empty() {
             return false;
-        };
-        self.chooser.ask_change(change);
+        }
+        self.ask(changes);
         true
     }
 
     /// **What a paste asks for**, into the folder something is made in: what
     /// was cut moved there, once (it is no longer held), and what was copied
-    /// copied there under a name no entry of it has. A cut pasted where it is
-    /// asks for nothing.
-    fn pasting(&mut self) -> Option<Change> {
-        let held = self.held.clone()?;
+    /// copied there, each under a name no entry of it has. What was cut and
+    /// is pasted where it is asks for nothing.
+    fn pasting(&mut self) -> Vec<Change> {
+        let Some(held) = self.held.clone() else {
+            return Vec::new();
+        };
         let folder = self.folder_at();
-        let from = held.item.path();
         if held.cut {
             self.held = None;
-            return (folder != held.item.folder)
-                .then(|| Change::Rename(from, files::join(&folder, &held.item.name)));
+            return held
+                .items
+                .iter()
+                .filter(|item| item.folder != folder)
+                .map(|item| Change::Rename(item.path(), files::join(&folder, &item.name)))
+                .collect();
         }
-        let name = files::copy_name(&held.item.name, |name| {
-            self.chooser.refuses(&folder, name).is_some()
-        });
-        Some(Change::Copy(from, files::join(&folder, &name)))
+        let paths: Vec<String> = held.items.iter().map(Item::path).collect();
+        self.copies_into(&paths, &folder)
     }
 
-    /// **The folder the entry at `path` would go into with the pointer at
-    /// `at`**: the folder under it, the one the file under it is in, or the
-    /// one shown below the rows; `None` where it cannot go -- where it is
-    /// already, into itself, over no row of an entry, or from outside the
-    /// folder the list shows.
-    fn drop_into(&self, path: &str, at: (f64, f64), input: &Input) -> Option<String> {
-        if !files::within(path, self.chooser.path()) {
-            return None;
-        }
+    /// **The folder the entries at `paths`, of the folder the list shows,
+    /// would go into with the pointer at `at`**: the folder under it, the one
+    /// the file under it is in, or the one shown below the rows; `None` where
+    /// they cannot go -- where they all are already, into one of them, or
+    /// over no row of an entry.
+    fn drop_into(&self, paths: &[String], at: (f64, f64), input: &Input) -> Option<String> {
         let folder = self.folder_under(at, input)?;
-        let from = files::parent(path).unwrap_or_default();
-        (folder != from && !files::within(&folder, path)).then_some(folder)
+        let into_one = paths.iter().any(|path| files::within(&folder, path));
+        let moves = paths
+            .iter()
+            .any(|path| files::parent(path).unwrap_or_default() != folder);
+        (moves && !into_one).then_some(folder)
     }
 
     /// **The folder under the pointer at `at`**: the folder's row, the one
@@ -631,15 +702,22 @@ impl Files {
             .collect()
     }
 
-    /// **The delete of the entry selected, asked of its owner**: `"delete"
-    /// <path>`. `None` where its owner left the tool out, and with nothing
-    /// selected: the folder shown is never what is deleted.
+    /// **The delete of the entries selected, asked of its owner**:
+    /// `"delete" <path>...`. `None` where its owner left the tool out, and
+    /// with nothing selected: the folder shown is never what is deleted.
     fn deleting(&self) -> Option<Events> {
-        let path = self
-            .selected_entry()
-            .filter(|_| self.tools.contains(&Tool::Delete))?;
-        let asked = ["delete".into(), path].map(OscType::String);
-        Some(Events::none().and_interface(asked.into()))
+        if !self.tools.contains(&Tool::Delete) {
+            return None;
+        }
+        let paths = self.selected_items();
+        if paths.is_empty() {
+            return None;
+        }
+        let asked = std::iter::once("delete".to_string())
+            .chain(paths.iter().map(Item::path))
+            .map(OscType::String)
+            .collect();
+        Some(Events::none().and_interface(asked))
     }
 
     /// **A name to be typed in the list**: over the entry selected last, or
@@ -651,7 +729,8 @@ impl Files {
         }
         let size = self.rows.text_size;
         let naming = if tool == Tool::Rename {
-            let Some(entry) = self.rows.selected.last().and_then(|&i| self.entry(i)) else {
+            // a rename is of one entry: several are renamed by no tool here
+            let Some(entry) = self.lone_entry() else {
                 return false;
             };
             Naming::rename(entry, size)
@@ -670,6 +749,14 @@ impl Files {
             self.rows.reveal(i);
         }
         true
+    }
+
+    /// The entry selected when it is the only one.
+    fn lone_entry(&self) -> Option<Item> {
+        match self.selected_items().as_slice() {
+            [one] => Some(one.clone()),
+            _ => None,
+        }
     }
 
     /// The row the name is typed in, where the list shows it.
@@ -722,7 +809,7 @@ impl Files {
             return Events::none().and_interface(refused);
         }
         let change = naming.change();
-        self.chooser.ask_change(change);
+        self.ask(vec![change]);
         self.stop_naming();
         Events::none()
     }
@@ -816,10 +903,23 @@ impl Files {
                     .chain(self.selected_files())
                     .collect(),
             )
-            .and_interface(vec![
-                OscType::String("entry".into()),
-                OscType::String(self.selected_entry().unwrap_or_default()),
-            ])
+            .and_interface(self.entries())
+    }
+
+    /// **The `"entry"` report**: the entry selected last (empty for none),
+    /// then the others selected, in the order they are listed.
+    fn entries(&self) -> Vec<OscType> {
+        let last = self.selected_entry().unwrap_or_default();
+        let others = self
+            .selected_items()
+            .into_iter()
+            .map(|item| item.path())
+            .filter(|path| *path != last);
+        std::iter::once("entry".to_string())
+            .chain(std::iter::once(last.clone()))
+            .chain(others)
+            .map(OscType::String)
+            .collect()
     }
 }
 
@@ -864,10 +964,10 @@ impl Files {
     fn idle(&self, tool: Tool) -> Option<&'static str> {
         if tool == Tool::Paste {
             self.held.is_none().then_some("nothing is cut or copied")
-        } else if tool.on_entry() {
-            self.selected_entry()
-                .is_none()
-                .then_some("nothing is selected")
+        } else if tool.on_entry() && self.selected_entry().is_none() {
+            Some("nothing is selected")
+        } else if tool == Tool::Rename && self.lone_entry().is_none() {
+            Some("several entries are selected")
         } else {
             None
         }
@@ -893,9 +993,9 @@ impl Element for Files {
                 self.refill();
                 true
             }
-            "change" => match Change::read(v) {
-                Ok(change) => {
-                    self.chooser.ask_change(change);
+            "change" => match Change::read_all(v) {
+                Ok(changes) => {
+                    self.ask(changes);
                     true
                 }
                 Err(why) => {
@@ -1029,19 +1129,32 @@ impl Element for Files {
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         let input = &self.placed(input);
+        self.swept = None;
         if self.rows.press_bar(at, input) {
             return Claim::take();
         }
         match self.rows.hit(at, input) {
             Some(Hit::Row(i)) => {
-                let changed = self.rows.click(i, input.mods, input.clicks);
-                if changed.activate.is_some() {
-                    return Claim::events(self.open(i));
-                }
+                // a press on an entry of a selection of several keeps it
+                // until the release, for a drag to carry them all
+                let waits = self.rows.press_keeps(i, input.mods, input.clicks);
                 self.pressed = self
                     .entry(i)
                     .filter(|_| input.clicks == 1)
-                    .map(|item| Pressed { item, from: at });
+                    .map(|item| Pressed {
+                        item,
+                        row: i,
+                        from: at,
+                        waits,
+                    });
+                if waits {
+                    return Claim::take();
+                }
+                let changed = self.rows.click(i, input.mods, input.clicks);
+                if changed.activate.is_some() {
+                    self.pressed = None;
+                    return Claim::events(self.open(i));
+                }
                 Claim::events(if changed.selection {
                     self.selection()
                 } else {
@@ -1050,8 +1163,61 @@ impl Element for Files {
             }
             Some(Hit::Header(c)) => Claim::events(self.sort_by(c)),
             Some(Hit::Disclosure(i)) => Claim::events(self.open(i)),
+            // **a press on no entry starts a marquee** where several are
+            // selected, Ctrl adding to what is selected, and else lets the
+            // selection go, as in a file explorer
+            None if input.rect.contains(at.0, at.1) => {
+                let kept = match self.rows.multiple && input.mods.ctrl {
+                    true => self.rows.selected.clone(),
+                    false => Vec::new(),
+                };
+                let events = if kept == self.rows.selected {
+                    Events::none()
+                } else {
+                    self.rows.selected = kept.clone();
+                    self.selection()
+                };
+                if !self.rows.multiple {
+                    return Claim::events(events);
+                }
+                self.swept = Some(kept);
+                Claim::events(events).marquee()
+            }
             None => Claim::take(),
         }
+    }
+
+    /// **The entries a marquee over the rows crosses**, with what Ctrl kept
+    /// as it started; nothing outside a marquee the chooser started.
+    fn select_in(&mut self, from: (f64, f64), to: (f64, f64), input: &Input) -> Swept {
+        let Some(mut selected) = self.swept.clone() else {
+            return Swept::default();
+        };
+        let input = &self.placed(input);
+        for i in self.rows.rows_in(from, to, input) {
+            if self.entry(i).is_some() && !selected.contains(&i) {
+                selected.push(i);
+            }
+        }
+        selected.sort_unstable();
+        let changed = selected != self.rows.selected;
+        if changed {
+            self.rows.selected = selected;
+            self.marks = true;
+        }
+        Swept {
+            changed,
+            band: None,
+        }
+    }
+
+    /// **What a marquee selected, told** as a press tells it, once it
+    /// changed.
+    fn take_marks(&mut self) -> Vec<Vec<OscType>> {
+        if !std::mem::take(&mut self.marks) {
+            return Vec::new();
+        }
+        self.selection().take_interface()
     }
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
@@ -1063,47 +1229,69 @@ impl Element for Files {
                 self.pressed = Some(pressed);
                 return Events::none();
             }
-            let item = pressed.item;
-            let proxy = Proxy {
-                icon: Some(if item.dir { "folder" } else { "file-text" }.into()),
-                label: item.name.clone(),
-                count: 1,
+            // the selection the entry is in, else the entry alone
+            let items = if self.rows.selected.contains(&pressed.row) {
+                self.selected_items()
+            } else {
+                vec![pressed.item]
             };
-            let items = serde_json::json!([item.path()]);
-            return Events::none().and_carry(Carry::new(FILES, items, proxy));
+            let Some(first) = items.first() else {
+                return Events::none();
+            };
+            let proxy = Proxy {
+                icon: Some(if first.dir { "folder" } else { "file-text" }.into()),
+                label: first.name.clone(),
+                count: items.len(),
+            };
+            let paths: Vec<String> = items.iter().map(Item::path).collect();
+            return Events::none().and_carry(Carry::new(FILES, serde_json::json!(paths), proxy));
         }
         self.rows.drag_bar(at, input);
         Events::none()
     }
 
-    fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
+    fn release(&mut self, _at: (f64, f64), _inside: bool, input: &Input) -> Events {
         self.rows.release_bar();
-        self.pressed = None;
-        Events::none()
+        // a press that kept a selection of several, let go where nothing
+        // was dragged, selects its entry alone, as a click does
+        match self.pressed.take() {
+            Some(Pressed {
+                row, waits: true, ..
+            }) => {
+                let changed = self.rows.click(row, input.mods, 1);
+                if changed.selection {
+                    self.selection()
+                } else {
+                    Events::none()
+                }
+            }
+            _ => Events::none(),
+        }
     }
 
-    /// **A file or a folder of what the list shows**, carried over a folder
-    /// it can go into ([`Self::drop_into`]), where the owner left the cut
-    /// in, one at a time; and **files from outside the folder shown**, as
-    /// many as are carried, over the folder they would be copied into,
-    /// where the owner left the paste in.
+    /// **Files and folders of what the list shows**, carried over a folder
+    /// they can go into ([`Self::drop_into`]), where the owner left the cut
+    /// in; and **files from outside the folder shown**, as many as are
+    /// carried, over the folder they would be copied into, where the owner
+    /// left the paste in.
     fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
         let input = &self.placed(input);
         let paths = carry.strings();
         let root = self.chooser.path();
-        let into = match &paths[..] {
-            _ if carry.kind != FILES => None,
-            [path] if files::within(path, root) => self
-                .tools
+        let into = if carry.kind != FILES || paths.is_empty() {
+            None
+        } else if paths.iter().all(|p| files::within(p, root)) {
+            self.tools
                 .contains(&Tool::Cut)
-                .then(|| self.drop_into(path, at, input))
-                .flatten(),
-            [_, ..] if paths.iter().all(|p| !files::within(p, root)) => self
-                .tools
+                .then(|| self.drop_into(&paths, at, input))
+                .flatten()
+        } else if paths.iter().all(|p| !files::within(p, root)) {
+            self.tools
                 .contains(&Tool::Paste)
                 .then(|| self.folder_under(at, input))
-                .flatten(),
-            _ => None,
+                .flatten()
+        } else {
+            None
         };
         let taken = into.is_some();
         self.drop_at = into;
@@ -1122,16 +1310,17 @@ impl Element for Files {
             return Events::none();
         };
         let paths = carry.strings();
-        match &paths[..] {
-            [path] if files::within(path, self.chooser.path()) => {
-                let to = files::join(&into, files::name(path));
-                self.chooser.ask_change(Change::Rename(path.clone(), to));
-            }
-            _ => {
-                let copies = self.copies_into(&paths, &into);
-                self.chooser.ask_changes(copies);
-            }
-        }
+        let changes = if paths.iter().all(|p| files::within(p, self.chooser.path())) {
+            // what is in the folder it goes into already stays
+            paths
+                .iter()
+                .filter(|path| files::parent(path).unwrap_or_default() != into)
+                .map(|path| Change::Rename(path.clone(), files::join(&into, files::name(path))))
+                .collect()
+        } else {
+            self.copies_into(&paths, &into)
+        };
+        self.ask(changes);
         Events::none()
     }
 
@@ -1171,6 +1360,9 @@ impl Element for Files {
         target: ActionTarget,
         _clipboard: &crate::host::clipboard::Clip,
     ) -> Option<ActionState> {
+        if verb.name == "select_all" && self.rows.multiple {
+            return Some(ActionState::new(verb, target));
+        }
         let tool = Self::tool_of(verb.name).filter(|t| self.tools.contains(t))?;
         let mut state = ActionState::new(verb, target);
         if let Some(why) = self.idle(tool) {
@@ -1182,6 +1374,9 @@ impl Element for Files {
     /// **The window's cut, copy, paste and delete are its tools** while it
     /// holds the focus.
     fn verb(&mut self, verb: Verb, _input: &mut KeyInput) -> Option<Events> {
+        if matches!(verb, Verb::SelectAll) && self.rows.multiple {
+            return Some(self.select_all());
+        }
         let tool = Self::tool_of(verb.name()).filter(|t| self.tools.contains(t))?;
         if let Some(why) = self.idle(tool) {
             return Some(Events::refused(verb.name(), why));
@@ -1345,7 +1540,8 @@ impl Element for Files {
     }
 
     /// **Once a folder is made it is selected, and an entry renamed stays
-    /// so**, as the listing after it shows; what else was selected is kept.
+    /// so**, as the listing after it shows, and so is everything the
+    /// changes asked with it made; a delete leaves nothing selected.
     fn changed(&mut self, ask: &ChangeAsk, done: Result<(), &str>) -> Option<Vec<Vec<OscType>>> {
         let relists = ask.change.relists();
         let kept = self.selected_paths();
@@ -1368,37 +1564,60 @@ impl Element for Files {
             self.chooser.renamed(from, to);
         }
         let copied_file = match &ask.change {
-            Change::Copy(from, _) => self.held.as_ref().filter(|h| h.item.path() == *from),
+            Change::Copy(from, _) => self
+                .held
+                .iter()
+                .flat_map(|h| &h.items)
+                .find(|item| item.path() == *from)
+                .map(|item| !item.dir),
             _ => None,
-        }
-        .map(|h| !h.item.dir);
-        let (path, file) = match (&ask.change, done) {
-            (Change::MakeFolder(path), Ok(())) => (path.as_str(), false),
-            (Change::MakeFile(path), Ok(())) => (path.as_str(), true),
-            (Change::Rename(_, to), Ok(())) => (to.as_str(), renamed_file.unwrap_or(false)),
-            (Change::Copy(_, to), Ok(())) => (to.as_str(), copied_file.unwrap_or(false)),
-            (Change::Remove(_), Ok(())) => ("", false),
+        };
+        let made = match (&ask.change, done) {
+            (Change::MakeFolder(path), Ok(())) => Some((path.as_str(), false)),
+            (Change::MakeFile(path), Ok(())) => Some((path.as_str(), true)),
+            (Change::Rename(_, to), Ok(())) => Some((to.as_str(), renamed_file.unwrap_or(false))),
+            (Change::Copy(_, to), Ok(())) => Some((to.as_str(), copied_file.unwrap_or(false))),
+            (Change::Remove(_), Ok(())) => None,
             _ => return Some(Vec::new()),
         };
-        // what went into a folder of the tree is shown there
-        if let Some(folder) = files::parent(path) {
-            self.chooser.set_open(&folder, true);
+        if let Some((path, file)) = made {
+            // what went into a folder of the tree is shown there
+            if let Some(folder) = files::parent(path) {
+                self.chooser.set_open(&folder, true);
+            }
+            self.made.push((path.to_string(), file));
         }
-        self.reselect = vec![path.to_string()];
+        // a delete selects nothing, and leaves what was made before it
+        self.reselect = match self.made.is_empty() {
+            true => vec![String::new()],
+            false => self.made.iter().map(|(path, _)| path.clone()).collect(),
+        };
         let said = |tag: &str| vec![OscType::String(tag.into())];
         let mut select = said("select");
-        if file {
-            select.push(OscType::String(path.into()));
-        }
+        select.extend(
+            self.made
+                .iter()
+                .filter(|(_, file)| *file)
+                .map(|(path, _)| OscType::String(path.clone())),
+        );
+        // the last made first, as a selection's last is
         let mut entry = said("entry");
-        entry.push(OscType::String(path.into()));
+        entry.extend(
+            self.made
+                .iter()
+                .rev()
+                .map(|(path, _)| OscType::String(path.clone())),
+        );
+        if self.made.is_empty() {
+            entry.push(OscType::String(String::new()));
+        }
         let mut reports = vec![select, entry];
         // whoever holds the file by its path hears the one it has now
-        if let Change::Rename(from, to) = &ask.change {
+        if let (Change::Rename(from, to), Ok(())) = (&ask.change, done) {
             let paths = [from, to].map(|p| OscType::String(p.clone()));
             reports.push(said("renamed").into_iter().chain(paths).collect());
         }
-        if let Change::MakeFile(path) = &ask.change {
+        if let (Change::MakeFile(path), Ok(())) = (&ask.change, done) {
             reports.push(vec![
                 OscType::String("made".into()),
                 OscType::String(path.clone()),
@@ -1416,6 +1635,7 @@ impl Element for Files {
 mod tests {
     use super::*;
     use crate::host::widget::element::Mods;
+    use crate::host::widget::element::Take;
     use clausters_gui_draw::rect::Rect;
 
     fn input(m: &Metrics) -> Input<'_> {
@@ -2045,9 +2265,12 @@ mod tests {
                 ])
                 .and_interface(vec![
                     OscType::String("entry".into()),
-                    OscType::String("/takes/notes.txt".into())
+                    OscType::String("/takes/notes.txt".into()),
+                    OscType::String("/takes/old".into()),
+                    OscType::String("/takes/kick.wav".into())
                 ]),
-            "the value is the last file, so a bound field follows it"
+            "the value is the last file, so a bound field follows it, and the \
+             entries are every one selected, the last first"
         );
         assert_eq!(
             f.open(3),
@@ -2057,6 +2280,212 @@ mod tests {
                 OscType::String("/takes/notes.txt".into())
             ])
         );
+    }
+
+    /// A chooser over the listing that selects several, its tools `tools`,
+    /// with `old`, `kick.wav` and `notes.txt` selected.
+    fn several(tools: &str) -> Files {
+        let mut f = chooser(&format!(
+            r#"{{"path":"/takes","multiple":true,"tools":{tools}}}"#
+        ));
+        answer(&mut f, Ok(listing()));
+        let ctrl = Mods {
+            ctrl: true,
+            ..Mods::default()
+        };
+        f.rows.click(1, Mods::default(), 1);
+        f.rows.click(2, ctrl, 1);
+        f.rows.click(3, ctrl, 1);
+        f
+    }
+
+    /// What a press claimed reports.
+    fn claimed(claim: Claim) -> Events {
+        match claim {
+            Claim::Take(take) => take.events,
+            Claim::Decline => Events::none(),
+        }
+    }
+
+    /// Every change asked, each answered as done.
+    fn all_asked(f: &mut Files) -> Vec<Change> {
+        let mut changes = Vec::new();
+        while let Some(ask) = f.wants_change() {
+            f.changed(&ask, Ok(()));
+            changes.push(ask.change);
+        }
+        changes
+    }
+
+    /// **The tools act on every entry selected**, as a file explorer's do:
+    /// a delete asked of the owner names them all, a download hands each
+    /// over, a copy pasted copies each beside itself. A rename is of one.
+    #[test]
+    fn a_selection_of_several_is_acted_on_together() {
+        let mut f = several(r#"["cut","copy","paste","delete","download","rename"]"#);
+        let mut clipboard = crate::host::clipboard::Clip::default();
+        let mut keys = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        assert_eq!(
+            said(f.command("delete", &mut keys)),
+            ["delete /takes/old /takes/kick.wav /takes/notes.txt"]
+        );
+        assert!(f.set("tool", &Value::from("download")));
+        assert_eq!(
+            all_asked(&mut f),
+            ["/takes/old", "/takes/kick.wav", "/takes/notes.txt"]
+                .map(|p| Change::Download(p.into()))
+        );
+        assert!(!f.set("tool", &Value::from("rename")), "a rename is of one");
+        assert!(f.naming.is_none());
+        assert_eq!(f.idle(Tool::Rename), Some("several entries are selected"));
+        // copied and pasted where they are, each beside itself, and all
+        // three selected once made
+        f.set("tool", &Value::from("copy"));
+        f.set("tool", &Value::from("paste"));
+        let made = all_asked(&mut f);
+        assert_eq!(
+            made,
+            [
+                Change::Copy("/takes/old".into(), "/takes/old copy".into()),
+                Change::Copy("/takes/kick.wav".into(), "/takes/kick copy.wav".into()),
+                Change::Copy("/takes/notes.txt".into(), "/takes/notes copy.txt".into()),
+            ]
+        );
+        assert_eq!(
+            f.reselect,
+            [
+                "/takes/old copy",
+                "/takes/kick copy.wav",
+                "/takes/notes copy.txt"
+            ]
+        );
+        // a delete of them selects nothing once it is done
+        f.set(
+            "change",
+            &serde_json::json!([
+                {"op": "remove", "path": "/takes/old copy"},
+                {"op": "remove", "path": "/takes/kick copy.wav"},
+            ]),
+        );
+        assert_eq!(all_asked(&mut f).len(), 2);
+        assert_eq!(f.reselect, [String::new()]);
+        // cut into a folder: what is in it already stays
+        let mut f = several(r#"["cut","paste"]"#);
+        f.set("tool", &Value::from("cut"));
+        f.rows.click(1, Mods::default(), 1);
+        f.chooser.set_tree(true);
+        f.refill();
+        f.rows.selected = vec![0];
+        f.set("tool", &Value::from("paste"));
+        assert_eq!(
+            all_asked(&mut f),
+            [
+                Change::Rename("/takes/old".into(), "/takes/old/old".into()),
+                Change::Rename("/takes/kick.wav".into(), "/takes/old/kick.wav".into()),
+                Change::Rename("/takes/notes.txt".into(), "/takes/old/notes.txt".into()),
+            ],
+            "the folder into itself is refused where it is carried out"
+        );
+    }
+
+    /// **Ctrl+A selects every entry**, and never the way up; **a press on
+    /// no entry lets the selection go**, with several or not.
+    #[test]
+    fn every_entry_is_selected_and_a_press_on_none_lets_go() {
+        let m = Metrics::default();
+        let mut f = chooser(r#"{"path":"/takes","multiple":true}"#);
+        answer(&mut f, Ok(listing()));
+        assert!(verb_in(&mut f, Verb::SelectAll).is_some());
+        assert_eq!(f.rows.selected, [1, 2, 3]);
+        let gone = claimed(f.press((20.0, 290.0), &input(&m)));
+        assert!(f.rows.selected.is_empty());
+        assert!(said(Some(gone)).contains(&"entry ".to_string()));
+        // one at a time, Ctrl+A is the window's
+        let mut one = chooser(r#"{"path":"/takes"}"#);
+        answer(&mut one, Ok(listing()));
+        assert!(verb_in(&mut one, Verb::SelectAll).is_none());
+        select(&mut one, 2);
+        one.press((20.0, 290.0), &input(&m));
+        assert!(one.rows.selected.is_empty());
+    }
+
+    /// **A press on no entry sweeps a marquee** where several are
+    /// selected: the entries it crosses are selected, told once it changed,
+    /// and with Ctrl added to what was.
+    #[test]
+    fn a_marquee_selects_the_entries_it_crosses() {
+        let m = Metrics::default();
+        let mut f = chooser(r#"{"path":"/takes","multiple":true}"#);
+        answer(&mut f, Ok(listing()));
+        let empty = (20.0, 290.0);
+        let started = f.press(empty, &input(&m));
+        assert!(matches!(started, Claim::Take(Take { marquee: true, .. })));
+        let (kick, notes) = (on_row(&f, &m, 2), on_row(&f, &m, 3));
+        assert!(f.select_in(empty, notes, &input(&m)).changed);
+        assert_eq!(f.rows.selected, [3]);
+        assert!(f.select_in(empty, kick, &input(&m)).changed);
+        assert_eq!(f.rows.selected, [2, 3], "the way up is never caught");
+        assert!(f.take_marks().contains(&vec![
+            OscType::String("entry".into()),
+            OscType::String("/takes/notes.txt".into()),
+            OscType::String("/takes/kick.wav".into()),
+        ]));
+        assert!(f.take_marks().is_empty(), "told once");
+        // Ctrl keeps what was selected
+        f.rows.selected = vec![1];
+        let ctrl = Input {
+            mods: Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+            ..input(&m)
+        };
+        f.press(empty, &ctrl);
+        f.select_in(empty, notes, &ctrl);
+        assert_eq!(f.rows.selected, [1, 3]);
+        // one at a time, a press there only lets go
+        let mut one = chooser(r#"{"path":"/takes"}"#);
+        answer(&mut one, Ok(listing()));
+        let pressed = one.press(empty, &input(&m));
+        assert!(matches!(pressed, Claim::Take(Take { marquee: false, .. })));
+        assert!(!one.select_in(empty, notes, &input(&m)).changed);
+    }
+
+    /// **A press on an entry of a selection of several keeps it**, so a
+    /// drag carries them all, counted beside the first's name; let go where
+    /// it was, it selects that entry alone.
+    #[test]
+    fn a_drag_from_a_selection_carries_it_whole() {
+        let m = Metrics::default();
+        let mut f = several(r#"["cut"]"#);
+        let at = on_row(&f, &m, 2);
+        let mut pressed = claimed(f.press(at, &input(&m)));
+        assert!(pressed.take_interface().is_empty());
+        assert_eq!(f.rows.selected, [1, 2, 3], "kept for a drag");
+        let carry = f
+            .drag((at.0, at.1 + 40.0), &input(&m))
+            .take_carry()
+            .expect("carried");
+        assert_eq!(
+            carry.strings(),
+            ["/takes/old", "/takes/kick.wav", "/takes/notes.txt"]
+        );
+        assert_eq!(carry.proxy.count, 3);
+        f.release(at, false, &input(&m));
+        assert_eq!(f.rows.selected, [1, 2, 3], "a drag keeps them");
+        // onto the folder among them: it would go into itself
+        let folder = on_row(&f, &m, 1);
+        assert!(!f.carry_over(&carry, folder, &input(&m)));
+        // a press let go where it was is a click
+        f.press(at, &input(&m));
+        let let_go = f.release(at, true, &input(&m));
+        assert_eq!(f.rows.selected, [2]);
+        assert!(said(Some(let_go)).contains(&"entry /takes/kick.wav".to_string()));
     }
 
     // ---- a name typed in the list ----

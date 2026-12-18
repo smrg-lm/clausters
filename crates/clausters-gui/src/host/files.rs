@@ -104,7 +104,8 @@ pub enum Change {
     /// itself.
     Copy(String, String),
     /// A file or a folder of the disk moved to the desktop's trash; in a
-    /// page, which has none, a file or an empty folder of its storage removed.
+    /// page, which has none, a file or a folder of its storage removed for
+    /// good, with what it holds.
     Remove(String),
     /// Files from the disk copied into this folder of a page's storage, as
     /// the browser asks for them.
@@ -148,6 +149,21 @@ impl Change {
             "download" => Change::Download(text("path")?),
             other => return Err(format!("{other:?} is no change of the storage")),
         })
+    }
+
+    /// **The changes a `change` prop asks for**, one after the other: one
+    /// change ([`Change::read`]), or a list of them, as the object or its
+    /// string carrier. A list with one that is no change asks for none.
+    pub fn read_all(v: &Value) -> Result<Vec<Change>, String> {
+        if let Value::String(json) = v {
+            let carried = serde_json::from_str::<Value>(json)
+                .map_err(|_| "a change is an object of `op` and its paths".to_string())?;
+            return Change::read_all(&carried);
+        }
+        match v {
+            Value::Array(changes) => changes.iter().map(Change::read).collect(),
+            one => Change::read(one).map(|change| vec![change]),
+        }
     }
 
     /// Whether the storage is listed again after it: everything but a

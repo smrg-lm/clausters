@@ -148,14 +148,20 @@ application (the multitrack, the audio editor, the roll and the score):
 
 - **Upload** copies files from the disk into the folder shown.
 - **Upload a folder** copies a whole folder from the disk into the one shown.
-- **Download** hands the file selected back to the disk, and a folder as a
+- **Download** hands each file selected back to the disk, and a folder as a
   `.zip` of it.
 - **New folder** adds a folder to the list, its name typed there.
 - **Rename** (or `F2`) types a new name over the file or folder selected.
-- **Delete** deletes the file or folder selected, a folder once it is empty,
-  after a dialog that names it is answered.
+- **Delete** deletes what is selected, files and folders with everything in
+  them, after a dialog that names them is answered.
 
-`Enter` gives a name typed and `Escape` gives it up. Under the files it says how
+It selects as a file explorer does: `Ctrl`+click (`Cmd`+click on a Mac) adds or
+takes away an entry, `Shift`+click or `Shift` and the arrows select a range,
+`Ctrl+A` selects every entry, and a drag from where there is no entry draws a
+rectangle that selects the entries it crosses; a click there selects nothing.
+Download and Delete act on every entry selected, a delete of several asked once;
+Rename is of one. An entry of the selection dragged onto a folder moves them all
+there. `Enter` gives a name typed and `Escape` gives it up. Under the files it says how
 much of the storage the browser gives the page is used, so deleting there is how
 its room is freed. The Open dialog has the same tools, and a save has New folder
 alone, as it has on the desktop.
@@ -165,7 +171,7 @@ alone, as it has on the desktop.
 A [project](projects.md) of the page is a folder of its storage, opened
 and made from the same menu, with the same tree. Its tree has the tools of File
 → OPFS besides, and its Delete is theirs: the storage has no trash, so what is
-deleted goes for good, a folder once it is empty, and the dialog that asks
+deleted goes for good, a folder with what it holds, and the dialog that asks
 first says so.
 
 The session runs in the project's folder: a relative path is read from there,

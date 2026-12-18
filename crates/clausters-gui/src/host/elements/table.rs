@@ -397,6 +397,46 @@ impl Rows {
         }
     }
 
+    /// **Whether a press on row `i` keeps the selection as it is** until
+    /// the release: a lone press, with no Ctrl or Shift, on a row of a
+    /// selection of several, so that a drag from it carries them all. Let
+    /// go where nothing was dragged, it is a click.
+    pub(crate) fn press_keeps(&self, i: usize, mods: Mods, clicks: u32) -> bool {
+        clicks == 1
+            && !mods.ctrl
+            && !mods.shift
+            && self.selected.len() > 1
+            && self.selected.contains(&i)
+    }
+
+    /// **The rows shown that a rectangle from `from` to `to` crosses**, in
+    /// the rows placed in `input.rect`, by index into the rows: a marquee's
+    /// catch over a list, where a row is caught by any part of it.
+    pub(crate) fn rows_in(&self, from: (f64, f64), to: (f64, f64), input: &Input) -> Vec<usize> {
+        let g = self.geometry(input.rect, input.scale, input.metrics);
+        let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
+        let (x0, x1) = (from.0.min(to.0) as f32, from.0.max(to.0) as f32);
+        let (y0, y1) = (from.1.min(to.1) as f32, from.1.max(to.1) as f32);
+        let (top, bottom) = (y0.max(g.list.y), y1.min(g.list.y + g.list.h));
+        if x1 < g.list.x || x0 > g.list.x + g.list.w || top > bottom {
+            return Vec::new();
+        }
+        self.shown
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| {
+                let row = g.row(k, scroll);
+                row.y <= bottom && row.y + row.h >= top
+            })
+            .map(|(_, &i)| i)
+            .collect()
+    }
+
+    /// How many rows there are, shown or folded.
+    pub(crate) fn len(&self) -> usize {
+        self.rows.len()
+    }
+
     /// Selects the visible rows from `a` to `b` (indices into the rows).
     fn select_range(&mut self, a: usize, b: usize) {
         let shown = &self.shown;
@@ -817,11 +857,7 @@ impl Element for Table {
                 let carries = self.carry.is_some() && input.clicks == 1;
                 // a press on a row of a selection of several keeps it until
                 // the release, for a drag to carry them all
-                let waits = carries
-                    && !input.mods.ctrl
-                    && !input.mods.shift
-                    && self.rows.selected.len() > 1
-                    && self.rows.selected.contains(&i);
+                let waits = carries && self.rows.press_keeps(i, input.mods, input.clicks);
                 if carries {
                     self.pressed = Some(Pressed {
                         row: i,

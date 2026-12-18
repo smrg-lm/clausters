@@ -2023,6 +2023,26 @@ between versions. The Windows and macOS files are compiled and have not run
 on their platforms; `trash_by_hand` is what a port runs first. A program's
 own files, a render or a cache, are no reader's and are removed as before.
 
+*(2026-12-18: a page's storage is managed as a file explorer manages a
+disk.)* File > OPFS removed a folder only once it was empty, and selected
+one entry at a time: a folder of takes was emptied file by file, and nothing
+was done to several at once. The storage is not a document's and has no
+other manager, so it follows what the file explorers of every desktop
+platform do alike: Ctrl or Command adds an entry, Shift a range, Ctrl+A all
+of them, a sweep from where there is no entry the ones it crosses (the
+host's marquee, which a chooser asks for as a patcher does), a click there
+none, a drag carries the selection it starts on, every tool acts on the
+whole selection, and a delete is asked once for all of it, naming the
+entries, and takes a folder with what it holds -- as a delete for good does
+on each of them, after a question. Only a rename stays of one entry: the
+explorers differ on several (one renames them all by a pattern of numbers,
+the others open a dialog of their own), and none renames one of a selection
+of several. The chooser selects several where its owner says `multiple`,
+which the storage's own dialog does; `change` takes a list, so one question
+gives one batch, and what a batch made is selected together. A delete on the
+disk is unchanged: it goes to the trash, a folder with what it holds, as it
+always did.
+
 ## A dialog is a child of its window held closed, never a page of a stack (2026-11-27)
 
 The dialogs an application may ask in had to be in the window from the

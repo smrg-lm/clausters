@@ -40,8 +40,12 @@
 //! dialogs: where a folder is chosen, the one selected, which its field
 //! names, and the one shown only with nothing selected or typed, which the
 //! empty field names too; an open goes into a folder selected. **A tool has
-//! no such fallback**: a rename and a delete are of the entry selected, or of
-//! nothing.
+//! no such fallback**: a rename is of the entry selected and a delete of the
+//! entries selected, or of nothing.
+//!
+//! **The storage on its own selects as a file explorer does**: several
+//! entries, by Ctrl, Shift and Ctrl+A, which its tools act on together, and
+//! a delete of them asked once.
 
 mod hosting;
 mod places;
@@ -397,8 +401,9 @@ fn root_name() -> &'static str {
 enum Question {
     /// Whether the save writes over the file at this path.
     Replace(String),
-    /// Whether the entry at this path is deleted.
-    Delete { path: String, folder: bool },
+    /// Whether the entries at these paths are deleted, each said to be a
+    /// folder or not.
+    Delete(Vec<(String, bool)>),
 }
 
 impl Question {
@@ -415,9 +420,7 @@ impl Question {
                     ),
                 )
             }
-            Question::Delete { path, folder } => {
-                clausters_apps::files::delete_question(path, *folder)
-            }
+            Question::Delete(entries) => clausters_apps::files::delete_question(entries),
         }
     }
 
@@ -425,7 +428,7 @@ impl Question {
     fn label(&self) -> &'static str {
         match self {
             Question::Replace(_) => "Replace",
-            Question::Delete { .. } => "Delete",
+            Question::Delete(_) => "Delete",
         }
     }
 }
@@ -450,9 +453,11 @@ pub struct Drawn {
     /// The files the chooser has selected.
     selected: Vec<String>,
     /// The entry it has selected last, a file or a folder, and `None` with
-    /// none: what a rename and a delete act on, which **never falls back to
-    /// the folder shown**. Only what a folder's dialog chooses does.
+    /// none: what a rename acts on, which **never falls back to the folder
+    /// shown**. Only what a folder's dialog chooses does.
     entry: Option<String>,
+    /// Every entry it has selected, the last first: what a delete acts on.
+    entries: Vec<String>,
     /// What the name field holds.
     typed: String,
     /// Whether the path is being typed, the field shown for the bar, and
@@ -497,6 +502,7 @@ impl Drawn {
             names: None,
             selected: Vec::new(),
             entry: None,
+            entries: Vec::new(),
             typed: String::new(),
             editing: false,
             typed_dir: String::new(),
@@ -656,11 +662,12 @@ impl Drawn {
     /// name that was the selection's goes with it: what is not seen selected
     /// is neither chosen nor acted on.
     fn let_go(&mut self, stays: impl Fn(&str) -> bool, answer: &mut Answer) {
-        if self.selected.is_empty() && self.entry.is_none() {
+        if self.selected.is_empty() && self.entries.is_empty() {
             return;
         }
         let followed = self.name_is_selected();
         self.selected.retain(|path| stays(path));
+        self.entries.retain(|path| stays(path));
         self.entry = self.entry.take().filter(|path| stays(path));
         self.usables(answer);
         if followed && !self.name_is_selected() {
@@ -784,11 +791,14 @@ impl Drawn {
                 answer.set.extend(chosen.set);
                 answer.report = chosen.report;
             }
-            Some(Question::Delete { path, .. }) => {
-                // the path asked about, whatever is selected by now
+            Some(Question::Delete(entries)) => {
+                // the paths asked about, whatever is selected by now
                 if yes {
-                    let change = json!({"op": "remove", "path": path});
-                    answer.push(self.at(FILES), json!({"change": change}));
+                    let changes: Vec<Value> = entries
+                        .iter()
+                        .map(|(path, _)| json!({"op": "remove", "path": path}))
+                        .collect();
+                    answer.push(self.at(FILES), json!({"change": changes}));
                 }
                 answer.push(self.at(FILES), json!({"focus": 1}));
             }
@@ -923,22 +933,31 @@ impl Drawn {
         answer
     }
 
-    /// **The entry at `path` is asked about before it is deleted**, whichever
-    /// way the delete was asked for: the tool, or the chooser's menu.
-    fn ask_delete(&mut self, path: String) -> Answer {
-        let folder = !self.selected.contains(&path);
-        self.ask(Question::Delete { path, folder })
+    /// **The entries at `paths` are asked about before they are deleted**,
+    /// all of them at once, whichever way the delete was asked for: the
+    /// tool, the chooser's menu or the window's key. A path that is no file
+    /// selected is a folder's.
+    fn ask_delete(&mut self, paths: Vec<String>) -> Answer {
+        if paths.is_empty() {
+            return Answer::default();
+        }
+        let entries = paths
+            .into_iter()
+            .map(|path| {
+                let folder = !self.selected.contains(&path);
+                (path, folder)
+            })
+            .collect();
+        self.ask(Question::Delete(entries))
     }
 
     /// **A tool pressed**: the chooser is asked for it, the keys going to the
     /// name it has typed there; a delete is asked about first, and is of the
-    /// entry selected or of nothing.
+    /// entries selected or of nothing.
     fn tool(&mut self, tool: Tool) -> Answer {
         let mut answer = self.say("");
         if tool == Tool::Delete {
-            if let Some(path) = self.entry.clone() {
-                answer.set.extend(self.ask_delete(path).set);
-            }
+            answer.set.extend(self.ask_delete(self.entries.clone()).set);
             return answer;
         }
         answer.push(self.at(FILES), json!({"tool": tool.name()}));
@@ -948,13 +967,22 @@ impl Drawn {
         answer
     }
 
-    /// Whether `tool` has what it acts on.
+    /// Whether `tool` has what it acts on: a rename one entry, and the
+    /// others on an entry at least one.
     fn usable(&self, tool: Tool) -> bool {
         match tool {
             Tool::Paste => false,
-            tool if tool.on_entry() => self.entry.is_some(),
+            Tool::Rename => self.entries.len() == 1,
+            tool if tool.on_entry() => !self.entries.is_empty(),
             _ => true,
         }
+    }
+
+    /// **Whether the chooser selects several entries**: where an open
+    /// chooses several files, and where the storage is managed, as a file
+    /// explorer is.
+    fn multiple(&self) -> bool {
+        self.request.multiple || self.request.mode == Mode::Manage
     }
 
     /// The tools that act on what is selected, enabled where something is.
@@ -1054,7 +1082,7 @@ impl Drawn {
     fn dialog(&self) -> Value {
         let chooses = self.request.mode.chooses();
         let mut files = json!({"type": "files", "id": self.at(FILES), "path": self.dir,
-            "filter": self.filter(), "multiple": self.request.multiple, "weight": 1,
+            "filter": self.filter(), "multiple": self.multiple(), "weight": 1,
             "parent": false, "min_h": CHOOSER_MIN_H, "sort": self.order.to_value(),
             "show_hidden": self.show_hidden,
             "tools": storage::enabled(self.request.mode).map(Tool::name).collect::<Vec<_>>()});
@@ -1179,6 +1207,7 @@ impl Presenter for Drawn {
         self.start();
         self.selected.clear();
         self.entry = None;
+        self.entries.clear();
         self.names = None;
         self.back.clear();
         self.forward.clear();
@@ -1305,7 +1334,8 @@ impl Presenter for Drawn {
                 }
                 "entry" => {
                     let followed = self.name_is_selected();
-                    self.entry = paths(args).into_iter().next().filter(|p| !p.is_empty());
+                    self.entries = paths(args).into_iter().filter(|p| !p.is_empty()).collect();
+                    self.entry = self.entries.first().cloned();
                     let mut answer = Answer::default();
                     self.usables(&mut answer);
                     // the name follows a folder selected where one is chosen,
@@ -1319,10 +1349,7 @@ impl Presenter for Drawn {
                     }
                     answer
                 }
-                "delete" => match paths(args).into_iter().next() {
-                    Some(path) => self.ask_delete(path),
-                    None => Answer::default(),
-                },
+                "delete" => self.ask_delete(paths(args)),
                 "unrefused" => self.say(""),
                 "refused" => {
                     let why = paths(args).into_iter().nth(1).unwrap_or_default();

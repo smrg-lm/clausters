@@ -64,7 +64,17 @@ selected.
 
 On the desktop the dialog deletes nothing. In a page it also manages the
 page's storage: **Upload...**, **Upload a folder...**, **Download** (a folder as
-a `.zip`) and **Delete**, which deletes for good since the storage has no trash.
+a `.zip`) and **Delete**, which deletes for good since the storage has no trash:
+a file, or a folder with everything in it.
+
+**File > OPFS** is that dialog with nothing to choose, and it selects as a file
+explorer does: `Ctrl`+click (`Cmd`+click on a Mac) adds or takes away an entry,
+`Shift`+click or `Shift` and the arrows select a range, `Ctrl+A` selects every
+entry, and a drag from where there is no entry draws a rectangle that selects
+the entries it crosses (with `Ctrl`, adding them); a click there selects none. Cut, Copy, Paste,
+Download and Delete act on every entry selected, and a delete of several is
+asked once, naming them; Rename is of one entry. Dragging an entry of the
+selection onto a folder moves all of them there.
 
 A save never converts. Save As offers the kinds that hold the same contents;
 writing another format is an export or a conversion, an entry of its own. The

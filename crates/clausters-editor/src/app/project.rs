@@ -202,7 +202,7 @@ impl App {
             return;
         }
         let folder = self.tree_file.as_ref() != Some(&path);
-        let (title, says) = delete_question(&path, folder);
+        let (title, says) = delete_question(&[(&path, folder)]);
         let dialog = json!({
             "id": DELETE_DIALOG, "type": "layout", "modal": 1, "alert": 1, "hug": 1,
             "title": title, "description": says, "flow": "col",

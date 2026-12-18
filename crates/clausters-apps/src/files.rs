@@ -14,28 +14,29 @@ pub enum Tool {
     /// The browser's folder picker, the folder copied whole into the one
     /// shown.
     UploadFolder,
-    /// The file selected, handed to the browser to keep, or the folder, as one
-    /// zip of it.
+    /// The entries selected, each handed to the browser to keep: a file as
+    /// it is, a folder as one zip of it.
     Download,
     /// An empty file in the folder shown, its name typed in a row of its
     /// own; it never takes the place of an entry already there.
     NewFile,
     /// A folder in the one shown, its name typed in a row of its own.
     NewFolder,
-    /// The entry selected, held to be moved where the next paste is; a hand
-    /// that may cut an entry may also drag it into another folder.
+    /// The entries selected, held to be moved where the next paste is; a
+    /// hand that may cut entries may also drag them into another folder.
     Cut,
-    /// The entry selected, held to be copied where the next paste is.
+    /// The entries selected, held to be copied where the next paste is.
     Copy,
     /// What was cut or copied, into the folder selected (or the one the file
     /// selected is in): moved, or copied under a name no entry there has.
     /// Nothing is ever written over.
     Paste,
-    /// The entry selected, its name typed over where it is listed.
+    /// The entry selected, its name typed over where it is listed: one
+    /// entry, and nothing while several are selected.
     Rename,
-    /// The entry selected, a file or a folder (in a page an empty one), once
-    /// its owner has asked ([`delete_question`]): a chooser deletes nothing by itself, and
-    /// never the folder it shows.
+    /// The entries selected, files or folders with what they hold, once
+    /// their owner has asked ([`delete_question`]): a chooser deletes nothing
+    /// by itself, and never the folder it shows.
     Delete,
 }
 
@@ -117,8 +118,8 @@ impl Tool {
         matches!(self, Tool::NewFile | Tool::NewFolder | Tool::Rename)
     }
 
-    /// Whether it acts on the entry selected, and so has nothing to do with
-    /// none.
+    /// Whether it acts on the entries selected, and so has nothing to do
+    /// with none.
     #[must_use]
     pub fn on_entry(self) -> bool {
         matches!(
@@ -129,33 +130,81 @@ impl Tool {
 }
 
 /// **What becomes of what a reader deletes**, said before it is: on the disk
-/// it goes to the desktop's trash, and a page has none.
+/// it goes to the desktop's trash, and a page has none. `several` says it of
+/// more than one entry.
 #[must_use]
-pub fn deleted_where() -> &'static str {
-    if !STORAGE_IS_THE_DISK {
-        "It is deleted for good: there is no undoing it."
-    } else if cfg!(windows) {
-        "It goes to the Recycle Bin."
-    } else {
-        "It goes to the trash."
+pub fn deleted_where(several: bool) -> &'static str {
+    match (STORAGE_IS_THE_DISK, cfg!(windows), several) {
+        (false, _, false) => "It is deleted for good: there is no undoing it.",
+        (false, _, true) => "They are deleted for good: there is no undoing it.",
+        (true, true, false) => "It goes to the Recycle Bin.",
+        (true, true, true) => "They go to the Recycle Bin.",
+        (true, false, false) => "It goes to the trash.",
+        (true, false, true) => "They go to the trash.",
     }
 }
 
-/// **What is asked before the entry at `path` is deleted**: its title, which
-/// names it and says whether a folder goes, where it is and what becomes of it.
+/// How many names a question about several entries lists before it counts
+/// the others.
+const NAMED: usize = 5;
+
+/// **What is asked before the `entries` are deleted**, each a path and
+/// whether it is a folder: its title, which names the one entry or counts
+/// several, and what is said under it -- the names, where they are, that a
+/// folder goes with what it holds, and what becomes of them. A file
+/// explorer asks once for the whole selection, as this does.
 #[must_use]
-pub fn delete_question(path: &str, folder: bool) -> (String, String) {
-    let cut = path.rfind(['/', '\\']);
-    let name = cut.map_or(path, |at| &path[at + 1..]);
-    let within = match cut {
-        Some(0) => "/",
-        Some(at) => &path[..at],
-        None => ".",
+pub fn delete_question<S: AsRef<str>>(entries: &[(S, bool)]) -> (String, String) {
+    let split = |path: &str| -> (String, String) {
+        let cut = path.rfind(['/', '\\']);
+        let within = match cut {
+            Some(0) => "/",
+            Some(at) => &path[..at],
+            None => ".",
+        };
+        (within.to_string(), name(path).to_string())
     };
-    let what = if folder { "folder" } else { "file" };
+    let folders = entries.iter().filter(|(_, folder)| *folder).count();
+    if let [(path, folder)] = entries {
+        let (within, name) = split(path.as_ref());
+        let what = if *folder { "folder" } else { "file" };
+        let holds = if *folder {
+            ", and what it holds goes with it"
+        } else {
+            ""
+        };
+        return (
+            format!("Delete the {what} \"{name}\"?"),
+            format!("It is in {within}{holds}. {}", deleted_where(false)),
+        );
+    }
+    let places: Vec<(String, String)> = entries.iter().map(|(p, _)| split(p.as_ref())).collect();
+    let mut names: Vec<String> = places
+        .iter()
+        .take(NAMED)
+        .map(|(_, name)| format!("\"{name}\""))
+        .collect();
+    let more = entries.len().saturating_sub(NAMED);
+    if more > 0 {
+        names.push(format!("{more} more"));
+    }
+    let listed = match names.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, first)) => format!("{} and {last}", first.join(", ")),
+        None => String::new(),
+    };
+    let within = match places.first() {
+        Some((first, _)) if places.iter().all(|(w, _)| w == first) => format!("in {first}"),
+        _ => "in several folders".to_string(),
+    };
+    let holds = match folders {
+        0 => "",
+        1 => "; the folder goes with what it holds",
+        _ => "; each folder goes with what it holds",
+    };
     (
-        format!("Delete the {what} \"{name}\"?"),
-        format!("It is in {within}. {}", deleted_where()),
+        format!("Delete these {} entries?", entries.len()),
+        format!("{listed}, {within}{holds}. {}", deleted_where(true)),
     )
 }
 
@@ -236,6 +285,26 @@ pub fn relative(path: &str, base: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_delete_names_one_entry_and_counts_several() {
+        let (title, says) = delete_question(&[("/a/notes", true)]);
+        assert_eq!(title, "Delete the folder \"notes\"?");
+        assert!(says.starts_with("It is in /a, and what it holds goes with it. "));
+        let (title, says) = delete_question(&[("/take.wav", false)]);
+        assert_eq!(title, "Delete the file \"take.wav\"?");
+        assert!(says.starts_with("It is in /. "));
+        let (title, says) = delete_question(&[("/a/x.wav", false), ("/a/b", true)]);
+        assert_eq!(title, "Delete these 2 entries?");
+        assert!(says.starts_with("\"x.wav\" and \"b\", in /a; the folder goes with"));
+        assert!(says.ends_with(deleted_where(true)));
+        let many: Vec<(String, bool)> = (0..7).map(|i| (format!("/a/{i}"), false)).collect();
+        let (title, says) = delete_question(&many);
+        assert_eq!(title, "Delete these 7 entries?");
+        assert!(says.starts_with("\"0\", \"1\", \"2\", \"3\", \"4\" and 2 more, in /a. "));
+        let apart = delete_question(&[("/a/x", false), ("/b/y", false)]).1;
+        assert!(apart.contains("in several folders"));
+    }
 
     #[test]
     fn a_path_in_the_base_is_written_from_it() {

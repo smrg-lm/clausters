@@ -225,6 +225,69 @@ fn a_tree_is_worked_by_keys_and_drags() {
     );
 }
 
+/// **A list that selects several is worked as a file explorer**, through
+/// the machine: a sweep from below the rows selects what it crosses, Ctrl+A
+/// selects every entry, and Delete asks for all of them at once.
+#[test]
+fn a_list_of_several_is_swept_and_deleted_whole() {
+    use crate::host::files::{DirEntry, Listing};
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":7,"type":"files","path":"/a","parent":false,"multiple":true,
+             "tools":["delete"]}]}"#,
+    );
+    let entry = |name: &str, dir: bool| DirEntry {
+        name: name.into(),
+        dir,
+        size: 0,
+        modified: None,
+    };
+    for (def, widget, ask) in host.pending_listings() {
+        let listing = Listing::ordered(
+            "/a".into(),
+            vec![
+                entry("dir", true),
+                entry("one.py", false),
+                entry("two.py", false),
+            ],
+        );
+        assert!(host.deliver_listing(def, widget, ask.ticket, Ok(listing)));
+    }
+    let (mut g, mut ctx) = (Gestures::default(), ctx());
+    let r = rect_of(&host, &ctx, 7);
+    let below = (f64::from(r.x) + 40.0, f64::from(r.y + r.h) - 30.0);
+    let entries = |out: &[GestureEffect]| {
+        emitted(out, 7)
+            .into_iter()
+            .rfind(|args| args[0] == OscType::String("entry".into()))
+    };
+    let words = |paths: &[&str]| -> Vec<OscType> {
+        paths.iter().map(|p| OscType::String((*p).into())).collect()
+    };
+    // swept up from the empty rows to the middle of the second entry
+    let mut out = g.press(&mut host, &ctx, below.0, below.1);
+    out.extend(g.drag_to(&mut host, &ctx, below.0, f64::from(r.y) + 30.0));
+    out.extend(g.release(&mut host, &ctx, below.0, f64::from(r.y) + 30.0));
+    assert_eq!(
+        entries(&out),
+        Some(words(&["entry", "/a/two.py", "/a/dir", "/a/one.py"])),
+        "every entry crossed, the last first"
+    );
+    // a press on no entry lets them go, and Ctrl+A takes them all back
+    let out = click(&mut g, &mut host, &ctx, below);
+    assert_eq!(entries(&out), Some(words(&["entry", ""])));
+    ctx.ctrl = true;
+    g.press_key(&mut host, &ctx, Key::Char('a'), None);
+    ctx.ctrl = false;
+    let asked = emitted(
+        &g.press_key(&mut host, &ctx, Key::Delete, None)
+            .unwrap_or_default(),
+        7,
+    );
+    assert!(asked.contains(&words(&["delete", "/a/dir", "/a/one.py", "/a/two.py"])));
+    assert!(host.pending_changes().is_empty(), "nothing is removed");
+}
+
 /// **A carry goes from one element to another**: a file dragged out of one
 /// tree is shown beside the pointer, refused over what takes nothing, taken
 /// by the other tree's folder and moved there; and Escape lets go of one

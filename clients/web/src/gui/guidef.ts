@@ -2773,14 +2773,19 @@ export interface FileAction {
  *
  * Its **value** is the path of the file selected, so a `text` field bound to it
  * follows the selection, and `"select" ...paths` reports the files selected
- * whether or not the value is bound, with `"entry" path`, the entry selected
- * last, a file or a directory (empty for none). A double click or Enter on a file reports
+ * whether or not the value is bound, with `"entry" ...paths`, the entry
+ * selected last, a file or a directory (empty for none), then the others
+ * selected. A double click or Enter on a file reports
  * `"pick" path`, and on a directory goes into it, reported as
  * `"path" directory`; the `..` row goes up (`parent: false` leaves it out,
  * for an owner with a control of its own that goes up).
- * With `multiple`, Ctrl adds/removes a file and Shift selects a range, and
- * `"pick" ...paths` accepts the files selected; directories are excluded.
- * The value remains the last path.
+ * With `multiple` it selects as a file explorer does: Ctrl (Command on a
+ * Mac) adds or takes away an entry, Shift selects a range, Ctrl+A selects
+ * every entry, and a press on an entry of a selection of several keeps it for
+ * a drag, and a drag from no entry sweeps a marquee that selects the entries
+ * it crosses (with Ctrl, adding them); `"pick" ...paths` accepts the files
+ * selected, directories excluded. The value remains the last path. Without
+ * it a press on no entry selects none.
  *
  * Its columns are the name, the size and the date each entry was last
  * changed, in local time. A press on a header orders the entries by it,
@@ -2794,15 +2799,16 @@ export interface FileAction {
  * `"paste"`, `"rename"` and `"delete"`, and in a page `"upload"`,
  * `"upload_folder"` and `"download"`. A delete is asked of the owner: picked
  * in the chooser's menu, or by the window's delete key while it has the
- * focus, it reports `"delete" path` and does nothing, for the owner to ask
- * the reader and then set `change`. Setting `tool` to one of the others uses
- * it on what is selected, F2 renames, and the window's cut, copy and paste
- * are the tools while it has the focus. A cut or a copy holds the entry
- * selected and a paste puts it in the folder selected (or the one the file
- * selected is in), moved or copied. An entry, a file or a folder, is dragged
- * as a carry of kind `"files"`, its name beside the pointer, which another
- * element may take; where `"cut"` is enabled the chooser takes one of its own
- * onto a folder, to move it there, and where `"paste"` is enabled it takes
+ * focus, it reports `"delete" ...paths`, every entry selected, and does
+ * nothing, for the owner to ask the reader once and then set `change`.
+ * Setting `tool` to one of the others uses it on what is selected, F2
+ * renames (one entry), and the window's cut, copy and paste are the tools
+ * while it has the focus. A cut or a copy holds the entries selected and a
+ * paste puts them in the folder selected (or the one the file selected is
+ * in), moved or copied. An entry, a file or a folder, is dragged with the
+ * selection it is in as a carry of kind `"files"`, its name beside the
+ * pointer, which another element may take; where `"cut"` is enabled the
+ * chooser takes its own onto a folder, to move them there, and where `"paste"` is enabled it takes
  * files from outside its folder (the desktop's among them) onto a folder, to
  * copy each there. Nothing is
  * written over: a move to a name taken is refused, a copy beside its original
@@ -2811,19 +2817,20 @@ export interface FileAction {
  * entry, while the chooser has the focus
  * (`focus: 1`): Enter gives the name, Escape gives it up, and one that cannot
  * be given reports `"refused" tool why`, and `"unrefused" tool` once it is
- * typed again. An owner that has the paths sets `change` to
- * `{ op: "make_folder", path }`, `{ op: "make_file", path }` (an empty
+ * typed again. An owner that has the paths sets `change` to one change, or a
+ * list of them carried out one after the other: `{ op: "make_folder", path }`, `{ op: "make_file", path }` (an empty
  * file), `{ op: "rename", path, to }` (a rename, or a move into another
  * folder), `{ op: "copy", path, to }` (a file or a folder whole) or
  * `{ op: "remove", path }`, which moves a file or a folder of the disk to the
  * desktop's trash, or leaves it where it is when it cannot go there (a page
- * has no trash: a file or an empty folder of its storage goes for good) -- and
+ * has no trash: a file or a folder of its storage goes for good, with what it
+ * holds) -- and
  * in a page `{ op: "upload", path: folder }`, `{ op: "upload_folder", path: folder }`
  * or `{ op: "download", path }`, the copies to and from the disk (a folder is
  * downloaded as a zip of it, and an upload takes the place of no file that is
  * there) -- has the host carry it out once; the chooser then reports `"changed" why`, `why`
- * empty when it went well, and lists its folder again, the entry made, moved
- * or copied selected and the folder it went into open, reports a rename or a
+ * empty when it went well, and lists its folder again, the entries made,
+ * moved or copied selected and the folder they went into open, reports a rename or a
  * move as `"renamed" path to` too, and a file made as `"made" path`, for its
  * owner to open. In a page
  * it also says how much of the page's storage is used.

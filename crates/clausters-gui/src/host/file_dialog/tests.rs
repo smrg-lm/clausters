@@ -411,7 +411,7 @@ fn a_delete_is_never_of_the_folder_shown_or_of_one_typed() {
         let gone = d.event(d.at(YES), "click", &[]);
         assert_eq!(
             set_on(&gone, 1001)["change"],
-            json!({"op": "remove", "path": "/home/ana/sub"}),
+            json!([{"op": "remove", "path": "/home/ana/sub"}]),
             "{mode}"
         );
     }
@@ -440,7 +440,7 @@ fn a_delete_asks_of_the_entry_selected() {
     let gone = d.event(yes, "click", &[]);
     assert_eq!(
         set_on(&gone, 1001)["change"],
-        json!({"op": "remove", "path": "/a/b.mid"})
+        json!([{"op": "remove", "path": "/a/b.mid"}])
     );
     d.event(1001, "select", &[]);
     d.event(1001, "entry", &[s("/a/takes")]);
@@ -449,6 +449,47 @@ fn a_delete_asks_of_the_entry_selected() {
         set_on(&asked, question)["title"],
         json!("Delete the folder \"takes\"?")
     );
+}
+
+/// **The storage on its own selects several entries, as a file explorer
+/// does**, and they are deleted together, asked once: files and folders,
+/// what each folder holds with it. A rename is of one entry.
+#[test]
+fn the_storage_deletes_every_entry_selected_asked_once() {
+    let mut d = drawn(json!({"mode": "manage", "path": "/a"}));
+    assert_eq!(find(&d.stand_in(), 1001).unwrap()["multiple"], json!(true));
+    let one = drawn(json!({"path": "/a"}));
+    assert_eq!(
+        find(&one.stand_in(), 1001).unwrap()["multiple"],
+        json!(false)
+    );
+    d.listed(1001, Ok(&listing("/a", &["b.mid", "c.wav"])));
+    d.event(1001, "select", &[s("/a/b.mid"), s("/a/c.wav")]);
+    let usable = d.event(1001, "entry", &[s("/a/sub"), s("/a/b.mid"), s("/a/c.wav")]);
+    let rename = d.tool_id(Tool::Rename);
+    assert_eq!(set_on(&usable, rename)["enabled"], json!(false), "of one");
+    assert!(d.usable(Tool::Delete), "where the storage has it, a page's");
+    let asked = d.tool(Tool::Delete);
+    let words = set_on(&asked, d.at(QUESTION));
+    assert_eq!(words["title"], json!("Delete these 3 entries?"));
+    let says = words["description"].as_str().unwrap();
+    assert!(says.starts_with("\"sub\", \"b.mid\" and \"c.wav\", in /a; the folder goes"));
+    let gone = d.event(d.at(YES), "click", &[]);
+    assert_eq!(
+        set_on(&gone, 1001)["change"],
+        json!([
+            {"op": "remove", "path": "/a/sub"},
+            {"op": "remove", "path": "/a/b.mid"},
+            {"op": "remove", "path": "/a/c.wav"},
+        ])
+    );
+    // the chooser's own delete names them all, and one is renamed again
+    let asked = d.event(1001, "delete", &[s("/a/sub"), s("/a/b.mid")]);
+    let title = set_on(&asked, d.at(QUESTION))["title"].clone();
+    assert_eq!(title, json!("Delete these 2 entries?"));
+    d.event(d.at(NO), "click", &[]);
+    let one = d.event(1001, "entry", &[s("/a/b.mid")]);
+    assert_eq!(set_on(&one, rename)["enabled"], json!(true));
 }
 
 /// **A save before its folder is listed, or to another folder**, is decided

@@ -1382,8 +1382,13 @@ code that keeps it lives.
   editor's is asked about the same way. **The dialog manages the
   storage it shows, with the tools its mode enables**: New folder in every
   one, and outside a save Rename (F2) and, in a page, Upload..., Upload a
-  folder..., Download and Delete, of the entry selected and never of the folder
-  shown. A folder goes in whole, and is downloaded as one zip of it. **No
+  folder..., Download and Delete, of the entries selected (a rename of one)
+  and never of the folder shown. A folder goes in whole, is downloaded as one
+  zip of it and is deleted with what it holds. **The storage on its own (a
+  page's File > OPFS) selects as a file explorer does**: Ctrl (Command on a
+  Mac) adds an entry, Shift a range, Ctrl+A all of them, a sweep from where
+  there is no entry the ones it crosses, a drag carries the selection it
+  starts on, and a delete of several is asked once, naming them. **No
   change takes the place of what is there**: a rename and an upload are
   refused over an entry that exists. **The button chooses what is selected**,
   as a platform's dialog does: a folder's dialog (New Project, Open Project,
@@ -1419,7 +1424,9 @@ code that keeps it lives.
   machine beside `forms::Dialogs`, only drawn with the same pieces, and its
   Save As had no All files; found 2026-11-26: the host's `file_dialog` had
   been written beside the applications' file forms and no application used
-  it, so the dialog with the path bar was in nobody's File menu).
+  it, so the dialog with the path bar was in nobody's File menu; found
+  2026-12-18: File > OPFS deleted no folder that held anything, and selected
+  one entry at a time, so nothing was done to several at once).
 - **The code editor's project is its host's.** Opening, making or closing one
   keeps the editor's files, the one on screen and the arrangement as the
   project left was left, then asks the host (`/gui_project`), which asks first

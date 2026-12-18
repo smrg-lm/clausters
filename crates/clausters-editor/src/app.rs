@@ -3150,7 +3150,7 @@ impl App {
                 "description",
                 json!(format!(
                     "Its folder has every package installed in it. {}",
-                    clausters_apps::files::deleted_where()
+                    clausters_apps::files::deleted_where(false)
                 )),
             ),
             ("open", json!(1)),
