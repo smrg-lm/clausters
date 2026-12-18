@@ -973,6 +973,39 @@ pub(super) fn draw_timeline_meshes(
                 th.channel_divider,
             );
         }
+        // **What is on its way, over a picture with nothing to show yet**:
+        // the bar of its columns at the middle of the body, so an analysis
+        // being made reads as one, and not as a take with nothing in it.
+        if let Some(slot) = spectro
+            && slot.empty()
+            && let Some(fraction) = slot.progress.get()
+        {
+            let size = m.text_scale;
+            let w = (body.w * 0.5).min(16.0 * m.control_h).max(0.0);
+            let h = crate::host::elements::progress::height(size, m);
+            let bar = Rect::new(
+                body.x + (body.w - w) * 0.5,
+                body.y + (body.h - h) * 0.5,
+                w,
+                h,
+            );
+            over.rect(
+                Rect::new(
+                    bar.x - m.pad,
+                    bar.y - m.pad,
+                    bar.w + 2.0 * m.pad,
+                    bar.h + 2.0 * m.pad,
+                ),
+                th.plate,
+            );
+            crate::host::elements::progress::paint(
+                &mut Draw::new(over, m, th),
+                bar,
+                (Some(fraction), 0.0),
+                Some(ANALYZING),
+                size,
+            );
+        }
         // The active frequency scale, named over the view (the live views'
         // corner slot) -- log/mel/bark are not tellable apart from the tick
         // spacing at a glance. Only where a texture is what the axis measures.
@@ -2494,6 +2527,9 @@ pub(crate) struct ProgressPanel {
     pub bar: Rect,
     pub cancel: Rect,
 }
+
+/// What the bar over a picture whose columns are on their way says.
+pub(crate) const ANALYZING: &str = "Analyzing";
 
 /// What the button that calls the owner's work off says.
 pub(crate) const CANCEL: &str = "Cancel";

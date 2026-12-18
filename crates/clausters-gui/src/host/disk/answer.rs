@@ -1910,6 +1910,25 @@ pub(super) fn decode(layout: &Layout, bytes: &[u8]) -> Vec<f32> {
         .collect()
 }
 
+/// **What an ask that waits for a summary is told**, `done` frames of
+/// `total` made: `/buffer_spectrum.wait key start done total`, its take and
+/// the column it starts from, so the view's ask is found, kept as under way
+/// and shown as getting on. `None` for another message than a spectrum's.
+pub fn waiting_reply(ask: &OscMessage, done: u64, total: u64) -> Option<OscMessage> {
+    if ask.addr != "/buffer_spectrum" {
+        return None;
+    }
+    Some(OscMessage {
+        addr: "/buffer_spectrum.wait".into(),
+        args: vec![
+            ask.args.first()?.clone(),
+            ask.args.get(1)?.clone(),
+            OscType::Long(done as i64),
+            OscType::Long(total as i64),
+        ],
+    })
+}
+
 /// `/buffer_query.reply key frames channels rate`. A length past what an
 /// `int32` counts goes as a long, as the server's longer replies do.
 fn query_reply(key: i32, frames: i64, channels: usize, rate: f64) -> OscMessage {

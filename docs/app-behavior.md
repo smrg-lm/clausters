@@ -706,7 +706,11 @@ code that keeps it lives.
   time a view asks for an analysis, each file's summary of it is made beside
   the peaks, and every ask after it is read from that summary; a view of a
   few seconds is analyzed meanwhile, and one that shows much of the take
-  waits for the summary. The summary is deleted with the peaks. After an edit the whole take is asked again first,
+  waits for the summary. The summary is deleted with the peaks. **A view
+  with nothing to show yet** (opened, or turned to the spectrogram) draws a
+  bar of how far its columns or the summary they wait for have got, never
+  an empty picture; once it has a picture, what comes after is made behind
+  it. After an edit the whole take is asked again first,
   at the length the take has now, and the picture before the edit is drawn
   only where its columns reach. After a change of analysis (a window, an
   overlap, a shape) the span shown is asked first, and the whole take only

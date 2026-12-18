@@ -67,7 +67,7 @@ mod number;
 pub(crate) mod patch;
 pub(crate) mod path_bar;
 mod post;
-mod progress;
+pub(crate) mod progress;
 #[cfg(feature = "notation")]
 mod score;
 mod separator;

@@ -66,6 +66,9 @@ impl Front for Probe {
     fn stale_columns(&self, _def_id: i32, _at: (i32, SlotKey), _frames: usize) -> bool {
         false
     }
+    fn column_progress(&self, _def_id: i32, _at: (i32, SlotKey), _fraction: f32) -> bool {
+        false
+    }
     fn picture_frames(&self, _def_id: i32, _widget_id: i32) -> Option<usize> {
         None
     }

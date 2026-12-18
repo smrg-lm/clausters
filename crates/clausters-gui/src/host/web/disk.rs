@@ -26,7 +26,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 use super::files::{call, field};
 use super::{HostEvent, HostId, WebEvent, web_proxy};
-use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat};
+use crate::host::disk::answer::{Answer, Answerer, Got, Need, Stat, waiting_reply};
 use crate::host::disk::build::{BuildOrder, assemble, stretches};
 use crate::host::disk::{DiskLink, List};
 
@@ -130,10 +130,7 @@ async fn drive(host: HostId, answerer: Rc<RefCell<Answerer>>, msg: OscMessage) -
         let answer = answerer.borrow_mut().answer(&msg);
         match answer {
             Answer::Reply(reply) => {
-                if let (Some(proxy), Ok(bytes)) = (web_proxy(), encode(&OscPacket::Message(reply)))
-                {
-                    let _ = proxy.send_event(HostEvent::To(host, WebEvent::DiskReply(bytes)));
-                }
+                send(host, reply);
                 return false;
             }
             Answer::None => return false,
@@ -171,7 +168,16 @@ async fn make_all(disk: &WebDisk) {
             while let Some(need) = stretch.next_read() {
                 let _ = super::next_turn().await;
                 match read_all(std::slice::from_ref(&need)).await.pop() {
-                    Some(Ok(Got::Bytes(bytes))) => stretch.feed(&bytes),
+                    Some(Ok(Got::Bytes(bytes))) => {
+                        stretch.feed(&bytes);
+                        // what waits for it is told how far it is
+                        let (done, total) = stretch.progress();
+                        for msg in disk.waiting.borrow().iter() {
+                            if let Some(told) = waiting_reply(msg, done, total) {
+                                send(disk.host, told);
+                            }
+                        }
+                    }
                     Some(Err(e)) => {
                         made = Err(e);
                         break 'stretches;
@@ -197,6 +203,13 @@ async fn make_all(disk: &WebDisk) {
         for msg in waiting {
             disk.ask(msg);
         }
+    }
+}
+
+/// Hands `reply` back to the host, as a server's reply comes.
+fn send(host: HostId, reply: OscMessage) {
+    if let (Some(proxy), Ok(bytes)) = (web_proxy(), encode(&OscPacket::Message(reply))) {
+        let _ = proxy.send_event(HostEvent::To(host, WebEvent::DiskReply(bytes)));
     }
 }
 

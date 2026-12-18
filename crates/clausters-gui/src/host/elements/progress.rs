@@ -80,14 +80,39 @@ pub fn fill(bar: Rect, value: Option<f32>, phase: f64) -> Rect {
 impl Progress {
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         let size = self.text_size * ctx.scale;
-        controls::label_strip(d, self.label.as_deref(), ctx.rect, size);
-        let body = controls::body_rect_at(ctx.rect, self.label.is_some(), size, d.m);
-        let (mesh, m, theme) = d.parts();
-        let h = bar_h(m).min(body.h);
-        let bar = Rect::new(body.x, body.y + (body.h - h) * 0.5, body.w, h);
-        mesh.rect(bar, theme.track);
-        mesh.rect(fill(bar, self.value, self.phase), theme.accent);
+        paint(
+            d,
+            ctx.rect,
+            (self.value, self.phase),
+            self.label.as_deref(),
+            size,
+        );
     }
+}
+
+/// **A progress bar in `rect`**: its `label` above it at `size`, and the
+/// bar filled to `value` (or the band at `phase` of its sweep with none).
+/// The element's own drawing, and the one a view draws while what it shows
+/// is on its way.
+pub(crate) fn paint(
+    d: &mut Draw,
+    rect: Rect,
+    (value, phase): (Option<f32>, f64),
+    label: Option<&str>,
+    size: f32,
+) {
+    controls::label_strip(d, label, rect, size);
+    let body = controls::body_rect_at(rect, label.is_some(), size, d.m);
+    let (mesh, m, theme) = d.parts();
+    let h = bar_h(m).min(body.h);
+    let bar = Rect::new(body.x, body.y + (body.h - h) * 0.5, body.w, h);
+    mesh.rect(bar, theme.track);
+    mesh.rect(fill(bar, value, phase), theme.accent);
+}
+
+/// **How tall a labelled bar is at `size`**: what [`paint`] fills.
+pub(crate) fn height(size: f32, m: &Metrics) -> f32 {
+    label_strip(true, size, m) + body_inset(m) + font::height(size).max(bar_h(m))
 }
 
 impl Element for Progress {

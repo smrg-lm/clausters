@@ -92,9 +92,24 @@ pub(crate) struct SpectrogramSlot {
     /// and the fetch the new tree makes has not landed yet: that fetch is of
     /// the take these columns measure, not of an edit, and finds them current.
     pub(crate) carried: std::cell::Cell<bool>,
+    /// **How far the columns it asked for have got**, `0..1`, while they
+    /// are on their way: drawn as a bar over a picture that has nothing to
+    /// show yet ([`Self::empty`]).
+    pub(crate) progress: std::cell::Cell<Option<f32>>,
 }
 
 impl SpectrogramSlot {
+    /// **Whether it has nothing to show yet**: the one dark column a list's
+    /// picture starts from (`dark_columns`), with no picture of the whole
+    /// take under it -- an empty picture, over which the bar of what is on
+    /// its way is drawn rather than nothing.
+    pub(crate) fn empty(&self) -> bool {
+        self.views.first().is_some_and(|view| {
+            let stft = view.stft();
+            view.overview().is_none() && stft.is_span() && stft.n_frames() <= 1
+        })
+    }
+
     /// **Whether a take of `frames` frames placed over this slot keeps its
     /// columns**, drawn on while the ones it owes come: a transform of a
     /// span does, and owes the take again at its new length (`stale`)
@@ -134,6 +149,7 @@ pub(crate) fn spectrogram_slot(
         owed: std::cell::Cell::new(None),
         stale: std::cell::Cell::new(None),
         carried: std::cell::Cell::new(false),
+        progress: std::cell::Cell::new(None),
     })
 }
 
@@ -400,6 +416,7 @@ pub(super) fn roll_into_slot(
                 owed: std::cell::Cell::new(None),
                 stale: std::cell::Cell::new(None),
                 carried: std::cell::Cell::new(false),
+                progress: std::cell::Cell::new(None),
             },
         );
     }

@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use clausters_core::wire::osc::OscMessage;
 
-use super::answer::{Answer, Answerer, Got, Need, Stat};
+use super::answer::{Answer, Answerer, Got, Need, Stat, waiting_reply};
 use super::build::BuildOrder;
 use super::{DiskLink, List};
 
@@ -24,6 +24,39 @@ const ROUNDS: usize = 6;
 /// **The most threads a summary is made on**: past them a few minutes of a
 /// take come no sooner, the reads of one file being what they wait on.
 const MAKE_THREADS: usize = 8;
+
+/// **How often an ask that waits for a summary is told how far it is.**
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// **How far the summary being made is**: frames read of the frames it
+/// reads, shared by the threads that make it and the one that tells the
+/// asks waiting for it.
+#[derive(Default)]
+struct Made {
+    done: std::sync::atomic::AtomicU64,
+    total: std::sync::atomic::AtomicU64,
+}
+
+impl Made {
+    fn start(&self, total: u64) {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.done.store(0, Relaxed);
+        self.total.store(total, Relaxed);
+    }
+
+    fn add(&self, frames: u64) {
+        self.done
+            .fetch_add(frames, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Frames read and frames in all, the first no more than the second:
+    /// the stretches read a window's worth past their ends.
+    fn get(&self) -> (u64, u64) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let total = self.total.load(Relaxed);
+        (self.done.load(Relaxed).min(total), total)
+    }
+}
 
 /// Files kept open at once.
 const OPEN_FILES: usize = 32;
@@ -47,13 +80,15 @@ impl NativeDisk {
         let (orders, rx) = channel();
         let (builds, to_build) = channel();
         let told = orders.clone();
+        let made = Arc::new(Made::default());
+        let making = Arc::clone(&made);
         std::thread::Builder::new()
             .name("clausters-gui-spectra".into())
-            .spawn(move || make_all(to_build, told))
+            .spawn(move || make_all(to_build, told, making))
             .map_err(|e| e.to_string())?;
         std::thread::Builder::new()
             .name("clausters-gui-disk".into())
-            .spawn(move || serve(rx, builds, reply))
+            .spawn(move || serve(rx, builds, made, reply))
             .map_err(|e| e.to_string())?;
         Ok(Self { orders })
     }
@@ -73,12 +108,44 @@ impl DiskLink for NativeDisk {
     }
 }
 
-fn serve(orders: Receiver<Order>, builds: Sender<BuildOrder>, reply: impl Fn(OscMessage)) {
+fn serve(
+    orders: Receiver<Order>,
+    builds: Sender<BuildOrder>,
+    made: Arc<Made>,
+    reply: impl Fn(OscMessage),
+) {
     let mut answerer = Answerer::default();
     let mut io = Disk::default();
-    // the asks that wait for a summary being made, asked again as each is
+    // the asks that wait for a summary being made, asked again as each is,
+    // and told how far it is meanwhile
     let mut waiting: Vec<OscMessage> = Vec::new();
-    while let Ok(order) = orders.recv() {
+    let mut tell_at = std::time::Instant::now();
+    let tell = |waiting: &[OscMessage]| {
+        let (done, total) = made.get();
+        for msg in waiting {
+            if let Some(told) = waiting_reply(msg, done, total) {
+                reply(told);
+            }
+        }
+    };
+    loop {
+        if !waiting.is_empty() && std::time::Instant::now() >= tell_at {
+            tell(&waiting);
+            tell_at = std::time::Instant::now() + PROGRESS_EVERY;
+        }
+        let order = if waiting.is_empty() {
+            orders.recv().ok()
+        } else {
+            let left = tell_at.saturating_duration_since(std::time::Instant::now());
+            match orders.recv_timeout(left) {
+                Ok(order) => Some(order),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => None,
+            }
+        };
+        let Some(order) = order else {
+            return;
+        };
         let asks = match order {
             Order::Define(key, list) => {
                 answerer.define(key, list);
@@ -97,7 +164,11 @@ fn serve(orders: Receiver<Order>, builds: Sender<BuildOrder>, reply: impl Fn(Osc
         for msg in asks {
             match answer_or_wait(&mut answerer, &mut io, &msg) {
                 Answered::Reply(answer) => reply(answer),
-                Answered::Wait => waiting.push(msg),
+                Answered::Wait => {
+                    // told at once, so its bar is up from the start
+                    tell(std::slice::from_ref(&msg));
+                    waiting.push(msg);
+                }
                 Answered::Nothing => {}
             }
         }
@@ -110,16 +181,24 @@ fn serve(orders: Receiver<Order>, builds: Sender<BuildOrder>, reply: impl Fn(Osc
 /// **Makes the summaries the answerer hands over**, one after another, on a
 /// thread of their own, so a file analyzed whole holds no answer back, and
 /// tells the answerer's thread when each is written.
-fn make_all(orders: Receiver<BuildOrder>, told: Sender<Order>) {
+fn make_all(orders: Receiver<BuildOrder>, told: Sender<Order>, made_so_far: Arc<Made>) {
     // a stretch a core, leaving one to the frames and the answers
     let threads = std::thread::available_parallelism()
         .map_or(1, |n| n.get().saturating_sub(1))
         .clamp(1, MAKE_THREADS);
     while let Ok(order) = orders.recv() {
         let target = Arc::clone(&order.target);
+        let width = order.layout.frame_bytes().max(1) as u64;
+        made_so_far.start(order.layout.frames);
         let made = Answerer::make(&order, threads, || {
             let mut io = Disk::default();
-            move |need: &Need| io.read(need)
+            let made_so_far = &made_so_far;
+            move |need: &Need| {
+                if let Need::Read { len, .. } = need {
+                    made_so_far.add(*len as u64 / width);
+                }
+                io.read(need)
+            }
         })
         .and_then(|bytes| {
             clausters_core::platform::files::write(&*target, bytes)

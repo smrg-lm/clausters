@@ -59,6 +59,9 @@ struct ColumnsAsk {
     /// The view asked for another analysis since: the answer on its way is
     /// dropped and nothing more is asked.
     abandoned: bool,
+    /// **How far it has got**, `0..1`: the columns answered, or, while
+    /// what it reads is being summarized, how far the summary is.
+    progress: f32,
 }
 
 impl ColumnsAsk {
@@ -156,6 +159,7 @@ impl ColumnAsks {
             answered: 0,
             stalled: 0,
             abandoned: false,
+            progress: 0.0,
         };
         let msg = ask.request();
         self.asks.push(ask);
@@ -215,6 +219,7 @@ impl ColumnAsks {
         ask.got.extend_from_slice(&blob[..came * per_column]);
         ask.answered += came;
         ask.stalled = 0;
+        ask.progress = ask.answered as f32 / ask.columns.max(1) as f32;
         if ask.answered < ask.columns {
             return (Some(ask.request()), None);
         }
@@ -256,6 +261,38 @@ impl ColumnAsks {
                 stfts,
             }),
         )
+    }
+
+    /// **A view's ask waits for a summary being made**
+    /// (`/buffer_spectrum.wait key start done total`): it is still under
+    /// way, and has got as far as the summary has. Answers whether it was
+    /// one of these asks.
+    pub(crate) fn on_wait(&mut self, args: &[OscType]) -> bool {
+        let int = |i: usize| match args.get(i) {
+            Some(OscType::Int(n)) => *n as i64,
+            Some(OscType::Long(n)) => *n,
+            _ => -1,
+        };
+        let (key, start, done, total) = (int(0), int(1), int(2), int(3));
+        let Some(ask) = self
+            .asks
+            .iter_mut()
+            .find(|a| i64::from(a.key) == key && (a.start + a.answered * a.hop) as i64 == start)
+        else {
+            return false;
+        };
+        ask.stalled = 0;
+        ask.progress = (done.max(0) as f32 / total.max(1) as f32).clamp(0.0, 1.0);
+        true
+    }
+
+    /// **How far each view's ask has got**: its window, its widget and
+    /// picture, and the fraction.
+    pub(crate) fn progress(&self) -> Vec<(i32, (i32, SlotKey), f32)> {
+        self.asks
+            .iter()
+            .map(|a| (a.def_id, (a.widget_id, a.picture), a.progress))
+            .collect()
     }
 
     /// One tick of the frame clock: an ask that stopped answering is dropped,
@@ -361,6 +398,33 @@ mod tests {
         assert!(done.stfts.is_empty());
         assert!(!asks.pending());
         assert!(asks.want(-2, 1, (7, SlotKey::SELF), other).is_some());
+    }
+
+    /// **An ask that waits for a summary is kept under way and shows how
+    /// far it is**: a wait for its column keeps it from being let go and
+    /// sets its progress, a wait for another is no one's, and the columns
+    /// answered then say how far they are.
+    #[test]
+    fn an_ask_that_waits_is_kept_and_shows_how_far_it_is() {
+        let mut asks = ColumnAsks::default();
+        assert!(asks.want(-2, 1, (7, SlotKey::SELF), span(500, 5)).is_some());
+        let wait = |start: i64, done: i64| {
+            vec![
+                OscType::Int(-2),
+                OscType::Long(start),
+                OscType::Long(done),
+                OscType::Long(400),
+            ]
+        };
+        for _ in 0..5 {
+            asks.tick(3);
+            assert!(asks.on_wait(&wait(500, 100)), "its own column");
+        }
+        assert!(asks.pending(), "kept under way past the stall");
+        assert_eq!(asks.progress(), vec![(1, (7, SlotKey::SELF), 0.25)]);
+        assert!(!asks.on_wait(&wait(900, 300)), "another ask's");
+        asks.on_reply(&reply(500, 2, 1));
+        assert_eq!(asks.progress()[0].2, 0.4, "two of five columns");
     }
 
     #[test]

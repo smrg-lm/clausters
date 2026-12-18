@@ -82,6 +82,10 @@ pub(crate) trait Front {
     /// holds any: a view that does keeps drawing them and owes the new
     /// list's, over the take as long as it is now.
     fn stale_columns(&self, def_id: i32, at: (i32, SlotKey), frames: usize) -> bool;
+    /// **Notes how far the columns widget `widget_id` of window `def_id`
+    /// asked for have got**, answering whether its picture draws the bar
+    /// ([`frame::SpectrogramSlot::progress`]).
+    fn column_progress(&self, def_id: i32, at: (i32, SlotKey), fraction: f32) -> bool;
     /// How many frames the picture widget `widget_id` of window `def_id`
     /// draws, or `None` while it draws none.
     fn picture_frames(&self, def_id: i32, widget_id: i32) -> Option<usize>;
@@ -258,10 +262,29 @@ pub(crate) trait Front {
                 if let Some(done) = done {
                     self.place_columns(done);
                 }
+                self.show_column_progress();
+            }
+            // **An ask that waits for a summary being made**, told how far it
+            // is: still under way, and shown getting on.
+            "/buffer_spectrum.wait" => {
+                if self.fetches().columns.on_wait(&msg.args) {
+                    self.show_column_progress();
+                }
             }
             _ => return false,
         }
         true
+    }
+
+    /// **How far each view's columns have got, on its picture**: a view
+    /// with nothing of its analysis to draw shows a bar filling rather than
+    /// an empty picture ([`frame::draw`]).
+    fn show_column_progress(&mut self) {
+        for (def_id, at, fraction) in self.fetches().columns.progress() {
+            if self.column_progress(def_id, at, fraction) {
+                self.redraw_window(def_id);
+            }
+        }
     }
 
     /// **A view's columns, whole**: the texture of the span it asked for, in
