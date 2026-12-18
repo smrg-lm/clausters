@@ -165,7 +165,9 @@ pub(crate) fn texture_owed(
 /// shows it. The span asked
 /// reaches half a view past either edge ([`OWED_REACH`]), once the view
 /// itself is held (a span comes whole, so what is on screen is asked alone
-/// first when nothing held draws it), and is asked again
+/// first when nothing held draws it, and with as much ahead as has to be
+/// held where the view follows the playing cursor, which moves while it
+/// comes), and is asked again
 /// once the view comes within a quarter of a view of the edge of what is
 /// held ([`OWED_NEAR`]), as a waveform's detail is: a pan or a zoom out at a
 /// hand's pace stays inside what is held while the next span comes, instead
@@ -308,12 +310,15 @@ pub(crate) fn columns_owed_of(
     }
     // what is on screen first, when nothing held draws it: a span comes
     // whole, and one of the view alone comes in half the time of one that
-    // reaches past both edges, which is asked next
-    let shown = span_of((0.0, 0.0));
-    let (a, b) = if analyzed(held) && covers(held, shown) {
+    // reaches past both edges, which is asked next. A view that follows
+    // moves while it comes, so its first reaches as far ahead as what is
+    // held has to for nothing to be asked: asked for the view alone, it
+    // landed short of a view that had moved on, which asked for itself
+    // alone again, and the columns never caught up with it
+    let (a, b) = if analyzed(held) && covers(held, span_of((0.0, 0.0))) {
         span_of(reach.far())
     } else {
-        shown
+        span_of(reach.first())
     };
     Some(span(a, b, want))
 }
@@ -363,6 +368,17 @@ impl Reach {
         match self {
             Self::Around => (OWED_REACH, OWED_REACH),
             Self::Ahead => (0.0, 2.0 * OWED_REACH),
+        }
+    }
+
+    /// Before and after the view, in views, what is asked first reaches
+    /// when nothing held draws the view: the view alone where a hand moves
+    /// it, and as far ahead as [`Self::near`] where it follows, since it
+    /// moves on while the columns come.
+    fn first(self) -> (f64, f64) {
+        match self {
+            Self::Around => (0.0, 0.0),
+            Self::Ahead => self.near(),
         }
     }
 

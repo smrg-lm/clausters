@@ -479,6 +479,72 @@ fn a_view_that_follows_asks_ahead_of_it() {
     );
 }
 
+/// **A view that follows catches up with its columns**: where nothing
+/// held draws it (after a jump), what it asks first reaches as far ahead
+/// as what is held has to, so once it lands and the view has moved on, the
+/// view is still drawn by it and asks for the span ahead, and not for
+/// itself alone again at every step.
+#[test]
+fn a_view_that_follows_catches_up_with_its_columns() {
+    let (window, hop, total) = (4096usize, 256usize, 14_400_000usize);
+    let analysis = (window, hop, 0);
+    let span_of = |owed: Option<Owed>| match owed {
+        Some(Owed::Columns(span)) => Some((span.start, span.start + span.columns * span.hop)),
+        _ => None,
+    };
+    let held = |(a, b): (usize, usize)| {
+        let bins = window / 2;
+        let columns = (b - a) / hop;
+        Stft::of_span(
+            vec![0.5; bins * columns],
+            bins,
+            a,
+            hop,
+            window,
+            48_000.0,
+            total,
+        )
+        .expect("a span's columns")
+        .with_analysis(hop, 0)
+    };
+    let len = 192_000.0;
+    let view = |start: f64| View { start, len };
+    // jumped near the end: what is held is of where the view was
+    let before = held((0, 2 * len as usize));
+    let at = 13_344_000.0;
+    let asked = span_of(columns_owed_of(
+        &before,
+        None,
+        None,
+        &view(at),
+        800.0,
+        analysis,
+        Reach::Ahead,
+    ))
+    .expect("the view is asked for");
+    assert!(
+        asked.0 as f64 <= at && asked.1 as f64 >= at + 1.5 * len,
+        "the view and half a view ahead: {asked:?}"
+    );
+    // it lands, and the view has moved on meanwhile
+    let landed = held(asked);
+    let moved = at + 0.1 * len;
+    let next = span_of(columns_owed_of(
+        &landed,
+        None,
+        None,
+        &view(moved),
+        800.0,
+        analysis,
+        Reach::Ahead,
+    ))
+    .expect("the span ahead is asked");
+    assert!(
+        next.1 as f64 >= moved + 2.0 * len - hop as f64,
+        "a view ahead of where it is, not itself alone: {next:?}"
+    );
+}
+
 /// **A texture over a summary asks its samples at any zoom**: zoomed
 /// out, where the trace's summary answers, the spectrogram still has
 /// nothing to analyze. What is held covers it once it lands, a view
