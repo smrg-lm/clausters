@@ -310,7 +310,14 @@ pub struct Answerer {
     /// Columns composed from a spectral summary, over the answerer's life:
     /// what a test reads to know a coarse picture read no samples.
     pub columns_summarized: usize,
+    /// **The analysis window last asked for**, its size and shape with its
+    /// taper and gain: a column of a list is one window among thousands of
+    /// the same, and filling the taper cost more than transforming it.
+    taper: Option<((usize, i32), Taper)>,
 }
+
+/// A window's taper and its gain, as `analysis_window_of` gives them.
+type Taper = Arc<(Vec<f32>, f32)>;
 
 /// A column of one file's channel: the window, the hop of the grid and the
 /// point of it the window starts at.
@@ -1023,7 +1030,8 @@ impl Answerer {
             return None;
         }
         let bins = window / 2;
-        let (hann, gain) = clausters_core::analysis::stft::analysis_window_of(window, wintype);
+        let taper = self.taper(window, wintype);
+        let (hann, gain) = (&taper.0, taper.1);
         let (mut windowed, mut spectrum) = (vec![0.0f32; window], vec![0.0f32; bins]);
         let (mut frame, mut column) = (vec![0.0f32; window], vec![0.0f32; bins]);
         let mut out = Vec::with_capacity(channels);
@@ -1033,7 +1041,7 @@ impl Answerer {
             }
             clausters_core::analysis::stft::column_into(
                 &frame,
-                &hann,
+                hann,
                 gain,
                 &mut windowed,
                 &mut spectrum,
@@ -1053,6 +1061,21 @@ impl Answerer {
 }
 
 impl Answerer {
+    /// The taper and gain of a window `window` long of shape `wintype`,
+    /// filled once for as long as the windows asked for are of it.
+    fn taper(&mut self, window: usize, wintype: i32) -> Taper {
+        match &self.taper {
+            Some((shape, taper)) if *shape == (window, wintype) => Arc::clone(taper),
+            _ => {
+                let taper = Arc::new(clausters_core::analysis::stft::analysis_window_of(
+                    window, wintype,
+                ));
+                self.taper = Some(((window, wintype), Arc::clone(&taper)));
+                taper
+            }
+        }
+    }
+
     /// What every file of `list` needs before its spectral summary can be
     /// read: the summary's size and age, and its head. A file with no peaks
     /// has none.
@@ -1327,13 +1350,14 @@ impl Answerer {
             if needs.len() > before {
                 return Composed::Need;
             }
-            let (hann, gain) = clausters_core::analysis::stft::analysis_window_of(window, wintype);
+            let taper = self.taper(window, wintype);
+            let (hann, gain) = (&taper.0, taper.1);
             let mut windowed = vec![0.0f32; window];
             let mut spectrum = vec![0.0f32; bins];
             let mut magnitudes = vec![0.0f32; bins];
             clausters_core::analysis::stft::column_into(
                 &frame,
-                &hann,
+                hann,
                 gain,
                 &mut windowed,
                 &mut spectrum,
