@@ -48,6 +48,12 @@ struct Cli {
     /// with nobody at the screen.
     #[arg(long, hide = true)]
     headless: bool,
+    /// DSP threads the applications' engine runs its parallel groups on (a
+    /// multitrack's tracks), 0 for none; by default half the machine's
+    /// threads, at most four. They are woken only while a block's load asks
+    /// for them.
+    #[arg(long, value_name = "N")]
+    workers: Option<usize>,
     /// The UDP port a script reaches the host on (any free one by default).
     #[arg(long, hide = true)]
     port: Option<u16>,
@@ -137,6 +143,7 @@ fn run(cli: Cli) -> Result<(), String> {
         tracing::warn!("{problem}");
     }
     let mut host = Host::new();
+    host.engine_workers = cli.workers;
     // **a project is open in one program at a time**: one another holds is
     // not started in, and that one comes to the front -- this one ends,
     // unless the project was only the last run's, and it starts in none

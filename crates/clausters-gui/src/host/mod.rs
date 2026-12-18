@@ -870,6 +870,10 @@ pub struct Host {
     /// ([`crate::waveform::WaveformView::release_data`]), so what a step costs
     /// is the step.
     pub follow_block: f64,
+    /// **How many DSP workers the applications' engine runs its parallel
+    /// groups on** (`--workers`), read when the engine is opened; `None` is
+    /// the engine's default (`clausters_app_engine::workers`).
+    pub engine_workers: Option<usize>,
     /// The resolved (physical) metrics of each window, by def id -- this table
     /// at that window's `ui_scale`. Written when a shell reports a scale
     /// ([`set_ui_scale`](Self::set_ui_scale)), which is the only side that may
@@ -1052,6 +1056,7 @@ impl Host {
             leaving: Default::default(),
             dock_at: None,
             follow_block: 0.0,
+            engine_workers: None,
             resolved_metrics: HashMap::new(),
             focused: None,
             blink: blink::Blink::default(),

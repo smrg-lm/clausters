@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use clausters::rosc::OscType;
 use clausters::server::nrtsession::{NrtSession, SessionConfig};
+use clausters::server::workers::Dispatch;
 use clausters_core::wire::ids::{IdShare, IdSpaces, ServerShape};
 use clausters_document::multitrack::Window;
 use clausters_document::multitrack::nodes::SourceInfo;
@@ -1269,8 +1270,13 @@ fn heavy_def(stages: usize) -> String {
 
 /// **The tracks' group run in parallel, ready to measure**: `tracks`
 /// tracks, each with an effect of `stages` filters a channel, playing over
-/// `workers` (none is sequential).
-fn tracks_in_parallel(tracks: usize, stages: usize, workers: usize) -> NrtSession {
+/// `workers` (none is sequential) as `dispatch` forks them.
+fn tracks_in_parallel(
+    tracks: usize,
+    stages: usize,
+    workers: usize,
+    dispatch: Dispatch,
+) -> NrtSession {
     use clausters_document::multitrack::Effect;
     use clausters_document::multitrack::nodes::EffectDef;
 
@@ -1278,6 +1284,7 @@ fn tracks_in_parallel(tracks: usize, stages: usize, workers: usize) -> NrtSessio
         sample_rate: SR,
         channels: 2,
         workers,
+        dispatch,
         ..Default::default()
     })
     .expect("open");
@@ -1390,18 +1397,32 @@ fn cpu_time() -> std::time::Duration {
 }
 
 /// **One measurement**: per callback of `frames`, its wall time (median,
-/// 99th percentile, worst) and the CPU the whole process spent on it.
+/// 99th percentile, worst), the CPU the whole process spent on it, and how
+/// many callbacks took longer than their period.
 struct Measured {
     median: std::time::Duration,
     p99: std::time::Duration,
     worst: std::time::Duration,
     cpu: std::time::Duration,
+    late: usize,
 }
 
 /// **Runs `callbacks` callbacks of `frames`**, back to back when `paced` is
 /// false (a render), or each at the start of its period when true (real
 /// time: the device asks, the engine answers, and the time left is idle).
 fn measure(s: &mut NrtSession, frames: usize, callbacks: usize, paced: bool) -> Measured {
+    measure_with(s, frames, callbacks, paced, |_, _| {})
+}
+
+/// [`measure`], with `before` called ahead of each callback with its index:
+/// what changes the load between callbacks, as a reader's gesture would.
+fn measure_with(
+    s: &mut NrtSession,
+    frames: usize,
+    callbacks: usize,
+    paced: bool,
+    mut before: impl FnMut(usize, &mut NrtSession),
+) -> Measured {
     use std::time::{Duration, Instant};
 
     let period = Duration::from_secs_f64(frames as f64 / SR);
@@ -1409,6 +1430,7 @@ fn measure(s: &mut NrtSession, frames: usize, callbacks: usize, paced: bool) -> 
     let cpu = cpu_time();
     let started = Instant::now();
     for n in 0..callbacks {
+        before(n, s);
         if paced {
             let due = started + period * n as u32;
             if let Some(wait) = due.checked_duration_since(Instant::now()) {
@@ -1420,26 +1442,33 @@ fn measure(s: &mut NrtSession, frames: usize, callbacks: usize, paced: bool) -> 
         walls.push(callback.elapsed());
     }
     let cpu = (cpu_time() - cpu) / callbacks as u32;
+    let late = walls.iter().filter(|wall| **wall > period).count();
     walls.sort();
     Measured {
         median: walls[callbacks / 2],
         p99: walls[callbacks * 99 / 100],
         worst: walls[callbacks - 1],
         cpu,
+        late,
     }
+}
+
+/// Microseconds, for a measurement's line.
+fn us(d: std::time::Duration) -> f64 {
+    d.as_secs_f64() * 1e6
 }
 
 /// **The tracks' group in parallel, measured**: what a fork and a join
 /// cost on a stage with no work, then light and heavy multitracks over no
-/// workers and over some, as a render (callbacks back to back) and in real
-/// time (each callback at its period, the time between idle). Each line is
-/// per callback: its wall time against the period and the CPU the process
-/// spent on it, every thread's added. Run in release with `--ignored
-/// --nocapture`.
+/// workers and over some, as a render (callbacks back to back, every stage
+/// forked) and in real time (each callback at its period, the time between
+/// idle, the pool forking by the load and resting after each callback).
+/// Each line is per callback: its wall time against the period and the CPU
+/// the process spent on it, every thread's added. Run in release with
+/// `--ignored --nocapture`.
 #[test]
 #[ignore = "a measurement; run in release with --ignored --nocapture"]
 fn the_tracks_group_in_parallel_measured() {
-    let us = |d: std::time::Duration| d.as_secs_f64() * 1e6;
     for workers in [0, 1, 2, 4] {
         let mut s = empty_stage(8, workers);
         let m = measure(&mut s, BLOCK, 20_000, false);
@@ -1451,8 +1480,13 @@ fn the_tracks_group_in_parallel_measured() {
     }
     for (tracks, stages) in [(8, 0), (8, 8), (64, 0), (64, 32)] {
         for workers in [0, 2, 4] {
-            let mut s = tracks_in_parallel(tracks, stages, workers);
             for (frames, paced) in [(1024, false), (256, true), (1024, true)] {
+                let dispatch = if paced {
+                    Dispatch::Deadline
+                } else {
+                    Dispatch::Throughput
+                };
+                let mut s = tracks_in_parallel(tracks, stages, workers, dispatch);
                 let callbacks = if paced { 200 } else { 300 };
                 let m = measure(&mut s, frames, callbacks, paced);
                 let period = frames as f64 / SR * 1e6;
@@ -1467,6 +1501,161 @@ fn the_tracks_group_in_parallel_measured() {
                     us(m.cpu) / period * 100.0,
                 );
             }
+        }
+    }
+}
+
+/// **`units` heavy units in a parallel group**, each a group holding an
+/// effect of `stages` filters a channel over buses of its own, over
+/// `workers` as `dispatch` forks them; every unit paused, so the load is
+/// whatever [`run_units`] resumes.
+fn heavy_units(units: usize, stages: usize, workers: usize, dispatch: Dispatch) -> NrtSession {
+    let mut s = NrtSession::open(&SessionConfig {
+        sample_rate: SR,
+        channels: 2,
+        workers,
+        dispatch,
+        ..Default::default()
+    })
+    .expect("open");
+    send(
+        &mut s,
+        "/def_send",
+        vec![
+            OscType::String("synth".into()),
+            OscType::String(heavy_def(stages)),
+        ],
+    );
+    send(
+        &mut s,
+        "/group_new",
+        vec![OscType::Int(100), OscType::Int(0), OscType::Int(0)],
+    );
+    send(
+        &mut s,
+        "/group_parallel",
+        vec![OscType::Int(100), OscType::Int(1)],
+    );
+    for n in 0..units as i32 {
+        send(
+            &mut s,
+            "/group_new",
+            vec![OscType::Int(200 + n), OscType::Int(1), OscType::Int(100)],
+        );
+        let bus = (16 + 2 * n) as f32;
+        send(
+            &mut s,
+            "/synth_new",
+            vec![
+                OscType::String("heavy".into()),
+                OscType::Int(1000 + n),
+                OscType::Int(1),
+                OscType::Int(200 + n),
+                OscType::String("in".into()),
+                OscType::Float(bus),
+                OscType::String("out".into()),
+                OscType::Float(bus),
+            ],
+        );
+    }
+    s.settle_for(4);
+    run_units(&mut s, units, 0);
+    s
+}
+
+/// Resumes the first `running` of `units` units and pauses the rest.
+fn run_units(s: &mut NrtSession, units: usize, running: usize) {
+    let args = (0..units as i32)
+        .flat_map(|n| {
+            [
+                OscType::Int(200 + n),
+                OscType::Int((n < running as i32) as i32),
+            ]
+        })
+        .collect();
+    send(s, "/node_run", args);
+    s.settle_for(1);
+}
+
+/// **A parallel group whose load changes, measured against its deadline**:
+/// how the pool's rise, fall and the while it waits before coming down
+/// answer a load that changes, at callbacks of 64, 256 and 1024 frames.
+/// First what one heavy unit costs on one thread, so the loads are named
+/// as shares of a block's period; then, each paced at its period over four
+/// workers, forking every stage (as before) and by the load:
+///
+/// - **jump**: nothing for a second, then 113% of the period at once;
+/// - **edge**: a load at the share the pool rises at, held;
+/// - **pulse**: 113% for 100 ms and nothing for 100 ms, faster than the
+///   pool comes down.
+///
+/// Each line: callbacks late (longer than their period) out of all, the
+/// worst callback, and the CPU as a share of a core. Run in release with
+/// `--ignored --nocapture`.
+#[test]
+#[ignore = "a measurement; run in release with --ignored --nocapture"]
+fn a_parallel_group_s_changing_load_measured() {
+    const UNITS: usize = 64;
+    const STAGES: usize = 32;
+    let block = BLOCK as f64 / SR;
+    let unit = {
+        let mut s = heavy_units(UNITS, STAGES, 0, Dispatch::Throughput);
+        run_units(&mut s, UNITS, UNITS);
+        let m = measure(&mut s, 1024, 100, false);
+        m.median.as_secs_f64() / (1024.0 / BLOCK as f64) / UNITS as f64
+    };
+    // the units that load one thread to `share` of a block's period
+    let units = |share: f64| ((share * block / unit).round() as usize).clamp(1, UNITS);
+    let heavy = units(1.13);
+    let edge = units(0.5);
+    eprintln!(
+        "a unit costs {:.1} us a block on one thread: {heavy} units are 113%, {edge} are 50%",
+        unit * 1e6
+    );
+    for frames in [64, 256, 1024] {
+        let period = frames as f64 / SR;
+        let callbacks = |seconds: f64| (seconds / period).round() as usize;
+        for dispatch in [Dispatch::Throughput, Dispatch::Deadline] {
+            let name = match dispatch {
+                Dispatch::Throughput => "every stage",
+                Dispatch::Deadline => "by the load",
+            };
+            let line = |what: &str, m: &Measured, n: usize| {
+                eprintln!(
+                    "{frames:4} frames, {name}, {what:5}: late {}/{n}, worst {:.0} us of {:.0}, \
+                     cpu {:.0}%",
+                    m.late,
+                    us(m.worst),
+                    period * 1e6,
+                    us(m.cpu) / (period * 1e6) * 100.0,
+                );
+            };
+            let mut s = heavy_units(UNITS, STAGES, 4, dispatch);
+            let quiet = callbacks(1.0);
+            let n = callbacks(2.0);
+            let m = measure_with(&mut s, frames, n, true, |k, s| {
+                if k == quiet {
+                    run_units(s, UNITS, heavy);
+                }
+            });
+            line("jump", &m, n);
+
+            let mut s = heavy_units(UNITS, STAGES, 4, dispatch);
+            run_units(&mut s, UNITS, edge);
+            let n = callbacks(3.0);
+            let m = measure(&mut s, frames, n, true);
+            line("edge", &m, n);
+
+            let mut s = heavy_units(UNITS, STAGES, 4, dispatch);
+            let half = callbacks(0.1).max(1);
+            let n = callbacks(3.0);
+            let m = measure_with(&mut s, frames, n, true, |k, s| {
+                if k % half == 0 {
+                    let on = (k / half).is_multiple_of(2);
+                    run_units(s, UNITS, if on { heavy } else { 0 });
+                }
+            });
+            line("pulse", &m, n);
         }
     }
 }

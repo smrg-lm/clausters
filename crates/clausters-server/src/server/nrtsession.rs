@@ -41,6 +41,7 @@ use crate::server::engine::{
     BLOCK_SIZE, DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES, Engine, engine_pair_full,
 };
 use crate::server::ipc::{IpcPeer, Regions, Role, Segment};
+use crate::server::workers::Dispatch;
 
 /// How a session is opened. The defaults match the batch renderer's, so an
 /// operation and a score of the same samples start from the same server.
@@ -50,6 +51,12 @@ pub struct SessionConfig {
     /// DSP helper threads for `/group_parallel` groups; 0 runs everything on
     /// the calling thread.
     pub workers: usize,
+    /// How the parallel groups are forked. [`Dispatch::Throughput`], the
+    /// default, is an operation's: no deadline, every stage forked.
+    /// [`Dispatch::Deadline`] stands in for a device: each [`NrtSession::run`]
+    /// is one callback, answered when it returns -- what a measurement of the
+    /// real-time path runs.
+    pub dispatch: Dispatch,
     /// Starting seed for the stochastic UGens. `None` takes a fresh one -- the
     /// same choice `RenderConfig::seed` offers, and the same reason to pin it:
     /// an operation is only repeatable if its seed is.
@@ -74,6 +81,7 @@ impl Default for SessionConfig {
             sample_rate: 48_000.0,
             channels: 2,
             workers: 0,
+            dispatch: Dispatch::Throughput,
             seed: None,
             audio_buses: DEFAULT_AUDIO_BUSES,
             control_buses: DEFAULT_CONTROL_BUSES,
@@ -191,6 +199,7 @@ impl NrtSession {
         // this mode exists for, the process that *does* have a device is
         // writing those very words from another process.
         engine.silence_time_publication();
+        engine.set_dispatch(cfg.dispatch);
         let info = ServerInfo {
             nominal_sample_rate: cfg.sample_rate,
             actual_sample_rate: cfg.sample_rate,
@@ -326,6 +335,9 @@ impl NrtSession {
             sink(&self.block[..take * self.channels])?;
             done += BLOCK_SIZE as u64;
             self.frames += BLOCK_SIZE as u64;
+        }
+        if self.engine.workers().dispatch() == Dispatch::Deadline {
+            self.engine.end_device_callback();
         }
         Ok(())
     }

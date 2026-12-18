@@ -87,8 +87,11 @@ fn limits() -> clausters::dsp::Limits {
 /// own), measured to render 64 tracks four times faster over eight workers
 /// and to keep the worst real-time block inside its period over four. Half
 /// the machine's threads, at most four, so the audio thread and the
-/// application keep theirs; none on a machine of two threads or fewer.
-/// Parallel and sequential render the same samples (`docs/parallel.md`).
+/// application keep theirs; none on a machine of two threads or fewer. The
+/// default only: a program that opens the engine names another count
+/// ([`AppEngine::open_at`]), and in real time the workers are woken only
+/// while a callback's load asks for them. Parallel and sequential render the
+/// same samples (`docs/parallel.md`).
 pub fn workers() -> usize {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
     if threads <= 2 {
@@ -312,7 +315,7 @@ impl AppEngine {
     /// own rate.
     #[cfg(feature = "realtime")]
     pub fn open() -> Result<AppEngine, String> {
-        Self::open_at(None)
+        Self::open_at(None, workers())
     }
 
     /// **An engine on the machine's default output device, served at `shm`**:
@@ -320,9 +323,11 @@ impl AppEngine {
     /// (made there, or adopted when it is there and nobody serves it), whose
     /// ring a client reaches the engine through, served as a server's is
     /// ([`Self::serve`]); the file is removed when the engine goes. Refused
-    /// when another process serves the segment.
+    /// when another process serves the segment. Its parallel groups run over
+    /// `workers` DSP threads, none included ([`workers`] is the default), and
+    /// fork only while a block's load asks for it (`docs/parallel.md`).
     #[cfg(feature = "realtime")]
-    pub fn open_at(shm: Option<&std::path::Path>) -> Result<AppEngine, String> {
+    pub fn open_at(shm: Option<&std::path::Path>, workers: usize) -> Result<AppEngine, String> {
         use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
         use clausters::server::ipc::{IpcPeer, Regions, Role, Segment};
         let segment = match shm {
@@ -340,7 +345,7 @@ impl AppEngine {
             None => None,
         };
         let (backend, handle) = clausters::server::backend::start(
-            workers(),
+            workers,
             segment.clone(),
             None,
             DEFAULT_AUDIO_BUSES,

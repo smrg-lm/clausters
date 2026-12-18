@@ -1173,10 +1173,11 @@ holds what is open.
   part after the group, or invalidating what was computed); how a timed
   command lands inside a stretch already computed; and how a render keeps
   the samples a real-time run makes (the same partition in both). Whether
-  it is worth it is the measurement of the parallel group's cost after its
-  fix ("A parallel group's workers cost more than a light graph's work"):
-  if the pool forking by load leaves the heavy case's CPU high, this is
-  where the rest is.
+  it is worth it is what the pool forking by the load left: a light
+  multitrack costs the CPU of one thread now, and sixty-four tracks of 32
+  filters a channel take 46% of a 1024-frame callback at 135% of a core,
+  the spin a fork per block costs (`docs/parallel.md`, "Workers and the
+  real-time path"). That spin is where this would save.
 
 ## Found by use: the running list of fixes
 
@@ -1196,65 +1197,3 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A parallel group's workers cost more than a light graph's work**
-  *(2026-12-17, the user, watching the CPU while playing a multitrack in
-  `clausters-editor`)*. The multitrack's tracks' group is parallel
-  (`clausters_core::graphs::mixer::tracks_graph`) and the applications'
-  engine starts with `clausters_app_engine::workers()` workers, four on a
-  machine of twenty threads. Any stage of two units or more is published to
-  the pool (`NodeTree::process_parallel`), so with two tracks or more every
-  block wakes every worker, however small a track's work, and after the
-  callback each one spins 4000 times and yields 64 before parking
-  (`server/workers.rs`).
-  **Measured** (2026-12-18, an i7-12700H on its performance cores, the
-  machine otherwise idle, `the_tracks_group_in_parallel_measured`: per
-  callback, the wall time against the period and the CPU of every thread
-  added). The parallel work itself is sound: a fork and a join over an
-  empty stage add 1.2 us to a block, and a render of 64 tracks of 32
-  filters goes 2.4 times faster on three threads and 3.5 on five. What
-  costs is the **waiting**: a worker spins through everything the conductor
-  does alone, so a callback costs about (1 + workers) times its wall time
-  in CPU, and with a short period the spin after each callback adds to it.
-  At 1024 frames (21.3 ms): eight tracks without effects, 4.1 ms of CPU
-  with no workers and 17.3 ms with four, for a wall of 4.2 and 3.1 ms;
-  sixty-four tracks without effects fit one thread at 39% of the period
-  and took 34.2 ms of CPU with four workers for a wall of 7.3 against 8.2
-  ms; at 256 frames eight light tracks over four workers used 135% of a
-  core against 22% with none. Only the heavy case needs them: sixty-four
-  tracks of 32 filters take 113% of the period on one thread, 47% with two
-  workers (139% of a core) and 37% with four (182%). The workers are for a
-  graph one core cannot carry, and a graph one core carries pays for them
-  in CPU and gets nothing. Three fixes, all wanted:
-  - ⬜ **(a) In real time the pool forks by the block's load, not by the
-    graph's shape.** The `WorkerPool` estimates what each block would cost
-    on one thread (its wall time, with each forked stage's wall replaced
-    by the work every thread did in it, which the pool measures) and forks
-    only while that estimate asks for it, waking as many workers as the
-    estimate needs and no more. It rises at once (the next block forks) and
-    comes down only after the load has stayed lower for a while, so a
-    load near a threshold does not flap. A driver with a deadline (the
-    device's callback, an embedder's) puts the pool in this mode; a render
-    has no deadline and wants the throughput, and forks every stage as
-    now. The rule lives in the pool, the owner of the dispatch, never in a
-    caller; parallel and sequential stay bit-identical (`docs/parallel.md`,
-    "Determinism"), so the mode changes the time and the CPU and never a
-    sample. **Acceptance:** the same measurement, after it: a light
-    multitrack in real time costs the CPU of no workers, and the heavy one
-    keeps its wall time.
-  - ⬜ **(b) The applications' engine takes its worker count as an
-    option.** `clausters_app_engine::workers()` is the default, not the
-    only value: the program that opens the engine (the editor, the
-    standalone host, a client) can name a count, none included.
-  - ⬜ **(c) The workers rest when the callback is answered.** The driver
-    tells the engine its callback is done (the device's, an embedder's),
-    and the workers park at once instead of spinning into the idle time
-    before the next one; the first fork of the next callback unparks those
-    it needs, a wake the conductor does not wait for, since it works the
-    stage itself. A render runs its blocks back to back and never rests.
-  - ⬜ **The thresholds are probed for a missed deadline.** After (a) and
-    (c), the rise, the fall and how long the pool waits before coming down
-    are measured against loads that change: a load that jumps from light
-    to heavy at once, one that sits at the threshold, one that comes and
-    goes faster than the pool comes down, at periods of 64, 256 and 1024
-    frames. The question is whether a change of load can cost a deadline
-    the workers would have kept; the values are settled by what it shows.

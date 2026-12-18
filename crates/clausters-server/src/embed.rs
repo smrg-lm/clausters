@@ -233,7 +233,7 @@ impl ClaustersHeadless {
         use crate::osc::server::{OscServer, ServerInfo};
 
         let segment = Segment::in_memory();
-        let (engine, handle) = crate::server::engine::engine_pair_full(
+        let (mut engine, handle) = crate::server::engine::engine_pair_full(
             sample_rate as f32,
             channels,
             0, // workers: sequential, bit-identical -- the only wasm mode
@@ -242,6 +242,8 @@ impl ClaustersHeadless {
             crate::server::engine::DEFAULT_CONTROL_BUSES,
             crate::dsp::Limits::default(),
         );
+        // the host's callback is a deadline
+        engine.set_dispatch(crate::server::workers::Dispatch::Deadline);
         let info = ServerInfo {
             nominal_sample_rate: sample_rate,
             actual_sample_rate: sample_rate,
@@ -357,6 +359,7 @@ impl ClaustersHeadless {
             }
             self.engine.process_block(chunk);
         }
+        self.engine.end_device_callback();
         Ok(())
     }
 

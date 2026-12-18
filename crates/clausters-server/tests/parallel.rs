@@ -197,11 +197,15 @@ struct Rig {
 
 impl Rig {
     fn new(workers: usize, messages: &[OscMessage]) -> Self {
-        let (engine, handle) = engine_pair_with_workers(SR, CHANNELS, workers);
+        Self::at(SR, workers, messages)
+    }
+
+    fn at(rate: f32, workers: usize, messages: &[OscMessage]) -> Self {
+        let (engine, handle) = engine_pair_with_workers(rate, CHANNELS, workers);
         let mut rig = Self {
             engine,
             handle,
-            translator: CmdTranslator::new(SR),
+            translator: CmdTranslator::new(rate),
         };
         rig.send(messages);
         rig
@@ -272,6 +276,55 @@ fn workers_survive_many_blocks_and_drop_cleanly() {
         let out = rig.render(50);
         assert!(out.iter().any(|s| *s != 0.0));
         std::thread::sleep(std::time::Duration::from_millis(30)); // let workers park
+    }
+}
+
+/// **Under a deadline a light graph wakes no worker**, and the samples are
+/// the sequential ones however the pool dispatches, the workers resting
+/// after each callback of four blocks. At 1 kHz a block's period is 64 ms,
+/// which the graph is light against on any machine.
+#[test]
+fn a_deadline_forks_only_while_the_load_asks() {
+    use clausters::server::meters::Role;
+    use clausters::server::workers::Dispatch;
+
+    let graph = torture_graph();
+    let mut sequential = Rig::at(1000.0, 0, &graph);
+    let mut deadline = Rig::at(1000.0, 3, &graph);
+    deadline.engine.set_dispatch(Dispatch::Deadline);
+    let mut a = Vec::new();
+    let mut b = Vec::new();
+    for _ in 0..50 {
+        a.extend(sequential.render(4));
+        b.extend(deadline.render(4));
+        deadline.engine.end_device_callback();
+    }
+    assert!(a == b, "the same samples under a deadline");
+    assert_eq!(deadline.engine.workers().forking(), 0, "a light graph");
+    let report = deadline.handle.meters().report();
+    assert!(
+        report
+            .iter()
+            .filter(|l| l.role == Role::Dsp)
+            .all(|l| l.calls == 0),
+        "no worker took a stage: {report:?}"
+    );
+}
+
+/// **Workers that rest after every callback still take the stages**, and
+/// the samples stay the sequential ones: a render's pool, resting as a
+/// device's does, far past the spin budget.
+#[test]
+fn resting_workers_wake_for_the_next_callback() {
+    let graph = torture_graph();
+    let mut sequential = Rig::new(0, &graph);
+    let mut resting = Rig::new(3, &graph);
+    for _ in 0..40 {
+        let a = sequential.render(8);
+        let b = resting.render(8);
+        assert!(a == b, "bit-identical across a rest");
+        resting.engine.end_device_callback();
+        std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }
 

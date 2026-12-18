@@ -13,6 +13,7 @@ use rtrb::Producer;
 use crate::dsp::Limits;
 use crate::server::device_epoch::{DeviceEpoch, EpochFilter};
 use crate::server::engine::{BLOCK_SIZE, Engine, EngineHandle, engine_pair_full};
+use crate::server::workers::Dispatch;
 
 /// How many blocks of input the ring between the cpal input callback and the
 /// engine can hold before overflowing (the callback drops the excess; the
@@ -323,6 +324,7 @@ pub fn start(
                 control_buses,
                 limits,
             );
+            engine.set_dispatch(Dispatch::Deadline);
             // Wire the input ring before the engine is moved into the adapter;
             // the producer is kept to feed the input stream once the output
             // stream is committed (a failed attempt just drops it).
@@ -497,6 +499,7 @@ where
             for s in data.iter_mut() {
                 *s = T::from_sample(adapter.next_sample());
             }
+            adapter.engine.end_device_callback();
         },
         |err| tracing::error!("stream error: {err}"),
         None,

@@ -33,7 +33,7 @@ use crate::server::clock_axis::{PositionAnchor, TransportPosition};
 use crate::server::device_epoch::DeviceEpoch;
 use crate::server::ipc::Segment;
 use crate::server::meters::{Meters, Phase, Role, stamp};
-use crate::server::workers::WorkerPool;
+use crate::server::workers::{Dispatch, WorkerPool};
 
 mod transport;
 
@@ -904,6 +904,28 @@ impl Engine {
             .fetch_max(frames.min(u32::MAX as usize) as u32, Ordering::Relaxed);
     }
 
+    /// **Puts the parallel groups under a deadline, or takes them off it**:
+    /// [`Dispatch::Deadline`] for a driver a device's callback paces, which
+    /// forks a stage only while the block's load asks for it;
+    /// [`Dispatch::Throughput`], the default, for a render. Either way the
+    /// samples are the same (`docs/parallel.md`, "Determinism").
+    pub fn set_dispatch(&mut self, mode: Dispatch) {
+        let period = BLOCK_SIZE as f64 / self.sample_rate as f64 * 1e9;
+        self.pool.set_dispatch(mode, period as u64);
+    }
+
+    /// **The device's callback is answered**: the parallel groups' workers
+    /// park now rather than spinning into the idle time before the next
+    /// callback. One relaxed store: safe on the audio thread.
+    pub fn end_device_callback(&self) {
+        self.pool.rest();
+    }
+
+    /// The parallel groups' worker pool, for what reads how it dispatches.
+    pub fn workers(&self) -> &WorkerPool {
+        &self.pool
+    }
+
     pub fn channels(&self) -> usize {
         self.channels
     }
@@ -1358,6 +1380,7 @@ impl Engine {
         // of `/server_load` costs no second clock read.
         let elapsed_nanos = meter_start.elapsed_nanos();
         self.meters.add(Role::Audio, 0, elapsed_nanos);
+        self.pool.end_block(elapsed_nanos);
         #[cfg(not(target_arch = "wasm32"))]
         {
             let budget = BLOCK_SIZE as f64 / self.sample_rate as f64;

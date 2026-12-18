@@ -138,6 +138,12 @@ to the start afterwards moves the cursor and plays nothing.
 `Ctrl+.` in the code editor stops everything the engine plays, the
 applications included. They recover at once: the next play sounds.
 
+The applications play on one engine, which runs a multitrack's tracks side
+by side on several cores when one is not enough. It wakes the others only
+while what plays needs them, so a light multitrack costs the CPU of one
+core. `clausters-editor --workers <n>` names how many it may use, `0` for
+none; by default half the machine's threads, at most four.
+
 ## The time ruler
 
 The multitrack, the roll and the audio editor have a time ruler along their

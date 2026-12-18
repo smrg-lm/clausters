@@ -101,15 +101,6 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-## Fixes
-
-- ⬜ **A parallel group's workers cost more than a light graph's work**
-  *(`crates/clausters-server/PLAN.md`, Found by use)*, after the GUI's
-  entry above: in real time the pool forks by the block's load, the
-  workers rest when the callback is answered, the applications' engine
-  takes its worker count as an option, and the thresholds are probed for
-  a missed deadline.
-
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
@@ -180,10 +171,8 @@ its plan; the plan is where its acceptance is read.
 
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
-  engine is booted again with another configuration")*. Taken with the
-  Fixes' "A parallel group's workers cost more than a light graph's work",
-  whose worker count is one of its options; two questions settle first,
-  written in the milestone.
+  engine is booted again with another configuration")*. Two questions
+  settle first, written in the milestone.
 
 - ⬜ **The multitrack's open entries, each with the pass that touches it**
   *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,

@@ -3474,11 +3474,10 @@ configured apart from a server a client boots for its own work.
 - ⬜ **X81 - The applications' engine booted again with another
   configuration.** The applications' engine has a **configuration of its
   own** (output and input device, sample rate, period, channels, and the
-  worker count the server plan's Found by use entry "A parallel group's
-  workers cost more than a light graph's work" (b) makes an option), kept
-  with the host's settings and read when the engine is booted. Changing it
-  **boots the engine again** while the host runs, from a verb the clients'
-  handler calls and an application's menu is only a caller of
+  worker count, which `AppEngine::open_at` and `--workers` already take),
+  kept with the host's settings and read when the engine is booted.
+  Changing it **boots the engine again** while the host runs, from a verb
+  the clients' handler calls and an application's menu is only a caller of
   (`docs/app-behavior.md`): the transports are stopped, the old engine is
   quit, the new one is booted with the new configuration, and **every open
   application is brought back onto it** as it was, its takes, its tracks'

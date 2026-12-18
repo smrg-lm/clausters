@@ -57,7 +57,7 @@ usage:
                 [--roll [file] [--save-to <file>]]
                 [--theme <path>] [--keys <path>] [--font <path>] [--msaa <n>]
                 [--dock]
-                [--follow-block <seconds>] [--id-share <i/of>]
+                [--follow-block <seconds>] [--id-share <i/of>] [--workers <n>]
       --port <n>            port for the GUI host's server front
                             (script -> host, UDP and TCP); default 57210
       --udp [addr:]port     move the UDP leg alone, off the host port. UDP is
@@ -177,6 +177,11 @@ usage:
                             what appeared; larger is cheaper and choppier, and
                             neither the sound nor a playhead over it is
                             affected.
+      --workers <n>         DSP threads the applications' engine runs its
+                            parallel groups on (a multitrack's tracks), 0 for
+                            none; by default half the machine's threads, at
+                            most four. They are woken only while a block's load
+                            asks for them.
       --msaa <n>            antialias every window with n-sample multisampling
                             (4 is the default and the usual smoothing; 1 = off).
                             One multisampled attachment per window and nothing
@@ -221,6 +226,9 @@ struct Look {
     /// summary (`--follow-block`). Not a *look*, strictly -- it is here because
     /// it is resolved and applied with the rest, on both launch paths.
     follow_block: f64,
+    /// The applications' engine's DSP workers (`--workers`), here for
+    /// `follow_block`'s reason.
+    workers: Option<usize>,
     /// Whether what opens over a window comes in (`--no-motion`).
     motion: bool,
     /// The typeface the command line or the config named, else `None` for
@@ -247,6 +255,7 @@ impl Look {
         host.msaa = self.msaa;
         host.dock = self.dock;
         host.follow_block = self.follow_block;
+        host.engine_workers = self.workers;
         host.set_motion(self.motion);
         // a host that keeps what the project was left as holds it, one
         // program at a time; a headless one is a script's, and holds nothing
@@ -350,6 +359,8 @@ struct Line {
     msaa: Option<u32>,
     #[arg(long, value_name = "seconds")]
     follow_block: Option<f64>,
+    #[arg(long, value_name = "n")]
+    workers: Option<usize>,
     #[arg(long)]
     headless: bool,
     #[arg(long)]
@@ -485,6 +496,7 @@ fn run(args: &[String]) -> Result<(), String> {
         msaa,
         dock: line.dock,
         follow_block,
+        workers: line.workers,
         motion: !line.no_motion && cfg.gui.motion != Some(false),
         font: line.font.or_else(|| cfg.gui.font.clone()),
         headless,

@@ -471,11 +471,15 @@ impl Host {
     pub(super) fn audio_host(&mut self) -> &mut AudioHost {
         let wake = self.app_wake.clone();
         let project = self.in_project();
+        #[cfg(not(target_arch = "wasm32"))]
+        let workers = self
+            .engine_workers
+            .unwrap_or_else(clausters_app_engine::workers);
         self.audio.get_or_insert_with(|| {
             let mut audio = AudioHost::new(
-                Box::new(|| {
+                Box::new(move || {
                     #[cfg(not(target_arch = "wasm32"))]
-                    let engine = AppEngine::open_at(engine_segment_path().as_deref());
+                    let engine = AppEngine::open_at(engine_segment_path().as_deref(), workers);
                     #[cfg(target_arch = "wasm32")]
                     let engine = super::web::apps_engine::open();
                     engine.map(|engine| Arc::new(Mutex::new(engine)))
