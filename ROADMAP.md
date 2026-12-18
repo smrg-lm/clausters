@@ -105,8 +105,10 @@ number, so one coming or going moves none of the others.
 
 - ⬜ **A parallel group's workers cost more than a light graph's work**
   *(`crates/clausters-server/PLAN.md`, Found by use)*, after the GUI's
-  entry above: the pool forks only when a stage's work asks for it, and
-  the applications' engine takes its worker count as an option.
+  entry above: in real time the pool forks by the block's load, the
+  workers rest when the callback is answered, the applications' engine
+  takes its worker count as an option, and the thresholds are probed for
+  a missed deadline.
 
 ## Milestones left hanging
 
