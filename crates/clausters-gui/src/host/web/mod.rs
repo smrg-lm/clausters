@@ -1041,6 +1041,8 @@ impl WebApp {
             ticked.push((def, moved, needs));
         }
         self.host.apply_extents(extents);
+        let read = crate::host::gestures::told_readers(&mut self.host);
+        self.apply_gesture_effects(read);
         self.host.settle_transports();
         for (def, moved, needs) in ticked {
             self.host.count(def, Count::Tick);

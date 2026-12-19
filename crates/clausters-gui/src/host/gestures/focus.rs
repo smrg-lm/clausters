@@ -84,6 +84,8 @@ pub(super) fn set(
     if let Some((def, id)) = from {
         // a name typed in place over it is given as the focus goes
         super::in_place::focus_left(host, out, ctx, def, id);
+        // what it was typing is over once it has said the last of it
+        let typed = host.parameters.take_typing();
         host.clear_focus();
         // what the element was in the middle of is settled as the focus goes
         let left = host
@@ -94,6 +96,9 @@ pub(super) fn set(
             });
         if let (Some(events), true) = (left, def == ctx.def_id) {
             super::element::report(host, out, ctx, id, events);
+        }
+        if let Some(typed) = typed {
+            super::effects::let_go(host, out, def, typed);
         }
         report(host, out, def, id, false);
         out.push(GestureEffect::Parts(def));

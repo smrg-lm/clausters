@@ -17,11 +17,13 @@ import { spawnChild } from "./child.ts";
 import { OscWsInterface } from "../src/base/connection.ts";
 import type { Connection } from "../src/base/connection.ts";
 import { loadCore } from "../src/base/core.ts";
-import { decodePacket, encodeMessage } from "../src/base/osc.ts";
+import { decodePacket, encodeMessage, oscArg } from "../src/base/osc.ts";
+import type { MsgArg } from "../src/base/osc.ts";
 import { formatWindowProfile, GuiHost, RENEW_EVERY } from "../src/gui/host.ts";
 import {
-    button, choice, knob, label, panel, slider, stack, tabs, toJson, waveform, window,
+    button, knob, label, pager, panel, slider, stack, tabs, toJson, waveform, window,
 } from "../src/gui/guidef.ts";
+import { param } from "../src/gui/param.ts";
 import type { GuiNode } from "../src/gui/guidef.ts";
 import { BASE_ID } from "../src/gui/ids.ts";
 
@@ -569,54 +571,128 @@ test("GuiHost: an owner of data is handed a message before the widget handles", 
     assert.deepEqual(order, ["subscriber", "handle"]);
 });
 
-test("GuiHost: tabs bind their strip to their pages by the ids the open assigns", () => {
-    // `tabs` wires a chooser to a stack before either has an id: the binding
-    // names the stack *node*, and opening the tree resolves it -- per copy, so
-    // the same tabs nested twice wire each strip to its own pages.
-    const sent: GuiNode[] = [];
+/** A handle on a carrier that keeps what is sent and hands over what it is given. */
+function recorded(): {
+    gui: GuiHost;
+    sent: { addr: string; args: unknown[] }[];
+    deliver: (addr: string, ...args: MsgArg[]) => void;
+} {
+    const sent: { addr: string; args: unknown[] }[] = [];
+    let listener: ((packet: Uint8Array) => void) | null = null;
     const gui = new GuiHost({
         connection: {
-            send: (packet: Uint8Array) => {
-                for (const { addr, args } of decodePacket(packet)) {
-                    if (addr === "/gui_def") sent.push(JSON.parse(args[1] as string) as GuiNode);
-                }
-            },
-            addReply: () => {},
+            send: (packet: Uint8Array) => sent.push(...decodePacket(packet)),
+            addReply: (f: (packet: Uint8Array) => void) => { listener = f; },
             removeReply: () => {},
         } as unknown as Connection,
     });
-    const book = tabs({ titles: ["A", "B"] }, label("one"), label("two"));
-    gui.open(window({}, book, book));
+    return { gui, sent, deliver: (addr, ...args) => listener!(encodeMessage(addr, args.map(oscArg))) };
+}
 
-    const [left, right] = sent[0]!.children as GuiNode[];
-    for (const copy of [left!, right!]) {
-        const [strip, pages] = copy.children as GuiNode[];
+/** The document of the last `/gui_def` among `sent`. */
+const lastDef = (sent: { addr: string; args: unknown[] }[]): GuiNode =>
+    JSON.parse(String(sent.filter((m) => m.addr === "/gui_def").at(-1)!.args[1])) as GuiNode;
+
+test("param: a def lists the parameters its props name", () => {
+    const { gui, sent } = recorded();
+    const level = param(0.5, { min: 0.0, max: 2.0, label: "level" });
+    gui.open(window({}, knob(level), slider(level, { max: 1.0 }),
+        waveform({ data: [0.0], max: level })));
+    const tree = lastDef(sent);
+    const [listed] = tree.params as Record<string, unknown>[];
+    const id = listed!.id as number;
+    assert.deepEqual(listed, { id, value: 0.5, min: 0.0, max: 2.0, label: "level" });
+    const [dial, fader, wave] = tree.children as GuiNode[];
+    assert.deepEqual([dial!.value, fader!.value], [{ param: id }, { param: id }]);
+    assert.deepEqual((wave!.axes as { y: { max: unknown } }).y.max, { param: id });
+    assert.equal(dial!.max, undefined, "what it does not say is the parameter's");
+    assert.equal(fader!.max, 1.0);
+    assert.ok(sent.some((m) => m.addr === "/gui_set" && m.args[0] === id && m.args[1] === "answers"));
+    // another window over it shows the value it has by then, under one id
+    level.value = 0.75;
+    gui.open(window({}, knob(level)));
+    assert.deepEqual((lastDef(sent).params as Record<string, unknown>[])[0]!.id, id);
+    assert.equal((lastDef(sent).params as Record<string, unknown>[])[0]!.value, 0.75);
+    level.free();
+    assert.deepEqual([sent.at(-1)!.addr, sent.at(-1)!.args[0]], ["/gui_free", id]);
+});
+
+test("param: a view opened twice has a page of its own in each", () => {
+    const { gui, sent } = recorded();
+    const book = tabs({ titles: ["A", "B"], index: 1 }, label("one"), label("two"));
+    gui.open(window({}, book, book));
+    const tree = lastDef(sent);
+    const pages = (tree.children as GuiNode[]).map((copy) => {
+        const [strip, shown] = copy.children as GuiNode[];
         assert.equal(strip!.view, "tabs");
         assert.deepEqual(strip!.options, ["A", "B"]);
-        assert.equal(pages!.flow, "stack");
-        assert.deepEqual(strip!.bind, ["widget", pages!.id, "index"]);
-    }
-    assert.notDeepEqual(left!.children![0]!.bind, right!.children![0]!.bind);
-    // The tree the caller wrote still names the node: it opens again, and it
-    // cannot be serialized before the ids exist.
-    assert.throws(() => toJson(book), /binds a widget by reference/);
+        assert.equal(shown!.flow, "stack");
+        assert.deepEqual(strip!.index, shown!.index);
+        return (strip!.index as { param: number }).param;
+    });
+    assert.notEqual(pages[0], pages[1]);
+    assert.deepEqual((tree.params as { value: number }[]).map((p) => p.value), [1, 1]);
+    assert.throws(() => toJson(book), /names a parameter with no id/);
     assert.throws(
         () => tabs({ titles: ["A", "B"] }, label("one")),
         /one title per page/,
     );
+    // one the script holds is the same page wherever it is
+    const page = param(0);
+    gui.open(window({}, pager({ index: page }, label("x"), label("y")),
+        stack({ index: page }, label("x"))));
+    assert.equal((lastDef(sent).params as unknown[]).length, 1);
 });
 
-test("GuiHost: a binding by reference must reach a widget of the tree", () => {
-    const gui = new GuiHost({
-        connection: {
-            send: () => {},
-            addReply: () => {},
-            removeReply: () => {},
-        } as unknown as Connection,
+test("param: a handler is the owner, and every report is answered", async () => {
+    const { gui, sent, deliver } = recorded();
+    const level = param(0.5);
+    gui.open(window({}, knob(level)));
+    const id = (lastDef(sent).params as { id: number }[])[0]!.id;
+    const seen: [string, string, unknown][] = [];
+    level.onChange((change) => {
+        seen.push([change.phase, change.by, change.value]);
+        level.value = Math.round(Number(level.value) * 4) / 4;
     });
-    const elsewhere = stack({}, label("x"));
-    const stray = choice(["a"], { bind: ["widget", elsewhere, "index"] });
-    assert.throws(() => gui.open(window({}, stray)), /not in the tree being opened/);
+    sent.length = 0;
+    const said = async (seq: number, ...payload: MsgArg[]) => {
+        deliver("/gui_event", ["i", id], ["i", seq], ["i", 0], ...payload);
+        await sleep(5);
+    };
+    await said(1, "begin", ["i", 1001]);
+    await said(2, 0.625);
+    await said(3, 0.75);
+    await said(4, "end", ["i", 1001]);
+    assert.deepEqual(seen, [
+        ["begin", "hand", 0.5], ["change", "hand", 0.625], ["change", "hand", 0.75],
+        ["end", "hand", 0.75]]);
+    const answers = sent.map((m) => [m.addr, ...m.args]);
+    assert.deepEqual(answers.slice(0, 2), [["/gui_set", id, "value", 0.5], ["/gui_ack", 1]]);
+    assert.deepEqual(answers.slice(2, 4), [["/gui_set", id, "value", 0.75], ["/gui_ack", 2]]);
+    assert.deepEqual(answers[4], ["/gui_ack", 3], "taken as it was reported");
+    // a script's value is a change too, and never calls itself
+    level.value = 0.3;
+    assert.deepEqual(seen.at(-1), ["change", "script", 0.3]);
+    assert.equal(level.value, 0.25);
+});
+
+test("param: of what waits, the newest value is the one handed on", async () => {
+    const { gui, sent, deliver } = recorded();
+    const level = param(0.0);
+    gui.open(window({}, knob(level)));
+    const id = (lastDef(sent).params as { id: number }[])[0]!.id;
+    const seen: [string, unknown][] = [];
+    level.onChange((change) => seen.push([change.phase, change.value]));
+    const say = (seq: number, ...payload: MsgArg[]) =>
+        deliver("/gui_event", ["i", id], ["i", seq], ["i", 0], ...payload);
+    say(1, "begin", ["i", 5]);
+    say(2, 0.25);
+    say(3, 0.5);
+    say(4, "end", ["i", 5]);
+    say(5, 0.75);
+    assert.deepEqual(seen, [], "until the turn ends");
+    await sleep(20);
+    assert.deepEqual(seen, [["begin", 0.0], ["change", 0.5], ["end", 0.5], ["change", 0.75]]);
 });
 
 test("GuiHost: a handle on a carrier handed to it renews the windows it holds", async (t) => {

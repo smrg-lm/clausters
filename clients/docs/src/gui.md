@@ -260,6 +260,68 @@ The widget's `name` becomes the control's name, which is what the handle
 addresses it by, and what [binding](#values-that-never-come-back-to-the-script) uses to
 reach the synth.
 
+### One value, several widgets: a parameter
+
+A control has a value of its own, which is enough while nothing else shows it.
+Where a knob and a number stand for one thing, or the {{alt script || page}} sets
+what a hand also moves, give the value an object of its own and have the widgets
+name it:
+
+```python
+from clausters.gui import knob, number, param, plot, slider, view
+
+level = param(0.5, min=0.0, max=2.0, label="level")
+
+win = view(knob(level), slider(level), number(level),
+           plot(data=curve_data, max=level)).open()
+
+level.value = 1.5        # every view of it moves
+```
+
+```ts
+import { knob, number, param, plot, slider, view } from "clausters/gui";
+
+const level = param(0.5, { min: 0.0, max: 2.0, label: "level" });
+
+const win = await view({}, knob(level), slider(level), number(level),
+                       plot({ data: curveData, max: level })).open();
+
+level.value = 1.5;       // every view of it moves
+```
+
+A control whose own value names it is a **view** of it: a hand there writes it,
+and what the control does not say (the range, the bend, the step, the label) is
+the parameter's. Any other prop **reads** it. The host moves them all together,
+with no round trip. A `choice` and a stack's `index` over one parameter *are* a
+tab bar, and that is all `tabs` and `pager` do; hand them a parameter as their
+`index` and the {{alt script || page}} reads and sets the page.
+
+`{{alt on_change || onChange}}` makes the {{alt script || page}} its owner. The
+handler is called with each change (its `value`, its `phase` in a gesture, and
+whether a hand or a script wrote it) and the host is told the value **as the
+handler left it**, so writing another one is a snap and {{alt raising || throwing}}
+is a refusal:
+
+```python
+def snap(change):
+    if change.by == "hand":
+        level.value = round(level.value * 4) / 4
+
+level.on_change(snap)
+```
+
+```ts
+level.onChange((change) => {
+    if (change.by === "hand") level.value = Math.round(level.value * 4) / 4;
+});
+```
+
+While a hand is on a view, what anyone else writes waits under it and shows as
+the hand leaves. A handler slower than the hand is given the newest value and not
+every one in between. `param(sd{{alt `["cutoff"]` || `.control("cutoff")`}})` takes
+a def's control, as `knob` does, so one `win.bind(synth)` wires all its views at
+once.
+
 ### The two switches, and what a press means
 
 A `button` is momentary and a `toggle` latches, and both send a **pair of
@@ -647,8 +709,8 @@ The hidden page stays in the tree, so a heavy view keeps its GPU slot and its
 bus reads across a switch and comes back without re-uploading anything. Flip it
 from the {{alt script || page}} with {{alt `win["pages"].set(index=1)` || `win.widget("pages").set({ index: 1 })`}} — or, better, let a control do
 it without the {{alt script || page's code}} at all. `tabs` and `pager` are that composition, built
-for you: a `choice` in its `"tabs"` or `"pager"` view, bound to the `index` of
-a stack.
+for you: a `choice` in its `"tabs"` or `"pager"` view and the `index` of a stack
+over one parameter (see "One value, several widgets: a parameter").
 
 ```python
 from clausters.gui import tabs
@@ -789,21 +851,6 @@ win.widget("cutoff").bind("/node_set", 1000, "freq");
 ```
 
 Turning that knob sends `/node_set 1000 freq <value>` straight from the host.
-To **another widget** — its value lands on that widget's prop:
-
-```python
-win["picker"].bind_widget(win["pages"], "index")
-```
-
-```ts
-win.widget("picker").bindWidget(win.widget("pages"), "index");
-```
-
-A `choice` bound to a stack's `index` *is* a tab bar: the pages flip inside the
-host, and nothing {{alt prints here || reaches the page}} while you click. A binding fires an **apply,
-never another binding**, so two widgets wired to each other settle instead of
-cascading.
-
 **A binding to a node's control comes back.** The host asks the server, a few
 times a second, for what each of its bindings to `/node_set` writes — with
 `/synth_get`, which answers with the very `/node_set` the binding would send —

@@ -2,16 +2,15 @@
 
 use super::*;
 
-/// The whole widget-binding chain from a real press: a toggle bound to a
-/// `stack`'s `index` flips the page inside the host, the window is asked to
-/// repaint, and **nothing leaves for the script** -- the point of a binding.
+/// The whole of tabs from a real press: a toggle and a `stack` over one
+/// parameter flip the page inside the host, and the window is asked to
+/// repaint.
 #[test]
-fn a_press_on_a_bound_toggle_flips_the_stack_it_drives() {
+fn a_press_on_a_toggle_flips_the_stack_that_reads_its_parameter() {
     let mut host = host_from(
-        r#"{"type":"window","children":[
-        {"id":10,"type":"toggle","label":"view","h":32,
-         "bind":["widget",20,"index"]},
-        {"id":20,"type":"layout","flow":"stack","index":0,"children":[
+        r#"{"type":"window","params":[{"id":50,"value":0}],"children":[
+        {"id":10,"type":"toggle","label":"view","h":32,"value":{"param":50}},
+        {"id":20,"type":"layout","flow":"stack","index":{"param":50},"children":[
             {"id":21,"type":"label","text":"one"},
             {"id":22,"type":"label","text":"two"}]}]}"#,
     );
@@ -35,12 +34,6 @@ fn a_press_on_a_bound_toggle_flips_the_stack_it_drives() {
             .iter()
             .any(|e| matches!(e, GestureEffect::Redraw(1))),
         "the apply asks the window to repaint"
-    );
-    assert!(
-        !effects
-            .iter()
-            .any(|e| matches!(e, GestureEffect::Emit { .. })),
-        "a bound widget emits nothing to the script"
     );
 }
 

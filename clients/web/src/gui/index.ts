@@ -32,6 +32,8 @@ export type {
 // The allocator `GuiHost.ids` answers with; `clausters/gui/ids` in Python.
 export type { GuiIdAllocator } from "./ids.ts";
 
+export { Param, param } from "./param.ts";
+export type { Change, ParamOptions, ParamValue } from "./param.ts";
 export { WidgetHandle, WindowHandle } from "./handle.ts";
 export type { EventArgs } from "./handle.ts";
 

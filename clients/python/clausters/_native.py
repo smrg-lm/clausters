@@ -26,7 +26,7 @@ from enum import IntEnum
 
 from . import _libpath
 
-CORE_ABI_VERSION = 104
+CORE_ABI_VERSION = 105
 
 # cdylib file names across platforms (Linux / macOS / Windows).
 _FFI_NAMES = ("libclausters_ffi.so", "libclausters_ffi.dylib", "clausters_ffi.dll")
@@ -283,6 +283,10 @@ def _configure(lib: ctypes.CDLL) -> ctypes.CDLL:
         u8p_early, ctypes.c_size_t, u8p_early, ctypes.c_size_t,
     ]
     lib.clausters_editing_intake.restype = ctypes.c_size_t
+    lib.clausters_editing_moot.argtypes = [
+        u8p_early, ctypes.c_size_t, u8p_early, ctypes.c_size_t,
+    ]
+    lib.clausters_editing_moot.restype = ctypes.c_size_t
     lib.clausters_editing_event_curves.argtypes = [
         u8p_early, ctypes.c_size_t, u8p_early, ctypes.c_size_t,
     ]
@@ -1631,6 +1635,24 @@ def editing_intake(domain: str, tag: str, **request) -> dict:
     raw = size_then_fill(_lib.clausters_editing_intake, as_u8(name), len(name),
                          as_u8(verb), len(verb), as_u8(body), len(body))
     return json.loads(raw) if raw else {}
+
+
+def editing_moot(queue: list) -> list:
+    """**Which reports waiting in a client's queue are moot**
+    (`clausters_editing_moot`): a value of a parameter is, when a newer one
+    waits behind it with no act of that parameter between.
+
+    Args:
+        queue: oldest first, ``{"state": id}`` for a value of parameter ``id``
+            and ``{"act": id}`` for an act of it, ``None`` for one of the whole
+            window.
+
+    Returns:
+        A ``bool`` per report.
+    """
+    body = json.dumps(queue).encode("utf-8")
+    raw = size_then_fill(lib().clausters_editing_moot, as_u8(body), len(body))
+    return json.loads(raw) if raw else [False] * len(queue)
 
 
 def editing_event_curves(request: dict) -> dict:

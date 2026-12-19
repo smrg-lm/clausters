@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define CORE_ABI_VERSION 104
+#define CORE_ABI_VERSION 105
 
 #define SHM_INVALID -1
 
@@ -430,6 +430,8 @@ size_t clausters_editing_intake(const uint8_t *domain,
                                 size_t request_len,
                                 uint8_t *out,
                                 size_t out_cap);
+
+size_t clausters_editing_moot(const uint8_t *queue, size_t queue_len, uint8_t *out, size_t out_cap);
 
 size_t clausters_editing_event_curves(const uint8_t *request,
                                       size_t request_len,

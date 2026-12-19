@@ -136,9 +136,15 @@ impl Host {
         open: &'a [i32],
     ) -> impl Iterator<Item = (i32, &'static str, i32, &'a OscType)> {
         self.read_backs().filter(move |(id, ..)| {
-            self.registry
-                .root_of(*id)
-                .is_some_and(|root| open.contains(&root))
+            let shown = |id: i32| {
+                self.registry
+                    .root_of(id)
+                    .is_some_and(|root| open.contains(&root))
+            };
+            match self.parameters.declared(*id) {
+                Some(declared) => declared.views.iter().any(|(view, _)| shown(*view)),
+                None => shown(*id),
+            }
         })
     }
 
@@ -146,13 +152,10 @@ impl Host {
     /// control)`, for the widgets that exist.
     fn read_backs(&self) -> impl Iterator<Item = (i32, &'static str, i32, &OscType)> {
         self.bindings.iter().filter_map(|(id, binding)| {
-            let Binding::Server { addr, prefix } = binding else {
+            let [OscType::Int(node), control] = binding.prefix.as_slice() else {
                 return None;
             };
-            let [OscType::Int(node), control] = prefix.as_slice() else {
-                return None;
-            };
-            let read = read_form(addr)?;
+            let read = read_form(&binding.addr)?;
             self.registry
                 .contains(*id)
                 .then_some((*id, read, *node, control))
@@ -237,11 +240,10 @@ impl Host {
                 .bindings
                 .iter()
                 .filter(|(_, b)| {
-                    matches!(b, Binding::Server { addr, prefix }
-                        if *addr == msg.addr
-                            && prefix.len() == 2
-                            && prefix[0] == OscType::Int(*node)
-                            && prefix[1] == *control)
+                    b.addr == msg.addr
+                        && b.prefix.len() == 2
+                        && b.prefix[0] == OscType::Int(*node)
+                        && b.prefix[1] == *control
                 })
                 .map(|(id, _)| *id)
                 .collect();
@@ -394,8 +396,8 @@ mod tests {
         let tree = host.window_def_mut(1).unwrap();
         let el = tree.find_mut(id).unwrap().kind.as_element_mut().unwrap();
         assert!(el.set(key, &value));
-        let of = host.hand_wrote(1, id, None);
-        host.hand_sent(of, None);
+        let written = host.hand_wrote(1, id, None).unwrap();
+        host.hand_sent(id, written.about, None);
     }
 
     /// What widget `id` shows.
@@ -520,7 +522,7 @@ mod tests {
         };
         host.read_back_asks(&[1]);
         hand(&mut host, 11, "value", json!(500.0));
-        host.forward(11, OscType::Float(500.0), &mut Vec::new());
+        host.forward(11, OscType::Float(500.0));
         host.read_back_asks(&[1]);
         host.read_back(&freq(440.0));
         assert_eq!(shown(&host, 11), json!(500.0), "asked before the write");
@@ -531,7 +533,7 @@ mod tests {
         // the answer to the first is lost, and the write after it is not
         // waited on for ever
         host.read_back_asks(&[1]);
-        host.forward(11, OscType::Float(600.0), &mut Vec::new());
+        host.forward(11, OscType::Float(600.0));
         for pass in 0..4 {
             host.read_back_asks(&[1]);
             host.read_back(&freq(700.0 + pass as f32));

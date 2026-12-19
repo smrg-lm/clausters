@@ -167,7 +167,7 @@ impl Gestures {
         }
         // what was typed is committed
         if key == Key::Enter && submits {
-            host.typing_over();
+            super::effects::let_go(host, &mut out, ctx.def_id, id);
         }
         out.push(GestureEffect::Redraw(ctx.def_id));
         Some(out)
@@ -592,7 +592,9 @@ impl Gestures {
         // the window's order, neither merged into a run of keys before it nor
         // taking the steps after it.
         host.panel_close(ctx.def_id);
+        host.parameters.hold(id);
         element::report(host, &mut out, ctx, id, events);
+        super::effects::let_go(host, &mut out, ctx.def_id, id);
         host.panel_close(ctx.def_id);
         // A content edit moves the extent the shared axis spans.
         host.sync_track_totals_keeping_view();

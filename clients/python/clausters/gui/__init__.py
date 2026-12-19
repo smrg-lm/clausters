@@ -126,6 +126,7 @@ from .guidef import (
     window,
 )
 from .handle import WidgetHandle, WindowHandle
+from .param import Change, Param, param
 from .host import DEFAULT_PORT, GuiHost, WidgetInfo, format_window_profile
 from .playhead_sync import PlayheadSync
 
@@ -198,6 +199,9 @@ __all__ = [
     "app_windows",
     "AppWindow",
     "PlayheadSync",
+    "Change",
+    "Param",
+    "param",
     "WidgetHandle",
     "WindowHandle",
     "View",

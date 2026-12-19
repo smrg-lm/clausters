@@ -3,9 +3,9 @@
 
 use crate::host::Host;
 use crate::host::bind::*;
+use crate::host::diag;
 use crate::host::protocol::int_arg;
 use crate::host::protocol::{ClientId, GUI_BIND};
-use crate::host::{HostEffect, diag};
 use clausters_core::wire::osc::OscType;
 
 impl Host {
@@ -17,8 +17,10 @@ impl Host {
         let Some(id) = int_arg(args, 0) else {
             return diag::warn!("{from}: {GUI_BIND} needs an integer id");
         };
+        // what a control writes is the parameter it shows
+        let id = self.value_id(id);
         if args.len() <= 1 {
-            if self.bindings.remove(&id).is_some() {
+            if self.unbind(id) {
                 diag::info!("{from}: {GUI_BIND} {id}: unbound (events restored)");
             } else {
                 diag::warn!("{from}: {GUI_BIND} {id}: no binding to remove");
@@ -29,22 +31,38 @@ impl Host {
             Ok(b) => b,
             Err(e) => return diag::warn!("{from}: {GUI_BIND} {id}: {e}"),
         };
-        match &binding {
-            Binding::Server { addr, prefix } => {
-                if self.server.is_none() {
-                    diag::warn!(
-                        "{from}: {GUI_BIND} {id}: no audio server attached (--server); the \
-                         binding will swallow the value but cannot forward it"
-                    );
-                }
-                diag::info!("{from}: {GUI_BIND} {id} -> audio server {addr} {prefix:?}");
-            }
-            Binding::Widget {
-                id: target,
-                prop: key,
-            } => diag::info!("{from}: {GUI_BIND} {id} -> widget {target} {key}"),
+        if self.server.is_none() {
+            diag::warn!(
+                "{from}: {GUI_BIND} {id}: no audio server attached (--server); the \
+                 binding will swallow the value but cannot forward it"
+            );
         }
-        self.bindings.insert(id, binding);
+        diag::info!(
+            "{from}: {GUI_BIND} {id} -> audio server {} {:?}",
+            binding.addr,
+            binding.prefix
+        );
+        self.bind(id, Some(binding));
+    }
+
+    /// Binds what widget or parameter `id` writes, or unbinds it.
+    pub(crate) fn bind(&mut self, id: i32, binding: Option<Binding>) {
+        let id = self.value_id(id);
+        match binding {
+            Some(binding) => self.bindings.insert(id, binding),
+            None => self.bindings.remove(&id),
+        };
+        // a declared parameter's owner answers while it hears it
+        if self.parameters.declared(id).is_some() {
+            let answers = self.answers(id);
+            self.parameters.set_answers(id, answers);
+        }
+    }
+
+    fn unbind(&mut self, id: i32) -> bool {
+        let bound = self.bindings.contains_key(&id);
+        self.bind(id, None);
+        bound
     }
 
     /// Forwards `widget_id`'s `value` to wherever it is bound, returning whether
@@ -53,56 +71,31 @@ impl Host {
     /// widget bound to an audio server that is not attached still returns
     /// `true` (the value is swallowed, not sent to the script); the missing
     /// `--server` was already warned about at bind time.
-    pub fn forward(
-        &mut self,
-        widget_id: i32,
-        value: OscType,
-        effects: &mut Vec<HostEffect>,
-    ) -> bool {
-        self.forward_args(widget_id, vec![value], effects)
+    pub fn forward(&mut self, widget_id: i32, value: OscType) -> bool {
+        self.forward_args(widget_id, vec![value])
     }
 
     /// [`forward`](Self::forward) for a **flat list** of values -- the edit-back
     /// payload of an editor widget (a `bpf`'s breakpoint list today, a drawn
     /// buffer region later): a bound editor sends `addr prefix... values...` to
-    /// the audio server, or the payload's JSON carrier to another widget's
-    /// prop, bypassing the script exactly as a bound knob does.
-    pub fn forward_args(
-        &mut self,
-        widget_id: i32,
-        values: Vec<OscType>,
-        effects: &mut Vec<HostEffect>,
-    ) -> bool {
-        let Some(binding) = self.bindings.get(&widget_id) else {
+    /// the audio server, bypassing the script exactly as a bound knob does.
+    pub fn forward_args(&mut self, widget_id: i32, values: Vec<OscType>) -> bool {
+        let Some(binding) = self.bindings.get(&self.value_id(widget_id)) else {
             return false;
         };
-        // Bound to another widget: the value lands on that widget's prop, as
-        // the one apply a `/gui_set` would perform. It never re-enters this
-        // path, so a binding fires an apply and never another binding.
-        if let Binding::Widget { .. } = binding {
-            if let Some((target, key, value)) = binding.prop(&values)
-                && !self.set_props(target, vec![(key.clone(), value)], effects)
-            {
-                diag::warn!("{GUI_BIND} {widget_id}: no widget {target} to set {key:?} on");
-            }
-            return true;
-        }
         // a question asked before this write is answered with what it replaces
-        if let Binding::Server { addr, prefix } = binding {
-            self.questions.wrote(addr, prefix);
-        }
-        if let Some(msg) = binding.message_args(values)
-            && let Some(server) = self.server.as_ref()
-            && let Err(e) = server.send(msg)
+        self.questions.wrote(&binding.addr, &binding.prefix);
+        if let Some(server) = self.server.as_ref()
+            && let Err(e) = server.send(binding.message_args(values))
         {
             diag::warn!("{GUI_BIND} {widget_id}: failed to forward to the audio server: {e}");
         }
         true
     }
 
-    /// Whether widget `id` currently has a binding (its value goes to the audio
-    /// server, not the script).
+    /// Whether widget `id`, or the parameter it shows, currently has a binding
+    /// (its value goes to the audio server, not the script).
     pub fn is_bound(&self, id: i32) -> bool {
-        self.bindings.contains_key(&id)
+        self.bindings.contains_key(&self.value_id(id))
     }
 }

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>clausters: one value, many views</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #0d0d12;
+                   color: #dddddd; font-family: system-ui, sans-serif; }
+      main { padding: 16px; display: flex; flex-direction: column; gap: 12px;
+             align-items: flex-start; max-width: 60rem; }
+      #note { font-size: 13px; line-height: 1.5; max-width: 46rem; }
+      button { font: inherit; padding: 4px 10px; }
+      pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
+            white-space: pre-wrap; align-self: stretch; }
+      #stage { width: 640px; max-width: 100%; height: 420px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div id="note">One value with several views and several writers: a
+<code>param</code>.
+
+A knob, a slider and a number over <b>one</b> parameter, and a plot whose ceiling
+reads it. Drag any of the three and the others and the plot follow, in the host,
+with nothing of this script in the way.
+
+Then the two things a shared value has to get right. <b>The script's handler is
+its owner</b>: it is called with each change and the host is told the value as the
+handler left it, so one that writes another value is a <b>snap</b>, here to
+quarters, which is where the views stand when the hand lets go. And <b>several
+write it at once</b>: "sweep" has the script write it ten times a second; put a
+hand on a control meanwhile, and it holds under the hand and goes back to the
+sweep as the hand leaves.</div>
+
+      <button id="run">open the window</button>
+      <div id="stage"></div>
+      <pre id="log"></pre>
+    </main>
+
+    <!--
+      The web sibling of clients/python/examples/panels/parameter.py, call for
+      call. The platform's differences are the usual two: the host is the wasm
+      one in this tab and draws into an element rather than an OS window, and
+      the page has an event loop, so nothing waits for the window.
+
+      Serve clients/web (the package root) and open
+      /examples/panels/parameter.html. Build it first: ./build.sh
+    -->
+    <script type="module">
+      import { GuiHost, Routine, gui } from "../../dist/index.js";
+      import { loadCore } from "../../dist/page.js";
+
+      // The one line the script has no counterpart for: the numeric core is
+      // wasm here and is fetched on demand, so a page that boots a host of
+      // its own asks for it first.
+      await loadCore();
+
+      const $ = (id) => document.getElementById(id);
+      const log = (line) => { $("log").textContent += line + "\n"; };
+
+      async function run() {
+        $("run").disabled = true;
+
+        // ---- the value ----
+        // What a control does not say is the parameter's: the range and the
+        // label are written once, here, so two views cannot disagree about the
+        // travel.
+        const level = gui.param(0.5, { min: 0.0, max: 2.0, label: "level" });
+
+        // ---- the window: three controls that show it and a plot that reads it ----
+        await new GuiHost().boot();
+
+        const win = await gui.view(
+          { title: "parameter: one value, many views", w: 640, h: 420, layout: "col" },
+          gui.panel({ layout: "row", h: 96.0 },
+                    gui.knob(level), gui.slider(level), gui.number(level)),
+          gui.plot({ data: Array.from({ length: 200 }, (_, i) => Math.sin(i * 0.1)),
+                     min: -2.0, max: level, weight: 1.0 }),
+          gui.panel({ layout: "row", h: 32.0 },
+                    gui.button({ label: "sweep", name: "sweep", mode: "press" }),
+                    gui.label("", { name: "says", weight: 1.0 })),
+        ).open($("stage"));
+
+        // ---- the owner ----
+        // `change.phase` says where in a gesture it is and `change.by` who wrote
+        // it. A hand's values snap to quarters; the script's own are left alone.
+        level.onChange((change) => {
+          if (change.by === "hand") level.value = Math.round(level.value * 4) / 4;
+          win.widget("says").set({
+            text: `${change.phase} by ${change.by}: ${level.value.toFixed(2)}`,
+          });
+        });
+
+        // ---- another writer ----
+        // A routine on the application's clock writes it for four seconds.
+        function* sweep() {
+          for (let step = 0; step < 40; step++) {
+            level.value = 1.0 + Math.sin(step * 0.3);
+            yield 0.1;
+          }
+        }
+        win.widget("sweep").onClick(async () => (await gui.appClock()).play(new Routine(sweep)));
+      }
+
+      $("run").onclick = () => run().catch((e) => log(`error: ${e}`));
+    </script>
+  </body>
+</html>

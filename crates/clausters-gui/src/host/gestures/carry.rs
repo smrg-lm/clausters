@@ -103,7 +103,7 @@ impl Gestures {
         }) {
             element::report(host, out, ctx, from.id, events);
         }
-        host.hand_off(from.id);
+        super::effects::let_go(host, out, ctx.def_id, from.id);
         self.click = None;
         self.range_click = None;
         carry.from = from.id;

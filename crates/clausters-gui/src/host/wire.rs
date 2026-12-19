@@ -687,12 +687,15 @@ impl Host {
             diag::warn!("/gui_ack without a sequence number");
             return;
         };
+        let owner = ack::Owner::Client(from);
         let mut acked = ack::Acked {
             seq: *seq,
+            // one that names no version, a parameter's, leaves the owner's
+            // document where it was
             doc_version: match args.get(1) {
                 Some(OscType::Int(v)) => i64::from(*v),
                 Some(OscType::Long(v)) => *v,
-                _ => 0,
+                _ => self.outbox.borrow().version(owner),
             },
             ..ack::Acked::default()
         };
@@ -711,7 +714,7 @@ impl Host {
                 acked.generations.insert(*source, generation);
             }
         }
-        self.settle(ack::Owner::Client(from), acked, effects);
+        self.settle(owner, acked, effects);
     }
 
     /// `/gui_query <id>` -- reply `/gui_info <id> <type> <k> <v> ...`.
@@ -787,6 +790,10 @@ impl Host {
     ///
     /// Empty for a widget nothing edits, which is most of them.
     pub(super) fn live_props(&self, id: i32) -> serde_json::Map<String, Value> {
+        if self.parameters.declared(id).is_some() {
+            let shown = self.parameters.shown(id).cloned();
+            return shown.map(|v| ("value".into(), v)).into_iter().collect();
+        }
         let live = self
             .registry
             .root_of(id)

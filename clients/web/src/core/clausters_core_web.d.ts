@@ -1270,6 +1270,14 @@ export function editingEventCurves(request: string): string;
 export function editingIntake(domain: string, tag: string, request: string): string;
 
 /**
+ * JS face: **which reports waiting in a client's queue are moot**: a value of
+ * a parameter is, when a newer one waits behind it with no act of that
+ * parameter between. A list of `{"state": id}` and `{"act": id}` in, a list of
+ * booleans out, as JSON.
+ */
+export function editingMoot(queue: string): string;
+
+/**
  * The engraver's options for one page, as the JSON object it is configured
  * with: `scale` (staff size), `pageWidth` (the page units a score wraps into
  * systems at) and an optional JSON object merged over them.

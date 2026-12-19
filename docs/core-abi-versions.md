@@ -654,3 +654,8 @@ a program, by the rule the server and the GUI host follow, and the nearest
 frame rate (`HH:MM:SS:FF`, drop frame where asked), and
 `clausters_core_timecode_secs`, the second a written one starts at
 (`clausters_core::timing::timecode`). Additive.
+
+**v105 a client's queue.** `clausters_editing_moot`, which of the reports
+waiting in a client's queue a newer one of the same parameter makes moot, by
+the rule the host's applications read theirs by
+(`clausters_editing::parameter`). Additive.

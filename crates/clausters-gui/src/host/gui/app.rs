@@ -781,6 +781,8 @@ impl App {
                 // resize no longer push extra samples and speed the scope up. The
                 // audio-rate scopes refresh their triggered tap windows likewise.
                 let moved = self.advance_live(&animated);
+                let read = crate::host::gestures::told_readers(&mut self.host);
+                self.apply_gesture_effects(read);
                 self.host.settle_transports();
                 for id in &animated {
                     self.host.count(*id, Count::Tick);

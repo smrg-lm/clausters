@@ -109,16 +109,23 @@ impl Host {
     /// to widget `id` in the generic registry and, when it is inside an open
     /// window, in the typed render tree. Returns whether the widget exists.
     ///
-    /// It is a method of its own because a **widget binding** performs exactly
-    /// this and nothing else -- one apply, never another delivery -- so the two
-    /// paths cannot drift and a binding cannot cascade
-    /// ([`bind`]).
+    /// It is a method of its own because a prop that **reads a parameter** is
+    /// set by exactly this and nothing else -- one apply, never another
+    /// delivery -- so the two paths cannot drift and nothing cascades
+    /// ([`Host::spread`]).
     pub fn set_props(
         &mut self,
         id: i32,
         props: Vec<(String, Value)>,
         effects: &mut Vec<HostEffect>,
     ) -> bool {
+        if self.parameters.declared(id).is_some() {
+            self.set_param(id, props, effects);
+            return true;
+        }
+        for (key, _) in &props {
+            self.parameters.states_itself(id, key);
+        }
         // An `axes` pair sets the chrome of the container's axes; it is the
         // same relocation `/gui_def` accepts, so it goes through the same
         // table rather than a second one (see `widget::axes`).
@@ -358,6 +365,7 @@ impl Host {
         // What a control shows after a set is the baseline its next gesture
         // starts from, in a window that keeps an order of its own.
         self.panel_saw(id);
+        self.spread(effects);
         // A new list for a take is told to the answerer before the view asks
         // about it again: a view's own (`segments`), or one of the takes a
         // multitrack draws its boxes from (`lists`).

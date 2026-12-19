@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Tabs with no script in the loop: a ``stack`` and a control bound to its index.
+"""Tabs with no script in the loop: a ``stack`` and a control over one parameter.
 
 Two things meet here. A `stack` shows **one child at a time** -- the one its
 ``index`` names -- and everything else it holds is neither laid out nor drawn
-while it is away. And a widget can be **bound to another widget**
-(`clausters.gui.host.GuiHost.bind_widget`), which applies its value to that
-widget's property with no round-trip through this process. Put together, a choice
-bound to a stack's ``index`` *is* a tab bar: the pages flip inside the host, and
-nothing prints here while you click.
+while it is away. And a `param` is **one value that several props name**
+(`clausters.gui.param`): a control writes it, any other prop reads it, and the
+host moves them together with no round-trip through this process. Put together, a
+choice and a stack's ``index`` over one parameter *are* a tab bar: the pages flip
+inside the host, and nothing prints here while you click.
 
 The two pages are the same take seen twice -- its waveform and its spectrogram,
 the pair the `stack` exists for. Both are **heavy** views, which is what makes
@@ -15,20 +15,17 @@ the switch worth watching: a hidden one keeps its GPU slot, so coming back to it
 is instant rather than a re-upload. Flip back and forth as fast as you can and
 see that neither ever rebuilds.
 
-The bottom half is the same binding aimed at an ordinary prop: a slider bound to
-``view_start`` scrolls the time window. It moves **both** pages, not the one
-that happens to be showing, because the two name the same ``link`` -- a
-navigation group, where the window, the selection and the playhead are the
-*axis'* and not any one view's. So the slider works on whatever page you are
-looking at, and switching pages keeps the position.
+The bottom half is the same thing over an ordinary prop: a slider and the
+waveform's window share a parameter, so the slider scrolls it. It moves **both**
+pages, not the one that happens to be showing, because the two name the same
+``link`` -- a navigation group, where the window, the selection and the playhead
+are the *axis'* and not any one view's. So the slider works on whatever page you
+are looking at, and switching pages keeps the position.
 
 That is also why the slider drives a horizontal prop and not a vertical one:
 the y axis is deliberately **per view** (a waveform's is amplitude, a
 spectrogram's is frequency), so no single number could shift "the center" of
 both. What the views genuinely share is time.
-
-A binding fires an **apply, never another binding**, so widgets wired to each
-other settle instead of cascading.
 
 No audio server is involved, so this boots only the GUI host.
 
@@ -48,7 +45,8 @@ and a GPU adapter.
 import math
 import sys
 
-from clausters.gui import GuiHost, choice, label, panel, slider, spectrogram, stack, view, waveform
+from clausters.gui import (GuiHost, choice, label, panel, param, slider, spectrogram, stack,
+                           view, waveform)
 
 SR = 48_000
 
@@ -84,64 +82,51 @@ SCROLL = float(len(TAKE) - WINDOW)
 gui = GuiHost().boot()
 
 # %% [markdown]
-# ## The window: a picker over a stack, and a scroll slider under it
+# ## The two parameters, and the window over them
 # The `choice`'s options are the page names and its index *is* the stack's index,
-# which is exactly why the binding is one line and no event handler.
+# which is exactly why one value is both and there is no event handler. The
+# slider states no range: it takes the parameter's.
 #
 # Both views name `link=1`: one navigation group, so the time window belongs to
-# the axis rather than to either page.
+# the axis rather than to either page. The waveform opens zoomed in, so there is
+# room to scroll.
 #
 # The stack has no arrangement to make -- a page fills it -- so it takes only a
 # `margin`. Its `weight` gives it the leftover, the way any work surface takes
 # the room the chrome does not.
 
 # %%
+page = param(0)
+scroll = param(0.0, min=0.0, max=SCROLL)
+
 win = view(
 panel(label("view:", w=48.0),
- choice(["waveform", "spectrogram"], name="picker", index=0),
+ choice(["waveform", "spectrogram"], name="picker", index=page),
  layout="row", h=32.0),
-stack(waveform(name="wave", data=TAKE, sample_rate=float(SR), ruler="time",
-          link=1),
+stack(waveform(name="wave", data=TAKE, sample_rate=float(SR), ruler="time", link=1,
+          axes={"x": {"start": scroll, "len": float(WINDOW)}}),
  spectrogram(data=TAKE, sample_rate=float(SR), ruler="time", link=1),
- name="pages", index=0, weight=1.0),
-panel(label("scroll:", w=64.0),
- slider(name="scroll", min=0.0, max=SCROLL, value=0.0),
+ name="pages", index=page, weight=1.0),
+panel(label("scroll:", w=64.0), slider(scroll, name="scroll"),
  layout="row", h=32.0),
 title="stack: tabs with no script in the loop", w=900, h=560, layout="col").open()
-
-# %% [markdown]
-# ## The two bindings
-# `bind_widget` names the target widget and the property its value lands on.
-# From here on the picker flips the page and the slider scrolls the axis
-# **inside the host** -- drive either and nothing prints in this process. The
-# slider names the waveform, but what it moves is the *group*, so the
-# spectrogram follows it whether or not it is the page on screen.
-
-# %%
-win["wave"].set(view_len=float(WINDOW))     # zoom the group in, so there is room to scroll
-win["picker"].bind_widget(win["pages"], "index")
-win["scroll"].bind_widget(win["wave"], "view_start")
-print("bound: picker -> pages.index, scroll -> wave.view_start; "
+print("page: picker + pages.index, scroll: slider + the axis' start; "
       "flip the pages and drag the slider -- nothing prints here "
       "(no script round-trip)")
 
 # %% [markdown]
 # ## Drive it
-# The script can still set the page itself -- a binding is another writer of the
-# same prop, not an owner of it. `page(1)` from a REPL shows the spectrogram.
+# The script holds the same two values: `page.value = 1` from a REPL shows the
+# spectrogram and moves the picker with it.
 #
-# Panning or zooming a page with the pointer prints, though: an unbound view
-# reports its new window as an event, which is the path the slider replaced.
+# Panning or zooming a page with the pointer prints, though: a view reports its
+# new window as an event. What reads a parameter does not write it, so the
+# slider stays where the hand left it.
 
 # %%
 win["wave"].on_event(
     lambda tag, *payload: print(f"the axis moved by hand: {tag} {payload}")
     if tag == "view" else None)
-
-
-def page(index: int) -> None:
-    """Show a page from the script (what the bound picker does on its own)."""
-    win["pages"].set(index=index)
 
 
 # %%
@@ -151,4 +136,4 @@ if __name__ == "__main__" and not hasattr(sys, "ps1"):
     finally:
         gui.stop()
 else:
-    print("stack up - page(1) to switch from here, gui.stop() to end")
+    print("stack up - page.value = 1 to switch from here, gui.stop() to end")

@@ -1,7 +1,6 @@
 //! The host's methods over a panel's history ([`crate::host::panel`]): a
 //! window defined, a value seen, a node ended.
 
-use crate::host::bind::Binding;
 use crate::host::panel::*;
 use crate::host::widget::WidgetKind;
 use crate::host::{Host, status};
@@ -84,15 +83,18 @@ impl Host {
 
     /// The target widget `id` writes: its key, and the node it names.
     fn panel_target(&self, id: i32) -> (String, Option<i32>) {
+        // controls that show one parameter are one target
+        let id = self.value_id(id);
         match self.bindings.get(&id) {
-            Some(Binding::Server { addr, prefix }) => {
+            Some(binding) => {
+                let (addr, prefix) = (&binding.addr, &binding.prefix);
                 let node = match prefix.first() {
                     Some(OscType::Int(node)) if addr.starts_with("/node_") => Some(*node),
                     _ => None,
                 };
                 (format!("server {addr} {prefix:?}"), node)
             }
-            _ => (format!("widget {id}"), None),
+            None => (format!("widget {id}"), None),
         }
     }
 

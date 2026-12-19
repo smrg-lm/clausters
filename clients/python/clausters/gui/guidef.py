@@ -231,6 +231,7 @@ import atexit
 import json
 from ..base.bulk import samples_to_blob as _samples_to_blob
 from ..defs.ugens import env_to_points, points_to_env  # re-exported; the Env <-> Bpf seam
+from .param import Param, param
 
 __all__ = [
     "page_json",
@@ -366,7 +367,7 @@ class View(dict):
     `clausters.gui.handle.WindowHandle` has no document to index.
     """
 
-    __slots__ = ("_scope", "_sources", "_control")
+    __slots__ = ("_scope", "_sources", "_control", "_params")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -377,6 +378,9 @@ class View(dict):
         #: `clausters.gui.handle.WindowHandle.bind` knows what it drives.
         #: Client-side only; the name is all that reaches the wire.
         self._control = None
+        #: the parameters that are this view's own (`tabs`' page): each place
+        #: it opens in has its copy of them. Client-side only.
+        self._params: list = []
         #: ``name -> View`` for this view's own scope, built once at
         #: construction from the children's already-built scopes -- so composing
         #: a tree costs one pass over each node, not one per lookup.
@@ -1506,16 +1510,14 @@ def stack(*children, index: int | None = None, margin: float | None = None,
     but they stay in the tree, so a heavy view keeps its GPU slot and its bus
     reads across a switch and comes back without re-uploading anything.
 
-    ``index`` is live via ``set``, and it is the prop a control **binds** to:
-    a toggle or a choice bound to it (`GuiHost.bind_widget`, or an inline
-    ``bind=["widget", stack_id, "index"]``) flips the page with no round-trip
-    through this script -- which is what makes tabs, a pager and a
+    ``index`` is live via ``set``, and it is the prop a `param` shares with a
+    control: a toggle or a choice over the same one flips the page with no
+    round-trip through this script -- which is what makes tabs, a pager and a
     waveform/spectrogram switch composition rather than widgets::
 
-        pages = stack(waveform(data=take), spectrogram(data=take), name="views")
-        picker = choice(["wave", "spectrum"], name="picker")
-        ...
-        host.bind_widget(win["picker"].id, win["views"].id, "index")
+        page = param(0)
+        view(choice(["wave", "spectrum"], index=page),
+             stack(waveform(data=take), spectrogram(data=take), index=page))
 
     An ``index`` outside the children shows nothing -- a blank page rather than
     a clamped one, so a pager that runs off the end never shows the wrong
@@ -1586,9 +1588,15 @@ def _built_from(widget: View, control) -> View:
     """Remember the control a widget was built from, so a handle can bind the
     whole surface at once (`clausters.gui.handle.WindowHandle.bind`). Nothing of
     it reaches the wire but the name it already took."""
-    if control is not None:
+    if control is not None and not isinstance(control, Param):
         widget._control = control
     return widget
+
+
+def _flag(value):
+    """A switch's state as the wire has it, ``1`` or ``0``; a parameter is named
+    as it is."""
+    return value if isinstance(value, Param) else (1 if value else 0)
 
 
 def _from_control(control, given: dict, props: dict, *, needs_range: bool) -> dict:
@@ -1615,13 +1623,18 @@ def _from_control(control, given: dict, props: dict, *, needs_range: bool) -> di
     it. That includes ``name=``, which is the handle's index and is taken out of
     ``props`` here so it does not collide with the control's own -- the two are
     usually the same string and need not be.
+
+    A `param` stands in the control's place: the widget is a view of it, and
+    what the call does not say is the parameter's, which the host reads there.
     """
+    if isinstance(control, Param):
+        return {"value": control, **{k: v for k, v in given.items() if v is not None}}
     name = getattr(control, "name", None)
     if not isinstance(name, str):
         raise TypeError(
             f"not a def's control: {control!r} -- pass a control (from "
-            "`clausters.defs.control`, or a def's `sd['freq']`) or spell "
-            "min=/max=/value= yourself")
+            "`clausters.defs.control`, or a def's `sd['freq']`), a `param`, or "
+            "spell min=/max=/value= yourself")
     display = getattr(control, "display", None)
     if display is not None:
         # a graph's control: what it said about its drawing, if anything
@@ -1908,6 +1921,8 @@ def button(control=None, *, label: str | None = None, mode: str | None = None,
         extra["flat"] = 1 if flat else 0
     if default is not None:
         extra["default"] = 1 if default else 0
+    if isinstance(control, Param):
+        raise TypeError("a button holds no value, so it is no view of a parameter")
     if control is not None:
         if mode == "press" and getattr(control, "rate", None) not in ("tr", "trigger"):
             raise ValueError(
@@ -1952,21 +1967,21 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     ``reads`` names a **control bus the state shows**: on where the bus is
     nearer ``on`` than ``off``, a switch over something else drives (a curve
     over a mute). A click reports its value as ever, and the state it set
-    stands until the bus agrees or half a second passes; a ``value`` set on
-    it moves nothing. The same holds on a `choice`."""
+    stands until its owner answers it and the bus is read again; a ``value``
+    set on it waits under the bus. The same holds on a `choice`."""
     if view is not None and view not in ("check", "switch", "button"):
         raise ValueError(
             f"unknown toggle view {view!r}; use \"check\", \"switch\" or \"button\"")
     extra = _drop_none(label=label, on=on, off=off, view=view, icon=icon,
                        reads=reads, text_size=text_size, color=color)
     if value is not None:
-        extra["value"] = 1 if value else 0
+        extra["value"] = _flag(value)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=False)
         extra.pop("min", None)
         extra.pop("max", None)
         extra.pop("step", None)
-        extra["value"] = 1 if extra.get("value") else 0
+        extra["value"] = _flag(extra.get("value"))
     return _built_from(node("toggle", id=id, **extra, **props), control)
 
 
@@ -2562,17 +2577,29 @@ def tabs(*pages, titles, index: int | None = None, id: int | None = None,
          **props) -> View:
     """**Tabs**: a row of ``titles`` over the ``pages`` they show, one at a time.
 
-    A shortcut onto the model -- a `choice` in its ``"tabs"`` view bound to the
-    ``index`` of a `stack` -- so it adds nothing to the wire: the hidden pages
-    keep their place in the tree, and flipping one costs no round trip through
-    this script. ``index`` is the page shown first."""
+    A shortcut onto the model -- a `choice` in its ``"tabs"`` view and the
+    ``index`` of a `stack` over one `param` -- so it adds nothing to the wire:
+    the hidden pages keep their place in the tree, and flipping one costs no
+    round trip through this script. ``index`` is the page shown first, or a
+    `param` of the script's, which is then what reads and sets the page."""
     if len(titles) != len(pages):
         raise ValueError(
             f"tabs: {len(titles)} titles for {len(pages)} pages -- one title per page")
-    shown = stack(*pages, index=index)
-    strip = choice(list(titles), view="tabs", index=index,
-                   bind=["widget", shown, "index"])
-    return panel(strip, shown, flow="col", margin=0, gap=0, id=id, **props)
+    page, own = _page_of(index)
+    built = panel(choice(list(titles), view="tabs", index=page),
+                  stack(*pages, index=page),
+                  flow="col", margin=0, gap=0, id=id, **props)
+    built._params = own
+    return built
+
+
+def _page_of(index) -> tuple:
+    """The parameter a strip and its pages share, and the list of it where it is
+    theirs: the script's own, or one each copy of the view has."""
+    if isinstance(index, Param):
+        return index, []
+    page = param(0 if index is None else index)
+    return page, [page]
 
 
 def pager(*pages, index: int | None = None, id: int | None = None, **props) -> View:
@@ -2580,10 +2607,12 @@ def pager(*pages, index: int | None = None, id: int | None = None, **props) -> V
     position between them.
 
     The same composition as `tabs`, in the ``"pager"`` view of the `choice`."""
-    shown = stack(*pages, index=index)
-    strip = choice([str(n + 1) for n in range(len(pages))], view="pager", index=index,
-                   bind=["widget", shown, "index"])
-    return panel(shown, strip, flow="col", margin=0, gap=0, id=id, **props)
+    page, own = _page_of(index)
+    built = panel(stack(*pages, index=page),
+                  choice([str(n + 1) for n in range(len(pages))], view="pager", index=page),
+                  flow="col", margin=0, gap=0, id=id, **props)
+    built._params = own
+    return built
 
 
 def toolbar(*children, id: int | None = None, **props) -> View:
@@ -3185,6 +3214,8 @@ def bpf(*, points=None, min: float | None = None, max: float | None = None,
     Setting is live too: ``GuiHost.set(id, points=json.dumps(flat))`` replaces
     the whole list (a ``/gui_set`` value is a scalar, so the array rides as its
     JSON string)."""
+    if isinstance(points, Param):
+        points._written_as(_flat_points)
     extra = _drop_none(points=_held(points, _flat_points),
                        duration=duration, label=label, color=color)
     extra.update(_axes(axes, min=min, max=max))
@@ -3294,7 +3325,7 @@ def _held(value, flatten):
     """A structure argument as it goes into the node: a `Source` passes through
     untouched (`node` expands it into the props it carries), anything else is
     normalized here -- the same call the source would have made."""
-    if value is None or isinstance(value, Source):
+    if value is None or isinstance(value, (Source, Param)):
         return value
     return flatten(value)
 
@@ -3843,27 +3874,42 @@ def to_json(tree: dict) -> str:
     The client-only ``name`` key (a stable handle name -- see
     `clausters.gui.host.GuiHost.open`) is stripped from every node: it labels
     the widget for the host client's ``name -> handle`` map and never rides the
-    wire."""
-    return json.dumps(_strip_names(tree))
+    wire.
+
+    A `param` the tree names is listed at the root, under the id it was given;
+    one with none has an id only once `GuiHost.open` assigns it."""
+    listed: dict = {}
+    out = _wire_form(tree, listed)
+    if listed:
+        out["params"] = [*out.get("params", ()), *listed.values()]
+    return json.dumps(out)
 
 
-def _strip_names(node: dict) -> dict:
+def _wire_form(node: dict, listed: dict) -> dict:
     """A shallow copy of ``node`` (and its subtree) without the client-only
     ``name`` key -- so serialization never leaks it to the host, whether or not
-    the tree went through `clausters.gui.host.GuiHost`'s id/name walk."""
-    out = {k: v for k, v in node.items() if k != "name"}
-    bind = out.get("bind")
-    if isinstance(bind, (list, tuple)) and any(isinstance(b, dict) for b in bind):
-        # A binding that names its target by the node is resolved against the
-        # ids `GuiHost.define` assigns; a document serialized before that has
-        # no id to put there.
-        raise ValueError(
-            "this tree binds a widget by reference (`tabs`, `pager`, or a "
-            "`bind` naming a node), which is resolved when the tree is opened "
-            "-- open or define it rather than serializing it directly")
+    the tree went through `clausters.gui.host.GuiHost`'s id/name walk -- and
+    with each parameter named by its id, its document in ``listed``."""
+
+    def named(value):
+        if isinstance(value, Param):
+            if value.id is None:
+                raise ValueError(
+                    "this tree names a parameter with no id (a `param`, or the "
+                    "page of `tabs` or `pager`), which gets one when the tree is "
+                    "opened -- open or define it rather than serializing it "
+                    "directly, or give the parameter an id")
+            listed[value.id] = value._document(value.id)
+            return {"param": value.id}
+        if isinstance(value, dict):
+            return {key: named(held) for key, held in value.items()}
+        return value
+
+    out = {k: named(v) if k == "axes" or isinstance(v, Param) else v
+           for k, v in node.items() if k != "name"}
     children = node.get("children")
     if children:
-        out["children"] = [_strip_names(c) for c in children]
+        out["children"] = [_wire_form(c, listed) for c in children]
     return out
 
 

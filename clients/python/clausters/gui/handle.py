@@ -55,12 +55,6 @@ class WidgetHandle:
         self._host.bind(self.id, address, *prefix)
         return self
 
-    def bind_widget(self, target, prop: str) -> "WidgetHandle":
-        """Apply this widget's value to another widget's property (see
-        `GuiHost.bind_widget`). ``target`` may be a handle or an id."""
-        self._host.bind_widget(self.id, int(target), prop)
-        return self
-
     def unbind(self) -> "WidgetHandle":
         """Remove this widget's binding (see `GuiHost.unbind`)."""
         self._host.unbind(self.id)
@@ -207,12 +201,11 @@ class WindowHandle(int):
         <value>`` -- the host talks to the audio server itself, with no
         round-trip through this script (see `clausters.gui.host.GuiHost.bind`,
         which is still there for anything that is not a def control: a bus, an
-        arbitrary address, another widget).
+        arbitrary address).
 
-        **Two widgets on one control both bind**, both set the node, and neither
-        is told when the other moves; the host fires an apply rather than a
-        second binding, so they settle rather than cascade. That drift is yours
-        to make and is not detected.
+        **Two widgets on one control are two values** that both set the node.
+        Where they should stand together, build both over one parameter,
+        `clausters.gui.param` of the control, which is bound once.
 
         ``node`` is a `clausters.defs.node.Node` (a `Synth`, a `Group`, a
         GraphDef instance) or a bare node id.

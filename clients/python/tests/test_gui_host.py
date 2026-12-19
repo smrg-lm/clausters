@@ -704,46 +704,6 @@ def test_a_choice_names_its_view_and_refuses_one_it_does_not_have():
         guidef.toggle(view="lever")
 
 
-def test_tabs_bind_their_strip_to_their_pages_by_the_ids_the_open_assigns():
-    """`tabs` wires a chooser to a stack before either has an id: the binding
-    names the stack *node*, and opening the tree resolves it -- per copy, so the
-    same tabs nested twice wire each strip to its own pages."""
-    import json
-
-    from clausters.gui import guidef
-
-    host = GuiHost("127.0.0.1", 57993)
-    host._osc = _Recorder()
-    book = guidef.tabs(guidef.label("one"), guidef.label("two"), titles=["A", "B"])
-    host.open(guidef.window(book, book))
-
-    left, right = json.loads(host._osc.sent[0][2])["children"]
-    for copy in (left, right):
-        strip, pages = copy["children"]
-        assert strip["view"] == "tabs" and strip["options"] == ["A", "B"]
-        assert pages["flow"] == "stack"
-        assert strip["bind"] == ["widget", pages["id"], "index"]
-    assert left["children"][0]["bind"] != right["children"][0]["bind"]
-    # The tree the caller wrote still names the node: it opens again.
-    assert isinstance(book["children"][0]["bind"][1], dict)
-    with pytest.raises(ValueError, match="one title per page"):
-        guidef.tabs(guidef.label("one"), titles=["A", "B"])
-    # ...and it cannot be serialized before the ids exist.
-    with pytest.raises(ValueError, match="binds a widget by reference"):
-        guidef.to_json(book)
-
-
-def test_a_binding_by_reference_must_reach_a_widget_of_the_tree():
-    from clausters.gui import guidef
-
-    host = GuiHost("127.0.0.1", 57992)
-    host._osc = _Recorder()
-    elsewhere = guidef.stack(guidef.label("x"))
-    stray = guidef.choice(["a"], bind=["widget", elsewhere, "index"])
-    with pytest.raises(ValueError, match="not in the tree being opened"):
-        host.open(guidef.window(stray))
-
-
 def test_the_container_chrome_rides_as_flags_and_a_dialog_is_a_modal_layout():
     from clausters.gui import guidef
 

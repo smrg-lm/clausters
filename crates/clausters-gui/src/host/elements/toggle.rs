@@ -297,12 +297,16 @@ impl Element for Toggle {
     }
 
     fn controls(&self) -> Vec<Control> {
-        vec![Control::whole(Value::from(self.value), self.reads, false)]
+        vec![Control::whole(
+            Value::from(i32::from(self.value)),
+            self.reads,
+            false,
+        )]
     }
 
     /// It stands where its bus is: on where that is nearer `on`.
     fn bus_value(&self, _part: Option<&ControlPart>, read: f32) -> Value {
-        Value::from(state_of(self.on, self.off, read))
+        Value::from(i32::from(state_of(self.on, self.off, read)))
     }
 
     fn accepts_focus(&self) -> bool {
@@ -360,9 +364,9 @@ mod tests {
     fn a_toggle_reads_the_state_its_bus_is_nearest_to() {
         let t = from_props(&props(r#"{"value": 0, "on": 0.7, "reads": 7}"#));
         assert_eq!(t.needs().buses, vec![7]);
-        assert_eq!(t.controls(), [Control::whole(false.into(), Some(7), false)]);
-        assert_eq!(t.bus_value(None, 0.6), Value::from(true));
-        assert_eq!(t.bus_value(None, 0.2), Value::from(false));
+        assert_eq!(t.controls(), [Control::whole(0.into(), Some(7), false)]);
+        assert_eq!(t.bus_value(None, 0.6), Value::from(1));
+        assert_eq!(t.bus_value(None, 0.2), Value::from(0));
     }
 
     #[test]

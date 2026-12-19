@@ -127,6 +127,33 @@ pub unsafe extern "C" fn clausters_editing_intake(
     unsafe { crate::out::fill(answer.as_bytes(), out, out_cap) }
 }
 
+/// **Which reports waiting in a client's queue are moot**: a value of a
+/// parameter is, when a newer one waits behind it with no act of that
+/// parameter between. `clausters_editing::parameter::moot_json`: a list of
+/// `{"state": id}` and `{"act": id}` in, a list of booleans out.
+///
+/// Sizes with a null `out` and fills with a second call.
+///
+/// # Safety
+/// `queue` must be null or readable for its length, and `out` null or writable
+/// for `out_cap` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn clausters_editing_moot(
+    queue: *const u8,
+    queue_len: usize,
+    out: *mut u8,
+    out_cap: usize,
+) -> usize {
+    // SAFETY: forwarded from this function's own contract.
+    let Some(queue) = (unsafe { crate::out::text(queue, queue_len) }) else {
+        return 0;
+    };
+    let answer = clausters_editing::parameter::moot_json(&queue);
+    // SAFETY: forwarded from this function's own contract. A pure read, so
+    // there is nothing to commit.
+    unsafe { crate::out::fill(answer.as_bytes(), out, out_cap) }
+}
+
 /// **A played event's curves, as the values a client sends**: the
 /// `/node_set`s of every instant of one window.
 ///

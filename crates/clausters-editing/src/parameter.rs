@@ -129,6 +129,11 @@ impl Parameter {
             .unwrap_or(&self.stated)
     }
 
+    /// The reading of its bus, where that is what is shown.
+    pub fn showing_live(&self) -> Option<&Value> {
+        self.live.as_ref().filter(|_| self.in_hand().is_none())
+    }
+
     /// What the authority last stated.
     pub fn stated(&self) -> &Value {
         &self.stated
@@ -156,6 +161,13 @@ impl Parameter {
     /// Whether a gesture is open on it.
     pub fn is_held(&self) -> bool {
         self.hand.as_ref().is_some_and(|hand| hand.open)
+    }
+
+    /// Whether `writer` has a gesture open on it.
+    pub fn is_held_by(&self, writer: Writer) -> bool {
+        self.hand
+            .as_ref()
+            .is_some_and(|hand| hand.open && hand.writer == writer)
     }
 
     /// The bus that drives it.
@@ -229,6 +241,24 @@ impl Parameter {
             if self.acts {
                 out.push(Report::Begin(hand.writer));
             }
+        }
+        hand.value = Some(value.clone());
+        hand.wrote = true;
+        out.push(Report::Value(value));
+        out
+    }
+
+    /// **A value with no gesture around it** (a notch of the wheel, an arrow
+    /// key): said alone, and the run of them is its authority's to join. In
+    /// the hand of a writer that holds it, it is a step.
+    pub fn nudge(&mut self, writer: Writer, value: Value) -> Vec<Report> {
+        let mut out: Vec<Report> = self.take(writer).into_iter().collect();
+        let Some(hand) = &mut self.hand else {
+            return out;
+        };
+        if hand.begun {
+            out.extend(self.step(value));
+            return out;
         }
         hand.value = Some(value.clone());
         hand.wrote = true;
@@ -339,6 +369,20 @@ pub fn moot<K: Eq + Hash + Clone>(queue: &[Waiting<K>]) -> Vec<bool> {
     out
 }
 
+/// [`moot`] over JSON, for a client's own queue: each report as
+/// `{"state": id}`, a value of parameter `id`, or `{"act": id}`, an act of it
+/// (`null` for one of the whole window). Answers the list of booleans; nothing
+/// is moot in what cannot be read.
+pub fn moot_json(queue: &str) -> String {
+    let read = |item: &Value| match (item.get("state"), item.get("act")) {
+        (Some(id), _) => id.as_i64().map_or(Waiting::Act(None), Waiting::State),
+        (None, act) => Waiting::Act(act.and_then(Value::as_i64)),
+    };
+    let queue: Vec<Value> = serde_json::from_str(queue).unwrap_or_default();
+    let waiting: Vec<Waiting<i64>> = queue.iter().map(read).collect();
+    Value::from(moot(&waiting)).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,6 +480,25 @@ mod tests {
         assert_eq!(p.let_go(), Some(Report::End(2)));
     }
 
+    /// A wheel's notch says its value and nothing more, and over once it is
+    /// sent.
+    #[test]
+    fn a_value_with_no_gesture_around_it_is_said_alone() {
+        let mut p = Parameter::declared(json!(0.0), true);
+        assert_eq!(p.nudge(1, json!(0.1)), [Report::Value(json!(0.1))]);
+        p.sent(1);
+        assert_eq!(p.let_go(), None, "no end to say");
+        p.answered(1);
+        assert_eq!((p.shown(), p.in_hand()), (&json!(0.1), None));
+        p.take(2);
+        p.step(json!(0.2));
+        assert_eq!(
+            p.nudge(1, json!(0.3)),
+            [Report::End(2), Report::Value(json!(0.3))],
+            "another writer's gesture ends first"
+        );
+    }
+
     /// Over a bus, the hand's value stands until a reading made after the
     /// answer: the one under way still carries the value before it.
     #[test]
@@ -495,6 +558,11 @@ mod tests {
             moot(&queue),
             [true, true, false, false, false, false, false, false, false]
         );
+        assert_eq!(
+            moot_json(r#"[{"state":5},{"act":6},{"state":5},{"act":null},{"state":5}]"#),
+            "[true,false,false,false,false]"
+        );
+        assert_eq!(moot_json("not a list"), "[]");
     }
 
     /// A message from the host to the owner.

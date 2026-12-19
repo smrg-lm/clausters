@@ -55,7 +55,7 @@ a display and a GPU adapter.
 import sys
 
 from clausters.gui import (ICON, GuiHost, button, choice, dialog, entry, file_dialog, knob,
-                           label, layout, menu, number, pager, panel, progress, row, scroll,
+                           label, layout, menu, number, pager, panel, param, progress, row, scroll,
                            separator, slider, table, tabs, text, toggle, toolbar, view)
 
 #: The options every view of the one choice is drawn over.
@@ -183,13 +183,13 @@ choices = panel(
 # %% [markdown]
 # ## The controls, in their other looks
 # A toggle is a box, a switch or a button that stays pressed. A number grows a
-# **stepper**. A `progress` bar shows a fraction -- here the slider's, **bound**
-# to it by naming the bar itself, with no id and no round trip through this
-# script -- or, given no value, says "working" without claiming how far. And
+# **stepper**. A `progress` bar shows a fraction -- here the slider's, since both
+# name one `param`, with no id and no round trip through this script -- or,
+# given no value, says "working" without claiming how far. And
 # `enabled=False` takes a widget, or a whole container, out of the hand's reach.
 
 # %%
-done = progress(0.4, name="done", label="progress (bound to the slider)")
+amount = param(0.4, min=0.0, max=1.0)
 controls = panel(
     panel(toggle(name="check", label="check", value=True),
           toggle(name="switch", label="switch", view="switch"),
@@ -197,9 +197,8 @@ controls = panel(
           flow="row", hug=True),
     number(name="steps_n", label="stepper", min=0.0, max=16.0, value=4.0, step=1.0,
            stepper=True),
-    slider(name="amount", label="amount", min=0.0, max=1.0, value=0.4,
-           bind=["widget", done, "value"]),
-    done,
+    slider(amount, name="amount", label="amount"),
+    progress(amount, name="done", label="progress (the slider's amount)"),
     progress(name="working", label="progress (indeterminate)"),
     panel(button(label="disabled"), knob(label="too"), toggle(label="and this"),
           flow="row", enabled=False, title="A disabled group", frame=True, hug=True),
@@ -210,7 +209,7 @@ controls = panel(
 # ## A plane with scroll bars, and a pager
 # `bars=True` on a `scroll` draws a bar along each axis whose content is larger
 # than the view. `pager` is `tabs` with the other strip: the same composition, a
-# choice bound to a stack.
+# choice and a stack over one parameter.
 
 # %%
 long_list = scroll(

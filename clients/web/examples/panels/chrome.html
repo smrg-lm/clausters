@@ -210,12 +210,11 @@ the host reports when a hand changes them -- the lines this prints.</div>
         // ---- the controls, in their other looks ----
         // A toggle is a box, a switch or a button that stays pressed. A number
         // grows a **stepper**. A `progress` bar shows a fraction -- here the
-        // slider's, **bound** to it by naming the bar itself, with no id and no
-        // round trip through this page -- or, given no value, says "working"
-        // without claiming how far. And `enabled: false` takes a widget, or a
+        // slider's, since both name one `param`, with no id and no round trip
+        // through this page -- or, given no value, says "working" without
+        // claiming how far. And `enabled: false` takes a widget, or a
         // whole container, out of the hand's reach.
-        const done = gui.progress(0.4, { name: "done",
-                                         label: "progress (bound to the slider)" });
+        const amount = gui.param(0.4, { min: 0.0, max: 1.0 });
         const controls = gui.panel(
           { flow: "col" },
           gui.panel(
@@ -225,9 +224,9 @@ the host reports when a hand changes them -- the lines this prints.</div>
             gui.toggle({ name: "held", label: "button", view: "button" })),
           gui.number({ name: "steps_n", label: "stepper", min: 0.0, max: 16.0,
                        value: 4.0, step: 1.0, stepper: true }),
-          gui.slider({ name: "amount", label: "amount", min: 0.0, max: 1.0, value: 0.4,
-                       bind: ["widget", done, "value"] }),
-          done,
+          gui.slider(amount, { name: "amount", label: "amount" }),
+          gui.progress(amount, { name: "done",
+                                 label: "progress (the slider's amount)" }),
           gui.progress(undefined, { name: "working",
                                     label: "progress (indeterminate)" }),
           gui.panel(
@@ -241,7 +240,7 @@ the host reports when a hand changes them -- the lines this prints.</div>
         // ---- a plane with scroll bars, and a pager ----
         // `bars: true` on a `scroll` draws a bar along each axis whose content
         // is larger than the view. `pager` is `tabs` with the other strip: the
-        // same composition, a choice bound to a stack.
+        // same composition, a choice and a stack over one parameter.
         const longList = gui.scroll(
           { axis: "y", zoom: false, bars: true, name: "rows_plane" },
           ...Array.from({ length: 40 }, (_, n) =>

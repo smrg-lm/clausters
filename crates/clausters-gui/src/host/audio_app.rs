@@ -2422,7 +2422,7 @@ mod tests {
     use super::*;
 
     fn event(widget: i32, seq: i64, value: Value, step: bool) -> ToApp {
-        let key = super::super::parameters::Key { widget, part: None };
+        let key = super::super::parameters::Key::of(widget);
         ToApp::Event {
             def_id: 1,
             addr: "/gui_event".into(),

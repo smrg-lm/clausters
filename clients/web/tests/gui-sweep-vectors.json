@@ -4947,6 +4947,15 @@
  },
  {
   "builder": "view",
+  "option": "answers",
+  "value": true,
+  "tree": {
+   "type": "window",
+   "answers": 1
+  }
+ },
+ {
+  "builder": "view",
   "option": "activation",
   "value": true,
   "tree": {
@@ -5815,6 +5824,15 @@
   "tree": {
    "type": "window",
    "ask_close": 1
+  }
+ },
+ {
+  "builder": "window",
+  "option": "answers",
+  "value": true,
+  "tree": {
+   "type": "window",
+   "answers": 1
   }
  },
  {

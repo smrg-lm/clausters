@@ -1716,7 +1716,7 @@ fn bound_widget_forwards_to_the_audio_server_and_unbinds() {
     assert!(host.is_bound(10));
 
     // A value change goes straight to the server (bypassing the script).
-    assert!(host.forward(10, OscType::Float(440.0), &mut Vec::new()));
+    assert!(host.forward(10, OscType::Float(440.0)));
     let mut buf = [0u8; 1024];
     let (len, _) = fake_server.recv_from(&mut buf).expect("forwarded datagram");
     let msg = match decode_packet(&buf[..len]).unwrap() {
@@ -1736,74 +1736,42 @@ fn bound_widget_forwards_to_the_audio_server_and_unbinds() {
     // Unbinding (no target) restores the event path: forward stops handling.
     host.handle_packet(bind_msg(10, vec![]), from());
     assert!(!host.is_bound(10));
-    assert!(!host.forward(10, OscType::Float(1.0), &mut Vec::new()));
+    assert!(!host.forward(10, OscType::Float(1.0)));
 }
 
-/// The other destination: a widget bound to a widget. A toggle drives a
-/// `stack`'s page with no script and no server in the process -- the whole
-/// of tabs, and what makes a persisted GuiDef an autonomous application.
+fn set_msg(id: i32, key: &str, value: OscType) -> OscPacket {
+    OscPacket::Message(OscMessage {
+        addr: GUI_SET.into(),
+        args: vec![OscType::Int(id), OscType::String(key.into()), value],
+    })
+}
+
+/// **A def's pages and their picker share a parameter**: a script's set of
+/// it, of the picker or of the parameter, shows on both, and the query of any
+/// answers it.
 #[test]
-fn a_widget_binding_applies_to_the_other_widget_and_never_cascades() {
-    const TABS: &str = r#"{"type":"window","children":[
-        {"id":10,"type":"toggle","label":"view"},
-        {"id":20,"type":"layout","flow":"stack","index":0,"children":[
+fn a_stack_reads_the_parameter_its_picker_shows() {
+    const TABS: &str = r#"{"type":"window","params":[{"id":50,"value":0,"label":"view"}],
+        "children":[
+        {"id":10,"type":"toggle","value":{"param":50}},
+        {"id":20,"type":"layout","flow":"stack","index":{"param":50},"children":[
             {"id":21,"type":"label","text":"one"},
             {"id":22,"type":"label","text":"two"}]}]}"#;
     let mut host = Host::new();
     host.handle_packet(def_msg(1, TABS), from());
-    host.handle_packet(
-        bind_msg(
-            10,
-            vec![
-                OscType::String("widget".into()),
-                OscType::Int(20),
-                OscType::String("index".into()),
-            ],
-        ),
-        from(),
-    );
-    assert!(host.is_bound(10));
-
-    // The toggle's value applies as a `/gui_set 20 index 1` would: the
-    // typed tree switches page, and the window is asked to repaint.
-    let mut effects = Vec::new();
-    assert!(
-        host.forward(10, OscType::Int(1), &mut effects),
-        "bound: the script never sees it"
-    );
-    assert!(matches!(effects.as_slice(), [HostEffect::Redraw(1)]));
-    let index = match host.window_def(1).unwrap().find(20).unwrap().kind {
+    let page = |host: &Host| match host.window_def(1).unwrap().find(20).unwrap().kind {
         widget::WidgetKind::Stack { index, .. } => index,
         ref other => panic!("expected a stack, got {other:?}"),
     };
-    assert_eq!(index, 1, "the page the toggle names");
-    // The generic registry moved with it, so a `/gui_query` agrees.
-    assert_eq!(
-        host.registry().get(20).unwrap().props.get("index"),
-        Some(&Value::from(1))
-    );
-
-    // A binding fires an apply, never another binding: binding the stack
-    // back to the toggle cannot make the apply re-enter delivery, so the
-    // pair settles instead of cascading.
-    host.handle_packet(
-        bind_msg(
-            20,
-            vec![
-                OscType::String("widget".into()),
-                OscType::Int(10),
-                OscType::String("value".into()),
-            ],
-        ),
-        from(),
-    );
-    let mut effects = Vec::new();
-    host.forward(10, OscType::Int(0), &mut effects);
-    assert_eq!(
-        host.registry().get(10).unwrap().props.get("value"),
-        None,
-        "the stack's own binding did not fire from the apply"
-    );
+    let effects = host.handle_packet(set_msg(50, "value", OscType::Int(1)), from());
+    assert!(effects.iter().any(|e| matches!(e, HostEffect::Redraw(1))));
+    assert_eq!(page(&host), 1);
+    assert_eq!(host.live_props(10)["value"], serde_json::json!(true));
+    // a set of the control states the parameter it shows
+    host.handle_packet(set_msg(10, "value", OscType::Int(0)), from());
+    assert_eq!(page(&host), 0);
+    assert_eq!(host.live_props(50)["value"], serde_json::json!(0));
+    assert_eq!(host.registry().get(10).unwrap().props["label"], "view");
 }
 
 /// A hidden page is still on the axis: a `stack` skips a page's *layout*,
@@ -1872,25 +1840,6 @@ fn a_query_answers_with_the_chrome_an_axis_pair_carried() {
     assert_eq!(widget.props["min"], serde_json::json!(-2.0));
 }
 
-/// An inline `bind` carries a widget target too, which is what lets a saved
-/// GuiDef boot with its pages already wired.
-#[test]
-fn an_inline_widget_bind_is_registered_at_define_time() {
-    const TABS: &str = r#"{"type":"window","children":[
-        {"id":10,"type":"choice","options":["a","b"],"bind":["widget",20,"index"]},
-        {"id":20,"type":"layout","flow":"stack","children":[
-            {"id":21,"type":"label","text":"one"},
-            {"id":22,"type":"label","text":"two"}]}]}"#;
-    let mut host = Host::new();
-    host.handle_packet(def_msg(1, TABS), from());
-    assert!(host.is_bound(10));
-    host.forward(10, OscType::Int(1), &mut Vec::new());
-    assert!(matches!(
-        host.window_def(1).unwrap().find(20).unwrap().kind,
-        widget::WidgetKind::Stack { index: 1, .. }
-    ));
-}
-
 #[test]
 fn freeing_a_bound_widget_drops_its_binding() {
     let mut host = Host::new();
@@ -1938,7 +1887,7 @@ fn binding_without_a_server_is_registered_but_swallows() {
     );
     assert!(host.is_bound(10));
     assert!(
-        host.forward(10, OscType::Float(1.0), &mut Vec::new()),
+        host.forward(10, OscType::Float(1.0)),
         "swallowed, not emitted"
     );
 }

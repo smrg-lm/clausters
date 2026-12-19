@@ -2,13 +2,14 @@
 //! into the effects the front carries out.
 //!
 //! Every interaction that produces something the outside world should see ends
-//! here, so the bound-vs-event decision (`/gui_bind` to the audio server or
-//! another widget, else a `/gui_event` to the script) is made in one place
-//! rather than at each gesture.
+//! here, so the bound-vs-event decision (`/gui_bind` to the audio server, else a
+//! `/gui_event` to the script) is made in one place rather than at each gesture.
 
 use crate::host::diag;
 use clausters_core::wire::osc::OscType;
+use clausters_editing::parameter::Report;
 
+use super::super::parameters::{Key, Written};
 use super::super::status;
 use super::super::widget::element::Wrote;
 use super::super::{Host, HostEffect};
@@ -31,6 +32,20 @@ pub(super) fn emit(
     widget_id: i32,
     args: Vec<OscType>,
 ) -> i32 {
+    emit_as(host, out, def_id, widget_id, widget_id, args)
+}
+
+/// [`emit`], under the id `name`: what widget `widget_id` writes is a
+/// parameter with an id of its own, and the window says it of the widget the
+/// hand was on.
+fn emit_as(
+    host: &Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    widget_id: i32,
+    name: i32,
+    args: Vec<OscType>,
+) -> i32 {
     // **The window says what it just did.** Here rather than at each gesture
     // for the reason the stamp is here: this is the one place an edit is
     // produced, so the status bar reads every verb the host emits -- a refusal
@@ -44,14 +59,73 @@ pub(super) fn emit(
     if let Some(line) = status::Line::of_event(widget_id, kind, props, &args) {
         host.say(def_id, line);
     }
-    let seq = host.stamp(def_id, widget_id);
+    // a parameter's report is answered whatever becomes of the window
+    let seq = host.stamp(if name == widget_id { def_id } else { name }, name);
     out.push(GestureEffect::Emit {
         def_id,
-        widget_id,
+        widget_id: name,
         seq,
         args,
     });
     seq
+}
+
+/// **What a gesture on a parameter says beside its value**: its begin, its
+/// end, another writer's end. Navigation's silence: the value's line says it.
+fn acts(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    reports: impl IntoIterator<Item = (Key, Report)>,
+) {
+    for (key, report) in reports {
+        if let Some((seq, args)) = host.act_of(&key, &report) {
+            out.push(GestureEffect::Emit {
+                def_id,
+                widget_id: key.id,
+                seq,
+                args,
+            });
+        }
+    }
+}
+
+/// **What goes before a hand's value**, sent.
+fn before(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, written: &mut Written) {
+    use clausters_editing::parameter::Waiting;
+    if let Waiting::State(key) | Waiting::Act(Some(key)) = &written.about {
+        let reports: Vec<(Key, Report)> = std::mem::take(&mut written.before)
+            .into_iter()
+            .map(|report| (key.clone(), report))
+            .collect();
+        acts(host, out, def_id, reports);
+    }
+}
+
+/// **What comes after it**: the end of a gesture that was the value alone,
+/// and what it moved elsewhere.
+fn after(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    (def_id, widget_id): (i32, i32),
+    written: Option<Written>,
+    stamp: Option<i32>,
+) {
+    if let Some(written) = written {
+        let end = host.hand_sent(widget_id, written.about, stamp);
+        acts(host, out, def_id, end);
+    }
+    let mut effects = Vec::new();
+    host.spread(&mut effects);
+    redraws(out, effects);
+}
+
+/// **The hand lets go of widget `widget_id`**: the end of its gesture is said,
+/// and whatever was stated under it shows.
+pub(super) fn let_go(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, widget_id: i32) {
+    let ends = host.hand_off(widget_id);
+    acts(host, out, def_id, ends);
+    after(host, out, (def_id, widget_id), None, None);
 }
 
 /// [`emit`] without the status line, from the window itself: for a report the
@@ -118,8 +192,7 @@ pub(super) fn refuse(
 }
 
 /// Routes a widget's new `value` where it is bound (`/gui_bind`: the audio
-/// server on the low-latency path, or another widget's prop), or to the script
-/// as a `/gui_event` otherwise. Every interaction that produces a value goes
+/// server, the low-latency path), or to the script as a `/gui_event` otherwise. Every interaction that produces a value goes
 /// through here, so a single binding check covers them all.
 pub(super) fn deliver(
     host: &mut Host,
@@ -133,9 +206,12 @@ pub(super) fn deliver(
     // nothing.
     host.panel_record(def_id, widget_id, &value);
     // it writes the control's value, until whoever has it answers
-    let of = host.hand_wrote(def_id, widget_id, None);
+    let mut written = host.hand_wrote(def_id, widget_id, None);
+    if let Some(written) = &mut written {
+        before(host, out, def_id, written);
+    }
     let stamp = route(host, out, def_id, widget_id, value);
-    host.hand_sent(of, stamp);
+    after(host, out, (def_id, widget_id), written, stamp);
 }
 
 /// [`deliver`] without the record: where a value goes, bound or not. Answers
@@ -147,27 +223,24 @@ pub(super) fn route(
     widget_id: i32,
     value: OscType,
 ) -> Option<i32> {
-    let mut effects = Vec::new();
-    if host.forward(widget_id, value.clone(), &mut effects) {
-        // Bound: the value went straight to its destination, and whatever the
-        // apply behind a widget binding touched has to repaint.
-        //
-        // **And the window says it anyway.** A binding is the one road a value
-        // takes that never passes through `emit`, so the bar went quiet for
-        // exactly the controls that act most directly -- a knob wired to the
-        // server has a history like every other widget's, and it is the same
-        // act whichever road the value took.
+    if host.forward(widget_id, value.clone()) {
+        // **Bound: the value went straight to the server, and the window says
+        // it anyway.** A binding is the one road a value takes that never
+        // passes through `emit`, so the bar went quiet for exactly the
+        // controls that act most directly -- a knob wired to the server has a
+        // history like every other widget's, and it is the same act whichever
+        // road the value took.
         host.say(def_id, status::Line::of_bound(widget_id, &value));
-        redraws(out, effects);
         return None;
     }
-    Some(emit(host, out, def_id, widget_id, vec![value]))
+    let name = host.value_id(widget_id);
+    Some(emit_as(host, out, def_id, widget_id, name, vec![value]))
 }
 
-/// Turns the host effects an apply produced into gesture effects. A binding's
-/// apply is a `/gui_set` without the wire, so the only thing it can ask for is
-/// a repaint; anything else would be a window opening behind a knob turn, which
-/// a binding has no business doing.
+/// Turns the host effects an apply produced into gesture effects. What a
+/// parameter moves elsewhere is a `/gui_set` without the wire, so the only thing
+/// it can ask for is a repaint; anything else would be a window opening behind a
+/// knob turn, which it has no business doing.
 pub(super) fn redraws(out: &mut Vec<GestureEffect>, effects: Vec<HostEffect>) {
     for effect in effects {
         match effect {
@@ -175,7 +248,7 @@ pub(super) fn redraws(out: &mut Vec<GestureEffect>, effects: Vec<HostEffect>) {
                 out.push(GestureEffect::Redraw(root))
             }
             HostEffect::RedrawParts(root) => out.push(GestureEffect::Parts(root)),
-            other => diag::warn!("a binding's apply asked for {other:?}, which it cannot do"),
+            other => diag::warn!("a parameter's apply asked for {other:?}, which it cannot do"),
         }
     }
 }
@@ -202,19 +275,28 @@ pub(super) fn deliver_args(
             .is_some_and(|prop| prop == tag),
         _ => false,
     };
-    let of = if wrote.is_some() || its_value {
+    let is_value = wrote.is_some() || its_value;
+    let mut written = if is_value {
         host.hand_wrote(def_id, widget_id, wrote)
     } else {
         None
     };
-    if host.is_bound(widget_id) {
-        let mut effects = Vec::new();
-        host.forward_args(widget_id, args[1..].to_vec(), &mut effects);
-        host.hand_sent(of, None);
-        return redraws(out, effects);
+    if let Some(written) = &mut written {
+        before(host, out, def_id, written);
     }
-    let stamp = emit(host, out, def_id, widget_id, args);
-    host.hand_sent(of, Some(stamp));
+    let stamp = if host.is_bound(widget_id) {
+        host.forward_args(widget_id, args[1..].to_vec());
+        None
+    } else {
+        // what is not its value is the widget's own to say
+        let name = if its_value {
+            host.value_id(widget_id)
+        } else {
+            widget_id
+        };
+        Some(emit_as(host, out, def_id, widget_id, name, args))
+    };
+    after(host, out, (def_id, widget_id), written, stamp);
 }
 
 /// Repaints every window in `roots` (the windows a group mutation touched).

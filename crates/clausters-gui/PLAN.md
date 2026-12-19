@@ -1638,7 +1638,7 @@ every caller of what it replaces.
   parameter (a button, a verb) bars the queue for all of them, since what it
   acts on may be any.
 
-- ⬜ **`Y2`: a parameter is declared, shared and scripted.** The surface, in
+- ✅ **`Y2`: a parameter is declared, shared and scripted.** The surface, in
   the protocol and both clients at once.
 
   **On the wire.**
@@ -1694,6 +1694,16 @@ every caller of what it replaces.
   **Done when** both examples read side by side as one program, a saved GuiDef
   runs them with no client (`panels/standalone`), and the random runs of `Y1`
   pass with the client's answering end in them.
+
+  **As it landed.** Every def that names a client's parameter lists it, so the
+  client never asks whether the host still has it; `answers` is sent beside the
+  def and not in it, so a saved one waits for nobody. `begin` and `end` carry the
+  writer's id. A field that shows a parameter is one gesture from its first
+  character to its commit. `param(..., id=...)` is for a def written to a file.
+  `tabs` and `pager` have a parameter of their own for each place they open in.
+  An acknowledgement may leave its version out. A prop that reads a parameter over
+  a bus follows it while a control of that window shows it, since the controls are
+  what a window reads its buses for.
 
 - ⬜ **`Y3`: the server as the authority.** A parameter bound to a control.
 

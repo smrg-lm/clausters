@@ -1081,14 +1081,11 @@ impl Drawn {
     /// **The dialog's widgets**, as it stands now.
     fn dialog(&self) -> Value {
         let chooses = self.request.mode.chooses();
-        let mut files = json!({"type": "files", "id": self.at(FILES), "path": self.dir,
+        let files = json!({"type": "files", "id": self.at(FILES), "path": self.dir,
             "filter": self.filter(), "multiple": self.multiple(), "weight": 1,
             "parent": false, "min_h": CHOOSER_MIN_H, "sort": self.order.to_value(),
             "show_hidden": self.show_hidden,
             "tools": storage::enabled(self.request.mode).map(Tool::name).collect::<Vec<_>>()});
-        if chooses {
-            files["bind"] = json!(["widget", self.at(NAME), "value"]);
-        }
         let mut places = json!({"type": "table", "id": self.at(PLACES), "w": PLACES_W,
             "columns": ["places"]});
         if let (Some(node), Value::Object(listed)) = (places.as_object_mut(), self.places()) {
@@ -1403,8 +1400,9 @@ impl Presenter for Drawn {
                 // its value: the file selected, one at a time
                 path if args.is_empty() && !path.is_empty() => {
                     self.selected = vec![path.to_string()];
-                    self.typed = path.to_string();
-                    Answer::default()
+                    let mut answer = Answer::default();
+                    self.name_is(path.to_string(), &mut answer);
+                    answer
                 }
                 _ => Answer::default(),
             },

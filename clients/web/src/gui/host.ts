@@ -47,11 +47,14 @@ import { toJson, view, View } from "./guidef.ts";
 import type { Source } from "./guidef.ts";
 import type { GuiNode } from "./guidef.ts";
 import { GuiIdAllocator } from "./ids.ts";
+import { _namedAxes, _phaseOf, Param } from "./param.ts";
+import type { ParamValue } from "./param.ts";
 import type { IdShare } from "../base/ids.ts";
 import { WidgetHandle, WindowHandle } from "./handle.ts";
 import type { EventArgs } from "./handle.ts";
 import { canvasIn, newCanvas, newGuiHost, pageGuiConnection, pageGuiIfUp } from "./page.ts";
 import { loadCore } from "../base/core.ts";
+import { editingMoot } from "../core/clausters_core_web.js";
 import { _projectAt, Project } from "../project.ts";
 import type { ClaustersServer } from "../engine/server.ts";
 import { ambientHost, setAmbientHost } from "./ambient.ts";
@@ -477,6 +480,11 @@ export class GuiHost {
      * being one of the live ends a `Source.set` reaches.
      */
     private readonly sources = new Map<number, Source[]>();
+    /** The parameters this host has of this client, by id. */
+    private readonly params = new Map<number, Param>();
+    /** The reports of parameters held until the turn ends ({@link GuiHost.dispatch}). */
+    private readonly waiting: OscMessage[] = [];
+    private turn: ReturnType<typeof setTimeout> | undefined;
 
     /**
      * A handle on a GUI host. **Reaches nothing**: it builds the widget-id
@@ -851,7 +859,9 @@ export class GuiHost {
         const names = new Map<string, number>();
         const controls = new Map<number, string>();
         const extra: Uint8Array[] = [];
-        const document = this.stamp(tree, id, names, controls, extra, blobs.length);
+        const params = new Map<number, [Param | null, Record<string, unknown>]>();
+        const document = this.stamp(tree, id, names, controls, extra, blobs.length, params);
+        if (params.size > 0) document.params = [...params.values()].map(([, listed]) => listed);
         // A redraw takes fresh ids from the pool, so a handler kept under the
         // old id would be orphaned -- or fire for whatever widget inherited
         // that number. A callback belongs to the widget the *name* points at.
@@ -866,6 +876,7 @@ export class GuiHost {
             if (wid !== undefined) this.onInterfaceHandlers.set(wid, hand);
         }
         this.send("/gui_def", ["i", id], toJson(document), ...blobs, ...extra);
+        for (const [wid, [shared]] of params) shared?.declaredOn(this, wid);
         if (previous !== undefined) {
             previous.refreshNames(names, controls);
             return previous;
@@ -917,7 +928,9 @@ export class GuiHost {
         const names = new Map<string, number>();
         const controls = new Map<number, string>();
         const extra: Uint8Array[] = [];
-        const document = this.stamp(tree, id, names, controls, extra, blobs.length);
+        const params = new Map<number, [Param | null, Record<string, unknown>]>();
+        const document = this.stamp(tree, id, names, controls, extra, blobs.length, params);
+        if (params.size > 0) document.params = [...params.values()].map(([, listed]) => listed);
         if (rootHandler !== undefined) this.onEventHandlers.set(id, rootHandler);
         if (rootHand !== undefined) this.onInterfaceHandlers.set(id, rootHand);
         for (const [name, func] of inherited) {
@@ -929,6 +942,7 @@ export class GuiHost {
             if (wid !== undefined) this.onInterfaceHandlers.set(wid, hand);
         }
         this.send("/gui_def", ["i", id], toJson(document), ...blobs, ...extra);
+        for (const [wid, [shared]] of params) shared?.declaredOn(this, wid);
         held?.mergeNames(gone, names, controls);
     }
 
@@ -1707,8 +1721,8 @@ export class GuiHost {
         controls: Map<number, string>,
         blobs: Uint8Array[],
         blobBase: number,
-        refs?: Map<GuiNode, number>,
-        waiting?: GuiNode[],
+        params: Map<number, [Param | null, Record<string, unknown>]>,
+        outer: ReadonlyMap<Param, number> = new Map(),
     ): GuiNode {
         if (typeof node.name === "string" && node.name) {
             if (names.has(node.name)) {
@@ -1744,50 +1758,65 @@ export class GuiHost {
                 }
             }
         }
-        // **A binding may name its target by the node itself** -- `bind:
-        // ["widget", pages, "index"]` -- since a tree is built before any id
-        // exists. It is resolved here, against the ids this pass assigns: at
-        // the nearest container that holds both ends, so a sub-view nested
-        // twice wires each copy to its own target rather than both to the last.
-        const byNode = (value: unknown): value is GuiNode =>
-            typeof value === "object" && value !== null;
-        const mine = new Map<GuiNode, number>([[node, nodeId]]);
-        const pending: GuiNode[] = [];
-        if (Array.isArray(out.bind) && out.bind.some(byNode)) pending.push(out);
         const childIds: number[] = [];
+        const scope = new Map(outer);
+        for (const own of node instanceof View ? node.ownParams : []) {
+            const id = this.allocId();
+            scope.set(own, id);
+            childIds.push(id);
+            params.set(id, [null, own.document(id)]);
+        }
+        const named = (value: unknown): unknown => {
+            if (!(value instanceof Param)) return value;
+            let id = scope.get(value);
+            if (id === undefined) {
+                id = value.idOn(this, () => this.allocId());
+                this.params.set(id, value);
+                params.set(id, [value, value.document(id)]);
+                if (value.control !== null) controls.set(id, value.control.name);
+            }
+            return { param: id };
+        };
+        for (const [key, value] of Object.entries(out)) out[key] = named(value);
+        if (out.axes !== undefined) out.axes = _namedAxes(out.axes, named);
         const stamped: GuiNode[] = [];
         for (const child of node.children ?? []) {
             const cid = child.id ?? this.allocId();
             childIds.push(cid);
             const sub = this.stamp(
-                child, cid, names, controls, blobs, blobBase, mine, pending,
+                child, cid, names, controls, blobs, blobBase, params, scope,
             );
             sub.id = cid;
             stamped.push(sub);
         }
         if (stamped.length > 0) out.children = stamped;
         this.children.set(nodeId, childIds);
-        const still: GuiNode[] = [];
-        for (const holder of pending) {
-            const bind = holder.bind as unknown[];
-            if (bind.every((b) => !byNode(b) || mine.has(b))) {
-                holder.bind = bind.map((b) => (byNode(b) ? mine.get(b) : b));
-            } else {
-                still.push(holder);
-            }
-        }
-        if (refs === undefined || waiting === undefined) {
-            if (still.length > 0) {
-                throw new Error(
-                    "a `bind` names a widget that is not in the tree being opened " +
-                        "-- a binding by reference reaches a widget of the same tree",
-                );
-            }
-        } else {
-            for (const [key, value] of mine) refs.set(key, value);
-            waiting.push(...still);
-        }
         return out;
+    }
+
+    /** Frees parameter `id` and gives its id back. @internal */
+    forgetParam(id: number): void {
+        this.params.delete(id);
+        this.send("/gui_free", ["i", id]);
+        this.alloc.free(id);
+    }
+
+    /**
+     * Answers a report of parameter `id`, with the value it has where it is
+     * not the one reported. It names no version: a parameter is no document.
+     *
+     * @internal
+     */
+    answerParam(seq: number, id: number, value: ParamValue | undefined): void {
+        if (value === undefined) {
+            this.send("/gui_ack", ["i", seq]);
+            return;
+        }
+        const set = [["i", id] as MsgArg, ...setArgs({ value: value as PropValue })];
+        this.connection.send(encodeImmediateBundle([
+            { addr: "/gui_set", args: set.map(oscArg) },
+            { addr: "/gui_ack", args: [oscArg(["i", seq])] },
+        ]));
     }
 
     /**
@@ -1954,10 +1983,9 @@ export class GuiHost {
     /**
      * The state the owner decided, plus the acknowledgement, as **one bundle**.
      *
-     * The acknowledgement goes last, after the values, and the whole thing is
-     * one packet: the host processes a bundle's messages in order as a unit, so
-     * it never sees a stamp retire an edit before the state that edit produced
-     * has arrived.
+     * The whole thing is one packet, which the host reads as a unit: the
+     * acknowledgement first, which takes what was reported, and then these
+     * values, which say what it is instead.
      */
     push(
         seq: number,
@@ -2035,25 +2063,6 @@ export class GuiHost {
      */
     bind(id: number, address: string, ...prefix: (number | string)[]): void {
         this.send("/gui_bind", ["i", id], "server", address, ...prefix);
-    }
-
-    /**
-     * `/gui_bind <id> "widget" <target> <prop>` -- apply this widget's value to
-     * **another widget's property**, with no round-trip through this script.
-     *
-     * On every change the host sets `prop` on widget `target` exactly as a
-     * `set` would -- `bindWidget(picker, pages, "index")` makes a menu flip a
-     * `stack`'s page, a slider drive a plot's `max`, a curve write another
-     * curve's `points` (an edit-back payload rides as the JSON string the prop
-     * already takes). A bound widget stops emitting `/gui_event`; `unbind`
-     * restores it.
-     *
-     * **A binding fires an apply, never another binding**: the target's own
-     * binding does not fire from it, so two widgets bound to each other settle
-     * instead of cascading.
-     */
-    bindWidget(id: number, target: number, prop: string): void {
-        this.send("/gui_bind", ["i", id], "widget", ["i", target], prop);
     }
 
     /**
@@ -2202,6 +2211,16 @@ export class GuiHost {
         }
         for (const msg of messages) {
             log.debug("<- %s %s", msg.addr, msg.args);
+            // **What a hand does to a parameter waits for the turn's end**, with
+            // whatever else of it comes meanwhile: a handler slower than the
+            // hand is given where the hand is, and not every place it was. Any
+            // other message is handed on after what waits, so the order stands.
+            if (this.ofParam(msg)) {
+                this.waiting.push(msg);
+                this.turn ??= setTimeout(() => this.handWaiting());
+                continue;
+            }
+            this.handWaiting();
             for (const p of [...this.pending]) {
                 if (p.match(msg)) {
                     this.pending.delete(p);
@@ -2217,6 +2236,30 @@ export class GuiHost {
             for (const handler of [...this.handlers]) handler(msg);
             this.route(msg);
         }
+    }
+
+    /** Whether `msg` is a report of a parameter of this client's. */
+    private ofParam(msg: OscMessage): boolean {
+        return msg.addr === "/gui_event" && msg.args.length > 3
+            && this.params.has(Number(msg.args[0]));
+    }
+
+    /** Hands on the reports of parameters that wait, less what is moot. */
+    private handWaiting(): void {
+        clearTimeout(this.turn);
+        this.turn = undefined;
+        const waiting = this.waiting.splice(0);
+        const moot = waiting.length < 2 ? [] : JSON.parse(editingMoot(JSON.stringify(
+            waiting.map(({ args }) => {
+                const id = Number(args[0]);
+                return _phaseOf(args.slice(3)) === "change" ? { state: id } : { act: id };
+            }),
+        ))) as boolean[];
+        waiting.forEach((msg, n) => {
+            if (moot[n]) return;
+            for (const handler of [...this.handlers]) handler(msg);
+            this.route(msg);
+        });
     }
 
     /**
@@ -2235,6 +2278,11 @@ export class GuiHost {
             this.lastVersion = msg.args.length > 2 ? Number(msg.args[2]) : 0;
             const wid = Number(msg.args[0]);
             const payload = msg.args.slice(3);
+            const shared = this.params.get(wid);
+            if (shared !== undefined && payload.length > 0) {
+                shared.reported(this, wid, this.lastSeq, payload);
+                return;
+            }
             // The interface events first, and they are *also* handed to
             // `onEvent`: that verb is the raw stream, so a script that reads
             // everything keeps reading everything.

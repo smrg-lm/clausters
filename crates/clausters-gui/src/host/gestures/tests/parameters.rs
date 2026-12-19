@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::host::GUI_FREE;
 use crate::host::live::Moved;
 use crate::host::seams::BusSource;
 use clausters_core::wire::osc::{IMMEDIATE, OscBundle};
@@ -361,14 +362,274 @@ fn a_report_says_what_it_is_to_a_queue() {
     let turned = g.wheel(&mut host, &ctx, x, y, 1.0);
     let about = host.outbox.borrow().about(stamp(&turned));
     assert!(
-        matches!(&about, Waiting::State(key) if key.widget == 10),
+        matches!(&about, Waiting::State(key) if key.id == 10),
         "{about:?}"
     );
     let r = placed_rect(&host, &ctx, 11);
     let at = (f64::from(r.x + 8.0), f64::from(r.y + r.h * 0.5));
     let clicked = g.press(&mut host, &ctx, at.0, at.1);
     let about = host.outbox.borrow().about(stamp(&clicked));
-    assert!(matches!(&about, Waiting::Act(Some(key)) if key.widget == 11));
+    assert!(matches!(&about, Waiting::Act(Some(key)) if key.id == 11));
     let verb = host.stamp(1, 1);
     assert_eq!(host.outbox.borrow().about(verb), Waiting::Act(None));
+}
+
+/// The parameter most of the tests below declare.
+const LEVEL: &str = r#"{"id":50,"value":0.5,"min":0.0,"max":1.0,"label":"level"}"#;
+
+/// What the events of `effects` say of widget or parameter `id`, in order.
+fn said(effects: &[GestureEffect], id: i32) -> Vec<Vec<OscType>> {
+    effects
+        .iter()
+        .filter_map(|e| match e {
+            GestureEffect::Emit {
+                widget_id, args, ..
+            } if *widget_id == id => Some(args.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The first word of each of them, `value` for a number.
+fn words(effects: &[GestureEffect], id: i32) -> Vec<String> {
+    said(effects, id)
+        .iter()
+        .map(|args| match &args[0] {
+            OscType::String(word) => word.clone(),
+            _ => "value".into(),
+        })
+        .collect()
+}
+
+/// A knob and a slider over one parameter, and a plot whose `max` reads it.
+fn shared() -> Host {
+    host_from(&format!(
+        r#"{{"type":"window","params":[{LEVEL}],"children":[
+            {{"id":10,"type":"knob","value":{{"param":50}}}},
+            {{"id":11,"type":"slider","max":2.0,"value":{{"param":50}}}},
+            {{"id":12,"type":"signal","view":"trace","data":[0.0,1.0],"min":0.0,
+              "max":{{"param":50}}}}]}}"#
+    ))
+}
+
+/// **A parameter has several views**: one written by the hand is seen on the
+/// others and on the props that read it, and is reported once, under the
+/// parameter's id, between a begin and an end that say who wrote.
+#[test]
+fn a_hand_on_one_view_moves_every_other() {
+    let mut host = shared();
+    let widget = |host: &Host, id: i32| host.registry().get(id).unwrap().props.clone();
+    assert_eq!(
+        widget(&host, 10)["label"],
+        "level",
+        "what it does not state"
+    );
+    assert_eq!(widget(&host, 10)["max"], json!(1.0));
+    assert_eq!(
+        widget(&host, 11)["max"],
+        json!(2.0),
+        "what it states is its own"
+    );
+    near(&widget(&host, 12)["max"], 0.5);
+
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    let mut out = g.press(&mut host, &ctx(), x, y);
+    out.extend(g.drag_to(&mut host, &ctx(), x, y - 10.0));
+    out.extend(g.drag_to(&mut host, &ctx(), x, y - 20.0));
+    let at = shown(&host, 10, "value").as_f64().unwrap();
+    assert!(at > 0.5);
+    near(&shown(&host, 11, "value"), at);
+    near(&widget(&host, 12)["max"], at);
+    near(&shown(&host, 50, "value"), at);
+    out.extend(g.release(&mut host, &ctx(), x, y - 20.0));
+    assert_eq!(words(&out, 50), ["begin", "value", "value", "end"]);
+    assert_eq!(said(&out, 50)[0][1], OscType::Int(10), "who writes it");
+    assert!(said(&out, 10).is_empty() && said(&out, 11).is_empty());
+}
+
+/// A press that changes nothing says nothing, and a notch of the wheel is a
+/// value with no gesture around it.
+#[test]
+fn a_notch_is_a_bare_value_and_a_still_press_is_silent() {
+    let mut host = shared();
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    let mut out = g.press(&mut host, &ctx(), x, y);
+    out.extend(g.release(&mut host, &ctx(), x, y));
+    assert!(words(&out, 50).is_empty());
+    let out = g.wheel(&mut host, &ctx(), x, y, 1.0);
+    assert_eq!(words(&out, 50), ["value"]);
+}
+
+/// The owner of a parameter that answers is waited for, and what it states
+/// shows on every view; one that does not leaves what the hand left.
+#[test]
+fn the_owner_of_a_parameter_answers_for_every_view() {
+    for answers in [false, true] {
+        let mut host = shared();
+        host.set_props(
+            50,
+            vec![("answers".into(), json!(answers))],
+            &mut Vec::new(),
+        );
+        let mut g = Gestures::default();
+        let (x, y) = middle(&host, 10);
+        g.press(&mut host, &ctx(), x, y);
+        let step = stamp(&g.drag_to(&mut host, &ctx(), x, y - 20.0));
+        let at = shown(&host, 10, "value").as_f64().unwrap();
+        answer(&mut host, &[(50, "value", 0.25)], step, from());
+        near(&shown(&host, 11, "value"), at);
+        let end = stamp(&g.release(&mut host, &ctx(), x, y - 20.0));
+        if answers {
+            near(&shown(&host, 10, "value"), at);
+            answer(&mut host, &[(50, "value", 0.25)], end, from());
+            near(&shown(&host, 10, "value"), 0.25);
+            near(&shown(&host, 11, "value"), 0.25);
+        } else {
+            near(&shown(&host, 11, "value"), at);
+        }
+    }
+}
+
+/// **A parameter outlives its def while something shows it**, and what it was
+/// shown by is a control of its own once it is freed.
+#[test]
+fn a_parameter_stays_while_it_is_shown() {
+    let free = |host: &mut Host, id: i32| {
+        host.handle_packet(message(GUI_FREE, vec![OscType::Int(id)]), ClientId::own());
+    };
+    let def = |host: &mut Host, id: i32, json: &str| {
+        let args = vec![OscType::Int(id), OscType::String(json.into())];
+        host.handle_packet(message(GUI_DEF, args), ClientId::own());
+    };
+    let mut host = Host::new();
+    def(
+        &mut host,
+        3,
+        &format!(r#"{{"type":"params","params":[{LEVEL}]}}"#),
+    );
+    for (window, knob) in [(1, 10), (2, 20)] {
+        def(
+            &mut host,
+            window,
+            &format!(
+                r#"{{"type":"window","children":[
+                {{"id":{knob},"type":"knob","value":{{"param":50}}}}]}}"#
+            ),
+        );
+    }
+    free(&mut host, 3);
+    host.set_props(50, vec![("value".into(), json!(0.75))], &mut Vec::new());
+    near(&shown(&host, 10, "value"), 0.75);
+    near(&shown(&host, 20, "value"), 0.75);
+    free(&mut host, 1);
+    assert!(host.registry().contains(50));
+    free(&mut host, 50);
+    near(&shown(&host, 20, "value"), 0.75);
+    host.set_props(20, vec![("value".into(), json!(0.1))], &mut Vec::new());
+    near(&shown(&host, 20, "value"), 0.1);
+
+    let mut host = shared();
+    free(&mut host, 1);
+    assert!(
+        !host.registry().contains(50),
+        "with nothing left to name it"
+    );
+}
+
+/// A window defined again under the hand keeps the gesture on its parameter,
+/// and a range set on the parameter reaches the views that take it.
+#[test]
+fn a_parameter_defined_again_keeps_the_hand_on_it() {
+    let mut host = shared();
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx(), x, y);
+    g.drag_to(&mut host, &ctx(), x, y - 20.0);
+    let at = shown(&host, 10, "value").as_f64().unwrap();
+    let again = format!(
+        r#"{{"type":"window","params":[{LEVEL}],"children":[
+            {{"id":10,"type":"knob","value":{{"param":50}}}},
+            {{"id":11,"type":"slider","max":2.0,"value":{{"param":50}}}}]}}"#
+    );
+    let args = vec![OscType::Int(1), OscType::String(again)];
+    host.handle_packet(message(GUI_DEF, args), ClientId::own());
+    near(&shown(&host, 10, "value"), at);
+    near(&shown(&host, 11, "value"), at);
+    let out = g.release(&mut host, &ctx(), x, y - 20.0);
+    assert_eq!(words(&out, 50), ["end"]);
+
+    host.set_props(50, vec![("max".into(), json!(4.0))], &mut Vec::new());
+    let max = |host: &Host, id: i32| host.registry().get(id).unwrap().props["max"].clone();
+    assert_eq!((max(&host, 10), max(&host, 11)), (json!(4.0), json!(2.0)));
+}
+
+/// A parameter driven by a bus is read once for its views, each as it shows a
+/// reading, and the props that read it follow.
+#[test]
+fn a_parameter_over_a_bus_moves_its_views_and_its_readers() {
+    let level = LEVEL.replace("\"value\"", "\"reads\":7,\"value\"");
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","params":[{level}],"children":[
+            {{"id":10,"type":"knob","value":{{"param":50}}}},
+            {{"id":11,"type":"toggle","value":{{"param":50}}}},
+            {{"id":12,"type":"signal","view":"trace","data":[0.0,1.0],"min":0.0,
+              "max":{{"param":50}}}}]}}"#
+    ));
+    let bus = Bus::new();
+    assert!(tick(&mut host, &bus, 0.75, 10.0).live);
+    assert_eq!(tick(&mut host, &bus, 0.75, 10.0), Moved::default(), "once");
+    crate::host::gestures::told_readers(&mut host);
+    near(&shown(&host, 10, "value"), 0.75);
+    assert_eq!(
+        shown(&host, 11, "value"),
+        json!(true),
+        "the state nearest it"
+    );
+    near(&host.registry().get(12).unwrap().props["max"], 0.75);
+}
+
+/// A binding on a control is its parameter's: every view writes the same
+/// place, and the owner hears none of it.
+#[test]
+fn a_bound_parameter_is_the_servers() {
+    let mut host = shared();
+    host.handle_packet(
+        message(
+            "/gui_bind",
+            vec![
+                OscType::Int(10),
+                OscType::String("server".into()),
+                OscType::String("/node_set".into()),
+                OscType::Int(1000),
+                OscType::String("gain".into()),
+            ],
+        ),
+        ClientId::own(),
+    );
+    assert!(host.is_bound(50) && host.is_bound(11));
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    let mut out = g.press(&mut host, &ctx(), x, y);
+    out.extend(g.drag_to(&mut host, &ctx(), x, y - 20.0));
+    out.extend(g.release(&mut host, &ctx(), x, y - 20.0));
+    assert!(words(&out, 50).is_empty());
+    let at = shown(&host, 10, "value").as_f64().unwrap();
+    near(&shown(&host, 11, "value"), at);
+}
+
+/// A canvas redefined in place keeps the numbers of its shader, which go by
+/// the same word as a def's parameters.
+#[test]
+fn a_canvas_s_own_params_are_no_parameters() {
+    let mut host =
+        host_from(r#"{"type":"window","children":[{"id":10,"type":"canvas","params":[0.5]}]}"#);
+    let again = r#"{"type":"canvas","params":[0.25]}"#;
+    let args = vec![OscType::Int(10), OscType::String(again.into())];
+    host.handle_packet(message(GUI_DEF, args), ClientId::own());
+    assert_eq!(
+        host.registry().get(10).unwrap().props["params"],
+        json!([0.25])
+    );
 }

@@ -265,6 +265,7 @@ quoted title lands here, on the link to the entry.
 - [A spectrogram's column is the mean power of its windows (2026-12-18)](decisions/gui.md#a-spectrograms-column-is-the-mean-power-of-its-windows-2026-12-18)
 - [A drag's steps the application has not reached are left out, and an old answer never moves the hand (2026-12-19)](decisions/gui.md#a-drags-steps-the-application-has-not-reached-are-left-out-and-an-old-answer-never-moves-the-hand-2026-12-19)
 - [A control's value has one owner, the parameter, and every writer its own layer (2026-12-19)](decisions/gui.md#a-controls-value-has-one-owner-the-parameter-and-every-writer-its-own-layer-2026-12-19)
+- [A declared parameter has an id of its own and goes with the last thing that names it (2026-12-19)](decisions/gui.md#a-declared-parameter-has-an-id-of-its-own-and-goes-with-the-last-thing-that-names-it-2026-12-19)
 
 ## [The document and the applications](decisions/apps.md)
 

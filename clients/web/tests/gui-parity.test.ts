@@ -61,6 +61,7 @@ import {
     window,
     button,
 } from "../src/gui/guidef.ts";
+import { param } from "../src/gui/param.ts";
 import type { GuiNode } from "../src/gui/guidef.ts";
 import * as guidef from "../src/gui/guidef.ts";
 
@@ -112,8 +113,9 @@ const trees: Record<string, () => GuiNode> = {
             ),
         ),
 
-    containers: () =>
-        window(
+    containers: () => {
+        const page = param(1, { id: 7, label: "page" });
+        return window(
             { title: "workspace", layout: "col", theme: { window_fill: "#0d0d12" }, remember: "workspace" },
             scroll(
                 {
@@ -125,13 +127,14 @@ const trees: Record<string, () => GuiNode> = {
                     theme: { panel_fill: "#101018", accent: "#40c0a0" },
                 }),
             ),
-            choice(["one", "two"], { id: 3, index: 1, bind: ["widget", 4, "index"] }),
+            choice(["one", "two"], { id: 3, index: page }),
             stack(
-                { id: 4, index: 1, margin: 4.0 },
+                { id: 4, index: page, margin: 4.0 },
                 panel({ id: 5 }),
                 panel({ id: 6 }),
             ),
-        ),
+        );
+    },
 
     heavy_views: () =>
         window(

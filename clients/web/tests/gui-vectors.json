@@ -131,18 +131,17 @@
             "one",
             "two"
           ],
-          "index": 1,
-          "bind": [
-            "widget",
-            4,
-            "index"
-          ]
+          "index": {
+            "param": 7
+          }
         },
         {
           "type": "layout",
           "id": 4,
           "flow": "stack",
-          "index": 1,
+          "index": {
+            "param": 7
+          },
           "margin": 4.0,
           "children": [
             {
@@ -154,6 +153,13 @@
               "id": 6
             }
           ]
+        }
+      ],
+      "params": [
+        {
+          "id": 7,
+          "value": 1,
+          "label": "page"
         }
       ]
     }

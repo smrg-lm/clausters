@@ -20,14 +20,15 @@
   <body>
     <main>
       <div id="note">Tabs with no script in the loop: a <code>stack</code> and a
-control bound to its index.
+control over one parameter.
 
 Two things meet here. A <code>stack</code> shows <b>one child at a time</b> --
 the one its <code>index</code> names -- and everything else it holds is neither
-laid out nor drawn while it is away. And a widget can be <b>bound to another
-widget</b>, which applies its value to that widget's property with no round trip
-through this script. Put together, a choice bound to a stack's <code>index</code>
-<i>is</i> a tab bar: the pages flip inside the host, and nothing appears in the
+laid out nor drawn while it is away. And a <code>param</code> is <b>one value
+that several props name</b>: a control writes it, any other prop reads it, and
+the host moves them together with no round trip through this script. Put
+together, a choice and a stack's <code>index</code> over one parameter
+<i>are</i> a tab bar: the pages flip inside the host, and nothing appears in the
 log while you click.
 
 The two pages are the same take seen twice -- its waveform and its spectrogram,
@@ -35,8 +36,8 @@ the pair the <code>stack</code> exists for. Both are <b>heavy</b> views, which
 is what makes the switch worth watching: a hidden one keeps its GPU slot, so
 coming back to it is instant rather than a re-upload.
 
-The bottom half is the same binding aimed at an ordinary prop: a slider bound to
-<code>view_start</code> scrolls the time window. It moves <b>both</b> pages,
+The bottom half is the same thing over an ordinary prop: a slider and the
+waveform's window share a parameter, so the slider scrolls it. It moves <b>both</b> pages,
 because the two name the same <code>link</code> -- a navigation group, where the
 window, the selection and the playhead are the <i>axis'</i> and not any one
 view's.</div>
@@ -50,7 +51,7 @@ view's.</div>
     <!--
       The web sibling of clients/python/examples/panels/stack.py, call for call:
       one take, a picker over a stack of two heavy views, a scroll slider, and
-      the two `bindWidget` calls that put both out of this script's reach.
+      the two parameters that put both out of this script's reach.
 
       The platform's differences are the usual two: the host is the wasm one in
       this tab and draws into an element rather than an OS window, and nothing
@@ -101,56 +102,51 @@ view's.</div>
         $("run").disabled = true;
         await new GuiHost().boot();
 
-        // ---- the window: a picker over a stack, a scroll slider under it ----
+        // ---- the two parameters, and the window over them ----
         // The choice's options are the page names and its index *is* the stack's
-        // index, which is exactly why the binding is one line and no event
-        // handler. Both views name `link: 1`: one navigation group, so the time
-        // window belongs to the axis rather than to either page. The stack has
-        // no arrangement to make -- a page fills it -- so it takes only a
-        // margin, and its `weight` gives it the leftover.
+        // index, which is exactly why one value is both and there is no event
+        // handler. The slider states no range: it takes the parameter's. Both
+        // views name `link: 1`: one navigation group, so the time window belongs
+        // to the axis rather than to either page; the waveform opens zoomed in,
+        // so there is room to scroll. The stack has no arrangement to make -- a
+        // page fills it -- and its `weight` gives it the leftover.
+        const page = gui.param(0);
+        const scroll = gui.param(0.0, { min: 0.0, max: SCROLL });
+
         const win = await gui.view(
           { title: "stack: tabs with no script in the loop", w: 900, h: 560, layout: "col" },
           gui.panel(
             { layout: "row", h: 32.0 },
             gui.label("view:", { w: 48.0 }),
-            gui.choice(["waveform", "spectrogram"], { name: "picker", index: 0 }),
+            gui.choice(["waveform", "spectrogram"], { name: "picker", index: page }),
           ),
           gui.stack(
-            { name: "pages", index: 0, weight: 1.0 },
-            gui.waveform({ name: "wave", data: TAKE, sampleRate: SR, ruler: "time", link: 1 }),
+            { name: "pages", index: page, weight: 1.0 },
+            gui.waveform({ name: "wave", data: TAKE, sampleRate: SR, ruler: "time", link: 1,
+                           axes: { x: { start: scroll, len: WINDOW } } }),
             gui.spectrogram({ data: TAKE, sampleRate: SR, ruler: "time", link: 1 }),
           ),
           gui.panel(
             { layout: "row", h: 32.0 },
             gui.label("scroll:", { w: 64.0 }),
-            gui.slider({ name: "scroll", min: 0.0, max: SCROLL, value: 0.0 }),
+            gui.slider(scroll, { name: "scroll" }),
           ),
         ).open($("stage"));
-
-        // ---- the two bindings ----
-        // `bindWidget` names the target widget and the property its value lands
-        // on. From here on the picker flips the page and the slider scrolls the
-        // axis **inside the host** -- drive either and nothing appears in the
-        // log. The slider names the waveform, but what it moves is the *group*,
-        // so the spectrogram follows it whether or not it is on screen.
-        win.widget("wave").set({ viewLen: WINDOW });   // zoom in, so there is room to scroll
-        win.widget("picker").bindWidget(win.widget("pages"), "index");
-        win.widget("scroll").bindWidget(win.widget("wave"), "view_start");
-        log("bound: picker -> pages.index, scroll -> wave.view_start; "
+        log("page: picker + pages.index, scroll: slider + the axis' start; "
           + "flip the pages and drag the slider -- nothing appears here "
           + "(no script round trip)");
 
-        // Panning or zooming a page with the pointer does report, though: an
-        // unbound view sends its new window as an event, which is the path the
-        // slider replaced.
+        // Panning or zooming a page with the pointer does report, though: a
+        // view sends its new window as an event. What reads a parameter does
+        // not write it, so the slider stays where the hand left it.
         win.widget("wave").onEvent((tag, ...payload) => {
           if (tag === "view") log(`the axis moved by hand: ${tag} ${payload}`);
         });
 
-        // The page can still set the stack itself -- a binding is another
-        // writer of the same prop, not an owner of it.
+        // The script holds the same two values: writing one shows the page and
+        // moves the picker with it.
         $("page").disabled = false;
-        $("page").onclick = () => win.widget("pages").set({ index: 1 });
+        $("page").onclick = () => { page.value = 1; };
       }
 
       $("run").onclick = () => run().catch((e) => log(`error: ${e}`));

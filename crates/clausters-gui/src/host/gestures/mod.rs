@@ -577,6 +577,16 @@ use nav::*;
 pub(crate) use effects::{emit_view, view_args};
 pub(crate) use keys::sole_take;
 
+/// **The props that read a parameter a tick moved, told**: what a front does
+/// once its windows have read their buses.
+pub(crate) fn told_readers(host: &mut super::Host) -> Vec<GestureEffect> {
+    let mut effects = Vec::new();
+    host.spread(&mut effects);
+    let mut out = Vec::new();
+    effects::redraws(&mut out, effects);
+    out
+}
+
 /// **Delivers what an element reported outside the machine** -- a note a
 /// keyboard played into a roll, which no pointer or key produced -- by the one
 /// rule the machine itself follows ([`effects`]): a **bound** widget forwards

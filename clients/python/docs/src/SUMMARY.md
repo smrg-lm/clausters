@@ -109,6 +109,7 @@
     - [handle](api/clausters.gui.handle.md)
     - [host](api/clausters.gui.host.md)
     - [ids](api/clausters.gui.ids.md)
+    - [param](api/clausters.gui.param.md)
     - [playhead_sync](api/clausters.gui.playhead_sync.md)
     - [editing](api/clausters.gui.editing.md)
       - [application](api/clausters.gui.editing.application.md)

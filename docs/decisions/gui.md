@@ -884,6 +884,9 @@ interior does not grow with the display's density — it grows with its own zoom
 
 ## A binding fires an apply, never another binding
 
+*Superseded by "A declared parameter has an id of its own and goes with the last thing that names it (2026-12-19)", below: the binding to a widget is gone, and what
+a parameter sets keeps this rule of one hop.*
+
 A widget's value could already leave for the audio server without the script
 (`/gui_bind … "server" …`). Pointing it at **another widget** — a menu flipping a
 `stack`'s page, a slider driving a plot's `max` — is what makes a persisted
@@ -3864,3 +3867,39 @@ tells the element what to show. Three things follow, and each was a choice:
 transforms, replicated types) answers a question nobody has here: one
 authority decides each value. Keeping the layers in each element would be the
 rule written once a widget, which is what there was.
+
+## A declared parameter has an id of its own and goes with the last thing that names it (2026-12-19)
+
+**Context.** Two widgets over one value had to be wired: a binding from one to a
+prop of the other, which ran one way. A picker bound to a stack did not move when
+the stack was set, two knobs built from one control drifted, and a script that
+wrote what a hand also moved had to set every widget itself.
+
+**Decision.** A def declares the value (`params`) and any prop names it
+(`{"param": id}`). It replaces the widget binding whole. The choices in it:
+
+- **An id in the widgets' space, and a record of its own in the registry.** So
+  `/gui_set`, `/gui_query`, `/gui_bind` and `/gui_free` are the same commands over
+  it, and an event of it is an event like any other. A name would have needed a
+  second address space and a message for each of the four.
+- **It goes with the last thing that names it**, not with the def that declares
+  it alone: a window opened over another's parameter would otherwise lose it as
+  the first one closes. A client lists a parameter in every def that names it, so
+  it never has to know whether the host still has it.
+- **A prop that reads it is set and no more.** Scrolling a waveform whose window
+  reads a slider's parameter does not move the slider. Making every reader a
+  writer would let a navigation write a document's value.
+- **`answers` is set by the client and never written in the def.** A saved def
+  runs with nobody to answer, and a parameter that waited for an owner would hold
+  a hand's value over everything written after it.
+- **The client's object is the owner**, and answers when the handlers return with
+  the value as they left it. A handler with its own verb for a refusal or a snap
+  would be a second way to say what the value says.
+- **`tabs` and `pager` have a parameter of their own for each place they open
+  in**, where a script's is one value everywhere: a view is a definition, and the
+  same tabs nested twice are two sets of tabs.
+
+**Why not the alternatives.** Two bindings facing each other say the same with a
+drift whenever anything else writes either one. An expression over parameters in
+the def (a sum, a scale) is a language in the document; a handler that writes one
+from another is already that, in the client's own.

@@ -56,16 +56,6 @@ export class WidgetHandle {
         return this;
     }
 
-    /**
-     * Apply this widget's value to another widget's property, with no round-trip
-     * through this script (see `GuiHost.bindWidget`). `target` may be a handle
-     * or an id.
-     */
-    bindWidget(target: WidgetHandle | number, prop: string): this {
-        this.host.bindWidget(this.id, typeof target === "number" ? target : target.id, prop);
-        return this;
-    }
-
     /** Remove this widget's binding, so its value comes back as an event. */
     unbind(): this {
         this.host.unbind(this.id);
@@ -247,12 +237,11 @@ export class WindowHandle extends WidgetHandle {
      * Each becomes a `/gui_bind` forwarding `address <node> <control> <value>`
      * -- the host talks to the audio server itself, with no round trip through
      * this script (see `GuiHost.bind`, which is still there for anything that
-     * is not a def control: a bus, an arbitrary address, another widget).
+     * is not a def control: a bus, an arbitrary address).
      *
-     * **Two widgets on one control both bind**, both set the node, and neither
-     * is told when the other moves; the host fires an apply rather than a
-     * second binding, so they settle rather than cascade. That drift is yours
-     * to make and is not detected.
+     * **Two widgets on one control are two values** that both set the node.
+     * Where they should stand together, build both over one parameter,
+     * {@link param} of the control, which is bound once.
      *
      * `node` is a `Node` (a `Synth`, a `Group`, a GraphDef instance) or a bare
      * node id. Throws when no widget in this window was built from a control,

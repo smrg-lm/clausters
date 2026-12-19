@@ -217,8 +217,8 @@ a take and an automation curve under a shared ruler, and a patcher beside it. No
 below is a shortcut.
 
 ```python
-from clausters.gui import (choice, curve, layout, node, plane, signal, slider,
-                           view)
+from clausters.gui import (choice, curve, layout, node, param, plane, signal,
+                           slider, view)
 
 SR, BEAT = 48_000.0, 24_000.0
 take = [0.0] * 1024          # whatever you have; a path or a buffer is likelier
@@ -226,17 +226,20 @@ take = [0.0] * 1024          # whatever you have; a path or a buffer is likelier
 axis = {"unit": "beats", "tempo": 2.0, "quant": 4.0,
         "sample_rate": SR, "link": 1}
 
+page, scroll = param(0), param(0.0, min=0.0, max=8 * BEAT)
+
 v = view(
-    # -- the chrome: a picker bound to the page stack under it
-    layout(choice(["arrangement", "graph"], name="picker"),
-           slider(name="scroll", min=0.0, max=8 * BEAT),
+    # -- the chrome: a picker that shares its value with the stack under it
+    layout(choice(["arrangement", "graph"], index=page),
+           slider(scroll),
            flow="row", h=32.0),
 
     # -- one page at a time
     layout(
         # page 0: a take, a curve and a ruler, all on one axis
         layout(
-            signal(view="trace", data=take, name="lane", axes={"x": axis}),
+            signal(view="trace", data=take,
+                   axes={"x": {**axis, "start": scroll}}),
             curve(points=[(0.0, 0.0), (4 * BEAT, 1.0, "exp"), (8 * BEAT, 0.0)],
                   label="filter", axes={"x": axis}),
             node("field", h=22.0, axes={"x": axis}),
@@ -247,7 +250,7 @@ v = view(
                      {"def": "sink", "inlets": ["in"], "outlets": []}],
               cords=[0, 0, 1, 0], axis="both"),
 
-        name="pages", flow="stack", index=0, weight=1.0),
+        flow="stack", index=page, weight=1.0),
 
     # -- an element the shortcuts do not name: a still trace that is selectable
     signal(name="detail", view="trace", data=take, navigable=False,
@@ -256,30 +259,32 @@ v = view(
     title="built from the model", w=900, h=560, flow="col")
 
 win = v.open()
-
-win["picker"].bind_widget(win["pages"], "index")
-win["scroll"].bind_widget(win["lane"], "view_start")
 ```
 
 ```ts
-import { choice, curve, layout, node, plane, signal, slider, view } from "clausters/gui";
+import {
+    choice, curve, layout, node, param, plane, signal, slider, view,
+} from "clausters/gui";
 
 const SR = 48_000.0, BEAT = 24_000.0;
 const take = new Array(1024).fill(0.0);   // whatever you have; a path or a buffer is likelier
 
 const axis = { unit: "beats", tempo: 2.0, quant: 4.0, sample_rate: SR, link: 1 };
 
+const page = param(0), scroll = param(0.0, { min: 0.0, max: 8 * BEAT });
+
 const v = view({ title: "built from the model", w: 900, h: 560, flow: "col" },
-    // -- the chrome: a picker bound to the page stack under it
+    // -- the chrome: a picker that shares its value with the stack under it
     layout({ flow: "row", h: 32.0 },
-           choice(["arrangement", "graph"], { name: "picker" }),
-           slider({ name: "scroll", min: 0.0, max: 8 * BEAT })),
+           choice(["arrangement", "graph"], { index: page }),
+           slider(scroll)),
 
     // -- one page at a time
-    layout({ name: "pages", flow: "stack", index: 0, weight: 1.0 },
+    layout({ flow: "stack", index: page, weight: 1.0 },
         // page 0: a take, a curve and a ruler, all on one axis
         layout({ flow: "col" },
-            signal({ view: "trace", data: take, name: "lane", axes: { x: axis } }),
+            signal({ view: "trace", data: take,
+                     axes: { x: { ...axis, start: scroll } } }),
             curve({ points: [[0.0, 0.0], [4 * BEAT, 1.0, "exp"], [8 * BEAT, 0.0]],
                     label: "filter", axes: { x: axis } }),
             node("field", { h: 22.0, axes: { x: axis } })),
@@ -294,9 +299,6 @@ const v = view({ title: "built from the model", w: 900, h: 560, flow: "col" },
              selectable: true, axes: { y: { unit: "db" } }, h: 120.0 }));
 
 const win = await v.open();
-
-win.widget("picker").bindWidget(win.widget("pages"), "index");
-win.widget("scroll").bindWidget(win.widget("lane"), "view_start");
 ```
 
 Two things in there are worth naming.
@@ -305,11 +307,11 @@ Two things in there are worth naming.
 the same `link`, so they share one navigation group: zoom or pan any of them
 and all three move, including when the page is not the one being looked at. The axis is
 the group's, not any container's — which is why the slider drives it through
-whichever member it is bound to.
+whichever member names its parameter.
 
 **The stack is a flow, not a type.** A `layout` with the `"stack"` flow and an `index` shows
 one child; the other is neither laid out nor drawn, and keeps its GPU slot for
-when you come back. The `choice` bound to `index` is the tab bar, and the {{alt script || page}}
+when you come back. The `choice` over the same parameter is the tab bar, and the {{alt script || page}}
 never hears the click.
 
 ## Seeing what goes out

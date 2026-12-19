@@ -3,6 +3,7 @@
 //! gone. A definition is reconciled with the tree it replaces, so what the
 //! host put on a surviving widget -- its zoom, its selection -- is kept.
 
+use super::concerns::parameters::PARAMS;
 use super::protocol::{blob_args, int_arg, json_arg};
 use super::*;
 
@@ -27,7 +28,7 @@ impl Host {
             Err(e) => return diag::warn!("{from}: {GUI_DEF} {id}: invalid GuiDef JSON: {e}"),
         };
         let blobs = blob_args(&args[2.min(args.len())..]);
-        if node.kind == "window" {
+        if node.kind == "window" || node.kind == PARAMS {
             // the client that defined it first, where its events go
             self.definers.entry(id).or_insert(from);
         }
@@ -96,6 +97,10 @@ impl Host {
         // node's *type* is kept as written: a query answers in the vocabulary
         // the script wrote.
         widget::flatten_tree_axes(&mut node);
+        // Its parameters are there before what names them, and every prop
+        // that names one holds what it shows.
+        let definer = self.definers.get(&id).copied();
+        let references = self.declare_params(id, &mut node, definer);
         // The host's own dialog over this window stays up over it.
         self.keep_storage(id, &mut node);
         // A file dialog stands in the tree as its presenter draws it.
@@ -149,6 +154,7 @@ impl Host {
             match self.build_tree(id, &node, blobs, held, &was) {
                 Ok(tree) => {
                     self.window_defs.insert(id, tree);
+                    self.join_params(id, id, references);
                     self.damage_whole(id);
                     // A list that was open hung off the tree that just went.
                     self.popups.remove(&id);
@@ -219,6 +225,7 @@ impl Host {
                         // dialog defined into a window with a theme of its
                         // own drew in the host's.
                         widget::resolve_style(tree, &Arc::new(self.theme.clone()));
+                        self.join_params(root, id, references);
                         // **The window is brought up to the tree, not merely
                         // repainted** ([`Self::tree_changed`]): a subtree that
                         // changed shape has not been measured at all.
@@ -238,6 +245,8 @@ impl Host {
         if outcome.replaced {
             self.forget_gone();
         }
+        // the views other windows have of what this def declares again
+        self.spread(effects);
         // Inline `bind` props register a binding declaratively, so a saved GuiDef
         // carries its own bindings (the standalone path) and a live script may
         // bind without a separate `/gui_bind`.
@@ -356,6 +365,9 @@ impl Host {
         let Some(id) = int_arg(args, 0) else {
             return diag::warn!("{from}: {GUI_FREE} needs an integer id");
         };
+        if self.parameters.declared(id).is_some() {
+            return self.free_param(id);
+        }
         // **Which window the widget is drawn in, read before it is freed** --
         // afterwards the registry no longer knows it.
         let inside = self.registry.root_of(id).filter(|root| *root != id);
@@ -432,7 +444,9 @@ impl Host {
         {
             self.focused = None;
         }
-        self.parameters.retain(|id| registry.contains(id));
+        for param in self.parameters.retain(|id| registry.contains(id)) {
+            self.free_param(param);
+        }
         self.prune_timeline_groups();
         self.prune_monitor();
         self.prune_voices();
@@ -443,18 +457,21 @@ impl Host {
     /// Registers a [`Binding`] for every widget that declares an inline `bind`
     /// array in the GuiDef (`{"id":...,"type":...,"bind":["/node_set",node,"freq"]}`).
     pub(super) fn register_inline_bindings(&mut self, node: &GuiNode) {
-        if let Some(id) = node.id
-            && let Some(Value::Array(items)) = node.props.get("bind")
-        {
-            match Binding::from_json(items) {
-                Ok(binding) => {
-                    self.bindings.insert(id, binding);
-                }
-                Err(e) => diag::warn!("widget {id}: invalid inline `bind`: {e}"),
-            }
+        if let Some(id) = node.id {
+            self.bind_inline(id, node);
         }
         for child in &node.children {
             self.register_inline_bindings(child);
+        }
+    }
+
+    /// The inline `bind` of widget or parameter `id`, where `node` has one.
+    pub(super) fn bind_inline(&mut self, id: i32, node: &GuiNode) {
+        if let Some(Value::Array(items)) = node.props.get("bind") {
+            match Binding::from_json(items) {
+                Ok(binding) => self.bind(id, Some(binding)),
+                Err(e) => diag::warn!("widget {id}: invalid inline `bind`: {e}"),
+            }
         }
     }
 }

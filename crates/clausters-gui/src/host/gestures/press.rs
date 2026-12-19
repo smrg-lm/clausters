@@ -742,7 +742,7 @@ impl Gestures {
         // and one that ended with no release, its window gone or its element
         // replaced, holds nothing any more
         for id in host.parameters.held() {
-            host.hand_off(id);
+            super::effects::let_go(host, out, ctx.def_id, id);
         }
         let claim = element::press(host, ctx, at, cx, cy).unwrap_or(Claim::Decline);
         let Claim::Take(take) = claim else {

@@ -39,6 +39,7 @@ import type { TempoMap } from "../base/time.ts";
 import type { GuiHost, PropValue, Stage } from "./host.ts";
 import type { WindowHandle } from "./handle.ts";
 import type { Page } from "../notation/engraver.ts";
+import { _namedAxes, Param, param } from "./param.ts";
 
 export { envToPoints, pointsToEnv };
 export type { Curve };
@@ -508,6 +509,9 @@ export class View implements GuiNode {
      */
     readonly #sources: { prop: string; source: Source }[] = [];
 
+    /** The parameters that are this view's own. Client-side only. */
+    readonly #params: Param[] = [];
+
     /** Build a view from the document `props`, in the order they were written. */
     constructor(props: Record<string, unknown>) {
         Object.assign(this, props);
@@ -579,7 +583,23 @@ export class View implements GuiNode {
 
     /** @internal Records the control a widget builder read its props off. */
     setControl(control: unknown): this {
-        this.#control = control;
+        this.#control = control instanceof Param ? null : control;
+        return this;
+    }
+
+    /**
+     * The parameters that are this view's own (`tabs`' page): each place it
+     * opens in has its copy of them.
+     *
+     * @internal
+     */
+    get ownParams(): readonly Param[] {
+        return this.#params;
+    }
+
+    /** @internal Records a parameter of this view's own. */
+    ownParam(held: Param): this {
+        this.#params.push(held);
         return this;
     }
 
@@ -1265,7 +1285,7 @@ function group(
 export function layout(
     options: GroupOptions & {
         /** With `flow: "stack"`, the child shown (from 0). */
-        index?: number;
+        index?: number | Param;
         /** The arrangement; `layout` is accepted as its old name. */
         flow?: string;
     /**
@@ -1989,17 +2009,16 @@ export function panel(
  * they stay in the tree, so a heavy view keeps its GPU slot across a switch and
  * comes back without re-uploading anything.
  *
- * `index` is live via `set`, and it is the prop a control **binds** to: a
- * toggle or a choice bound to it (`GuiHost.bindWidget`, or an inline
- * `bind: ["widget", stackId, "index"]`) flips the page with no round-trip
- * through this script -- which is what makes tabs, a pager and a
+ * `index` is live via `set`, and it is the prop a {@link param} shares with a
+ * control: a toggle or a choice over the same one flips the page with no
+ * round-trip through this script -- which is what makes tabs, a pager and a
  * waveform/spectrogram switch composition rather than widgets. An `index`
  * outside the children shows nothing: a blank page rather than a clamped one.
  */
 export function stack(
     options: WidgetOptions & {
         /** The child shown, from 0 (the default). */
-        index?: number;
+        index?: number | Param;
         /** The inset before the shown page (default 6). */
         margin?: number;
         /** A theme group over the whole subtree, hidden pages included. */
@@ -2188,7 +2207,7 @@ export interface RangeOptions extends WidgetOptions {
      * about the hand, not a constraint on the document.
      */
     step?: number;
-    value?: number;
+    value?: number | Param;
     /**
      * The value a **double click** puts back -- a fader's unity, a pan's
      * centre -- reported as any change is; built from a def's control, it is
@@ -2300,12 +2319,19 @@ function isControl(x: unknown): x is ControlLike {
  * Explicit options win: the control says what it is, the call says how to draw
  * it. That includes `name`, which is the handle's index -- the two are usually
  * the same string and need not be.
+ *
+ * A {@link param} stands in the control's place: the widget is a view of it,
+ * and what the call does not say is the parameter's, which the host reads
+ * there.
+ *
+ * @internal
  */
-function fromControl(
-    control: ControlLike,
+export function _fromControl(
+    control: ControlLike | Param,
     given: Props,
     { needsRange }: { needsRange: boolean },
 ): Props {
+    if (control instanceof Param) return { value: control, ...given };
     let lo: number | undefined;
     let hi: number | undefined;
     let step: number | undefined;
@@ -2350,10 +2376,10 @@ function fromControl(
  * Returns the control (or `null`) and the option bag.
  */
 function controlArgs<T>(
-    first: ControlLike | T | undefined,
+    first: ControlLike | Param | T | undefined,
     second: T | undefined,
-): [ControlLike | null, T] {
-    if (first !== undefined && isControl(first)) {
+): [ControlLike | Param | null, T] {
+    if (first instanceof Param || (first !== undefined && isControl(first))) {
         return [first, (second ?? {}) as T];
     }
     return [null, ((first ?? second ?? {}) as T)];
@@ -2368,7 +2394,7 @@ function controlArgs<T>(
  * `knob(freq, { min: 110.0, max: 880.0 })`. Only a Faust parameter arrives with
  * one, and an option still wins over it.
  */
-export function knob(control?: ControlLike | RangeOptions, options?: RangeOptions): View {
+export function knob(control?: ControlLike | Param | RangeOptions, options?: RangeOptions): View {
     const [source_, opts] = controlArgs<RangeOptions>(control, options);
     const [rest, props] = rangeProps(opts);
     // `rest` last: the control says what it is, the call says how to draw it,
@@ -2376,7 +2402,7 @@ export function knob(control?: ControlLike | RangeOptions, options?: RangeOption
     // control's own).
     const built = source_ === null
         ? { ...rest, ...props }
-        : { ...fromControl(source_, props, { needsRange: true }), ...rest };
+        : { ..._fromControl(source_, props, { needsRange: true }), ...rest };
     return node("knob", built).setControl(source_);
 }
 
@@ -2387,7 +2413,7 @@ export function knob(control?: ControlLike | RangeOptions, options?: RangeOption
  * Takes a def's control first, like {@link knob}.
  */
 export function slider(
-    control?: ControlLike | (RangeOptions & { vertical?: boolean }),
+    control?: ControlLike | Param | (RangeOptions & { vertical?: boolean }),
     options?: RangeOptions & { vertical?: boolean },
 ): View {
     const [source_, opts] = controlArgs<RangeOptions & { vertical?: boolean }>(control, options);
@@ -2395,7 +2421,7 @@ export function slider(
     const [rest, props] = rangeProps(plain);
     const built = source_ === null
         ? { ...rest, ...props }
-        : { ...fromControl(source_, props, { needsRange: true }), ...rest };
+        : { ..._fromControl(source_, props, { needsRange: true }), ...rest };
     // Only a vertical slider says so: the host reads the prop's absence as
     // horizontal, and the Python builder emits nothing for a false one.
     return node("slider", {
@@ -2419,7 +2445,7 @@ export interface NumberOptions extends RangeOptions {
  * the range without one), ten with Shift and a tenth with Alt.
  */
 export function number(
-    control?: ControlLike | NumberOptions,
+    control?: ControlLike | Param | NumberOptions,
     options?: NumberOptions,
 ): View {
     const [source_, all] = controlArgs<NumberOptions>(control, options);
@@ -2428,7 +2454,7 @@ export function number(
     const props = { ...ranged, ...drop([["stepper", flag(stepper)]]) };
     const built = source_ === null
         ? { ...rest, ...props }
-        : { ...fromControl(source_, props, { needsRange: true }), ...rest };
+        : { ..._fromControl(source_, props, { needsRange: true }), ...rest };
     return node("number", built).setControl(source_);
 }
 
@@ -2529,10 +2555,13 @@ export interface ButtonOptions extends WidgetOptions {
  * landed inside -- is a composed gesture rather than a mode.
  */
 export function button(
-    control?: ControlLike | ButtonOptions,
+    control?: ControlLike | Param | ButtonOptions,
     options?: ButtonOptions,
 ): View {
     const [source_, opts] = controlArgs<ButtonOptions>(control, options);
+    if (source_ instanceof Param) {
+        throw new TypeError("a button holds no value, so it is no view of a parameter");
+    }
     const {
         label: text, mode, on, off, icon, flat, menu: list, verb, default: isDefault, variant,
         size, chord, textSize, ...rest
@@ -2565,7 +2594,7 @@ export function button(
         // nothing to seed here: `on`/`off` are what it sends, and its own name
         // is what the binding addresses.
         const { min: _min, max: _max, step: _step, value: _value, ...own } =
-            fromControl(source_, props, { needsRange: false });
+            _fromControl(source_, props, { needsRange: false });
         built = { ...own, ...rest };
     }
     return node("button", built).setControl(source_);
@@ -2575,7 +2604,7 @@ export function button(
 export interface ToggleOptions extends WidgetOptions {
     label?: string;
     /** The state the box is drawn in. */
-    value?: boolean;
+    value?: boolean | Param;
     /** The two values that state stands for on the wire. */
     on?: number;
     off?: number;
@@ -2590,9 +2619,9 @@ export interface ToggleOptions extends WidgetOptions {
     /**
      * A control bus the state shows: on where the bus is nearer `on` than
      * `off`, a switch over something else drives (a curve over a mute). A
-     * click reports its value as ever, and the state it set stands until the
-     * bus agrees or half a second passes; a `value` set on it moves nothing.
-     * The same holds on a {@link choice}.
+     * click reports its value as ever, and the state it set stands until its
+     * owner answers it and the bus is read again; a `value` set on it waits
+     * under the bus. The same holds on a {@link choice}.
      */
     reads?: number;
     textSize?: number;
@@ -2612,7 +2641,7 @@ export interface ToggleOptions extends WidgetOptions {
  * ```
  */
 export function toggle(
-    control?: ControlLike | ToggleOptions,
+    control?: ControlLike | Param | ToggleOptions,
     options?: ToggleOptions,
 ): View {
     const [source_, opts] = controlArgs<ToggleOptions>(control, options);
@@ -2624,12 +2653,12 @@ export function toggle(
     }
     const props = drop([
         ["label", text], ["on", on], ["off", off], ["view", look], ["icon", icon],
-        ["reads", reads], ["text_size", textSize], ["value", flag(value)],
+        ["reads", reads], ["text_size", textSize], ["value", value instanceof Param ? value : flag(value)],
     ]);
     // A toggle needs no range: it is 0/1 whatever the control declares.
     const built = source_ === null
         ? { ...rest, ...props }
-        : { ...fromControl(source_, props, { needsRange: false }), ...rest };
+        : { ..._fromControl(source_, props, { needsRange: false }), ...rest };
     return node("toggle", built).setControl(source_);
 }
 
@@ -2642,7 +2671,7 @@ export function toggle(
  */
 export function text(
     options: WidgetOptions & {
-        value?: string;
+        value?: string | Param;
         label?: string;
         multiline?: boolean;
         invalid?: boolean;
@@ -3029,7 +3058,7 @@ export const CHOICE_VIEWS = ["combo", "radio", "segmented", "tabs", "pager", "li
 export function choice(
     options: readonly string[] = [],
     rest: WidgetOptions & {
-        index?: number;
+        index?: number | Param;
         label?: string;
         view?: (typeof CHOICE_VIEWS)[number];
         values?: readonly number[];
@@ -3190,7 +3219,7 @@ export function separator(options: WidgetOptions & { line?: boolean } = {}): Vie
  * next `set({ value })`.
  */
 export function progress(
-    value?: number,
+    value?: number | Param,
     options: WidgetOptions & { label?: string; textSize?: number } = {},
 ): View {
     const { label: text, textSize, ...rest } = options;
@@ -3391,13 +3420,14 @@ export function post(
 /**
  * **Tabs**: a row of `titles` over the `pages` they show, one at a time.
  *
- * A shortcut onto the model -- a {@link choice} in its `"tabs"` view bound to
- * the `index` of a {@link stack} -- so it adds nothing to the wire: the hidden
- * pages keep their place in the tree, and flipping one costs no round trip
- * through the page. `index` is the page shown first.
+ * A shortcut onto the model -- a {@link choice} in its `"tabs"` view and the
+ * `index` of a {@link stack} over one {@link param} -- so it adds nothing to the
+ * wire: the hidden pages keep their place in the tree, and flipping one costs no
+ * round trip through the page. `index` is the page shown first, or a
+ * {@link param} of the script's, which is then what reads and sets the page.
  */
 export function tabs(
-    options: WidgetOptions & { titles: readonly string[]; index?: number },
+    options: WidgetOptions & { titles: readonly string[]; index?: number | Param },
     ...pages: GuiNode[]
 ): View {
     const { titles, index, ...rest } = options;
@@ -3406,11 +3436,21 @@ export function tabs(
             `tabs: ${titles.length} titles for ${pages.length} pages -- one title per page`,
         );
     }
-    const shown = stack({ index }, ...pages);
-    const strip = choice(titles, {
-        view: "tabs", index, bind: ["widget", shown, "index"],
-    });
-    return panel({ ...rest, flow: "col", margin: 0, gap: 0 }, strip, shown);
+    const [page, own] = pageOf(index);
+    const built = panel(
+        { ...rest, flow: "col", margin: 0, gap: 0 },
+        choice(titles, { view: "tabs", index: page }),
+        stack({ index: page }, ...pages),
+    );
+    return own ? built.ownParam(page) : built;
+}
+
+/**
+ * The parameter a strip and its pages share, and whether it is theirs: the
+ * script's own, or one each copy of the view has.
+ */
+function pageOf(index: number | Param | undefined): [Param, boolean] {
+    return index instanceof Param ? [index, false] : [param(index ?? 0), true];
 }
 
 /**
@@ -3419,15 +3459,17 @@ export function tabs(
  * the {@link choice}.
  */
 export function pager(
-    options: WidgetOptions & { index?: number } = {},
+    options: WidgetOptions & { index?: number | Param } = {},
     ...pages: GuiNode[]
 ): View {
     const { index, ...rest } = options;
-    const shown = stack({ index }, ...pages);
-    const strip = choice(pages.map((_, n) => String(n + 1)), {
-        view: "pager", index, bind: ["widget", shown, "index"],
-    });
-    return panel({ ...rest, flow: "col", margin: 0, gap: 0 }, shown, strip);
+    const [page, own] = pageOf(index);
+    const built = panel(
+        { ...rest, flow: "col", margin: 0, gap: 0 },
+        stack({ index: page }, ...pages),
+        choice(pages.map((_, n) => String(n + 1)), { view: "pager", index: page }),
+    );
+    return own ? built.ownParam(page) : built;
 }
 
 /**
@@ -3547,9 +3589,9 @@ export function waveform(
          * data filling it, not a fill the drawing adds. Zoomed in far enough,
          * each sample is marked with a dot.
          */
-        min?: number;
+        min?: number | Param;
         /** The top of the value domain (see `min`). */
-        max?: number;
+        max?: number | Param;
         /**
          * **The stack the picture is**, back to front -- `"peak"` (the
          * envelope), `"rms"` (the level body), `"signal"` (the reconstruction
@@ -3717,8 +3759,8 @@ export function plot(
         view?: string;
         overlay?: boolean;
         sampleRate?: number;
-        min?: number | string;
-        max?: number | string;
+        min?: number | string | Param;
+        max?: number | string | Param;
         ruler?: string;
         rulerY?: string;
         fftSize?: number;
@@ -3866,8 +3908,8 @@ export function meter(
         readout?: boolean;
         reading?: boolean;
         peak?: "sample" | "true";
-        min?: number;
-        max?: number;
+        min?: number | Param;
+        max?: number | Param;
         zones?: boolean | Array<[number, string] | [number, string, "step" | "lin" | number]>;
         label?: string;
     } = {},
@@ -3941,8 +3983,8 @@ export function scope(
         windowMs?: number;
         trigger?: number;
         hold?: boolean;
-        min?: number;
-        max?: number;
+        min?: number | Param;
+        max?: number | Param;
         /**
          * The **loudness** layer's own scale, for the `momentary` and `short`
          * measures: `loudnessTarget` is the line the curve is read against and
@@ -4073,8 +4115,8 @@ export function spectrum(
         /** Whether the frequency axis zooms and pans (off by default). */
         navigable?: boolean;
         /** The visible slice of the frequency axis, normalized (`0, 1` = all). */
-        viewStart?: number;
-        viewLen?: number;
+        viewStart?: number | Param;
+        viewLen?: number | Param;
         ruler?: boolean | string;
         rulerY?: boolean | string;
         label?: string;
@@ -4162,9 +4204,9 @@ export function nodetree(
  */
 export function bpf(
     options: WidgetOptions & {
-        points?: PointSpec | Source;
-        min?: number;
-        max?: number;
+        points?: PointSpec | Source | Param;
+        min?: number | Param;
+        max?: number | Param;
         duration?: number;
         exp?: boolean;
         label?: string;
@@ -4178,11 +4220,12 @@ export function bpf(
     const {
         points, min, max, duration, exp, label: text, axes: pair, ...rest
     } = options;
+    if (points instanceof Param) points.writtenAs((v) => flatPoints(v as PointSpec));
     return node("curve", {
         ...rest,
         ...axes({}, drop([["min", min], ["max", max]]), pair),
         ...drop([
-            ["points", held(points, flatPoints)],
+            ["points", points instanceof Param ? points : held(points, flatPoints)],
             ["duration", duration],
             ["exp", flag(exp)],
             ["label", text],
@@ -4870,34 +4913,46 @@ function flatOsc(marks: OscMarkSpec): (number | string)[] {
  *
  * The client-only `name` key is stripped from every node: it labels the
  * widget for the host client's name -> handle map and never rides the wire.
+ *
+ * A {@link param} the tree names is listed at the root, under the id it was
+ * given; one with none has an id only once `GuiHost.open` assigns it.
  */
 export function toJson(tree: GuiNode): string {
-    return JSON.stringify(stripNames(tree));
+    const listed = new Map<number, Record<string, unknown>>();
+    const out = wireForm(tree, listed);
+    if (listed.size > 0) {
+        out.params = [...(out.params as unknown[] | undefined ?? []), ...listed.values()];
+    }
+    return JSON.stringify(out);
 }
 
 /**
  * A shallow copy of `node` (and its subtree) without the client-only `name`,
  * so serialization never leaks it to the host -- whether or not the tree went
- * through `GuiHost`'s id/name walk.
+ * through `GuiHost`'s id/name walk -- and with each parameter named by its id,
+ * its document in `listed`.
  */
-function stripNames(tree: GuiNode): GuiNode {
+function wireForm(tree: GuiNode, listed: Map<number, Record<string, unknown>>): GuiNode {
+    const named = (value: unknown): unknown => {
+        if (!(value instanceof Param)) return value;
+        if (value.id === null) {
+            throw new Error(
+                "this tree names a parameter with no id (a `param`, or the page of " +
+                    "`tabs` or `pager`), which gets one when the tree is opened -- open " +
+                    "or define it rather than serializing it directly, or give the " +
+                    "parameter an id",
+            );
+        }
+        listed.set(value.id, value.document(value.id));
+        return { param: value.id };
+    };
     const out: GuiNode = { type: tree.type };
     for (const [key, value] of Object.entries(tree)) {
-        if (key !== "name" && key !== "children") out[key] = value;
-    }
-    const bind = out.bind;
-    if (Array.isArray(bind) && bind.some((b) => typeof b === "object" && b !== null)) {
-        // A binding that names its target by the node is resolved against the
-        // ids `GuiHost.define` assigns; a document serialized before that has
-        // no id to put there.
-        throw new Error(
-            "this tree binds a widget by reference (`tabs`, `pager`, or a `bind` " +
-                "naming a node), which is resolved when the tree is opened -- open " +
-                "or define it rather than serializing it directly",
-        );
+        if (key === "axes") out[key] = _namedAxes(value, named);
+        else if (key !== "name" && key !== "children") out[key] = named(value);
     }
     if (tree.children && tree.children.length > 0) {
-        out.children = tree.children.map(stripNames);
+        out.children = tree.children.map((child) => wireForm(child, listed));
     }
     return out;
 }

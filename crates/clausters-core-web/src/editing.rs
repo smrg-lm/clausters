@@ -67,6 +67,16 @@ pub fn editing_intake(domain: &str, tag: &str, request: &str) -> String {
     clausters_editing::intake_json(domain, tag, request)
 }
 
+/// JS face: **which reports waiting in a client's queue are moot**: a value of
+/// a parameter is, when a newer one waits behind it with no act of that
+/// parameter between. A list of `{"state": id}` and `{"act": id}` in, a list of
+/// booleans out, as JSON.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = editingMoot)]
+pub fn editing_moot(queue: &str) -> String {
+    clausters_editing::parameter::moot_json(queue)
+}
+
 /// JS face: **a played event's curves, as the values a client sends** -- the
 /// `/node_set`s of every instant of one window.
 ///

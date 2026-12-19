@@ -19,6 +19,7 @@ up as the interactive widgets land.
 """
 
 import atexit
+import collections
 import json
 import queue
 import threading
@@ -27,6 +28,7 @@ import weakref
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import _native
 from ..base import _osclib
 from ..base._oscinterface import OscTcpInterface, OscUdpInterface, OscWsInterface
 from .._paths import sent
@@ -35,6 +37,7 @@ from ..project import Project
 from .guidef import to_json, view as _view
 from .handle import WindowHandle
 from .ids import GuiIdAllocator
+from .param import Param, _phase
 from ..errors import CaptureError, CommandError, ReplyTimeout
 
 #: What this client sent the GUI host and what came back (`clausters.log`).
@@ -248,6 +251,10 @@ class GuiHost:
         #: leaves it with, and which an owner reads as *apply unchecked*.
         self.last_version = 0
         self._on_event: dict = {}
+        #: id -> `Param`, the parameters this host has of this client.
+        self._params: dict = {}
+        #: the messages read and not handed on yet (`_next`).
+        self._inbox: "collections.deque" = collections.deque()
         #: widget id -> {tag: callback} for the interface events (`on_press`,
         #: `on_release`, `on_click`). Kept apart from `_on_event` because they
         #: are a different vocabulary, not a filter over the same one, and
@@ -621,7 +628,10 @@ class GuiHost:
             self._recycle_subtree(id, keep_root=True)
         names: dict = {}
         controls: dict = {}
-        doc = self._stamp(tree, id, names, controls)
+        params: dict = {}
+        doc = self._stamp(tree, id, names, controls, params)
+        if params:
+            doc["params"] = [document for _, document in params.values()]
         if root_handler is not None:
             self._on_event[id] = root_handler
         if root_hand is not None:
@@ -635,6 +645,9 @@ class GuiHost:
             if wid is not None:
                 self._on_interface[wid] = table
         self._send("/gui_def", id, to_json(doc), *blobs)
+        for wid, (held_param, _) in params.items():
+            if held_param is not None:
+                held_param._declared(self, wid)
         if previous is not None:
             # Refreshed **in place**: one window is one handle, so every
             # reference the caller kept goes on resolving names correctly.
@@ -680,7 +693,10 @@ class GuiHost:
         self._recycle_subtree(id, keep_root=True)
         names: dict = {}
         controls: dict = {}
-        doc = self._stamp(tree, id, names, controls)
+        params: dict = {}
+        doc = self._stamp(tree, id, names, controls, params)
+        if params:
+            doc["params"] = [document for _, document in params.values()]
         if root_handler is not None:
             self._on_event[id] = root_handler
         if root_hand is not None:
@@ -694,6 +710,9 @@ class GuiHost:
             if wid is not None:
                 self._on_interface[wid] = table
         self._send("/gui_def", id, to_json(doc), *blobs)
+        for wid, (held_param, _) in params.items():
+            if held_param is not None:
+                held_param._declared(self, wid)
         if held is not None:
             # **Merged, not replaced**: what the window knows about the rest of
             # itself is not this subtree's to state.
@@ -1384,7 +1403,7 @@ class GuiHost:
             self._send("/gui_headClock", target, str(which))
 
     def _stamp(self, node: dict, node_id: int, names: dict, controls: dict,
-               _refs: "dict | None" = None, _waiting: "list | None" = None) -> dict:
+               params: dict, _scope: "dict | None" = None) -> dict:
         """A **copy** of ``node`` with a fresh id on every id-less descendant:
         the document ``/gui_def`` is sent, plus ``name -> id`` collected into
         ``names`` and each id's children recorded (the subtree `free` recycles),
@@ -1398,6 +1417,12 @@ class GuiHost:
         both branches sharing one and the host skipping the second (its
         ``"widget id already in use"``). Ids identify a live widget, so they
         belong to what `open` hands back, not to the document.
+
+        **A prop that names a parameter** (`clausters.gui.param`) holds a
+        reference to its id here, and ``params`` collects what each one is
+        declared with, ``id -> (param, document)``, for the root to list. One
+        the node itself holds (a `clausters.gui.guidef.tabs`' page) belongs to
+        this copy of it: nested twice, each has its own.
 
         The root carries no id in the tree -- it is the ``/gui_def`` argument --
         so its id is passed in. A **duplicate name is refused** here, as it is
@@ -1421,46 +1446,63 @@ class GuiHost:
             held._live.append((self, node_id))
             self._sources.setdefault(node_id, []).append(held)
         out = dict(node)
-        # **A binding may name its target by the node itself** -- ``bind=
-        # ["widget", pages, "index"]`` -- since a tree is built before any id
-        # exists. It is resolved here, against the ids this pass assigns: at the
-        # nearest container that holds both ends, so a sub-view nested twice
-        # wires each copy to its own target rather than both to the last one.
-        mine = {id(node): node_id}
-        waiting = []
-        bind = out.get("bind")
-        if isinstance(bind, (list, tuple)) and any(isinstance(b, dict) for b in bind):
-            waiting.append(out)
         child_ids: list[int] = []
+        scope = dict(_scope or {})
+        for own in getattr(node, "_params", ()):
+            scope[id(own)] = wid = self.alloc_id()
+            child_ids.append(wid)
+            params[wid] = (None, own._document(wid))
+
+        def named(value):
+            if isinstance(value, dict):
+                return {key: named(held) for key, held in value.items()}
+            if not isinstance(value, Param):
+                return value
+            wid = scope.get(id(value))
+            if wid is None:
+                wid = self._param_id(value)
+                params[wid] = (value, value._document(wid))
+                if value.control is not None:
+                    controls[wid] = value.control.name
+            return {"param": wid}
+
+        for key, value in node.items():
+            if key == "axes" or isinstance(value, Param):
+                out[key] = named(value)
         children = node.get("children")
         if children:
             stamped = []
             for child in children:
                 cid = int(child["id"]) if "id" in child else self.alloc_id()
                 child_ids.append(cid)
-                sub = self._stamp(child, cid, names, controls, _refs=mine,
-                                  _waiting=waiting)
+                sub = self._stamp(child, cid, names, controls, params, scope)
                 sub["id"] = cid
                 stamped.append(sub)
             out["children"] = stamped
         self._children[node_id] = child_ids
-        still = []
-        for holder in waiting:
-            if all(id(b) in mine for b in holder["bind"] if isinstance(b, dict)):
-                holder["bind"] = [mine[id(b)] if isinstance(b, dict) else b
-                                  for b in holder["bind"]]
-            else:
-                still.append(holder)
-        if _refs is None:
-            if still:
-                raise ValueError(
-                    "a `bind` names a widget that is not in the tree being "
-                    "opened -- a binding by reference reaches a widget of the "
-                    "same tree")
-        else:
-            _refs.update(mine)
-            _waiting.extend(still)
         return out
+
+    def _param_id(self, param: Param) -> int:
+        """The id ``param`` goes by on this host, taken the first time."""
+        wid = param._ids.get(self)
+        if wid is None:
+            wid = param._ids[self] = self.alloc_id() if param.id is None else param.id
+            self._params[wid] = param
+        return wid
+
+    def _forget_param(self, wid: int):
+        """Free parameter ``wid`` and give its id back."""
+        self._params.pop(wid, None)
+        self._send("/gui_free", wid)
+        self._alloc.free(wid)
+
+    def _answer_param(self, seq: int, wid: int, value):
+        """Answer a report of parameter ``wid`` with the value it has. It names
+        no version: a parameter is no document."""
+        self._osc.send_bundle(
+            self.target, 0.0,
+            ("/gui_set", int(wid), *_prop_args({"value": value})),
+            ("/gui_ack", int(seq)))
 
     def _recycle_subtree(self, id: int, *, keep_root: bool):
         """Return ``id``'s subtree ids to the pool and forget its child map and
@@ -1540,10 +1582,9 @@ class GuiHost:
             sets: ``(id, props)`` pairs, each becoming a ``/gui_set``.
             doc_version, generations, reason: as in `ack`.
 
-        The acknowledgement goes **last**, after the values, and the whole thing
-        is one packet: the host processes a bundle's messages in order as a
-        unit, so it never sees a stamp retire an edit before the state that
-        edit produced has arrived.
+        The whole thing is one packet, which the host reads as a unit: the
+        acknowledgement first, which takes what was reported, and then these
+        values, which say what it is instead.
         """
         messages = []
         for id, props in sets:
@@ -1589,24 +1630,6 @@ class GuiHost:
         the audio server. ``prefix`` items keep their type (an ``int`` rides as an
         OSC int, a ``str`` as a string)."""
         self._send("/gui_bind", id, "server", address, *prefix)
-
-    def bind_widget(self, id: int, target: int, prop: str):
-        """``/gui_bind <id> "widget" <target> <prop>`` -- apply this widget's value
-        to **another widget's property**, with no round-trip through this script.
-
-        On every change the host sets ``prop`` on widget ``target`` exactly as a
-        `set` would -- ``bind_widget(picker, pages, "index")`` makes a menu flip a
-        ``stack``'s page, a slider drive a plot's ``max``, a curve write another
-        curve's ``points`` (an edit-back payload rides as the JSON string the
-        prop already takes). A bound widget stops emitting ``/gui_event``;
-        `unbind` restores it.
-
-        **A binding fires an apply, never another binding**: the target's own
-        binding does not fire from it, so two widgets bound to each other settle
-        instead of cascading. Nothing detects a cycle, because the chain is one
-        hop by construction.
-        """
-        self._send("/gui_bind", id, "widget", int(target), prop)
 
     def unbind(self, id: int):
         """``/gui_bind <id>`` (no target) -- remove a widget's binding, so its value
@@ -1864,6 +1887,10 @@ class GuiHost:
             self.last_version = int(args[2]) if len(args) > 2 else 0
             wid = int(args[0])
             payload = args[3:]
+            shared = self._params.get(wid)
+            if shared is not None and payload:
+                shared._reported(self, wid, self.last_seq, payload)
+                return True
             ran = False
             # The interface events first, and they are *also* handed to
             # `on_event`: that verb is the raw stream, so a script that reads
@@ -1969,12 +1996,45 @@ class GuiHost:
             if timeout:
                 time.sleep(timeout)
             return None
-        data = self._osc.recv(timeout)
-        if data is None:
-            return None
-        addr, args = _osclib.decode(data)
-        log.debug("<- %s %s", addr, args)
-        return addr, args
+        return self._next(timeout)
+
+    #: how many messages one look at the carrier takes at most.
+    _AT_ONCE = 512
+
+    def _next(self, timeout: float):
+        """The next message, or ``None`` within ``timeout``.
+
+        **Everything waiting is read before any of it is handed on**, and a
+        value of a parameter that a newer one waits behind is left out: a
+        handler slower than the hand is given where the hand is, and not every
+        place it was (`clausters._native.editing_moot`).
+        """
+        if not self._inbox:
+            data = self._osc.recv(timeout)
+            waiting = []
+            while data is not None:
+                addr, args = _osclib.decode(data)
+                log.debug("<- %s %s", addr, args)
+                waiting.append((addr, args))
+                data = self._osc.recv(0.0) if len(waiting) < self._AT_ONCE else None
+            self._inbox.extend(self._meant(waiting))
+        return self._inbox.popleft() if self._inbox else None
+
+    def _meant(self, waiting: list) -> list:
+        """``waiting`` less what is moot."""
+        if len(waiting) < 2 or not self._params:
+            return waiting
+        queue = []
+        for addr, args in waiting:
+            of = int(args[0]) if addr == "/gui_event" and args else None
+            if of not in self._params:
+                queue.append({"act": None})
+            elif _phase(args[3:]) == "change":
+                queue.append({"state": of})
+            else:
+                queue.append({"act": of})
+        moot = _native.editing_moot(queue)
+        return [item for item, left_out in zip(waiting, moot) if not left_out]
 
     def listen(self, duration: float, handler):
         """Polls events for ``duration`` seconds, calling ``handler(addr, args)``
@@ -2017,8 +2077,7 @@ class _HostSource:
         return bool(gone()) if gone is not None else False
 
     def read(self, timeout: float = 0.0):
-        data = self.host._osc.recv(timeout)
-        return None if data is None else _osclib.decode(data)
+        return self.host._next(timeout)
 
     def deliver(self, item):
         addr, args = item
