@@ -58,6 +58,7 @@ use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{
     Plan, PlannedClip, PlannedCurve, PlannedEffect, PlannedFeed, PlannedTrack, SourceInfo,
 };
+use clausters_document::multitrack::tables::Table;
 
 /// What the crate calls a thing it asked a client to make.
 ///
@@ -592,7 +593,7 @@ struct CurveState {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     master: bool,
     port: String,
-    table: Vec<f32>,
+    table: Table,
     /// **Where its table starts and how far apart its samples are**, as
     /// they were last sent: a reconcile sends them again only when they
     /// moved, since an edit of anything else leaves them where they are.
@@ -2235,7 +2236,7 @@ impl Instance {
                 None => {
                     ops.push(Op::Buffer {
                         handle: curve_buffer_handle(id, 0),
-                        samples: curve.table.clone(),
+                        samples: curve.table.to_vec(),
                     });
                     ops.push(Op::Bus {
                         handle: curve_bus_handle(id),
@@ -2332,7 +2333,7 @@ impl Instance {
                         table_generation += 1;
                         ops.push(Op::Buffer {
                             handle: curve_buffer_handle(id, table_generation),
-                            samples: curve.table.clone(),
+                            samples: curve.table.to_vec(),
                         });
                         ports.insert(
                             "buf".to_string(),
@@ -2852,6 +2853,7 @@ mod tests {
             RATE,
             &HashMap::new(),
             &BTreeSet::from([NodeId(3)]),
+            &mut Default::default(),
         )
     }
 

@@ -17,6 +17,7 @@
 //! wide as the matrix, and reads its source through it first. A region read
 //! backwards reads its window from its start toward the source's beginning.
 
+use super::tables::{Of, Placed, Tables};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
@@ -152,21 +153,32 @@ pub fn silenced(region: &crate::multitrack::Region) -> bool {
 /// silent wherever the mute is on, sampled at the step both are tabled at
 /// from the first point of either to the last of either; `None` where it
 /// has neither.
-fn gain_and_mute(planned: &[super::nodes::PlannedCurve]) -> Option<Curve> {
+fn gain_and_mute(
+    region: NodeId,
+    planned: &[super::nodes::PlannedCurve],
+    tables: &mut Tables,
+) -> Option<Curve> {
     let port = |name: &str| {
         planned
             .iter()
             .find(|curve| curve.is_strip() && curve.port == name)
-            .map(|curve| Curve {
-                at: curve.at,
-                step: curve.step,
-                table: curve.table.clone().into(),
-            })
+    };
+    let heard = |curve: &super::nodes::PlannedCurve| Curve {
+        at: curve.at,
+        step: curve.step,
+        table: curve.table.samples(),
+    };
+    let placed = |curve: &super::nodes::PlannedCurve| Placed {
+        at: curve.at,
+        step: curve.step,
+        table: curve.table.clone(),
     };
     let gain = port(mixer::GAIN);
-    let Some(mute) = port(mixer::MUTE) else {
-        return gain;
+    let Some(muted) = port(mixer::MUTE) else {
+        return gain.map(heard);
     };
+    let (of_gain, of_mute) = (gain.map(placed), placed(muted));
+    let (gain, mute) = (gain.map(heard), heard(muted));
     // **from the first point of either to the last of either**: a gain that
     // starts before the mute's first point, or ends after its last, is still
     // heard there (each curve holds its end values beyond its own span). The
@@ -179,17 +191,26 @@ fn gain_and_mute(planned: &[super::nodes::PlannedCurve]) -> Option<Curve> {
     });
     let last = gain.as_ref().map_or(end(&mute), |g| end(g).max(end(&mute)));
     let len = ((last - first) / mute.step).ceil() as usize + 1;
-    let table: Vec<f32> = (0..len)
-        .map(|i| {
-            let k = first + i as f64 * mute.step;
-            let level = gain.as_ref().map_or(1.0, |g| g.at(k));
-            if mute.at(k) >= 0.5 { 0.0 } else { level }
-        })
-        .collect();
+    let same =
+        |of: &Of| matches!(of, Of::Gated { gain, mute } if *gain == of_gain && *mute == of_mute);
+    let table = tables.table(region, same, || {
+        let samples = (0..len)
+            .map(|i| {
+                let k = first + i as f64 * mute.step;
+                let level = gain.as_ref().map_or(1.0, |g| g.at(k));
+                if mute.at(k) >= 0.5 { 0.0 } else { level }
+            })
+            .collect();
+        let of = Of::Gated {
+            gain: of_gain.clone(),
+            mute: of_mute.clone(),
+        };
+        (of, samples)
+    });
     Some(Curve {
         at: first,
         step: mute.step,
-        table: table.into(),
+        table: table.samples(),
     })
 }
 
@@ -216,18 +237,21 @@ pub fn reads_apart(region: &crate::multitrack::Region) -> bool {
 /// curve is on. A silent region ([`silenced`]), a box of notes (in
 /// `voiced`), a fill this build does not read and a source `shapes` does not
 /// know are left out. A region with effects or a pan is read apart
-/// ([`TrackRead::apart`], [`reads_apart`]).
+/// ([`TrackRead::apart`], [`reads_apart`]). `tables` holds the curves' tables of
+/// the reading before, as a plan's does.
 pub fn track_reads(
     multitrack: &Multitrack,
     rate: f64,
     shapes: &HashMap<SourceId, SourceShape>,
     voiced: &std::collections::BTreeSet<NodeId>,
+    tables: &mut Tables,
 ) -> Vec<TrackRead> {
+    tables.begin();
     // **a frozen track reads its render** in place of its regions
     let played = super::render::played(multitrack);
     let multitrack: &Multitrack = &played;
     let frames = |secs: f64| secs * rate;
-    multitrack
+    let reads = multitrack
         .tracks
         .iter()
         .map(|track| {
@@ -285,12 +309,14 @@ pub fn track_reads(
                     };
                     let direction = if region.reverse { -1.0 } else { 1.0 };
                     let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
-                    let gain = gain_and_mute(&crate::multitrack::nodes::curves(
+                    let planned = crate::multitrack::nodes::curves(
                         &region.automation,
                         region.position.get(),
                         mixer::CURVE_STEP,
                         rate,
-                    ));
+                        tables,
+                    );
+                    let gain = gain_and_mute(region.id, &planned, tables);
                     let cut = RegionCut {
                         at,
                         span,
@@ -348,7 +374,9 @@ pub fn track_reads(
                 apart,
             }
         })
-        .collect()
+        .collect();
+    tables.end();
+    reads
 }
 
 #[cfg(test)]
@@ -413,7 +441,13 @@ mod tests {
             tracks: vec![track],
             ..Multitrack::default()
         };
-        let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
+        let reads = track_reads(
+            &multitrack,
+            48_000.0,
+            &shapes(),
+            &Default::default(),
+            &mut Tables::default(),
+        );
         let read = &reads[0];
         assert_eq!(read.channels, 2);
         assert_eq!(read.regions[0].region, NodeId(3), "by where they start");
@@ -443,7 +477,13 @@ mod tests {
             tracks: vec![track],
             ..Multitrack::default()
         };
-        let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
+        let reads = track_reads(
+            &multitrack,
+            48_000.0,
+            &shapes(),
+            &Default::default(),
+            &mut Tables::default(),
+        );
         assert_eq!(reads[0].regions[0].cut.level, 0.5);
     }
 
@@ -481,14 +521,26 @@ mod tests {
             ..Multitrack::default()
         };
         let rate = 48_000.0;
-        let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+        let reads = track_reads(
+            &multitrack,
+            rate,
+            &shapes(),
+            &Default::default(),
+            &mut Tables::default(),
+        );
         let gain = reads[0].regions[0].cut.gain.clone().expect("a gain curve");
         assert_eq!(gain.at(0.25 * rate), 0.5, "the mute off: its gain");
         assert_eq!(gain.at(0.75 * rate), 0.0, "the mute on: silent");
         // with no mute curve, a muted region is left out
         let held = &mut multitrack.tracks[0].take_lanes[0].regions[0];
         held.automation.truncate(1);
-        let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+        let reads = track_reads(
+            &multitrack,
+            rate,
+            &shapes(),
+            &Default::default(),
+            &mut Tables::default(),
+        );
         assert!(reads[0].regions.is_empty());
     }
 
@@ -527,7 +579,13 @@ mod tests {
             ..Multitrack::default()
         };
         let rate = 48_000.0;
-        let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+        let reads = track_reads(
+            &multitrack,
+            rate,
+            &shapes(),
+            &Default::default(),
+            &mut Tables::default(),
+        );
         let gain = reads[0].regions[0].cut.gain.clone().expect("a gain curve");
         for at in [0.1, 0.5, 0.9] {
             assert!(
@@ -554,7 +612,13 @@ mod tests {
                     vec![point(0.0001, 1.0, 1), point(1.0, 1.0, 1)],
                 ));
             }
-            let reads = track_reads(&multitrack, rate, &shapes(), &Default::default());
+            let reads = track_reads(
+                &multitrack,
+                rate,
+                &shapes(),
+                &Default::default(),
+                &mut Tables::default(),
+            );
             let folded = reads[0].regions[0].cut.gain.clone().expect("a gain curve");
             (0..4800)
                 .map(|i| folded.at(0.45 * rate + i as f64))
@@ -583,7 +647,13 @@ mod tests {
         };
         for chosen in [RealTimeStretch::Vocoder, RealTimeStretch::Wsola] {
             multitrack.defaults.real_time_stretch = chosen;
-            let reads = track_reads(&multitrack, 48_000.0, &shapes(), &Default::default());
+            let reads = track_reads(
+                &multitrack,
+                48_000.0,
+                &shapes(),
+                &Default::default(),
+                &mut Tables::default(),
+            );
             let stretch = reads[0].regions[0].cut.stretch.expect("stretched");
             assert_eq!(stretch.real_time, chosen);
             assert_eq!(stretch.pitch, 1.0, "heard at its pitch");
@@ -614,7 +684,13 @@ mod tests {
             tracks: vec![track],
             ..Multitrack::default()
         };
-        let reads = track_reads(&multitrack, 44_100.0, &shapes(), &Default::default());
+        let reads = track_reads(
+            &multitrack,
+            44_100.0,
+            &shapes(),
+            &Default::default(),
+            &mut Tables::default(),
+        );
         let [back, swap, inv] = &reads[0].regions[..] else {
             panic!("three regions");
         };

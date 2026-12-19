@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 use clausters_core::graphs::mixer;
 use clausters_core::timing::tempomap::TempoMap;
 
+use crate::multitrack::tables::{Of, Placed, Table, Tables};
 use crate::multitrack::{Automation, Content, Multitrack, Track};
 use crate::timebase::Axis;
 use crate::{NodeId, Second, SourceId};
@@ -156,7 +157,7 @@ pub struct PlannedCurve {
     /// The values, one per `step` frames. Before the first and after the last a
     /// reader clamps -- which is a curve holding its ends, and what every
     /// automation does.
-    pub table: Vec<f32>,
+    pub table: Table,
 }
 
 impl PlannedCurve {
@@ -725,6 +726,14 @@ pub fn tabulate(first: f64, last: f64, step: f64, value: impl Fn(f64) -> f64) ->
         .collect()
 }
 
+/// A curve [`curves_with`] may plan: its identity, its port and whether that is
+/// its holder's strip's.
+pub(crate) struct Wanted<'a> {
+    id: NodeId,
+    port: &'a str,
+    strip: bool,
+}
+
 /// The curves over one thing, as tables on the **frame** axis.
 ///
 /// `origin` is the second the curve's own axis starts at: a track's automation
@@ -735,26 +744,30 @@ pub(crate) fn curves(
     origin: f64,
     step: f64,
     rate: f64,
+    tables: &mut Tables,
 ) -> Vec<PlannedCurve> {
     // a lone trim adds to its port's initial value
     let initial = |target: &super::target::CurveTarget| target.port().map_or(0.0, |p| p.initial);
-    curves_with(automation, &initial, origin, step, rate)
+    curves_with(automation, &initial, |_| true, origin, step, rate, tables)
 }
 
 /// **The curves over one thing**, as [`curves`], each trim folded into the
 /// curve of its target first ([`super::trims::played`]), a lone one over
-/// what `fixed` says the holder's own value is.
+/// what `fixed` says the holder's own value is. Only the ones `wanted` takes
+/// are tabulated, each by `tables` where it is the one there was.
 pub(crate) fn curves_with(
     automation: &[Automation<Second>],
     fixed: &dyn Fn(&super::target::CurveTarget) -> f64,
+    wanted: impl Fn(&Wanted<'_>) -> bool,
     origin: f64,
     step: f64,
     rate: f64,
+    tables: &mut Tables,
 ) -> Vec<PlannedCurve> {
     let automation = super::trims::played(automation, fixed);
     let frames = |secs: f64| secs * rate;
     let mut out = Vec::new();
-    for curve in &automation {
+    for curve in automation.iter() {
         if !curve.enabled || curve.points.is_empty() {
             continue;
         }
@@ -768,10 +781,31 @@ pub(crate) fn curves_with(
             (None, Some(_), Some(target)) => target.port.clone(),
             _ => continue,
         };
+        let strip = effect.is_none() && send.is_none();
+        if !wanted(&Wanted {
+            id: curve.id,
+            port: &port,
+            strip,
+        }) {
+            continue;
+        }
         let first = frames(origin + curve.points[0].at.get());
         let last = frames(origin + curve.points[curve.points.len() - 1].at.get());
-        let table = tabulate(first, last, step, |frame| {
-            value_at(&curve.points, Second(frame / rate - origin))
+        let same = |of: &Of| {
+            matches!(of, Of::Points { points, origin: from, rate: at, step: every }
+                if (*from, *at, *every) == (origin, rate, step) && *points == curve.points)
+        };
+        let table = tables.table(curve.id, same, || {
+            let samples = tabulate(first, last, step, |frame| {
+                value_at(&curve.points, Second(frame / rate - origin))
+            });
+            let of = Of::Points {
+                points: curve.points.clone(),
+                origin,
+                rate,
+                step,
+            };
+            (of, samples)
         });
         out.push(PlannedCurve {
             id: curve.id,
@@ -851,6 +885,7 @@ fn planned_track(
     clips: Vec<PlannedClip>,
     sample_rate: f64,
     soloed_away: &std::collections::BTreeSet<NodeId>,
+    tables: &mut Tables,
 ) -> PlannedTrack {
     let route = |bus: NodeId| {
         multitrack.bus(bus).map(|b| PlannedRoute {
@@ -871,8 +906,16 @@ fn planned_track(
     } else {
         &track.automation
     };
-    let mut curves = curves_with(heard, &fixed, 0.0, mixer::CURVE_STEP, sample_rate);
-    let (vca, vca_curve) = vca_stage(multitrack, track, sample_rate);
+    let mut curves = curves_with(
+        heard,
+        &fixed,
+        |_| true,
+        0.0,
+        mixer::CURVE_STEP,
+        sample_rate,
+        tables,
+    );
+    let (vca, vca_curve) = vca_stage(multitrack, track, sample_rate, tables);
     curves.extend(vca_curve);
     let sends = track
         .sends
@@ -919,9 +962,14 @@ fn planned_track(
 /// its gain, that product as a curve of its own over the strip's `vca` port,
 /// each VCA with a curve read through its curve and held at its ends. The
 /// curve's id is made from the track's, past every id a document mints.
-fn vca_stage(multitrack: &Multitrack, track: &Track, rate: f64) -> (f32, Option<PlannedCurve>) {
+fn vca_stage(
+    multitrack: &Multitrack,
+    track: &Track,
+    rate: f64,
+    tables: &mut Tables,
+) -> (f32, Option<PlannedCurve>) {
     let mut level = 1.0f64;
-    let mut tables: Vec<PlannedCurve> = Vec::new();
+    let mut scaled: Vec<Placed> = Vec::new();
     for vca in super::links::vca_of(multitrack, track.id) {
         let Some(held) = multitrack.track(vca) else {
             continue;
@@ -929,33 +977,51 @@ fn vca_stage(multitrack: &Multitrack, track: &Track, rate: f64) -> (f32, Option<
         if held.muted {
             return (0.0, None);
         }
-        let curve = curves(&held.automation, 0.0, mixer::CURVE_STEP, rate)
+        let initial =
+            |target: &super::target::CurveTarget| target.port().map_or(0.0, |p| p.initial);
+        let gain = |c: &Wanted<'_>| c.strip && c.port == mixer::GAIN;
+        let step = mixer::CURVE_STEP;
+        let curve = curves_with(&held.automation, &initial, gain, 0.0, step, rate, tables)
             .into_iter()
-            .find(|c| c.is_strip() && c.port == mixer::GAIN);
+            .next();
         match curve {
-            Some(curve) => tables.push(curve),
+            Some(curve) => scaled.push(Placed {
+                at: curve.at,
+                step: curve.step,
+                table: curve.table,
+            }),
             None => level *= track_gain(held) as f64,
         }
     }
-    if tables.is_empty() {
+    if scaled.is_empty() {
         return (level as f32, None);
     }
     // the product, over the span every table covers
-    let first = tables.iter().map(|t| t.at).fold(f64::INFINITY, f64::min);
-    let last = tables
+    let first = scaled.iter().map(|t| t.at).fold(f64::INFINITY, f64::min);
+    let last = scaled
         .iter()
         .map(|t| t.at + t.step * (t.table.len().max(1) - 1) as f64)
         .fold(f64::NEG_INFINITY, f64::max);
     let step = mixer::CURVE_STEP;
-    let read = |t: &PlannedCurve, frame: f64| -> f64 {
+    let read = |t: &Placed, frame: f64| -> f64 {
         let at = ((frame - t.at) / t.step).round().max(0.0) as usize;
         f64::from(t.table[at.min(t.table.len() - 1)])
     };
-    let table = tabulate(first, last, step, |frame| {
-        level * tables.iter().map(|t| read(t, frame)).product::<f64>()
+    let id = NodeId(u64::MAX - track.id.0);
+    let same =
+        |made: &Of| matches!(made, Of::Product { level: l, of } if *l == level && *of == scaled);
+    let table = tables.table(id, same, || {
+        let samples = tabulate(first, last, step, |frame| {
+            level * scaled.iter().map(|t| read(t, frame)).product::<f64>()
+        });
+        let of = Of::Product {
+            level,
+            of: scaled.clone(),
+        };
+        (of, samples)
     });
     let curve = PlannedCurve {
-        id: NodeId(u64::MAX - track.id.0),
+        id,
         port: mixer::VCA.to_string(),
         effect: None,
         send: None,
@@ -968,7 +1034,7 @@ fn vca_stage(multitrack: &Multitrack, track: &Track, rate: f64) -> (f32, Option<
 
 /// **The buses and the strips a plan's routing needs**, and the master's
 /// strip: what [`plan_voiced`] adds once its tracks are planned.
-fn routed(multitrack: &Multitrack, plan: &mut Plan, sample_rate: f64) {
+fn routed(multitrack: &Multitrack, plan: &mut Plan, sample_rate: f64, tables: &mut Tables) {
     let mut buses: Vec<PlannedRoute> = Vec::new();
     let mut strips: Vec<(usize, usize)> = Vec::new();
     for track in &plan.tracks {
@@ -999,6 +1065,7 @@ fn routed(multitrack: &Multitrack, plan: &mut Plan, sample_rate: f64) {
             0.0,
             mixer::CURVE_STEP,
             sample_rate,
+            tables,
         ),
     };
 }
@@ -1040,7 +1107,13 @@ pub fn plan(
     sample_rate: f64,
     sources: &HashMap<SourceId, SourceInfo>,
 ) -> Plan {
-    plan_voiced(multitrack, sample_rate, sources, &BTreeSet::new())
+    plan_voiced(
+        multitrack,
+        sample_rate,
+        sources,
+        &BTreeSet::new(),
+        &mut Tables::default(),
+    )
 }
 
 /// **[`plan`], with the boxes that play notes**: each region `voiced` names
@@ -1055,11 +1128,29 @@ pub fn plan(
 ///
 /// `voiced` is the caller's because a sequence is: the document names a
 /// source and does not say whether samples or events are behind it.
+///
+/// `tables` holds the curves' tables of the plan before: one whose curve did
+/// not move is given again and not made, and the plan is the same plan.
 pub fn plan_voiced(
     multitrack: &Multitrack,
     sample_rate: f64,
     sources: &HashMap<SourceId, SourceInfo>,
     voiced: &BTreeSet<NodeId>,
+    tables: &mut Tables,
+) -> Plan {
+    tables.begin();
+    let plan = planned(multitrack, sample_rate, sources, voiced, tables);
+    tables.end();
+    plan
+}
+
+/// [`plan_voiced`], the tables begun.
+fn planned(
+    multitrack: &Multitrack,
+    sample_rate: f64,
+    sources: &HashMap<SourceId, SourceInfo>,
+    voiced: &BTreeSet<NodeId>,
+    tables: &mut Tables,
 ) -> Plan {
     // **a frozen track plays its render** in place of its regions and its
     // effects
@@ -1085,6 +1176,7 @@ pub fn plan_voiced(
                 clips,
                 sample_rate,
                 &soloed_away,
+                tables,
             ));
             continue;
         };
@@ -1118,6 +1210,7 @@ pub fn plan_voiced(
                         region.position.get(),
                         mixer::CURVE_STEP,
                         sample_rate,
+                        tables,
                     ),
                     voices: mixer::VOICE_CHANNELS,
                     edges: Some(edges),
@@ -1227,6 +1320,7 @@ pub fn plan_voiced(
                     region.position.get(),
                     mixer::CURVE_STEP,
                     sample_rate,
+                    tables,
                 ),
                 voices: 0,
                 edges: None,
@@ -1240,6 +1334,7 @@ pub fn plan_voiced(
             clips,
             sample_rate,
             &soloed_away,
+            tables,
         ));
     }
 
@@ -1255,7 +1350,7 @@ pub fn plan_voiced(
         strips: Vec::new(),
         master: PlannedMaster::default(),
     };
-    routed(multitrack, &mut plan, sample_rate);
+    routed(multitrack, &mut plan, sample_rate, tables);
     plan
 }
 
@@ -1271,8 +1366,12 @@ pub fn plan_fed(
     sample_rate: f64,
     voiced: &BTreeSet<NodeId>,
     feeds: &HashMap<NodeId, PlannedFeed>,
+    tables: &mut Tables,
 ) -> Plan {
-    let mut plan = plan_voiced(multitrack, sample_rate, &HashMap::new(), voiced);
+    tables.begin();
+    let mut plan = planned(multitrack, sample_rate, &HashMap::new(), voiced, tables);
+    // a lone trim adds to its port's initial value
+    let initial = |target: &super::target::CurveTarget| target.port().map_or(0.0, |p| p.initial);
     let played = super::render::played(multitrack);
     let multitrack: &Multitrack = &played;
     for track in &mut plan.tracks {
@@ -1293,14 +1392,15 @@ pub fn plan_fed(
                 .flat_map(|clip| clip.curves.iter().map(|curve| curve.id))
                 .collect();
             for region in &lane.regions {
-                let mut read = curves(
+                track.shown.extend(curves_with(
                     &region.automation,
+                    &initial,
+                    |c| c.strip && c.port == mixer::MUTE && !clipped.contains(&c.id),
                     region.position.get(),
                     mixer::CURVE_STEP,
                     sample_rate,
-                );
-                read.retain(|c| c.is_strip() && c.port == mixer::MUTE && !clipped.contains(&c.id));
-                track.shown.extend(read);
+                    tables,
+                ));
             }
         }
         // **A region with effects or a pan is read apart**
@@ -1321,14 +1421,16 @@ pub fn plan_fed(
                 let mut feed = feed.clone();
                 feed.buffers.truncate(mixer::MAX_TRACK_CHANNELS);
                 let channels = feed.buffers.len().max(1);
-                let mut curves = curves(
+                // its pan is its clip's, the take having no place for it
+                let curves = curves_with(
                     &region.automation,
+                    &initial,
+                    |c| !c.strip || c.port == mixer::PAN,
                     region.position.get(),
                     mixer::CURVE_STEP,
                     sample_rate,
+                    tables,
                 );
-                // its pan is its clip's, the take having no place for it
-                curves.retain(|curve| !curve.is_strip() || curve.port == mixer::PAN);
                 track.clips.push(PlannedClip {
                     region: region.id,
                     slot: mixer::FED_CLIP_SLOT.to_string(),
@@ -1355,6 +1457,7 @@ pub fn plan_fed(
         }
         track.feed = Some(feed);
     }
+    tables.end();
     plan
 }
 
@@ -1708,7 +1811,13 @@ mod tests {
                 duration: None,
             },
         )]);
-        let planned = plan_voiced(&multitrack, 48_000.0, &table, &voiced);
+        let planned = plan_voiced(
+            &multitrack,
+            48_000.0,
+            &table,
+            &voiced,
+            &mut Tables::default(),
+        );
         let clips = &planned.tracks[0].clips;
         assert_eq!(clips.len(), 2);
         assert_eq!(clips[0].voices, 0, "a box of samples has readers");
@@ -2074,5 +2183,66 @@ mod curve_tests {
             .map(|c| c.port.as_str())
             .collect();
         assert_eq!(ports, ["gain", "pan"]);
+    }
+
+    /// **A plan makes the tables of the curves that moved and no other**, and
+    /// is the plan made from nothing: a level makes none, one curve's points
+    /// its own, a VCA's curve its own and the product over each member.
+    #[test]
+    fn a_plan_makes_again_only_the_tables_that_moved() {
+        let mut multitrack = Multitrack::default();
+        let curve = |id: u64, value: f64| {
+            let mut curve = Automation::new(
+                NodeId(id),
+                crate::Opaque(serde_json::json!({"port": "gain"})),
+            );
+            curve.points = [0.0, 60.0]
+                .map(|at| crate::Point {
+                    at: Second(at),
+                    value,
+                    data: crate::Opaque::default(),
+                })
+                .to_vec();
+            curve
+        };
+        for k in 1..=8u64 {
+            let mut track = Track::new(NodeId(10 * k), NodeId(10 * k + 1));
+            track.automation.push(curve(10 * k + 2, 0.5));
+            multitrack.tracks.push(track);
+        }
+        // the last scales the first two
+        let vca = serde_json::json!({"id": 900, "members": [10, 20], "vca": 80});
+        multitrack.links.push(serde_json::from_value(vca).unwrap());
+        let sources = HashMap::new();
+        let mut tables = Tables::default();
+        let mut planned = |multitrack: &Multitrack| {
+            let plan = plan_voiced(
+                multitrack,
+                48_000.0,
+                &sources,
+                &BTreeSet::new(),
+                &mut tables,
+            );
+            assert_eq!(plan, plan_anew(multitrack, &sources), "the same plan");
+            (tables.made(), plan)
+        };
+        let (made, first) = planned(&multitrack);
+        assert!(made >= 8);
+        multitrack.tracks[0].level = 0.25;
+        let (made, second) = planned(&multitrack);
+        assert_eq!(made, 0, "a level makes none");
+        let shared = |plan: &Plan, k: usize| plan.tracks[k].curves[0].table.clone();
+        assert!(
+            shared(&first, 0).is(&shared(&second, 0)),
+            "and compares none"
+        );
+        multitrack.tracks[3].automation[0].points[0].value = 0.75;
+        assert_eq!(planned(&multitrack).0, 1, "a curve, its own");
+        multitrack.tracks[7].automation[0].points[0].value = 0.75;
+        assert_eq!(planned(&multitrack).0, 3, "a VCA's, and its members'");
+    }
+
+    fn plan_anew(multitrack: &Multitrack, sources: &HashMap<SourceId, SourceInfo>) -> Plan {
+        plan(multitrack, 48_000.0, sources)
     }
 }

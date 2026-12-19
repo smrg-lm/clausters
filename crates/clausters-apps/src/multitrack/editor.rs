@@ -37,6 +37,7 @@ use crate::view::NOT_AN_EDIT;
 use clausters_core::timing::tempoclock::samples_to_secs;
 use clausters_document::multitrack::Multitrack;
 use clausters_document::multitrack::edit::{MULTITRACK, MultitrackIntent};
+use clausters_document::multitrack::reach::Reach;
 use clausters_document::{Opaque, SourceId, domain};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_editing::multitrack::{self as projection, Look};
@@ -65,9 +66,10 @@ pub struct Outcome {
     pub changed: bool,
     /// The version after the turn.
     pub version: i64,
-    /// The multitrack as it now stands, when it changed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub multitrack: Option<Value>,
+    /// **What its edit reached** of what is made from the multitrack, so its
+    /// holder makes again no more than that. The holder's, never a client's.
+    #[serde(skip)]
+    pub reach: Reach,
     /// The sources an edit minted, in the order the edits named them.
     pub minted: Vec<Value>,
     /// Where the position cursor was placed, in seconds.
@@ -531,9 +533,6 @@ pub struct Applied {
     /// The source it minted, if it minted one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub minted: Option<Value>,
-    /// The multitrack as it now stands, when it moved.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub multitrack: Option<Value>,
 }
 
 /// **The multitrack editor**: a multitrack, the window it is drawn in, and one
@@ -2750,31 +2749,18 @@ impl MultitrackEditor {
         }
         if let Some((true, _)) = self.edit(payload) {
             out.applied = true;
-            out.multitrack = serde_json::to_value(&*self.multitrack()).ok();
         }
         out
     }
 
     /// **The payloads of one history step, as one**: all of them or none,
-    /// through the same door a gesture lands by (`domain::edit_all`), so an
-    /// undo never leaves a multitrack half of the way back. One [`Applied`]
-    /// per payload that moved anything, each with the multitrack as the
-    /// whole step left it; none when the step was refused.
+    /// through the same door a gesture lands by (`domain::land_multitrack`), so
+    /// an undo never leaves a multitrack half of the way back. One [`Applied`]
+    /// per payload that moved anything; none when the step was refused.
     pub fn apply_step(&mut self, payloads: &[Value]) -> Vec<Applied> {
         self.gestures.interrupted();
-        let state = serde_json::to_value(&*self.multitrack()).ok().map(Opaque);
         let loads: Vec<Opaque> = payloads.iter().cloned().map(Opaque).collect();
-        let Some(gesture) = state.and_then(|state| domain::edit_all(MULTITRACK, &state, &loads))
-        else {
-            return Vec::new();
-        };
-        if gesture.reason.is_some() || !gesture.applied {
-            return Vec::new();
-        }
-        let Ok(after) = serde_json::from_value(gesture.state.0.clone()) else {
-            return Vec::new();
-        };
-        *self.multitrack() = after;
+        let gesture = domain::land_multitrack(&mut self.multitrack(), &loads);
         gesture
             .pairs
             .iter()
@@ -2786,7 +2772,6 @@ impl MultitrackEditor {
                 Applied {
                     applied: true,
                     minted,
-                    multitrack: Some(gesture.state.0.clone()),
                 }
             })
             .collect()
@@ -3464,23 +3449,19 @@ impl MultitrackEditor {
         drawn: Drawn,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        // **What it reaches**, which is all that is drawn, and made, again
+        let loads: Vec<Opaque> = payloads.into_iter().map(Opaque).collect();
+        let reach = self.reach_of(loads.iter());
         // **What the window will not draw by itself**, before the edit: see
         // `derived` below, or the whole picture when no hand drew it.
-        let before = self.widget.map(|id| match drawn {
-            Drawn::Hand => self.derived(id),
-            Drawn::Owner => self.picture(id),
-        });
-        let marks = self.ruler_marks();
+        let before = self.widget.map(|id| self.reached(id, drawn, reach));
+        let marks = reach.timeline.then(|| self.ruler_marks());
         let worths = self.worths();
-        // **The gesture lands whole or not at all** (`domain::edit_all`): an
-        // edit of it refused leaves the multitrack as it was, and the window
-        // is handed back what it should be drawing, with the reason.
-        let state = serde_json::to_value(&*self.multitrack()).ok().map(Opaque);
-        let loads: Vec<Opaque> = payloads.iter().cloned().map(Opaque).collect();
-        let Some(gesture) = state.and_then(|state| domain::edit_all(MULTITRACK, &state, &loads))
-        else {
-            return (None, Vec::new());
-        };
+        // **The gesture lands whole or not at all**
+        // (`domain::land_multitrack`): an edit of it refused leaves the
+        // multitrack as it was, and the window is handed back what it should
+        // be drawing, with the reason.
+        let gesture = domain::land_multitrack(&mut self.multitrack(), &loads);
         if let Some(why) = gesture.reason {
             return (Some(why), self.standing());
         }
@@ -3496,13 +3477,12 @@ impl MultitrackEditor {
                     props: Value::Object(before),
                 });
             }
-            corrections.extend(self.panels_corrections());
+            corrections.extend(self.panels_reached(reach));
             return (None, corrections);
         }
-        let Ok(after) = serde_json::from_value(gesture.state.0) else {
-            return (None, Vec::new());
-        };
-        *self.multitrack() = after;
+        // a link's members and a snap are only known once it landed
+        let reach = reach.with(self.reach_of(gesture.pairs.iter().map(|pair| &pair.forward)));
+        out.reach = reach;
         // what a join minted is learned only once the join stands, and
         // before its legs name what they hold
         for pair in &gesture.pairs {
@@ -3531,7 +3511,6 @@ impl MultitrackEditor {
         }
         out.version += 1;
         out.changed = true;
-        out.multitrack = serde_json::to_value(&*self.multitrack()).ok();
         // **What the hand did not draw is told**: a gesture that applies
         // cleanly is acknowledged and the window keeps its own picture, which
         // is right for what the hand moved and wrong for what the owner works
@@ -3541,15 +3520,17 @@ impl MultitrackEditor {
         // When the names the host was last told no longer match, `settle`
         // sends the whole picture after this turn, these props with it, and a
         // second push here would only repeat them.
-        let resent = self.told.as_ref().is_some_and(|told| *told != self.names());
+        let resent = reach.picture && self.told.as_ref().is_some_and(|told| *told != self.names());
         let mut corrections = self.parameters_moved(&worths);
         let picture = match (resent, before, self.widget) {
             (false, Some(before), Some(id)) => {
-                let after = match drawn {
-                    Drawn::Hand => self.derived(id),
-                    Drawn::Owner => self.picture(id),
-                };
-                if after == before {
+                let mut after = self.reached(id, drawn, reach);
+                // of a narrow edit, the props that moved and no other
+                if !reach.picture {
+                    after.retain(|key, value| before.get(key) != Some(value));
+                }
+                let unmoved = after.is_empty();
+                if unmoved || after == before {
                     Vec::new()
                 } else {
                     vec![Correction {
@@ -3563,11 +3544,60 @@ impl MultitrackEditor {
         corrections.extend(picture);
         // the markers and the sections the ruler names, when the edit moved
         // them: by a verb as much as by a hand on the strip
-        if self.ruler_marks() != marks {
+        if marks.is_some_and(|marks| marks != self.ruler_marks()) {
             corrections.extend(self.marks_corrections());
         }
-        corrections.extend(self.panels_corrections());
+        corrections.extend(self.panels_reached(reach));
         (None, corrections)
+    }
+
+    /// What edits written as `payloads` reach.
+    fn reach_of<'a>(&self, payloads: impl Iterator<Item = &'a Opaque>) -> Reach {
+        let multitrack = self.multitrack();
+        payloads
+            .map(
+                |payload| match clausters_document::multitrack::edit::intent_of(payload) {
+                    Some(intent) => Reach::of(&intent, &multitrack),
+                    None => Reach::ALL,
+                },
+            )
+            .fold(Reach::NONE, Reach::with)
+    }
+
+    /// **What the multitrack's widget shows of what `reach` reaches**: the
+    /// whole of what the window does not draw by itself, or the few props a
+    /// value is in.
+    fn reached(&self, widget: i32, drawn: Drawn, reach: Reach) -> Map<String, Value> {
+        match drawn {
+            _ if !reach.picture => {
+                let table = self.sources_table();
+                let look = Look {
+                    rate: self.rate,
+                    sources: &table,
+                    policies: Default::default(),
+                };
+                projection::reached(&self.multitrack(), &look, reach)
+            }
+            Drawn::Hand => self.derived(widget),
+            Drawn::Owner => self.picture(widget),
+        }
+    }
+
+    /// [`Self::panels_corrections`], of the panels `reach` reaches: a value is
+    /// its parameter's to say, and what a panel says beside it is an effect's
+    /// readout or a box's field.
+    fn panels_reached(&self, reach: Reach) -> Vec<Correction> {
+        if reach.picture {
+            return self.panels_corrections();
+        }
+        let mut corrections = Vec::new();
+        if reach.properties {
+            corrections.extend(self.inspector_corrections());
+        }
+        if reach.effects {
+            corrections.extend(self.effects_corrections());
+        }
+        corrections
     }
 
     /// What the panels beside the multitrack show: the inspector, the
@@ -3597,7 +3627,8 @@ impl MultitrackEditor {
     fn derived(&self, widget: i32) -> Map<String, Value> {
         let picture = self.picture(widget);
         // `tracks`: the rows, with whether each one's curves are shown;
-        // `params`: the parameter each header's control shows; `folders`, `folder_sums` and `boxless`: what holds which track and
+        // `params`: the parameter each header's control shows; `silent`: what
+        // a solo or a mute elsewhere leaves unheard; `folders`, `folder_sums` and `boxless`: what holds which track and
         // which plays no regions, which a header dragged into a group or out
         // of one changes by where it lands (`routing::contain_by_place`)
         [
@@ -3606,6 +3637,7 @@ impl MultitrackEditor {
             "folder_sums",
             "boxless",
             "params",
+            "silent",
             "layers",
             "points",
             "curve_regions",
@@ -4130,6 +4162,89 @@ mod tests {
         editor.window(40, 41);
         editor.set_window(Some(39));
         editor
+    }
+
+    /// **What an edit reaches is all the window has to be told**: each value set
+    /// on a multitrack that draws a bit of everything, and what the answer says
+    /// of the multitrack's widget laid over the picture before it is the
+    /// picture after. A value is told in a few props and never the boxes.
+    #[test]
+    fn what_a_value_reaches_is_all_the_window_is_told() {
+        let mut ed = editor();
+        {
+            let curve = |id: u64, port: Value, points: usize| {
+                let mut curve = clausters_document::multitrack::Automation::new(
+                    NodeId(id),
+                    clausters_document::Opaque(port),
+                );
+                curve.visible = true;
+                curve.points = (0..points)
+                    .map(|at| clausters_document::Point {
+                        at: Second(at as f64),
+                        value: 0.5,
+                        data: clausters_document::Opaque::default(),
+                    })
+                    .collect();
+                curve
+            };
+            let verb = json!({"id": 1, "def": "verb", "values": {"room": 0.5}});
+            let mut mt = ed.multitrack();
+            let verb: clausters_document::multitrack::Effect =
+                serde_json::from_value(verb).unwrap();
+            let first = &mut mt.tracks[0];
+            first.effects.push(verb.clone());
+            first.automation = vec![
+                curve(90, json!({"port": "gain"}), 0),
+                curve(91, json!({"port": "pan"}), 2),
+                curve(92, json!({"owner": "fx/1", "port": "room"}), 0),
+            ];
+            let held = &mut first.take_lanes[0].regions[0];
+            held.fade_in = Some(clausters_document::multitrack::Fade::of(Second(0.3)));
+            held.effects.push(verb);
+            held.automation = vec![
+                curve(93, json!({"port": "gain"}), 0),
+                curve(94, json!({"port": "pan"}), 2),
+            ];
+        }
+        // the window knows what it draws
+        ed.window(40, 41);
+        let values = [
+            ("track/10/gain", 0.25),
+            ("track/20/pan", 0.5),
+            ("track/20/width", 0.5),
+            ("track/10/mute", 1.0),
+            ("track/10/solo", 1.0),
+            ("track/10/fx/1/room", 0.75),
+            ("region/12/gain", 0.5),
+            ("region/13/pan", 0.5),
+            ("region/12/mute", 1.0),
+            ("region/12/fx/1/room", 0.25),
+            ("master/gain", 0.5),
+        ];
+        for (seq, (name, value)) in (2..).zip(values) {
+            let mut window = ed.picture(40);
+            let id = i64::from(ed.parameter(name));
+            let said = ed.event(&event(id, seq, 1, "", vec![json!(value)]), seq);
+            assert!(said.changed, "{name}: {said:?}");
+            let told: Map<String, Value> = match said.answer {
+                Some(Answer::Push { corrections, .. }) => corrections
+                    .into_iter()
+                    .filter(|c| c.widget == 40)
+                    .filter_map(|c| c.props.as_object().cloned())
+                    .flatten()
+                    .collect(),
+                _ => Map::new(),
+            };
+            if !name.ends_with("solo") {
+                assert!(!told.contains_key("clips"), "{name}: the boxes again");
+                assert!(told.len() <= 3, "{name}: {:?}", told.keys());
+            }
+            window.extend(told);
+            let after = ed.picture(40);
+            for (key, value) in &after {
+                assert_eq!(window.get(key), Some(value), "{name} left {key} untold");
+            }
+        }
     }
 
     /// **A copy of boxes is the regions whole, and a paste keeps all of

@@ -39,7 +39,7 @@ use crate::takes::segments::{FadeShape, channel_map};
 
 /// **A curve over a region, on its track's frames**: one value every `step`
 /// frames from frame `at`, holding its ends -- what the region's gain follows.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Curve {
     /// Where the first value sits, in frames of the track.
     pub at: f64,
@@ -47,6 +47,15 @@ pub struct Curve {
     pub step: f64,
     /// The values.
     pub table: Arc<[f32]>,
+}
+
+/// One table held twice is the same without reading it: it is as long as its
+/// curve lasts.
+impl PartialEq for Curve {
+    fn eq(&self, other: &Self) -> bool {
+        (self.at, self.step) == (other.at, other.step)
+            && (Arc::ptr_eq(&self.table, &other.table) || self.table == other.table)
+    }
 }
 
 impl Curve {

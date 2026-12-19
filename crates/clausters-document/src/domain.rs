@@ -128,29 +128,53 @@ pub struct Edited {
 /// an ordinary list.
 pub fn edit(domain: &str, state: &Opaque, payload: &Opaque) -> Option<Edited> {
     match domain {
-        MULTITRACK => {
-            let mut multitrack: Multitrack = serde_json::from_value(state.0.clone()).ok()?;
-            let mut editing = MultitrackEdit::new(&mut multitrack);
-            let current = editing.current(payload);
-            let applied = editing.apply(payload);
-            Some(Edited {
-                state: Opaque(serde_json::to_value(&multitrack).ok()?),
-                applied: applied.applied,
-                reason: applied.reason,
-                effective: landed(applied.applied, applied.effective, payload),
-                current,
-            })
-        }
-        POINTS => {
-            let mut points: Points = serde_json::from_value(state.0.clone()).ok()?;
-            edited(&mut points, payload)
-        }
-        EVENTS => {
-            let mut events: EventSequence = serde_json::from_value(state.0.clone()).ok()?;
-            edited(&mut events, payload)
-        }
+        MULTITRACK => edited::<Multitrack>(state, payload, edit_multitrack),
+        POINTS => edited::<Points>(state, payload, edit_structure),
+        EVENTS => edited::<EventSequence>(state, payload, edit_structure),
         _ => None,
     }
+}
+
+/// What one payload came to on a structure in hand.
+struct One {
+    applied: bool,
+    reason: Option<String>,
+    effective: Option<Opaque>,
+    current: Option<Opaque>,
+}
+
+/// One edit of a multitrack in hand.
+fn edit_multitrack(multitrack: &mut Multitrack, payload: &Opaque) -> One {
+    edit_structure(&mut MultitrackEdit::new(multitrack), payload)
+}
+
+/// The two directions, in the order that makes them true: the inverse first.
+fn edit_structure<E: Editable>(structure: &mut E, payload: &Opaque) -> One {
+    let current = structure.current(payload);
+    let applied = structure.apply(payload);
+    One {
+        applied: applied.applied,
+        reason: applied.reason,
+        effective: landed(applied.applied, applied.effective, payload),
+        current,
+    }
+}
+
+/// [`edit`] over a structure read from its state and written back.
+fn edited<T: serde::de::DeserializeOwned + Serialize>(
+    state: &Opaque,
+    payload: &Opaque,
+    edit: impl Fn(&mut T, &Opaque) -> One,
+) -> Option<Edited> {
+    let mut structure: T = serde_json::from_value(state.0.clone()).ok()?;
+    let one = edit(&mut structure, payload);
+    Some(Edited {
+        state: Opaque(serde_json::to_value(&structure).ok()?),
+        applied: one.applied,
+        reason: one.reason,
+        effective: one.effective,
+        current: one.current,
+    })
 }
 
 /// One edit of a gesture that landed: the payload, and the one that puts it
@@ -200,63 +224,100 @@ pub struct Gesture {
 /// once. `None` only when [`edit`] would answer it: a vocabulary whose state
 /// does not live in a caller's hand, or a state that will not read.
 pub fn edit_all(domain: &str, state: &Opaque, payloads: &[Opaque]) -> Option<Gesture> {
-    if !matches!(domain, MULTITRACK | POINTS | EVENTS) {
-        return None;
+    match domain {
+        MULTITRACK => gesture::<Multitrack>(state, payloads, edit_multitrack),
+        POINTS => gesture::<Points>(state, payloads, edit_structure),
+        EVENTS => gesture::<EventSequence>(state, payloads, edit_structure),
+        _ => None,
     }
-    let refused = |reason: String| Gesture {
-        state: state.clone(),
-        applied: false,
-        reason: Some(reason),
-        pairs: Vec::new(),
+}
+
+/// [`edit_all`] over a structure read from its state and written back.
+fn gesture<T: Clone + serde::de::DeserializeOwned + Serialize>(
+    state: &Opaque,
+    payloads: &[Opaque],
+    edit: impl Fn(&mut T, &Opaque) -> One,
+) -> Option<Gesture> {
+    let mut held: T = serde_json::from_value(state.0.clone()).ok()?;
+    let landing = land(&mut held, payloads, edit);
+    let state = if landing.applied {
+        Opaque(serde_json::to_value(&held).ok()?)
+    } else {
+        state.clone()
     };
-    let mut held = state.clone();
+    Some(Gesture {
+        state,
+        applied: landing.applied,
+        reason: landing.reason,
+        pairs: landing.pairs,
+    })
+}
+
+/// What a gesture came to on a structure in hand.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Landing {
+    /// [`Gesture::applied`].
+    pub applied: bool,
+    /// [`Gesture::reason`].
+    pub reason: Option<String>,
+    /// [`Gesture::pairs`].
+    pub pairs: Vec<Pair>,
+}
+
+/// **[`edit_all`] on a multitrack in hand**, by the same rule: nothing of it is
+/// written out and read back, which is what an edit of one value would cost
+/// in an application, whose multitrack is its own.
+pub fn land_multitrack(multitrack: &mut Multitrack, payloads: &[Opaque]) -> Landing {
+    land(multitrack, payloads, edit_multitrack)
+}
+
+/// The payloads of one gesture onto `held`, all or none.
+fn land<T: Clone>(
+    held: &mut T,
+    payloads: &[Opaque],
+    edit: impl Fn(&mut T, &Opaque) -> One,
+) -> Landing {
+    // what a gesture refused part of the way goes back to; one edit is
+    // whole or refused by itself
+    let start = (payloads.len() > 1).then(|| held.clone());
+    let refused = |held: &mut T, reason: String| {
+        if let Some(start) = &start {
+            *held = start.clone();
+        }
+        Landing {
+            reason: Some(reason),
+            ..Landing::default()
+        }
+    };
     let mut pairs = Vec::new();
     for payload in payloads {
-        // `None` is the domain's or the state's, never a payload's: a
-        // payload the vocabulary cannot read is refused with a reason
-        let edited = edit(domain, &held, payload)?;
-        if !edited.applied {
-            match edited.reason {
-                Some(reason) => return Some(refused(reason)),
+        let one = edit(held, payload);
+        if !one.applied {
+            match one.reason {
+                Some(reason) => return refused(held, reason),
                 None => continue,
             }
         }
         pairs.push(Pair {
-            forward: edited.effective.unwrap_or_else(|| payload.clone()),
-            backward: edited.current,
+            forward: one.effective.unwrap_or_else(|| payload.clone()),
+            backward: one.current,
         });
-        held = edited.state;
     }
     if pairs.len() > 1 && pairs.iter().any(|pair| pair.backward.is_none()) {
-        return Some(refused(
-            "an edit of this gesture could not be undone with the rest, so none of it is made"
-                .into(),
-        ));
+        let reason =
+            "an edit of this gesture could not be undone with the rest, so none of it is made";
+        return refused(held, reason.into());
     }
-    Some(Gesture {
+    Landing {
         applied: !pairs.is_empty(),
-        state: held,
         reason: None,
         pairs,
-    })
+    }
 }
 
 /// The payload as it landed, where it did and it is not `payload` itself.
 fn landed(applied: bool, effective: Opaque, payload: &Opaque) -> Option<Opaque> {
     (applied && !crate::same_json(&effective.0, &payload.0)).then_some(effective)
-}
-
-/// The two directions, in the order that makes them true: the inverse first.
-fn edited<E: Editable + Serialize>(structure: &mut E, payload: &Opaque) -> Option<Edited> {
-    let current = structure.current(payload);
-    let applied = structure.apply(payload);
-    Some(Edited {
-        state: Opaque(serde_json::to_value(&*structure).ok()?),
-        applied: applied.applied,
-        reason: applied.reason,
-        effective: landed(applied.applied, applied.effective, payload),
-        current,
-    })
 }
 
 #[cfg(test)]

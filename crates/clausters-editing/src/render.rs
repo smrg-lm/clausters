@@ -73,7 +73,13 @@ pub fn takes(
     >,
 ) -> Vec<Take> {
     use clausters_document::multitrack::read;
-    let reads = read::track_reads(multitrack, rate, shapes, &Default::default());
+    let reads = read::track_reads(
+        multitrack,
+        rate,
+        shapes,
+        &Default::default(),
+        &mut Default::default(),
+    );
     read::takes(&reads)
         .into_iter()
         .map(|(reader, regions, frames, channels)| Take {

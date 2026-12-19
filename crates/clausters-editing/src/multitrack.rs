@@ -45,6 +45,7 @@ use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
+use clausters_document::multitrack::reach::Reach;
 use clausters_document::multitrack::{ChainOwner, Multitrack, picture};
 use clausters_document::{NodeId, Second, SourceId};
 
@@ -1068,6 +1069,24 @@ pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
     out.insert("colors".into(), Value::Array(colors(multitrack)));
     out.insert("targets".into(), Value::Array(targets(multitrack)));
     out.insert("notes".into(), Value::Array(notes(multitrack, look)));
+    out
+}
+
+/// **The props an edit that reaches `reach` moves**, where it does not reach the
+/// whole picture ([`Reach::picture`]): as [`props`] says each.
+pub fn reached(multitrack: &Multitrack, look: &Look<'_>, reach: Reach) -> Map<String, Value> {
+    let mut out = Map::new();
+    if reach.points {
+        let mut points = points(multitrack, look);
+        points.extend(fade_points(multitrack, look));
+        out.insert("points".into(), Value::Array(points));
+    }
+    if reach.levels {
+        out.insert("levels".into(), Value::Array(levels(multitrack)));
+    }
+    if reach.silent {
+        out.insert("silent".into(), json!(silent(multitrack)));
+    }
     out
 }
 

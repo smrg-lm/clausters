@@ -72,7 +72,14 @@ fn read(multitrack: &Multitrack, path: &str, rate: f64, frames: usize, n: usize)
             rate,
         },
     )]);
-    let track = track_reads(multitrack, SR, &shapes, &BTreeSet::new()).remove(0);
+    let track = track_reads(
+        multitrack,
+        SR,
+        &shapes,
+        &BTreeSet::new(),
+        &mut Default::default(),
+    )
+    .remove(0);
     let sources = BTreeMap::from([(
         SourceId(9),
         PlacedSource::File(TakeFile {
@@ -258,7 +265,14 @@ fn a_multitrack_plays_its_tracks_on_an_engine_it_holds() {
             rate: SR,
         },
     )]);
-    let track = track_reads(&multitrack, SR, &shapes, &BTreeSet::new()).remove(0);
+    let track = track_reads(
+        &multitrack,
+        SR,
+        &shapes,
+        &BTreeSet::new(),
+        &mut Default::default(),
+    )
+    .remove(0);
     let sources = BTreeMap::from([(
         SourceId(9),
         PlacedSource::File(TakeFile {
@@ -942,7 +956,14 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             rate: SR,
         },
     )]);
-    let track = track_reads(&multitrack, SR, &shapes, &BTreeSet::new()).remove(0);
+    let track = track_reads(
+        &multitrack,
+        SR,
+        &shapes,
+        &BTreeSet::new(),
+        &mut Default::default(),
+    )
+    .remove(0);
     assert!(track.regions.is_empty(), "the region is read apart");
     let (placed, frames) = track.apart[0].clone();
     let sources = BTreeMap::from([(
@@ -1110,7 +1131,14 @@ fn a_region_s_pan_is_heard_through_a_take_of_its_own() {
             rate: SR,
         },
     )]);
-    let track = track_reads(&multitrack, SR, &shapes, &BTreeSet::new()).remove(0);
+    let track = track_reads(
+        &multitrack,
+        SR,
+        &shapes,
+        &BTreeSet::new(),
+        &mut Default::default(),
+    )
+    .remove(0);
     assert!(track.regions.is_empty(), "the region is read apart");
     let (placed, frames) = track.apart[0].clone();
     let sources = BTreeMap::from([(

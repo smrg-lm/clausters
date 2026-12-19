@@ -468,7 +468,7 @@ impl Editing {
         }
         if mutates && answer["applied"] != false {
             self.moved();
-            for corrected in self.corrections(Some(member)) {
+            for corrected in self.corrections(Some(member), None) {
                 ran.effects
                     .push(effect("echo", json!({"answer": corrected.answer})));
             }

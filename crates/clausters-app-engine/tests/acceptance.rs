@@ -300,6 +300,7 @@ fn hour_long_takes_open_on_their_peaks_and_a_comp_plays_whole() {
         SR,
         &shapes,
         &Default::default(),
+        &mut Default::default(),
     )
     .remove(0);
     let list = clausters_document::multitrack::read::PlacedList {

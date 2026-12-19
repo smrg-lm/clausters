@@ -2659,6 +2659,35 @@ option, whether it is enabled) and never a value that a parameter has,
 which `no_correction_states_the_value_of_a_control_that_shows_a_parameter`
 reads off a window.
 
+## An edit says what it reaches, and a curve's table is kept by what it was made of (2026-12-19)
+
+**Context.** Every edit of the multitrack made everything again: the
+picture of every box twice, the whole document written as JSON and read
+back, each track's regions read, and the plan with every curve tabulated,
+whose samples were then compared with what played to find that a fader
+had moved. Over a few curves that was most of a fader's step, at every
+step a hand made.
+
+**Decision.** The plan stays a pure function of the multitrack, and the
+tables of the plan before are an argument of it (`tables::Tables`): one is
+given again when it would be made of the same things, its points, its
+origin, its rate and, for a VCA's product or a region's gain under its
+mute, the tables it is made from. Tables are shared, and compared by that
+and never sample by sample. Beside it, the intent says what it reaches
+(`reach::Reach`), and the window is corrected, and the engine handed,
+that and no more. An intent with no answer of its own reaches everything.
+
+**Rejected.** *A value sent to the engine as its set, around the plan*: a
+second road to the same number, which the plan would have to be told of.
+*A hash of the inputs as the key*: two curves could share one, and the
+points are there to be compared. *Finding what moved by comparing the
+pictures*: they have to be built to be compared, which is the cost.
+
+**Consequence.** A prop of the picture that comes to depend on a value has
+to be in what the value reaches: the test
+`what_a_value_reaches_is_all_the_window_is_told` lays each answer over the
+picture before it and expects the picture after.
+
 ## A join renders a box no part can say, as that box read its window (2026-12-11)
 
 **Context.** A join of boxes that are not one run of one source mints a

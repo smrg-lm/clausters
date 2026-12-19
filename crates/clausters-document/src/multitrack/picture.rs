@@ -554,9 +554,23 @@ fn read_fades(
 /// two things. Everything else compares as it always did.
 fn same_points(held: &[Point<Second>], reported: &[Point<Second>]) -> bool {
     held.len() == reported.len()
-        && held.iter().zip(reported).all(|(a, b)| {
-            a.at == b.at && a.value == b.value && crate::same_json(&a.data.0, &b.data.0)
-        })
+        && held
+            .iter()
+            .zip(reported)
+            .all(|(a, b)| a.at == b.at && a.value == b.value && same_segment(&a.data.0, &b.data.0))
+}
+
+/// Whether two points start the same segment: a point that states no shape
+/// starts a straight line, which a window says of it as it draws it.
+fn same_segment(a: &Value, b: &Value) -> bool {
+    use clausters_core::math::envshape::SHAPE_LINEAR;
+    let stated = |data: &Value| {
+        let mut data = data.as_object().cloned().unwrap_or_default();
+        data.entry("shape").or_insert(SHAPE_LINEAR.into());
+        data.entry("curve").or_insert(0.0.into());
+        Value::Object(data)
+    };
+    crate::same_json(a, b) || crate::same_json(&stated(a), &stated(b))
 }
 
 /// A row as a hand left it -- what [`read_rows`] is given, and the same shape

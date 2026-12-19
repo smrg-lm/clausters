@@ -110,7 +110,12 @@ impl Editing {
         if !self.place(member, Second(at), track, &placed, None, label, ran) {
             return Err("the sources were not placed".into());
         }
-        self.sound(member, tracks, ids);
+        self.sound(
+            member,
+            tracks,
+            clausters_document::multitrack::reach::Reach::ALL,
+            ids,
+        );
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);
@@ -272,7 +277,12 @@ impl Editing {
             // the files are the multitrack's sources, on no track yet
             self.moved();
         }
-        self.sound(member, tracks, ids);
+        self.sound(
+            member,
+            tracks,
+            clausters_document::multitrack::reach::Reach::ALL,
+            ids,
+        );
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);

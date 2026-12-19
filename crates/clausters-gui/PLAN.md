@@ -1862,6 +1862,20 @@ every caller of what it replaces.
   is recorded here, native and in a page. An offline render, which plans once,
   answers the same plan bit for bit.
 
+  **As it landed, but for its measures.** The tables are kept by curve with
+  what they were made of (`multitrack::tables`), a region's gain under its mute
+  among them. A gesture lands on the multitrack in hand
+  (`domain::land_multitrack`), by the one function `edit_all` is over too. What
+  an edit reaches is `multitrack::reach::Reach`: the window is told a value's few
+  props, the engine is asked for the plan alone, and a window over another
+  structure is told the version. The counts are tests: a step of a level makes
+  no table, hands over no take, asks for one set and answers with nothing to
+  correct; an edit of a curve makes one table and one buffer. A mark it found:
+  a mute or a solo made by hand left what it silenced drawn as it was, and a
+  curve whose points state no shape was rewritten whole by a gesture on another.
+  **Left:** the two measures, before and after, native
+  (`the_time_a_step_of_a_level_takes`, in release) and in a page.
+
   **Take care.** The plan stays a pure function: the tables kept are an argument
   it is handed, and planning with none gives the same plan.
 

@@ -134,7 +134,12 @@ impl Editing {
             // the sources it made are the multitrack's all the same
             self.moved();
         }
-        self.sound(member, tracks, ids);
+        self.sound(
+            member,
+            tracks,
+            clausters_document::multitrack::reach::Reach::ALL,
+            ids,
+        );
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);

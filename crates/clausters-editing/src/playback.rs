@@ -29,6 +29,7 @@ use clausters_core::wire::osc::OscType;
 use clausters_document::multitrack::Multitrack;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
+use clausters_document::multitrack::tables::Tables;
 use clausters_document::{NodeId, SourceId};
 use serde_json::{Value, json};
 
@@ -66,10 +67,11 @@ impl Synced {
         rate: f64,
         voiced: &BTreeSet<NodeId>,
         defs: &HashMap<String, nodes::EffectDef>,
+        tables: &mut Tables,
     ) -> (nodes::Plan, Vec<(String, u64)>) {
         let mut plan = match &self.feeds {
-            Some(feeds) => nodes::plan_fed(&self.multitrack, rate, voiced, feeds),
-            None => nodes::plan_voiced(&self.multitrack, rate, &self.sources, voiced),
+            Some(feeds) => nodes::plan_fed(&self.multitrack, rate, voiced, feeds, tables),
+            None => nodes::plan_voiced(&self.multitrack, rate, &self.sources, voiced, tables),
         };
         let left = plan.fit_effects(defs);
         (plan, left)
@@ -137,6 +139,9 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// **The effects the last plan left out**, by holder and id: a def the
     /// store does not hold, or one as wide as nothing its bus is.
     unplayed: Vec<(String, u64)>,
+    /// **The tables of its curves**, kept from a plan to the next, which makes
+    /// the ones that moved ([`Tables`]).
+    tables: Tables,
 }
 
 impl MultitrackPlayback {
@@ -170,6 +175,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             passed: false,
             effect_defs: HashMap::new(),
             unplayed: Vec::new(),
+            tables: Tables::default(),
         }
     }
 
@@ -280,7 +286,8 @@ impl<M: Medium> MultitrackPlayback<M> {
         let (Some(synced), Some(transport)) = (&self.synced, self.transport.get()) else {
             return Ok(Vec::new());
         };
-        let (plan, unplayed) = synced.plan(self.rate, &self.voiced, &self.effect_defs);
+        let (plan, unplayed) =
+            synced.plan(self.rate, &self.voiced, &self.effect_defs, &mut self.tables);
         self.unplayed = unplayed;
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
         self.applier.apply(ops, ids)
@@ -366,11 +373,10 @@ impl<M: Medium> MultitrackPlayback<M> {
     ) -> Result<Vec<Step>, IdError> {
         self.rate = rate;
         let transport = self.transport.alloc(ids)?;
-        let (plan, unplayed) = synced.plan(rate, &self.voiced, &self.effect_defs);
+        let (plan, unplayed) = synced.plan(rate, &self.voiced, &self.effect_defs, &mut self.tables);
         self.unplayed = unplayed;
         let ops = self.instance.reconcile(&plan, synced.gain, transport);
-        let multitrack = synced.multitrack.clone();
-        let multitrack = &multitrack;
+        let now = synced.multitrack.end().0;
         self.synced = Some(synced);
         let mut steps = self.applier.apply(ops, ids)?;
         // **The transport's ramp**, so a stop rolls the tracks out while the
@@ -385,7 +391,6 @@ impl<M: Medium> MultitrackPlayback<M> {
         // takes an end marker with it when the contents grow past one
         // (`End::carried`). Not on the first sync: a marker read with the
         // multitrack was put where it is against these same contents.
-        let now = multitrack.end().0;
         if self.measured {
             self.end = self.end.carried(self.content_end, now);
         }
@@ -393,6 +398,11 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.content_end = now;
         steps.extend(self.remark());
         Ok(steps)
+    }
+
+    /// The tables its curves are heard through, as the last plan left them.
+    pub fn tables(&self) -> &Tables {
+        &self.tables
     }
 
     /// **Where a pass ends** ([`End`]): open by default, or where the last

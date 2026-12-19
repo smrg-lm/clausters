@@ -32,6 +32,7 @@ use super::{Caller, Editing, Member, MemberId, Raised, Ran};
 use crate::multitrack::editor::{FileChange, Kind, TransportVerb};
 use crate::takes::{HeldList, HeldTake};
 use crate::turn::Event;
+use clausters_document::multitrack::reach::Reach;
 use clausters_document::multitrack::read::PlacedList;
 
 /// **One multitrack member's playback**, and what its tracks' readers were
@@ -44,6 +45,11 @@ pub(super) struct Tracks {
     /// its readers play.
     taken: HashMap<NodeId, (Vec<PlacedRegion>, PlannedFeed)>,
     revision: u64,
+    /// The tables of the regions' gains those were read with.
+    read_tables: clausters_document::multitrack::tables::Tables,
+    /// **Whether the engine plays all of it**, so an edit may make again only
+    /// what it reaches.
+    sounded: bool,
     /// **A save this turn handed to storage**: the turn's end is that
     /// storage's, when it lands, not the turn's own.
     storing: bool,
@@ -97,9 +103,19 @@ impl Tracks {
             playback,
             taken: HashMap::new(),
             revision: 0,
+            read_tables: Default::default(),
+            sounded: false,
             storing: false,
             plugin_nodes: HashMap::new(),
         })
+    }
+}
+
+#[cfg(test)]
+impl Tracks {
+    /// How many tables its last plan and its last reading made.
+    pub(super) fn tables_made(&self) -> usize {
+        self.playback.tables().made()
     }
 }
 
@@ -371,7 +387,7 @@ impl Editing {
         };
         self.stop_multitrack(member, tracks, ids);
         if change != FileChange::Close {
-            self.sound(member, tracks, ids);
+            self.sound(member, tracks, Reach::ALL, ids);
         }
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             if let FileChange::Open(_) = change {
@@ -496,7 +512,7 @@ impl Editing {
                     self.open_document_snapshot(member, (**snapshot).clone(), caller, &mut ran);
                 if opened.is_ok() {
                     self.stop_multitrack(member, tracks, ids);
-                    self.sound(member, tracks, ids);
+                    self.sound(member, tracks, Reach::ALL, ids);
                 }
                 opened
             }
@@ -548,7 +564,7 @@ impl Editing {
                 snapshot: None,
             }
             | ActionKind::Sound => {
-                self.sound(member, tracks, ids);
+                self.sound(member, tracks, Reach::ALL, ids);
                 if matches!(action.kind, ActionKind::Open { .. })
                     && let Some(Member::Multitrack(editor)) = self.member_mut(member)
                 {
@@ -598,7 +614,7 @@ impl Editing {
                     Some(Member::Multitrack(editor)) => call.execute(editor, version),
                     _ => return refused("value", "the member is not a multitrack"),
                 };
-                self.sound(member, tracks, ids);
+                self.sound(member, tracks, Reach::ALL, ids);
                 // what the window shows changed with it: drawn again
                 if call.resyncs() {
                     ran.effects.push(effect("resync", json!({})));
@@ -671,7 +687,7 @@ impl Editing {
                 }
                 let applied = self.version != before;
                 if applied {
-                    self.sound(member, tracks, ids);
+                    self.sound(member, tracks, Reach::ALL, ids);
                     self.sound_rolls(ids);
                     ran.effects.push(effect("resync", json!({})));
                 }
@@ -804,7 +820,7 @@ impl Editing {
         if !taken {
             self.moved();
         }
-        self.sound(member, tracks, ids);
+        self.sound(member, tracks, Reach::ALL, ids);
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         Ok(answer)
@@ -929,7 +945,7 @@ impl Editing {
                 return;
             }
         }
-        self.sound(member, tracks, ids);
+        self.sound(member, tracks, Reach::ALL, ids);
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
     }
@@ -1047,7 +1063,7 @@ impl Editing {
                 }
                 let stepped = self.version != before;
                 if stepped {
-                    self.sound(member, tracks, ids);
+                    self.sound(member, tracks, Reach::ALL, ids);
                     self.sound_rolls(ids);
                     ran.effects.push(effect("resync", json!({})));
                 }
@@ -1060,7 +1076,7 @@ impl Editing {
         // **a curve made or gone changes what its parameter's views read**:
         // the window is composed again over the buses the engine made, after
         // the answer, whose corrections were read before they were made
-        let curves_moved = outcome.changed && self.sound(member, tracks, ids);
+        let curves_moved = outcome.changed && self.sound(member, tracks, outcome.reach, ids);
         // **The rules every editor plays by** (`clausters_editing::pass`),
         // read off this window's selection and position cursor
         let (range, cursor) = self.multitrack_view(member);
@@ -1233,7 +1249,7 @@ impl Editing {
         }
         ran.effects
             .push(effect("echo", json!({"answer": outcome.answer})));
-        if outcome.changed {
+        if outcome.changed && outcome.reach.picture {
             let version = self.version;
             if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
                 let settled = editor.settle(version);
@@ -1317,8 +1333,16 @@ impl Editing {
         &mut self,
         member: MemberId,
         tracks: &mut Tracks,
+        reach: Reach,
         ids: &mut IdSpaces,
     ) -> bool {
+        // **what was never sounded whole is**: an edit that found no engine, or
+        // a window that had let its multitrack go, left it unmade
+        let reach = if tracks.sounded { reach } else { Reach::ALL };
+        if !reach.sounds() {
+            return false;
+        }
+        tracks.sounded = false;
         if matches!(self.member(member), Some(Member::Multitrack(editor)) if !editor.observes_document())
         {
             return false;
@@ -1327,80 +1351,92 @@ impl Editing {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return false;
         };
-        let (shapes, sources) = editor.read_sources();
         let shared = editor.shared();
-        let reads = {
-            let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-            let reads = track_reads(&multitrack, tracks.rate, &shapes, &BTreeSet::new());
-            for read in &reads {
-                if let Some(track) = multitrack.tracks.iter_mut().find(|t| t.id == read.track)
-                    && (!read.regions.is_empty() || !read.apart.is_empty())
-                {
-                    track.channels = read.channels;
-                }
-            }
-            reads
-        };
-        let sources = Arc::new(sources);
+        let read = reach.regions.then(|| editor.read_sources());
         let Some(engine) = self.engine.as_mut() else {
             return false;
         };
-        let mut seen = BTreeSet::new();
-        // **Each track's take, and each region read apart** (one with
-        // effects, `TrackRead::apart`): a take of its own, keyed by the
-        // region, which the clip its effects are inserts on plays
-        let takes = clausters_document::multitrack::read::takes(&reads);
-        for (reader, regions, frames, channels) in takes {
-            seen.insert(reader);
-            let same = tracks
-                .taken
-                .get(&reader)
-                .is_some_and(|(held, feed)| *held == regions && feed.buffers.len() == channels);
-            if same {
-                continue;
-            }
-            tracks.revision += 1;
-            let take = HeldTake {
-                reader: reader.0,
-                revision: tracks.revision,
-                list: HeldList::Placed(PlacedList {
-                    tier: Default::default(),
-                    regions: regions.clone().into(),
-                    sources: Arc::clone(&sources),
-                    frames,
-                }),
-                channels: channels as u32,
-                rate: tracks.rate,
+        if let Some((shapes, sources)) = read {
+            let reads = {
+                let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+                let reads = track_reads(
+                    &multitrack,
+                    tracks.rate,
+                    &shapes,
+                    &BTreeSet::new(),
+                    &mut tracks.read_tables,
+                );
+                for read in &reads {
+                    if let Some(track) = multitrack.tracks.iter_mut().find(|t| t.id == read.track)
+                        && (!read.regions.is_empty() || !read.apart.is_empty())
+                    {
+                        track.channels = read.channels;
+                    }
+                }
+                reads
             };
-            // a take the engine cannot read is the engine's to say; the track
-            // plays what it played before
-            if let Ok(buffers) = engine.take(member, &take, ids) {
-                let feed = PlannedFeed {
-                    buffers,
-                    frames: frames as f64,
+            let sources = Arc::new(sources);
+            let mut seen = BTreeSet::new();
+            // **Each track's take, and each region read apart** (one with
+            // effects, `TrackRead::apart`): a take of its own, keyed by the
+            // region, which the clip its effects are inserts on plays
+            let takes = clausters_document::multitrack::read::takes(&reads);
+            for (reader, regions, frames, channels) in takes {
+                seen.insert(reader);
+                let same = tracks
+                    .taken
+                    .get(&reader)
+                    .is_some_and(|(held, feed)| *held == regions && feed.buffers.len() == channels);
+                if same {
+                    continue;
+                }
+                tracks.revision += 1;
+                let take = HeldTake {
+                    reader: reader.0,
+                    revision: tracks.revision,
+                    list: HeldList::Placed(PlacedList {
+                        tier: Default::default(),
+                        regions: regions.clone().into(),
+                        sources: Arc::clone(&sources),
+                        frames,
+                    }),
+                    channels: channels as u32,
+                    rate: tracks.rate,
                 };
-                tracks.taken.insert(reader, (regions, feed));
+                // a take the engine cannot read is the engine's to say; the track
+                // plays what it played before
+                if let Ok(buffers) = engine.take(member, &take, ids) {
+                    let feed = PlannedFeed {
+                        buffers,
+                        frames: frames as f64,
+                    };
+                    tracks.taken.insert(reader, (regions, feed));
+                }
             }
-        }
-        let gone: Vec<NodeId> = tracks
-            .taken
-            .keys()
-            .filter(|track| !seen.contains(track))
-            .copied()
-            .collect();
-        for track in gone {
-            tracks.taken.remove(&track);
-            engine.close(member, track.0, ids);
+            let gone: Vec<NodeId> = tracks
+                .taken
+                .keys()
+                .filter(|track| !seen.contains(track))
+                .copied()
+                .collect();
+            for track in gone {
+                tracks.taken.remove(&track);
+                engine.close(member, track.0, ids);
+            }
         }
         let feeds: HashMap<NodeId, PlannedFeed> = tracks
             .taken
             .iter()
             .map(|(track, (_, feed))| (*track, feed.clone()))
             .collect();
-        let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
         // **the defs its effects name, as the engine holds them**: what
         // fits a chain to the bus it is on, read only when one has any
-        let named = effect_names(&multitrack);
+        let named = if reach.chains {
+            effect_names(&multitrack)
+        } else {
+            Vec::new()
+        };
         if !named.is_empty() {
             engine.read_defs(Some(&named));
             let held = engine.defs();
@@ -1421,9 +1457,15 @@ impl Editing {
             .playback
             .sync_fed(&multitrack, tracks.rate, &feeds, 1.0, ids);
         let unplayed: Vec<(String, u64)> = tracks.playback.unplayed().to_vec();
-        restore_plugin_states(engine.as_mut(), tracks, &multitrack);
+        if reach.chains {
+            restore_plugin_states(engine.as_mut(), tracks, &multitrack);
+        }
+        drop(multitrack);
+        tracks.sounded = true;
         // **The boxes of notes**: what they play, on the transport's lane
-        if let Some(Member::Multitrack(editor)) = self.member(member) {
+        if reach.notes
+            && let Some(Member::Multitrack(editor)) = self.member(member)
+        {
             let placed = editor.placed_notes();
             let _ = tracks.playback.notes(&placed, ids);
         }
@@ -1501,7 +1543,7 @@ impl Editing {
     pub(super) fn sound_again(&mut self, members: &[MemberId], ids: &mut IdSpaces) {
         for &member in members {
             if let Some(mut tracks) = self.tracks.remove(&member) {
-                self.sound(member, &mut tracks, ids);
+                self.sound(member, &mut tracks, Reach::ALL, ids);
                 self.tracks.insert(member, tracks);
             }
         }
@@ -1521,7 +1563,7 @@ impl Editing {
             if let Some(mut tracks) = self.tracks.remove(&member) {
                 tracks.playback.forget_lost();
                 self.stop_multitrack(member, &mut tracks, ids);
-                self.sound(member, &mut tracks, ids);
+                self.sound(member, &mut tracks, Reach::ALL, ids);
                 self.tracks.insert(member, tracks);
             }
         }

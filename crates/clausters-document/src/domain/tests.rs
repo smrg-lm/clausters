@@ -253,3 +253,31 @@ fn an_edit_that_landed_as_asked_names_nothing_more() {
         assert_eq!(edited.effective, None);
     }
 }
+
+/// **A gesture on a multitrack in hand is the gesture on its state**: what
+/// lands, what puts it back and what is refused, and a refusal part of the
+/// way leaves it as it was.
+#[test]
+fn a_gesture_in_hand_is_the_one_on_its_state() {
+    let state = Opaque(serde_json::json!({"version": 1, "tracks": [
+        {"id": 10, "take_lanes": [{"id": 11}]}]}));
+    let set = |name: &str, value: f64| {
+        Opaque(serde_json::json!({"intent": "setparameters", "values": {name: value}}))
+    };
+    for payloads in [
+        vec![set("track/10/gain", 0.5)],
+        vec![set("track/10/gain", 0.5), set("track/10/pan", 0.25)],
+        vec![set("track/10/gain", 0.5), set("track/99/pan", 0.25)],
+        vec![set("track/10/gain", 1.0)],
+    ] {
+        let mut held: Multitrack = serde_json::from_value(state.0.clone()).unwrap();
+        let landing = land_multitrack(&mut held, &payloads);
+        let gesture = edit_all(MULTITRACK, &state, &payloads).unwrap();
+        assert_eq!(
+            (landing.applied, &landing.reason, &landing.pairs),
+            (gesture.applied, &gesture.reason, &gesture.pairs)
+        );
+        let there: Multitrack = serde_json::from_value(gesture.state.0).unwrap();
+        assert_eq!(held, there);
+    }
+}

@@ -122,12 +122,12 @@ pub fn folded(
 /// **The curves a holder plays**: each trim folded into the curve of its
 /// target (the trim taken away), and one with no curve beside it made a
 /// curve over `fixed`'s value for its target. What the node plan tabulates.
-pub fn played(
-    automation: &[Automation<Second>],
+pub fn played<'a>(
+    automation: &'a [Automation<Second>],
     fixed: &dyn Fn(&CurveTarget) -> f64,
-) -> Vec<Automation<Second>> {
+) -> std::borrow::Cow<'a, [Automation<Second>]> {
     if !automation.iter().any(|c| c.trim) {
-        return automation.to_vec();
+        return automation.into();
     }
     let mut out: Vec<Automation<Second>> = automation.iter().filter(|c| !c.trim).cloned().collect();
     for trim in automation.iter().filter(|c| c.trim && c.enabled) {
@@ -149,7 +149,7 @@ pub fn played(
             }
         }
     }
-    out
+    out.into()
 }
 
 /// **Trim `trim` coalesced**: its fold written into the curve of its target
@@ -271,14 +271,12 @@ mod tests {
     /// curve, and a lone trim made a curve over the strip's value.
     #[test]
     fn what_plays_is_the_trim_folded() {
-        let played = played(
-            &[
-                curve(1, "gain", false, &[(0.0, 1.0)]),
-                curve(2, "gain", true, &[(0.0, -6.0206)]),
-                curve(3, "pan", true, &[(0.0, 0.25)]),
-            ],
-            &|t| if t.port == "pan" { 0.5 } else { 1.0 },
-        );
+        let automation = [
+            curve(1, "gain", false, &[(0.0, 1.0)]),
+            curve(2, "gain", true, &[(0.0, -6.0206)]),
+            curve(3, "pan", true, &[(0.0, 0.25)]),
+        ];
+        let played = played(&automation, &|t| if t.port == "pan" { 0.5 } else { 1.0 });
         assert_eq!(played.len(), 2);
         assert!((played[0].points[0].value - 0.5).abs() < 1e-3);
         assert!(!played[1].trim);

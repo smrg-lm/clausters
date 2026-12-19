@@ -1469,7 +1469,13 @@ impl Editing {
         let mut corrections = Vec::new();
         if outcome.changed() {
             self.version = outcome.version();
-            corrections = self.corrections(Some(member));
+            // **a value is drawn by what shows it**: a window over another
+            // structure is told the version and nothing else
+            let only = match &outcome {
+                Outcome::Multitrack(o) if !o.reach.picture => Some(structure),
+                _ => None,
+            };
+            corrections = self.corrections(Some(member), only);
         }
         let mut stepped = None;
         if outcome.kind() == Kind::Step {
@@ -1544,7 +1550,7 @@ impl Editing {
         let mut corrections = Vec::new();
         if outcome.changed() {
             self.version = outcome.version();
-            corrections = self.corrections(Some(member));
+            corrections = self.corrections(Some(member), None);
         }
         let freed = self.release();
         Some(Turned {
@@ -1764,18 +1770,41 @@ impl Editing {
         self.version += 1;
         out.stepped = true;
         out.version = self.version;
-        out.corrections = self.corrections(None);
+        out.corrections = self.corrections(None, None);
         out.freed = self.release();
         out
     }
 
-    /// What every member's window but `except` is corrected with.
-    fn corrections(&mut self, except: Option<MemberId>) -> Vec<Corrected> {
+    /// What every member's window but `except` is corrected with; with `only`,
+    /// the windows over another structure are told where the version is and
+    /// draw nothing again.
+    fn corrections(
+        &mut self,
+        except: Option<MemberId>,
+        only: Option<StructureId>,
+    ) -> Vec<Corrected> {
         let version = self.version;
         let mut out = Vec::new();
+        let shown: Vec<bool> = (0..self.seats.len())
+            .map(|id| self.member_window(id as MemberId).is_some())
+            .collect();
         for (id, seat) in self.seats.iter_mut().enumerate() {
             let member = id as MemberId;
             if Some(member) == except {
+                continue;
+            }
+            if only.is_some_and(|only| only != seat.structure) {
+                if !shown[id] {
+                    continue;
+                }
+                out.push(Corrected {
+                    member,
+                    answer: Answer::Ack {
+                        seq: 0,
+                        doc_version: version,
+                        reason: None,
+                    },
+                });
                 continue;
             }
             let answer = match &mut seat.member {
