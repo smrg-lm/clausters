@@ -278,21 +278,30 @@ thread_local! {
 }
 
 /// **The suite's check of a page's working folder**: a thread finds a folder
-/// left by no tab, makes a working folder (`crate::host::workspace`),
-/// which sweeps the left one and holds its own by a Web Lock, and holds it
-/// until [`apps_folder_check_wake`] wakes it to let it go.
+/// no tab holds, makes a working folder (`crate::host::workspace`), which
+/// sweeps that one, leaves a folder no tab made and holds its own by a Web
+/// Lock, and holds it until [`apps_folder_check_wake`] wakes it to let it go.
 #[wasm_bindgen]
 pub fn apps_folder_check() -> Result<(), JsError> {
     use std::sync::atomic::Ordering;
     FOLDER_CHECKED.store(0, Ordering::Release);
     let spawned = clausters_core::platform::threads::spawn("folder-check", || {
         let held = (|| -> Result<crate::host::workspace::Workspace, String> {
-            clausters_core::platform::files::create_dir_all("clausters/work/check-left")
+            use crate::host::workspace::{MARKER, root};
+            use clausters_core::platform::files;
+            // one a tab made and left, and one no tab made
+            let (left, theirs) = (root().join("check-left"), root().join("check-theirs"));
+            files::create_dir_all(&left)
+                .and_then(|()| files::write(left.join(MARKER), []))
+                .and_then(|()| files::create_dir_all(&theirs))
                 .map_err(|e| format!("a folder left behind: {e}"))?;
             let held = crate::host::workspace::Workspace::create("check")
                 .map_err(|e| format!("the working folder: {e}"))?;
-            if clausters_core::platform::files::exists("clausters/work/check-left") {
+            if files::exists(&left) {
                 return Err("the folder no tab holds was not swept".into());
+            }
+            if !files::exists(&theirs) {
+                return Err("a folder no tab made was swept".into());
             }
             Ok(held)
         })();

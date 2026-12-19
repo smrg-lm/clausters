@@ -266,9 +266,9 @@ export function apps_folder(): string;
 
 /**
  * **The suite's check of a page's working folder**: a thread finds a folder
- * left by no tab, makes a working folder (`crate::host::workspace`),
- * which sweeps the left one and holds its own by a Web Lock, and holds it
- * until [`apps_folder_check_wake`] wakes it to let it go.
+ * no tab holds, makes a working folder (`crate::host::workspace`), which
+ * sweeps that one, leaves a folder no tab made and holds its own by a Web
+ * Lock, and holds it until [`apps_folder_check_wake`] wakes it to let it go.
  */
 export function apps_folder_check(): void;
 

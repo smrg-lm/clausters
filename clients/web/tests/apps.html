@@ -58,7 +58,7 @@
         log("files: written, sought, read, listed, moved and removed from a thread");
 
         // **A working folder is held by a Web Lock**: one no tab holds is
-        // swept as the next is made, the new one is held while it lives, and
+        // swept as the next is made, a folder no tab made stays, the new one is held while it lives, and
         // it goes, with its lock, when it is let go.
         apps.apps_folder_check();
         await until(() => apps.apps_folder_checked() !== 0, "the working folder");
@@ -72,7 +72,7 @@
         const gone = async () => {
           try {
             let dir = await navigator.storage.getDirectory();
-            for (const part of folder.split("/")) dir = await dir.getDirectoryHandle(part);
+            for (const part of folder.split("/").filter(Boolean)) dir = await dir.getDirectoryHandle(part);
             return false;
           } catch { return true; }
         };
