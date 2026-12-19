@@ -167,15 +167,19 @@ export function formatServerInfo(info: ServerInfo): string {
  * answer to {@link Server.status}.
  *
  * The reply carries exactly these fields, in this order: the four counts, the
- * two CPU meters, the two sample rates, `lateBlocks` and `starvedSamples`.
+ * two DSP load meters, the two sample rates, `lateBlocks` and
+ * `starvedSamples`.
  *
- * `avgCpu` and `peakCpu` are the audio thread's per-block processing time as a
- * **percentage of the block budget**, not of a core: the average is an
- * exponential moving average with a ~1 s time constant, the peak is the worst
- * single block **since the previous call**, so every call reports the peak of
- * its own interval and reading it resets the window. Expect the peak to sit
- * well above the average -- the callback must fit its worst block, not its
- * mean. In an offline render both measure render speed, since there is no
+ * `avgCpu` and `peakCpu` are the **DSP load** (named as scsynth's reply names
+ * its meters): the audio thread's per-block processing time as a **percentage
+ * of the block budget**, not of a core, and not the process's CPU -- a
+ * parallel group's workers, the GUI and the disk readers are not in it
+ * ({@link Server.load} says what each of those spends). It says how close the
+ * engine is to a dropout. The average is an exponential moving average with a
+ * ~1 s time constant, the peak is the worst single block **since the previous
+ * call**, so every call reports the peak of its own interval and reading it
+ * resets the window. Expect the peak to sit well above the average -- the
+ * callback must fit its worst block, not its mean. In an offline render both measure render speed, since there is no
  * callback.
  *
  * **A server with no clock reports none of the three**: `avgCpu`, `peakCpu`
@@ -578,10 +582,10 @@ export function formatServerStatus(status: ServerStatus): string {
     const drift = status.actualSampleRate === status.nominalSampleRate
         ? ""
         : ` (nominal ${g(status.nominalSampleRate)})`;
-    let cpu = NOT_TIMED;
+    let dsp = NOT_TIMED;
     if (status.avgCpu !== null && status.peakCpu !== null) {
         const late = status.lateBlocks ? `, ${status.lateBlocks} late` : "";
-        cpu = `${formatFixed(status.avgCpu, 1)}% avg, `
+        dsp = `${formatFixed(status.avgCpu, 1)}% avg, `
             + `${formatFixed(status.peakCpu, 1)}% peak${late}`;
     }
     return [
@@ -589,7 +593,7 @@ export function formatServerStatus(status: ServerStatus): string {
         `  playing ${status.synths} synths in ${status.groups} groups, ` +
             `${status.ugens} ugens`,
         `  loaded  ${status.defs} defs`,
-        `  cpu     ${cpu}`,
+        `  dsp     ${dsp}`,
         ...(status.starvedSamples ? [`  disk    ${status.starvedSamples} samples starved`] : []),
     ].join("\n");
 }

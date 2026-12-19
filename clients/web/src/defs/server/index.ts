@@ -1474,7 +1474,7 @@ export class Server {
      * order is the protocol's business, not the caller's.
      * `formatServerStatus` reads it out.
      *
-     * The peak CPU is the worst block **since the previous call**, so two
+     * The peak DSP load is the worst block **since the previous call**, so two
      * readers polling the same server each reset the other's window.
      *
      * A server with no clock -- an engine in a page -- reports the three timed

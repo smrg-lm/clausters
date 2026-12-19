@@ -604,16 +604,19 @@ class ServerStatus:
     (read-only; the result of `Server.status`).
 
     The reply carries exactly these fields, in this order: the four counts, the
-    two CPU meters, the two sample rates, ``late_blocks`` and
+    two DSP load meters, the two sample rates, ``late_blocks`` and
     ``starved_samples``.
 
-    ``avg_cpu`` and ``peak_cpu`` are the audio thread's per-block processing
-    time as a **percentage of the block budget**, not of a core: the average is
-    an exponential moving average with a ~1 s time constant, the peak is the
-    worst single block **since the previous call**, so every call reports the
-    peak of its own interval and reading it resets the window. Expect the peak
-    to sit well above the average -- the callback must fit its worst block, not
-    its mean.
+    ``avg_cpu`` and ``peak_cpu`` are the **DSP load** (named as scsynth's
+    reply names its meters): the audio thread's per-block processing time as a
+    **percentage of the block budget**, not of a core, and not the process's
+    CPU -- a parallel group's workers, the GUI and the disk readers are not in
+    it (`Server.load` says what each of those spends). It says how close the
+    engine is to a dropout. The average is an exponential moving average with
+    a ~1 s time constant, the peak is the worst single block **since the
+    previous call**, so every call reports the peak of its own interval and
+    reading it resets the window. Expect the peak to sit well above the
+    average -- the callback must fit its worst block, not its mean.
 
     ``late_blocks`` counts, cumulatively since boot, the blocks whose
     processing exceeded that budget. An occasional increment is a warning (a
@@ -661,15 +664,15 @@ class ServerStatus:
         drift = ("" if self.actual_sample_rate == self.nominal_sample_rate
                  else f" (nominal {self.nominal_sample_rate:g})")
         if self.avg_cpu is None or self.peak_cpu is None:
-            cpu = _NOT_TIMED
+            dsp = _NOT_TIMED
         else:
             late = "" if not self.late_blocks else f", {self.late_blocks} late"
-            cpu = f"{self.avg_cpu:.1f}% avg, {self.peak_cpu:.1f}% peak{late}"
+            dsp = f"{self.avg_cpu:.1f}% avg, {self.peak_cpu:.1f}% peak{late}"
         return "\n".join([
             f"server {self.actual_sample_rate:g} Hz{drift}",
             f"  playing {self.synths} synths in {self.groups} groups, "
             f"{self.ugens} ugens",
             f"  loaded  {self.defs} defs",
-            f"  cpu     {cpu}",
+            f"  dsp     {dsp}",
         ] + ([f"  disk    {self.starved_samples} samples starved"]
              if self.starved_samples else []))

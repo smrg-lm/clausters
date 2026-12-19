@@ -9,7 +9,8 @@ use crate::server::engine::Counters;
 use crate::server::meters::Meters;
 
 /// The three figures of `/server_status.reply` that come from timing a block
-/// -- average and peak CPU as percentages of the block budget, and the late
+/// -- the average and peak DSP load as percentages of the block budget (the
+/// audio thread's time per block, not the process's CPU), and the late
 /// blocks since boot -- or three nils for a server that cannot time one.
 /// Reading the peak resets its window either way.
 fn cpu_args(counters: &Counters, timed: bool) -> [OscType; 3] {
@@ -115,8 +116,8 @@ impl OscServer {
     pub(in crate::osc::server) fn send_server_status(&mut self, to: ClientId) {
         let counters = self.handle.counters();
         let num_defs = self.translator.def_count();
-        // avg/peak CPU are the engine's per-block load as a *percentage* of
-        // the block budget (scsynth's convention). Peak is per poll window:
+        // avg/peak are the engine's per-block DSP load as a *percentage* of
+        // the block budget (scsynth's convention, which calls them CPU). Peak is per poll window:
         // reading it resets it. The trailing int is the late blocks since boot,
         // our engine-side xrun proxy.
         //

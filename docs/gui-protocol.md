@@ -569,12 +569,14 @@ what marks the point on the picture (a plot's hairline and dot) is the
 view's, and the words are the bar's.
 
 **The server's state** is one of the host's own sections (`server`), at the
-bar's right end on a host with a server: its sample rate, its average load
-where it has a clock and how many synths run, with a dot that warns past 80 %
-of the block budget -- read from its `/server_status` reply, which the host
+bar's right end on a host with a server: its sample rate, its average **DSP
+load** where it has a clock (`N% DSP`: the audio thread's time per block
+against the time it has for it, which is not the process's CPU; see
+`/server_status` in [`schemas.md`](schemas.md)) and how many synths run, with
+a dot that warns past 80 % of the block budget -- read from its `/server_status` reply, which the host
 asks once a second while a bar on screen says it, and never while none does.
 **Clicking it opens every figure of that reply over the bar** -- synths,
-groups, UGens and defs loaded; the average and peak load and the late blocks
+groups, UGens and defs loaded; the average and peak DSP load and the late blocks
 ("no clock" where the server has none); the nominal and actual rates and the
 samples a disk stream starved -- a list that is read, said again as each
 reply comes while it is open.

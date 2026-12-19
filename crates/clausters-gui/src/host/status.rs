@@ -482,16 +482,17 @@ impl ServerStatus {
         })
     }
 
-    /// **What a bar says of the server**: its rate, its average load where
-    /// it has a clock, and how many synths run, with a dot that warns past
-    /// 80 percent of the block budget.
+    /// **What a bar says of the server**: its rate, its average DSP load
+    /// where it has a clock (the audio thread's time per block against its
+    /// budget, not the process's CPU), and how many synths run, with a dot
+    /// that warns past 80 percent of the block budget.
     pub fn section(&self) -> Section {
         let mut text = format!(
             "{} kHz",
             trim_zeros(&format!("{:.1}", self.nominal_sr / 1000.0))
         );
         if let Some(load) = self.avg_cpu {
-            text.push_str(&format!(" | {}% CPU", load.round() as i64));
+            text.push_str(&format!(" | {}% DSP", load.round() as i64));
         }
         let synths = self.synths;
         text.push_str(&format!(
@@ -530,8 +531,8 @@ impl ServerStatus {
             Some(("UGens", self.ugens.to_string())),
             Some(("Defs loaded", self.defs.to_string())),
             None,
-            Some(("Average CPU", percent(self.avg_cpu))),
-            Some(("Peak CPU", percent(self.peak_cpu))),
+            Some(("Average DSP load", percent(self.avg_cpu))),
+            Some(("Peak DSP load", percent(self.peak_cpu))),
             Some(("Late blocks", count(self.late_blocks))),
             None,
             Some(("Sample rate", hz(self.nominal_sr))),
@@ -843,7 +844,7 @@ mod tests {
         let s = ServerStatus::read(&reply(OscType::Float(2.6)))
             .unwrap()
             .section();
-        assert_eq!(s.text, "48 kHz | 3% CPU | 3 synths");
+        assert_eq!(s.text, "48 kHz | 3% DSP | 3 synths");
         assert_eq!(s.dot.as_deref(), Some("success"));
         let s = ServerStatus::read(&reply(OscType::Nil)).unwrap().section();
         assert_eq!(s.text, "48 kHz | 3 synths", "no clock, no load");
@@ -856,7 +857,7 @@ mod tests {
         one[6] = OscType::Double(44100.0);
         assert_eq!(
             ServerStatus::read(&one).unwrap().section().text,
-            "44.1 kHz | 0% CPU | 1 synth"
+            "44.1 kHz | 0% DSP | 1 synth"
         );
     }
 
@@ -894,8 +895,8 @@ mod tests {
                 "UGens: 40",
                 "Defs loaded: 9",
                 "-",
-                "Average CPU: 2.5%",
-                "Peak CPU: 2.5%",
+                "Average DSP load: 2.5%",
+                "Peak DSP load: 2.5%",
                 "Late blocks: 1",
                 "-",
                 "Sample rate: 48000 Hz",
@@ -904,7 +905,7 @@ mod tests {
             ]
         );
         let none = rows(&reply(OscType::Nil, OscType::Nil));
-        assert_eq!(none[5], "Average CPU: no clock");
+        assert_eq!(none[5], "Average DSP load: no clock");
         assert_eq!(none[7], "Late blocks: no clock");
         assert!(ServerStatus::read(&[OscType::Int(1)]).is_none());
     }

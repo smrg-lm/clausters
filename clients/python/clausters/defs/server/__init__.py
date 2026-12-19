@@ -957,7 +957,7 @@ class Server(ServerQueries, ServerStreams, ServerTransport, ServerMidi):
         order is the protocol's business, not the caller's.
         ``print(status)`` reads it out. Blocking, RT only.
 
-        The peak CPU is the worst block **since the previous call**, so two
+        The peak DSP load is the worst block **since the previous call**, so two
         readers polling the same server each reset the other's window.
 
         A server with no clock -- an engine in a page -- reports the three

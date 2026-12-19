@@ -1002,11 +1002,11 @@ def test_a_status_with_no_clock_has_no_cpu_figures():
     assert status.avg_cpu is None and status.peak_cpu is None
     assert status.late_blocks is None
     assert str(status).splitlines()[-1] == (
-        "  cpu     not available (this server cannot time itself)")
+        "  dsp     not available (this server cannot time itself)")
 
     iface.queue_reply("/server_status.reply", 12, 3, 2, 5, 1.5, 4.0,
                       48_000.0, 48_000.0, 2)
-    assert str(srv.status()).splitlines()[-1] == "  cpu     1.5% avg, 4.0% peak, 2 late"
+    assert str(srv.status()).splitlines()[-1] == "  dsp     1.5% avg, 4.0% peak, 2 late"
 
 
 def test_a_nil_argument_decodes_as_none_and_keeps_its_place():

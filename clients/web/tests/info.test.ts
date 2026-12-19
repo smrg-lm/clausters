@@ -282,14 +282,14 @@ test("a status with no clock has no CPU figures", async () => {
     assert.deepEqual([status.avgCpu, status.peakCpu, status.lateBlocks], [null, null, null]);
     assert.equal(
         formatServerStatus(status).split("\n").pop(),
-        "  cpu     not available (this server cannot time itself)",
+        "  dsp     not available (this server cannot time itself)",
     );
 
     carrier.answer("/server_status", replyBytes("/server_status.reply",
         [12, 3, 2, 5, 1.5, 4.125, 48000.5, 48000.5, 2]));
     assert.equal(
         formatServerStatus(await server.status()).split("\n").pop(),
-        "  cpu     1.5% avg, 4.1% peak, 2 late",
+        "  dsp     1.5% avg, 4.1% peak, 2 late",
     );
 });
 

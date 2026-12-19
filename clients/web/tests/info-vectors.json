@@ -534,7 +534,7 @@
       "actualSampleRate": 48000.0,
       "lateBlocks": 0
     },
-    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  cpu     1.5% avg, 4.0% peak"
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     1.5% avg, 4.0% peak"
   },
   {
     "kind": "status",
@@ -549,7 +549,7 @@
       "actualSampleRate": 47999.83,
       "lateBlocks": 2
     },
-    "line": "server 47999.8 Hz (nominal 48000)\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  cpu     1.5% avg, 4.0% peak, 2 late"
+    "line": "server 47999.8 Hz (nominal 48000)\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     1.5% avg, 4.0% peak, 2 late"
   },
   {
     "kind": "status",
@@ -564,7 +564,7 @@
       "actualSampleRate": 48000.0,
       "lateBlocks": 0
     },
-    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  cpu     0.2% avg, 4.2% peak"
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     0.2% avg, 4.2% peak"
   },
   {
     "kind": "status",
@@ -579,7 +579,7 @@
       "actualSampleRate": 48000.0,
       "lateBlocks": 0
     },
-    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  cpu     0.8% avg, 4.8% peak"
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     0.8% avg, 4.8% peak"
   },
   {
     "kind": "status",
@@ -594,7 +594,7 @@
       "actualSampleRate": 48000.0,
       "lateBlocks": 0
     },
-    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  cpu     0.1% avg, 100.0% peak"
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     0.1% avg, 100.0% peak"
   },
   {
     "kind": "status",
@@ -609,7 +609,7 @@
       "actualSampleRate": 48000.0,
       "lateBlocks": null
     },
-    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  cpu     not available (this server cannot time itself)"
+    "line": "server 48000 Hz\n  playing 3 synths in 2 groups, 12 ugens\n  loaded  5 defs\n  dsp     not available (this server cannot time itself)"
   },
   {
     "kind": "load",
