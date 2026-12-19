@@ -89,10 +89,6 @@ pub(crate) trait Front {
     /// How many frames the picture widget `widget_id` of window `def_id`
     /// draws, or `None` while it draws none.
     fn picture_frames(&self, def_id: i32, widget_id: i32) -> Option<usize>;
-    /// The widgets a hand is holding in this front's windows, which a value
-    /// read back must not move ([`Host::read_back`]).
-    fn held(&self) -> Vec<i32>;
-
     /// **Reads one reply from the server**: the ids and the multitrack's
     /// waiting steps hear it first, a join whose samples are there is asked
     /// for again, and a reply about a buffer lands in the trees. Answers
@@ -100,8 +96,7 @@ pub(crate) trait Front {
     fn on_server_reply(&mut self, from: Leg, msg: &OscMessage) -> bool {
         // A bound widget's value, read back: the answer is the binding's own
         // message, so it is the bindings that read it.
-        let held = self.held();
-        if let Some(roots) = self.host_mut().read_back(msg, &held) {
+        if let Some(roots) = self.host_mut().read_back(msg) {
             for def_id in roots {
                 self.redraw_window(def_id);
             }

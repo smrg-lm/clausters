@@ -1730,6 +1730,15 @@ export function view(
      */
     askClose?: boolean;
     /**
+     * **The window's owner answers every report** of its controls
+     * (`GuiHost.ack`, or `GuiHost.push` with what it has instead of the value
+     * reported): a control then keeps what the hand left until the answer
+     * comes, and an answer with no value took the one reported. Off by
+     * default, for a script that only listens: what the hand leaves is the
+     * value.
+     */
+    answers?: boolean;
+    /**
      * **An undo order of its own**, kept by the host: what a hand does to
      * the window's controls is an entry per gesture (a hold, a run of steps
      * on one control, a field's typing, a paste), whether the control is
@@ -1871,7 +1880,7 @@ export function view(
     ...children: GuiNode[]
 ): View {
     const {
-        title, flow, layout, margin, gap, cols, hug, status, statusItems, plays, keys, verbs, askClose,
+        title, flow, layout, margin, gap, cols, hug, status, statusItems, plays, keys, verbs, askClose, answers,
         history, dockPage, dockEdge, dockTab, dockFold, dockStay, dockTip, dockIcon, remember, kept, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
         ...rest
     } = options;
@@ -1895,6 +1904,7 @@ export function view(
             ["keys", keys === undefined ? undefined : [...keys]],
             ["verbs", verbs === undefined ? undefined : { ...verbs }],
             ["ask_close", flag(askClose)],
+            ["answers", flag(answers)],
             ["history", flag(history)],
             ["dock_page", dockPage],
             ["dock_edge", dockEdge],

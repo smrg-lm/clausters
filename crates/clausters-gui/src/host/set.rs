@@ -236,6 +236,7 @@ impl Host {
         // tree is let go: the widget, or all of the window for a style that
         // cascades down it
         let mut damaged = None;
+        let answers = self.answers(id);
         if let Some(root) = self.registry.root_of(id)
             && let Some(tree) = self.window_defs.get_mut(&root)
         {
@@ -247,8 +248,21 @@ impl Host {
             if let Some(widget) = tree.find_mut(id) {
                 is_timeline = widget.is_timeline();
                 span_before = widget.kind.content_span();
+                // **What it is the control of is stated, and it is told what
+                // that shows** (`parameters`): nothing moves under a hand, or
+                // under the bus that drives it
+                let shown = widget.kind.controls();
+                let mut states = None;
                 for (k, v) in &props {
-                    if !(is_timeline && concerns::is_timeline_key(k)) {
+                    if let widget::WidgetKind::Custom(el) = &mut widget.kind
+                        && el.states(k)
+                    {
+                        if self.parameters.state(id, &mut **el, k, v) {
+                            states = Some(k);
+                            // rows hold more than the values they state
+                            changed |= el.value_prop().is_none() && fresh.contains(k);
+                        }
+                    } else if !(is_timeline && concerns::is_timeline_key(k)) {
                         let fresh = fresh.contains(k);
                         live &= !fresh
                             || matches!(
@@ -272,7 +286,18 @@ impl Host {
                     }
                 }
                 if let widget::WidgetKind::Custom(el) = &mut widget.kind {
+                    self.parameters
+                        .set(id, &mut **el, states.is_some(), answers);
                     opened = el.take_opened();
+                }
+                if let Some(k) = states
+                    && widget.kind.controls() != shown
+                {
+                    changed = true;
+                    live &= matches!(
+                        &widget.kind,
+                        widget::WidgetKind::Custom(el) if el.live_prop(k)
+                    );
                 }
             }
             // A style change re-resolves the window's theme references -- the

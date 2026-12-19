@@ -19,7 +19,7 @@ use crate::host::graphics::controls::knob_h;
 use crate::host::pointer::Pointer;
 use crate::host::widget::Range;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, Verb,
+    Claim, Control, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
 };
 use crate::host::widget::size::{Natural, body_inset};
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
@@ -69,8 +69,23 @@ impl Element for Knob {
         &["value"]
     }
 
-    fn steps(&self) -> &'static [&'static str] {
-        if self.drag.held() { &["value"] } else { &[] }
+    fn value_prop(&self) -> Option<&'static str> {
+        Some("value")
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        control::controls(&self.range)
+    }
+
+    /// A drag under way goes on over a window defined again.
+    fn carry_view(&mut self, from: &dyn Element) {
+        if let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Knob>()) {
+            self.drag = was.drag.clone();
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
@@ -189,10 +204,6 @@ impl Element for Knob {
 
     fn needs(&self) -> Needs {
         control::needs(&self.range)
-    }
-
-    fn tick(&mut self, live: &Live) -> bool {
-        control::follow(&mut self.range, live, self.drag.held())
     }
 
     fn accepts_focus(&self) -> bool {

@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex};
 
 use clausters_app_engine::AppEngine;
 use clausters_editing::conversation::Answer;
+use clausters_editing::parameter::Waiting;
 use serde_json::{Value, json};
 
 use super::audio_app::{
@@ -176,6 +177,14 @@ impl BusSource for EngineSource {
 
     fn sample_clock(&self) -> f64 {
         self.0.current_samples() as f64
+    }
+
+    fn mark(&self) -> f64 {
+        self.sample_clock()
+    }
+
+    fn passed(&self, mark: f64) -> bool {
+        seams::block_passed(self.sample_clock(), mark)
     }
 
     fn transport_position(&self, transport: usize) -> f64 {
@@ -884,7 +893,11 @@ impl Host {
 
     /// **A gesture on an audio editor's window**, handed to its application.
     pub(super) fn answer_audio(&mut self, def_id: i32, message: &OscMessage) -> bool {
-        let step = self.is_step(def_id, message);
+        // what a later value of the same parameter makes moot in the queue
+        let about = match message.args.get(1) {
+            Some(OscType::Int(seq)) => self.outbox.borrow().about(*seq),
+            _ => Waiting::Act(None),
+        };
         let args: Vec<Value> = message.args.iter().map(document::atom).collect();
         let addr = message.addr.clone();
         self.audio_host()
@@ -892,36 +905,9 @@ impl Host {
                 def_id,
                 addr,
                 args,
-                step,
+                about,
             })
             .is_ok()
-    }
-
-    /// **Whether `message` is a step of a drag of a value**, which the next
-    /// one of the same widget supersedes: a report of what its element's
-    /// drag in progress writes (`Element::steps`), a number for its `value`
-    /// or a report tagged with the prop (the dial's `tracks`). A switch's or
-    /// a choice's report is an act of its own, and is never one, nor a
-    /// let-go, nor anything else the element says while it drags.
-    fn is_step(&self, def_id: i32, message: &OscMessage) -> bool {
-        let (Some(OscType::Int(widget)), Some(report)) =
-            (message.args.first(), message.args.get(3))
-        else {
-            return false;
-        };
-        let writes = |names: &[&str]| match report {
-            OscType::Float(_) | OscType::Double(_) => names.contains(&"value"),
-            OscType::String(tag) => names.contains(&tag.as_str()),
-            _ => false,
-        };
-        message.addr == protocol::GUI_EVENT
-            && self
-                .window_def(def_id)
-                .and_then(|tree| tree.find(*widget))
-                .is_some_and(|w| match &w.kind {
-                    WidgetKind::Custom(el) => writes(el.steps()),
-                    _ => false,
-                })
     }
 
     /// **One call of a client to window `def_id`'s editor**
@@ -1098,7 +1084,9 @@ impl Host {
                     }
                 }
                 FromApp::Changed { def_id, version } => self.changed_audio(def_id, version),
-                FromApp::Moved { version } => self.outbox.borrow_mut().moved(version),
+                FromApp::Moved { version } => {
+                    self.outbox.borrow_mut().moved(ack::Owner::Apps, version)
+                }
                 FromApp::Open { app, path } => {
                     if let Err(why) = self.open_app_at(&app, &path) {
                         diag::warn!("{path} did not open in the {app} application: {why}");
@@ -1537,7 +1525,7 @@ impl Host {
             } else {
                 args.extend(names.iter().cloned().map(OscType::String));
             }
-            let seq = self.outbox.borrow_mut().stamp(def_id, widget);
+            let seq = self.stamp(def_id, widget);
             let message = self.event_message(widget, seq, args);
             self.answer_audio(def_id, &message);
             effects.push(HostEffect::Redraw(def_id));

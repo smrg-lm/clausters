@@ -38,7 +38,7 @@ use crate::host::graphics::controls;
 use crate::host::graphics::textedit::{self, Caret, Steps, Unit};
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, Verb,
+    Claim, Control, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Mods, Verb,
 };
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box, label_strip, text_box};
@@ -426,6 +426,14 @@ pub(crate) fn edit_key(
 impl Element for Text {
     fn kept(&self) -> &'static [&'static str] {
         &["value"]
+    }
+
+    fn value_prop(&self) -> Option<&'static str> {
+        Some("value")
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::whole(Value::from(self.value.clone()), None, false)]
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {

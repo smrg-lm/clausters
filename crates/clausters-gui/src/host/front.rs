@@ -565,7 +565,7 @@ pub(crate) trait Front {
         let Some(kept) = self.host_mut().kept_to_tell(def) else {
             return;
         };
-        let seq = self.host().outbox.borrow_mut().stamp(def, def);
+        let seq = self.host().stamp(def, def);
         let told = self.host().event_message(def, seq, kept);
         if !self.host_mut().deliver(def, &told) {
             self.emit(def, told);

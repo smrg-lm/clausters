@@ -24,7 +24,7 @@ use crate::host::pointer::Pointer;
 use crate::host::ruler;
 use crate::host::structures::points::{self, BpfPoint};
 use crate::host::widget::element::{
-    BodyRole, Claim, Ctx, Element, Events, Input, OnAxis, Take, TimeSpace,
+    BodyRole, Claim, Control, Ctx, Element, Events, Input, OnAxis, Take, TimeSpace,
 };
 use crate::host::widget::parse::{label, number, number_f64, set_f, set_f64, set_label, truthy};
 use crate::host::widget::{EditorProps, Ruler, RulerDir, RulerY};
@@ -557,6 +557,11 @@ impl Curve {
         ))
     }
 
+    /// The points as the JSON string a set of them takes.
+    fn points_value(&self) -> Value {
+        Value::from(points::points_json(&self.points).to_string())
+    }
+
     /// The edit-back payload: the `"points"` tag plus the flat `t v shape curve`
     /// list -- the envelope's own units, which is what its owner applies.
     fn points_event(&self) -> Events {
@@ -581,6 +586,15 @@ impl Curve {
 impl Element for Curve {
     fn kept(&self) -> &'static [&'static str] {
         &[]
+    }
+
+    fn value_prop(&self) -> Option<&'static str> {
+        Some("points")
+    }
+
+    /// Every break-point of it is one value, set and reported whole.
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::whole(self.points_value(), None, false)]
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
@@ -698,10 +712,7 @@ impl Element for Curve {
         // The list as the JSON string `/gui_set points` already accepts: a
         // query gives back exactly what a set would take.
         vec![
-            (
-                "points".into(),
-                Value::from(points::points_json(&self.points).to_string()),
-            ),
+            ("points".into(), self.points_value()),
             (
                 "segment".into(),
                 Value::from(self.selected.map_or(-1, |i| i as i64)),

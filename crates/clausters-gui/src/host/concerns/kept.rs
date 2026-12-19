@@ -23,7 +23,7 @@ impl Host {
             let Some(remember) = widget.remember.as_ref().filter(|r| r.with == with) else {
                 continue;
             };
-            let mut state = widget.kept();
+            let mut state = self.kept_by(widget);
             if let Some(wid) = widget.id
                 && let Some((view, _)) = self.timeline_nav(wid)
             {

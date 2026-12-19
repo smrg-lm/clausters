@@ -305,11 +305,16 @@ fn an_owners_reason_lands_on_the_window_of_the_edit_it_answered() {
         (toggle.y + toggle.h * 0.5) as f64,
     );
     let seq = host.outbox.borrow().pending().last().unwrap().seq;
-    assert!(host.settle(crate::host::ack::Acked {
-        seq,
-        reason: Some("this toggle is the rendering, not the thing".into()),
-        ..Default::default()
-    }));
+    let owner = host.owner_of(1);
+    assert!(host.settle(
+        owner,
+        crate::host::ack::Acked {
+            seq,
+            reason: Some("this toggle is the rendering, not the thing".into()),
+            ..Default::default()
+        },
+        &mut Vec::new()
+    ));
     let statuses = host.statuses();
     let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
     assert_eq!(line.kind, Kind::Refused);

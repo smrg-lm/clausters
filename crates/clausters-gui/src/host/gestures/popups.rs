@@ -258,7 +258,8 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
                 OscType::String(verb),
                 OscType::String(file),
             ];
-            return emit(host, out, window, window, args);
+            emit(host, out, window, window, args);
+            return;
         }
         Some(EntryKind::ClearRecent(listed)) => {
             if let Ok(mut held) = host.recent.lock() {

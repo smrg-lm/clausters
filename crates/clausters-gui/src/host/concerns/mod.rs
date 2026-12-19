@@ -19,6 +19,7 @@ mod follow;
 mod kept;
 mod look;
 mod panel;
+mod parameters;
 mod popup;
 mod status;
 mod timeline;

@@ -138,11 +138,4 @@ impl<T: ServerLeg> replies::Front for T {
             }))
             .collect()
     }
-
-    fn held(&self) -> Vec<i32> {
-        self.hand_defs()
-            .into_iter()
-            .filter_map(|def| self.hand(def)?.gestures.holding())
-            .collect()
-    }
 }

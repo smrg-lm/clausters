@@ -916,20 +916,25 @@ code that keeps it lives.
 
 ## State, history and verbs
 
-- **A control under the hand follows the hand, however slow its
-  application.** A drag of a value (a fader, a knob, a number, a header's
-  dial) reports a step at every motion of the pointer, and each step is an
-  edit the application answers with the state it left. An application
-  slower than the pointer is handed only the newest step of each control
-  waiting for it, the ones it has not reached left out (the newest one's
-  answer retires them), and an answer to a step the hand has already moved
-  past never sets the control back (`docs/gui-protocol.md`, "Answering an
-  event"). So the control stands where the hand is, what is heard follows
-  it at the application's pace without queueing behind it, and the last
-  answer settles it. *(Found 2026-12-19: every fader and knob of the mixer
-  jumped under the hand, back to where it had been an answer ago, and the
-  sound trailed it by the queue of steps; worse in a page, where a step
-  costs more.)*
+- **What a control shows is the hand's while a hand is on it, then the
+  bus's that drives it, then what its owner last stated**, and no writer is
+  turned away: each writes its own layer and the first there is shows
+  (`clausters_editing::parameter`; `docs/gui-protocol.md`, "Answering an
+  event"). So a control stands where the hand is however slow its
+  application; an answer to an old step, an undo or another window's edit
+  that lands in the middle of a drag shows as the hand leaves; and a
+  control over a curve goes back to the curve with no flicker. An
+  application slower than the pointer is handed only the newest value of
+  each parameter waiting for it, whatever made it (a drag, the wheel, a
+  key), and every act (a click, a let-go, a verb) in its order. *(Found
+  2026-12-19: every fader and knob of the mixer jumped under the hand, back
+  to where it had been an answer ago, and the sound trailed it by the queue
+  of steps; and a correction in the middle of a drag could be lost for
+  good.)*
+- **An application answers every report with what it left**: one that
+  moved nothing, or that it refused, is told the panels' values as they
+  stand, since an answer that says no value took the one reported
+  (`MultitrackEditor::landed`).
 - **A script's edit corrects every panel the window composed**, as a
   history step does: the views, and the mixer, the inspector and the
   effects panel beside them, each told what the edit moved (the host's

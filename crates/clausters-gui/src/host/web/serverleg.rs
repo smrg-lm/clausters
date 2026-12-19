@@ -245,6 +245,7 @@ impl WebApp {
                         self.buses.set(*index as usize, *value);
                     }
                 }
+                self.buses.snapshot();
             }
             "/bus_tapStream.reply" => {
                 // (tap, stream position, raw LE f32 blob): the newest window

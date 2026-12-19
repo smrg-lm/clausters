@@ -23,6 +23,7 @@ mod keyboard;
 mod markers;
 mod multitrack;
 mod pane;
+mod parameters;
 mod piano_keys;
 mod plane;
 mod pointer;

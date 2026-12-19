@@ -1185,7 +1185,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
          status: bool | None = None, status_items: list | None = None,
          plays: bool | None = None,
          keys: list | str | None = None, verbs: dict | None = None,
-         ask_close: bool | None = None, activation: bool | None = None,
+         ask_close: bool | None = None, answers: bool | None = None,
+         activation: bool | None = None,
          history: bool | None = None, dock_page: str | None = None,
          dock_edge: str | None = None, dock_tab: bool | None = None,
          dock_fold: bool | None = None, dock_stay: bool | None = None,
@@ -1276,6 +1277,12 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     when the bar has one -- instead of closing it, and the owner frees the
     window once nothing is left to lose. Asked again before the owner has
     answered, it closes. Off by default.
+
+    ``answers`` says **the window's owner answers every report** of its
+    controls (`GuiHost.ack`, or `GuiHost.push` with what it has instead of the
+    value reported): a control then keeps what the hand left until the answer
+    comes, and an answer with no value took the one reported. Off by default,
+    for a script that only listens: what the hand leaves is the value.
 
     ``activation`` says **the owner is told when the window comes back** --
     it gains or loses the platform's focus, or its page is shown or hidden --
@@ -1399,6 +1406,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
         extra["plays"] = 1 if plays else 0
     if ask_close is not None:
         extra["ask_close"] = 1 if ask_close else 0
+    if answers is not None:
+        extra["answers"] = 1 if answers else 0
     if activation is not None:
         extra["activation"] = 1 if activation else 0
     if history is not None:

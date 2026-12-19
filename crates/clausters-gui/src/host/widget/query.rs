@@ -258,6 +258,12 @@ impl WidgetKind {
         own.into_iter().chain(markers).collect()
     }
 
+    /// **What this widget is the control of, as it stands**
+    /// ([`Element::controls`]).
+    pub fn controls(&self) -> Vec<super::element::Control> {
+        self.as_element().map_or_else(Vec::new, Element::controls)
+    }
+
     /// **What this widget reads from outside itself** -- the one door every tree
     /// collector asks, so none of them matches on a kind.
     ///

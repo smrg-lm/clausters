@@ -408,6 +408,24 @@ impl Default for Moved {
     }
 }
 
+impl Moved {
+    /// What moved, where it is `widget`.
+    pub(crate) fn of(widget: &Widget) -> Self {
+        if widget.kind.needs().live {
+            Self {
+                live: true,
+                ..Self::default()
+            }
+        } else {
+            Self {
+                live: false,
+                picture: true,
+                pictures: widget.id.map(|id| vec![id]),
+            }
+        }
+    }
+}
+
 impl std::ops::BitOrAssign for Moved {
     fn bitor_assign(&mut self, other: Self) {
         self.live |= other.live;
@@ -463,12 +481,7 @@ impl LiveNeeds {
 pub(crate) fn tick_tree(tree: &mut Widget, live: &super::widget::element::Live) -> Moved {
     let mut moved = Moved::default();
     if tree.kind.tick(live) {
-        if tree.kind.needs().live {
-            moved.live = true;
-        } else {
-            moved.picture = true;
-            moved.pictures = tree.id.map(|id| vec![id]);
-        }
+        moved = Moved::of(tree);
     }
     for child in &mut tree.children {
         moved |= tick_tree(child, live);
@@ -557,9 +570,19 @@ pub struct StreamedBuses {
     clocks: Mutex<(f64, HashMap<usize, f64>)>,
     /// Each transport's whole reading, from the same replies.
     readings: Mutex<HashMap<usize, TransportReading>>,
+    /// How many snapshots of the buses arrived: what orders a reading of
+    /// them, since the clock is polled apart.
+    snapshots: std::sync::atomic::AtomicU64,
 }
 
 impl StreamedBuses {
+    /// A whole snapshot of the buses arrived (`/bus_stream.reply`), each
+    /// value of it [`set`](Self::set).
+    pub fn snapshot(&self) {
+        self.snapshots
+            .fetch_add(1, std::sync::atomic::Ordering::Release);
+    }
+
     /// Stores one streamed `(busIndex, value)` pair.
     pub fn set(&self, index: usize, value: f32) {
         self.values.lock().unwrap().insert(index, value);
@@ -622,6 +645,15 @@ impl BusSource for StreamedBuses {
             .get(&index)
             .copied()
             .unwrap_or(0.0)
+    }
+
+    fn mark(&self) -> f64 {
+        self.snapshots.load(std::sync::atomic::Ordering::Acquire) as f64
+    }
+
+    /// The next snapshot to arrive was made after it.
+    fn passed(&self, mark: f64) -> bool {
+        self.mark() > mark
     }
 
     fn sample_clock(&self) -> f64 {
@@ -701,6 +733,14 @@ pub struct StreamedSource {
 impl BusSource for StreamedSource {
     fn control(&self, index: usize) -> f32 {
         self.buses.control(index)
+    }
+
+    fn mark(&self) -> f64 {
+        self.buses.mark()
+    }
+
+    fn passed(&self, mark: f64) -> bool {
+        self.buses.passed(mark)
     }
 
     fn sample_clock(&self) -> f64 {

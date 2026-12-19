@@ -58,6 +58,8 @@ pub mod motion;
 // The other way of a binding: what a bound widget writes, asked for and read
 // back onto it.
 pub(crate) mod panel;
+// The value of every control, and who is heard on it.
+pub mod parameters;
 pub mod readback;
 // A `nodetree`'s tree, asked for and read back the same way in both fronts.
 pub mod node_trees;
@@ -668,6 +670,13 @@ pub struct Host {
     /// holds the tree immutably at that point -- and a second implementation at
     /// the two fronts is exactly what the one-gesture-machine rule forbids.
     pub outbox: std::cell::RefCell<ack::Outbox>,
+    /// **The value of every control the host draws, and who writes it**
+    /// ([`parameters`]).
+    pub(crate) parameters: parameters::Parameters,
+    /// The client that defined each window, whose edits it answers.
+    pub(crate) definers: HashMap<i32, ClientId>,
+    /// The questions of the read-back that are out ([`readback`]).
+    pub(crate) questions: readback::Questions,
     /// **What each window last told its owner it keeps with the document**
     /// (`"kept"`), or was handed (its `kept` prop): told again only once it
     /// moved (`concerns::kept`).
@@ -1002,6 +1011,9 @@ impl Host {
             instance: instance::Playing::default(),
             owns_transport: false,
             outbox: Default::default(),
+            parameters: Default::default(),
+            definers: HashMap::new(),
+            questions: Default::default(),
             told_kept: HashMap::new(),
             handed_kept: HashMap::new(),
             status: Default::default(),
@@ -1144,6 +1156,7 @@ impl Host {
     pub fn focus(&mut self, def_id: i32, widget_id: i32) -> Option<i32> {
         let previous = self.focused.replace((def_id, widget_id));
         if let Some((def, _)) = previous.filter(|p| *p != (def_id, widget_id)) {
+            self.typing_over();
             // A run of keys, or a field's typing, is over as the keys leave.
             self.panel_close(def);
         }
@@ -1155,6 +1168,7 @@ impl Host {
     pub fn clear_focus(&mut self) -> Option<i32> {
         let def = self.focused.take().map(|(def_id, _)| def_id);
         if let Some(def) = def {
+            self.typing_over();
             self.panel_close(def);
         }
         def

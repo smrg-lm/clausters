@@ -1237,6 +1237,52 @@ pub struct Events {
     /// See [`Events::and_carry`]. Boxed: rare, and an `Events` rides in
     /// every press's claim, which clippy holds to a size.
     carry: Option<Box<Carry>>,
+    /// See [`Events::on_part`]. Boxed, as the carry is.
+    wrote: Option<Box<Wrote>>,
+}
+
+/// **A part of an element that is the control of several parameters**: whose
+/// it is and which of its own it is, by name (a track and a port).
+pub type ControlPart = (String, String);
+
+/// **One parameter an element is the control of**, as the element stands
+/// ([`Element::controls`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Control {
+    /// Which of its parameters, `None` for an element of one.
+    pub part: Option<ControlPart>,
+    /// The value it shows.
+    pub value: Value,
+    /// The bus that drives it; a negative one drives it and is read by
+    /// nobody (a curve that does not sound).
+    pub bus: Option<i32>,
+    /// Whether a hand moves it along a range, so of two values in a queue
+    /// the newer is the one meant; a switch's every value is an act.
+    pub continuous: bool,
+}
+
+impl Control {
+    /// An element's one value.
+    pub fn whole(value: Value, bus: Option<i32>, continuous: bool) -> Self {
+        Self {
+            part: None,
+            value,
+            bus,
+            continuous,
+        }
+    }
+}
+
+/// **What a hand did to one part of an element** ([`Events::on_part`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wrote {
+    /// The part.
+    pub part: ControlPart,
+    /// The value it put there, `None` for an act that writes none (the
+    /// let-go of a dial over a curve).
+    pub value: Option<Value>,
+    /// See [`Control::continuous`].
+    pub continuous: bool,
 }
 
 /// **The kind of a carry of files**: paths of the platform's filesystem
@@ -1505,6 +1551,14 @@ impl Events {
         self
     }
 
+    /// **Says which part of the element the report is of**, and the value
+    /// the hand put there: an element that is the control of several
+    /// parameters reports them in a list of its own, which names none.
+    pub fn on_part(mut self, wrote: Wrote) -> Self {
+        self.wrote = Some(Box::new(wrote));
+        self
+    }
+
     /// **What a target reports of a drop**: `"dropped" kind items place`,
     /// the items and the place as JSON, the place in the target's own terms
     /// (a folder's path, a second and a track).
@@ -1548,6 +1602,7 @@ impl Events {
         self.popup = other.popup.or(self.popup);
         self.command = other.command.or(self.command);
         self.carry = other.carry.or(self.carry);
+        self.wrote = other.wrote.or(self.wrote);
         self
     }
 
@@ -1585,6 +1640,11 @@ impl Events {
     /// The carry asked for, for the machine that carries it.
     pub(crate) fn take_carry(&mut self) -> Option<Carry> {
         self.carry.take().map(|carry| *carry)
+    }
+
+    /// The part the report is of, for the machine that notes it.
+    pub(crate) fn take_wrote(&mut self) -> Option<Wrote> {
+        self.wrote.take().map(|wrote| *wrote)
     }
 
     /// The list asked for, for the machine that opens it.
@@ -1977,18 +2037,41 @@ pub trait Element: fmt::Debug {
     /// names a field.
     fn kept(&self) -> &'static [&'static str];
 
-    /// **What a drag of a value in progress writes**, step by step: the
-    /// props each step reports and the next supersedes (a fader's `value`
-    /// while a hand holds it, the tracks while a header's dial turns). None
-    /// while no such drag is held, the default.
-    ///
-    /// A step is reported as often as the pointer moves, faster than an
-    /// owner that answers it with an edit can keep up with; the host leaves
-    /// out the steps an application has not reached when a later one waits
-    /// behind them, and an answer to an older step does not set these props
-    /// over the hand's ([`Host::overtaken`](crate::host::Host)).
-    fn steps(&self) -> &'static [&'static str] {
-        &[]
+    /// **The prop that is this element's value**: what a hand writes on it,
+    /// its owner states and a bus may drive (a fader's `value`, a choice's
+    /// `index`, a curve's `points`). `None`, the default, for an element
+    /// that is the control of nothing, and for one that is the control of
+    /// several ([`Element::controls`]).
+    fn value_prop(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// **Whether a set of `key` states what it is the control of**: its
+    /// value's prop, and whatever else writes it.
+    fn states(&self, key: &str) -> bool {
+        self.value_prop() == Some(key)
+    }
+
+    /// **The parameters this element is the control of**, as it stands: its
+    /// own value, or one a part for an element with several. The host keeps
+    /// each one's layers (`host::parameters`) and tells the element what to
+    /// show ([`Element::show`]); the element decides nothing of who wrote it.
+    fn controls(&self) -> Vec<Control> {
+        Vec::new()
+    }
+
+    /// **What its parameter `part` shows now**, as a value its own
+    /// [`controls`](Element::controls) or [`bus_value`](Element::bus_value) gave.
+    fn show(&mut self, _part: Option<&ControlPart>, value: &Value) {
+        if let Some(key) = self.value_prop() {
+            self.set(key, value);
+        }
+    }
+
+    /// **The value a reading of the bus that drives `part` stands for**: the
+    /// number itself, or the state or the option nearest it.
+    fn bus_value(&self, _part: Option<&ControlPart>, read: f32) -> Value {
+        Value::from(read)
     }
 
     /// **What a hand made of its view, carried across a redefine**: the

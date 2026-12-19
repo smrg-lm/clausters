@@ -286,6 +286,14 @@ impl super::super::BusSource for SharedSegment {
         SharedSegment::sample_clock(self) as f64
     }
 
+    fn mark(&self) -> f64 {
+        crate::host::BusSource::sample_clock(self)
+    }
+
+    fn passed(&self, mark: f64) -> bool {
+        crate::host::seams::block_passed(crate::host::BusSource::sample_clock(self), mark)
+    }
+
     fn transport_position(&self, transport: usize) -> f64 {
         SharedSegment::transport_position(self, transport) as f64
     }

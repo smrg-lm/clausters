@@ -121,6 +121,11 @@ pub enum WidgetKind {
         /// lose ([`Host::close_request`](crate::host::Host::close_request)).
         /// Off by default: a window closes at once.
         ask_close: bool,
+        /// The `answers` prop: **the window's owner answers every report**
+        /// (`/gui_ack`), so a control keeps the hand's value until the owner
+        /// has said what it took. Off, the default, for an owner that only
+        /// listens: what the hand leaves is the value.
+        answers: bool,
         /// The `main` prop: **the element the window's commands address**
         /// when nothing holds the focus -- a menu entry's verb, a tool's, a
         /// key's. An application names its view (the multitrack, the roll, the

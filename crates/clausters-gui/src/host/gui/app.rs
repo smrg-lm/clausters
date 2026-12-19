@@ -379,7 +379,7 @@ impl App {
             // application's, whose engine is the application's -- and the
             // segment otherwise.
             let source = self.host.source_of(*def_id).or_else(|| self.shm.clone());
-            let Some(tree) = self.host.tree_unmarked(*def_id) else {
+            let Some(ticked) = self.host.tree_ticked(*def_id) else {
                 continue;
             };
             // **No source still ticks what moves on its own**: an element
@@ -387,7 +387,7 @@ impl App {
             // asked for the tick and has to get it, with no server behind
             // the window.
             let source = source.as_deref().map(|s| (s, s.sample_rate()));
-            moved.push((*def_id, tick_live(tree, &mut ws.histories, source, dt)));
+            moved.push((*def_id, tick_live(ticked, &mut ws.histories, source, dt)));
         }
         self.refresh_slots();
         moved

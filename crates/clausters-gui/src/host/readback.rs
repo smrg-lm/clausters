@@ -21,16 +21,17 @@
 //! failure -- and no longer after its `/node_end`, so a window bound to a node
 //! not made yet, or freed, asks nothing that fails.
 //!
-//! Two widgets are left alone: the one a hand is holding, so a drag is never
-//! pulled back under it by an answer to a question asked before it moved, and
-//! the one the keyboard is in, so text being typed is not replaced. A value
-//! that is already what the widget shows changes nothing and draws nothing.
+//! An answer states the widget's value like anything else that has it
+//! ([`super::parameters`]), so it waits under a hand on the control, or a
+//! field being typed in. **One made before the last write is passed over**:
+//! it says what that write replaced ([`Questions`]). A value that is already
+//! what the widget shows changes nothing and draws nothing.
 //!
 //! Both fronts ask at the same period ([`READ_BACK_MS`]) and hand the replies
 //! here; the rule is written once.
 
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 /// How often the bound widgets of the open windows are read back, in
 /// milliseconds: often enough that a value moved elsewhere follows within a
@@ -51,6 +52,71 @@ pub fn read_form(addr: &str) -> Option<&'static str> {
         "/node_set" => Some("/synth_get"),
         "/node_setText" => Some("/synth_getText"),
         _ => None,
+    }
+}
+
+/// What a question is of: the address a binding writes, the node, the
+/// control.
+type Target = (String, i32, String);
+
+/// A control as a key, by its name or its number.
+fn named(control: &OscType) -> String {
+    match control {
+        OscType::String(name) => name.clone(),
+        other => format!("{other:?}"),
+    }
+}
+
+/// **The questions of the read-back that are out**, in the order they were
+/// asked, and when each control was last written from here: an answer carries
+/// neither, and one made before a write says what the write replaced.
+#[derive(Debug, Default)]
+pub struct Questions {
+    /// Counts every question and every write.
+    now: u64,
+    out: HashMap<Target, VecDeque<u64>>,
+    written: HashMap<Target, u64>,
+}
+
+impl Questions {
+    /// How many passes a question waits for its answer before it is taken as
+    /// lost, which a datagram can be.
+    const PASSES: usize = 3;
+
+    fn asked(&mut self, target: Target) {
+        self.now += 1;
+        let out = self.out.entry(target).or_default();
+        out.push_back(self.now);
+        if out.len() > Self::PASSES {
+            out.pop_front();
+        }
+    }
+
+    /// A binding to `addr` wrote what `prefix` names.
+    pub(super) fn wrote(&mut self, addr: &str, prefix: &[OscType]) {
+        if read_form(addr).is_none() {
+            return;
+        }
+        if let [OscType::Int(node), control] = prefix {
+            self.now += 1;
+            self.written
+                .insert((addr.to_string(), *node, named(control)), self.now);
+        }
+    }
+
+    /// An answer about `target` came: whether it says what is there now.
+    fn answered(&mut self, target: &Target) -> bool {
+        let asked = self.out.get_mut(target).and_then(VecDeque::pop_front);
+        match (asked, self.written.get(target)) {
+            (Some(asked), Some(written)) => asked > *written,
+            _ => true,
+        }
+    }
+
+    /// Node `node` ended: nothing of it is asked or written any more.
+    fn ended(&mut self, node: i32) {
+        self.out.retain(|(_, of, _), _| *of != node);
+        self.written.retain(|(_, of, _), _| *of != node);
     }
 }
 
@@ -96,8 +162,9 @@ impl Host {
     /// **The questions one read-back pass asks** for the windows in `open`:
     /// per read form and node, the controls its bindings write, each once, in
     /// batches.
-    pub fn read_back_asks(&self, open: &[i32]) -> Vec<OscMessage> {
+    pub fn read_back_asks(&mut self, open: &[i32]) -> Vec<OscMessage> {
         let mut asked: BTreeMap<(&'static str, i32), Vec<OscType>> = BTreeMap::new();
+        let mut questions = Vec::new();
         // In widget order, so a pass asks the same questions in the same
         // order whatever order the bindings were made in.
         let mut bound: Vec<_> = self.read_backs_in(open).collect();
@@ -125,6 +192,15 @@ impl Host {
                 }
                 continue;
             }
+            let writes = match read {
+                "/synth_get" => "/node_set",
+                _ => "/node_setText",
+            };
+            questions.extend(
+                controls
+                    .iter()
+                    .map(|control| (writes.to_string(), node, named(control))),
+            );
             for batch in controls.chunks(READ_BATCH) {
                 let mut args = vec![OscType::Int(node)];
                 args.extend_from_slice(batch);
@@ -134,14 +210,16 @@ impl Host {
                 });
             }
         }
+        for target in questions {
+            self.questions.asked(target);
+        }
         out
     }
 
     /// **Applies one reply of the server to the widgets bound to what it
-    /// names**, but for the widgets in `held` (a hand is on them) and the one
-    /// the keyboard is in. Answers the windows to repaint, or `None` when the
-    /// message is not the answer to a read-back.
-    pub fn read_back(&mut self, msg: &OscMessage, held: &[i32]) -> Option<Vec<i32>> {
+    /// names**: what the server has is stated. Answers the windows to
+    /// repaint, or `None` when the message is not the answer to a read-back.
+    pub fn read_back(&mut self, msg: &OscMessage) -> Option<Vec<i32>> {
         self.read_presence(msg);
         read_form(&msg.addr)?;
         let [OscType::Int(node), pairs @ ..] = msg.args.as_slice() else {
@@ -149,6 +227,12 @@ impl Host {
         };
         let mut effects = Vec::new();
         for [control, value] in pairs.as_chunks::<2>().0 {
+            if !self
+                .questions
+                .answered(&(msg.addr.clone(), *node, named(control)))
+            {
+                continue;
+            }
             let bound: Vec<i32> = self
                 .bindings
                 .iter()
@@ -162,8 +246,7 @@ impl Host {
                 .map(|(id, _)| *id)
                 .collect();
             for id in bound {
-                let typing = self.focused.is_some_and(|(_, focused)| focused == id);
-                if held.contains(&id) || typing || self.shows(id, value) {
+                if self.shows(id, value) {
                     continue;
                 }
                 if let Some(prop) = self.read_back_prop(id, value) {
@@ -205,6 +288,7 @@ impl Host {
             }
             "/node_end" => {
                 self.read_live.remove(&node);
+                self.questions.ended(node);
                 self.panels_node_ended(node);
             }
             _ => {}
@@ -305,6 +389,20 @@ mod tests {
         host.registry.get(id).unwrap().props[key].clone()
     }
 
+    /// A hand puts `value` on widget `id`, which a binding takes.
+    fn hand(host: &mut Host, id: i32, key: &str, value: Value) {
+        let tree = host.window_def_mut(1).unwrap();
+        let el = tree.find_mut(id).unwrap().kind.as_element_mut().unwrap();
+        assert!(el.set(key, &value));
+        let of = host.hand_wrote(1, id, None);
+        host.hand_sent(of, None);
+    }
+
+    /// What widget `id` shows.
+    fn shown(host: &Host, id: i32) -> Value {
+        host.live_props(id)["value"].clone()
+    }
+
     /// **One pass asks each node once per read form**, for every control
     /// bound to it, and nothing for a binding with no read form.
     #[test]
@@ -317,7 +415,7 @@ mod tests {
         let absent = (0..5)
             .map(|i| OscType::Int(if i == 0 { 1000 } else { -1 }))
             .collect();
-        assert_eq!(host.read_back(&msg("/node_query.reply", absent), &[]), None);
+        assert_eq!(host.read_back(&msg("/node_query.reply", absent)), None);
         assert_eq!(
             host.read_back_asks(&[1]),
             [query],
@@ -330,7 +428,7 @@ mod tests {
             OscType::Int(-1),
             OscType::Int(0),
         ];
-        host.read_back(&msg("/node_query.reply", there), &[]);
+        host.read_back(&msg("/node_query.reply", there));
         let asks = host.read_back_asks(&[1]);
         assert_eq!(
             asks,
@@ -344,7 +442,7 @@ mod tests {
             !host.reads_back(&[]),
             "a window closed is read back by nobody"
         );
-        host.read_back(&msg("/node_end", vec![OscType::Int(1000)]), &[]);
+        host.read_back(&msg("/node_end", vec![OscType::Int(1000)]));
         assert_eq!(
             host.read_back_asks(&[1]).len(),
             1,
@@ -352,10 +450,11 @@ mod tests {
         );
     }
 
-    /// **The answer is the binding's own message**, and it moves the widgets
-    /// bound to it -- but not the one a hand holds, nor the one being typed in.
+    /// **The answer is the binding's own message**, and it states the value of
+    /// the widgets bound to it: under a hand that holds one, and under a field
+    /// being typed in, so it shows as the hand leaves.
     #[test]
-    fn an_answer_moves_its_widgets_but_not_a_held_one() {
+    fn an_answer_states_its_widgets_under_a_hand() {
         let mut host = host();
         let s = |t: &str| OscType::String(t.into());
         let set = msg(
@@ -368,17 +467,22 @@ mod tests {
                 OscType::Float(2.0),
             ],
         );
-        assert_eq!(host.read_back(&set, &[11]), Some(vec![1]));
-        assert_eq!(prop(&host, 11, "value"), json!(440.0), "held: untouched");
+        host.parameters.hold(11);
+        hand(&mut host, 11, "value", json!(500.0));
+        assert_eq!(host.read_back(&set), Some(vec![1]));
+        assert_eq!(shown(&host, 11), json!(500.0), "the hand's");
         assert_eq!(
             prop(&host, 13, "index"),
             json!(2),
             "a choice of rows: its index"
         );
-        assert_eq!(host.read_back(&set, &[]), Some(vec![1]));
-        assert_eq!(prop(&host, 11, "value"), json!(880.0));
+        // what the hand left is what it wrote, until the server says
+        host.hand_off(11);
+        assert_eq!(shown(&host, 11), json!(500.0));
+        assert_eq!(host.read_back(&set), Some(vec![1]));
+        assert_eq!(shown(&host, 11), json!(880.0));
         assert_eq!(
-            host.read_back(&set, &[]),
+            host.read_back(&set),
             Some(vec![]),
             "nothing changed, nothing drawn"
         );
@@ -388,18 +492,50 @@ mod tests {
             vec![OscType::Int(1000), s("freq"), s("880 Hz")],
         );
         host.focused = Some((1, 12));
-        host.read_back(&text, &[]);
-        assert_eq!(prop(&host, 12, "value"), json!("440 Hz"), "being typed in");
+        hand(&mut host, 12, "value", json!("88"));
+        host.read_back(&text);
+        assert_eq!(shown(&host, 12), json!("88"), "being typed in");
         assert_eq!(
             prop(&host, 15, "text"),
             json!("880 Hz"),
             "a label: its text"
         );
         assert!(host.shows(15, &s("880 Hz")), "and it is not set again");
-        host.focused = None;
-        host.read_back(&text, &[]);
-        assert_eq!(prop(&host, 12, "value"), json!("880 Hz"));
+        host.clear_focus();
+        host.read_back(&text);
+        assert_eq!(shown(&host, 12), json!("880 Hz"));
 
-        assert_eq!(host.read_back(&msg("/bus_set", vec![]), &[]), None);
+        assert_eq!(host.read_back(&msg("/bus_set", vec![])), None);
+    }
+    /// **An answer made before a write says what the write replaced**, and is
+    /// passed over; one lost on the way holds nothing up.
+    #[test]
+    fn an_answer_older_than_the_last_write_is_passed_over() {
+        let mut host = host();
+        let s = |t: &str| OscType::String(t.into());
+        host.read_live.insert(1000);
+        let freq = |v: f32| {
+            let args = vec![OscType::Int(1000), s("freq"), OscType::Float(v)];
+            msg("/node_set", args)
+        };
+        host.read_back_asks(&[1]);
+        hand(&mut host, 11, "value", json!(500.0));
+        host.forward(11, OscType::Float(500.0), &mut Vec::new());
+        host.read_back_asks(&[1]);
+        host.read_back(&freq(440.0));
+        assert_eq!(shown(&host, 11), json!(500.0), "asked before the write");
+        host.read_back(&freq(500.0));
+        host.read_back(&freq(600.0));
+        assert_eq!(shown(&host, 11), json!(600.0));
+
+        // the answer to the first is lost, and the write after it is not
+        // waited on for ever
+        host.read_back_asks(&[1]);
+        host.forward(11, OscType::Float(600.0), &mut Vec::new());
+        for pass in 0..4 {
+            host.read_back_asks(&[1]);
+            host.read_back(&freq(700.0 + pass as f32));
+        }
+        assert_eq!(shown(&host, 11), json!(703.0));
     }
 }

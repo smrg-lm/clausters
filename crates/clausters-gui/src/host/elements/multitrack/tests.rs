@@ -1492,32 +1492,16 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
     let row = mt.tracks[0].clone();
     assert!(mt.header(&row, 200.0).dials[0].live, "drawn as it moves");
     assert!(mt.needs().buses.contains(&30), "it asks for its bus");
-    struct Curve(std::sync::atomic::AtomicU32);
-    impl crate::host::seams::BusSource for Curve {
-        fn control(&self, index: usize) -> f32 {
-            if index == 30 {
-                f32::from_bits(self.0.load(std::sync::atomic::Ordering::Relaxed))
-            } else {
-                0.0
-            }
-        }
-        fn level(&self, _bus: i32) -> f32 {
-            0.0
-        }
-    }
-    let curve = Curve(std::sync::atomic::AtomicU32::new(0.25f32.to_bits()));
-    let world = crate::host::world::World {
-        bus: Some(&curve),
-        ..Default::default()
-    };
-    let read = |mt: &Multitrack, at: f32| {
-        curve
-            .0
-            .store(at.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        mt.control_value(&row, "gain", row.gain, &world)
-    };
-    assert!((read(&mt, 0.25) - 0.25).abs() < 1e-6, "the bus, not 0.5");
-    assert!((read(&mt, 0.75) - 0.75).abs() < 1e-6);
+    let part = ("noise".to_string(), "gain".to_string());
+    let control = mt
+        .controls()
+        .into_iter()
+        .find(|c| c.part.as_ref() == Some(&part))
+        .expect("the gain's");
+    assert_eq!(control.bus, Some(30), "its curve's");
+    // what the host tells it to show, off that bus
+    mt.show(Some(&part), &serde_json::json!(0.75));
+    assert_eq!(mt.control_value(&row, "gain"), 0.75, "and not 0.5");
 
     let inp = Input {
         indent: 200.0,
@@ -1531,7 +1515,10 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
         f64::from(cell.y + cell.h * 0.5),
     );
     assert!(matches!(mt.press(on, &inp), Claim::Take(_)));
-    let turned = mt.drag((on.0, on.1 - 4.0), &inp).into_messages();
+    let mut turned = mt.drag((on.0, on.1 - 4.0), &inp);
+    let wrote = turned.take_wrote().expect("which dial it was");
+    assert_eq!(wrote.part, part);
+    let turned = turned.into_messages();
     let [turned] = turned.as_slice() else {
         panic!("one report: {turned:?}");
     };
@@ -1542,12 +1529,11 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
         panic!("a value: {turned:?}");
     };
     assert!(held > 0.75, "from where the curve had it, upward: {held}");
+    assert_eq!(wrote.value, Some(Value::from(held)));
     assert_eq!(
         mt.tracks[0].gain, 0.5,
         "the track's own level is not written"
     );
-    assert_eq!(read(&mt, 0.25), held, "the hand is what stands");
-
     let released = mt.release((on.0, on.1 - 4.0), true, &inp).into_messages();
     assert_eq!(
         released,
@@ -1556,10 +1542,6 @@ fn a_curve_moves_the_knob_and_a_hand_on_the_knob_holds_over_the_curve() {
             OscType::String("noise".into()),
             OscType::String("gain".into()),
         ]]
-    );
-    assert!(
-        (read(&mt, 0.25) - 0.25).abs() < 1e-6,
-        "and the curve's bus again"
     );
 }
 
@@ -1578,26 +1560,11 @@ fn a_mute_over_a_curve_reads_its_bus_and_a_click_switches_it() {
             "automated": ["5", "mute"],
             "reads": ["noise", "mute", 31]}"#,
     ));
-    struct On;
-    impl crate::host::seams::BusSource for On {
-        fn control(&self, index: usize) -> f32 {
-            if index == 31 { 1.0 } else { 0.0 }
-        }
-        fn level(&self, _bus: i32) -> f32 {
-            0.0
-        }
-    }
-    let world = crate::host::world::World {
-        bus: Some(&On),
-        ..Default::default()
-    };
     let row = mt.tracks[0].clone();
     assert!(mt.needs().buses.contains(&31), "it asks for its bus");
-    assert_eq!(
-        mt.control_value(&row, "mute", 0.0, &world),
-        1.0,
-        "the curve's"
-    );
+    let part = ("noise".to_string(), "mute".to_string());
+    mt.show(Some(&part), &serde_json::json!(1.0));
+    assert_eq!(mt.control_value(&row, "mute"), 1.0, "the curve's");
     let band =
         crate::host::timeline::gutter_band(mt.track_rects(rect, &Metrics::default())[0], 100.0);
     let cell = track::header_parts(band, &mt.header(&row, 100.0), &m)
@@ -3398,17 +3365,34 @@ fn the_pan_dial_turns_the_pan() {
         f64::from(cell.y + cell.h * 0.5),
     );
     assert!(matches!(mt.press(on, &inp), Claim::Take(_)));
-    let moved = mt
-        .drag((on.0, on.1 - f64::from(cell.h)), &inp)
-        .into_messages();
+    let mut moved = mt.drag((on.0, on.1 - f64::from(cell.h)), &inp);
+    // **it says which control the rows it reports are of**
+    let wrote = moved.take_wrote().expect("the pan");
+    assert_eq!(wrote.part.1, "pan");
+    assert!(wrote.continuous);
+    let moved = moved.into_messages();
     assert!(mt.tracks[0].pan > 0.0, "up turns it right");
     assert_eq!(mt.tracks[0].gain, 1.0, "and moves nothing else");
     assert_eq!(moved[0][0], OscType::String("tracks".into()));
     assert_eq!(moved[0][8], OscType::Double(f64::from(mt.tracks[0].pan)));
-    // **each turn is a step the next supersedes**, until the hand lets go
-    assert_eq!(mt.steps(), ["tracks"]);
+
+    // **the rows replaced under the hand, in another order, move no other
+    // track's dial**
+    let mut rows = mt
+        .info()
+        .into_iter()
+        .find(|(k, _)| k == "tracks")
+        .unwrap()
+        .1;
+    if let Value::Array(flat) = &mut rows {
+        let half = flat.len() / 2;
+        flat.rotate_left(half);
+    }
+    assert!(mt.set("tracks", &rows));
+    let mut turned = mt.drag((on.0, on.1 - f64::from(cell.h)), &inp);
+    assert_eq!(turned.take_wrote().unwrap().part, wrote.part);
+    assert!(mt.tracks[1].pan > 0.0 && mt.tracks[0].pan == 0.0);
     mt.release(on, true, &inp);
-    assert!(mt.steps().is_empty());
 }
 
 /// **Add track, named where it goes**: the menu's entry carries the place.

@@ -5032,6 +5032,46 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
     assert_eq!(fader.props["value"], json!(level));
 }
 
+/// **A level that moved nothing is answered with what stands**, as one that
+/// did is: an answer that says no value took the one reported, so a step that
+/// repeats the last one leaves nothing to guess.
+#[test]
+fn a_fader_s_step_that_moves_nothing_is_told_where_it_stands() {
+    let mut f = Fixture::new();
+    let measured = f.open("fader", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.drop(
+        1,
+        "sources",
+        json!([{"source": 1, "seconds": 0.1}]),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.gesture(39, 2, "toggle_panel:mixer", json!([]));
+    let fader = ids["mx:0:level"];
+    let mut said = |seq: i64, value: f64| -> Option<f64> {
+        let args = json!([fader, seq, f.editing.version, value]);
+        let ran = f.editing.start(
+            f.member,
+            &json!({"verb": "event", "addr": "/gui_event", "args": args}),
+            None,
+            &mut f.disk,
+            &mut f.ids,
+        );
+        let effects = serde_json::to_value(&ran.effects).unwrap();
+        let answer = find(&effects, &|n| n["seq"] == seq)
+            .expect("an answer")
+            .clone();
+        answer["corrections"]
+            .as_array()?
+            .iter()
+            .find(|c| c["widget"] == fader)?["props"]["value"]
+            .as_f64()
+    };
+    assert_eq!(said(3, 0.5), Some(0.5));
+    assert_eq!(said(4, 0.5), Some(0.5), "and where it stays");
+}
+
 /// **A track's write mode records a hand on its sends and its effects** as
 /// it records one on its fader: in *Touch* the send's level and the
 /// effect's control write their own curves, each pass one entry, and in

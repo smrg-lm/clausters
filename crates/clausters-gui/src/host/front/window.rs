@@ -32,6 +32,7 @@ use crate::host::gestures::GestureEffect;
 use crate::host::graphics::signal::sum::{self, OwedChunk};
 use crate::host::graphics::signal::trace::Trace;
 use crate::host::live::{self, BusHistory};
+use crate::host::parameters::Parameters;
 use crate::host::replies::PictureHold;
 use crate::host::widget::Widget;
 use crate::host::widget::element::{Live, Loaded, SlotKey, SlotKind};
@@ -538,7 +539,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
 /// own -- an indeterminate progress bar -- still moves. Answers what moved,
 /// by the layer it is drawn on.
 pub(crate) fn tick_live(
-    tree: &mut Widget,
+    (tree, parameters): (&mut Widget, &mut Parameters),
     histories: &mut HashMap<i32, BusHistory>,
     source: Option<(&dyn BusSource, f64)>,
     dt: f64,
@@ -562,7 +563,8 @@ pub(crate) fn tick_live(
         |bus, out| source.read_bus_at(bus, out),
         histories,
     );
-    live::tick_tree(
+    let mut moved = parameters.tick(tree, source);
+    moved |= live::tick_tree(
         tree,
         &Live {
             bus: Some(source),
@@ -570,7 +572,8 @@ pub(crate) fn tick_live(
             dt,
             histories,
         },
-    )
+    );
+    moved
 }
 
 #[cfg(test)]

@@ -1467,12 +1467,19 @@ The first that is present is shown. The transitions, which are the whole of it:
 | `step(value)` | Writes **hand**. The first one reports `begin` before it; a press that changes nothing reports nothing. |
 | `sent(stamp)` | Notes the stamp of the gesture's newest report. |
 | `let_go()` | Closes the gesture and reports `end` if it had begun. **hand** stays. |
-| `answered(stamp)` | Drops **hand** once the gesture is closed, `stamp` covers its newest report and, when **live** is present, a bus reading newer than the answer has arrived. |
+| `answered(stamp)` | Takes the value of the newest report `stamp` covers into **stated**, unless **live** is present; then drops **hand** once the gesture is closed, `stamp` covers its newest report and, when **live** is present, a bus reading newer than the answer has arrived. What the answer says instead is `state`d after it. |
 
 Both lost cases fall out of it. An old answer writes **stated** under the hand
 and shows as the hand leaves; an unasked push does the same. A value stated
 after the hand's last step, while the hand stood still, is what shows when it
 lets go, which is right: it is the later write.
+
+**An answer that says no value took the one reported** *(settled in `Y1`)*:
+that is what an acknowledgement alone has always meant to an owner, so an
+answer is read before its sets, and an owner that clamps, refuses or keeps
+another value says it in the same answer, for a step that moved nothing too.
+The first case of the list above is therefore the owner's to close:
+`MultitrackEditor::landed` answers an edit that moved nothing with what stands.
 
 **An authority that does not answer** (a script that only listens) cannot hold
 the hand's layer open: `let_go`, and each step that comes alone, writes
@@ -1532,7 +1539,7 @@ every caller of what it replaces.
 
 ### The milestones
 
-- ⬜ **`Y1`: every value the host shows is decided by one rule.** Nothing new
+- ✅ **`Y1`: every value the host shows is decided by one rule.** Nothing new
   for a script; the existing guards go. The wire gains one prop, `answers` on a
   def's root, stated by the applications' windows and both clients' editors.
 
@@ -1619,6 +1626,17 @@ every caller of what it replaces.
   mid-turn moves no other track's dial. A bound control sends no event, so its
   answer is the read-back, and a binding with no read form does not answer. A
   button is no parameter: its press is an act.
+
+  **As it landed.** `Parameter::new` is a control's own and reports bare
+  values; `Parameter::declared` says `begin` and `end`, which `Y2` uses.
+  `Element` says `value_prop`, `states`, `controls`, `show` and `bus_value`. A
+  bound control is the server's, so nothing waits for an answer: what it wrote
+  is its value, and `readback::Questions` passes over an answer older than the
+  last write. A field is held open by its typing only where it is bound; one
+  that reports to an owner is a gesture a keystroke, or a script that clears
+  the field it reads would not be heard. An act of a widget that is no
+  parameter (a button, a verb) bars the queue for all of them, since what it
+  acts on may be any.
 
 - ⬜ **`Y2`: a parameter is declared, shared and scripted.** The surface, in
   the protocol and both clients at once.

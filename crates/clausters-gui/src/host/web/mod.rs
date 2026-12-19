@@ -928,11 +928,15 @@ impl WebApp {
     /// Of the visible canvases: one scrolled away or in a hidden tab is read
     /// back by nobody until it is seen again.
     fn read_back_now(&mut self) {
+        let open = self.visible_defs();
+        if self.host.server().is_none() {
+            return;
+        }
+        let asks = self.host.read_back_asks(&open);
         let Some(server) = self.host.server() else {
             return;
         };
-        let open = self.visible_defs();
-        for msg in self.host.read_back_asks(&open) {
+        for msg in asks {
             let _ = server.send(msg);
         }
         // **the server, asked how it is** while a shown bar says it, on the
@@ -1014,7 +1018,7 @@ impl WebApp {
             // application's, whose engine is the application's -- and the
             // server's streams otherwise, as the desktop reads its segment.
             let own = self.host.source_of(def);
-            let Some(tree) = self.host.tree_unmarked(def) else {
+            let Some((tree, parameters)) = self.host.tree_ticked(def) else {
                 continue;
             };
             let streamed = live::StreamedSource {
@@ -1025,7 +1029,12 @@ impl WebApp {
                 Some(own) => (own, own.sample_rate()),
                 None => (&streamed, self.server_rate),
             };
-            let moved = tick_live(tree, &mut slot.histories, Some(source), dt);
+            let moved = tick_live(
+                (&mut *tree, parameters),
+                &mut slot.histories,
+                Some(source),
+                dt,
+            );
             if let Some(render) = slot.render.as_mut() {
                 extents.extend(render.fill_slots(tree));
             }

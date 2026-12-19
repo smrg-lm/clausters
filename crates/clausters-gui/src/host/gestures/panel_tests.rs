@@ -177,17 +177,14 @@ fn a_set_from_outside_is_no_entry_and_the_walk_writes_absolute() {
         from(),
     );
     // Another writer moves the parameter: a read-back answer.
-    host.read_back(
-        &OscMessage {
-            addr: "/node_set".into(),
-            args: vec![
-                OscType::Int(1001),
-                OscType::String("freq".into()),
-                OscType::Float(7.0),
-            ],
-        },
-        &[],
-    );
+    host.read_back(&OscMessage {
+        addr: "/node_set".into(),
+        args: vec![
+            OscType::Int(1001),
+            OscType::String("freq".into()),
+            OscType::Float(7.0),
+        ],
+    });
     assert_eq!(value(&host, 1, 10), 7.0);
     g.command(&mut host, &ctx, "undo");
     assert_eq!(
@@ -242,13 +239,10 @@ fn a_node_that_ended_takes_its_entries_out_of_the_walk() {
     hold(&mut g, &mut host, &ctx, 11, 10.0);
     hold(&mut g, &mut host, &ctx, 10, 390.0);
     let moved = value(&host, 1, 10);
-    host.read_back(
-        &OscMessage {
-            addr: "/node_end".into(),
-            args: vec![OscType::Int(1001)],
-        },
-        &[],
-    );
+    host.read_back(&OscMessage {
+        addr: "/node_end".into(),
+        args: vec![OscType::Int(1001)],
+    });
     // The bound control's entry is passed over: the undo reaches the other.
     g.command(&mut host, &ctx, "undo");
     assert_eq!(

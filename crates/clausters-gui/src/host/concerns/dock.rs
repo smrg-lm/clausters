@@ -70,7 +70,7 @@ impl Host {
             if self.set_menu_shown(id, want) {
                 changed.push(GestureEffect::Redraw(id));
                 if from != was {
-                    let seq = self.outbox.borrow_mut().stamp(id, id);
+                    let seq = self.stamp(id, id);
                     told.push(GestureEffect::Emit {
                         def_id: id,
                         widget_id: id,

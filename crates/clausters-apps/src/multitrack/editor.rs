@@ -2789,9 +2789,7 @@ impl MultitrackEditor {
         for widget in [self.widget, self.ruler].into_iter().flatten() {
             corrections.extend(self.resync(i64::from(widget)));
         }
-        corrections.extend(self.inspector_corrections());
-        corrections.extend(self.effects_corrections());
-        corrections.extend(self.mixer_corrections());
+        corrections.extend(self.panels_corrections());
         conversation::answer(0, version, None, corrections)
     }
 
@@ -3465,47 +3463,55 @@ impl MultitrackEditor {
             return (None, Vec::new());
         };
         if let Some(why) = gesture.reason {
-            let corrections = self
-                .widget
-                .map_or_else(Vec::new, |id| self.resync(i64::from(id)));
-            return (Some(why), corrections);
+            return (Some(why), self.standing());
         }
         let moved = gesture.applied;
-        if moved {
-            let Ok(after) = serde_json::from_value(gesture.state.0) else {
-                return (None, Vec::new());
+        // **An edit that moved nothing is answered with what stands**, since
+        // an answer that says no value took the one reported: the panels,
+        // and what a hand drew over of the multitrack
+        if !moved {
+            let mut corrections = match (drawn, before, self.widget) {
+                (Drawn::Hand, Some(before), Some(id)) => vec![Correction {
+                    widget: i64::from(id),
+                    props: Value::Object(before),
+                }],
+                _ => Vec::new(),
             };
-            *self.multitrack() = after;
-            // what a join minted is learned only once the join stands, and
-            // before its legs name what they hold
-            for pair in &gesture.pairs {
-                if let Some(source) = minted(&pair.forward.0) {
-                    self.learn(&source);
-                    out.minted.push(source);
-                }
-            }
-            // a lone edit with no inverse moves the version and leaves no
-            // entry; `edit_all` has refused one among several
-            let legs: Vec<Leg> = gesture
-                .pairs
-                .into_iter()
-                .filter_map(|pair| Some((pair.forward.0, pair.backward?.0)))
-                .map(|(forward, backward)| Leg {
-                    holds_forward: self.joins_named(&forward),
-                    holds_backward: self.joins_named(&backward),
-                    key: domain::coalesce_key(MULTITRACK, &Opaque(forward.clone()))
-                        .unwrap_or_default(),
-                    forward: json!({ "edit": forward }),
-                    backward,
-                })
-                .collect();
-            if !legs.is_empty() {
-                out.record = Some(Record { label, legs });
-            }
-            out.version += 1;
-            out.changed = true;
-            out.multitrack = serde_json::to_value(&*self.multitrack()).ok();
+            corrections.extend(self.panels_corrections());
+            return (None, corrections);
         }
+        let Ok(after) = serde_json::from_value(gesture.state.0) else {
+            return (None, Vec::new());
+        };
+        *self.multitrack() = after;
+        // what a join minted is learned only once the join stands, and
+        // before its legs name what they hold
+        for pair in &gesture.pairs {
+            if let Some(source) = minted(&pair.forward.0) {
+                self.learn(&source);
+                out.minted.push(source);
+            }
+        }
+        // a lone edit with no inverse moves the version and leaves no
+        // entry; `edit_all` has refused one among several
+        let legs: Vec<Leg> = gesture
+            .pairs
+            .into_iter()
+            .filter_map(|pair| Some((pair.forward.0, pair.backward?.0)))
+            .map(|(forward, backward)| Leg {
+                holds_forward: self.joins_named(&forward),
+                holds_backward: self.joins_named(&backward),
+                key: domain::coalesce_key(MULTITRACK, &Opaque(forward.clone())).unwrap_or_default(),
+                forward: json!({ "edit": forward }),
+                backward,
+            })
+            .collect();
+        if !legs.is_empty() {
+            out.record = Some(Record { label, legs });
+        }
+        out.version += 1;
+        out.changed = true;
+        out.multitrack = serde_json::to_value(&*self.multitrack()).ok();
         // **What the hand did not draw is told**: a gesture that applies
         // cleanly is acknowledged and the window keeps its own picture, which
         // is right for what the hand moved and wrong for what the owner works
@@ -3516,8 +3522,8 @@ impl MultitrackEditor {
         // sends the whole picture after this turn, these props with it, and a
         // second push here would only repeat them.
         let resent = self.told.as_ref().is_some_and(|told| *told != self.names());
-        let corrections = match (moved && !resent, before, self.widget) {
-            (true, Some(before), Some(id)) => {
+        let mut corrections = match (resent, before, self.widget) {
+            (false, Some(before), Some(id)) => {
                 let after = match drawn {
                     Drawn::Hand => self.derived(id),
                     Drawn::Owner => self.picture(id),
@@ -3533,18 +3539,31 @@ impl MultitrackEditor {
             }
             _ => Vec::new(),
         };
-        let mut corrections = corrections;
         // the markers and the sections the ruler names, when the edit moved
         // them: by a verb as much as by a hand on the strip
-        if moved && self.ruler_marks() != marks {
+        if self.ruler_marks() != marks {
             corrections.extend(self.marks_corrections());
         }
-        if moved {
-            corrections.extend(self.inspector_corrections());
-            corrections.extend(self.effects_corrections());
-            corrections.extend(self.mixer_corrections());
-        }
+        corrections.extend(self.panels_corrections());
         (None, corrections)
+    }
+
+    /// What the panels beside the multitrack show: the inspector, the
+    /// effects and the mixer.
+    fn panels_corrections(&self) -> Vec<Correction> {
+        let mut corrections = self.inspector_corrections();
+        corrections.extend(self.effects_corrections());
+        corrections.extend(self.mixer_corrections());
+        corrections
+    }
+
+    /// **The window as the multitrack stands**, its panels included.
+    fn standing(&mut self) -> Vec<Correction> {
+        let mut corrections = self
+            .widget
+            .map_or_else(Vec::new, |id| self.resync(i64::from(id)));
+        corrections.extend(self.panels_corrections());
+        corrections
     }
 
     /// **The props of the multitrack the owner works out rather than the hand

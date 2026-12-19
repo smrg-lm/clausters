@@ -681,6 +681,7 @@ impl Gestures {
             }
             // The hold is one entry of the window's own order, closed here.
             host.panel_gesture_over(def_id, at.id);
+            host.hand_off(at.id);
             out.push(GestureEffect::Parts(def_id));
         }
         out

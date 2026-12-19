@@ -969,11 +969,14 @@ pub const SPACING: f64 = 1.0;
 /// every application's window keeps and its children in a column, with
 /// what the application adds (`rest`, an object: its keys, its verbs, its
 /// children). Every one is told when it comes back (`activation`), which is
-/// when the files it holds are looked at on disk ([`crate::on_disk`]).
+/// when the files it holds are looked at on disk ([`crate::on_disk`]), and
+/// **answers** every report of it, so a control waits under the hand for what
+/// the application made of it (`answers`).
 pub fn window(title: &str, size: (i64, i64), rest: Value) -> Value {
     let mut window = json!({
         "type": "window",
         "activation": true,
+        "answers": true,
         "title": title,
         "w": size.0,
         "h": size.1,

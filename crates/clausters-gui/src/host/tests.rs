@@ -1581,8 +1581,9 @@ fn ack_msg(args: Vec<OscType>) -> OscPacket {
 #[test]
 fn an_acknowledgement_retires_what_it_covers_and_records_the_state() {
     let mut host = Host::new();
-    let a = host.outbox.borrow_mut().stamp(1, 10);
-    let b = host.outbox.borrow_mut().stamp(1, 11);
+    host.definers.insert(1, ClientId::Web(0));
+    let a = host.stamp(1, 10);
+    let b = host.stamp(1, 11);
 
     host.handle_packet(
         ack_msg(vec![
@@ -1601,10 +1602,9 @@ fn an_acknowledgement_retires_what_it_covers_and_records_the_state() {
     assert!(host.outbox.borrow().is_pending(1, 11));
     assert_eq!(host.outbox.borrow().pending()[0].seq, b);
 
-    let outbox = host.outbox.borrow();
-    let last = outbox.last().expect("the owner said something");
+    let last = host.last_said(1).expect("the owner said something");
     assert_eq!(last.doc_version, 7);
-    assert_eq!(outbox.generation(4), Some(2));
+    assert_eq!(last.generations.get(&4), Some(&2));
     assert_eq!(last.reason.as_deref(), Some("snapped to the grid"));
 }
 
@@ -1615,129 +1615,23 @@ fn an_acknowledgement_with_nothing_to_say_is_still_an_acknowledgement() {
     // the pending edit must still retire, or the host waits forever on an
     // answer it already has.
     let mut host = Host::new();
-    let seq = host.outbox.borrow_mut().stamp(1, 10);
+    host.definers.insert(1, ClientId::Web(0));
+    let seq = host.stamp(1, 10);
     host.handle_packet(
         ack_msg(vec![OscType::Int(seq), OscType::Int(0)]),
         ClientId::Web(0),
     );
     assert!(host.outbox.borrow().pending().is_empty());
-    assert_eq!(host.outbox.borrow().last().unwrap().reason, None);
+    assert_eq!(host.last_said(1).unwrap().reason, None);
 }
 
 #[test]
 fn a_malformed_acknowledgement_changes_nothing() {
     let mut host = Host::new();
-    host.outbox.borrow_mut().stamp(1, 10);
+    host.definers.insert(1, ClientId::Web(0));
+    host.stamp(1, 10);
     host.handle_packet(ack_msg(vec![]), ClientId::Web(0));
     assert_eq!(host.outbox.borrow().pending().len(), 1);
-}
-
-/// **An answer to an old step of a drag does not pull the fader back**
-/// *(found 2026-12-19: every fader and knob of the mixer jumped under the
-/// hand, worse in a page)*. The owner answers each step with the state it
-/// left, its value included, and the hand has moved on by the time it
-/// arrives; the answer to the newest step is the one that settles it, by
-/// either road an answer takes: a client's bundle and an application's own.
-#[test]
-fn an_answer_to_an_old_step_does_not_move_what_the_hand_moved_since() {
-    use clausters_core::wire::osc::{IMMEDIATE, OscBundle};
-    use clausters_editing::conversation::{Answer, Correction};
-
-    let mut host = Host::new();
-    host.handle_packet(
-        def_msg(
-            1,
-            r#"{"type":"window","children":[
-                {"id":10,"type":"slider","min":0.0,"max":1.0,"value":0.0},
-                {"id":11,"type":"knob","min":0.0,"max":1.0,"value":0.0}]}"#,
-        ),
-        from(),
-    );
-    let read = |host: &mut Host, id: i32, key: &str| -> Option<OscType> {
-        let out = replies(host.handle_packet(
-            OscPacket::Message(OscMessage {
-                addr: GUI_QUERY.into(),
-                args: vec![OscType::Int(id)],
-            }),
-            from(),
-        ));
-        let args = &out[0].args;
-        let at = args
-            .iter()
-            .position(|a| *a == OscType::String(key.into()))?;
-        args.get(at + 1).cloned()
-    };
-    let set = |id: i32, pairs: Vec<(&str, OscType)>| {
-        let mut args = vec![OscType::Int(id)];
-        for (key, value) in pairs {
-            args.extend([OscType::String(key.into()), value]);
-        }
-        OscPacket::Message(OscMessage {
-            addr: GUI_SET.into(),
-            args,
-        })
-    };
-    // three steps of a drag out, the hand at the third
-    let first = host.outbox.borrow_mut().stamp(1, 10);
-    let second = host.outbox.borrow_mut().stamp(1, 10);
-    let third = host.outbox.borrow_mut().stamp(1, 10);
-    host.handle_packet(set(10, vec![("value", OscType::Float(0.9))]), from());
-
-    // a client's answer to the first: the value is the hand's, the rest is set
-    host.handle_packet(
-        OscPacket::Bundle(OscBundle {
-            timetag: IMMEDIATE,
-            content: vec![
-                set(
-                    10,
-                    vec![
-                        ("value", OscType::Float(0.1)),
-                        ("label", OscType::String("Level".into())),
-                    ],
-                ),
-                set(11, vec![("value", OscType::Float(0.3))]),
-                ack_msg(vec![OscType::Int(first), OscType::Int(1)]),
-            ],
-        }),
-        from(),
-    );
-    assert_eq!(
-        read(&mut host, 10, "value"),
-        Some(OscType::Double(0.9_f32 as f64))
-    );
-    assert_eq!(
-        read(&mut host, 10, "label"),
-        Some(OscType::String("Level".into()))
-    );
-    assert_eq!(
-        read(&mut host, 11, "value"),
-        Some(OscType::Double(0.3_f32 as f64)),
-        "a control the hand is not on takes the answer"
-    );
-
-    // an application's answer to the second: the same
-    let correct = |seq: i32, value: f64| Answer::Push {
-        seq: i64::from(seq),
-        doc_version: 2,
-        reason: None,
-        corrections: vec![Correction {
-            widget: 10,
-            props: serde_json::json!({ "value": value }),
-        }],
-    };
-    host.tell(correct(second, 0.2));
-    assert_eq!(
-        read(&mut host, 10, "value"),
-        Some(OscType::Double(0.9_f32 as f64))
-    );
-
-    // the answer to the newest step settles it, a transformed value too
-    host.tell(correct(third, 0.8));
-    assert_eq!(
-        read(&mut host, 10, "value"),
-        Some(OscType::Double(0.8_f32 as f64))
-    );
-    assert!(host.outbox.borrow().pending().is_empty());
 }
 
 #[test]
@@ -1747,7 +1641,7 @@ fn freeing_a_window_drops_the_edits_it_had_in_flight() {
         def_msg(1, r#"{"type":"window","children":[]}"#),
         ClientId::Web(0),
     );
-    host.outbox.borrow_mut().stamp(1, 10);
+    host.stamp(1, 10);
     host.handle_packet(
         OscPacket::Message(OscMessage {
             addr: GUI_FREE.into(),
@@ -1770,8 +1664,8 @@ fn redefining_a_window_drops_the_edits_it_had_in_flight() {
         def_msg(1, r#"{"type":"window","children":[]}"#),
         ClientId::Web(0),
     );
-    host.outbox.borrow_mut().stamp(1, 10);
-    let other = host.outbox.borrow_mut().stamp(2, 20);
+    host.stamp(1, 10);
+    let other = host.stamp(2, 20);
     host.handle_packet(
         def_msg(1, r#"{"type":"window","children":[]}"#),
         ClientId::Web(0),

@@ -104,7 +104,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .map(parse_automated)
             .unwrap_or_default(),
         reads: parse_reads(props),
-        read_controls: std::cell::RefCell::default(),
+        shown: HashMap::new(),
         rates: parse_rates(props),
         levels: parse_levels(props),
         routes: props.get("routes").map(parse_routes).unwrap_or_default(),

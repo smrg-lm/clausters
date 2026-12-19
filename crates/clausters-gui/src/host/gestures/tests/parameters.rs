@@ -1,0 +1,374 @@
+//! **A control's value, with everyone writing it at once**: a hand, the
+//! owner's answers, unasked pushes, a bus, another owner
+//! (`crate::host::parameters`).
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::host::live::Moved;
+use crate::host::seams::BusSource;
+use clausters_core::wire::osc::{IMMEDIATE, OscBundle};
+use clausters_editing::conversation::{Answer, Correction};
+
+/// A window whose owner answers, of the children `json` lists.
+fn answering(json: &str) -> Host {
+    host_from(&format!(
+        r#"{{"type":"window","answers":true,"children":[{json}]}}"#
+    ))
+}
+
+/// A knob over the unit range: its drag is read from the press, and it stands
+/// at the middle.
+const KNOB: &str = r#"{"id":10,"type":"knob","min":0.0,"max":1.0,"value":0.5}"#;
+
+fn ctx() -> GestureCtx {
+    GestureCtx::new(1, 400, 300)
+}
+
+/// The middle of widget `id`.
+fn middle(host: &Host, id: i32) -> (f64, f64) {
+    let r = placed_rect(host, &ctx(), id);
+    (f64::from(r.x + r.w * 0.5), f64::from(r.y + r.h * 0.5))
+}
+
+/// What widget `id` shows.
+fn shown(host: &Host, id: i32, key: &str) -> Value {
+    host.live_props(id)[key].clone()
+}
+
+/// The stamp of the last event of `effects`.
+fn stamp(effects: &[GestureEffect]) -> i32 {
+    effects
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            GestureEffect::Emit { seq, .. } => Some(*seq),
+            _ => None,
+        })
+        .expect("an event")
+}
+
+fn message(addr: &str, args: Vec<OscType>) -> OscPacket {
+    OscPacket::Message(OscMessage {
+        addr: addr.into(),
+        args,
+    })
+}
+
+/// What an owner answers in one bundle: what it sets, then the stamp.
+fn answer(host: &mut Host, sets: &[(i32, &str, f32)], seq: i32, who: ClientId) {
+    let mut content: Vec<OscPacket> = sets
+        .iter()
+        .map(|(id, key, v)| {
+            let key = OscType::String((*key).into());
+            message(GUI_SET, vec![OscType::Int(*id), key, OscType::Float(*v)])
+        })
+        .collect();
+    content.push(message(
+        "/gui_ack",
+        vec![OscType::Int(seq), OscType::Int(1)],
+    ));
+    host.handle_packet(
+        OscPacket::Bundle(OscBundle {
+            timetag: IMMEDIATE,
+            content,
+        }),
+        who,
+    );
+}
+
+fn near(a: &Value, b: f64) {
+    let a = a.as_f64().unwrap();
+    assert!((a - b).abs() < 1e-6, "{a} is not {b}");
+}
+
+/// **An answer to an old step does not move what the hand moved since**, by
+/// either road an answer takes, and the rest of it is set; the answer to the
+/// newest step settles the control, a transformed value included.
+#[test]
+fn an_old_answer_waits_under_the_hand() {
+    let mut host = answering(&format!(
+        "{KNOB},{}",
+        r#"{"id":11,"type":"slider","value":0.0}"#
+    ));
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    let first = stamp(&g.drag_to(&mut host, &ctx, x, y - 10.0));
+    let second = stamp(&g.drag_to(&mut host, &ctx, x, y - 20.0));
+    let hand = shown(&host, 10, "value");
+
+    let sets = [(10, "value", 0.1), (10, "max", 2.0), (11, "value", 0.3)];
+    answer(&mut host, &sets, first, from());
+    assert_eq!(shown(&host, 10, "value"), hand, "the hand's");
+    assert_eq!(host.registry.get(10).unwrap().props["max"], json!(2.0));
+    near(&shown(&host, 11, "value"), f64::from(0.3_f32));
+
+    g.release(&mut host, &ctx, x, y - 20.0);
+    assert_eq!(shown(&host, 10, "value"), hand, "until it is answered");
+    answer(&mut host, &[(10, "value", 0.8)], second, from());
+    near(&shown(&host, 10, "value"), f64::from(0.8_f32));
+    assert!(host.outbox.borrow().pending().is_empty());
+}
+
+/// **A push nobody asked for does not move the control under the hand**, and
+/// a step answered with nothing to say was taken as it was reported.
+#[test]
+fn an_unasked_push_waits_under_the_hand() {
+    let mut host = answering(KNOB);
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    let first = stamp(&g.drag_to(&mut host, &ctx, x, y - 10.0));
+    let hand = shown(&host, 10, "value");
+    let push = |seq: i32, v: f64| Answer::Push {
+        seq: i64::from(seq),
+        doc_version: 2,
+        reason: None,
+        corrections: vec![Correction {
+            widget: 10,
+            props: json!({ "value": v }),
+        }],
+    };
+    host.tell(push(0, 0.2));
+    assert_eq!(shown(&host, 10, "value"), hand);
+    answer(&mut host, &[], first, from());
+    g.release(&mut host, &ctx, x, y - 10.0);
+    assert_eq!(shown(&host, 10, "value"), hand, "taken as reported");
+
+    // one that comes after the hand's last step is the later write, and shows
+    // as the hand leaves
+    g.press(&mut host, &ctx, x, y);
+    let last = stamp(&g.drag_to(&mut host, &ctx, x, y + 10.0));
+    answer(&mut host, &[], last, from());
+    host.tell(push(0, 0.2));
+    g.release(&mut host, &ctx, x, y + 10.0);
+    near(&shown(&host, 10, "value"), 0.2_f32.into());
+}
+
+/// **An owner that does not answer** -- a script that only listens -- leaves
+/// the hand's value where the hand left it, and any set moves it at once.
+#[test]
+fn a_script_that_only_listens_is_not_waited_for() {
+    let mut host = host_from(&format!(r#"{{"type":"window","children":[{KNOB}]}}"#));
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    g.drag_to(&mut host, &ctx, x, y - 10.0);
+    let hand = shown(&host, 10, "value");
+    g.release(&mut host, &ctx, x, y - 10.0);
+    assert_eq!(shown(&host, 10, "value"), hand);
+    let set = vec![
+        OscType::Int(10),
+        OscType::String("value".into()),
+        OscType::Float(0.25),
+    ];
+    host.handle_packet(message(GUI_SET, set), from());
+    near(&shown(&host, 10, "value"), 0.25);
+}
+
+/// **One owner's answer is of its own windows**: another client's, at a later
+/// stamp, neither retires this one's edit nor settles its control.
+#[test]
+fn another_owner_s_answer_settles_nothing_here() {
+    let mut host = answering(KNOB);
+    let other = ClientId::Web(7);
+    host.handle_packet(
+        message(
+            GUI_DEF,
+            vec![
+                OscType::Int(2),
+                OscType::String(r#"{"type":"window","answers":true,"children":[]}"#.into()),
+            ],
+        ),
+        other,
+    );
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    let mine = stamp(&g.drag_to(&mut host, &ctx, x, y - 10.0));
+    g.release(&mut host, &ctx, x, y - 10.0);
+    let theirs = host.stamp(2, 2);
+    answer(&mut host, &[], theirs, other);
+    assert!(host.outbox.borrow().is_pending(1, 10));
+    // an edit names the version of the owner it goes to
+    assert_eq!(host.event_message(10, 9, vec![]).args[2], OscType::Long(0));
+    assert_eq!(host.event_message(2, 9, vec![]).args[2], OscType::Long(1));
+    answer(&mut host, &[(10, "value", 0.1)], mine, from());
+    near(&shown(&host, 10, "value"), f64::from(0.1_f32));
+}
+
+/// **A def sent again under the hand** goes on with the drag: what it states
+/// shows once the hand's own value is answered.
+#[test]
+fn a_window_defined_again_keeps_the_drag() {
+    let mut host = answering(KNOB);
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    g.drag_to(&mut host, &ctx, x, y - 10.0);
+    let before = shown(&host, 10, "value");
+    let again = format!(r#"{{"type":"window","answers":true,"children":[{KNOB}]}}"#);
+    host.handle_packet(
+        message(GUI_DEF, vec![OscType::Int(1), OscType::String(again)]),
+        from(),
+    );
+    no_status_bar(&mut host, 1);
+    assert_eq!(shown(&host, 10, "value"), before);
+    let seq = stamp(&g.drag_to(&mut host, &ctx, x, y - 20.0));
+    let after = shown(&host, 10, "value");
+    assert!(after.as_f64() > before.as_f64(), "the same drag, further");
+    g.release(&mut host, &ctx, x, y - 20.0);
+    answer(&mut host, &[(10, "value", 0.4)], seq, from());
+    near(&shown(&host, 10, "value"), f64::from(0.4_f32));
+}
+
+/// A curve's points replaced while a hand drags one wait for the hand.
+#[test]
+fn a_curve_under_the_hand_keeps_its_points() {
+    let mut host = answering(
+        r#"{"id":10,"type":"curve","min":0.0,"max":1.0,"duration":1.0,
+            "points":[0.0,0.5,1,0.0, 0.5,0.5,1,0.0, 1.0,0.5,1,0.0]}"#,
+    );
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    g.drag_to(&mut host, &ctx, x, y - 30.0);
+    let hand = shown(&host, 10, "points");
+    set_prop(&mut host, 10, "points", "[0,0,1,0, 1,0,1,0]");
+    assert_eq!(shown(&host, 10, "points"), hand);
+    let seq = stamp(&g.release(&mut host, &ctx, x, y - 30.0));
+    assert_eq!(shown(&host, 10, "points"), hand, "reported, not answered");
+    answer(&mut host, &[], seq, from());
+    assert_eq!(shown(&host, 10, "points"), hand, "and taken");
+}
+
+/// A bus and how far the engine has run.
+struct Bus(std::sync::Mutex<(f32, f64)>);
+
+impl Bus {
+    fn new() -> Self {
+        Bus(std::sync::Mutex::new((0.0, 0.0)))
+    }
+
+    fn at(&self) -> (f32, f64) {
+        *self.0.lock().unwrap()
+    }
+}
+
+impl BusSource for Bus {
+    fn control(&self, index: usize) -> f32 {
+        if index == 7 { self.at().0 } else { 0.0 }
+    }
+    fn mark(&self) -> f64 {
+        self.at().1
+    }
+    fn passed(&self, mark: f64) -> bool {
+        crate::host::seams::block_passed(self.at().1, mark)
+    }
+}
+
+/// One tick of window 1 with the bus at `value`, some blocks on.
+fn tick(host: &mut Host, bus: &Bus, value: f32, blocks: f64) -> Moved {
+    let (_, clock) = bus.at();
+    *bus.0.lock().unwrap() = (value, clock + blocks * 64.0);
+    let (tree, parameters) = host.tree_ticked(1).unwrap();
+    parameters.tick(tree, bus)
+}
+
+/// **A control that reads a bus stands where it is**, under a hand where the
+/// hand puts it, and after it until a reading made after the owner's answer:
+/// the one under way still says what the curve did.
+#[test]
+fn a_control_that_reads_a_bus_waits_for_a_reading_after_the_answer() {
+    let bus = Bus::new();
+    let mut host = answering(r#"{"id":10,"type":"knob","value":0.2,"reads":7}"#);
+    assert!(tick(&mut host, &bus, 0.75, 10.0).live, "on its live layer");
+    near(&shown(&host, 10, "value"), 0.75);
+    assert_eq!(tick(&mut host, &bus, 0.75, 10.0), Moved::default());
+    // what its owner states is under the bus, and is what is kept of it
+    let set = vec![
+        OscType::Int(10),
+        OscType::String("value".into()),
+        OscType::Float(0.25),
+    ];
+    let drawn = host.handle_packet(message(GUI_SET, set), from());
+    assert!(drawn.is_empty(), "nothing moved: {drawn:?}");
+    near(&shown(&host, 10, "value"), 0.75);
+    assert_eq!(host.parameters.kept(10), Some(&json!(0.25)));
+
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx, x, y);
+    g.drag_to(&mut host, &ctx, x, y + 20.0);
+    let hand = shown(&host, 10, "value");
+    tick(&mut host, &bus, 0.5, 10.0);
+    assert_eq!(shown(&host, 10, "value"), hand, "the hand's");
+    let released = g.release(&mut host, &ctx, x, y + 20.0);
+    assert!(has_emit_tag(&released, 10, "release"));
+    tick(&mut host, &bus, 0.5, 10.0);
+    assert_eq!(shown(&host, 10, "value"), hand, "not answered yet");
+    answer(&mut host, &[], stamp(&released), from());
+    tick(&mut host, &bus, 0.5, 1.0);
+    tick(&mut host, &bus, 0.5, 1.0);
+    assert_eq!(shown(&host, 10, "value"), hand, "read before it");
+    tick(&mut host, &bus, 0.5, 1.0);
+    near(&shown(&host, 10, "value"), 0.5);
+
+    // with nothing driving it, it stands at what is stated
+    let set = vec![
+        OscType::Int(10),
+        OscType::String("reads".into()),
+        OscType::Int(-1),
+    ];
+    host.handle_packet(message(GUI_SET, set), from());
+    near(&shown(&host, 10, "value"), 0.25);
+}
+
+/// A switch over a bus follows the same rule: a click stands until the bus
+/// says what came of it.
+#[test]
+fn a_switch_over_a_bus_stands_where_a_click_left_it() {
+    let bus = Bus::new();
+    let mut host = answering(r#"{"id":10,"type":"toggle","value":0,"reads":7}"#);
+    tick(&mut host, &bus, 1.0, 10.0);
+    assert_eq!(shown(&host, 10, "value"), json!(true));
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let r = placed_rect(&host, &ctx, 10);
+    let at = (f64::from(r.x + 8.0), f64::from(r.y + r.h * 0.5));
+    let clicked = g.press(&mut host, &ctx, at.0, at.1);
+    g.release(&mut host, &ctx, at.0, at.1);
+    for _ in 0..40 {
+        tick(&mut host, &bus, 1.0, 10.0);
+    }
+    assert_eq!(shown(&host, 10, "value"), json!(false), "however long");
+    answer(&mut host, &[], stamp(&clicked), from());
+    tick(&mut host, &bus, 0.0, 10.0);
+    tick(&mut host, &bus, 0.0, 10.0);
+    assert_eq!(shown(&host, 10, "value"), json!(false));
+    tick(&mut host, &bus, 1.0, 10.0);
+    assert_eq!(shown(&host, 10, "value"), json!(true), "followed again");
+}
+
+/// **A queue is told what each report is**: a drag's steps, a wheel's and a
+/// key's are values, and a switch's click is an act.
+#[test]
+fn a_report_says_what_it_is_to_a_queue() {
+    use clausters_editing::parameter::Waiting;
+    let mut host = answering(&format!("{KNOB},{}", r#"{"id":11,"type":"toggle"}"#));
+    let (mut g, ctx) = (Gestures::default(), ctx());
+    let (x, y) = middle(&host, 10);
+    let turned = g.wheel(&mut host, &ctx, x, y, 1.0);
+    let about = host.outbox.borrow().about(stamp(&turned));
+    assert!(
+        matches!(&about, Waiting::State(key) if key.widget == 10),
+        "{about:?}"
+    );
+    let r = placed_rect(&host, &ctx, 11);
+    let at = (f64::from(r.x + 8.0), f64::from(r.y + r.h * 0.5));
+    let clicked = g.press(&mut host, &ctx, at.0, at.1);
+    let about = host.outbox.borrow().about(stamp(&clicked));
+    assert!(matches!(&about, Waiting::Act(Some(key)) if key.widget == 11));
+    let verb = host.stamp(1, 1);
+    assert_eq!(host.outbox.borrow().about(verb), Waiting::Act(None));
+}

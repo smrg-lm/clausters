@@ -30,20 +30,15 @@ use serde_json::Value;
 
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
-use crate::host::widget::element::{Claim, Events, Input, Key, KeyInput, Live, Mods, Needs, Verb};
+use crate::host::widget::element::{
+    Claim, Control, Events, Input, Key, KeyInput, Mods, Needs, Verb,
+};
 use crate::host::widget::{Range, parse};
 use clausters_gui_draw::rect::Rect;
 
 /// Applies one `/gui_set` key to a control's range -- the props all three share.
-///
-/// **A value sent to a control that reads a bus moves nothing**: it stands
-/// where its bus is, or where a hand holds it ([`follow`]). The owner that
-/// corrects every view after an edit sends each its value, and one over a
-/// curve would be drawn at the value the curve overrides until its bus
-/// next moved -- a fader jumping whenever another one was touched.
 pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
     match key {
-        "value" if r.reads.is_some() => v.as_f64().is_some(),
         "value" => parse::set_f(&mut r.value, v),
         "min" => parse::set_f(&mut r.min, v),
         "max" => parse::set_f(&mut r.max, v),
@@ -55,7 +50,7 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
             v.is_null() || r.default.is_some()
         }
         "reads" => {
-            r.reads = v.as_i64().filter(|bus| *bus >= 0).map(|bus| bus as i32);
+            r.reads = bus_of(v);
             v.is_null() || v.as_i64().is_some()
         }
         "label" => parse::set_label(&mut r.label, v),
@@ -83,11 +78,7 @@ pub(super) fn reset(r: &mut Range, input: &Input) -> Option<Claim> {
 /// a control drawn into the picture made every tick in which anything moved
 /// a whole frame of its window.
 pub(super) fn needs(r: &Range) -> Needs {
-    Needs {
-        buses: r.reads.into_iter().collect(),
-        live: r.reads.is_some(),
-        ..Needs::default()
-    }
+    needs_of(r.reads)
 }
 
 /// **Whether a control draws in this pass**: one that reads a bus draws all
@@ -99,92 +90,24 @@ pub(super) fn on_live_layer(reads: bool, live: bool) -> bool {
     reads == live
 }
 
-/// **How long a switch's own state stands after a hand set it** before it
-/// follows its bus again, in seconds: the owner's answer moves the bus to
-/// it well inside this, and one it refused leaves the bus where it was.
-const SWITCH_WAIT: f64 = 0.5;
-
-/// **A switch that reads a bus** (the `reads` prop of a `toggle` and a
-/// `choice`): one of a few values something else drives, a curve over a
-/// mute or a plugin's mode. While no hand has just set it, it stands where
-/// the bus is; a hand's click is a value reported as any other, and the
-/// state it set stands until the bus agrees with it or [`SWITCH_WAIT`]
-/// passes, so the owner's answer is not drawn as a flicker back and forth.
-#[derive(Debug, Clone, Default)]
-pub(super) struct SwitchReads {
-    /// The bus, `None` for a switch that shows only what it is sent.
-    pub bus: Option<i32>,
-    /// Seconds left of a hand's state standing over the bus.
-    waits: f64,
+/// The bus a `reads` prop names, `None` for none.
+pub(super) fn bus_of(v: &Value) -> Option<i32> {
+    v.as_i64().filter(|bus| *bus >= 0).map(|bus| bus as i32)
 }
 
-impl SwitchReads {
-    /// The `reads` prop: a bus, or `null` for none. Whether it was one.
-    pub fn set(&mut self, v: &Value) -> bool {
-        self.bus = v.as_i64().filter(|bus| *bus >= 0).map(|bus| bus as i32);
-        self.waits = 0.0;
-        v.is_null() || v.as_i64().is_some()
-    }
-
-    /// The bus asked for each frame, and the switch drawn on its live layer
-    /// while it reads one ([`on_live_layer`]).
-    pub fn needs(&self) -> Needs {
-        Needs {
-            buses: self.bus.into_iter().collect(),
-            live: self.bus.is_some(),
-            ..Needs::default()
-        }
-    }
-
-    /// **Whether a state sent to the switch moves nothing**: one that reads
-    /// a bus stands where the bus is, or where a hand's click left it, as a
-    /// continuous control does ([`set`]).
-    pub fn stands(&self) -> bool {
-        self.bus.is_some()
-    }
-
-    /// A hand set the switch: its state stands for a while.
-    pub fn handed(&mut self) {
-        if self.bus.is_some() {
-            self.waits = SWITCH_WAIT;
-        }
-    }
-
-    /// **The value the switch stands at now**, read off its bus, given
-    /// whether `agrees` with the state it shows: `None` while it shows
-    /// what it is sent, or a hand's state still stands.
-    pub fn follow(&mut self, live: &Live, agrees: impl Fn(f32) -> bool) -> Option<f32> {
-        let bus = self.bus.filter(|_| live.bus.is_some())?;
-        let value = live.control(bus);
-        if !value.is_finite() {
-            return None;
-        }
-        if self.waits > 0.0 {
-            if agrees(value) {
-                self.waits = 0.0;
-            } else {
-                self.waits -= live.dt.max(0.0);
-            }
-            return None;
-        }
-        Some(value)
+/// [`needs`] for a switch, which has no range: the bus it `reads`.
+pub(super) fn needs_of(reads: Option<i32>) -> Needs {
+    Needs {
+        buses: reads.into_iter().collect(),
+        live: reads.is_some(),
+        ..Needs::default()
     }
 }
 
-/// **It stands where its bus is**, unless a hand holds it (`held`): then it
-/// stands where the hand puts it, and the owner hears that until the hand
-/// lets go ([`let_go`]). The value is drawn as read, as a value sent is.
-/// Whether the picture moved.
-pub(super) fn follow(r: &mut Range, live: &Live, held: bool) -> bool {
-    let Some(bus) = r.reads.filter(|_| !held && live.bus.is_some()) else {
-        return false;
-    };
-    let value = live.control(bus);
-    if !value.is_finite() || value == r.value {
-        return false;
-    }
-    r.value = value;
-    true
+/// **A ranged control's one parameter** ([`Control`]): its value, the bus it
+/// reads.
+pub(super) fn controls(r: &Range) -> Vec<Control> {
+    vec![Control::whole(Value::from(r.value), r.reads, true)]
 }
 
 /// **What a hand letting go of a control says**: nothing, or `"release"`
@@ -218,11 +141,6 @@ pub(super) fn info(r: &Range) -> Vec<(String, Value)> {
 pub(super) struct Track(Option<(Rect, bool)>);
 
 impl Track {
-    /// Whether a hand holds it.
-    pub(super) fn held(&self) -> bool {
-        self.0.is_some()
-    }
-
     /// Takes the press: the value jumps to where it landed and the groove is
     /// held. `body` is the track the *renderer* drew, so the grab and the
     /// picture cannot disagree about where the value is.
@@ -280,11 +198,6 @@ pub(super) struct Anchor {
 }
 
 impl Dial {
-    /// Whether a hand holds it.
-    pub(super) fn held(&self) -> bool {
-        self.0.is_some()
-    }
-
     /// Takes the press and anchors on it. Nothing is reported -- the press alone
     /// changes no value, and a knob that emitted on every click would send a
     /// value nobody turned.
@@ -332,11 +245,6 @@ impl Dial {
 pub(super) struct Scrub(Option<(f64, f32, Mods)>);
 
 impl Scrub {
-    /// Whether a hand holds it.
-    pub(super) fn held(&self) -> bool {
-        self.0.is_some()
-    }
-
     pub(super) fn press(&mut self, r: &Range, at: (f64, f64), mods: Mods) -> Claim {
         self.0 = Some((at.1, r.fraction(), mods));
         Claim::take()

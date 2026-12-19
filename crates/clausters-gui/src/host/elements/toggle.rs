@@ -16,14 +16,16 @@ use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::controls::{self, ToggleView};
 use crate::host::pointer::Pointer;
-use crate::host::widget::element::{Claim, Ctx, Element, Events, HitArea, Input, Live, Needs};
+use crate::host::widget::element::{
+    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Needs,
+};
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, control_box};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
-use super::control::{self, SwitchReads};
+use super::control;
 use super::switch_value;
 
 /// A boolean on/off control.
@@ -41,8 +43,8 @@ pub struct Toggle {
     /// The `icon` prop: a glyph of the font drawn with the label.
     pub icon: Option<char>,
     /// The `reads` prop: a control bus the state follows, on where it is
-    /// nearer `on` than `off` ([`SwitchReads`]).
-    reads: SwitchReads,
+    /// nearer `on` than `off`.
+    reads: Option<i32>,
 }
 
 /// The state `value` stands for: on where it is nearer `on` than `off`.
@@ -70,13 +72,7 @@ fn from_props(props: &Map<String, Value>) -> Toggle {
         off: parse::number(props, "off", 0.0),
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         icon: props.get("icon").and_then(crate::host::menu::icon_of),
-        reads: {
-            let mut reads = SwitchReads::default();
-            if let Some(v) = props.get("reads") {
-                reads.set(v);
-            }
-            reads
-        },
+        reads: props.get("reads").and_then(control::bus_of),
     }
 }
 
@@ -86,10 +82,9 @@ impl Toggle {
         if self.value { self.on } else { self.off }
     }
 
-    /// A hand flips it: reported, and standing over its bus a while.
+    /// A hand flips it, and it is reported.
     fn flipped(&mut self) -> OscType {
         self.value = !self.value;
-        self.reads.handed();
         switch_value(self.sent())
     }
 }
@@ -136,7 +131,6 @@ impl Element for Toggle {
             // A number that is the toggle's `on` or its `off` is that state --
             // what a value read back from a bound control arrives as -- and
             // anything else reads as true or false.
-            "value" if self.reads.stands() => parse::truthy(v).is_some(),
             "value" => match v.as_f64().map(|x| x as f32) {
                 Some(x) if x == self.on && x != self.off => {
                     self.value = true;
@@ -157,7 +151,10 @@ impl Element for Toggle {
                 self.icon = crate::host::menu::icon_of(v);
                 true
             }
-            "reads" => self.reads.set(v),
+            "reads" => {
+                self.reads = control::bus_of(v);
+                v.is_null() || v.as_i64().is_some()
+            }
             _ => false,
         }
     }
@@ -175,14 +172,14 @@ impl Element for Toggle {
 
     /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        if control::on_live_layer(self.reads.stands(), false) {
+        if control::on_live_layer(self.reads.is_some(), false) {
             self.paint(d, ctx);
         }
     }
 
     /// On the live layer, while it reads a bus.
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
-        if control::on_live_layer(self.reads.stands(), true) {
+        if control::on_live_layer(self.reads.is_some(), true) {
             self.paint(d, ctx);
         }
     }
@@ -292,19 +289,20 @@ impl Element for Toggle {
     }
 
     fn needs(&self) -> Needs {
-        self.reads.needs()
+        control::needs_of(self.reads)
     }
 
-    /// **It stands where its bus is** ([`SwitchReads`]).
-    fn tick(&mut self, live: &Live) -> bool {
-        let (on, off, state) = (self.on, self.off, self.value);
-        let Some(value) = self.reads.follow(live, |v| state_of(on, off, v) == state) else {
-            return false;
-        };
-        let read = state_of(on, off, value);
-        let moved = read != self.value;
-        self.value = read;
-        moved
+    fn value_prop(&self) -> Option<&'static str> {
+        Some("value")
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::whole(Value::from(self.value), self.reads, false)]
+    }
+
+    /// It stands where its bus is: on where that is nearer `on`.
+    fn bus_value(&self, _part: Option<&ControlPart>, read: f32) -> Value {
+        Value::from(state_of(self.on, self.off, read))
     }
 
     fn accepts_focus(&self) -> bool {
@@ -356,57 +354,15 @@ mod tests {
         assert_eq!(t.press((10.0, 10.0), &input), Claim::value(OscType::Int(1)));
     }
 
-    /// **A toggle that reads a bus** stands where the bus is, and a hand's
-    /// click stands over it until the bus agrees or the wait runs out.
+    /// **A toggle that reads a bus** asks for it, and a reading of it is the
+    /// state it is nearest to.
     #[test]
-    fn a_toggle_that_reads_a_bus_follows_it_and_waits_for_a_hand() {
-        struct Bus(f32);
-        impl crate::host::seams::BusSource for Bus {
-            fn control(&self, index: usize) -> f32 {
-                if index == 7 { self.0 } else { 0.0 }
-            }
-            fn level(&self, _bus: i32) -> f32 {
-                0.0
-            }
-        }
-        let histories = std::collections::HashMap::new();
-        let at = |bus: &'static Bus| Live {
-            bus: Some(bus),
-            sample_rate: 48_000.0,
-            dt: 0.1,
-            histories: &histories,
-        };
-        static ON: Bus = Bus(1.0);
-        static OFF: Bus = Bus(0.0);
-        let mut t = from_props(&props(r#"{"value": 0, "reads": 7}"#));
+    fn a_toggle_reads_the_state_its_bus_is_nearest_to() {
+        let t = from_props(&props(r#"{"value": 0, "on": 0.7, "reads": 7}"#));
         assert_eq!(t.needs().buses, vec![7]);
-        assert!(t.tick(&at(&ON)), "it moved to its bus");
-        assert!(t.value);
-        assert!(t.set("value", &serde_json::json!(0)), "a state sent");
-        assert!(t.value, "moves nothing: it stands where its bus is");
-        let m = Metrics::default();
-        let input = Input {
-            metrics: &m,
-            indent: 0.0,
-            rect: Rect::new(0.0, 0.0, 80.0, 24.0),
-            scale: 1.0,
-            mods: Mods::default(),
-            viewport: (400.0, 300.0),
-            clicks: 1,
-            time: None,
-            header: None,
-        };
-        assert_eq!(t.press((10.0, 10.0), &input), Claim::value(OscType::Int(0)));
-        assert!(!t.tick(&at(&ON)), "a hand's state stands");
-        assert!(!t.value);
-        for _ in 0..10 {
-            t.tick(&at(&ON));
-        }
-        assert!(t.value, "and the bus takes it back when nobody answers");
-        t.press((10.0, 10.0), &input);
-        assert!(!t.tick(&at(&OFF)), "the bus agreed");
-        assert!(!t.tick(&at(&OFF)));
-        assert!(t.tick(&at(&ON)), "and is followed again at once");
+        assert_eq!(t.controls(), [Control::whole(false.into(), Some(7), false)]);
+        assert_eq!(t.bus_value(None, 0.6), Value::from(true));
+        assert_eq!(t.bus_value(None, 0.2), Value::from(false));
     }
 
     #[test]

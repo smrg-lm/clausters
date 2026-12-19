@@ -3794,6 +3794,9 @@ largest and is made again where a view keeps its analysis.
 
 ## A drag's steps the application has not reached are left out, and an old answer never moves the hand (2026-12-19)
 
+*Superseded the same day by "A control's value has one owner, the parameter, and every writer its own layer (2026-12-19)", below: the queue's rule stands and
+the two declarations it read are gone.*
+
 **Context.** Every fader and knob of the mixer moved erratically under the
 hand, and more so in a page. A drag of a value reports a step at every
 motion of the pointer, and in the multitrack each step is an edit that the
@@ -3824,3 +3827,40 @@ while a hand holds the control leaves the answers still queued at the
 let-go to replay the end of the drag. The stamp already says which gesture
 an answer is to, and the queue is where the steps wait, so the two rules sit
 where the facts they read already are.
+
+## A control's value has one owner, the parameter, and every writer its own layer (2026-12-19)
+
+**Context.** A control was set by a hand, by its owner's answers, by unasked
+pushes, by a read-back of the server and by a bus, and each road had a rule of
+its own for when it might: an old answer was filtered by its stamp, a value
+was refused by a control that read a bus, a switch stood half a second over
+its bus, a read-back skipped a held widget and a focused one. Two of the
+guards lost what they refused: a correction dropped from an old answer never
+came back where the newest step moved nothing, and an unasked push set a
+fader the hand held, since no stamp made it old.
+
+**Decision.** A value is an object, `clausters_editing::parameter::Parameter`,
+with three layers: the hand's, the live one a bus gives, and the one its owner
+stated. Every writer writes its own, always, and what is shown is the first
+there is. The host keeps one for every control, outside the elements, and
+tells the element what to show. Three things follow, and each was a choice:
+
+- **An answer that says no value took the one reported.** The alternative, to
+  ask every owner to state every value it takes, would have put back each
+  toggle and field whose owner acknowledges it and says nothing more, which is
+  what an acknowledgement has always meant. So an answer is read before its
+  sets, in one bundle, and an owner that keeps another value says it every
+  time, for a step that moved nothing too.
+- **Whether an owner answers is declared** (`answers`, a prop of the window)
+  and never guessed. A control waits for its owner, so one that only listens
+  would hold it at the hand's value for ever; a timeout would guess, and be
+  wrong under load, when it matters.
+- **Over a bus, the control waits for a reading made after the answer**: by
+  the engine's clock where the buses are memory, two blocks on, and by the
+  next snapshot where they are streamed. It replaces the half second a switch
+  waited, which was too long for a click and too short for a slow page.
+
+**Why not the alternatives.** Merging concurrent writers (operational
+transforms, replicated types) answers a question nobody has here: one
+authority decides each value. Keeping the layers in each element would be the
+rule written once a widget, which is what there was.

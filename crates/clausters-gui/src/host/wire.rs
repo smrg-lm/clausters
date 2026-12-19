@@ -28,40 +28,13 @@ impl Host {
             OscPacket::Message(msg) => self.dispatch(msg, from, effects),
             OscPacket::Bundle(bundle) => {
                 // **an owner's answer** is its sets and its acknowledgement
-                // in one bundle: a set it makes is held to what the hand has
-                // moved since (`Host::overtaken`), as an application's is
-                let answers = bundle.content.iter().find_map(|inner| match inner {
-                    OscPacket::Message(m) if m.addr == GUI_ACK => match m.args.first() {
-                        Some(OscType::Int(seq)) => Some(*seq),
-                        _ => None,
-                    },
-                    _ => None,
-                });
-                for inner in bundle.content {
-                    let inner = match (answers, inner) {
-                        (Some(seq), OscPacket::Message(mut m)) if m.addr == GUI_SET => {
-                            if let Some(id) = int_arg(&m.args, 0) {
-                                let overtaken = self.overtaken(seq, id);
-                                let pairs = m.args.split_off(1);
-                                m.args.extend(
-                                    pairs
-                                        .chunks(2)
-                                        .filter(|pair| {
-                                            !matches!(&pair[0], OscType::String(key)
-                                                if overtaken.contains(&key.as_str()))
-                                        })
-                                        .flatten()
-                                        .cloned(),
-                                );
-                                // nothing left to set
-                                if m.args.len() == 1 {
-                                    continue;
-                                }
-                            }
-                            OscPacket::Message(m)
-                        }
-                        (_, inner) => inner,
-                    };
+                // in one bundle: the acknowledgement takes what was
+                // reported and the sets say what is otherwise, so it is
+                // read first, wherever it rides ([`Host::settle`])
+                let is_ack =
+                    |p: &OscPacket| matches!(p, OscPacket::Message(m) if m.addr == GUI_ACK);
+                let (acks, others): (Vec<_>, Vec<_>) = bundle.content.into_iter().partition(is_ack);
+                for inner in acks.into_iter().chain(others) {
                     self.dispatch_packet(inner, from, effects);
                 }
             }
@@ -82,7 +55,7 @@ impl Host {
             GUI_SET => self.on_set(&msg.args, from, effects),
             GUI_FREE => self.on_free(&msg.args, from, effects),
             GUI_QUERY => self.on_query(&msg.args, from, effects),
-            GUI_ACK => self.on_ack(&msg.args),
+            GUI_ACK => self.on_ack(&msg.args, from, effects),
             GUI_BIND => self.on_bind(&msg.args, from),
             GUI_LOAD => self.on_load(&msg.args, from, effects),
             GUI_FONT => self.on_font(&msg.args, from, effects),
@@ -704,7 +677,12 @@ impl Host {
     /// say a destructive edit changed samples whose identity did not move. A
     /// trailing string is a reason, informational and read by nothing in the
     /// mechanism.
-    pub(super) fn on_ack(&mut self, args: &[OscType]) {
+    pub(super) fn on_ack(
+        &mut self,
+        args: &[OscType],
+        from: ClientId,
+        effects: &mut Vec<HostEffect>,
+    ) {
         let Some(OscType::Int(seq)) = args.first() else {
             diag::warn!("/gui_ack without a sequence number");
             return;
@@ -733,7 +711,7 @@ impl Host {
                 acked.generations.insert(*source, generation);
             }
         }
-        self.settle(acked);
+        self.settle(ack::Owner::Client(from), acked, effects);
     }
 
     /// `/gui_query <id>` -- reply `/gui_info <id> <type> <k> <v> ...`.

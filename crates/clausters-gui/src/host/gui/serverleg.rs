@@ -250,10 +250,14 @@ impl App {
     ///
     /// Of the windows in `open`, each counted for the pass it asked for.
     pub(super) fn read_back(&mut self, open: &[i32]) {
+        if self.host.server().is_none() {
+            return;
+        }
+        let asks = self.host.read_back_asks(open);
         let Some(server) = self.host.server() else {
             return;
         };
-        for msg in self.host.read_back_asks(open) {
+        for msg in asks {
             if let Err(e) = server.send(msg) {
                 return warn!("failed to read the bound widgets back: {e}");
             }

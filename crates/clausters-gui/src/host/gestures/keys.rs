@@ -165,6 +165,10 @@ impl Gestures {
         if key == Key::Enter && submits && !(ctx.shift || ctx.ctrl || ctx.alt) {
             press_default(host, ctx, &mut out);
         }
+        // what was typed is committed
+        if key == Key::Enter && submits {
+            host.typing_over();
+        }
         out.push(GestureEffect::Redraw(ctx.def_id));
         Some(out)
     }

@@ -2537,7 +2537,7 @@ fn a_client_opens_a_roll_in_the_hosts_application() {
     // and the window was told, so a gesture after it is not overtaken
     host.take_effects();
     let at = ask(&mut host, keys, json!({"query": "history"}))["version"].clone();
-    assert_eq!(json!(host.outbox.borrow().version()), at);
+    assert_eq!(json!(host.outbox.borrow().version(ack::Owner::Apps)), at);
     // the other roll reads it, and its history is the same one
     let len = ask(
         &mut host,
@@ -3604,7 +3604,7 @@ fn a_gesture_after_a_script_s_edit_is_not_refused() {
     host.take_effects();
     let at = ask(&mut host, def_id, json!({"query": "history"}))["version"].clone();
     assert_eq!(
-        json!(host.outbox.borrow().version()),
+        json!(host.outbox.borrow().version(ack::Owner::Apps)),
         at,
         "the window is told"
     );
@@ -4853,7 +4853,7 @@ fn a_script_s_undo_is_told_to_the_windows() {
     let version =
         |host: &mut Host| ask(host, def_id, json!({"query": "history"}))["version"].clone();
     let before = version(&mut host);
-    let stamp = host.outbox.borrow().version();
+    let stamp = host.outbox.borrow().version(ack::Owner::Apps);
     ask(
         &mut host,
         def_id,
@@ -4864,7 +4864,7 @@ fn a_script_s_undo_is_told_to_the_windows() {
     let at = version(&mut host);
     assert_ne!(at, before, "the undo moved the context");
     assert_eq!(
-        json!(host.outbox.borrow().version()),
+        json!(host.outbox.borrow().version(ack::Owner::Apps)),
         at,
         "the window is told"
     );
@@ -4879,7 +4879,7 @@ fn a_script_s_undo_is_told_to_the_windows() {
     );
     host.take_effects();
     let now = version(&mut host);
-    assert_eq!(json!(host.outbox.borrow().version()), now);
+    assert_eq!(json!(host.outbox.borrow().version(ack::Owner::Apps)), now);
     host.close_audio(def_id);
     let _ = std::fs::remove_file(&path);
 }

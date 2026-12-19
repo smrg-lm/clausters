@@ -24,6 +24,14 @@
 //! not a gesture at all: a script editing the document, a second editor, a
 //! re-render.
 //!
+//! # One conversation an owner
+//!
+//! A host's windows may belong to several owners: the applications it holds
+//! and each client that defined one. An answer is an owner's, to its own
+//! edits, and names its own document's version; so the pending edits, the
+//! version and the generations are kept [by owner](Owner), and only the
+//! stamps are one sequence.
+//!
 //! # There is no branch for a refusal
 //!
 //! An owner answers an intent by pushing the state that now holds, stamped with
@@ -37,6 +45,20 @@
 
 use std::collections::HashMap;
 
+use clausters_editing::parameter::Waiting;
+
+use super::parameters::Key;
+use super::protocol::ClientId;
+
+/// **Who answers a window's edits.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Owner {
+    /// The applications this host holds, which are one editing context.
+    Apps,
+    /// The client that defined it.
+    Client(ClientId),
+}
+
 /// One edit the host emitted and has not heard back about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
@@ -46,6 +68,10 @@ pub struct Pending {
     pub def_id: i32,
     /// The widget the gesture was on.
     pub widget_id: i32,
+    /// Who is to answer it.
+    pub owner: Owner,
+    /// What it is of: a value of a parameter, or an act.
+    pub about: Waiting<Key>,
 }
 
 /// What an owner said: how far it has processed, and what state that left.
@@ -66,59 +92,73 @@ pub struct Acked {
     pub reason: Option<String>,
 }
 
-/// The host's outbox for one client: the stamps it issues and the edits still
-/// in flight.
+/// The host's outbox: the stamps it issues, the edits still in flight, and
+/// what each owner last said.
 #[derive(Debug, Default)]
 pub struct Outbox {
     next: i32,
     pending: Vec<Pending>,
-    last: Option<Acked>,
+    last: HashMap<Owner, Acked>,
 }
 
 impl Outbox {
-    /// Stamps an outgoing edit and records it as in flight.
+    /// Stamps an outgoing edit, to be answered by `owner`, and records it as
+    /// in flight: an act, until [`Self::note`] says otherwise.
     ///
     /// Stamps start at 1, so a zero on the wire reads as *unstamped* rather
     /// than as the first edit of the session.
-    pub fn stamp(&mut self, def_id: i32, widget_id: i32) -> i32 {
+    pub fn stamp(&mut self, owner: Owner, def_id: i32, widget_id: i32) -> i32 {
         self.next = self.next.wrapping_add(1).max(1);
         let seq = self.next;
         self.pending.push(Pending {
             seq,
             def_id,
             widget_id,
+            owner,
+            about: Waiting::Act(None),
         });
         seq
     }
 
-    /// Takes an acknowledgement: retires every pending edit at or below its
-    /// stamp and returns them, newest last.
+    /// Says what the edit stamped `seq` is of.
+    pub fn note(&mut self, seq: i32, about: Waiting<Key>) {
+        if let Some(pending) = self.pending.iter_mut().rev().find(|p| p.seq == seq) {
+            pending.about = about;
+        }
+    }
+
+    /// What the edit stamped `seq` is of: an act of the whole window where
+    /// nothing said.
+    pub fn about(&self, seq: i32) -> Waiting<Key> {
+        self.pending
+            .iter()
+            .rev()
+            .find(|p| p.seq == seq)
+            .map_or(Waiting::Act(None), |p| p.about.clone())
+    }
+
+    /// Takes an acknowledgement of `owner`: retires every pending edit of
+    /// its own at or below its stamp and returns them, newest last.
     ///
     /// Returning them rather than swallowing them is what lets a front drop the
     /// right overlays -- the host core knows *which* edits are settled, and only
     /// the front knows what they were drawn as.
-    pub fn ack(&mut self, acked: Acked) -> Vec<Pending> {
-        let (settled, still_open): (Vec<_>, Vec<_>) =
-            self.pending.drain(..).partition(|p| p.seq <= acked.seq);
+    pub fn ack(&mut self, owner: Owner, acked: Acked) -> Vec<Pending> {
+        let (settled, still_open): (Vec<_>, Vec<_>) = self
+            .pending
+            .drain(..)
+            .partition(|p| p.owner == owner && p.seq <= acked.seq);
         self.pending = still_open;
-        self.last = Some(acked);
+        self.last.insert(owner, acked);
         settled
     }
 
-    /// **The owner's document moved by a route no gesture took**, to
+    /// **`owner`'s document moved by a route no gesture took**, to
     /// `doc_version`: adopted as the version an outgoing edit names, and
     /// nothing retired, since no stamp of this host's was answered. What a
     /// script's edit leaves when it answers nothing.
-    pub fn moved(&mut self, doc_version: i64) {
-        match &mut self.last {
-            Some(last) => last.doc_version = doc_version,
-            None => {
-                self.last = Some(Acked {
-                    doc_version,
-                    ..Acked::default()
-                });
-            }
-        }
+    pub fn moved(&mut self, owner: Owner, doc_version: i64) {
+        self.last.entry(owner).or_default().doc_version = doc_version;
     }
 
     /// The edits still in flight, oldest first.
@@ -134,24 +174,24 @@ impl Outbox {
             .any(|p| p.def_id == def_id && p.widget_id == widget_id)
     }
 
-    /// The last thing the owner said, or `None` before it has said anything.
-    pub fn last(&self) -> Option<&Acked> {
-        self.last.as_ref()
+    /// The last thing `owner` said, or `None` before it has said anything.
+    pub fn last(&self, owner: Owner) -> Option<&Acked> {
+        self.last.get(&owner)
     }
 
-    /// The document version this host is drawing -- what an outgoing edit names
-    /// as the state it was made against.
+    /// The version of `owner`'s document this host is drawing -- what an
+    /// outgoing edit names as the state it was made against.
     ///
-    /// Zero until an owner has said otherwise, and zero is *unstated* rather
+    /// Zero until the owner has said otherwise, and zero is *unstated* rather
     /// than a version: an owner that never speaks of versions gets its edits
     /// applied unchecked, which is the behavior it had before there were any.
-    pub fn version(&self) -> i64 {
-        self.last.as_ref().map_or(0, |a| a.doc_version)
+    pub fn version(&self, owner: Owner) -> i64 {
+        self.last(owner).map_or(0, |a| a.doc_version)
     }
 
-    /// The generation this owner last reported for a source, if any.
-    pub fn generation(&self, source: i32) -> Option<i64> {
-        self.last.as_ref()?.generations.get(&source).copied()
+    /// The generation `owner` last reported for a source, if any.
+    pub fn generation(&self, owner: Owner, source: i32) -> Option<i64> {
+        self.last(owner)?.generations.get(&source).copied()
     }
 
     /// Forgets everything about a window -- what a `/gui_free` leaves behind.
@@ -168,11 +208,13 @@ impl Outbox {
 mod tests {
     use super::*;
 
+    const APPS: Owner = Owner::Apps;
+
     #[test]
     fn a_stamp_is_monotonic_and_never_zero() {
         let mut outbox = Outbox::default();
-        assert_eq!(outbox.stamp(1, 10), 1);
-        assert_eq!(outbox.stamp(1, 11), 2);
+        assert_eq!(outbox.stamp(APPS, 1, 10), 1);
+        assert_eq!(outbox.stamp(APPS, 1, 11), 2);
         // Zero is reserved for "unstamped", which is what a message from an
         // older client looks like.
         assert!(outbox.pending().iter().all(|p| p.seq > 0));
@@ -183,14 +225,17 @@ mod tests {
         // Which is what makes a dropped acknowledgement harmless: the next one
         // covers what the lost one would have.
         let mut outbox = Outbox::default();
-        let a = outbox.stamp(1, 10);
-        let b = outbox.stamp(1, 11);
-        let c = outbox.stamp(1, 12);
+        let a = outbox.stamp(APPS, 1, 10);
+        let b = outbox.stamp(APPS, 1, 11);
+        let c = outbox.stamp(APPS, 1, 12);
 
-        let settled = outbox.ack(Acked {
-            seq: b,
-            ..Acked::default()
-        });
+        let settled = outbox.ack(
+            APPS,
+            Acked {
+                seq: b,
+                ..Acked::default()
+            },
+        );
         assert_eq!(
             settled.iter().map(|p| p.seq).collect::<Vec<_>>(),
             vec![a, b]
@@ -204,14 +249,17 @@ mod tests {
         // The case a sequence number exists for: without one, two edits on the
         // same window are indistinguishable to whatever comes back.
         let mut outbox = Outbox::default();
-        let first = outbox.stamp(1, 10);
-        let second = outbox.stamp(1, 11);
+        let first = outbox.stamp(APPS, 1, 10);
+        let second = outbox.stamp(APPS, 1, 11);
 
         assert!(outbox.is_pending(1, 10) && outbox.is_pending(1, 11));
-        outbox.ack(Acked {
-            seq: first,
-            ..Acked::default()
-        });
+        outbox.ack(
+            APPS,
+            Acked {
+                seq: first,
+                ..Acked::default()
+            },
+        );
         assert!(!outbox.is_pending(1, 10), "the first one settled");
         assert!(outbox.is_pending(1, 11), "the second one is still out");
         assert_eq!(outbox.pending()[0].seq, second);
@@ -220,16 +268,19 @@ mod tests {
     #[test]
     fn an_acknowledgement_carries_the_state_it_left() {
         let mut outbox = Outbox::default();
-        let seq = outbox.stamp(1, 10);
-        outbox.ack(Acked {
-            seq,
-            doc_version: 7,
-            generations: HashMap::from([(4, 2)]),
-            reason: Some("snapped to the grid".into()),
-        });
-        assert_eq!(outbox.last().unwrap().doc_version, 7);
-        assert_eq!(outbox.generation(4), Some(2));
-        assert_eq!(outbox.generation(9), None);
+        let seq = outbox.stamp(APPS, 1, 10);
+        outbox.ack(
+            APPS,
+            Acked {
+                seq,
+                doc_version: 7,
+                generations: HashMap::from([(4, 2)]),
+                reason: Some("snapped to the grid".into()),
+            },
+        );
+        assert_eq!(outbox.last(APPS).unwrap().doc_version, 7);
+        assert_eq!(outbox.generation(APPS, 4), Some(2));
+        assert_eq!(outbox.generation(APPS, 9), None);
     }
 
     #[test]
@@ -238,14 +289,17 @@ mod tests {
         // host was drawing when the hand let go, which is what makes an edit
         // against a superseded picture detectable rather than silent.
         let mut outbox = Outbox::default();
-        assert_eq!(outbox.version(), 0, "unstated until an owner speaks");
-        let seq = outbox.stamp(1, 10);
-        outbox.ack(Acked {
-            seq,
-            doc_version: 12,
-            ..Acked::default()
-        });
-        assert_eq!(outbox.version(), 12);
+        assert_eq!(outbox.version(APPS), 0, "unstated until an owner speaks");
+        let seq = outbox.stamp(APPS, 1, 10);
+        outbox.ack(
+            APPS,
+            Acked {
+                seq,
+                doc_version: 12,
+                ..Acked::default()
+            },
+        );
+        assert_eq!(outbox.version(APPS), 12);
     }
 
     #[test]
@@ -253,19 +307,22 @@ mod tests {
         // A script's step of the history answers no stamp, and the next edit
         // must still name the version it left.
         let mut outbox = Outbox::default();
-        outbox.moved(3);
-        assert_eq!(outbox.version(), 3, "told before any acknowledgement");
-        let seq = outbox.stamp(1, 10);
-        outbox.moved(5);
-        assert_eq!(outbox.version(), 5);
+        outbox.moved(APPS, 3);
+        assert_eq!(outbox.version(APPS), 3, "told before any acknowledgement");
+        let seq = outbox.stamp(APPS, 1, 10);
+        outbox.moved(APPS, 5);
+        assert_eq!(outbox.version(APPS), 5);
         assert_eq!(outbox.pending().len(), 1, "nothing of this host's answered");
         assert_eq!(
             outbox
-                .ack(Acked {
-                    seq,
-                    doc_version: 6,
-                    ..Acked::default()
-                })
+                .ack(
+                    APPS,
+                    Acked {
+                        seq,
+                        doc_version: 6,
+                        ..Acked::default()
+                    }
+                )
                 .len(),
             1
         );
@@ -276,10 +333,43 @@ mod tests {
         // Otherwise the pending set stays open against an acknowledgement that
         // is never coming, and the host waits forever for a widget that is gone.
         let mut outbox = Outbox::default();
-        outbox.stamp(1, 10);
-        let other = outbox.stamp(2, 20);
+        outbox.stamp(APPS, 1, 10);
+        let other = outbox.stamp(APPS, 2, 20);
         outbox.forget(1);
         assert_eq!(outbox.pending().len(), 1);
         assert_eq!(outbox.pending()[0].seq, other);
+    }
+
+    /// **An owner answers its own edits and no other's**, and an edit names
+    /// the version of the document it goes to.
+    #[test]
+    fn two_owners_answer_each_its_own() {
+        let (a, b) = (
+            Owner::Client(ClientId::Web(1)),
+            Owner::Client(ClientId::Web(2)),
+        );
+        let mut outbox = Outbox::default();
+        let first = outbox.stamp(a, 1, 10);
+        let second = outbox.stamp(b, 2, 20);
+        outbox.ack(
+            b,
+            Acked {
+                seq: second,
+                doc_version: 9,
+                ..Acked::default()
+            },
+        );
+        assert!(outbox.is_pending(1, 10), "not b's to answer");
+        assert!(!outbox.is_pending(2, 20));
+        assert_eq!((outbox.version(a), outbox.version(b)), (0, 9));
+        outbox.ack(
+            a,
+            Acked {
+                seq: first,
+                doc_version: 1,
+                ..Acked::default()
+            },
+        );
+        assert_eq!((outbox.version(a), outbox.version(b)), (1, 9));
     }
 }

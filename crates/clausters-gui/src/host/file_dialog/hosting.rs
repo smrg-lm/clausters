@@ -281,7 +281,7 @@ impl Host {
         let Some(def_id) = self.registry.root_of(id) else {
             return;
         };
-        let seq = self.outbox.borrow_mut().stamp(def_id, id);
+        let seq = self.stamp(def_id, id);
         let message = self.event_message(id, seq, report);
         if !self.deliver_to_owner(def_id, &message) {
             effects.push(HostEffect::Emit { def_id, message });

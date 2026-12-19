@@ -34,8 +34,9 @@ use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
-    Carry, Claim, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Read, Samples,
-    Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace, Verb,
+    Carry, Claim, Control, ControlPart, Ctx, Element, Events, Input, KeyInput, Loaded, Needs,
+    OnAxis, Read, Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take,
+    TimeSpace, Verb, Wrote,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -296,10 +297,10 @@ pub struct Multitrack {
     /// `reads` prop: its curve's, which every view of the parameter reads,
     /// the value that is heard. The owner's to say, since the engine made it.
     pub(super) reads: HashMap<(String, String), i32>,
-    /// What each automated control last read, by track and port: where a hand
-    /// that takes the control starts from, since a press is handed no play
-    /// cursor.
-    pub(super) read_controls: std::cell::RefCell<HashMap<(String, String), f32>>,
+    /// **What each control a curve drives shows**, by track and port, as the
+    /// host told it ([`Element::show`]): the curve's bus, or the hand over
+    /// it. Never the track's own value, which is what its row holds.
+    pub(super) shown: HashMap<ControlPart, f32>,
     /// **How many frames of its source one sample of a box is**, by box name --
     /// the `rates` prop.
     ///
@@ -503,7 +504,7 @@ impl Default for Multitrack {
             curve_regions: HashMap::new(),
             automated: Vec::new(),
             reads: HashMap::new(),
-            read_controls: std::cell::RefCell::default(),
+            shown: HashMap::new(),
             rates: HashMap::new(),
             levels: HashMap::new(),
             routes: HashMap::new(),
@@ -636,13 +637,26 @@ impl Element for Multitrack {
         &[]
     }
 
-    /// A header's dial turned reports the tracks at every step.
-    fn steps(&self) -> &'static [&'static str] {
-        if self.fading.is_some() {
-            &["tracks"]
-        } else {
-            &[]
+    /// The rows hold every control's own value.
+    fn states(&self, key: &str) -> bool {
+        key == "tracks"
+    }
+
+    /// Each track's dials and its mute ([`rows`]).
+    fn controls(&self) -> Vec<Control> {
+        self.port_controls()
+    }
+
+    fn show(&mut self, part: Option<&ControlPart>, value: &Value) {
+        if let Some(part) = part {
+            self.show_port(part, value);
         }
+    }
+
+    /// A dial over a curve stays inside its port's range.
+    fn bus_value(&self, part: Option<&ControlPart>, read: f32) -> Value {
+        let (lo, hi) = rows::port_range(part.map_or("", |(_, port)| port));
+        Value::from(read.clamp(lo, hi))
     }
 
     /// **The rows as tall as the reader left them, and the stack where it
@@ -657,6 +671,11 @@ impl Element for Multitrack {
         self.curve_zoom.clone_from(&was.curve_zoom);
         self.zoom_rows();
         self.scroll = was.scroll;
+        // a dial the hand is on is the same one, where its track still is
+        self.fading = was
+            .fading
+            .clone()
+            .filter(|f| self.tracks.iter().any(|t| t.name == f.track));
     }
 
     fn as_any(&self) -> Option<&dyn std::any::Any> {

@@ -89,6 +89,18 @@ pub trait FontSource {
     fn face(&self) -> Option<Vec<u8>>;
 }
 
+/// How many samples the engine writes its control buses at a time.
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+const BLOCK: f64 = 64.0;
+
+/// **Whether a clock at `clock` is past everything that reached the engine by
+/// `mark`**: the block under way then, which may have begun before it, and
+/// one whole block more.
+#[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
+pub(crate) fn block_passed(clock: f64, mark: f64) -> bool {
+    clock >= mark + 2.0 * BLOCK
+}
+
 /// A source of live control-bus values for the meter/scope views. Implemented by
 /// the shared-memory segment ([`native::shm::SharedSegment`](super::native::shm::SharedSegment)) on Unix; the trait lets the
 /// windowed front hold the source without platform `cfg`s and read a bus each
@@ -147,6 +159,20 @@ pub trait BusSource: Send + Sync {
     /// zero messages natively; the browser polls `/clock_query` instead.
     fn sample_clock(&self) -> f64 {
         0.0
+    }
+
+    /// **Where its readings stand now**, for [`Self::passed`]: a number that
+    /// only grows as they are made again. `0.0` for a source whose readings
+    /// are always of the moment they are asked, the default.
+    fn mark(&self) -> f64 {
+        0.0
+    }
+
+    /// **Whether a reading made now is newer than `mark`**, which
+    /// [`Self::mark`] answered: made by the engine after everything that had
+    /// reached it then.
+    fn passed(&self, _mark: f64) -> bool {
+        true
     }
 
     /// Transport `transport`'s **position**, in samples, when this source

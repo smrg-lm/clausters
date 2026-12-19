@@ -15,7 +15,7 @@ use crate::host::graphics::controls;
 use crate::host::graphics::controls::{slider_across, slider_thick};
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, Verb,
+    Claim, Control, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Range, parse};
@@ -114,8 +114,23 @@ impl Element for Slider {
         &["value"]
     }
 
-    fn steps(&self) -> &'static [&'static str] {
-        if self.drag.held() { &["value"] } else { &[] }
+    fn value_prop(&self) -> Option<&'static str> {
+        Some("value")
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        control::controls(&self.range)
+    }
+
+    /// A drag under way goes on over a window defined again.
+    fn carry_view(&mut self, from: &dyn Element) {
+        if let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Slider>()) {
+            self.drag = was.drag.clone();
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
@@ -232,10 +247,6 @@ impl Element for Slider {
 
     fn needs(&self) -> Needs {
         control::needs(&self.range)
-    }
-
-    fn tick(&mut self, live: &Live) -> bool {
-        control::follow(&mut self.range, live, self.drag.held())
     }
 
     fn accepts_focus(&self) -> bool {
@@ -394,62 +405,29 @@ mod tests {
         assert_eq!(bare.natural(&m, 1.0), (Some(slider_across(&m)), None));
     }
 
-    /// **A slider that reads a bus** stands where the bus is while no hand
-    /// holds it, stands where the hand puts it while one does, says
-    /// `"release"` as the hand lets go, and takes no wheel: one view of a
-    /// parameter something else drives.
+    /// **A slider that reads a bus** asks for it and draws on its live layer,
+    /// says `"release"` as the hand lets go, and takes no wheel: one view of
+    /// a parameter something else drives. What it shows meanwhile is the
+    /// host's to say (`host::parameters`).
     #[test]
-    fn a_slider_that_reads_a_bus_follows_it_and_says_when_it_is_let_go() {
-        struct Bus;
-        impl crate::host::seams::BusSource for Bus {
-            fn control(&self, index: usize) -> f32 {
-                if index == 30 { 0.75 } else { 0.0 }
-            }
-            fn level(&self, _bus: i32) -> f32 {
-                0.0
-            }
-        }
-        let histories = std::collections::HashMap::new();
-        let live = Live {
-            bus: Some(&Bus),
-            sample_rate: 48_000.0,
-            dt: 0.016,
-            histories: &histories,
-        };
+    fn a_slider_that_reads_a_bus_says_when_it_is_let_go() {
         let m = Metrics::default();
         let rect = clausters_gui_draw::rect::Rect::new(0.0, 0.0, 200.0, 40.0);
         let mut s = from_props(&props(r#"{"value": 0.2, "reads": 30}"#));
         assert_eq!(s.needs().buses, vec![30], "it asks for its bus");
-        assert!(s.tick(&live), "and moved to it");
-        assert_eq!(s.range.value, 0.75);
-        // **a value sent moves nothing**: an owner correcting every view
-        // after an edit elsewhere sends the one the bus overrides
-        assert!(s.set("value", &serde_json::json!(0.2)));
-        assert_eq!(s.range.value, 0.75, "it stands where its bus is");
-        assert!(!s.tick(&live));
-        // until it reads no bus: `-1` names none, as `null` does
-        let mut freed = from_props(&props(r#"{"value": 0.2, "reads": 30}"#));
-        assert!(freed.set("reads", &serde_json::json!(-1)));
-        assert!(freed.set("value", &serde_json::json!(0.4)));
-        assert_eq!(freed.range.value, 0.4, "a value sent stands again");
-        assert!(freed.needs().buses.is_empty());
-
+        assert_eq!(s.controls()[0].bus, Some(30));
         s.press((20.0, 20.0), &input(&m, rect));
-        let hand = s.range.value;
-        assert!(!s.tick(&live), "a held control is the hand's");
-        assert_eq!(s.range.value, hand);
-        let mut let_go = s.release((20.0, 20.0), true, &input(&m, rect));
+        let let_go = s.release((20.0, 20.0), true, &input(&m, rect));
         assert_eq!(
-            let_go.take_interface(),
-            vec![vec![OscType::String("release".into())]]
+            let_go,
+            Events::none().and_interface(vec![OscType::String("release".into())])
         );
-        assert!(s.tick(&live), "and the bus's again");
-        assert!(
-            s.wheel((20.0, 20.0), (0.0, 1.0), &input(&m, rect))
-                .is_none(),
-            "no wheel: it has no let-go"
-        );
-        let plain = from_props(&props(r#"{"value": 0.2}"#));
-        assert!(plain.needs().buses.is_empty());
+        assert_eq!(s.wheel((20.0, 20.0), (0.0, 1.0), &input(&m, rect)), None);
+
+        // `-1` names no bus, as `null` does
+        assert!(s.set("reads", &serde_json::json!(-1)));
+        assert!(s.needs().buses.is_empty());
+        let let_go = s.release((20.0, 20.0), true, &input(&m, rect));
+        assert_eq!(let_go, Events::none(), "nothing holds what it writes");
     }
 }

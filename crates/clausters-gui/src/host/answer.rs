@@ -16,11 +16,21 @@ impl Host {
     /// edit the same way or a standalone editor would keep drawing edits it had
     /// already applied.
     ///
+    /// **An answer is read before what it states**: it takes every value
+    /// reported up to its stamp, and the owner's own value, where that is
+    /// another, is set after (`host::parameters`).
+    ///
     /// Returns whether anything was retired.
-    pub fn settle(&mut self, acked: ack::Acked) -> bool {
+    pub fn settle(
+        &mut self,
+        owner: ack::Owner,
+        acked: ack::Acked,
+        effects: &mut Vec<HostEffect>,
+    ) -> bool {
         self.owner_answered();
         let reason = acked.reason.clone();
-        let settled = self.outbox.borrow_mut().ack(acked);
+        let seq = acked.seq;
+        let settled = self.outbox.borrow_mut().ack(owner, acked);
         if settled.is_empty() {
             return false;
         }
@@ -51,42 +61,12 @@ impl Host {
                 w.kind.set_pending_edit(None);
             }
         }
+        let mut widgets: Vec<(i32, i32)> =
+            settled.iter().map(|p| (p.def_id, p.widget_id)).collect();
+        widgets.sort_unstable();
+        widgets.dedup();
+        self.parameters_answered(&widgets, seq, effects);
         true
-    }
-
-    /// **What an answer stamped `seq` may not set on widget `id`**: the
-    /// state its hand makes of it (what its element keeps: a fader's value,
-    /// a choice's index; and what a drag of it in progress writes, the
-    /// tracks a header's dial turns), while the hand has a gesture of the
-    /// widget newer than `seq` still in flight. Nothing otherwise.
-    ///
-    /// An owner answers every step of a drag with the state that step left,
-    /// and every control it shows with it; when the steps come faster than
-    /// it answers, the answer to an old step reaches a fader the hand has
-    /// already moved on, and set there it pulled the fader back to where the
-    /// hand had been: every fader and knob of a mixer jumped under the hand,
-    /// the more the slower the owner. The newest answer is the one
-    /// that settles the widget, a refusal or a transformed value included,
-    /// so nothing the owner decided is lost; what else an old answer says
-    /// (a label, a range) is still set. An unasked push (stamp zero: an
-    /// undo, a script's verb) answers no gesture and is never old.
-    pub(super) fn overtaken(&self, seq: i32, id: i32) -> Vec<&'static str> {
-        let outbox = self.outbox.borrow();
-        let Some(newer) = outbox
-            .pending()
-            .iter()
-            .find(|p| seq > 0 && p.widget_id == id && p.seq > seq)
-        else {
-            return Vec::new();
-        };
-        match self
-            .window_def(newer.def_id)
-            .and_then(|tree| tree.find(id))
-            .map(|w| &w.kind)
-        {
-            Some(WidgetKind::Custom(el)) => [el.kept(), el.steps()].concat(),
-            _ => Vec::new(),
-        }
     }
 
     /// Answers a gesture **itself**, when this host owns what it draws.
@@ -119,7 +99,7 @@ impl Host {
         let mut msg_args = vec![
             OscType::Int(widget_id),
             OscType::Int(seq),
-            OscType::Long(self.outbox.borrow().version()),
+            OscType::Long(self.version_of(widget_id)),
         ];
         msg_args.extend(args);
         OscMessage {
@@ -183,8 +163,8 @@ impl Host {
         self.pending_effects.extend(effects);
     }
 
-    /// **An answer the editor gave, carried out on this host**: the corrections
-    /// drawn and the stamp settled -- what a client's `/gui_ack`, or its bundled
+    /// **An answer the editor gave, carried out on this host**: the stamp
+    /// settled and the corrections drawn -- what a client's `/gui_ack`, or its bundled
     /// push, does when it reaches a host, without the socket.
     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
     pub(super) fn tell(&mut self, answer: clausters_editing::conversation::Answer) {
@@ -205,17 +185,23 @@ impl Host {
             } => (seq, doc_version, reason, corrections),
         };
         let mut fx = Vec::new();
+        self.settle(
+            ack::Owner::Apps,
+            ack::Acked {
+                seq: seq as i32,
+                doc_version,
+                reason,
+                ..Default::default()
+            },
+            &mut fx,
+        );
         for correction in corrections {
             if let (Ok(id), Value::Object(props)) =
                 (i32::try_from(correction.widget), correction.props)
             {
-                let overtaken = self.overtaken(seq as i32, id);
                 // a file dialog's open and request are its presenter's, as a
                 // client's `/gui_set` of them is
-                let mut props: Vec<(String, Value)> = props
-                    .into_iter()
-                    .filter(|(key, _)| !overtaken.contains(&key.as_str()))
-                    .collect();
+                let mut props: Vec<(String, Value)> = props.into_iter().collect();
                 if self.file_dialogs.contains_key(&id) {
                     props = self.set_file_dialog(id, props, &mut fx);
                 }
@@ -229,12 +215,6 @@ impl Host {
         // (a channel folded from the menu) waited for the next frame
         // something else asked for, seconds on a still window.
         self.pending_effects.extend(fx);
-        self.settle(ack::Acked {
-            seq: seq as i32,
-            doc_version,
-            reason,
-            ..Default::default()
-        });
     }
 }
 
@@ -281,7 +261,7 @@ impl Host {
             .map(|args| GestureEffect::Emit {
                 def_id: def,
                 widget_id: widget,
-                seq: self.outbox.borrow_mut().stamp(def, widget),
+                seq: self.stamp(def, widget),
                 args,
             })
             .collect();

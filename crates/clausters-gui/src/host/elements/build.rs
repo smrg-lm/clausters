@@ -49,6 +49,7 @@ pub(super) fn build_kind(
             plays: props.get("plays").and_then(truthy).unwrap_or(false),
             keys: props.get("keys").map(scopes).unwrap_or_default(),
             ask_close: props.get("ask_close").and_then(truthy).unwrap_or(false),
+            answers: props.get("answers").and_then(truthy).unwrap_or(false),
             main: main_of(props.get("main")),
             progress: progress_of(props.get("progress"), props.get("progress_label")),
             activation: props.get("activation").and_then(truthy).unwrap_or(false),

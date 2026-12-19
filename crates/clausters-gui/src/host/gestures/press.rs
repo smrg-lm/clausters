@@ -739,6 +739,11 @@ impl Gestures {
         // A press starts a gesture of its own: whatever run the window's order
         // had open is over.
         host.panel_gesture_over(ctx.def_id, at.id);
+        // and one that ended with no release, its window gone or its element
+        // replaced, holds nothing any more
+        for id in host.parameters.held() {
+            host.hand_off(id);
+        }
         let claim = element::press(host, ctx, at, cx, cy).unwrap_or(Claim::Decline);
         let Claim::Take(take) = claim else {
             return false;
@@ -754,6 +759,7 @@ impl Gestures {
                 cursor: (cx, cy),
             }
         } else {
+            host.parameters.hold(at.id);
             Drag::Element {
                 at,
                 edge: take.edge_scroll,

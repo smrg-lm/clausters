@@ -27,6 +27,10 @@ impl Host {
             Err(e) => return diag::warn!("{from}: {GUI_DEF} {id}: invalid GuiDef JSON: {e}"),
         };
         let blobs = blob_args(&args[2.min(args.len())..]);
+        if node.kind == "window" {
+            // the client that defined it first, where its events go
+            self.definers.entry(id).or_insert(from);
+        }
         self.define_node(id, node, bytes.to_vec(), &blobs, &from, effects);
     }
 
@@ -238,6 +242,14 @@ impl Host {
         // carries its own bindings (the standalone path) and a live script may
         // bind without a separate `/gui_bind`.
         self.register_inline_bindings(&node);
+        // **What its controls stand at is stated**, and who answers them.
+        if let Some(root) = if node.kind == "window" {
+            Some(id)
+        } else {
+            inside
+        } {
+            self.parameters_defined(root, id);
+        }
         // **The window's own undo order**, opened, kept or dropped as its
         // `history` prop now says, over what its controls now show.
         if let Some(root) = if node.kind == "window" {
@@ -381,6 +393,7 @@ impl Host {
             // that no longer exists is never coming, and a pending edit that
             // waits for one holds the outbox open forever.
             self.outbox.borrow_mut().forget(id);
+            self.definers.remove(&id);
             // The status bar is the window's own history and goes with it: a
             // window reopened on the same id starts with nothing to say.
             self.status.borrow_mut().remove(&id);
@@ -419,6 +432,7 @@ impl Host {
         {
             self.focused = None;
         }
+        self.parameters.retain(|id| registry.contains(id));
         self.prune_timeline_groups();
         self.prune_monitor();
         self.prune_voices();

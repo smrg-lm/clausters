@@ -38,6 +38,9 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
         WidgetKind::Window { ask_close, .. } if key == "ask_close" => {
             truthy(v).map(|b| *ask_close = b).is_some()
         }
+        WidgetKind::Window { answers, .. } if key == "answers" => {
+            truthy(v).map(|b| *answers = b).is_some()
+        }
         WidgetKind::Window { progress, .. } if key == "progress" => {
             let label = progress.take().map(|(_, label)| label);
             *progress = super::parse::progress_of(Some(v), label.map(Value::String).as_ref());

@@ -87,6 +87,10 @@ impl Host {
             }
             return true;
         }
+        // a question asked before this write is answered with what it replaces
+        if let Binding::Server { addr, prefix } = binding {
+            self.questions.wrote(addr, prefix);
+        }
         if let Some(msg) = binding.message_args(values)
             && let Some(server) = self.server.as_ref()
             && let Err(e) = server.send(msg)

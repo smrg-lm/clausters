@@ -21,13 +21,14 @@ use serde_json::{Map, Value};
 
 use clausters_core::wire::osc::OscType;
 
-use super::control::{self, SwitchReads};
+use super::control;
 use crate::host::graphics::choice::{self, Part, View};
 use crate::host::graphics::controls;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Live, Needs, PopupRequest,
+    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs,
+    PopupRequest,
 };
 use crate::host::widget::parse;
 use crate::host::widget::size::{Natural, label_strip};
@@ -55,9 +56,8 @@ pub struct Choice {
     /// combobox's, the first gathered tab for a row of tabs that did not fit.
     list_from: usize,
     /// The `reads` prop: a control bus the choice follows, at the option
-    /// whose number is nearest it, or its index without `values`
-    /// ([`SwitchReads`]).
-    reads: SwitchReads,
+    /// whose number is nearest it, or its index without `values`.
+    reads: Option<i32>,
 }
 
 pub(super) fn build(
@@ -82,13 +82,7 @@ fn from_props(props: &Map<String, Value>) -> Choice {
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         values: props.get("values").map(values_of).unwrap_or_default(),
         list_from: 0,
-        reads: {
-            let mut reads = SwitchReads::default();
-            if let Some(v) = props.get("reads") {
-                reads.set(v);
-            }
-            reads
-        },
+        reads: props.get("reads").and_then(control::bus_of),
     }
 }
 
@@ -181,7 +175,6 @@ impl Choice {
             return Events::none();
         }
         self.index = to;
-        self.reads.handed();
         Events::value(self.reported(to))
     }
 
@@ -242,7 +235,6 @@ impl Element for Choice {
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
-            "index" | "value" if self.reads.stands() => v.as_f64().is_some(),
             "index" => v
                 .as_u64()
                 .map(|n| self.index = (n as usize).min(self.options.len().saturating_sub(1)))
@@ -266,44 +258,46 @@ impl Element for Choice {
                 .is_some(),
             "label" => parse::set_label(&mut self.label, v),
             "text_size" => parse::set_size(&mut self.text_size, v),
-            "reads" => self.reads.set(v),
-            _ => false,
-        }
-    }
-
-    fn needs(&self) -> Needs {
-        self.reads.needs()
-    }
-
-    /// **It stands where its bus is** ([`SwitchReads`]).
-    fn tick(&mut self, live: &Live) -> bool {
-        let (index, count) = (self.index, self.options.len());
-        let values = &self.values;
-        let Some(value) = self
-            .reads
-            .follow(live, |v| read(values, count, v) == Some(index))
-        else {
-            return false;
-        };
-        match read(&self.values, count, value) {
-            Some(at) if at != self.index => {
-                self.index = at;
-                true
+            "reads" => {
+                self.reads = control::bus_of(v);
+                v.is_null() || v.as_i64().is_some()
             }
             _ => false,
         }
     }
 
+    fn needs(&self) -> Needs {
+        control::needs_of(self.reads)
+    }
+
+    fn value_prop(&self) -> Option<&'static str> {
+        Some("index")
+    }
+
+    /// Its `index`, or the number an option stands for.
+    fn states(&self, key: &str) -> bool {
+        matches!(key, "index" | "value")
+    }
+
+    fn controls(&self) -> Vec<Control> {
+        vec![Control::whole(Value::from(self.index), self.reads, false)]
+    }
+
+    /// It stands where its bus is: at the option that stands for it.
+    fn bus_value(&self, _part: Option<&ControlPart>, value: f32) -> Value {
+        Value::from(read(&self.values, self.options.len(), value).unwrap_or(self.index))
+    }
+
     /// In the picture, unless it reads a bus ([`control::on_live_layer`]).
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        if control::on_live_layer(self.reads.stands(), false) {
+        if control::on_live_layer(self.reads.is_some(), false) {
             self.paint(d, ctx);
         }
     }
 
     /// On the live layer, while it reads a bus.
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
-        if control::on_live_layer(self.reads.stands(), true) {
+        if control::on_live_layer(self.reads.is_some(), true) {
             self.paint(d, ctx);
         }
     }
@@ -493,46 +487,22 @@ mod tests {
         assert_eq!(c.options, ["x", "y"]);
     }
 
-    /// Only the view whose Space opens something keeps the keys off a press.
-    /// **A choice that reads a bus** stands at the option nearest it, and
-    /// a hand's pick stands over it until the bus agrees.
+    /// **A choice that reads a bus** asks for it, and a reading of it is the
+    /// option nearest it.
     #[test]
-    fn a_choice_that_reads_a_bus_stands_at_its_nearest_option() {
-        struct Bus(f32);
-        impl crate::host::seams::BusSource for Bus {
-            fn control(&self, index: usize) -> f32 {
-                if index == 3 { self.0 } else { 0.0 }
-            }
-            fn level(&self, _bus: i32) -> f32 {
-                0.0
-            }
-        }
-        let histories = std::collections::HashMap::new();
-        let at = |bus: &'static Bus| Live {
-            bus: Some(bus),
-            sample_rate: 48_000.0,
-            dt: 0.1,
-            histories: &histories,
-        };
-        static HALL: Bus = Bus(0.45);
-        static PLATE: Bus = Bus(1.0);
-        let mut c = from_props(&props(
+    fn a_choice_reads_the_option_its_bus_is_nearest_to() {
+        let c = from_props(&props(
             r#"{"options": ["Room", "Hall", "Plate"], "values": [0, 0.5, 1], "reads": 3}"#,
         ));
         assert_eq!(c.needs().buses, vec![3]);
-        assert!(c.tick(&at(&HALL)));
-        assert_eq!(c.current(), "Hall");
-        assert!(c.set("index", &serde_json::json!(0)));
-        assert!(c.set("value", &serde_json::json!(1.0)));
-        assert_eq!(c.current(), "Hall", "a choice sent moves nothing");
+        assert_eq!(c.bus_value(None, 0.45), Value::from(1));
+        assert_eq!(c.bus_value(None, 1.0), Value::from(2));
+        let plain = from_props(&props(r#"{"options": ["a", "b"], "reads": 3}"#));
         assert_eq!(
-            c.picked(&[2], &input(&Metrics::default())),
-            Events::value(OscType::Float(1.0))
+            plain.bus_value(None, 7.0),
+            Value::from(1),
+            "the last there is"
         );
-        assert!(!c.tick(&at(&HALL)), "a hand's pick stands");
-        assert_eq!(c.current(), "Plate");
-        assert!(!c.tick(&at(&PLATE)), "the bus agreed");
-        assert!(c.tick(&at(&HALL)), "and is followed again");
     }
 
     #[test]
