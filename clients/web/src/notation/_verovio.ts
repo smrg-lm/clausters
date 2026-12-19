@@ -56,7 +56,9 @@ export function engraverUrlOf(): string | null {
 async function verovioModule(): Promise<VerovioModule> {
     modulePromise ??= (async () => {
         const url =
-            engraverUrl ?? new URL("../../vendor/verovio/verovio.js", import.meta.url).href;
+            // From dist/notation/, the package's dist/vendor/, where build.sh
+            // stages it; the sources are never loaded in a page unbuilt.
+            engraverUrl ?? new URL("../vendor/verovio/verovio.js", import.meta.url).href;
         const glue = (await import(/* @vite-ignore */ url)) as {
             default: () => Promise<VerovioModule>;
         };
