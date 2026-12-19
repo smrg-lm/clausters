@@ -2,6 +2,8 @@
 # (build.sh copies them from crates/clausters-web, crates/clausters-gui and
 # crates/clausters-core-web) — the browser's _bin/_libs.
 /dist/
+# The optimized build of the same package (`./build.sh optimized`).
+/dist-optimized/
 # The vendored engraver and the vendored Faust compiler: build products of
 # third_party/build-verovio-wasm.sh and third_party/build-faust-wasm.sh,
 # several megabytes of wasm each. Staged into dist/ by build.sh, never

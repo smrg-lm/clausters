@@ -2,11 +2,13 @@
 // http://127.0.0.1:8150/, with the clausters web package beside it at
 // /clausters/, where the page loads it from.
 //
-//   node scripts/serve.mjs [port]
+//   node scripts/serve.mjs [port] [--optimized]
 //
 // CLAUSTERS_WEB names the package's folder (its package.json and dist/); in a
 // checkout it is the repository's clients/web, which the page's ./build.sh
-// builds.
+// builds. With --optimized it serves dist-optimized/ instead (./build.sh
+// optimized), which carries the package in it, at clausters/, as a static
+// host is given it.
 
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -14,9 +16,13 @@ import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const page = join(here, "dist");
-const clausters = resolve(process.env.CLAUSTERS_WEB ?? join(here, "..", "..", "..", "clients", "web"));
-const port = Number(process.argv[2] ?? 8150);
+const args = process.argv.slice(2);
+const optimized = args.includes("--optimized");
+const page = join(here, optimized ? "dist-optimized" : "dist");
+const clausters = optimized
+  ? join(page, "clausters")
+  : resolve(process.env.CLAUSTERS_WEB ?? join(here, "..", "..", "..", "clients", "web"));
+const port = Number(args.find((arg) => !arg.startsWith("--")) ?? 8150);
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -33,7 +39,7 @@ const TYPES = {
 };
 
 if (!existsSync(join(page, "index.html"))) {
-  console.error("clausters-editor: dist/ has no page; run ./build.sh first");
+  console.error(`clausters-editor: ${page} has no page; run ./build.sh${optimized ? " optimized" : ""} first`);
   process.exit(1);
 }
 if (!existsSync(join(clausters, "dist", "index.js"))) {

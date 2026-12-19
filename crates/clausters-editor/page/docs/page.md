@@ -211,4 +211,14 @@ and open the address it prints. The page loads the clausters package from
 `VITE_CLAUSTERS` loads it from that address instead. `npm test` drives the
 page in headless Chrome (`npm test -- firefox` in Firefox).
 
+`./build.sh optimized` is the build to publish. It links each part whole,
+optimized for speed as the ordinary build is, and passes every WebAssembly
+module through binaryen's `wasm-opt` (on the `PATH`, or named by
+`WASM_OPT`); the modules are smaller and lose only the function names a
+backtrace or a profiler shows. It goes to `dist-optimized/`, beside the
+ordinary `dist/`, and is the whole site: the page, the clausters package at
+`clausters/` and a `_headers` file asking the host for the two headers that
+isolate the page, a file several static hosts read. `npm run serve --
+--optimized` serves it as such a host would.
+
 More: [The editor](editor.md)

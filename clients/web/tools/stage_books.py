@@ -1,7 +1,10 @@
 """Stage the books, as Markdown, into the package: the client's
 (``dist/books/client/``) and the server's (``dist/books/server/``).
 
-    python3 tools/stage_books.py    # from clients/web/; what build.sh runs
+    python3 tools/stage_books.py [out]    # from clients/web/; what build.sh runs
+
+``out`` is the staged package's folder, ``dist`` unless build.sh names
+another (its optimized build stages into ``dist-optimized``).
 
 The npm package carries the client's book that Read the Docs publishes, so it
 reads offline in clausters-editor's documentation viewer, which finds it
@@ -29,8 +32,6 @@ import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # clients/web
 SRC = os.path.join(HERE, "docs", "src")
-OUT = os.path.join(HERE, "dist", "books", "client")
-SERVER_OUT = os.path.join(HERE, "dist", "books", "server")
 URL = "https://clausters-web.readthedocs.io/en/latest/"
 TITLE = "clausters web client"
 
@@ -42,7 +43,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "python"))
 import build_docs  # noqa: E402 -- the Python package's staging, found beside it
 
 
-def stage() -> None:
+def stage(out: str = "dist") -> None:
+    books = os.path.join(HERE, out, "books")
     typedoc = os.environ.get("TYPEDOC", "typedoc")
     try:
         subprocess.run([typedoc], cwd=HERE, check=True)
@@ -52,11 +54,11 @@ def stage() -> None:
             "needs TypeDoc -- see docs/build.sh for the install, or TYPEDOC for "
             "where it is."
         ) from None
-    count = build_docs.stage_book(SRC, OUT, TITLE, CUT, URL, "web")
-    print(f"clausters: staged the offline book ({count} pages) into dist/books/client/")
-    if not build_docs.server_stage(SERVER_OUT):
+    count = build_docs.stage_book(SRC, os.path.join(books, "client"), TITLE, CUT, URL, "web")
+    print(f"clausters: staged the offline book ({count} pages) into {out}/books/client/")
+    if not build_docs.server_stage(os.path.join(books, "server")):
         raise SystemExit("clausters: the server's book was not found beside this package")
 
 
 if __name__ == "__main__":
-    stage()
+    stage(*sys.argv[1:2])

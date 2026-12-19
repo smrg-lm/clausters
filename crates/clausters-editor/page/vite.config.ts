@@ -12,6 +12,7 @@
 // `COPYING`).
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
@@ -23,15 +24,17 @@ const EDITOR = "../";
 /** The editor's book, TypeScript's library, the startup code and the licenses, copied beside the page. */
 function besideThePage(): Plugin {
   let write = true;
+  let out = here("./dist");
   return {
     name: "beside-the-page",
     apply: "build",
     configResolved(config) {
       write = config.build.write;
+      // `--outDir` names another folder (the optimized build's).
+      out = resolve(config.root, config.build.outDir);
     },
     closeBundle() {
       if (!write) return;
-      const out = here("./dist");
       // The licenses travel with the copies, as with the application's.
       cpSync(here(`${EDITOR}licenses`), `${out}/licenses`, { recursive: true });
       cpSync(here("../../../COPYING"), `${out}/COPYING`);

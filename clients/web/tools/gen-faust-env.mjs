@@ -1,4 +1,5 @@
-// Writes `dist/nrt/faust-env.js`: the module the NRT bundle imports Faust's C
+// Writes `<out>/nrt/faust-env.js` (`dist/` unless build.sh names another
+// folder as its argument): the module the NRT bundle imports Faust's C
 // API from.
 //
 // An `extern "C"` block in Rust lands in a wasm import module literally named
@@ -13,7 +14,8 @@
 // The marshalling behind each one is `src/engine/faust-shim.js`.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const bundle = "dist/nrt/clausters_nrt_web_bg.wasm";
+const out = process.argv[2] ?? "dist";
+const bundle = `${out}/nrt/clausters_nrt_web_bg.wasm`;
 const wasm = new WebAssembly.Module(readFileSync(bundle));
 const names = WebAssembly.Module.imports(wasm)
     .filter((i) => i.module === "env")
@@ -28,5 +30,5 @@ const head = [
     "",
 ].join("\n");
 const body = names.map((n) => `export const ${n} = bind(${JSON.stringify(n)});`).join("\n");
-writeFileSync("dist/nrt/faust-env.js", head + body + "\n");
+writeFileSync(`${out}/nrt/faust-env.js`, head + body + "\n");
 process.stderr.write(`faust-env.js: ${names.length} Faust imports bound\n`);

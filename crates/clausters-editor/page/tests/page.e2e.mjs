@@ -7,6 +7,7 @@
 // engine and GUI host the page brings up.
 //
 //   ./build.sh && npm test -- [chrome|firefox]
+//   ./build.sh optimized && npm test -- [chrome|firefox] --optimized
 //
 // Chrome is driven over the DevTools protocol, Firefox over WebDriver BiDi.
 // Needs a built clausters web package (clients/web, which ./build.sh builds;
@@ -20,7 +21,9 @@ import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const PORT = 8152;
-const BROWSER = process.argv[2] ?? "chrome";
+const args = process.argv.slice(2);
+const OPTIMIZED = args.includes("--optimized");
+const BROWSER = args.find((arg) => !arg.startsWith("--")) ?? "chrome";
 const PAGE = `http://127.0.0.1:${PORT}/`;
 
 function which(names) {
@@ -43,7 +46,7 @@ if (!bin || !["chrome", "firefox"].includes(BROWSER)) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const server = spawn(process.execPath, [join(here, "scripts", "serve.mjs"), String(PORT)], { stdio: "inherit" });
+const server = spawn(process.execPath, [join(here, "scripts", "serve.mjs"), String(PORT), ...(OPTIMIZED ? ["--optimized"] : [])], { stdio: "inherit" });
 // Firefox installed as a snap reads only profiles under its own folder.
 const profile = mkdtempSync(
   BROWSER === "firefox" ? join(homedir(), "snap", "firefox", "common", "editor-page-") : join(tmpdir(), "editor-page-"),

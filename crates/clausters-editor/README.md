@@ -51,6 +51,8 @@ npm ci
 ./build.sh        # the web client, the application for wasm32, the page
 npm run serve     # serves it, with the clausters web package at /clausters/
 npm test          # drives it in headless Chrome (-- firefox: in Firefox)
+./build.sh optimized          # the site to publish, in dist-optimized/
+npm run serve -- --optimized  # serves that
 ```
 
 The page is served cross-origin isolated (`Cross-Origin-Opener-Policy:

@@ -68,3 +68,13 @@ web-time = "1.1"
 # in throughput stayed inside the run-to-run noise of the same build.
 [profile.dev]
 debug = "line-tables-only"
+
+# The optimized build of what is shipped to a browser (`clients/web/build.sh
+# optimized`, the editor page's likewise): whole-program link-time
+# optimization over one codegen unit, at the release profile's speed. It is
+# a profile of its own, so its artifacts sit beside the release ones and
+# neither build undoes the other; what it costs is a longer link.
+[profile.optimized]
+inherits = "release"
+lto = "fat"
+codegen-units = 1

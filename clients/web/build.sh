@@ -18,12 +18,34 @@
 #
 # From clients/web/:  ./build.sh   (release; pass `debug` for faster builds).
 # Serve and open the demo:  python3 -m http.server  -> /examples/components/demo.html
+#
+# `./build.sh optimized` is the build that is shipped: the workspace's
+# `optimized` profile (link-time optimization over one codegen unit), the
+# bundles without their name and producers sections, and every wasm run
+# through binaryen's `wasm-opt -O3` (WASM_OPT names it when it is not on the
+# PATH). Nothing in it trades speed for size, and what is given up is the
+# function names a panic's backtrace and a browser's profiler show. It stages
+# into dist-optimized/, a package of its own, so the ordinary dist/ stays.
 set -euo pipefail
 
 cd "$(dirname "$0")"
 profile="${1:-release}"
-flag=""
-[ "$profile" = release ] && flag="--release"
+bindgen_flags=""
+case "$profile" in
+    debug) flag=""; out=dist ;;
+    release) flag="--release"; out=dist ;;
+    optimized)
+        flag="--profile optimized"; out=dist-optimized
+        bindgen_flags="--remove-name-section --remove-producers-section"
+        wasm_opt="${WASM_OPT:-wasm-opt}"
+        if ! command -v "$wasm_opt" >/dev/null; then
+            echo "the optimized build needs binaryen's wasm-opt (WASM_OPT, or on the PATH):" >&2
+            echo "  https://github.com/WebAssembly/binaryen/releases" >&2
+            exit 1
+        fi
+        ;;
+    *) echo "usage: ./build.sh [debug|release|optimized]" >&2; exit 1 ;;
+esac
 
 # The CLI must be the same version as the `wasm-bindgen` crate the wasm was
 # compiled against: the glue they exchange is a private format, and a mismatch
@@ -101,16 +123,25 @@ done
 # table a Faust module's `compute` is appended to, without which a def compiles
 # in the page and then has nowhere to be called from. The other bundles have no
 # such second module, so they keep the smaller surface.
-wasm-bindgen --target web --keep-lld-exports --out-dir dist/engine \
+wasm-bindgen --target web --keep-lld-exports $bindgen_flags --out-dir "$out"/engine \
     "../../target/wasm32-unknown-unknown/$profile/clausters_web.wasm"
-wasm-bindgen --target web --out-dir dist/gui-host \
+wasm-bindgen --target web $bindgen_flags --out-dir "$out"/gui-host \
     "../../target/wasm32-unknown-unknown/$profile/clausters_gui.wasm"
-wasm-bindgen --target web --keep-lld-exports --out-dir dist/gui-host-apps \
+wasm-bindgen --target web --keep-lld-exports $bindgen_flags --out-dir "$out"/gui-host-apps \
     "../../target/wasm-apps/wasm32-unknown-unknown/$profile/clausters_gui.wasm"
-wasm-bindgen --target web --out-dir dist/core \
+wasm-bindgen --target web $bindgen_flags --out-dir "$out"/core \
     "../../target/wasm32-unknown-unknown/$profile/clausters_core_web.wasm"
-wasm-bindgen --target web --out-dir dist/nrt \
+wasm-bindgen --target web $bindgen_flags --out-dir "$out"/nrt \
     "../../target/wasm32-unknown-unknown/$profile/clausters_nrt_web.wasm"
+
+# The optimized build's last pass, on each bundle wasm-bindgen wrote: binaryen
+# reads the features each one was compiled with from its own target_features
+# section, the shared memory of the applications' host among them.
+if [ "$profile" = optimized ]; then
+    for wasm in "$out"/{engine,gui-host,gui-host-apps,core,nrt}/*_bg.wasm; do
+        "$wasm_opt" -O3 "$wasm" -o "$wasm"
+    done
+fi
 
 # The NRT bundle carries the one Faust JSON interpreter, and its calls into the
 # Faust C API land in a wasm import module literally named `env`. A bare
@@ -118,9 +149,9 @@ wasm-bindgen --target web --out-dir dist/nrt \
 # rewritten and the module it now names is generated from the bundle's own
 # declared imports (see tools/gen-faust-env.mjs), bound by faust-shim.js to the
 # compiler the page carries.
-sed -i 's|from "env"|from "./faust-env.js"|' dist/nrt/clausters_nrt_web.js
-cp src/engine/faust-shim.js dist/nrt/faust-shim.js
-node tools/gen-faust-env.mjs
+sed -i 's|from "env"|from "./faust-env.js"|' "$out"/nrt/clausters_nrt_web.js
+cp src/engine/faust-shim.js "$out"/nrt/faust-shim.js
+node tools/gen-faust-env.mjs "$out"
 
 # The src/ stubs: .d.ts for type-checking everywhere; the core and the engine
 # also get the glue .js, because node runs those sources directly (the codec in
@@ -134,17 +165,17 @@ node tools/gen-faust-env.mjs
 # changes from one build to the next, and copied as it is, it would leave the
 # tree modified after every build with no change to the API.
 mkdir -p src/core src/gui-host src/gui-host-apps
-cp dist/core/clausters_core_web.js src/core/
-node tools/stage-dts.mjs dist/core/clausters_core_web.d.ts src/core/clausters_core_web.d.ts
-node tools/stage-dts.mjs dist/gui-host/clausters_gui.d.ts src/gui-host/clausters_gui.d.ts
-node tools/stage-dts.mjs dist/gui-host-apps/clausters_gui.d.ts src/gui-host-apps/clausters_gui.d.ts
-cp dist/engine/clausters_web.js src/engine/
-node tools/stage-dts.mjs dist/engine/clausters_web.d.ts src/engine/clausters_web.d.ts
+cp "$out"/core/clausters_core_web.js src/core/
+node tools/stage-dts.mjs "$out"/core/clausters_core_web.d.ts src/core/clausters_core_web.d.ts
+node tools/stage-dts.mjs "$out"/gui-host/clausters_gui.d.ts src/gui-host/clausters_gui.d.ts
+node tools/stage-dts.mjs "$out"/gui-host-apps/clausters_gui.d.ts src/gui-host-apps/clausters_gui.d.ts
+cp "$out"/engine/clausters_web.js src/engine/
+node tools/stage-dts.mjs "$out"/engine/clausters_web.d.ts src/engine/clausters_web.d.ts
 # The NRT worker's decoder: only the .d.ts, since the glue is imported
 # dynamically inside a Worker that only exists in a browser, where it
 # resolves against dist/ -- the same rule the GUI host's glue follows.
 mkdir -p src/nrt
-node tools/stage-dts.mjs dist/nrt/clausters_nrt_web.d.ts src/nrt/clausters_nrt_web.d.ts
+node tools/stage-dts.mjs "$out"/nrt/clausters_nrt_web.d.ts src/nrt/clausters_nrt_web.d.ts
 
 # The engraver: vendored, not built here. `third_party/build-verovio-wasm.sh`
 # compiles the pinned verovio with the Emscripten SDK -- the same sources and
@@ -153,8 +184,8 @@ node tools/stage-dts.mjs dist/nrt/clausters_nrt_web.d.ts src/nrt/clausters_nrt_w
 # because the SDK is not part of this toolchain, and it is **off the slim
 # runtime**: only `notation` imports it, and only when a page engraves.
 if [ -d vendor/verovio ]; then
-    mkdir -p dist/vendor/verovio
-    cp vendor/verovio/verovio.js vendor/verovio/verovio.wasm dist/vendor/verovio/
+    mkdir -p "$out"/vendor/verovio
+    cp vendor/verovio/verovio.js vendor/verovio/verovio.wasm "$out"/vendor/verovio/
 else
     echo "note: vendor/verovio missing -- run third_party/build-verovio-wasm.sh" \
          "if you need the engraver (notation)" >&2
@@ -168,12 +199,12 @@ fi
 # NRT worker imports it, and only when a page compiles a FaustDef, so a page
 # that mounts a bundle of SynthDefs downloads none of its 5 MB.
 if [ -d vendor/faust ]; then
-    mkdir -p dist/vendor/faust
+    mkdir -p "$out"/vendor/faust
     cp vendor/faust/libfaust-wasm.js vendor/faust/libfaust-wasm.wasm \
-       vendor/faust/libfaust-wasm.data dist/vendor/faust/
+       vendor/faust/libfaust-wasm.data "$out"/vendor/faust/
     # Which Faust they are, for the page's cache of compiled defs; a vendor
     # directory built before it was written caches nothing.
-    if [ -f vendor/faust/version ]; then cp vendor/faust/version dist/vendor/faust/; fi
+    if [ -f vendor/faust/version ]; then cp vendor/faust/version "$out"/vendor/faust/; fi
 else
     echo "note: vendor/faust missing -- run third_party/build-faust-wasm.sh" \
          "if you need a Faust compiler in the page" >&2
@@ -181,7 +212,7 @@ fi
 
 # Type-check + emit the package into dist/ (js + d.ts + maps).
 if [ -d node_modules ]; then
-    npm run --silent build
+    npm run --silent build -- --outDir "$out"
 else
     echo "note: node_modules missing -- run 'npm install' then 'npm run build'" >&2
 fi
@@ -192,11 +223,11 @@ fi
 # only noted when the tool is missing; check-package refuses a package without
 # them.
 if command -v "${TYPEDOC:-typedoc}" >/dev/null && command -v python3 >/dev/null; then
-    python3 tools/stage_books.py
+    python3 tools/stage_books.py "$out"
 else
     echo "note: typedoc missing -- the package carries no offline books" \
          "(docs/build.sh says how to install it)" >&2
 fi
 
-echo "package staged: dist/ (modules + engine/ gui-host/ gui-host-apps/ core/ wasm bundles + vendor/ + books/)"
+echo "package staged: $out/ (modules + engine/ gui-host/ gui-host-apps/ core/ wasm bundles + vendor/ + books/)"
 echo "demo:  python3 tools/serve.py  then open http://localhost:8000/examples/components/demo.html"
