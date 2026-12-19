@@ -180,8 +180,8 @@ usage:
       --workers <n>         DSP threads the applications' engine runs its
                             parallel groups on (a multitrack's tracks), 0 for
                             none; by default half the machine's threads, at
-                            most four. They are woken only while a block's load
-                            asks for them.
+                            most four. They are woken only while a callback's
+                            load asks for them.
       --msaa <n>            antialias every window with n-sample multisampling
                             (4 is the default and the usual smoothing; 1 = off).
                             One multisampled attachment per window and nothing

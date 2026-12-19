@@ -50,8 +50,8 @@ struct Cli {
     headless: bool,
     /// DSP threads the applications' engine runs its parallel groups on (a
     /// multitrack's tracks), 0 for none; by default half the machine's
-    /// threads, at most four. They are woken only while a block's load asks
-    /// for them.
+    /// threads, at most four. They are woken only while a callback's load
+    /// asks for them.
     #[arg(long, value_name = "N")]
     workers: Option<usize>,
     /// The UDP port a script reaches the host on (any free one by default).

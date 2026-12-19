@@ -906,7 +906,7 @@ impl Engine {
 
     /// **Puts the parallel groups under a deadline, or takes them off it**:
     /// [`Dispatch::Deadline`] for a driver a device's callback paces, which
-    /// forks a stage only while the block's load asks for it;
+    /// forks a stage only while the callback's load asks for it;
     /// [`Dispatch::Throughput`], the default, for a render. Either way the
     /// samples are the same (`docs/parallel.md`, "Determinism").
     pub fn set_dispatch(&mut self, mode: Dispatch) {

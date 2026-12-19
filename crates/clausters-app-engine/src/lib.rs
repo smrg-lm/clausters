@@ -325,7 +325,7 @@ impl AppEngine {
     /// ([`Self::serve`]); the file is removed when the engine goes. Refused
     /// when another process serves the segment. Its parallel groups run over
     /// `workers` DSP threads, none included ([`workers`] is the default), and
-    /// fork only while a block's load asks for it (`docs/parallel.md`).
+    /// fork only while a callback's load asks for it (`docs/parallel.md`).
     #[cfg(feature = "realtime")]
     pub fn open_at(shm: Option<&std::path::Path>, workers: usize) -> Result<AppEngine, String> {
         use clausters::server::engine::{DEFAULT_AUDIO_BUSES, DEFAULT_CONTROL_BUSES};
