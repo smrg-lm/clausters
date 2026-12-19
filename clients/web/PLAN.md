@@ -178,3 +178,25 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A page reads the whole multitrack again after each change**
+  *(2026-12-19, measuring a step of a level)*. The copy a page holds of an
+  open window's multitrack follows it by asking for its whole state after
+  every change, the page's own included (`HostedEditor.followed`,
+  `MultitrackEditor.catchUp`), and holds it by writing it as JSON into a new
+  one. Over eight tracks with fifty regions and four curves each, a level set
+  by a script and waited for takes 168 ms, and 100 over an almost empty
+  multitrack, where what is left is the turns of the two threads. **The
+  question:** what says the copy is right already: the version the window is
+  at after an edit the page made and applied to its own copy, so the state is
+  read only where another hand moved it; or the intents that were applied,
+  told with the change. The Python client keeps no copy: it reads the window
+  at every read.
+
+- ⬜ **`tests/midi.html` fails in a whole run of the pages under Firefox**
+  *(2026-12-19)*. "note 0: MIDI at 1, OSC at 0", in both whole runs of that
+  day, and it passed the three times it was run on its own: the first note
+  reaches the two destinations a beat apart. `tests/worker.html` failed in
+  the first of those runs too, its routine heard as silence, and passed in
+  the second. To find: whether the page or the clock's first beat is at
+  fault, and whether it failed before that day's changes.

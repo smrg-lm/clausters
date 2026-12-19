@@ -6969,3 +6969,23 @@ itself, and its last milestone counts what went.
   (`TempoMap::snap_secs`), refusing with no grid or nothing off it, and
   `actions` greys it with no box held or no grid. `boxes::quantize` stays
   the roll's, which quantizes notes.
+
+- ✅ **An edit of one value plans the whole multitrack again, every curve
+  tabulated anew** *(2026-12-19, measuring the mixer's faders over a
+  session with automation)*. After every edit the playback plans the
+  multitrack whole (`MultitrackPlayback::sync_fed`, `nodes::plan_fed`):
+  each curve is tabulated again, a value every `CURVE_STEP` frames over
+  its whole span, and the reconcile compares the tables with what plays,
+  to find that a fader's level is the one op that changed. Over eight
+  tracks with a few curves it is 6.5 ms of a 9 ms edit in a native release
+  build (3.4 ms planning, 3 ms reconciling), several times that in a page,
+  and a fader's drag asks it at every step the application reaches.
+  **The question:** a curve's table kept by what it is made from (its
+  points, its origin, the rate), so a plan reuses it and the reconcile
+  compares that rather than the table; or a value the plan already holds,
+  changed, sent as its set without planning again. Either one in the
+  playback, the one place the document meets what plays.
+  **Done by `Y5`** of the GUI's Y track (`docs/history/plans/gui.md`): the
+  first of the two, with an edit that says what it reaches, and the mixer's
+  defs, which every edit made again too. A step of a level over eight tracks
+  with four curves each went from 2.43 ms to 0.054 ms, native, in release.

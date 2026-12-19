@@ -169,13 +169,9 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The `Y` track: the parameter, one value with many views and writers**
-  *(`crates/clausters-gui/PLAN.md`, "Y track")*. Taken first: every control of
-  every application stands on it, and what it removes is what each fix so far
-  added. Only the two measures of `Y5` (an edit costs what it changes, with
-  the apps plan's Found by use "An edit of one value plans the whole multitrack
-  again, every curve tabulated anew") are left, on a quiet machine; then the
-  track closes.
+- ⬜ **A page reads the whole multitrack again after each change**
+  *(`clients/web/PLAN.md`, Found by use)*. What a script's edit of an open
+  window still takes in a page, beside the turns of its threads.
 
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'

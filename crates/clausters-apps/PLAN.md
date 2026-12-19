@@ -3880,24 +3880,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **An edit of one value plans the whole multitrack again, every curve
-  tabulated anew** *(2026-12-19, measuring the mixer's faders over a
-  session with automation)*. After every edit the playback plans the
-  multitrack whole (`MultitrackPlayback::sync_fed`, `nodes::plan_fed`):
-  each curve is tabulated again, a value every `CURVE_STEP` frames over
-  its whole span, and the reconcile compares the tables with what plays,
-  to find that a fader's level is the one op that changed. Over eight
-  tracks with a few curves it is 6.5 ms of a 9 ms edit in a native release
-  build (3.4 ms planning, 3 ms reconciling), several times that in a page,
-  and a fader's drag asks it at every step the application reaches.
-  **The question:** a curve's table kept by what it is made from (its
-  points, its origin, the rate), so a plan reuses it and the reconcile
-  compares that rather than the table; or a value the plan already holds,
-  changed, sent as its set without planning again. Either one in the
-  playback, the one place the document meets what plays.
-  **Taken by `Y5`** of the GUI plan (`crates/clausters-gui/PLAN.md`, "Y
-  track"): the first of the two, for every step from the edit to the ops.
-
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a
   native window the plugin draws, and while it has the keyboard Ctrl+Z
