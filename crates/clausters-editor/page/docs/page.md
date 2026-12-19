@@ -213,8 +213,8 @@ page in headless Chrome (`npm test -- firefox` in Firefox).
 
 `./build.sh optimized` is the build to publish. It links each part whole,
 optimized for speed as the ordinary build is, and passes every WebAssembly
-module through binaryen's `wasm-opt` (on the `PATH`, or named by
-`WASM_OPT`); the modules are smaller and lose only the function names a
+module through binaryen's `wasm-opt` (a pinned release the build fetches
+once, or the one `WASM_OPT` names); the modules are smaller and lose only the function names a
 backtrace or a profiler shows. It goes to `dist-optimized/`, beside the
 ordinary `dist/`, and is the whole site: the page, the clausters package at
 `clausters/` and a `_headers` file asking the host for the two headers that

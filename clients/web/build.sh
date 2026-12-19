@@ -22,8 +22,8 @@
 # `./build.sh optimized` is the build that is shipped: the workspace's
 # `optimized` profile (link-time optimization over one codegen unit), the
 # bundles without their name and producers sections, and every wasm run
-# through binaryen's `wasm-opt -O3` (WASM_OPT names it when it is not on the
-# PATH). Nothing in it trades speed for size, and what is given up is the
+# through binaryen's `wasm-opt -O3` (the pinned release tools/wasm-opt.sh
+# fetches once, or WASM_OPT). Nothing in it trades speed for size, and what is given up is the
 # function names a panic's backtrace and a browser's profiler show. It stages
 # into dist-optimized/, a package of its own, so the ordinary dist/ stays.
 set -euo pipefail
@@ -37,12 +37,7 @@ case "$profile" in
     optimized)
         flag="--profile optimized"; out=dist-optimized
         bindgen_flags="--remove-name-section --remove-producers-section"
-        wasm_opt="${WASM_OPT:-wasm-opt}"
-        if ! command -v "$wasm_opt" >/dev/null; then
-            echo "the optimized build needs binaryen's wasm-opt (WASM_OPT, or on the PATH):" >&2
-            echo "  https://github.com/WebAssembly/binaryen/releases" >&2
-            exit 1
-        fi
+        wasm_opt=$(tools/wasm-opt.sh)
         ;;
     *) echo "usage: ./build.sh [debug|release|optimized]" >&2; exit 1 ;;
 esac
