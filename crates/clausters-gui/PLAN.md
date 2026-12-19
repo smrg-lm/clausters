@@ -1381,6 +1381,462 @@ engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
 
+## Y track: the parameter, one value with many views and writers
+
+*Opened 2026-12-19, from the mixer's faders jumping under the hand. The fix
+that closed that symptom (a drag's old steps left out, an old answer kept off
+the hand's value) is one more guard beside several; this track gives the thing
+they all guard an owner, and removes them.*
+
+**What it is for.** A control on a screen is written by a hand, by the owner's
+answer, by an edit in another window, by a script, by an automation curve and
+by the server. Today each of those roads sets a prop of a widget, and each has
+its own rule for when it may. There is no object that is *the value*, so there
+is nowhere to say once who is heard. The track makes that object, the
+**parameter**, moves every road onto it, and lets a script declare one instead
+of keeping controls in step by hand.
+
+It continues `clausters_document::multitrack::target::Parameter` and the
+multitrack's table over it (`crates/clausters-apps/src/multitrack/editor/parameters.rs`),
+which already say that views and writers name the parameter and never each
+other. What is missing is that the host and the clients do not know it: the
+table ends by setting widgets.
+
+### What is wrong today, as checked
+
+The first three were run as throwaway tests on 2026-12-19 and fail; the rest
+is read from the code and is confirmed by a failing test before it is fixed.
+
+1. **A correction can be lost for good.** `Host::overtaken` drops a value from
+   an answer to an older step, trusting the newest answer to say it again. An
+   owner says nothing about an edit that moved nothing (`MultitrackEditor::landed`
+   answers no correction when `moved` is false), and a drag past a control's
+   end repeats its last value. Two equal steps, the first answered `0.5` and
+   the second with a bare acknowledgement, leave the control at `0.9`.
+2. **An unasked push moves the control under the hand.** A push stamped `0` (a
+   script's edit, an undo, another window's) is never old, so it sets a fader
+   the hand holds.
+3. **A fader's drag is as many undo entries as steps.** Four steps from 1 to
+   0.6 and one undo leave 0.7. `Editing::event` continues an entry only when
+   the outcome says so (`Outcome::continuing`), and only a plugin's own editor
+   ever does.
+4. **The stamps and the version are one set for every owner.** `Host::outbox`
+   is the host's, so an acknowledgement of one owner retires another's edits
+   and `event_message` names to one owner the version another reported, which
+   its floor may refuse as stale.
+5. **A held thing is found by its place in a list.** `Fading::track` and the
+   grab's `clip` in the multitrack element are indices; a pushed `tracks` or
+   `clips` replaces the list and only the selection is found again by name.
+6. **A client answers every step.** The steps left out are left out on the
+   application's thread alone; `GuiHost.poll` and its event loop, and the web
+   client's `dispatch`, hand a script each one.
+
+### Vocabulary
+
+- **Parameter**: one value, with one authority, any number of views and any
+  number of writers. The document's `Parameter` (a port of an object) is one
+  kind of thing a parameter can stand for; a solo, a menu's choice or a node's
+  control is another.
+- **Authority**: whoever decides the value. The **owner** of the window (an
+  application or a client's script), or the **server** for a parameter bound
+  to a control.
+- **View**: a widget's prop that shows it. **Writer**: whatever changes it.
+- **Gesture**: from `begin` to `end` of one writer on one parameter.
+- **State and act.** A value of a continuous parameter is *state*: only the
+  newest matters, so older ones waiting in a queue are dropped. `begin`, `end`,
+  a click, a cut, a paste are *acts*: ordered, and never dropped.
+
+### The rule, exactly
+
+A parameter holds three layers, and **every writer writes its own layer,
+always, and filters nothing**. What is shown is read from them:
+
+1. **hand**: what a gesture put there, while it is open, and after it ends
+   until the authority has answered its last report;
+2. **live**: what the engine says, while something drives the parameter (an
+   automation curve's bus);
+3. **stated**: what the authority last stated.
+
+The first that is present is shown. The transitions, which are the whole of it:
+
+| Call | Effect |
+|---|---|
+| `state(value)` | Writes **stated**, whoever asked and whatever is held. Never touches **hand**. |
+| `drive(bus)` / `drive(none)` | Sets or clears **live**. |
+| `take(writer)` | Opens a gesture. One open by another writer ends first, and its `end` is reported before this `begin`: the last to take it has it. |
+| `step(value)` | Writes **hand**. The first one reports `begin` before it; a press that changes nothing reports nothing. |
+| `sent(stamp)` | Notes the stamp of the gesture's newest report. |
+| `let_go()` | Closes the gesture and reports `end` if it had begun. **hand** stays. |
+| `answered(stamp)` | Drops **hand** once the gesture is closed, `stamp` covers its newest report and, when **live** is present, a bus reading newer than the answer has arrived. |
+
+Both lost cases fall out of it. An old answer writes **stated** under the hand
+and shows as the hand leaves; an unasked push does the same. A value stated
+after the hand's last step, while the hand stood still, is what shows when it
+lets go, which is right: it is the later write.
+
+**An authority that does not answer** (a script that only listens) cannot hold
+the hand's layer open: `let_go`, and each step that comes alone, writes
+**hand** into **stated** and drops it. Whether an owner answers is said by the
+owner (`answers`, a prop of the def's root), never guessed from silence. The
+applications say it, and so do both clients' editors; from `Y2` on, a declared
+parameter is always answered, by the client library.
+
+### Decisions
+
+- **The rule is a module with no host in it**: `clausters_editing::parameter`,
+  beside `conversation`, whose other end it is, so one test holds both ends of
+  a conversation without a window. Not `clausters-core` (no client runs it: a
+  page's host is the same Rust) and not the host crate.
+- **The values live in a table of the host, not in the elements.** An element
+  draws what it is told and reports what a hand did. One function writes what
+  it shows.
+- **Every control has a parameter**, declared or not. One that names none has
+  a private one, under its own widget id, so there is one path and no "old
+  kind" of control. `Y1` gives everything a private one; `Y2` lets them be
+  shared.
+- **A declared parameter is an entry of a def, in the widgets' id space.** It
+  is therefore set, queried, bound, freed, stamped and saved by the commands
+  there are, and `/gui_*` grows no address.
+- **No second road for a fast fader.** A hand's step is an edit like any other
+  and is heard through the same plan; `Y5` makes that edit cost what it
+  changes. A direct set beside the reconcile was considered and refused: it is
+  a second implementation of what a level does.
+- **No merge of concurrent writers.** One authority decides, so nothing here
+  needs transformed operations or replicated types.
+- **Meters, playheads and followed views are not parameters.** They have one
+  writer and no gesture, and stay as they are.
+
+### What goes, and where
+
+Each row is deleted in the milestone named, with its callers, in the same
+commit. A row still standing when its milestone closes means it is not done.
+
+| What guards a value today | Where | Goes in |
+|---|---|---|
+| `Host::overtaken`, its filter in `Host::tell` and in the bundle of `dispatch_packet` | `host/answer.rs`, `host/wire.rs` | `Y1` |
+| `Element::steps` (trait, slider, knob, number, multitrack), `Host::is_step`, `ToApp::Event::step`, `moot_steps_dropped` | `host/widget/element.rs`, `host/elements/`, `host/audio_editor.rs`, `host/audio_app.rs` | `Y1` |
+| The refusal of `value` in `control::set` and in `toggle.rs`/`choice.rs`; `control::follow`; `SwitchReads::waits` and `SWITCH_WAIT` | `host/elements/control.rs`, `toggle.rs`, `choice.rs` | `Y1` |
+| `held: &[i32]` and the focus test in `Host::read_back`; `Front::held` | `host/readback.rs`, `host/replies.rs`, `host/front/leg.rs` | `Y1` |
+| `Multitrack::control_value`, `read_controls`, `Fading::held` | `host/elements/multitrack/rows.rs`, `hand.rs` | `Y1` |
+| `Binding::Widget`, `/gui_bind id "widget"`, `bind_widget`/`bindWidget` | `host/bind.rs`, `host/concerns/bind.rs`, both clients | `Y2` |
+| `Panel::shown`, `panel_target`, `panel_writers` | `host/panel.rs`, `host/concerns/panel.rs` | `Y3` |
+| The `reads` prop of the controls and of the multitrack; `port_hold`, `port_switch`, the `"release"` of a control that reads a bus; `viewing`, `switch_viewing`, `header_reads`, `Reached`, `curve_reach`; `plugin_gestures` | `clausters-apps`, host elements, both clients' builders | `Y4` |
+| The value props in `mixer_corrections`, `effects_corrections` and the regions' panel; the level, pan, width and mute in a `tracks` row | `clausters-apps`, `clausters-editing/src/multitrack.rs` | `Y4` |
+
+### Order
+
+`Y1` first, then `Y2`. After them `Y3`, `Y4` and `Y5` depend on each other in
+nothing and are taken in that order for what each gives; `Y6` needs `Y4`, and
+`Y7` needs only `Y1`. Every milestone leaves the tree whole: each one moves
+every caller of what it replaces.
+
+### The milestones
+
+- ⬜ **`Y1`: every value the host shows is decided by one rule.** Nothing new
+  for a script; the existing guards go. The wire gains one prop, `answers` on a
+  def's root, stated by the applications' windows and both clients' editors.
+
+  **Build.**
+  - `clausters_editing::parameter`: the layers and the transitions above, over
+    a JSON value (a number, a text, a list: a curve's points are one value).
+    Beside it, **the one rule for a queue**: given reports in order, drop a
+    value when a newer one of the same parameter waits behind it with no act
+    of that parameter between. Wheel and key steps are values too, which
+    `moot_steps_dropped` misses because it asks whether a drag is held.
+  - The host's table, `host/parameters.rs` with its `Host` methods in
+    `host/concerns/parameters.rs`, keyed by a widget and, for an element with
+    several controls, a part of it. The multitrack's header dials and its mute
+    are parts, `(track, port)`, so the dial and the mute follow the same rule.
+  - `Element` says **which prop is its value** (`value`, a choice's `index`, a
+    curve's `points`), or its parts, in place of `steps`.
+
+  **Connect**, each at the one place that already exists:
+  - *Set*: `Host::set_props` sends that prop to `state` and the rest as today,
+    and gives the element what the parameter shows. `stands`, `live_props`
+    and `Widget::kept` read the parameter. Every road meets there: `/gui_set`,
+    `Host::tell`, the read-back, the applications' pushes in
+    `host/audio_editor.rs`, an undo (`gestures/keys.rs`), `concerns/kept.rs`.
+  - *Hand*: `gestures/effects.rs::deliver` is `step`. The press and the release
+    already call `panel_gesture_over` (`gestures/press.rs`, `gestures/drag.rs`);
+    `take` and `let_go` stand beside it. A field typed in is a gesture from its
+    first character to its commit or to the focus leaving, which is what the
+    read-back's focus test stood for.
+  - *Answer*: `Host::settle` is `answered`.
+  - *Bus*: the tick that calls `Element::tick` reads the driven parameters and
+    tells their elements, on the live layer as now (`control::needs`,
+    `on_live_layer` stay: they say where it is drawn).
+  - *Server*: a read-back is `state`. A question asked before a write is
+    answered with the value before it, so the questions out are kept in order
+    and an answer older than the last write is ignored; one unanswered after
+    three passes is forgotten, since a datagram can be lost.
+
+  **A reading newer than the answer.** `BusSource` gains a mark and whether
+  the source has passed it: the shared segment and the application's engine by
+  the sample clock (the block under way when the answer came, and one whole
+  block more), `StreamedBuses` by the next snapshot received, never by its
+  clock, which is polled apart from the values. This replaces the half second
+  a switch waits.
+
+  **The stamps by owner.** `Outbox` keeps the pending edits, the version and
+  the generations per owner (the application's thread, or the client that
+  defined the window); stamps stay one sequence for the host. `event_message`
+  names that owner's version.
+
+  **A window defined again.** `define_node` forgets what the window had in
+  flight. A closed gesture waiting for its answer goes with it; an open one
+  stays if the parameter still exists, and its next report is stamped anew.
+
+  **Tests first.** The first two cases of "What is wrong today" and the two
+  owners of one host, each failing. Then, in the crate, **random runs of both
+  ends**: an owner of random latency that applies, transforms and refuses,
+  unasked states, a curve made and removed, gestures of two writers, seeded by
+  `clausters_core::math::rng` with the seed in the failure. They hold:
+  - at rest every view shows what its authority has, or the bus that drives it;
+  - while a gesture is open, only its writer moves what is shown;
+  - no act is lost or reordered, and the last value of a gesture always
+    arrives;
+  - a value an owner states is never reported back to it.
+
+  The tests that state the old mechanism are rewritten to state the rule:
+  `an_answer_to_an_old_step_does_not_move_what_the_hand_moved_since`,
+  `a_step_a_later_step_of_its_control_waits_behind_is_left_out`,
+  `an_answer_moves_its_widgets_but_not_a_held_one`,
+  `a_toggle_that_reads_a_bus_follows_it_and_waits_for_a_hand`,
+  `a_slider_that_reads_a_bus_follows_it_and_says_when_it_is_let_go`,
+  `the_pan_dial_turns_the_pan`. `panel_tests.rs` passes unedited.
+
+  **Records.** `docs/gui-protocol.md`, "Answering an event"; the rules on a
+  control under the hand and on one value in every view in
+  `docs/app-behavior.md`; a row in `docs/architecture.md`, "One implementation
+  of each thing"; a decision that supersedes "A drag's steps the application
+  has not reached are left out, and an old answer never moves the hand".
+
+  **Done when** the rows marked `Y1` above are gone, the native host and the
+  page build from the same module (`check-wasm.sh`), and a settled window
+  still ticks for nothing (`/gui_activity`).
+
+  **Take care.** A part is found by the track's *name*, so a `tracks` push in
+  mid-turn moves no other track's dial. A bound control sends no event, so its
+  answer is the read-back, and a binding with no read form does not answer. A
+  button is no parameter: its press is an act.
+
+- ⬜ **`Y2`: a parameter is declared, shared and scripted.** The surface, in
+  the protocol and both clients at once.
+
+  **On the wire.**
+  - A def's root takes `params`: a list of `{"id", "value", "min", "max",
+    "curve", "warp", "step", "default", "label"}`, registered under the root
+    (`Registry::define`) and laid out nowhere. A root of type `params` holds
+    only them, for parameters that outlive a window or are shown in several.
+  - **Any scalar prop may name one**: `"value": {"param": 50}`, `"index":
+    {"param": 50}`, `"max": {"param": 50}`. When it is the element's own value
+    the hand writes it there; any other prop only reads it. A control takes the
+    range, the default and the label it does not state itself from it, so two
+    views of one parameter cannot disagree about the travel.
+  - A declared parameter reports under **its** id: `"begin"`, the value,
+    `"end"`. A wheel notch or an arrow key is a bare value with no begin: it
+    joins the run before it. A reset and a paste are begin, value and end. A
+    private parameter reports bare values under the widget's id, as today, so
+    no script written against a plain control changes.
+  - `/gui_set`, `/gui_query`, `/gui_bind`, `/gui_free` take its id. It is freed
+    when its def is and no widget names it.
+
+  **In both clients**, the same names and calls: `param(value, min=..., ...)`,
+  or over a def's control as `knob` takes one (`_from_control`); passed where a
+  number goes (`slider(level)`, `plot(..., max=level)`); `level.value` read and
+  written; `level.on_change(f)`, called with the change (its `value`, its
+  `phase` and what wrote it); `level.bind(...)`. The library answers every
+  report when the handlers return, with the value as the handler left it, so a
+  handler that writes another value is a snap and one that raises is a refusal.
+  The names are free in `clausters.gui`; `defs.pv_expr.param` is another
+  module's and stays.
+
+  **Where**, host: `guidef.rs`, `registry.rs`, `define.rs`, `set.rs`,
+  `widget/props.rs`, `elements/build.rs`, `wire.rs` (query), `status.rs` (a
+  line still names the widget the hand was on). Python: `gui/guidef.py`,
+  `gui/host.py` (`_stamp` already resolves a reference to a node of the tree
+  for `bind`: the same pass resolves a parameter), `gui/handle.py`. Web:
+  `gui/guidef.ts`, `gui/host.ts`, `gui/handle.ts`. The queue rule of `Y1` is
+  bound in both (`crates/clausters-ffi/src/editing.rs`,
+  `crates/clausters-core-web/src/editing.rs`, the header, `docs/bindings.md`)
+  and runs where each client takes its messages: the event loop and `poll`
+  read everything waiting before handing any on; a page does so once per turn.
+
+  **What it replaces: the widget binding**, whole. Two controls that had to be
+  wired share a parameter. Its callers: the two builders of tabs and pages
+  (`guidef.py`, `guidef.ts`), `examples/panels/stack` and `chrome` in both
+  clients, `test_gui_host.py`, `gen-gui-vectors.py` and the vectors,
+  `clients/docs/src/gui.md` and `gui/model.md`. A list of points bound to
+  another curve is one parameter whose value is the list.
+
+  **Show it** in one example pair, `panels/parameter.py` and `.html`: a knob, a
+  slider and a number over one parameter, a plot's `max` reading it, a handler
+  that snaps, and a script that writes it while a hand is on it.
+
+  **Done when** both examples read side by side as one program, a saved GuiDef
+  runs them with no client (`panels/standalone`), and the random runs of `Y1`
+  pass with the client's answering end in them.
+
+- ⬜ **`Y3`: the server as the authority.** A parameter bound to a control.
+
+  - `level.bind(node, "cutoff")` gives the authority to the server; the host
+    writes, and states what it reads back. `read_back_asks` and `read_back` go
+    by parameter, so a control shown five times is asked for once.
+  - `WindowHandle.bind(node)` and the generic editor
+    (`clausters_core::graphs::node_editor`) declare one parameter per control.
+    Its value and its text are two questions to the server
+    (`/synth_get`, `/synth_getText`) and stay two parameters.
+  - **The panel's undo order is kept by parameter.** `panel_target` already
+    builds a parameter's name out of an address and a prefix; the parameter is
+    that name. `Panel` keeps the history and the open run, and takes what to go
+    back to from the gesture's first value. `panel_tests.rs` passes unedited
+    but for how it finds a writer.
+
+  **Done when** a node's editor, the plugin's own window and a second client
+  move one control and every view agrees, with a hand on one of them
+  (`test_node_editor.py`, the web's `node-editor` test, `panels/undo`).
+
+- ⬜ **`Y4`: the multitrack's parameters are the host's.** The application
+  stops setting widgets for values.
+
+  **Names.** Each document `Parameter` has a stable text (`track/10/gain`,
+  `track/10/send/2/gain`, `master/pan`, `region/7/fx/3/room`), written and read
+  beside the type, and the host's id for it is asked of the named door
+  (`WidgetIds::id_for`) under the **document's** structure, so two windows over
+  one multitrack show one parameter. What has one view in one window (a
+  strip's input, a send's tap, a panel's page) needs no declaring: `Y1` already
+  covers it. A solo and a solo safe have several views and no port; they are
+  declared under the track with no document `Parameter` behind them.
+
+  **The table states, the panels refer.** `parameters.rs` answers, per
+  parameter in view, its value or its curve's bus, from a list of what moved;
+  `mixer_shown`, the regions' panel and the effects' panel give each control
+  `{"param": id}` and no value. The multitrack element takes `params`, the flat
+  `track port id` triples, in place of `reads` and of the values in a `tracks`
+  row; the row keeps what it draws (the name, the label, the height, the
+  curves' mark, whether it is silent).
+
+  **One entry for a writer.** The owner hears `begin`, values and `end` of a
+  parameter, whatever the view, and at `begin` decides once what the gesture
+  is: an edit, a hold over the curve that drives it, or a refusal with its
+  reason. It keeps that to `end`, even if the curve is removed meanwhile. A
+  plugin's own editor speaks the same three words already and enters there. A
+  switch's click over a curve is the latch it is now.
+
+  **One gesture, one entry.** `begin` opens it and every value until `end`
+  continues it; a bare value continues the entry before it when that is the
+  same parameter's and nothing came between, the rule
+  `a_run_of_wheel_steps_is_one_entry_until_another_target_comes_between` states
+  for a panel. It is read in `Editing::event`, for every member, and
+  `Outcome::continuing` is set from it alone.
+
+  **One small edit.** `MultitrackIntent::SetParameter { parameter, value }`, its
+  inverse the same with the value that was, its key the parameter. Links,
+  quick links and the exclusive solo act through `links::propagate` on the
+  tracks it names; locks and ports are checked where every intent is
+  (`edit.rs`, `lock.rs`, `target.rs`). A hand, a script's track properties and
+  a snapshot recalled write the same fields. `SetTracks` stays for what
+  changes the list.
+
+  **Tests first.** The undo of "What is wrong today", through a strip's fader, a
+  header's dial, a send, a region's level and an effect's control; a drag past
+  the end over linked tracks, whose members all stand where the document says;
+  a fader held while a script moves another track; a curve deleted in mid-hold.
+  `a_fader_over_a_curve_holds_the_parameter_its_dial_shows`,
+  `a_hand_in_touch_writes_the_curve_it_holds` and
+  `a_write_mode_records_a_hold_on_a_send_and_an_effect` keep what they assert
+  and change only how the gesture is spoken.
+
+  **Records.** The multitrack's row in `docs/gui-protocol.md`, the parameter
+  rule of `docs/app-behavior.md`, `multitrack.md` and `multitrack-script.md` of
+  the editor's manual, `docs/verbs.md` if a verb moves.
+
+  **Done when** no application states a value of a declared parameter in a
+  correction, which a test of `clausters-apps` reads off every composition.
+
+- ⬜ **`Y5`: an edit costs what it changes.** *(Takes the apps plan's "An edit
+  of one value plans the whole multitrack again, every curve tabulated anew",
+  whose measures are there.)* From the document to the engine is a graph with
+  no cycle: the document, its links and folders, what each port resolves to,
+  the curves' tables, the plan, the ops. Each step is made again only when what
+  it reads changed, and the walk stops where a result is equal.
+
+  **Count before timing.** A test counts, for one step of a level over a
+  multitrack of many curves: tables made, samples compared, tracks planned,
+  props built, bytes of JSON written. It is written first, with today's numbers
+  in it, and each item below lowers it.
+  1. **The tables.** A `PlannedCurve` says what it was made of (its points
+     after its trims are folded, its origin, its rate, its step) and shares its
+     table (`Arc`). `MultitrackPlayback` keeps them by curve and hands them to
+     `plan_voiced` and `plan_fed`; `Instance::curves_on` compares what they were
+     made of and not the samples. The product of the VCAs (`vca_stage`) and a
+     trim's fold are tables of the same kind, made of other tables. One that a
+     plan does not name is let go. Equality is of the inputs themselves, never
+     of a hash of them.
+  2. **The edit.** `MultitrackEditor::landed` writes the whole multitrack to
+     JSON, `domain::edit_all` reads and writes it once per payload, and it is
+     read back and written again for the outcome. The application applies typed
+     intents to the multitrack it holds, whole or not at all; `edit_all` stays
+     the clients' door over the same function.
+  3. **What an edit touches**, said by the intent: values, tracks, regions,
+     curves, routing, time. `landed` builds the picture twice and sends it all
+     for any edit an owner draws; it builds and sends the families touched.
+     `synced_from`, the defs read, the notes placed and the plugins' states
+     (`multitrack_runs.rs`) run for the families that reach them.
+  4. **The other editors**, checked by the same count: `resync_all` over every
+     member after each change (`Editing::corrections`).
+
+  **Done when** a step of a level makes no table and compares none, builds no
+  prop of a clip, and its ops are the one set; when an edit of one curve makes
+  that curve's table alone; and when the same session measured before and after
+  is recorded here, native and in a page. An offline render, which plans once,
+  answers the same plan bit for bit.
+
+  **Take care.** The plan stays a pure function: the tables kept are an argument
+  it is handed, and planning with none gives the same plan.
+
+- ⬜ **`Y6`: a field over several things is one parameter.** The inspectors'
+  fields (`clausters_apps::fields`, over the notes marked and the boxes held)
+  show one number for many objects, absolutely or by what it moved.
+  - The field is a parameter the window declares for the selection; its value
+    may be *none shared*, which a control draws as such and a gesture starts
+    from as the field's rule already says.
+  - The gesture's values are the objects' edits, in one entry. A relative drag
+    counts from what each object had at `begin`, never from the step before, so
+    steps left out change nothing.
+  - A selection that changes ends the gesture first.
+
+  Then the sweep of every control of every application, each put in one of two
+  lists in this entry: a document's value (declared, one entry per gesture) or
+  the window's state (private, no entry): the spectrogram's settings, the
+  notes' display, the score's tools, a curve's shape, the chooser of pages.
+
+  **Done when** both lists are written and the undo test of `Y4` holds for the
+  notes editor's and the audio editor's numbers.
+
+- ⬜ **`Y7`: a thing in the hand is held by what it is.** The same rule for
+  structures: boxes, notes, points, markers, rows.
+  - A gesture names its objects by identity (a region's, a note's, a curve's
+    name), and looks their place up as it needs it. `Fading`, the multitrack's
+    grab, block, carry and comping, the roll's held notes and a curve's grab
+    hold indices today.
+  - What an owner pushes is always adopted, under the hand: the objects held
+    are drawn where the hand has them, everything else as pushed. One held that
+    is gone from the push ends the gesture, and the view says why.
+  - After the release the hand's picture stands until the answer, as a run of
+    drawn samples already does (`PendingEdit`, which is this rule for samples
+    and keeps its own drawing).
+
+  **Tests first**, per element: a push in the middle of each gesture that
+  reorders, adds and removes objects, failing where an index is kept. Then the
+  elements one by one: the multitrack, the roll, the curve, the ruler's markers
+  and spans, the score. An object a hand just made has the host's name until
+  the document's comes, and the pass that finds it by its place
+  (`apply_prop`, `"clips"`) moves into the shared rule.
+
+  **Done when** no gesture of an element of this list keeps an index past the
+  call that computed it.
+
 ## Definition of done (per milestone)
 
 Following the project rule: code + tests, a clear commit message (the record of *what* shipped) and this file's checkbox updated; developer/user docs where the feature touches them; a commented example when the feature is user-facing — the example is also how new human-visible behavior gets checked by eye; and a `docs/decisions.md` note only when a choice has non-obvious context.

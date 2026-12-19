@@ -62,7 +62,7 @@ Where the work lives:
 |---|---|---|
 | `Ox` | `crates/clausters-document/PLAN.md` | the document: tree, intents, log, session, bindings |
 | `Xx` | `crates/clausters-apps/PLAN.md` | the applications over the document, each written once |
-| `Dx`, `Hx`, `Ax`, `Kx`, `Ex`, `Gx`, `Lx`, `Px`, `Nx`, `Vx` | `crates/clausters-gui/PLAN.md` | the GUI host: gestures, undo from the hand, measured layers, the widget API, the patcher, the score model, the host seen and driven by a script |
+| `Dx`, `Hx`, `Ax`, `Kx`, `Ex`, `Gx`, `Lx`, `Px`, `Nx`, `Vx`, `Yx` | `crates/clausters-gui/PLAN.md` | the GUI host: gestures, undo from the hand, measured layers, the widget API, the patcher, the score model, the host seen and driven by a script, the parameter |
 | `Cx` | `clients/python/PLAN.md` | the Python client |
 | `Wx` | `clients/web/PLAN.md` | the web client |
 | `Mx`, `Sx`, `Tx`, `Rx`, `Bx`, `Ux`, `Jx` | `crates/clausters-server/PLAN.md` | the server, its engine in the browser (`Bx`), and third-party plugins (`Jx`) |
@@ -169,6 +169,15 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **The `Y` track: the parameter, one value with many views and writers**
+  *(`crates/clausters-gui/PLAN.md`, "Y track")*. Taken first: every control of
+  every application stands on it, and what it removes is what each fix so far
+  added. `Y1` (one rule for every value the host shows) and `Y2` (declared and
+  shared, in both clients), then `Y3` (the server as the authority), `Y4` (the
+  multitrack's), `Y5` (an edit costs what it changes, with the apps plan's
+  Found by use "An edit of one value plans the whole multitrack again, every
+  curve tabulated anew"), `Y6` and `Y7`.
+
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
   engine is booted again with another configuration")*. Two questions
@@ -183,8 +192,7 @@ its plan; the plan is where its acceptance is read.
   apps plan's Future directions "The chain of sections played live",
   "The loudness of a master past stereo, and its integrated reading", "A
   group's sum and its minimap, views of one track" and "A track's send to
-  its parent, turned off"; its Found by use "An edit of one value plans
-  the whole multitrack again, every curve tabulated anew"; and what the
+  its parent, turned off"; and what the
   field's editors have and this one does not, each to be designed:
   "Recording into the multitrack", "The tempo and meter maps edited by
   hand", "A metronome and a count-in", "A track's instrument chosen by

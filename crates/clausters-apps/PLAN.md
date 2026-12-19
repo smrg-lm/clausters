@@ -3895,6 +3895,8 @@ finished work, where a pending item reads as done.
   compares that rather than the table; or a value the plan already holds,
   changed, sent as its set without planning again. Either one in the
   playback, the one place the document meets what plays.
+  **Taken by `Y5`** of the GUI plan (`crates/clausters-gui/PLAN.md`, "Y
+  track"): the first of the two, for every step from the edit to the ops.
 
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a
