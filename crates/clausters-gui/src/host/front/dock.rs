@@ -65,13 +65,15 @@ impl<P> Shell<P> {
     }
 }
 
-/// **Every shell of a front**: the dock's, once it opened, and a floating
-/// panel for each window taken out of it.
+/// **Every shell of a front**: the dock's, once it opened, and natively a
+/// floating panel for each window taken out of it. A page has no floating
+/// panel: there a window taken out is a page of the dock of its own, which
+/// the dock keeps ([`Dock::own_page`](crate::host::dock::Dock::own_page)).
 pub(crate) struct Shells<P> {
     pub(crate) main: Option<Shell<P>>,
     pub(crate) floats: HashMap<i32, Shell<P>>,
-    /// The windows taken out of the dock, which stay out until they are put
-    /// back.
+    /// The windows taken out of the dock into windows of their own
+    /// (natively), which stay out until they are put back.
     pub(crate) undocked: HashSet<i32>,
 }
 
@@ -812,7 +814,12 @@ pub(crate) trait Docked: Front {
             .main
             .as_ref()
             .map_or_else(call::closed_state, |s| s.layout.state());
-        let out: Vec<i32> = shells.undocked.iter().copied().collect();
+        // out: natively a window of its own, in a page a page of its own
+        let mut out: Vec<i32> = shells.undocked.iter().copied().collect();
+        if let Some(main) = shells.main.as_ref() {
+            out.extend(main.layout.own_pages.keys().copied());
+        }
+        out.sort_unstable();
         let mut state = call::with_out(state, &out);
         // where the window is on the screen, on a desktop that says it
         if let Some((x, y)) = self.dock_position() {

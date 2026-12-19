@@ -177,11 +177,10 @@ impl Front for WebApp {
     }
 
     fn on_close(&mut self, _: &dyn ActiveEventLoop, id: i32) {
-        // a pane, or a window taken out of the dock, is the host's: it goes
-        // with its window, as a window of the platform does
-        if self.shells.is_pane(id) || self.shells.undocked.contains(&id) {
+        // a pane (one taken out, on a page of its own, too) is the host's: it
+        // goes with its window, as a window of the platform does
+        if self.shells.is_pane(id) {
             self.drop_own(id);
-            self.shells.undocked.remove(&id);
         } else if let Some(slot) = self.canvases.get_mut(&id) {
             slot.clear_def_state();
             slot.request_redraw();

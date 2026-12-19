@@ -237,10 +237,8 @@ impl WebApp {
         });
         let scale = window.scale_factor() as f32;
         let metrics = self.host.metrics.resolved(scale);
-        let layout = match which {
-            Which::Main => Dock::new((1, 1), metrics),
-            Which::Float(_) => Dock::floating((1, 1), metrics),
-        };
+        // a page's one shell is its dock: it has no floating panel
+        let layout = Dock::new((1, 1), metrics);
         log("dock: canvas attached; requesting GPU adapter");
         let (proxy, host) = (web_proxy(), self.id);
         let samples = self.host.msaa;
@@ -327,11 +325,7 @@ impl WebApp {
         let WebApp {
             shells, canvases, ..
         } = self;
-        let Some(shell) = shells
-            .floats
-            .get(&def)
-            .or_else(|| shells.main.as_ref().filter(|s| s.layout.holds(def)))
-        else {
+        let Some(shell) = shells.main.as_ref().filter(|s| s.layout.holds(def)) else {
             return;
         };
         let (Some((gpu, _)), Some(rect)) = (shell.own.render.as_ref(), shell.layout.rect(def))
@@ -463,7 +457,6 @@ impl WebApp {
         self.host.remember_window(def);
         self.host.remembered.save();
         self.drop_own(def);
-        self.shells.undocked.remove(&def);
         self.fetches.drop_def(def);
         self.on_tree_changed();
     }
@@ -478,22 +471,21 @@ impl WebApp {
         def: i32,
         into: bool,
     ) -> Result<(), String> {
-        let out = self.shells.undocked.contains(&def);
         let Some(shell) = self.shells.main.as_mut() else {
             return Err(Self::NO_DOCK.into());
         };
+        // the dock says which panes are out: those on a page of their own
+        let out = shell.layout.own_pages.contains_key(&def);
         if into {
             if !out {
                 return Err(format!("window {def} is not taken out of the dock"));
             }
             shell.layout.leave_own_page(def)?;
-            self.shells.undocked.remove(&def);
         } else {
             if out {
                 return Err(format!("window {def} is on a page of its own already"));
             }
             shell.layout.own_page(def)?;
-            self.shells.undocked.insert(def);
         }
         crate::gpu::ask_redraw(&*shell.own.window);
         self.settle_dock();
