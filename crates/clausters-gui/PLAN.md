@@ -1782,6 +1782,17 @@ every caller of what it replaces.
   a snapshot recalled write the same fields. `SetTracks` stays for what
   changes the list.
 
+  *Settled on reading the code, before any of it is written:* the edit is
+  **`SetParameters`**, a map from a parameter's text to its value, since a mix
+  link moves its members in the same edit and one undo puts each back. An
+  effect's control with no value is at its def's default, so a value may be
+  none. `links::restated` adds the members, by the rule of `propagate` over the
+  tracks' mix alone (no regions copied), and never over a parameter the edit
+  names: an undo names them all, and a member stopped at the end of its range
+  would otherwise be carried again. Its key is its kind and the names. It
+  replaces `LevelRegion` (`picture.rs`, `regions.rs`, both clients' region
+  level, `document.md`); a solo stays a `SetTracks`.
+
   **Tests first.** The undo of "What is wrong today", through a strip's fader, a
   header's dial, a send, a region's level and an effect's control; a drag past
   the end over linked tracks, whose members all stand where the document says;
