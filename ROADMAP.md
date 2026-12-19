@@ -169,6 +169,9 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **The code editor's window is broken** *(`crates/clausters-gui/PLAN.md`,
+  Found by use)*. Taken first.
+
 - ⬜ **A page reads the whole multitrack again after each change**
   *(`clients/web/PLAN.md`, Found by use)*. What a script's edit of an open
   window still takes in a page, beside the turns of its threads.

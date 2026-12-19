@@ -1485,3 +1485,11 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **The code editor's window is broken** *(2026-12-19, the user, the
+  day the Y track closed)*. What breaks is not found yet, nor which commit
+  did it. At rest, captured headless in release (`--headless --port`,
+  `/gui_dock` with the verb `capture`), it draws right, and the crate's
+  tests pass. Not looked at: typing, the menus, the panes a session opens,
+  and the frames drawn in parts on a screen. To compare with: `b20410a8d`
+  and the commit before the track.
