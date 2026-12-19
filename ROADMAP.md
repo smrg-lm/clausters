@@ -285,6 +285,10 @@ the project runs on.
   formats and native platforms after the Linux reference host")*. Hosting a
   plugin and packaging its editor on each, Audio Units on macOS among them,
   through the same format interface and client surface as on Linux.
+- ⬜ **The parallel workers' timing is measured on Linux and x86 alone**
+  *(`crates/clausters-server/PLAN.md`, Found by use)*. The memory orders on
+  ARM, the spin and the wake, and the workers' priority, checked on each
+  platform before its default count of workers is more than none.
 
 ---
 

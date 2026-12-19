@@ -1197,3 +1197,35 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
+- ⬜ **The parallel workers' timing is measured on Linux and x86 alone**
+  *(2026-12-18, the user, after the pool came to fork by the load)*. What a
+  parallel group computes is the same everywhere (bit-identical to
+  sequential), and with no workers nothing below applies: what is at stake
+  is the **default count**, `clausters_app_engine::workers()`, half the
+  machine's threads and at most four on every platform, which hands each
+  of them a pool tuned on one. Each platform the engine is ported to
+  checks, before its default is more than none:
+  - **The memory orders on ARM.** The publish/steal/wait protocol
+    (`server::workers`) uses Rust's orderings, and x86 orders more strongly
+    than they promise, so an ordering mistake can hide there: the suites of
+    `crates/clausters-server/tests/parallel.rs` run on ARM (Apple Silicon,
+    Linux on ARM) before a default count is given there.
+  - **The spin and the wake.** `spin_loop` is `PAUSE` on x86 (some ten
+    cycles before Skylake, about 140 after) and another instruction on ARM,
+    so the 4000 spins before a worker yields last from tens of microseconds
+    to half a millisecond; `park`/`unpark` is a futex on Linux and other
+    calls on macOS and Windows, with other wake latencies. The rest
+    threshold (`REST_AFTER_NANOS`, 2 ms) and the spin budget are Linux's
+    numbers: `a_parallel_group_s_changing_load_measured` and
+    `the_tracks_group_in_parallel_measured` run on each, idle, and the
+    values are kept or made the platform's.
+  - **The workers' priority and where they run.** Only the callback's
+    thread is promoted to real time (`server::rt`, `rtprio`); a worker
+    runs at normal priority, so a loaded machine can preempt one and its
+    stage waits for it, and on a hybrid CPU one placed on an efficiency
+    core slows the stage it holds. On macOS a device's helper threads join
+    its audio workgroup (`os_workgroup`), or the system schedules them as
+    background work. Whether workers are promoted, and joined, is decided
+    per platform with the measurement above.
+  A port that has not passed these ships no workers by default, and
+  `--workers` is the opt-in.
