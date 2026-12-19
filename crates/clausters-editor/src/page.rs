@@ -272,10 +272,16 @@ fn error_text(error: JsValue) -> String {
     error.as_string().unwrap_or_else(|| format!("{error:?}"))
 }
 
-/// **The user's startup code in the page's storage**, where a desktop keeps
-/// its in its configuration folder (`~/.config/clausters-editor`); the
-/// page's script reads and makes it where it is told.
-const STARTUP: &str = "/.config/clausters-editor/startup.mjs";
+/// **The user's startup code in the page's storage**: in the configuration
+/// folder, as a desktop keeps its (`clausters_core::platform::folders::config`,
+/// `/.config` in a page); the page's script reads and makes it where it is
+/// told.
+fn startup() -> PathBuf {
+    clausters_core::platform::folders::config()
+        .unwrap_or_default()
+        .join("clausters-editor")
+        .join("startup.mjs")
+}
 
 /// A path as the page's script names it: absolute, `/` separated.
 fn named(path: &Path) -> String {
@@ -365,18 +371,18 @@ impl Platform for Page {
     }
 
     fn startup_file(&self) -> PathBuf {
-        PathBuf::from(STARTUP)
+        startup()
     }
 
     fn read_startup(&self) {
-        let promise = self.js.read_startup(STARTUP);
+        let promise = self.js.read_startup(&named(&startup()));
         self.answer(promise, |text| {
             Msg::Startup(text.map(|t| t.as_string().unwrap_or_default()))
         });
     }
 
     fn make_startup(&self, text: Option<String>) {
-        let promise = self.js.make_startup(STARTUP, text);
+        let promise = self.js.make_startup(&named(&startup()), text);
         self.answer(promise, |made| Msg::StartupMade(made.map(|_| ())));
     }
 

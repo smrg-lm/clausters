@@ -12,9 +12,9 @@
 //! **A sweep takes only what a tab made**: every working folder holds the
 //! marker file ([`MARKER`]) the file worker puts in it as it makes it, and a
 //! sweep removes no folder without one, so a folder somebody put under the
-//! root stays (`AGENTS.md`, "Deleting what a reader has"). The root is named
-//! for what it is, a temporary folder of the program's, so the storage's
-//! file dialogs do not show it as a place for one's own files.
+//! root stays (`AGENTS.md`, "Deleting what a reader has"). The root is the
+//! one a desktop has, `clausters/work` in the cache folder, which a page
+//! keeps at `/.cache` (`clausters_core::platform::folders::cache`).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -24,10 +24,14 @@ use std::path::{Path, PathBuf};
 /// (`clients/web/src/gui/apps-files.ts`) writes and reads it.
 pub const MARKER: &str = ".clausters-work";
 
-/// **Where working folders are made in a page**: under the origin's
-/// storage, in a folder named as the program's temporary one.
+/// **Where working folders are made in a page**: `clausters/work` in the
+/// cache folder, as on a desktop, which in a page is `/.cache` in its
+/// storage.
 pub fn root() -> PathBuf {
-    PathBuf::from("clausters.tmp/work")
+    clausters_core::platform::folders::cache()
+        .unwrap_or_default()
+        .join("clausters")
+        .join("work")
 }
 
 /// **A working folder, held**: its folder is removed when this is dropped,

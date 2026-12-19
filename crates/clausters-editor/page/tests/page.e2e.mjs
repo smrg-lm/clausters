@@ -860,7 +860,7 @@ try {
     // the folders a tab made and marked
     await evaluate(`(async () => {
       let dir = await navigator.storage.getDirectory();
-      for (const name of ["clausters.tmp", "work", "ProjectTest"]) dir = await dir.getDirectoryHandle(name, { create: true });
+      for (const name of [".cache", "clausters", "work", "ProjectTest"]) dir = await dir.getDirectoryHandle(name, { create: true });
       const file = await (await dir.getFileHandle("take.wav", { create: true })).createWritable();
       await file.write("samples");
       await file.close();
@@ -873,7 +873,7 @@ try {
     const notes = (await panes()).find((id) => !held.includes(id));
     const work = await evaluate(`(async () => {
       let dir = await navigator.storage.getDirectory();
-      for (const name of ["clausters.tmp", "work"]) dir = await dir.getDirectoryHandle(name);
+      for (const name of [".cache", "clausters", "work"]) dir = await dir.getDirectoryHandle(name);
       const out = [];
       for await (const [name, handle] of dir.entries()) {
         if (handle.kind !== "directory") continue;
@@ -895,7 +895,7 @@ try {
       evaluate(`(async () => {
         const out = [];
         for await (const name of (await navigator.storage.getDirectory()).keys()) out.push(name);
-        return out.sort().join(" ");
+        return JSON.stringify(out.sort());
       })()`);
     const before = await root();
     for (const win of [notes, BAR]) {
@@ -912,7 +912,7 @@ try {
       await host(`host.typeText(${win}, "0 managed")`);
       await press("Return");
       await sleep(800);
-      check((await root()) === `0 managed ${before}`.trim(), `OPFS makes a folder in the page's storage (${win === BAR ? "the editor" : "an application"})`);
+      check((await root()) === JSON.stringify([...JSON.parse(before), "0 managed"].sort()), `OPFS makes a folder in the page's storage (${win === BAR ? "the editor" : "an application"})`);
       await back(2); // Delete: the folder made is selected
       await press("Tab");
       await press("space");

@@ -9,8 +9,10 @@
 //! host's data directory, the configuration file, the working folders, the
 //! code editor's folders, the file dialog's home), over the `dirs` crate, so
 //! the platform's rules are written once and by the people who keep them. In
-//! a page there are none but its origin's storage, whose root is its data
-//! folder.
+//! a page there is only its origin's storage, whose root is its data folder
+//! and stands for the home the other two are in, laid out as on Linux:
+//! `/.config` and `/.cache`, so a page keeps a program's files at the paths a
+//! desktop does.
 //!
 //! A program's own name and its environment overrides
 //! (`$CLAUSTERS_DATA_DIR`, `$CLAUSTERS_CONFIG`, `$CLAUSTERS_CACHE_DIR`) are
@@ -26,12 +28,13 @@ pub fn home() -> Option<PathBuf> {
     return None;
 }
 
-/// The platform's folder for programs' configuration.
+/// The platform's folder for programs' configuration; in a page,
+/// `/.config` in its storage.
 pub fn config() -> Option<PathBuf> {
     #[cfg(not(target_arch = "wasm32"))]
     return dirs::config_dir();
     #[cfg(target_arch = "wasm32")]
-    return None;
+    return Some(PathBuf::from("/.config"));
 }
 
 /// The platform's folder for programs' data.
@@ -42,12 +45,13 @@ pub fn data() -> Option<PathBuf> {
     return None;
 }
 
-/// The platform's folder for what a program can make again.
+/// The platform's folder for what a program can make again; in a page,
+/// `/.cache` in its storage.
 pub fn cache() -> Option<PathBuf> {
     #[cfg(not(target_arch = "wasm32"))]
     return dirs::cache_dir();
     #[cfg(target_arch = "wasm32")]
-    return None;
+    return Some(PathBuf::from("/.cache"));
 }
 
 /// Env var overriding the data directory (after an explicit path).
