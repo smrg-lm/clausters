@@ -1776,6 +1776,11 @@ export function view(
      * bar is what it always was.
      */
     dockFold?: boolean;
+    /**
+     * **Its panel stays in the dock it is in**: no other page and no window
+     * of its own. Off by default.
+     */
+    dockStay?: boolean;
     /** What its tab says under a resting pointer in a dock: a file's path. */
     dockTip?: string;
     /**
@@ -1867,7 +1872,7 @@ export function view(
 ): View {
     const {
         title, flow, layout, margin, gap, cols, hug, status, statusItems, plays, keys, verbs, askClose,
-        history, dockPage, dockEdge, dockTab, dockFold, dockTip, dockIcon, remember, kept, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
+        history, dockPage, dockEdge, dockTab, dockFold, dockStay, dockTip, dockIcon, remember, kept, header, closable, modified, activation, progress, progressLabel, theme, split, menu: bar, main, glyphs,
         ...rest
     } = options;
     return node("window", {
@@ -1895,6 +1900,7 @@ export function view(
             ["dock_edge", dockEdge],
             ["dock_tab", flag(dockTab)],
             ["dock_fold", flag(dockFold)],
+            ["dock_stay", flag(dockStay)],
             ["dock_tip", dockTip],
             ["dock_icon", dockIcon],
             ["remember", remember],

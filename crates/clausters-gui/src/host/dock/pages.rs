@@ -300,9 +300,14 @@ impl Dock {
     }
 
     /// Pane `pane` leaves the page shown for page `to` (a new one past the
-    /// last), as a column of its own there.
+    /// last), as a column of its own there -- unless its window says it stays
+    /// (`dock_stay`).
     pub(crate) fn move_to_page(&mut self, pane: i32, to: usize) {
-        if to == self.page || self.apps.contains_key(&pane) || self.page_app(to).is_some() {
+        if to == self.page
+            || self.apps.contains_key(&pane)
+            || self.page_app(to).is_some()
+            || self.stays(pane)
+        {
             return;
         }
         self.tree.remove(pane);

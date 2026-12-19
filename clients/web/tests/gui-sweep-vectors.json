@@ -5001,6 +5001,15 @@
  },
  {
   "builder": "view",
+  "option": "dock_stay",
+  "value": true,
+  "tree": {
+   "type": "window",
+   "dock_stay": 1
+  }
+ },
+ {
+  "builder": "view",
   "option": "dock_tip",
   "value": "q",
   "tree": {
@@ -5860,6 +5869,15 @@
   "tree": {
    "type": "window",
    "dock_fold": 1
+  }
+ },
+ {
+  "builder": "window",
+  "option": "dock_stay",
+  "value": true,
+  "tree": {
+   "type": "window",
+   "dock_stay": 1
   }
  },
  {

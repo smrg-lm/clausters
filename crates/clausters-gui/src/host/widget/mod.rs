@@ -175,6 +175,10 @@ pub enum WidgetKind {
         /// where it stands in a column, by a fold mark after the grip. Off by
         /// default, so a panel's bar is what it always was.
         dock_fold: bool,
+        /// The `dock_stay` prop: **its panel stays in the dock it is in**:
+        /// its menu offers no other page and no window of its own, and the
+        /// dock's `undock` refuses it. Off by default.
+        dock_stay: bool,
         /// The `header` prop: **the element whose strip of tools is the
         /// window's header** ([`crate::host::header`]), drawn in a band along
         /// the window's top -- in a dock, in its panel's bar -- rather than

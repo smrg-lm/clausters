@@ -64,6 +64,7 @@ pub(super) fn build_kind(
                 .and_then(DockEdge::parse),
             dock_tab: props.get("dock_tab").and_then(truthy).unwrap_or(false),
             dock_fold: props.get("dock_fold").and_then(truthy).unwrap_or(false),
+            dock_stay: props.get("dock_stay").and_then(truthy).unwrap_or(false),
             menu_shown: Default::default(),
             header: props
                 .get("header")

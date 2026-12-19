@@ -740,6 +740,17 @@ pub(crate) trait Docked: Front {
             Err(e) => Some(Err(("runtime".to_string(), e))),
         };
         let answer = match (self.shells().main.is_some(), call) {
+            (_, Call::Undock(def))
+                if self
+                    .shells()
+                    .main
+                    .as_ref()
+                    .is_some_and(|s| s.layout.stays(def)) =>
+            {
+                Err(refused(format!(
+                    "window {def} stays in the dock: its window says dock_stay"
+                )))
+            }
             (_, Call::Undock(def)) => self
                 .move_window(lp, def, false)
                 .map(|()| self.dock_state())

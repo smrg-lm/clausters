@@ -2267,6 +2267,9 @@ impl App {
         // could open it again once closed
         tree["header"] = json!(POST);
         tree["closable"] = json!(0);
+        // nor taken out of the dock: a window of its own could be closed,
+        // and no menu brings the post window back
+        tree["dock_stay"] = json!(1);
         tree["children"] = json!([{
             "id": POST, "type": "post", "autoscroll": self.settings.autoscroll,
             "tools": 1, "text_size": self.settings.text_size(),

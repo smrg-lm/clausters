@@ -1823,6 +1823,7 @@ impl Host {
         if let Some(WidgetKind::Window {
             dock_tab,
             dock_fold,
+            dock_stay,
             closable,
             modified,
             dock_tip,
@@ -1832,6 +1833,7 @@ impl Host {
         {
             look.tab = *dock_tab;
             look.fold = *dock_fold;
+            look.stay = *dock_stay;
             look.closable = *closable;
             look.modified = *modified;
             look.tip = dock_tip.clone();

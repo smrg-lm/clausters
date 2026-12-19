@@ -1312,3 +1312,34 @@ fn a_panel_opens_as_a_tab_of_its_home() {
     ws.add(5);
     assert_eq!(ws.groups().len(), 3, "its home gone, a column again");
 }
+
+/// **A panel whose window says `dock_stay` stays in its dock**: its menu
+/// offers no other page and no window of its own, and no move to a page
+/// takes it there.
+#[test]
+fn a_panel_that_stays_is_moved_to_no_page_or_window() {
+    let mut ws = dock((600, 400), 4.0, &[1, 2]);
+    ws.leaves = Leaves::Windows;
+    ws.describe(
+        2,
+        PaneLook {
+            stay: true,
+            ..PaneLook::default()
+        },
+    );
+    let labels = |ws: &Dock, pane: i32| {
+        ws.pane_menu(pane)
+            .unwrap()
+            .iter()
+            .map(|e| format!("{e:?}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert!(labels(&ws, 1).contains("Move to Its Own Window"));
+    let stays = labels(&ws, 2);
+    assert!(!stays.contains("Move to Its Own Window") && !stays.contains("Move to Page"));
+    let page = ws.page;
+    ws.move_to_page(2, ws.page_names().len());
+    assert_eq!(ws.page, page, "no new page for it");
+    assert!(ws.shown(2), "and it is where it was");
+}

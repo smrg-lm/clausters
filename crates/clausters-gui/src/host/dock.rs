@@ -205,6 +205,9 @@ pub struct PaneLook {
     pub icon: Option<String>,
     /// Whether its panel may fold to its bar (`dock_fold`).
     pub fold: bool,
+    /// Whether its panel stays in this dock (`dock_stay`): no other page,
+    /// no window of its own.
+    pub stay: bool,
     /// **Whether its window is a dock of its own** (a `dock` element): its
     /// panels have their bars, and the pane, a panel of the host's dock, has
     /// none, so a panel has one header.
@@ -356,6 +359,8 @@ pub struct Dock {
     fixed: HashSet<i32>,
     /// The panes whose panel may fold to its bar ([`PaneLook::fold`]).
     folds: HashSet<i32>,
+    /// The panes whose panels stay in this dock (`dock_stay`).
+    stays: HashSet<i32>,
     /// The panes whose work has changes not kept: a dot on the tab.
     modified: HashSet<i32>,
     /// Each pane's tab tip.
@@ -426,6 +431,7 @@ impl Dock {
             headed: HashSet::new(),
             fixed: HashSet::new(),
             folds: HashSet::new(),
+            stays: HashSet::new(),
             modified: HashSet::new(),
             tips: HashMap::new(),
             rest: None,
@@ -628,6 +634,11 @@ impl Dock {
         self.set_header(def_id, look.header);
         self.set_closable(def_id, look.closable);
         self.set_fold(def_id, look.fold);
+        if look.stay {
+            self.stays.insert(def_id);
+        } else {
+            self.stays.remove(&def_id);
+        }
         let modified = if look.modified {
             self.modified.insert(def_id)
         } else {
@@ -704,6 +715,12 @@ impl Dock {
     /// Whether pane `def_id` may be closed ([`Dock::set_closable`]).
     pub fn closable(&self, def_id: i32) -> bool {
         !self.fixed.contains(&def_id)
+    }
+
+    /// **Whether pane `def_id`'s panel stays in this dock** (`dock_stay`): it
+    /// is moved to no other page and into no window of its own.
+    pub fn stays(&self, def_id: i32) -> bool {
+        self.stays.contains(&def_id)
     }
 
     /// Whether pane `def_id` fills its panel's header ([`Dock::set_header`]).
@@ -905,6 +922,7 @@ impl Dock {
         self.headed.remove(&def_id);
         self.fixed.remove(&def_id);
         self.folds.remove(&def_id);
+        self.stays.remove(&def_id);
         self.bare.remove(&def_id);
         self.modified.remove(&def_id);
         self.tips.remove(&def_id);

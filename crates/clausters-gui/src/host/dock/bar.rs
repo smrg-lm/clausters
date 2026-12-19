@@ -242,8 +242,9 @@ impl Dock {
         };
         entries.push(split("Split Right", "split:right"));
         entries.push(split("Split Down", "split:bottom"));
-        // a panel belongs to its dock: no page and no window of its own
-        if self.leaves == Leaves::Windows {
+        // a panel belongs to its dock: no page and no window of its own;
+        // nor does a window that says it stays
+        if self.leaves == Leaves::Windows && !self.stays(pane) {
             entries.extend(self.away_entries());
         }
         entries.push(Entry::separator());
@@ -368,7 +369,7 @@ impl Dock {
                             .collect();
                         self.dirty.close.extend(others);
                     }
-                    "undock" => self.dirty.out.push(pane),
+                    "undock" if !self.stays(pane) => self.dirty.out.push(pane),
                     "dock" => self.dirty.back.push(pane),
                     "split:right" | "split:bottom" => {
                         let side = if verb == "split:right" {
