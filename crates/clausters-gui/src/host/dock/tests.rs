@@ -1286,3 +1286,29 @@ fn a_carry_over_the_tabs_is_over_a_gap() {
     assert!(!ws.set_carry_gap(Some((2, 1))), "nothing changes twice");
     assert!(ws.set_carry_gap(None) && ws.carry_gap_rect().is_none());
 }
+
+/// **A panel opens where `panel_home` says**: among the tabs of that pane's
+/// group, shown and with the keyboard, rather than as a column of its own;
+/// `null` puts the default back, and the home going does too.
+#[test]
+fn a_panel_opens_as_a_tab_of_its_home() {
+    let mut ws = dock((600, 400), 4.0, &[1, 2]);
+    let call = |v: serde_json::Value| Call::read(&v.to_string()).unwrap();
+    ws.apply(&call(serde_json::json!({"verb": "panel_home", "of": 2})))
+        .unwrap();
+    ws.add(3);
+    let groups = ws.groups().to_vec();
+    assert_eq!(groups.len(), 2, "no column was added");
+    let home = groups.iter().find(|g| g.panes.contains(&2)).unwrap();
+    assert_eq!(home.panes, [2, 3], "the panel is a tab of its home's group");
+    assert!(ws.shown(3) && !ws.shown(2), "and is the one shown");
+    ws.apply(&call(serde_json::json!({"verb": "panel_home", "of": null})))
+        .unwrap();
+    ws.add(4);
+    assert_eq!(ws.groups().len(), 3, "with none, a column of its own");
+    ws.apply(&call(serde_json::json!({"verb": "panel_home", "of": 1})))
+        .unwrap();
+    ws.remove(1);
+    ws.add(5);
+    assert_eq!(ws.groups().len(), 3, "its home gone, a column again");
+}

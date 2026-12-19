@@ -44,7 +44,8 @@ const empty = await openApp(null, { app: "multitrack" });
 ```
 
 `edit` opens the same editor without its menus and toolbar: the view alone, as
-a panel beside the code. It answers the same object. A curve only opens this
+a panel beside the code (in the code editor, a tab over the documentation). It
+answers the same object. A curve only opens this
 way.
 
 ## The handler

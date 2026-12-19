@@ -904,7 +904,10 @@ impl App {
             // the bar and the footer go with the dock's window, as the post
             // window does
             BAR_WIN | FOOT_WIN => return,
-            DOCS_WIN => self.docs_shown = false,
+            DOCS_WIN => {
+                self.docs_shown = false;
+                self.home_panels();
+            }
             project::PROJECT_WIN => self.project_shown = false,
             _ => return self.forget_file(id),
         }
@@ -940,6 +943,7 @@ impl App {
             DOCS_WIN => {
                 self.link.free(win);
                 self.docs_shown = false;
+                self.home_panels();
                 self.menus();
             }
             project::PROJECT_WIN => {
@@ -1132,6 +1136,7 @@ impl App {
                 if self.docs_shown {
                     self.link.free(DOCS_WIN);
                     self.docs_shown = false;
+                    self.home_panels();
                 } else {
                     self.open_docs();
                     self.place_docs();
@@ -1979,6 +1984,7 @@ impl App {
         let Some(first) = self.files.first().map(|f| f.win) else {
             return;
         };
+        self.home_panels();
         if self.restore_arrangement() {
             let kept = self.workspace.layout.as_ref().map(dock_layout::panes);
             if !kept.is_some_and(|panes| panes.contains(&json!("project"))) {
@@ -2298,6 +2304,16 @@ impl App {
             self.link
                 .dock(&json!({"verb": "split", "pane": DOCS_WIN, "side": "right", "of": of}));
         }
+        self.home_panels();
+    }
+
+    /// **A panel the session opens is a tab over the documentation** -- a
+    /// plot, a curve's editor, any window a script shows -- rather than a
+    /// column of its own, and over the post window while the documentation
+    /// is closed: said to the dock whenever the documentation comes or goes.
+    fn home_panels(&self) {
+        let of = if self.docs_shown { DOCS_WIN } else { POST_WIN };
+        self.link.dock(&json!({"verb": "panel_home", "of": of}));
     }
 
     fn show_docs(&mut self) {

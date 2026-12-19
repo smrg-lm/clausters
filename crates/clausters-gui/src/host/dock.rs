@@ -345,6 +345,10 @@ pub struct Dock {
     /// The panes that are documents, shown as a tab even alone
     /// ([`Dock::set_tab`]).
     tabbed: HashSet<i32>,
+    /// **Where a panel opens** (`panel_home`): among the tabs of this pane's
+    /// group, when it is on the page the panel lands on; a column of its own
+    /// otherwise, or with none.
+    pub(crate) panel_home: Option<i32>,
     /// The panes that fill their panel's header with tools of their own
     /// ([`Dock::set_header`]).
     headed: HashSet<i32>,
@@ -418,6 +422,7 @@ impl Dock {
             titles: HashMap::new(),
             icons: HashMap::new(),
             tabbed: HashSet::new(),
+            panel_home: None,
             headed: HashSet::new(),
             fixed: HashSet::new(),
             folds: HashSet::new(),
@@ -843,9 +848,10 @@ impl Dock {
     /// **application**: it opens on a new page of its own, named `page` (or
     /// `page 2`, and on, when that name is taken), which holds it alone and
     /// is shown -- the dock's one page when that is empty. With none, it is a
-    /// panel, a column of its own at the right of the page shown, or of the
-    /// first page that is not an application's when the page shown is one.
-    /// Answers whether it was not a pane already.
+    /// panel, on the page shown, or on the first page that is not an
+    /// application's when the page shown is one: a column of its own at its
+    /// right, or a tab of the [`panel_home`](Self::panel_home)'s group when
+    /// that pane is on the page. Answers whether it was not a pane already.
     pub fn add_on(&mut self, def_id: i32, page: Option<&str>) -> bool {
         if self.holds(def_id) {
             return false;
@@ -859,6 +865,13 @@ impl Dock {
             None => self.leave_app_page(),
         }
         self.tree.add(def_id);
+        if page.is_none()
+            && let Some(home) = self.panel_home.filter(|&home| home != def_id)
+            && self.tree.group_of(home).is_some()
+        {
+            // a tab of the home's group, rather than a column
+            let _ = self.tree.join(def_id, home, None);
+        }
         self.focus = Some(def_id);
         self.arrange();
         true
@@ -886,6 +899,9 @@ impl Dock {
         }
         self.titles.remove(&def_id);
         self.tabbed.remove(&def_id);
+        if self.panel_home == Some(def_id) {
+            self.panel_home = None;
+        }
         self.headed.remove(&def_id);
         self.fixed.remove(&def_id);
         self.folds.remove(&def_id);

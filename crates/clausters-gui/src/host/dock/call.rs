@@ -68,6 +68,10 @@ pub enum Call {
     /// `{"verb": "leave", "pane": id}`: take a pane off the page shown; it
     /// stays a pane.
     Leave(i32),
+    /// `{"verb": "panel_home", "of": id | null}`: where a panel added from
+    /// now on opens -- among the tabs of the group holding `of`, shown -- or,
+    /// with `null`, as a column of its own (the default).
+    PanelHome(Option<i32>),
 }
 
 /// A request the door could not read.
@@ -159,6 +163,10 @@ impl Call {
             "page_close" => Self::PageClose(name(&call, "name")?),
             "place" => Self::Place(id(&call, "pane")?),
             "leave" => Self::Leave(id(&call, "pane")?),
+            "panel_home" => Self::PanelHome(match call.get("of") {
+                None | Some(Value::Null) => None,
+                Some(_) => Some(id(&call, "of")?),
+            }),
             "dock" => Self::Dock(id(&call, "pane")?),
             "capture" => Self::Capture {
                 path: call
@@ -205,6 +213,7 @@ impl Dock {
             Call::PageClose(name) => self.close_page(name).map_err(refused)?,
             Call::Place(pane) => self.place(*pane).map_err(refused)?,
             Call::Leave(pane) => self.leave(*pane).map_err(refused)?,
+            Call::PanelHome(of) => self.panel_home = *of,
             Call::Pointer { .. } | Call::Capture { .. } | Call::Undock(_) | Call::Dock(_) => {}
         }
         Ok(self.state())

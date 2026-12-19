@@ -273,6 +273,7 @@ async function finish(code) {
 const IDS = 1 << 24;
 const POST_WIN = IDS + 1;
 const POST = IDS + 2;
+const DOCS_WIN = IDS + 3;
 const DOCS = IDS + 4;
 const BAR = IDS + 5;
 const FILE = IDS + 1000;
@@ -421,6 +422,14 @@ try {
   await waitFor("-> ", at);
   await sleep(500);
   check((await sessionPanes()).length === 1, "a window the session opens is a pane of the dock");
+  {
+    const [level] = await sessionPanes();
+    const { bars } = await host(`return await host.dockCall({ verb: "layout" })`);
+    // the documentation's group, or the post window's while it is closed
+    const home = bars.find((b) => b.panes.includes(DOCS_WIN)) ?? bars.find((b) => b.panes.includes(POST_WIN));
+    const where = home?.panes.includes(DOCS_WIN) ? "the documentation" : "the post window";
+    check(home?.panes.includes(level), `as a tab over ${where}, not a column of its own`);
+  }
 
   // An application: the page is cross-origin isolated, so its host has them.
   at = await run('import { pbind, pseq } from "clausters/seq";\nimport { edit } from "clausters/gui";\nconst notes = await edit(await pbind({ midinote: pseq([60, 62, 64]), dur: 0.5 }).renderEvents());\nnotes.constructor.name');
