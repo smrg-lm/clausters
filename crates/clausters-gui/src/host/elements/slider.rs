@@ -15,7 +15,7 @@ use crate::host::graphics::controls;
 use crate::host::graphics::controls::{slider_across, slider_thick};
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{
-    Claim, Control, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
+    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
 use crate::host::widget::{Range, parse};
@@ -118,8 +118,12 @@ impl Element for Slider {
         Some("value")
     }
 
-    fn controls(&self) -> Vec<Control> {
-        control::controls(&self.range)
+    fn control(&self) -> Option<Control> {
+        Some(control::control(&self.range))
+    }
+
+    fn drive(&mut self, _part: Option<&ControlPart>, bus: Option<i32>) {
+        self.range.reads = bus;
     }
 
     /// A drag under way goes on over a window defined again.
@@ -242,7 +246,7 @@ impl Element for Slider {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.drag.release();
-        control::let_go(&self.range)
+        Events::none()
     }
 
     fn needs(&self) -> Needs {
@@ -405,29 +409,25 @@ mod tests {
         assert_eq!(bare.natural(&m, 1.0), (Some(slider_across(&m)), None));
     }
 
-    /// **A slider that reads a bus** asks for it and draws on its live layer,
-    /// says `"release"` as the hand lets go, and takes no wheel: one view of
-    /// a parameter something else drives. What it shows meanwhile is the
-    /// host's to say (`host::parameters`).
+    /// **A slider a bus drives** asks for it and draws on its live layer, and
+    /// takes no wheel: one view of a parameter something else drives. What it
+    /// shows meanwhile is the host's to say (`host::parameters`).
     #[test]
-    fn a_slider_that_reads_a_bus_says_when_it_is_let_go() {
+    fn a_slider_a_bus_drives_reads_it_and_takes_no_wheel() {
         let m = Metrics::default();
         let rect = clausters_gui_draw::rect::Rect::new(0.0, 0.0, 200.0, 40.0);
-        let mut s = from_props(&props(r#"{"value": 0.2, "reads": 30}"#));
+        let mut s = from_props(&props(r#"{"value": 0.2}"#));
+        s.drive(None, Some(30));
         assert_eq!(s.needs().buses, vec![30], "it asks for its bus");
-        assert_eq!(s.controls()[0].bus, Some(30));
         s.press((20.0, 20.0), &input(&m, rect));
-        let let_go = s.release((20.0, 20.0), true, &input(&m, rect));
-        assert_eq!(
-            let_go,
-            Events::none().and_interface(vec![OscType::String("release".into())])
-        );
+        s.release((20.0, 20.0), true, &input(&m, rect));
         assert_eq!(s.wheel((20.0, 20.0), (0.0, 1.0), &input(&m, rect)), None);
 
-        // `-1` names no bus, as `null` does
-        assert!(s.set("reads", &serde_json::json!(-1)));
+        s.drive(None, None);
         assert!(s.needs().buses.is_empty());
-        let let_go = s.release((20.0, 20.0), true, &input(&m, rect));
-        assert_eq!(let_go, Events::none(), "nothing holds what it writes");
+        assert!(
+            s.wheel((20.0, 20.0), (0.0, 1.0), &input(&m, rect))
+                .is_some()
+        );
     }
 }

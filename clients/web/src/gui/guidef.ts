@@ -2214,17 +2214,6 @@ export interface RangeOptions extends WidgetOptions {
      * the control's default. Without one, a double click is a press.
      */
     default?: number;
-    /**
-     * A **control bus the control shows**: while no hand holds it, it stands
-     * where the bus is, read every frame as a meter reads one -- a fader over
-     * a parameter something else drives, a curve or another view. A hand on
-     * it reports its values as ever and `("release")` as it lets go, which is
-     * when whatever drives the bus takes it back; the wheel, the keys and a
-     * paste have no let-go, so such a control takes none of them. A `value`
-     * set on it moves nothing: the bus is what it shows, until `reads` is
-     * set to `-1`, which names no bus.
-     */
-    reads?: number;
     textSize?: number;
 }
 
@@ -2238,7 +2227,6 @@ function rangeProps(options: RangeOptions): [Props, Props] {
         step,
         value,
         default: reset,
-        reads,
         textSize,
         ...rest
     } = options;
@@ -2253,7 +2241,6 @@ function rangeProps(options: RangeOptions): [Props, Props] {
             ["step", step],
             ["value", value],
             ["default", reset],
-            ["reads", reads],
             ["text_size", textSize],
         ]),
     ];
@@ -2616,14 +2603,6 @@ export interface ToggleOptions extends WidgetOptions {
     view?: "check" | "switch" | "button";
     /** An icon's name or one character drawn with the label, as on {@link button}. */
     icon?: string;
-    /**
-     * A control bus the state shows: on where the bus is nearer `on` than
-     * `off`, a switch over something else drives (a curve over a mute). A
-     * click reports its value as ever, and the state it set stands until its
-     * owner answers it and the bus is read again; a `value` set on it waits
-     * under the bus. The same holds on a {@link choice}.
-     */
-    reads?: number;
     textSize?: number;
 }
 
@@ -2645,7 +2624,7 @@ export function toggle(
     options?: ToggleOptions,
 ): View {
     const [source_, opts] = controlArgs<ToggleOptions>(control, options);
-    const { label: text, value, on, off, view: look, icon, reads, textSize, ...rest } = opts;
+    const { label: text, value, on, off, view: look, icon, textSize, ...rest } = opts;
     if (look !== undefined && !["check", "switch", "button"].includes(look)) {
         throw new Error(
             `unknown toggle view '${String(look)}'; use "check", "switch" or "button"`,
@@ -2653,7 +2632,7 @@ export function toggle(
     }
     const props = drop([
         ["label", text], ["on", on], ["off", off], ["view", look], ["icon", icon],
-        ["reads", reads], ["text_size", textSize], ["value", value instanceof Param ? value : flag(value)],
+        ["text_size", textSize], ["value", value instanceof Param ? value : flag(value)],
     ]);
     // A toggle needs no range: it is 0/1 whatever the control declares.
     const built = source_ === null
@@ -3049,9 +3028,6 @@ export const CHOICE_VIEWS = ["combo", "radio", "segmented", "tabs", "pager", "li
  * so a bound choice drives its target with no round trip through the page.
  * With the focus, the arrows move the choice and Enter opens a combo's list.
  *
- * `reads` names a control bus the choice shows, at the option whose value is
- * nearest it (its index without `values`), as on a {@link toggle}.
- *
  * It was called `menu`. That name is the tree of entries now ({@link menu}): a
  * menu reports verbs, and this reports a value, like every other control.
  */
@@ -3062,12 +3038,10 @@ export function choice(
         label?: string;
         view?: (typeof CHOICE_VIEWS)[number];
         values?: readonly number[];
-        /** A control bus the choice shows (see above). */
-        reads?: number;
         textSize?: number;
     } = {},
 ): View {
-    const { index, label: text, view: look, values, reads, textSize, ...others } = rest;
+    const { index, label: text, view: look, values, textSize, ...others } = rest;
     if (look !== undefined && !CHOICE_VIEWS.includes(look)) {
         throw new Error(
             `unknown choice view '${String(look)}'; use one of ${CHOICE_VIEWS.join(", ")}`,
@@ -3082,7 +3056,7 @@ export function choice(
         ...drop([
             ["index", index], ["label", text], ["view", look],
             ["values", values === undefined ? undefined : values.map(Number)],
-            ["reads", reads], ["text_size", textSize],
+            ["text_size", textSize],
         ]),
     });
 }

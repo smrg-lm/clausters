@@ -184,8 +184,13 @@ impl Send {
 
     /// The owner path a curve over one of its ports names: `send/<id>`.
     pub fn owner(&self) -> String {
-        format!("send/{}", self.id)
+        send_path(self.id)
     }
+}
+
+/// The owner path of send `id` in a curve's target: `send/<id>`.
+pub fn send_path(id: u64) -> String {
+    format!("send/{id}")
 }
 
 /// The send an owner path names, when it names one: `send/<id>` is `id`.

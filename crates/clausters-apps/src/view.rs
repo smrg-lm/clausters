@@ -26,7 +26,7 @@ pub mod layers;
 /// What a client does with the tags is still the client's: it writes them into
 /// its own screen state, which is not this crate's to hold. What is settled
 /// here is only *which ones* those are.
-pub const NOT_AN_EDIT: [&str; 10] = [
+pub const NOT_AN_EDIT: [&str; 8] = [
     "selection",
     "view",
     "view_x",
@@ -35,8 +35,6 @@ pub const NOT_AN_EDIT: [&str; 10] = [
     "focus",
     "locate",
     "height",
-    "port_hold",
-    "port_switch",
 ];
 
 /// Whether `tag` names screen state rather than an edit -- [`NOT_AN_EDIT`] asked

@@ -1740,7 +1740,7 @@ every caller of what it replaces.
   bindings stopped being read; an offscreen window has no platform to answer it
   and is always seen.
 
-- ⬜ **`Y4`: the multitrack's parameters are the host's.** The application
+- ✅ **`Y4`: the multitrack's parameters are the host's.** The application
   stops setting widgets for values.
 
   **Names.** Each document `Parameter` has a stable text (`track/10/gain`,
@@ -1808,6 +1808,21 @@ every caller of what it replaces.
 
   **Done when** no application states a value of a declared parameter in a
   correction, which a test of `clausters-apps` reads off every composition.
+
+  **As it landed.** The ids are the application's own, from a range of the
+  widgets' space past the host's window (`PARAMETER_BASE`), asked for by
+  structure and name (`clausters_apps::parameters::Ids`), since they are made on
+  the application's thread. A window's list is set whole on the window
+  (`/gui_set <window> params`), so a panel shown declares what it shows with no
+  def sent again; two windows may declare one parameter. Which values of a
+  gesture are one entry is `clausters_apps::parameters::Gestures`, held by the
+  editor and not by `Editing::event`: the editor knows what a value moved, and
+  `Y6` gives the same table to the others. The members of a link are counted
+  from the gesture's start and named whether they moved or not, so the edits of
+  one gesture have one key. The inspector's pan, mute and level over the boxes
+  held are declared already, as fields of the window; `Y6` does the rest. A
+  control of one value had lost its own parameter whenever it was asked for its
+  parts, which the panels' tests found.
 
 - ⬜ **`Y5`: an edit costs what it changes.** *(Takes the apps plan's "An edit
   of one value plans the whole multitrack again, every curve tabulated anew",

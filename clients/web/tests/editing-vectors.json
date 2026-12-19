@@ -390,12 +390,7 @@
         "1",
         "drums",
         96.0,
-        true,
-        false,
-        0.5,
-        true,
-        0.0,
-        1.0
+        true
       ]
     }
   },
@@ -585,12 +580,7 @@
         "1",
         "drums",
         96.0,
-        true,
-        false,
-        0.5,
-        true,
-        0.0,
-        1.0
+        true
       ]
     }
   },
@@ -796,12 +786,7 @@
         "1",
         "drums",
         96.0,
-        true,
-        false,
-        0.5,
-        true,
-        0.0,
-        1.0
+        true
       ]
     }
   },
@@ -1236,7 +1221,7 @@
     }
   },
   {
-    "name": "a fader moved",
+    "name": "a track made by hand",
     "kind": "intake",
     "domain": "multitrack",
     "tag": "tracks",
@@ -1246,11 +1231,10 @@
         "drums",
         96.0,
         true,
-        false,
-        0.25,
-        true,
-        0.0,
-        1.0
+        "new",
+        "",
+        100,
+        1
       ],
       "state": {
         "version": 1,
@@ -1346,7 +1330,7 @@
       }
     },
     "intake": {
-      "label": "mix a track",
+      "label": "edit the tracks",
       "payloads": [
         {
           "intent": "settracks",
@@ -1381,7 +1365,7 @@
                 }
               ],
               "id": 1,
-              "level": 0.25,
+              "level": 0.5,
               "muted": true,
               "name": "drums",
               "take_lanes": [
@@ -1429,6 +1413,25 @@
                       "position": 4.0
                     }
                   ]
+                }
+              ]
+            },
+            {
+              "automation": [
+                {
+                  "id": 8,
+                  "name": "gain",
+                  "target": {
+                    "port": "gain"
+                  },
+                  "visible": true
+                }
+              ],
+              "id": 6,
+              "name": "Track 1",
+              "take_lanes": [
+                {
+                  "id": 7
                 }
               ]
             }

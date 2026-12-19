@@ -5,14 +5,14 @@
 //! a reading of the server and by a bus. None of them sets the widget: each
 //! writes its own layer of the control's parameter
 //! ([`clausters_editing::parameter`], which is the rule), and this table tells
-//! the element what the parameter shows ([`Element::show`]). An element with
-//! one value has one parameter; one that is the control of several -- a
-//! multitrack's headers -- has one a part.
+//! the element what the parameter shows ([`Element::show`]).
 //!
 //! A parameter is a control's own, or **declared** by a def (`params`) and
 //! shared: several controls are then views of one value, and any other prop
 //! reads it ([`Declared`]). A declared one has an id of its own, in the space
-//! of the widgets', which is the one it reports under.
+//! of the widgets', which is the one it reports under, and is the only kind a
+//! bus drives. An element that is the control of several parameters (a
+//! multitrack's headers) names a declared one for each of its parts.
 //!
 //! The table names no `Host`: what the host does with it when a tree is
 //! defined, a prop set, a gesture delivered or an answer read is in
@@ -25,32 +25,16 @@ use serde_json::Value;
 
 use super::live::Moved;
 use super::seams::BusSource;
-use super::widget::element::{Control, ControlPart, Element, Wrote};
+use super::widget::element::{ControlPart, Element, Wrote};
 use super::widget::{Widget, WidgetKind};
 
-/// **Which parameter**: a declared one by its id, or a control's own by its
-/// widget and which of its parts.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Key {
-    /// The id it reports under: the parameter's, or the widget's.
-    pub id: i32,
-    /// Which of the widget's parameters, `None` for an element of one and for
-    /// a declared parameter.
-    pub part: Option<ControlPart>,
-}
-
-impl Key {
-    /// The one parameter that answers to `id`.
-    pub fn of(id: i32) -> Self {
-        Self { id, part: None }
-    }
-}
-
-/// **One part of a control, as a view of a parameter.**
+/// **What shows a parameter**: an element's one value, or one part of an
+/// element that is the control of several. `of` is the id the parameter
+/// reports under: a declared one's, or the widget's own.
 #[derive(Debug)]
 struct View {
     part: Option<ControlPart>,
-    of: Key,
+    of: i32,
     /// The value the element was last told, or last told us.
     told: Option<Value>,
 }
@@ -58,9 +42,9 @@ struct View {
 /// **A parameter a def declares**: what it is beside its value.
 #[derive(Debug, Default)]
 pub struct Declared {
-    /// The def that declares it, `None` once that is gone and only its views
-    /// keep it.
-    pub home: Option<i32>,
+    /// The defs that declare it, none once they are gone and only its views
+    /// keep it: two windows over one document show one parameter.
+    pub homes: BTreeSet<i32>,
     /// The window a hand last wrote it in.
     pub window: Option<i32>,
     /// Whether its owner answers its reports.
@@ -76,7 +60,7 @@ pub struct Declared {
 #[derive(Debug)]
 pub struct Written {
     /// Which parameter, and what its report is to a queue.
-    pub about: Waiting<Key>,
+    pub about: Waiting<i32>,
     /// What goes before the value: another writer's end, this one's begin.
     pub before: Vec<Report>,
 }
@@ -84,7 +68,7 @@ pub struct Written {
 /// The parameters of every control the host draws.
 #[derive(Debug, Default)]
 pub struct Parameters {
-    values: HashMap<Key, Parameter>,
+    values: HashMap<i32, Parameter>,
     /// What each widget's parts are views of.
     of: HashMap<i32, Vec<View>>,
     declared: HashMap<i32, Declared>,
@@ -108,8 +92,7 @@ fn number_of(value: Value) -> Value {
 
 /// The value of `el`'s one parameter as it stands.
 fn whole(el: &dyn Element) -> Option<Value> {
-    el.value_prop()?;
-    el.controls().into_iter().next().map(|c| c.value)
+    el.control().map(|c| c.value)
 }
 
 /// What `view` of `el` shows of `parameter`: its value, or what a reading of
@@ -127,7 +110,7 @@ fn tell_view(el: &mut dyn Element, view: &mut View, parameter: &Parameter) -> bo
     let value = shows(el, view, parameter);
     let stands = match view.part {
         None => whole(el),
-        Some(_) => None,
+        Some(_) => view.told.clone(),
     };
     let same = stands.as_ref() == Some(&value);
     view.told = Some(value);
@@ -145,9 +128,9 @@ impl Parameters {
     /// one. One declared before keeps what it has and the hand on it.
     pub fn declare(&mut self, id: i32, home: i32, value: Option<Value>, bus: Option<i32>) {
         let declared = self.declared.entry(id).or_default();
-        declared.home = Some(home);
+        declared.homes.insert(home);
         let answers = declared.answers;
-        let parameter = self.values.entry(Key::of(id)).or_insert_with(|| {
+        let parameter = self.values.entry(id).or_insert_with(|| {
             Parameter::declared(value.clone().unwrap_or_else(|| Value::from(0.0)), answers)
         });
         if let Some(value) = value {
@@ -170,7 +153,7 @@ impl Parameters {
     pub fn declared_by(&self, home: i32) -> Vec<i32> {
         self.declared
             .iter()
-            .filter(|(_, d)| d.home == Some(home))
+            .filter(|(_, d)| d.homes.contains(&home))
             .map(|(id, _)| *id)
             .collect()
     }
@@ -182,26 +165,26 @@ impl Parameters {
             return;
         };
         self.moved.remove(&id);
-        let Some(was) = self.values.remove(&Key::of(id)) else {
+        let Some(was) = self.values.remove(&id) else {
             return;
         };
         for (widget, _) in declared.views {
-            for view in self.of.get_mut(&widget).into_iter().flatten() {
-                if view.of == Key::of(id) {
-                    view.of = Key {
-                        id: widget,
-                        part: view.part.clone(),
-                    };
-                    let own = Parameter::new(was.shown().clone(), false);
-                    self.values.insert(view.of.clone(), own);
-                }
+            let Some(of) = self.of.get_mut(&widget) else {
+                continue;
+            };
+            // a part that names none is the control of nothing
+            of.retain(|view| view.of != id || view.part.is_none());
+            for view in of.iter_mut().filter(|view| view.of == id) {
+                view.of = widget;
+                let own = Parameter::new(was.shown().clone(), false);
+                self.values.insert(widget, own);
             }
         }
     }
 
     /// The value parameter `id` shows.
     pub fn shown(&self, id: i32) -> Option<&Value> {
-        self.values.get(&Key::of(id)).map(Parameter::shown)
+        self.values.get(&id).map(Parameter::shown)
     }
 
     /// What element `el` of widget `id` shows of its one parameter, as `el`
@@ -217,13 +200,13 @@ impl Parameters {
         self.of
             .get(&widget)
             .and_then(|of| of.iter().find(|view| view.part.is_none()))
-            .map_or(widget, |view| view.of.id)
+            .map_or(widget, |view| view.of)
     }
 
     /// **Parameter `id` is stated at `value`**, whatever is over it.
     pub fn state_declared(&mut self, id: i32, value: Value) {
         let value = number_of(value);
-        if let Some(parameter) = self.values.get_mut(&Key::of(id)) {
+        if let Some(parameter) = self.values.get_mut(&id) {
             parameter.state(value);
             self.moved.insert(id);
         }
@@ -231,7 +214,7 @@ impl Parameters {
 
     /// Whether the owner of declared parameter `id` answers, from now on.
     pub fn set_answers(&mut self, id: i32, answers: bool) {
-        if let Some(parameter) = self.values.get_mut(&Key::of(id)) {
+        if let Some(parameter) = self.values.get_mut(&id) {
             parameter.set_answers(answers);
             self.moved.insert(id);
         }
@@ -265,7 +248,7 @@ impl Parameters {
 
     /// The bus that drives declared parameter `id`, or that none does.
     pub fn drive(&mut self, id: i32, bus: Option<i32>) {
-        if let Some(parameter) = self.values.get_mut(&Key::of(id)) {
+        if let Some(parameter) = self.values.get_mut(&id) {
             parameter.drive(bus);
             self.moved.insert(id);
         }
@@ -292,14 +275,13 @@ impl Parameters {
         match of {
             Some(of) if el.value_prop().is_some() => {
                 self.drop_own(id);
-                self.of.insert(
-                    id,
-                    vec![View {
-                        part: None,
-                        of: Key::of(of),
-                        told: None,
-                    }],
-                );
+                let view = View {
+                    part: None,
+                    of,
+                    told: None,
+                };
+                self.of.insert(id, vec![view]);
+                el.drive(None, self.bus_of(of));
             }
             _ => {
                 if self.name_of(id) != id {
@@ -319,13 +301,84 @@ impl Parameters {
     /// Drops the parameters widget `id` has of its own.
     fn drop_own(&mut self, id: i32) {
         for view in self.of.remove(&id).into_iter().flatten() {
-            if view.of.id == id {
-                self.values.remove(&view.of);
+            if view.of == id {
+                self.values.remove(&id);
             }
         }
     }
 
-    /// Every parameter of `el` stated at what it stands at.
+    /// The bus that drives parameter `id`.
+    pub fn bus_of(&self, id: i32) -> Option<i32> {
+        self.values.get(&id).and_then(Parameter::bus)
+    }
+
+    /// **The parts of `el` joined to the declared parameters they name**, and
+    /// told what those show. One that names none declared is the control of
+    /// nothing. Answers whether any is joined.
+    pub fn join_parts(&mut self, id: i32, el: &mut dyn Element) -> bool {
+        // an element of one value is its own parameter, or names one
+        if el.value_prop().is_some() {
+            return false;
+        }
+        let mut was = self.of.remove(&id).unwrap_or_default();
+        let mut of = Vec::new();
+        for (part, param) in el.parts() {
+            let (Some(declared), Some(parameter)) =
+                (self.declared.get_mut(&param), self.values.get(&param))
+            else {
+                continue;
+            };
+            if !declared.views.iter().any(|(view, _)| *view == id) {
+                declared.views.push((id, Vec::new()));
+            }
+            el.drive(Some(&part), parameter.bus());
+            let at = was
+                .iter()
+                .position(|view| view.of == param && view.part.as_ref() == Some(&part));
+            of.push(match at {
+                Some(at) => was.swap_remove(at),
+                None => View {
+                    part: Some(part),
+                    of: param,
+                    told: None,
+                },
+            });
+        }
+        for gone in was {
+            if let Some(declared) = self.declared.get_mut(&gone.of) {
+                declared.views.retain(|(view, _)| *view != id);
+            }
+        }
+        if of.is_empty() {
+            return false;
+        }
+        self.of.insert(id, of);
+        self.tell(id, el);
+        true
+    }
+
+    /// The parameter part `part` of widget `id` shows.
+    pub fn part_shows(&self, id: i32, part: &ControlPart) -> Option<i32> {
+        self.of
+            .get(&id)?
+            .iter()
+            .find(|view| view.part.as_ref() == Some(part))
+            .map(|view| view.of)
+    }
+
+    /// The parts of widget `id` that show parameter `param`, `None` for its
+    /// one value.
+    pub fn parts_of(&self, id: i32, param: i32) -> Vec<Option<ControlPart>> {
+        self.of
+            .get(&id)
+            .into_iter()
+            .flatten()
+            .filter(|view| view.of == param)
+            .map(|view| view.part.clone())
+            .collect()
+    }
+
+    /// The parameter `el`'s own value is, stated at what it stands at.
     fn stated(&mut self, id: i32, el: &dyn Element, answers: bool) {
         let name = self.name_of(id);
         if name != id {
@@ -334,43 +387,25 @@ impl Parameters {
             }
             return;
         }
-        let controls = el.controls();
-        let was = self.of.remove(&id).unwrap_or_default();
-        if controls.is_empty() {
-            for view in was {
-                self.values.remove(&view.of);
+        let was = self.of.remove(&id);
+        let Some(value) = whole(el) else {
+            if was.is_some() {
+                self.values.remove(&id);
             }
             return;
-        }
-        let mut of = Vec::with_capacity(controls.len());
-        for Control {
-            part, value, bus, ..
-        } in controls
-        {
-            let key = Key {
-                id,
-                part: part.clone(),
-            };
-            let parameter = self
-                .values
-                .entry(key.clone())
-                .or_insert_with(|| Parameter::new(value.clone(), answers));
-            parameter.set_answers(answers);
-            parameter.state(value.clone());
-            parameter.drive(bus);
-            of.push(View {
-                part,
-                of: key,
-                told: Some(value),
-            });
-        }
-        // a part that is gone takes its parameter with it
-        for view in was {
-            if !of.iter().any(|now| now.of == view.of) {
-                self.values.remove(&view.of);
-            }
-        }
-        self.of.insert(id, of);
+        };
+        let parameter = self
+            .values
+            .entry(id)
+            .or_insert_with(|| Parameter::new(value.clone(), answers));
+        parameter.set_answers(answers);
+        parameter.state(value.clone());
+        let view = View {
+            part: None,
+            of: id,
+            told: Some(value),
+        };
+        self.of.insert(id, vec![view]);
     }
 
     /// **Whether a set of its value is for `el` to hear only through its
@@ -397,7 +432,7 @@ impl Parameters {
             let name = self.name_of(id);
             if name != id {
                 self.state_declared(name, value);
-            } else if let Some(parameter) = self.values.get_mut(&Key::of(id)) {
+            } else if let Some(parameter) = self.values.get_mut(&id) {
                 parameter.state(value);
             }
         }
@@ -405,24 +440,13 @@ impl Parameters {
     }
 
     /// **Props of `el` were set**: `states` whether one of them wrote what it
-    /// is the control of and the element heard it. What drives it is read
-    /// again, and it is told what it shows.
+    /// is the control of and the element heard it. It is told what it shows.
     pub fn set(&mut self, id: i32, el: &mut dyn Element, states: bool, answers: bool) {
-        let Some(of) = self.of.get(&id) else {
+        if !self.of.contains_key(&id) {
             return;
-        };
-        if states && (el.value_prop().is_none() || !self.covered(id)) {
+        }
+        if states && el.value_prop().is_some() && !self.covered(id) {
             self.stated(id, el, answers);
-        } else if self.name_of(id) == id {
-            let buses = el.controls();
-            for view in of {
-                if let (Some(control), Some(parameter)) = (
-                    buses.iter().find(|c| c.part == view.part),
-                    self.values.get_mut(&view.of),
-                ) {
-                    parameter.drive(control.bus);
-                }
-            }
         }
         self.tell(id, el);
     }
@@ -469,9 +493,8 @@ impl Parameters {
         let (part, value, continuous) = match wrote {
             Some(wrote) => (Some(wrote.part), wrote.value, wrote.continuous),
             None => {
-                el.value_prop()?;
-                let control = el.controls().into_iter().next()?;
-                (None, Some(control.value), control.continuous)
+                let control = el.control()?;
+                (None, control.value, control.continuous)
             }
         };
         let alone = self.is_alone(id);
@@ -480,13 +503,7 @@ impl Parameters {
             .get_mut(&id)?
             .iter_mut()
             .find(|view| view.part == part)?;
-        let key = view.of.clone();
-        let Some(value) = value else {
-            return Some(Written {
-                about: Waiting::Act(Some(key)),
-                before: Vec::new(),
-            });
-        };
+        let key = view.of;
         view.told = Some(value.clone());
         let parameter = self.values.get_mut(&key)?;
         parameter.set_answers(answers);
@@ -499,8 +516,8 @@ impl Parameters {
             out
         };
         before.retain(|report| !matches!(report, Report::Value(_)));
-        if self.declared.contains_key(&key.id) {
-            self.moved.insert(key.id);
+        if self.declared.contains_key(&key) {
+            self.moved.insert(key);
         }
         Some(Written {
             about: if continuous {
@@ -521,9 +538,9 @@ impl Parameters {
     /// **The value a hand put on `key` with widget `id` went out** under
     /// `stamp`, or went straight to the server with none. A gesture of its own
     /// is over: its end is answered, where it says one.
-    pub fn sent(&mut self, id: i32, key: &Key, stamp: Option<i32>) -> Option<Report> {
+    pub fn sent(&mut self, id: i32, key: i32, stamp: Option<i32>) -> Option<Report> {
         let alone = self.is_alone(id);
-        let parameter = self.values.get_mut(key)?;
+        let parameter = self.values.get_mut(&key)?;
         if let Some(stamp) = stamp {
             parameter.sent(i64::from(stamp));
         }
@@ -531,30 +548,16 @@ impl Parameters {
     }
 
     /// The end of a gesture on `key` went out under `stamp`.
-    pub fn end_sent(&mut self, key: &Key, stamp: i32) {
-        if let Some(parameter) = self.values.get_mut(key) {
+    pub fn end_sent(&mut self, key: i32, stamp: i32) {
+        if let Some(parameter) = self.values.get_mut(&key) {
             parameter.sent(i64::from(stamp));
-        }
-    }
-
-    /// Something else of widget `id` was reported while a hand is on it (its
-    /// release, on a control that reads a bus): its answer is the one the
-    /// hand's value waits for. A declared parameter says its own end.
-    pub fn also_sent(&mut self, id: i32, stamp: i32) {
-        for view in self.of.get(&id).into_iter().flatten() {
-            if view.of.id == id
-                && let Some(parameter) = self.values.get_mut(&view.of)
-                && parameter.is_held()
-            {
-                parameter.sent(i64::from(stamp));
-            }
         }
     }
 
     /// **The hand let go of widget `id`**: what it left stays until it is
     /// answered, and whatever was stated under it shows where it was. Answers
     /// the end of each gesture that says one.
-    pub fn let_go(&mut self, id: i32, el: Option<&mut dyn Element>) -> Vec<(Key, Report)> {
+    pub fn let_go(&mut self, id: i32, el: Option<&mut dyn Element>) -> Vec<(i32, Report)> {
         self.held.remove(&id);
         self.typing = self.typing.filter(|typing| *typing != id);
         let mut ends = Vec::new();
@@ -566,9 +569,9 @@ impl Parameters {
             else {
                 continue;
             };
-            ends.extend(parameter.let_go().map(|end| (view.of.clone(), end)));
-            if self.declared.contains_key(&view.of.id) {
-                self.moved.insert(view.of.id);
+            ends.extend(parameter.let_go().map(|end| (view.of, end)));
+            if self.declared.contains_key(&view.of) {
+                self.moved.insert(view.of);
             }
         }
         if let Some(el) = el {
@@ -596,7 +599,7 @@ impl Parameters {
     /// parameters it has of its own. Answers whether what it shows moved.
     pub fn answered(&mut self, id: i32, el: &mut dyn Element, stamp: i32) -> bool {
         for view in self.of.get(&id).into_iter().flatten() {
-            if view.of.id == id
+            if view.of == id
                 && let Some(parameter) = self.values.get_mut(&view.of)
             {
                 parameter.answered(i64::from(stamp));
@@ -608,7 +611,7 @@ impl Parameters {
     /// **The reports of declared parameter `id` up to `stamp` were
     /// answered.**
     pub fn declared_answered(&mut self, id: i32, stamp: i32) {
-        if let Some(parameter) = self.values.get_mut(&Key::of(id)) {
+        if let Some(parameter) = self.values.get_mut(&id) {
             parameter.answered(i64::from(stamp));
             self.moved.insert(id);
         }
@@ -644,10 +647,10 @@ impl Parameters {
                 if parameter.read(Value::from(read), mark, |since| source.passed(since))
                     && self
                         .declared
-                        .get(&view.of.id)
+                        .get(&view.of)
                         .is_some_and(|d| !d.readers.is_empty())
                 {
-                    self.moved.insert(view.of.id);
+                    self.moved.insert(view.of);
                 }
                 let value = shows(&**el, view, parameter);
                 if view.told.as_ref() != Some(&value) {
@@ -683,17 +686,17 @@ impl Parameters {
         self.held.retain(|id| there(*id));
         self.typing = self.typing.filter(|id| there(*id));
         for (id, declared) in &mut self.declared {
-            declared.home = declared.home.filter(|home| there(*home));
+            declared.homes.retain(|home| there(*home));
             let of = &self.of;
             declared.views.retain(|(widget, _)| {
                 of.get(widget)
-                    .is_some_and(|of| of.iter().any(|view| view.of.id == *id))
+                    .is_some_and(|of| of.iter().any(|view| view.of == *id))
             });
             declared.readers.retain(|(widget, _)| there(*widget));
         }
         self.declared
             .iter()
-            .filter(|(_, d)| d.home.is_none() && d.views.is_empty() && d.readers.is_empty())
+            .filter(|(_, d)| d.homes.is_empty() && d.views.is_empty() && d.readers.is_empty())
             .map(|(id, _)| *id)
             .collect()
     }

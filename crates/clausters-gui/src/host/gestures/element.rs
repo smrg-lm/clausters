@@ -13,7 +13,7 @@ use super::super::layers::Layer;
 use super::super::popup;
 use super::super::widget::WidgetKind;
 use super::super::widget::element::{Claim, Element, Events, Input, Mods, TimeSpace};
-use super::effects::{deliver, deliver_args, emit};
+use super::effects::{deliver, deliver_args, deliver_part, emit};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
 
@@ -345,8 +345,7 @@ pub(super) fn report(
     let interface = events.take_interface();
     let reported = !interface.is_empty();
     for args in interface {
-        let stamp = emit(host, out, ctx.def_id, id, args);
-        host.parameters.also_sent(id, stamp);
+        emit(host, out, ctx.def_id, id, args);
     }
     // The voices first: a note that both sounds and reports must sound in the
     // order the element asked, and the host is the only one with a leg to the
@@ -399,7 +398,11 @@ pub(super) fn report(
     if !events.voices().is_empty() {
         host.damage_widget(ctx.def_id, id);
     }
-    let mut wrote = events.take_wrote();
+    let wrote = events.take_wrote();
+    if let Some(wrote) = wrote {
+        deliver_part(host, out, ctx.def_id, id, wrote);
+        out.push(GestureEffect::Parts(ctx.def_id));
+    }
     let messages = events.into_messages();
     if messages.is_empty() {
         if voiced || reported {
@@ -410,7 +413,7 @@ pub(super) fn report(
     for mut args in messages {
         match args.len() {
             1 => deliver(host, out, ctx.def_id, id, args.remove(0)),
-            _ => deliver_args(host, out, ctx.def_id, id, args, wrote.take()),
+            _ => deliver_args(host, out, ctx.def_id, id, args),
         }
     }
     out.push(GestureEffect::Parts(ctx.def_id));

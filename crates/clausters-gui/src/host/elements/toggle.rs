@@ -72,7 +72,7 @@ fn from_props(props: &Map<String, Value>) -> Toggle {
         off: parse::number(props, "off", 0.0),
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         icon: props.get("icon").and_then(crate::host::menu::icon_of),
-        reads: props.get("reads").and_then(control::bus_of),
+        reads: None,
     }
 }
 
@@ -150,10 +150,6 @@ impl Element for Toggle {
             "icon" => {
                 self.icon = crate::host::menu::icon_of(v);
                 true
-            }
-            "reads" => {
-                self.reads = control::bus_of(v);
-                v.is_null() || v.as_i64().is_some()
             }
             _ => false,
         }
@@ -296,12 +292,15 @@ impl Element for Toggle {
         Some("value")
     }
 
-    fn controls(&self) -> Vec<Control> {
-        vec![Control::whole(
-            Value::from(i32::from(self.value)),
-            self.reads,
-            false,
-        )]
+    fn control(&self) -> Option<Control> {
+        Some(Control {
+            value: Value::from(i32::from(self.value)),
+            continuous: false,
+        })
+    }
+
+    fn drive(&mut self, _part: Option<&ControlPart>, bus: Option<i32>) {
+        self.reads = bus;
     }
 
     /// It stands where its bus is: on where that is nearer `on`.
@@ -358,13 +357,17 @@ mod tests {
         assert_eq!(t.press((10.0, 10.0), &input), Claim::value(OscType::Int(1)));
     }
 
-    /// **A toggle that reads a bus** asks for it, and a reading of it is the
+    /// **A toggle a bus drives** asks for it, and a reading of it is the
     /// state it is nearest to.
     #[test]
     fn a_toggle_reads_the_state_its_bus_is_nearest_to() {
-        let t = from_props(&props(r#"{"value": 0, "on": 0.7, "reads": 7}"#));
+        let mut t = from_props(&props(r#"{"value": 0, "on": 0.7}"#));
+        t.drive(None, Some(7));
         assert_eq!(t.needs().buses, vec![7]);
-        assert_eq!(t.controls(), [Control::whole(0.into(), Some(7), false)]);
+        let Some(Control { value, continuous }) = t.control() else {
+            panic!("it has one value");
+        };
+        assert_eq!((value, continuous), (Value::from(0), false));
         assert_eq!(t.bus_value(None, 0.6), Value::from(1));
         assert_eq!(t.bus_value(None, 0.2), Value::from(0));
     }

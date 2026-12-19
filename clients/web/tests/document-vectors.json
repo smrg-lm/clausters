@@ -2798,6 +2798,25 @@
           "next_id": 2
         },
         "applied": true,
+        "effective": {
+          "intent": "restore",
+          "sequence": {
+            "events": [
+              {
+                "at": 0.0,
+                "data": {
+                  "pitch": 60
+                },
+                "id": 1
+              },
+              {
+                "at": 2.0,
+                "id": 2
+              }
+            ],
+            "next_id": 2
+          }
+        },
         "current": {
           "intent": "restore",
           "sequence": {

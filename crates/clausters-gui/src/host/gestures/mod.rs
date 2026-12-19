@@ -601,7 +601,7 @@ pub(crate) fn report(
     widget_id: i32,
     args: Vec<OscType>,
 ) {
-    effects::deliver_args(host, out, def_id, widget_id, args, None);
+    effects::deliver_args(host, out, def_id, widget_id, args);
 }
 
 #[cfg(test)]

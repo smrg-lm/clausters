@@ -16,7 +16,7 @@ use super::*;
 use crate::fields::{self, Field};
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::ChainOwner;
-use clausters_document::multitrack::target::Parameter;
+use clausters_document::multitrack::parameters::{Parameter, Values};
 use clausters_document::multitrack::{Fade, Region};
 use clausters_document::timebase::Second;
 
@@ -29,6 +29,8 @@ const PREFIX: &str = "region";
 const RELATIVE: &str = "region:relative";
 /// The region's mute.
 const MUTE: &str = "region:mute";
+/// The region's level.
+const LEVEL: &str = "region:level";
 /// The region's pan.
 const PAN: &str = "region:pan";
 /// The region's color.
@@ -38,14 +40,13 @@ const KEEP_PITCH: &str = "region:keep_pitch";
 /// Whether the region's formants are kept.
 const FORMANTS: &str = "region:formants";
 
-/// **The port of a box's strip a widget of the inspector is a view of**:
-/// its pan and its mute, which a curve of the box drives; `None` for a
-/// widget over anything else. Its level is not one: its gain curve is an
-/// envelope over the level, which plays times the curve.
-fn port_of(name: &str) -> Option<&'static str> {
+/// **The parameter a widget of the inspector shows**: its level, its pan and
+/// its mute; `None` for a widget over anything else.
+fn parameter_field(name: &str) -> Option<parameters::Field> {
     match name {
-        PAN => Some(clausters_core::graphs::mixer::PAN),
-        MUTE => Some(clausters_core::graphs::mixer::MUTE),
+        LEVEL => Some(parameters::Field::Level),
+        PAN => Some(parameters::Field::Pan),
+        MUTE => Some(parameters::Field::Mute),
         _ => None,
     }
 }
@@ -204,15 +205,13 @@ impl MultitrackEditor {
             .collect()
     }
 
-    /// **How widget `name` reaches the parameter it is a view of**, over
-    /// the boxes held: `None` where no curve drives it on any of them,
-    /// else the bus it reads. It has one only over one box and only where
-    /// the engine reads the curve (a curve turned off, or before the
-    /// multitrack sounds, has none). A view with a curve and no bus says so
-    /// and edits nothing: what is heard there is the curve's, edited on the
-    /// box's lane.
-    fn curve_reach(&self, name: &str) -> Option<Option<i32>> {
-        let port = port_of(name)?;
+    /// **The curve over what `field` shows**, over the boxes held: `None` where
+    /// none drives it on any of them, else the parameter it can be held by. It
+    /// has one only over one box and only where the engine reads the curve (a
+    /// curve turned off, or before the multitrack sounds, has none): elsewhere
+    /// what is heard is the curve's, edited on the box's lane.
+    pub(super) fn held_curve(&self, field: parameters::Field) -> Option<Option<Parameter>> {
+        let port = field.driven_port()?;
         let parameters: Vec<Parameter> = self
             .held
             .iter()
@@ -221,35 +220,86 @@ impl MultitrackEditor {
         if !parameters.iter().any(|p| self.driven(p)) {
             return None;
         }
-        let reads = match parameters.as_slice() {
-            [one] => self.reads(one),
+        Some(match parameters.as_slice() {
+            [one] => self.reads(one).map(|_| one.clone()),
             _ => None,
-        };
-        Some(reads)
+        })
     }
 
-    /// **`props` as the view of a parameter widget `name` is**: the bus it
-    /// reads, said either way (a correction sets only what it names), and,
-    /// over a curve, a label that says so; disabled where a hand on it
-    /// would be heard nowhere.
+    /// What `field` is of each box held, in the field's own units.
+    pub(super) fn held_numbers(&self, field: parameters::Field) -> Vec<(NodeId, f64)> {
+        self.held_regions()
+            .iter()
+            .map(|region| {
+                let number = match field {
+                    parameters::Field::Level => level_db(region.level),
+                    parameters::Field::Pan => region.pan,
+                    parameters::Field::Mute => f64::from(u8::from(region.muted)),
+                };
+                (region.id, number)
+            })
+            .collect()
+    }
+
+    /// **What `field` is worth**: the first box's, and the bus of the curve over
+    /// it where it can be read.
+    pub(super) fn held_worth(&self, field: parameters::Field) -> (f64, Option<i32>) {
+        let first = self.held_numbers(field).first().map_or(0.0, |(_, v)| *v);
+        let bus = self
+            .held_curve(field)
+            .flatten()
+            .and_then(|parameter| self.reads(&parameter));
+        (fields::round(first), bus)
+    }
+
+    /// **`field` written at `value`** on every box it was held over, from what
+    /// each had (`own`) and what the field showed: by what it moved where the
+    /// inspector is relative, else as it is.
+    pub(super) fn held_written(
+        &self,
+        field: parameters::Field,
+        value: f64,
+        shown: f64,
+        own: &[(NodeId, f64)],
+    ) -> Values {
+        use clausters_core::graphs::mixer;
+        let range = |name: &str| {
+            FIELDS
+                .iter()
+                .find(|f| f.name == name)
+                .map_or((f64::MIN, f64::MAX), |f| (f.min, f.max))
+        };
+        own.iter()
+            .map(|(id, own)| {
+                let to = fields::applied(*own, shown, value, self.relative);
+                let within = |(min, max): (f64, f64)| to.clamp(min, max);
+                let (port, to) = match field {
+                    parameters::Field::Level => (mixer::GAIN, gain(within(range("level")))),
+                    parameters::Field::Pan => (mixer::PAN, within(range("pan"))),
+                    parameters::Field::Mute => (mixer::MUTE, f64::from(u8::from(value != 0.0))),
+                };
+                (Parameter::strip(ChainOwner::Region(*id), port), Some(to))
+            })
+            .collect()
+    }
+
+    /// **`props` as the view of a parameter widget `name` is**: it names the
+    /// parameter in place of a value, and over a curve its label says so;
+    /// disabled where a hand on it would be heard nowhere.
     fn as_view(&self, name: &str, props: &mut Map<String, Value>) {
-        if port_of(name).is_none() {
+        let Some(field) = parameter_field(name) else {
             return;
-        }
-        let reach = self.curve_reach(name);
-        props.insert(
-            "reads".into(),
-            reach.flatten().map_or(Value::Null, |bus| json!(bus)),
-        );
-        if let Some(reads) = reach {
+        };
+        props.insert("value".into(), self.shows(&parameters::Named::Held(field)));
+        if let Some(curve) = self.held_curve(field) {
             let label = props
                 .get("label")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string();
             props.insert("label".into(), json!(format!("{label}{BY_CURVE}")));
-            // only a box's pan is held by a hand (`inspector_event`)
-            if reads.is_none() || name != PAN {
+            // only a box's pan is held by a hand
+            if curve.is_none() || name != PAN {
                 props.insert("enabled".into(), json!(false));
             }
         }
@@ -414,13 +464,7 @@ impl MultitrackEditor {
         if !self.inspector_panel || !self.has_document() {
             return Vec::new();
         }
-        self.inspector_props()
-            .into_iter()
-            .map(|(id, props)| Correction {
-                widget: i64::from(id),
-                props: Value::Object(props),
-            })
-            .collect()
+        super::parameters::stated_apart(self.inspector_props())
     }
 
     /// **The window told which boxes the hand holds**: the inspector
@@ -451,7 +495,16 @@ impl MultitrackEditor {
                 props: serde_json::json!({ "selected": names }),
             });
         }
+        let before = self.worths();
         self.held = whole;
+        // a field over the boxes held is of others from here on
+        for (field, _) in [LEVEL, PAN, MUTE].map(|name| (parameter_field(name), name)) {
+            let field = field.map(parameters::Named::Held);
+            if let Some(id) = field.and_then(|field| self.parameter_id(&field)) {
+                self.gestures.close(id);
+            }
+        }
+        corrections.extend(self.parameters_moved(&before));
         corrections.extend(self.inspector_corrections());
         (None, corrections)
     }
@@ -469,29 +522,6 @@ impl MultitrackEditor {
         if tag == "focus" {
             return Some((None, Vec::new()));
         }
-        // **a view of a parameter a curve drives**: a hand on its pan holds
-        // the parameter, as on any other view. A box's mute is sounded in
-        // its take's reading, which the curve's bus only shows, so a hand
-        // there would be heard nowhere, and edits nothing; nor does one on
-        // a view that cannot read the curve.
-        if let Some(reads) = self.curve_reach(&name) {
-            let parameter = match (reads, self.held.as_slice(), port_of(&name)) {
-                (Some(_), [id], Some(port)) if name == PAN => {
-                    Parameter::strip(ChainOwner::Region(*id), port)
-                }
-                _ => {
-                    let why = "a curve of the box sets it: edit the curve";
-                    return Some((Some(why.into()), self.inspector_corrections()));
-                }
-            };
-            let held = if tag == "release" {
-                None
-            } else {
-                Some(spoken_number(tag, values)? as f32)
-            };
-            self.hold(parameter, held, out);
-            return Some((None, Vec::new()));
-        }
         let Some(value) = spoken_number(tag, values) else {
             return Some((None, Vec::new()));
         };
@@ -504,7 +534,6 @@ impl MultitrackEditor {
         }
         let payloads = self.written(&name, value);
         let label = match name.as_str() {
-            MUTE => "mute the clips",
             KEEP_PITCH => "keep the pitch",
             FORMANTS => "keep the formants",
             COLOR => "color the clips",
@@ -543,7 +572,6 @@ impl MultitrackEditor {
             };
             let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
             match (name, field) {
-                (MUTE, _) => slot.muted = value != 0.0,
                 (KEEP_PITCH, _) => slot.keep_pitch = value != 0.0,
                 (FORMANTS, _) => slot.formants = value != 0.0,
                 (COLOR, _) => {
@@ -561,8 +589,6 @@ impl MultitrackEditor {
                     match FIELDS[i].name {
                         "position" => slot.position = Second(to),
                         "length" => slot.length = Second(to),
-                        "level" => slot.level = gain(to),
-                        "pan" => slot.pan = to,
                         "pitch" => slot.pitch = to,
                         "fade_in" => {
                             slot.fade_in = Some(

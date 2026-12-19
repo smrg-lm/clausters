@@ -266,7 +266,7 @@ pub(super) enum ToApp {
         args: Vec<Value>,
         /// What it is to a queue: a value of a parameter, which a newer one
         /// waiting behind it makes moot, or an act.
-        about: Waiting<super::parameters::Key>,
+        about: Waiting<i32>,
     },
     /// One call through the application door ([`super::GUI_APP_CALL`]).
     Call {
@@ -733,7 +733,7 @@ fn moot_dropped(asks: Vec<ToApp>) -> Vec<ToApp> {
     let waiting: Vec<_> = asks
         .iter()
         .map(|ask| match ask {
-            ToApp::Event { about, .. } => about.clone(),
+            ToApp::Event { about, .. } => *about,
             _ => Waiting::Act(None),
         })
         .collect();
@@ -2422,15 +2422,14 @@ mod tests {
     use super::*;
 
     fn event(widget: i32, seq: i64, value: Value, step: bool) -> ToApp {
-        let key = super::super::parameters::Key::of(widget);
         ToApp::Event {
             def_id: 1,
             addr: "/gui_event".into(),
             args: vec![json!(widget), json!(seq), json!(0), value],
             about: if step {
-                Waiting::State(key)
+                Waiting::State(widget)
             } else {
-                Waiting::Act(Some(key))
+                Waiting::Act(Some(widget))
             },
         }
     }

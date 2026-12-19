@@ -63,14 +63,6 @@ pub(super) struct Carrying {
     pub(super) moved: bool,
 }
 
-/// The tag a hand on the control of a parameter a curve drives reports with: the
-/// track, the port and the value it holds, and the two alone as it lets go.
-const PORT_HOLD: &str = "port_hold";
-
-/// The tag a click on a switch a curve drives (a mute) reports with: the
-/// track, the port and the value it switches to. A click has no let-go.
-const PORT_SWITCH: &str = "port_switch";
-
 /// A **dial** the hand is on (a volume, a pan, a width), kept for the same
 /// reason a clip's grab is: the value is read from the pointer against what
 /// the press found.
@@ -87,18 +79,6 @@ pub(super) struct Fading {
     pub(super) from: f32,
     /// The y the press landed at, which the drag is measured against.
     pub(super) at: f64,
-    /// Whether it turned a parameter a curve drives, which a hand holds and
-    /// gives back.
-    pub(super) holds: bool,
-}
-
-/// What a hand did to the control of `port` on `track`.
-fn on_port(track: &str, port: &str, value: Option<f32>, continuous: bool) -> Wrote {
-    Wrote {
-        part: (track.to_string(), port.to_string()),
-        value: value.map(Value::from),
-        continuous,
-    }
 }
 
 /// **A span swept over a take lane**, to be promoted into its track's comp
@@ -172,13 +152,32 @@ impl Multitrack {
         }
     }
 
-    /// The rows as a hand on the control of `port` left them, which is what
-    /// is reported, saying which control it was.
-    fn port_event(&self, track: usize, port: &str, continuous: bool) -> Events {
-        let row = &self.tracks[track];
-        let value = rows::port_value(row, port);
-        self.tracks_event()
-            .on_part(on_port(&row.name, port, Some(value), continuous))
+    /// **A hand puts the control of `port` on row `track` at `value`**: it
+    /// shows it, and reports it under the parameter it is a view of.
+    pub(super) fn write_port(
+        &mut self,
+        track: usize,
+        port: &str,
+        value: f32,
+        continuous: bool,
+    ) -> Events {
+        let row = &mut self.tracks[track];
+        let Some(shown) = row.port_mut(port) else {
+            return Events::none();
+        };
+        shown.show(value);
+        Events::part((row.name.clone(), port.to_string()), value, continuous)
+    }
+
+    /// A click on a header's switch: the other state of what it shows.
+    fn switch_port(&mut self, track: usize, port: &str) -> Claim {
+        let on = self.tracks[track]
+            .port(port)
+            .is_some_and(|p| p.shown() >= 0.5);
+        Claim::Take(Take {
+            events: self.write_port(track, port, f32::from(u8::from(!on)), false),
+            ..Take::default()
+        })
     }
 
     /// A press on a track's header: the two toggles land on the press, the fader
@@ -202,34 +201,7 @@ impl Multitrack {
             input.metrics,
         );
         match part {
-            // **a mute a curve drives is switched, not set**: the owner
-            // latches it over the curve, and the header reads the bus
-            track::HeaderPart::Mute
-                if self
-                    .automation_of(&self.tracks[track], rows::MUTE)
-                    .is_some() =>
-            {
-                let row = &self.tracks[track];
-                let shown = self.control_value(row, rows::MUTE);
-                let to = if shown >= 0.5 { 0.0 } else { 1.0 };
-                Claim::Take(Take {
-                    events: Events::message(vec![
-                        OscType::String(PORT_SWITCH.into()),
-                        OscType::String(row.name.clone()),
-                        OscType::String(rows::MUTE.into()),
-                        OscType::Float(to),
-                    ])
-                    .on_part(on_port(&row.name, rows::MUTE, Some(to), false)),
-                    ..Take::default()
-                })
-            }
-            track::HeaderPart::Mute => {
-                self.tracks[track].mute = !self.tracks[track].mute;
-                Claim::Take(Take {
-                    events: self.port_event(track, rows::MUTE, false),
-                    ..Take::default()
-                })
-            }
+            track::HeaderPart::Mute => self.switch_port(track, rows::MUTE),
             // **Fold or unfold this folder**: the window's state, the
             // owner's to keep, so the press says which folder and the owner
             // answers with `folded`
@@ -250,17 +222,11 @@ impl Multitrack {
                 ]),
                 ..Take::default()
             }),
-            track::HeaderPart::Solo => {
-                self.tracks[track].solo = !self.tracks[track].solo;
-                Claim::Take(Take {
-                    events: self.tracks_event(),
-                    ..Take::default()
-                })
-            }
+            track::HeaderPart::Solo => self.switch_port(track, model::SOLO),
             // **Show or hide this track's automation rows.** A statement about
-            // the track, so it rides the `tracks` report the mute and the solo
-            // beside it ride, and the owner answers it by saying which curves
-            // are visible -- which is where that fact lives.
+            // the track, so it rides the `tracks` report, and the owner answers
+            // it by saying which curves are visible -- which is where that fact
+            // lives.
             track::HeaderPart::Curves => {
                 let showing = !self.tracks[track].curves;
                 self.tracks[track].curves = showing;
@@ -302,16 +268,16 @@ impl Multitrack {
                 let Some(cell) = parts.dials.get(dial).copied().flatten() else {
                     return Claim::Decline;
                 };
-                let Some(&port) = rows::DIAL_PORTS.get(dial) else {
+                let header = self.header(&self.tracks[track], input.indent);
+                let Some(port) = header.dials.get(dial).map(|dial| dial.port) else {
                     return Claim::Decline;
                 };
                 // **A double click puts it back at its default**, as a knob's
                 // does (`control::reset`): unity, or the centre. A port a
                 // curve drives is the curve's, so the press is the drag's.
                 if input.clicks >= 2 && self.automation_of(&self.tracks[track], port).is_none() {
-                    rows::set_port(&mut self.tracks[track], port, rows::port_default(port));
                     return Claim::Take(Take {
-                        events: self.port_event(track, port, true),
+                        events: self.write_port(track, port, rows::port_default(port), true),
                         ..Take::default()
                     });
                 }
@@ -322,14 +288,13 @@ impl Multitrack {
                 // The press itself changes nothing; what it takes is the level
                 // it found and the pixel it found it at.
                 let row = &self.tracks[track];
-                let from = self.control_value(row, port);
+                let from = row.port(port).map_or(0.0, model::Port::shown);
                 self.fading = Some(Fading {
                     track: row.name.clone(),
                     port,
                     cell,
                     from: rows::dial_fraction(port, from),
                     at: at.1,
-                    holds: false,
                 });
                 Claim::take()
             }
@@ -769,19 +734,7 @@ impl Multitrack {
             };
             let turned = track::level_after(f.from, at.1 - f.at, f.cell);
             let level = rows::dial_value(f.port, turned);
-            if self.automation_of(&self.tracks[track], f.port).is_some() {
-                let events = Events::message(vec![
-                    OscType::String(PORT_HOLD.into()),
-                    OscType::String(f.track.clone()),
-                    OscType::String(f.port.into()),
-                    OscType::Float(level),
-                ])
-                .on_part(on_port(&f.track, f.port, Some(level), true));
-                self.fading = Some(Fading { holds: true, ..f });
-                return events;
-            }
-            rows::set_port(&mut self.tracks[track], f.port, level);
-            return self.port_event(track, f.port, true);
+            return self.write_port(track, f.port, level, true);
         }
         if let Some(mut comping) = self.comping {
             let t = self.time_at(input, at.0);
@@ -901,17 +854,8 @@ impl Multitrack {
             // multitrack is not asked about it.
             return Events::none();
         }
-        if let Some(f) = self.fading.take() {
-            // Already reported on the way, like any other control. A hand that
-            // held the parameter over a curve gives it back.
-            if f.holds {
-                let events = Events::message(vec![
-                    OscType::String(PORT_HOLD.into()),
-                    OscType::String(f.track.clone()),
-                    OscType::String(f.port.into()),
-                ]);
-                return events.on_part(on_port(&f.track, f.port, None, true));
-            }
+        if self.fading.take().is_some() {
+            // Already reported on the way, like any other control.
             return Events::none();
         }
         let Some(grab) = self.grab.take() else {

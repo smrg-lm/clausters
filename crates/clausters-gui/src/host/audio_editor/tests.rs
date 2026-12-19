@@ -3495,29 +3495,45 @@ fn a_hand_on_an_automated_control_reaches_the_playback_and_no_history() {
     });
     let structure = host.audio.as_ref().unwrap().windows[&def_id].structure;
     let widget = host.own_widget_id(structure, AUDIO, "widget").unwrap();
-    until(&mut host, "the automated prop never came", |h| {
+    // the parameter the header's dial shows, as the multitrack names it
+    let shown = |h: &mut Host| {
         let props = ask(
             h,
             def_id,
             json!({"member": {"verb": "props", "widget": widget}}),
         );
-        props["automated"] == json!(["5", "gain"])
+        (props["automated"] == json!(["5", "gain"])).then(|| {
+            let params = props["params"].as_array().expect("params").clone();
+            let dial = params.chunks(3).find(|p| p[0] == "2" && p[1] == "gain");
+            dial.expect("a dial")[2].as_i64().unwrap() as i32
+        })
+    };
+    let mut param = None;
+    until(&mut host, "the automated prop never came", |h| {
+        param = shown(h);
+        param.is_some()
     });
+    let param = param.unwrap();
+    let before = host.live_props(param)["value"].clone();
     let arg = |text: &str| OscType::String(text.into());
     for args in [
-        vec![arg("port_hold"), arg("2"), arg("gain"), OscType::Float(0.5)],
-        vec![arg("port_hold"), arg("2"), arg("gain")],
+        vec![arg("begin"), OscType::Int(widget)],
+        vec![OscType::Float(0.5)],
+        vec![arg("end"), OscType::Int(widget)],
     ] {
         delivered(
             &mut host,
             vec![GestureEffect::Emit {
                 def_id,
-                widget_id: widget,
+                widget_id: param,
                 seq: 1,
                 args,
             }],
         );
     }
+    assert!(before.is_number(), "the window declares it: {before}");
+    let state = ask(&mut host, def_id, json!({"member": {"verb": "state"}}));
+    assert_ne!(state["tracks"][0]["level"], 0.5, "heard and not written");
     let history = ask(&mut host, def_id, json!({"query": "history"}));
     assert_eq!(history["canUndo"], false, "{history}");
     host.close_audio(def_id);

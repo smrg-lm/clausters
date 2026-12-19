@@ -382,16 +382,6 @@
  },
  {
   "builder": "choice",
-  "option": "reads",
-  "value": 7,
-  "tree": {
-   "type": "choice",
-   "options": [],
-   "reads": 7
-  }
- },
- {
-  "builder": "choice",
   "option": "text_size",
   "value": 3.5,
   "tree": {
@@ -991,15 +981,6 @@
   "tree": {
    "type": "knob",
    "default": 3.5
-  }
- },
- {
-  "builder": "knob",
-  "option": "reads",
-  "value": 7,
-  "tree": {
-   "type": "knob",
-   "reads": 7
   }
  },
  {
@@ -1622,15 +1603,6 @@
   "tree": {
    "type": "number",
    "default": 3.5
-  }
- },
- {
-  "builder": "number",
-  "option": "reads",
-  "value": 7,
-  "tree": {
-   "type": "number",
-   "reads": 7
   }
  },
  {
@@ -3495,15 +3467,6 @@
  },
  {
   "builder": "slider",
-  "option": "reads",
-  "value": 7,
-  "tree": {
-   "type": "slider",
-   "reads": 7
-  }
- },
- {
-  "builder": "slider",
   "option": "vertical",
   "value": true,
   "tree": {
@@ -4725,15 +4688,6 @@
   "tree": {
    "type": "toggle",
    "icon": "q"
-  }
- },
- {
-  "builder": "toggle",
-  "option": "reads",
-  "value": 7,
-  "tree": {
-   "type": "toggle",
-   "reads": 7
   }
  },
  {

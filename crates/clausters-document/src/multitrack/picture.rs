@@ -32,12 +32,15 @@
 //! because a split names its halves after the box they came from -- and that is
 //! exactly how a new box is told from a moved one.
 
+use clausters_core::graphs::mixer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::file::{Location, Part, SeamShape, Source};
 use crate::intent::{Against, Rules};
 use crate::multitrack::edit::{self, MintedSource, MultitrackIntent};
+use crate::multitrack::effects::ChainOwner;
+use crate::multitrack::parameters::Parameter;
 use crate::multitrack::{Automation, Content, Fade, Multitrack, Region, TakeLane, Track, Window};
 use crate::{Lifetime, NodeId, Opaque, Point, Range, Second, SourceId, SourceRef};
 
@@ -51,20 +54,9 @@ pub struct Row {
     pub take_lane: NodeId,
     /// What the header draws.
     pub label: String,
-    /// Silenced.
-    pub mute: bool,
-    /// Soloed.
-    pub solo: bool,
-    /// The fader, read out of the track's own table -- the document holds no
-    /// mixer, so a level is a key a client wrote and this only carries it.
-    pub gain: f64,
     /// **Whether this track's automation rows are shown**: true when any of its
     /// curves is visible, which is what one toggle over the set means.
     pub curves: bool,
-    /// Its image: [`Track::pan`].
-    pub pan: f64,
-    /// How wide its image is: [`Track::width`].
-    pub width: f64,
     /// The color it is drawn in, as the track states it; `None` is the
     /// theme's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -175,16 +167,11 @@ pub fn rows(multitrack: &Multitrack) -> Vec<Row> {
                 track: track.id,
                 take_lane: lane.id,
                 label: label(track),
-                mute: track.muted,
-                solo: track.soloed,
-                gain: level_of(track),
                 // **Shown when any of them is.** A track's automations are one
                 // toggle in a header, and the multitrack records visibility per
                 // curve -- so the row says what the header would draw, and the
                 // header says what the whole set becomes.
                 curves: track.automation.iter().any(|a| a.visible),
-                pan: track.pan,
-                width: track.width,
                 color: track.color.clone(),
             })
         })
@@ -549,9 +536,9 @@ fn read_fades(
     let drawn = held.level.clamp(0.0, TOP);
     let top = p1.value.max(p2.value).clamp(0.0, TOP);
     if (top - drawn).abs() > 1e-6 {
-        out.push(MultitrackIntent::LevelRegion {
-            region: id,
-            level: top,
+        let gain = Parameter::strip(ChainOwner::Region(id), mixer::GAIN);
+        out.push(MultitrackIntent::SetParameters {
+            values: [(gain, Some(top))].into(),
         });
     }
     out
@@ -567,26 +554,9 @@ fn read_fades(
 /// two things. Everything else compares as it always did.
 fn same_points(held: &[Point<Second>], reported: &[Point<Second>]) -> bool {
     held.len() == reported.len()
-        && held
-            .iter()
-            .zip(reported)
-            .all(|(a, b)| a.at == b.at && a.value == b.value && same_json(&a.data.0, &b.data.0))
-}
-
-/// Two opaque values, compared with numbers read as numbers.
-fn same_json(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_json(x, y))
-        }
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(key, x)| y.get(key).is_some_and(|y| same_json(x, y)))
-        }
-        _ => a == b,
-    }
+        && held.iter().zip(reported).all(|(a, b)| {
+            a.at == b.at && a.value == b.value && crate::same_json(&a.data.0, &b.data.0)
+        })
 }
 
 /// A row as a hand left it -- what [`read_rows`] is given, and the same shape
@@ -598,15 +568,6 @@ pub struct Strip {
     /// gesture is named by whoever added it, which is how a new row is told
     /// from a moved one -- the same rule a box's name follows.
     pub name: String,
-    /// Silenced.
-    #[serde(default)]
-    pub mute: bool,
-    /// Soloed.
-    #[serde(default)]
-    pub solo: bool,
-    /// The fader, in the client's own key of the track's table.
-    #[serde(default = "unity")]
-    pub gain: f64,
     /// **Whether this track's automation rows are shown.**
     ///
     /// One statement for however many curves the track has, because it is one
@@ -614,20 +575,10 @@ pub struct Strip {
     /// spelling it per curve would be a report of a control nobody drew.
     #[serde(default = "yes")]
     pub curves: bool,
-    /// The image, `-1..1`.
-    #[serde(default)]
-    pub pan: f64,
-    /// How wide the image is.
-    #[serde(default = "unity")]
-    pub width: f64,
 }
 
 fn yes() -> bool {
     true
-}
-
-fn unity() -> f64 {
-    1.0
 }
 
 /// **What a `"rows"` report means**, as edits in the multitrack's own vocabulary.
@@ -636,11 +587,12 @@ fn unity() -> f64 {
 /// same reason a box report is every box: applying what came back is the
 /// identity, and there is no gesture to ask about. What comes out is the
 /// difference, and it is **one** [`MultitrackIntent::SetTracks`] whatever
-/// changed, because the tracks are one list and a hand that adds, removes,
-/// reorders or mutes did one thing to it:
+/// changed, because the tracks are one list and a hand that adds, removes or
+/// reorders did one thing to it. What a fader or a mute writes is no row's: it
+/// is a parameter's ([`super::parameters`]):
 ///
-/// - a name that is a track's id is **that track**, with the strip's mute, solo
-///   and level written onto it;
+/// - a name that is a track's id is **that track**, its curves shown or hidden
+///   as the strip says;
 /// - a name that is no track's id is a **new track**, minted here with one
 ///   empty take lane, since a track that could hold nothing is not one,
 ///   and named `Track N` by the first number no row is called by;
@@ -683,36 +635,6 @@ pub fn read_rows(multitrack: &Multitrack, reported: &[Strip]) -> Vec<MultitrackI
                 made
             }
         };
-        track.muted = strip.mute;
-        track.soloed = strip.solo;
-        // **Only when it moved, and moved is measured at the width the wire
-        // carries** *(found 2026-09-12 by use: a window that had just opened
-        // recorded an edit per track before a hand touched it)*. A fader is an
-        // `f32` on the way out and an `f64` in the document, so a level of
-        // `0.7` comes back as `0.699999988` -- which is a different number by
-        // `f64::EPSILON` and the same number to everything that will ever read
-        // it. Compared at `f64` the report of an untouched header was an edit,
-        // the answer rewrote the level, and the next report differed again.
-        // A track that never named a level sits at unity, so writing one
-        // unconditionally would make a multitrack that changed nothing look edited --
-        // which is the same rule, at the precision it has to be read at.
-        // The image, by the same rule: written when it moved at the width the
-        // wire carries it.
-        if strip.pan as f32 != track.pan as f32 {
-            track.pan = strip.pan;
-        }
-        if strip.width as f32 != track.width as f32 {
-            track.width = strip.width.max(0.0);
-        }
-        let gain = strip.gain.max(0.0);
-        if gain as f32 != level_of(&track) as f32 {
-            track.level = gain;
-            // What an older multitrack carried in the table is now the field's, and
-            // leaving it would be two answers to one question.
-            if let Some(table) = track.config.0.as_object_mut() {
-                table.remove(LEVEL);
-            }
-        }
         // **Only when the toggle actually moved.** A row reports its automation
         // as shown when *any* of its curves is, so writing every curve on every
         // report would flatten a track that shows one and hides another the
@@ -1617,6 +1539,16 @@ pub fn level_of(track: &Track) -> f64 {
         .unwrap_or(1.0)
 }
 
+/// Puts a track's fader at `level`, in its own field. What an older multitrack
+/// carried in the table goes, since leaving it would be two answers to one
+/// question ([`level_of`]).
+pub(super) fn set_level(track: &mut Track, level: f64) {
+    track.level = level;
+    if let Some(table) = track.config.0.as_object_mut() {
+        table.remove(LEVEL);
+    }
+}
+
 /// **The same content, over the part of the source the report names** -- the
 /// window slid to the reported `start`, looping as the report says, and every
 /// other field of it untouched.
@@ -2090,38 +2022,6 @@ mod tests {
         assert_eq!(fresh_id(&multitrack), 6);
     }
 
-    /// **A header nobody touched is not an edit** *(found 2026-09-12 by use: a
-    /// window that had just opened recorded one edit per track before a hand
-    /// reached it, and the answer to each made the next one differ again)*.
-    ///
-    /// A fader crosses the wire as an `f32` and lives in the document as an
-    /// `f64`, so `0.7` comes back `0.699999988`: a different number by
-    /// `f64::EPSILON` and the same number to everything that will ever read it.
-    /// The comparison is at the width the wire carries, which is the only width
-    /// the answer can be trusted to.
-    #[test]
-    fn a_level_that_only_crossed_an_f32_is_not_a_fader_that_moved() {
-        let mut multitrack = multitrack();
-        multitrack.tracks[0].level = 0.7;
-        let held = Strip {
-            name: "1".into(),
-            mute: false,
-            solo: false,
-            gain: f64::from(0.7f32),
-            curves: false,
-            pan: 0.0,
-            width: 1.0,
-        };
-        assert!(
-            read_rows(&multitrack, std::slice::from_ref(&held)).is_empty(),
-            "the same level, through the width it was drawn at"
-        );
-        // And a fader that did move is still an edit, at the width a hand can
-        // put it at.
-        let moved = Strip { gain: 0.5, ..held };
-        assert_eq!(read_rows(&multitrack, &[moved]).len(), 1);
-    }
-
     /// **A header's automation toggle opens a lane, and automates
     /// nothing**: on a track with no curve it makes the gain curve with no
     /// points, drawn as a resting line at the track's level, never at unity.
@@ -2134,12 +2034,7 @@ mod tests {
         multitrack.tracks[0].level = 0.36;
         let shown = Strip {
             name: "1".into(),
-            mute: false,
-            solo: false,
-            gain: 0.36,
             curves: true,
-            pan: 0.0,
-            width: 1.0,
         };
         for intent in read_rows(&multitrack, &[shown]) {
             assert!(
@@ -2154,7 +2049,7 @@ mod tests {
         }
         let curve = &multitrack.tracks[0].automation[0];
         assert!(curve.visible && curve.points.is_empty());
-        let gain = super::super::target::Parameter::strip(
+        let gain = super::super::parameters::Parameter::strip(
             crate::multitrack::effects::ChainOwner::Track(NodeId(1)),
             "gain",
         );
@@ -2198,30 +2093,11 @@ mod tests {
         let multitrack = multitrack();
         let held = Strip {
             name: "1".into(),
-            mute: false,
-            solo: false,
-            gain: 1.0,
             // What this multitrack's own row reports: its curve is not visible.
             curves: false,
-            pan: 0.0,
-            width: 1.0,
         };
         // What is already true is no edit at all.
         assert!(read_rows(&multitrack, std::slice::from_ref(&held)).is_empty());
-
-        // The mixer: one verb over a track, and the level lands in the config
-        // table the client reads it out of.
-        let muted = Strip {
-            mute: true,
-            gain: 0.5,
-            ..held.clone()
-        };
-        let out = read_rows(&multitrack, &[muted]);
-        let [MultitrackIntent::SetTracks { tracks }] = &out[..] else {
-            panic!("one whole statement, whatever changed: {out:?}");
-        };
-        assert!(tracks[0].muted);
-        assert_eq!(level_of(&tracks[0]), 0.5);
 
         // A name that is no track's id is a track a hand added -- with a take lane,
         // since a track that could hold nothing is not one -- and the ids come
@@ -2265,12 +2141,7 @@ mod tests {
             &multitrack,
             &[Strip {
                 name: "1".into(),
-                mute: false,
-                solo: false,
-                gain: 1.0,
                 curves: false,
-                pan: 0.0,
-                width: 1.0,
             }],
         );
         assert!(out.is_empty(), "the picture's own label is not a change");
@@ -2289,12 +2160,7 @@ mod tests {
     fn tracks_added_one_after_another_are_numbered_so() {
         let strip = |name: &str| Strip {
             name: name.into(),
-            mute: false,
-            solo: false,
-            gain: 1.0,
             curves: false,
-            pan: 0.0,
-            width: 1.0,
         };
         let mut multitrack = Multitrack::default();
         let names = |multitrack: &Multitrack| -> Vec<String> {
@@ -2400,9 +2266,12 @@ mod tests {
         );
         assert_eq!(
             read,
-            vec![MultitrackIntent::LevelRegion {
-                region: region.id,
-                level: 0.25
+            vec![MultitrackIntent::SetParameters {
+                values: [(
+                    Parameter::strip(ChainOwner::Region(region.id), mixer::GAIN),
+                    Some(0.25)
+                )]
+                .into()
             }]
         );
         multitrack.tracks[0].take_lanes[0].regions[0].level = 2.0;
@@ -2413,7 +2282,7 @@ mod tests {
         let read = read_points(&multitrack, &[Curved { name, points }]);
         assert!(
             read.iter()
-                .all(|intent| !matches!(intent, MultitrackIntent::LevelRegion { .. })),
+                .all(|intent| !matches!(intent, MultitrackIntent::SetParameters { .. })),
             "a fade edited under a loud box keeps its level: {read:?}"
         );
     }

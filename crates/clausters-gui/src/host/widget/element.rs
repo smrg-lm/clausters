@@ -1237,7 +1237,7 @@ pub struct Events {
     /// See [`Events::and_carry`]. Boxed: rare, and an `Events` rides in
     /// every press's claim, which clippy holds to a size.
     carry: Option<Box<Carry>>,
-    /// See [`Events::on_part`]. Boxed, as the carry is.
+    /// See [`Events::part`]. Boxed, as the carry is.
     wrote: Option<Box<Wrote>>,
 }
 
@@ -1245,42 +1245,24 @@ pub struct Events {
 /// it is and which of its own it is, by name (a track and a port).
 pub type ControlPart = (String, String);
 
-/// **One parameter an element is the control of**, as the element stands
-/// ([`Element::controls`]).
+/// **The one value an element is the control of**, as the element stands
+/// ([`Element::control`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Control {
-    /// Which of its parameters, `None` for an element of one.
-    pub part: Option<ControlPart>,
     /// The value it shows.
     pub value: Value,
-    /// The bus that drives it; a negative one drives it and is read by
-    /// nobody (a curve that does not sound).
-    pub bus: Option<i32>,
     /// Whether a hand moves it along a range, so of two values in a queue
     /// the newer is the one meant; a switch's every value is an act.
     pub continuous: bool,
 }
 
-impl Control {
-    /// An element's one value.
-    pub fn whole(value: Value, bus: Option<i32>, continuous: bool) -> Self {
-        Self {
-            part: None,
-            value,
-            bus,
-            continuous,
-        }
-    }
-}
-
-/// **What a hand did to one part of an element** ([`Events::on_part`]).
+/// **What a hand did to one part of an element** ([`Events::part`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wrote {
     /// The part.
     pub part: ControlPart,
-    /// The value it put there, `None` for an act that writes none (the
-    /// let-go of a dial over a curve).
-    pub value: Option<Value>,
+    /// The value it put there.
+    pub value: Value,
     /// See [`Control::continuous`].
     pub continuous: bool,
 }
@@ -1551,12 +1533,17 @@ impl Events {
         self
     }
 
-    /// **Says which part of the element the report is of**, and the value
-    /// the hand put there: an element that is the control of several
-    /// parameters reports them in a list of its own, which names none.
-    pub fn on_part(mut self, wrote: Wrote) -> Self {
-        self.wrote = Some(Box::new(wrote));
-        self
+    /// **A value the hand put on one part of the element**, reported under
+    /// the parameter the part shows ([`Element::parts`]).
+    pub fn part(part: ControlPart, value: impl Into<Value>, continuous: bool) -> Self {
+        Self {
+            wrote: Some(Box::new(Wrote {
+                part,
+                value: value.into(),
+                continuous,
+            })),
+            ..Self::default()
+        }
     }
 
     /// **What a target reports of a drop**: `"dropped" kind items place`,
@@ -1608,6 +1595,7 @@ impl Events {
 
     pub fn is_empty(&self) -> bool {
         self.msgs.is_empty()
+            && self.wrote.is_none()
             && self.interface.is_empty()
             && self.voices.is_empty()
             && self.select.is_none()
@@ -1642,7 +1630,7 @@ impl Events {
         self.carry.take().map(|carry| *carry)
     }
 
-    /// The part the report is of, for the machine that notes it.
+    /// What a hand wrote on a part, for the machine that reports it.
     pub(crate) fn take_wrote(&mut self) -> Option<Wrote> {
         self.wrote.take().map(|wrote| *wrote)
     }
@@ -2041,7 +2029,7 @@ pub trait Element: fmt::Debug {
     /// its owner states and a bus may drive (a fader's `value`, a choice's
     /// `index`, a curve's `points`). `None`, the default, for an element
     /// that is the control of nothing, and for one that is the control of
-    /// several ([`Element::controls`]).
+    /// several ([`Element::parts`]).
     fn value_prop(&self) -> Option<&'static str> {
         None
     }
@@ -2052,16 +2040,26 @@ pub trait Element: fmt::Debug {
         self.value_prop() == Some(key)
     }
 
-    /// **The parameters this element is the control of**, as it stands: its
-    /// own value, or one a part for an element with several. The host keeps
-    /// each one's layers (`host::parameters`) and tells the element what to
-    /// show ([`Element::show`]); the element decides nothing of who wrote it.
-    fn controls(&self) -> Vec<Control> {
+    /// **What this element is the control of**, as it stands: its
+    /// [`value_prop`](Element::value_prop), as a parameter. The host keeps its
+    /// layers (`host::parameters`) and tells the element what to show
+    /// ([`Element::show`]); the element decides nothing of who wrote it.
+    fn control(&self) -> Option<Control> {
+        None
+    }
+
+    /// **The declared parameter each of its parts shows**, for an element that
+    /// is the control of several: a part by its name and the parameter's id.
+    fn parts(&self) -> Vec<(ControlPart, i32)> {
         Vec::new()
     }
 
+    /// **A bus drives what `part` shows from now on**, or none does: what the
+    /// element reads, and draws on its live layer.
+    fn drive(&mut self, _part: Option<&ControlPart>, _bus: Option<i32>) {}
+
     /// **What its parameter `part` shows now**, as a value its own
-    /// [`controls`](Element::controls) or [`bus_value`](Element::bus_value) gave.
+    /// [`control`](Element::control) or [`bus_value`](Element::bus_value) gave.
     fn show(&mut self, _part: Option<&ControlPart>, value: &Value) {
         if let Some(key) = self.value_prop() {
             self.set(key, value);

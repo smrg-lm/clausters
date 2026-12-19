@@ -10,7 +10,7 @@
 
 use crate::host::ack::Owner;
 use crate::host::guidef::GuiNode;
-use crate::host::parameters::{Key, Parameters, Written};
+use crate::host::parameters::{Parameters, Written};
 use crate::host::protocol::{ClientId, GUI_DEF, GUI_SET};
 use crate::host::widget::element::Wrote;
 use crate::host::widget::{Widget, WidgetKind};
@@ -29,9 +29,10 @@ pub(crate) const PARAM: &str = "param";
 
 /// What a control takes from the parameter it shows where it states none of
 /// its own.
-const TAKEN: [&str; 8] = [
-    "min", "max", "curve", "warp", "step", "default", "label", "reads",
-];
+const TAKEN: [&str; 7] = ["min", "max", "curve", "warp", "step", "default", "label"];
+
+/// The prop of a parameter that names the control bus that drives it.
+const READS: &str = "reads";
 
 /// **The props of a tree that name a parameter**: the widget, the prop, the
 /// parameter.
@@ -58,8 +59,10 @@ impl Host {
             return Owner::Apps;
         }
         // a parameter's is its def's, while there is one
-        if let Some(home) = self.parameters.declared(def).and_then(|d| d.home) {
-            return self.owner_of(home);
+        if let Some(declared) = self.parameters.declared(def)
+            && let Some(home) = declared.homes.first()
+        {
+            return self.owner_of(*home);
         }
         Owner::Client(self.definers.get(&def).copied().unwrap_or(ClientId::own()))
     }
@@ -122,6 +125,7 @@ impl Host {
                 }
                 let answers = answers.get(&id).copied().unwrap_or(false);
                 parameters.defined(id, &mut **el, None, answers, anew);
+                parameters.join_parts(id, &mut **el);
             }
         });
     }
@@ -148,6 +152,14 @@ impl Host {
             Some(Value::Array(listed)) => listed,
             _ => Vec::new(),
         };
+        self.params_listed(home, listed, from);
+        let mut references = Vec::new();
+        self.read_references(Some(home), node, &mut references);
+        references
+    }
+
+    /// **The parameters def `home` declares are `listed`**, and no others.
+    fn params_listed(&mut self, home: i32, listed: Vec<Value>, from: Option<ClientId>) {
         let before = self.parameters.declared_by(home);
         let mut now = Vec::new();
         for param in listed {
@@ -168,7 +180,7 @@ impl Host {
             }
             let value = props.remove("value");
             self.parameters
-                .declare(id, home, value, bus_of(props.get("reads")));
+                .declare(id, home, value, bus_of(props.get(READS)));
             if let Some(answers) = props.remove("answers") {
                 self.param_answers(id, &answers);
             }
@@ -187,12 +199,59 @@ impl Host {
         }
         for id in before.into_iter().filter(|id| !now.contains(id)) {
             if let Some(declared) = self.parameters.declared_mut(id) {
-                declared.home = None;
+                declared.homes.remove(&home);
             }
         }
-        let mut references = Vec::new();
-        self.read_references(Some(home), node, &mut references);
-        references
+    }
+
+    /// **The list of the parameters window `home` declares is set**, its tree
+    /// standing: what is new is there for a prop to name, what stays keeps
+    /// its value and the hand on it, and what is gone goes once nothing names
+    /// it.
+    pub(crate) fn set_params(
+        &mut self,
+        home: i32,
+        listed: Vec<Value>,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let definer = self.definers.get(&home).copied();
+        self.params_listed(home, listed, definer);
+        let drives: Vec<i32> = self.parameters.declared_by(home);
+        for id in drives {
+            self.drive_views(id, effects);
+        }
+        self.spread(effects);
+        self.forget_gone();
+    }
+
+    /// **What shows parameter `id` is told the bus that drives it**: what it
+    /// reads, and draws on its live layer.
+    fn drive_views(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
+        let bus = self.parameters.bus_of(id);
+        let views: Vec<i32> = self
+            .parameters
+            .declared(id)
+            .map(|d| d.views.iter().map(|(view, _)| *view).collect())
+            .unwrap_or_default();
+        for view in views {
+            let parts = self.parameters.parts_of(view, id);
+            let Some(root) = self.registry.root_of(view) else {
+                continue;
+            };
+            let Some(el) = self
+                .window_defs
+                .get_mut(&root)
+                .and_then(|tree| tree.find_mut(view))
+                .and_then(|w| w.kind.as_element_mut())
+            else {
+                continue;
+            };
+            for part in parts {
+                el.drive(part.as_ref(), bus);
+            }
+            // whole or in part, it moves between the picture and its live layer
+            effects.push(HostEffect::Redraw(root));
+        }
     }
 
     /// Every prop of `node` and of what is under it that names a parameter,
@@ -292,12 +351,14 @@ impl Host {
         effects: &mut Vec<HostEffect>,
     ) {
         let mut kept = Vec::new();
+        let mut driven = false;
         for (key, value) in props {
             match key.as_str() {
                 "value" => self.parameters.state_declared(id, value),
                 "answers" => self.param_answers(id, &value),
                 _ => {
-                    if key == "reads" {
+                    if key == READS {
+                        driven = self.parameters.bus_of(id) != bus_of(Some(&value));
                         self.parameters.drive(id, bus_of(Some(&value)));
                     } else if !TAKEN.contains(&key.as_str()) {
                         diag::warn!("{GUI_SET} {id}: a parameter has no {key:?}");
@@ -306,6 +367,9 @@ impl Host {
                     kept.push((key, value));
                 }
             }
+        }
+        if driven {
+            self.drive_views(id, effects);
         }
         let views = self
             .parameters
@@ -393,8 +457,11 @@ impl Host {
         id: i32,
         wrote: Option<Wrote>,
     ) -> Option<Written> {
-        let answers = self.answers(id);
-        let name = self.value_id(id);
+        let name = match &wrote {
+            Some(wrote) => self.parameters.part_shows(id, &wrote.part)?,
+            None => self.value_id(id),
+        };
+        let answers = self.answers(name);
         let el = self.window_defs.get(&def)?.find(id)?.kind.as_element()?;
         // **A field of the server's, or of a parameter others read, is a
         // gesture from its first character to its commit, or to the focus
@@ -418,14 +485,13 @@ impl Host {
     pub(crate) fn hand_sent(
         &mut self,
         id: i32,
-        of: Waiting<Key>,
+        of: Waiting<i32>,
         stamp: Option<i32>,
-    ) -> Option<(Key, Report)> {
+    ) -> Option<(i32, Report)> {
         let end = match &of {
-            Waiting::State(key) | Waiting::Act(Some(key)) => self
-                .parameters
-                .sent(id, key, stamp)
-                .map(|end| (key.clone(), end)),
+            Waiting::State(key) | Waiting::Act(Some(key)) => {
+                self.parameters.sent(id, *key, stamp).map(|end| (*key, end))
+            }
             Waiting::Act(None) => None,
         };
         if let Some(stamp) = stamp {
@@ -437,8 +503,8 @@ impl Host {
     /// **A report of declared parameter `key`'s gesture that carries no
     /// value**, as its event says it, stamped: its begin or its end, and who
     /// is writing. Nothing for a bound one, whose owner hears none of it.
-    pub(crate) fn act_of(&mut self, key: &Key, report: &Report) -> Option<(i32, Vec<OscType>)> {
-        if self.bindings.contains_key(&key.id) {
+    pub(crate) fn act_of(&mut self, key: i32, report: &Report) -> Option<(i32, Vec<OscType>)> {
+        if self.bindings.contains_key(&key) {
             return None;
         }
         let (word, writer) = match report {
@@ -446,10 +512,8 @@ impl Host {
             Report::End(writer) => ("end", writer),
             Report::Value(_) => return None,
         };
-        let seq = self.stamp(key.id, key.id);
-        self.outbox
-            .borrow_mut()
-            .note(seq, Waiting::Act(Some(key.clone())));
+        let seq = self.stamp(key, key);
+        self.outbox.borrow_mut().note(seq, Waiting::Act(Some(key)));
         if matches!(report, Report::End(_)) {
             self.parameters.end_sent(key, seq);
         }
@@ -462,7 +526,7 @@ impl Host {
 
     /// **A hand let go of widget `id`**, or the keys of the field they were
     /// typing in. Answers the end of each gesture that says one.
-    pub(crate) fn hand_off(&mut self, id: i32) -> Vec<(Key, Report)> {
+    pub(crate) fn hand_off(&mut self, id: i32) -> Vec<(i32, Report)> {
         let el = self
             .registry
             .root_of(id)
@@ -480,8 +544,8 @@ impl Host {
         };
         let def_id = self.registry.root_of(id).unwrap_or(id);
         for (key, end) in self.hand_off(id) {
-            if let Some((seq, args)) = self.act_of(&key, &end) {
-                let message = self.event_message(key.id, seq, args);
+            if let Some((seq, args)) = self.act_of(key, &end) {
+                let message = self.event_message(key, seq, args);
                 self.pending_effects
                     .push(HostEffect::Emit { def_id, message });
             }
@@ -529,7 +593,7 @@ impl Host {
             && let Some(el) = widget.kind.as_element()
             && let Some(key) = el.value_prop().filter(|key| state.contains_key(*key))
             && let Some(kept) = self.parameters.kept(id)
-            && el.controls().first().is_some_and(|c| c.value != *kept)
+            && el.control().is_some_and(|c| c.value != *kept)
         {
             state.insert(key.into(), kept.clone());
         }

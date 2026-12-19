@@ -14,10 +14,13 @@
 
 use std::collections::BTreeMap;
 
+use clausters_core::graphs::mixer;
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
 use super::edit::MultitrackIntent;
+use super::effects::ChainOwner;
+use super::parameters::{Parameter, Values};
 use super::{Effect, Extra, Multitrack, Track};
 use crate::NodeId;
 
@@ -190,75 +193,111 @@ pub fn take(multitrack: &Multitrack, id: NodeId, name: Option<String>) -> Snapsh
     }
 }
 
-/// `effects` given the values `stored` holds for them, by id.
-fn effects_from(effects: &mut [Effect], stored: &[EffectValues]) {
+/// What `stored` holds of `holder`'s `effects`, by id: their values into
+/// `values`, a control the snapshot has none of at its def's default, and
+/// their bypasses into the effects themselves.
+fn effects_from(
+    holder: ChainOwner,
+    effects: &mut [Effect],
+    stored: &[EffectValues],
+    values: &mut Values,
+) {
     for stored in stored {
         if let Some(effect) = effects.iter_mut().find(|e| e.id == stored.id) {
-            effect.values.clone_from(&stored.values);
+            for control in effect.values.keys().chain(stored.values.keys()) {
+                values.insert(
+                    Parameter::effect(holder, stored.id, control),
+                    stored.values.get(control).copied(),
+                );
+            }
             effect.bypass = stored.bypass;
         }
     }
 }
 
-/// **The edits that recall `snapshot`'s `attributes`**: the tracks and the
-/// master stated whole, each with what the snapshot holds of it, as one
-/// edit; nothing when the mix is already that. A track, a send or an
-/// effect the snapshot names that is gone is left alone.
+/// **The edits that recall `snapshot`'s `attributes`**: the parameters it
+/// holds, stated together, and the tracks or a chain where a solo or a
+/// bypass moved; nothing when the mix is already that. A track, a send or
+/// an effect the snapshot names that is gone is left alone.
+///
+/// Every parameter of it is named, the ones that stand already too, so a
+/// mix link carries nothing over what the snapshot says.
 pub fn recall(
     multitrack: &Multitrack,
     snapshot: &Snapshot,
     attributes: &[Attribute],
 ) -> Vec<MultitrackIntent> {
     let has = |a| attributes.contains(&a);
+    let switch = |on: bool| Some(f64::from(u8::from(on)));
+    let mut values = Values::new();
     let mut tracks = multitrack.tracks.clone();
     for strip in &snapshot.strips {
         let Some(track) = tracks.iter_mut().find(|t| t.id == strip.track) else {
             continue;
         };
+        let holder = ChainOwner::Track(strip.track);
+        let mut state = |port: &str, value| {
+            values.insert(Parameter::strip(holder, port), value);
+        };
         if has(Attribute::Level) {
-            track.level = strip.level;
+            state(mixer::GAIN, Some(strip.level));
         }
         if has(Attribute::Pan) {
-            track.pan = strip.pan;
+            state(mixer::PAN, Some(strip.pan));
         }
         if has(Attribute::Width) {
-            track.width = strip.width;
+            state(mixer::WIDTH, Some(strip.width));
         }
         if has(Attribute::Mute) {
-            track.muted = strip.muted;
+            state(mixer::MUTE, switch(strip.muted));
         }
         if has(Attribute::Solo) {
             track.soloed = strip.soloed;
         }
         if has(Attribute::Sends) {
             for stored in &strip.sends {
-                if let Some(send) = track.sends.iter_mut().find(|s| s.id == stored.id) {
-                    send.level = stored.level;
-                    send.pan = stored.pan;
-                    send.muted = stored.muted;
+                if track.sends.iter().any(|s| s.id == stored.id) {
+                    let mut state = |port: &str, value| {
+                        values.insert(Parameter::send(strip.track, stored.id, port), value);
+                    };
+                    state(mixer::GAIN, Some(stored.level));
+                    state(mixer::PAN, Some(stored.pan));
+                    state(mixer::MUTE, switch(stored.muted));
                 }
             }
         }
         if has(Attribute::Effects) {
-            effects_from(&mut track.effects, &strip.effects);
+            effects_from(holder, &mut track.effects, &strip.effects, &mut values);
         }
     }
-    let mut master = multitrack.master.clone();
+    let mut chain = multitrack.master.effects.clone();
+    let mut state = |port: &str, value| {
+        values.insert(Parameter::strip(ChainOwner::Master, port), Some(value));
+    };
     if has(Attribute::Level) {
-        master.level = snapshot.master.level;
+        state(mixer::GAIN, snapshot.master.level);
     }
     if has(Attribute::Pan) {
-        master.pan = snapshot.master.pan;
+        state(mixer::PAN, snapshot.master.pan);
     }
     if has(Attribute::Effects) {
-        effects_from(&mut master.effects, &snapshot.master.effects);
+        let stored = &snapshot.master.effects;
+        effects_from(ChainOwner::Master, &mut chain, stored, &mut values);
     }
+    // what is no parameter is stated first, since it is stated with the
+    // values that stand now
     let mut out = Vec::new();
     if tracks != multitrack.tracks {
         out.push(MultitrackIntent::SetTracks { tracks });
     }
-    if master != multitrack.master {
-        out.push(MultitrackIntent::SetMaster { master });
+    if chain != multitrack.master.effects {
+        out.push(MultitrackIntent::SetEffects {
+            owner: ChainOwner::Master,
+            effects: chain,
+        });
+    }
+    if values.iter().any(|(p, v)| multitrack.value_of(p) != *v) {
+        out.push(MultitrackIntent::SetParameters { values });
     }
     out
 }

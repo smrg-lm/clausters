@@ -1717,7 +1717,7 @@ def label(text: str = "", *, text_size: float | None = None, wrap: bool | None =
 def knob(control=None, *, label: str | None = None, min: float | None = None,
          max: float | None = None, curve: float | None = None, step: float | None = None,
          warp: str | None = None, value: float | None = None,
-         default: float | None = None, reads: int | None = None,
+         default: float | None = None,
          text_size: float | None = None, color: str | None = None,
          id: int | None = None, **props) -> View:
     """A rotary ``knob`` over a continuous range. ``text_size`` scales its
@@ -1735,7 +1735,7 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
     ``curve`` and ``step`` say how the travel becomes the value; see `slider`,
     which spells them out."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, default=default, reads=reads,
+                       warp=warp, value=value, default=default,
                        text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
@@ -1745,7 +1745,7 @@ def knob(control=None, *, label: str | None = None, min: float | None = None,
 def slider(control=None, *, label: str | None = None, min: float | None = None,
            max: float | None = None, curve: float | None = None, step: float | None = None,
            warp: str | None = None, value: float | None = None,
-           default: float | None = None, reads: int | None = None,
+           default: float | None = None,
            vertical: bool = False,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
@@ -1780,19 +1780,9 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
 
     ``default`` is the value a **double click** puts back -- a fader's unity,
     a pan's centre -- reported as any change is; built from a def's control,
-    it is the control's default. Without one, a double click is a press.
-
-    ``reads`` names a **control bus the control shows**: while no hand holds
-    it, it stands where the bus is, read every frame as a meter reads one --
-    a fader over a parameter something else drives, a curve or another view.
-    A hand on it reports its values as ever and ``("release",)`` as it lets
-    go, which is when whatever drives the bus takes it back; the wheel, the
-    keys and a paste have no let-go, so such a control takes none of them.
-    A ``value`` set on it moves nothing: the bus is what it shows, until
-    ``reads`` is set to ``-1``, which names no bus. The same holds on a
-    ``knob`` and a ``number``."""
+    it is the control's default. Without one, a double click is a press."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, default=default, reads=reads,
+                       warp=warp, value=value, default=default,
                        text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
@@ -1804,7 +1794,7 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
 def number(control=None, *, label: str | None = None, min: float | None = None,
            max: float | None = None, curve: float | None = None, step: float | None = None,
            warp: str | None = None, value: float | None = None,
-           default: float | None = None, reads: int | None = None,
+           default: float | None = None,
            stepper: bool | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
@@ -1819,7 +1809,7 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     value one ``step`` each -- the same step the arrow keys take when the field
     holds the focus."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, default=default, reads=reads,
+                       warp=warp, value=value, default=default,
                        text_size=text_size, color=color)
     if stepper is not None:
         extra["stepper"] = 1 if stepper else 0
@@ -1941,7 +1931,7 @@ def button(control=None, *, label: str | None = None, mode: str | None = None,
 
 def toggle(control=None, *, label: str | None = None, value: bool | None = None,
            on: float | None = None, off: float | None = None,
-           view: str | None = None, icon: str | None = None, reads: int | None = None,
+           view: str | None = None, icon: str | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A boolean ``toggle``. ``value`` is its state; what it *sends* is ``on``
@@ -1962,18 +1952,12 @@ def toggle(control=None, *, label: str | None = None, value: bool | None = None,
     ``view`` is the picture, over the same state: ``"check"`` (the default, a
     box that is filled or empty), ``"switch"`` (a track with a knob at one end
     or the other) or ``"button"`` (a button that stays pressed). ``icon`` is an
-    icon's name or one character drawn with the label, as on `button`.
-
-    ``reads`` names a **control bus the state shows**: on where the bus is
-    nearer ``on`` than ``off``, a switch over something else drives (a curve
-    over a mute). A click reports its value as ever, and the state it set
-    stands until its owner answers it and the bus is read again; a ``value``
-    set on it waits under the bus. The same holds on a `choice`."""
+    icon's name or one character drawn with the label, as on `button`."""
     if view is not None and view not in ("check", "switch", "button"):
         raise ValueError(
             f"unknown toggle view {view!r}; use \"check\", \"switch\" or \"button\"")
     extra = _drop_none(label=label, on=on, off=off, view=view, icon=icon,
-                       reads=reads, text_size=text_size, color=color)
+                       text_size=text_size, color=color)
     if value is not None:
         extra["value"] = _flag(value)
     if control is not None:
@@ -2238,7 +2222,7 @@ CHOICE_VIEWS = ("combo", "radio", "segmented", "tabs", "pager", "list")
 
 
 def choice(options=(), *, index: int | None = None, label: str | None = None,
-           view: str | None = None, values=None, reads: int | None = None,
+           view: str | None = None, values=None,
            text_size: float | None = None,
            color: str | None = None, id: int | None = None, **props) -> View:
     """One of several: a ``choice`` over ``options`` (a list of strings),
@@ -2268,15 +2252,12 @@ def choice(options=(), *, index: int | None = None, label: str | None = None,
     the arrows move the choice and Enter opens a combo's list. ``text_size``
     scales the options and the label.
 
-    ``reads`` names a control bus the choice shows, at the option whose value
-    is nearest it (its index without ``values``), as on a `toggle`.
-
     It was called ``menu``. That name is the tree of entries now (`menu`): a
     menu reports verbs, and this reports a value, like every other control."""
     if view is not None and view not in CHOICE_VIEWS:
         raise ValueError(
             f"unknown choice view {view!r}; use one of {', '.join(CHOICE_VIEWS)}")
-    extra = _drop_none(index=index, label=label, view=view, reads=reads,
+    extra = _drop_none(index=index, label=label, view=view,
                        text_size=text_size, color=color)
     if values is not None:
         values = [float(v) for v in values]

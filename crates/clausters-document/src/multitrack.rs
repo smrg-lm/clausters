@@ -73,6 +73,7 @@ pub mod import;
 pub mod links;
 pub mod lock;
 pub mod nodes;
+pub mod parameters;
 pub mod picture;
 pub mod read;
 pub mod regions;

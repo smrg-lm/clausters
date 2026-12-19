@@ -103,8 +103,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
             .get("automated")
             .map(parse_automated)
             .unwrap_or_default(),
-        reads: parse_reads(props),
-        shown: HashMap::new(),
+        params: parse_params(props),
         rates: parse_rates(props),
         levels: parse_levels(props),
         routes: props.get("routes").map(parse_routes).unwrap_or_default(),
@@ -187,10 +186,11 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     }
     made.state_heights();
     made.state_curve_heights();
+    made.name_ports(&[]);
     made
 }
 
-/// The `tracks` prop: the flat `name label height mute solo gain` sextuple array.
+/// The `tracks` prop: the flat `name label height curves` quadruple array.
 ///
 /// A trailing partial group is dropped rather than half-read, which is the rule
 /// every flat payload here follows.
@@ -199,7 +199,7 @@ pub(super) fn parse_tracks(props: &Map<String, Value>) -> Vec<TrackRow> {
         return Vec::new();
     };
     items
-        .as_chunks::<9>()
+        .as_chunks::<4>()
         .0
         .iter()
         .filter_map(|c| {
@@ -207,12 +207,8 @@ pub(super) fn parse_tracks(props: &Map<String, Value>) -> Vec<TrackRow> {
                 name: c[0].as_str()?.to_string(),
                 label: c[1].as_str().unwrap_or_default().to_string(),
                 height: c[2].as_f64().unwrap_or(f64::from(LANE_H)) as f32,
-                mute: truthy(&c[3]).unwrap_or(false),
-                solo: truthy(&c[4]).unwrap_or(false),
-                gain: c[5].as_f64().unwrap_or(1.0) as f32,
-                curves: truthy(&c[6]).unwrap_or(true),
-                pan: c[7].as_f64().unwrap_or(0.0) as f32,
-                width: c[8].as_f64().unwrap_or(1.0) as f32,
+                curves: truthy(&c[3]).unwrap_or(true),
+                ports: [None; model::PORTS.len()],
             })
         })
         .collect()
@@ -235,10 +231,10 @@ pub(crate) struct TrackMeter {
     pub(super) channels: usize,
 }
 
-/// The `reads` prop: the flat `track port bus` triple array, the bus each
-/// dial over a curve reads (the curve's, what is heard).
-pub(super) fn parse_reads(props: &Map<String, Value>) -> HashMap<(String, String), i32> {
-    let Some(Value::Array(items)) = props.get("reads") else {
+/// The `params` prop: the flat `track port id` triple array, the declared
+/// parameter each control of a header shows.
+pub(super) fn parse_params(props: &Map<String, Value>) -> HashMap<ControlPart, i32> {
+    let Some(Value::Array(items)) = props.get("params") else {
         return HashMap::new();
     };
     items
@@ -246,11 +242,8 @@ pub(super) fn parse_reads(props: &Map<String, Value>) -> HashMap<(String, String
         .0
         .iter()
         .filter_map(|c| {
-            let bus = c[2].as_i64().filter(|b| *b >= 0)? as i32;
-            Some((
-                (c[0].as_str()?.to_string(), c[1].as_str()?.to_string()),
-                bus,
-            ))
+            let id = i32::try_from(c[2].as_i64()?).ok()?;
+            Some(((c[0].as_str()?.to_string(), c[1].as_str()?.to_string()), id))
         })
         .collect()
 }
@@ -731,7 +724,11 @@ impl Multitrack {
             // A non-scalar rides a `/gui_set` as its JSON string, the carrier
             // every structure on this wire uses.
             "tracks" => {
-                self.tracks = parse_tracks(&parse::as_array_props("tracks", v));
+                let was = std::mem::replace(
+                    &mut self.tracks,
+                    parse_tracks(&parse::as_array_props("tracks", v)),
+                );
+                self.name_ports(&was);
                 self.state_heights();
                 self.zoom_rows();
                 true
@@ -1004,8 +1001,10 @@ impl Multitrack {
                 self.meters = parse_meters(&parse::as_array_props("meters", v));
                 true
             }
-            "reads" => {
-                self.reads = parse_reads(&parse::as_array_props("reads", v));
+            "params" => {
+                self.params = parse_params(&parse::as_array_props("params", v));
+                let was = self.tracks.clone();
+                self.name_ports(&was);
                 true
             }
             "gap" => {

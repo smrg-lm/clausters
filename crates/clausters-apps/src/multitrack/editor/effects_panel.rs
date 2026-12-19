@@ -10,9 +10,9 @@
 //! page) is the window's and enters no history.
 
 use super::*;
-use crate::effects::{Reached, Said};
+use crate::effects::{Said, View};
 use clausters_document::NodeId;
-use clausters_document::multitrack::target::Parameter;
+use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::{ChainOwner, Effect};
 
 /// The effects' panel, View > Effects.
@@ -226,8 +226,8 @@ impl MultitrackEditor {
             .filter(|(h, _)| *h == holder)
             .map(|(_, id)| *id)
             .collect();
-        let reached = |effect: u64, control: &str| self.reached(owner, effect, control);
-        let mut parts = self.fx.sections(&self.dialogs.ids, &name, &chain, &reached);
+        let view = |effect: u64, control: &str| self.view_of(owner, effect, control);
+        let mut parts = self.fx.sections(&self.dialogs.ids, &name, &chain, &view);
         if !unheard.is_empty() {
             let names: Vec<String> = chain
                 .iter()
@@ -252,14 +252,27 @@ impl MultitrackEditor {
             return Vec::new();
         }
         let (owner, _, chain) = self.shown_chain();
-        let reached = |effect: u64, control: &str| self.reached(owner, effect, control);
-        self.fx
-            .corrections(&self.dialogs.ids, &chain, &reached)
-            .into_iter()
-            .map(|(id, props)| Correction {
-                widget: i64::from(id),
-                props: Value::Object(props),
-            })
+        let view = |effect: u64, control: &str| self.view_of(owner, effect, control);
+        super::parameters::stated_apart(self.fx.corrections(&self.dialogs.ids, &chain, &view))
+    }
+
+    /// **The parameters the effects' panel shows**, while it is: the controls
+    /// of the effect chosen. A region's processes have none, since a value of
+    /// theirs is a render.
+    pub(super) fn effects_parameters(&self) -> Vec<Parameter> {
+        if !self.effects_panel {
+            return Vec::new();
+        }
+        let (owner, _, chain) = self.shown_chain();
+        if matches!(owner, ChainOwner::Processes(_)) {
+            return Vec::new();
+        }
+        let Some((effect, controls)) = self.fx.controls_shown(&chain) else {
+            return Vec::new();
+        };
+        controls
+            .iter()
+            .map(|control| Parameter::effect(owner, effect, &control.name))
             .collect()
     }
 
@@ -286,10 +299,7 @@ impl MultitrackEditor {
         let (owner, _, chain) = self.shown_chain();
         // the panel's state is told what it said while the window is read
         let mut fx = std::mem::take(&mut self.fx);
-        let said = {
-            let reached = |effect: u64, control: &str| self.reached(owner, effect, control);
-            fx.said(&name, tag, values, &chain, &reached)
-        };
+        let said = fx.said(&name, tag, values, &chain);
         self.fx = fx;
         let said = said?;
         Some(match said {
@@ -301,24 +311,6 @@ impl MultitrackEditor {
                 let reshapes = crate::effects::reshapes(&chain, &effects);
                 self.chain_edited(owner, effects, label, reshapes, out)
             }
-            Said::Held {
-                effect,
-                control,
-                value,
-            } => {
-                let parameter = Parameter::effect(owner, effect, control);
-                self.hold(parameter, value.map(|v| v as f32), out);
-                (None, Vec::new())
-            }
-            Said::Switched {
-                effect,
-                control,
-                value,
-            } => {
-                let parameter = Parameter::effect(owner, effect, control);
-                self.switch(parameter, value as f32, out);
-                (None, Vec::new())
-            }
             Said::Editor { effect } => {
                 out.plugin_editor = Some((owner, effect));
                 (None, Vec::new())
@@ -326,15 +318,17 @@ impl MultitrackEditor {
         })
     }
 
-    /// **How control `control` of effect `effect` in `owner`'s chain is
-    /// reached**: over a curve that drives it, by that curve's bus, as every
-    /// other view of the parameter is ([`super::parameters`]).
-    fn reached(&self, owner: ChainOwner, effect: u64, control: &str) -> Reached {
+    /// **What control `control` of effect `effect` in `owner`'s chain shows**: its
+    /// parameter, as every other view of it does ([`super::parameters`]); the
+    /// chain's own value over a region's processes, which a render applies.
+    fn view_of(&self, owner: ChainOwner, effect: u64, control: &str) -> View {
+        if matches!(owner, ChainOwner::Processes(_)) {
+            return View::default();
+        }
         let parameter = Parameter::effect(owner, effect, control);
-        if self.driven(&parameter) {
-            Reached::Driven(self.reads(&parameter))
-        } else {
-            Reached::Own
+        View {
+            driven: self.driven(&parameter),
+            shows: Some(self.shows_port(parameter)),
         }
     }
 

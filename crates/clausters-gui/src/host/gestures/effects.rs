@@ -9,7 +9,7 @@ use crate::host::diag;
 use clausters_core::wire::osc::OscType;
 use clausters_editing::parameter::Report;
 
-use super::super::parameters::{Key, Written};
+use super::super::parameters::Written;
 use super::super::status;
 use super::super::widget::element::Wrote;
 use super::super::{Host, HostEffect};
@@ -76,13 +76,13 @@ fn acts(
     host: &mut Host,
     out: &mut Vec<GestureEffect>,
     def_id: i32,
-    reports: impl IntoIterator<Item = (Key, Report)>,
+    reports: impl IntoIterator<Item = (i32, Report)>,
 ) {
     for (key, report) in reports {
-        if let Some((seq, args)) = host.act_of(&key, &report) {
+        if let Some((seq, args)) = host.act_of(key, &report) {
             out.push(GestureEffect::Emit {
                 def_id,
-                widget_id: key.id,
+                widget_id: key,
                 seq,
                 args,
             });
@@ -94,9 +94,9 @@ fn acts(
 fn before(host: &mut Host, out: &mut Vec<GestureEffect>, def_id: i32, written: &mut Written) {
     use clausters_editing::parameter::Waiting;
     if let Waiting::State(key) | Waiting::Act(Some(key)) = &written.about {
-        let reports: Vec<(Key, Report)> = std::mem::take(&mut written.before)
+        let reports: Vec<(i32, Report)> = std::mem::take(&mut written.before)
             .into_iter()
-            .map(|report| (key.clone(), report))
+            .map(|report| (*key, report))
             .collect();
         acts(host, out, def_id, reports);
     }
@@ -214,6 +214,31 @@ pub(super) fn deliver(
     after(host, out, (def_id, widget_id), written, stamp);
 }
 
+/// **A value put on one part of widget `widget_id`** goes where its parameter
+/// does, as a control's one value does: no widget's own history keeps it, since
+/// the parameter's owner does.
+pub(super) fn deliver_part(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    widget_id: i32,
+    wrote: Wrote,
+) {
+    use clausters_editing::parameter::Waiting;
+    let Some(value) = super::super::bind::json_to_osc(&wrote.value) else {
+        return;
+    };
+    let Some(mut written) = host.hand_wrote(def_id, widget_id, Some(wrote)) else {
+        return;
+    };
+    let (Waiting::State(name) | Waiting::Act(Some(name))) = written.about else {
+        return;
+    };
+    before(host, out, def_id, &mut written);
+    let stamp = route_as(host, out, def_id, widget_id, name, value);
+    after(host, out, (def_id, widget_id), Some(written), stamp);
+}
+
 /// [`deliver`] without the record: where a value goes, bound or not. Answers
 /// the stamp it went out under, none for one a binding took.
 pub(super) fn route(
@@ -223,7 +248,20 @@ pub(super) fn route(
     widget_id: i32,
     value: OscType,
 ) -> Option<i32> {
-    if host.forward(widget_id, value.clone()) {
+    let name = host.value_id(widget_id);
+    route_as(host, out, def_id, widget_id, name, value)
+}
+
+/// [`route`], for parameter `name`, which what widget `widget_id` wrote is of.
+fn route_as(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    widget_id: i32,
+    name: i32,
+    value: OscType,
+) -> Option<i32> {
+    if host.forward(name, value.clone()) {
         // **Bound: the value went straight to the server, and the window says
         // it anyway.** A binding is the one road a value takes that never
         // passes through `emit`, so the bar went quiet for exactly the
@@ -233,11 +271,10 @@ pub(super) fn route(
         host.say(def_id, status::Line::of_bound(widget_id, &value));
         // and every other control of the same thing shows it
         let mut effects = Vec::new();
-        host.bound_wrote(widget_id, &value, &mut effects);
+        host.bound_wrote(name, &value, &mut effects);
         redraws(out, effects);
         return None;
     }
-    let name = host.value_id(widget_id);
     Some(emit_as(host, out, def_id, widget_id, name, vec![value]))
 }
 
@@ -260,8 +297,7 @@ pub(super) fn redraws(out: &mut Vec<GestureEffect>, effects: Vec<HostEffect>) {
 /// Delivers an edited flat structure -- the edit-back pattern: a **bound**
 /// widget forwards `args[1..]` (without the leading tag, which names the event
 /// payload, not a server argument) straight to the audio server; an unbound one
-/// emits the whole tagged list as a `/gui_event`. `wrote` is the part of the
-/// element the list is of, where the element said one; a list tagged with the
+/// emits the whole tagged list as a `/gui_event`. A list tagged with the
 /// element's own value is of that.
 pub(super) fn deliver_args(
     host: &mut Host,
@@ -269,7 +305,6 @@ pub(super) fn deliver_args(
     def_id: i32,
     widget_id: i32,
     args: Vec<OscType>,
-    wrote: Option<Wrote>,
 ) {
     let its_value = match args.first() {
         Some(OscType::String(tag)) => host
@@ -279,9 +314,8 @@ pub(super) fn deliver_args(
             .is_some_and(|prop| prop == tag),
         _ => false,
     };
-    let is_value = wrote.is_some() || its_value;
-    let mut written = if is_value {
-        host.hand_wrote(def_id, widget_id, wrote)
+    let mut written = if its_value {
+        host.hand_wrote(def_id, widget_id, None)
     } else {
         None
     };

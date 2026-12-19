@@ -865,9 +865,8 @@ fn vocabulary() -> Vec<MultitrackIntent> {
             fade_in: Some(Fade::of(Second(1.0))),
             fade_out: None,
         },
-        MultitrackIntent::LevelRegion {
-            region: NodeId(100),
-            level: 0.5,
+        MultitrackIntent::SetParameters {
+            values: [("region/100/gain".parse().unwrap(), Some(0.5))].into(),
         },
         MultitrackIntent::SetAutomation {
             automation: NodeId(22),
@@ -985,7 +984,7 @@ fn verb(intent: &MultitrackIntent) -> usize {
         MultitrackIntent::SetTempoMap { .. } => 13,
         MultitrackIntent::SetMeterMap { .. } => 14,
         MultitrackIntent::SetDefaults { .. } => 15,
-        MultitrackIntent::LevelRegion { .. } => 16,
+        MultitrackIntent::SetParameters { .. } => 16,
         MultitrackIntent::SetEffects { .. } => 17,
         MultitrackIntent::SetBuses { .. } => 18,
         MultitrackIntent::SetMaster { .. } => 19,

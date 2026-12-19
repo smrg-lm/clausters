@@ -169,7 +169,7 @@ impl Multitrack {
             let Some(row) = rows.get(at) else {
                 return true;
             };
-            if row.mute || (quiet && self.has_strip(at) && self.silent.contains(at)) {
+            if row.is_on(rows::MUTE) || (quiet && self.has_strip(at) && self.silent.contains(at)) {
                 return false;
             }
             match self.folders.get(at) {

@@ -153,7 +153,7 @@ impl AudioEditor {
             ids,
             "Processes",
             &self.window_state.processes,
-            &|_, _| crate::effects::Reached::Own,
+            &|_, _| crate::effects::View::default(),
         );
         let parts: Vec<(&str, Vec<serde_json::Value>)> = parts
             .iter()
@@ -173,13 +173,10 @@ impl AudioEditor {
         values: &[serde_json::Value],
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
-        let said = self.window_state.fx.said(
-            name,
-            tag,
-            values,
-            &self.window_state.processes,
-            &|_, _| crate::effects::Reached::Own,
-        )?;
+        let said = self
+            .window_state
+            .fx
+            .said(name, tag, values, &self.window_state.processes)?;
         match said {
             crate::effects::Said::Shown { restructure } => out.restructure |= restructure,
             crate::effects::Said::Chain(effects, _) => {
@@ -188,10 +185,8 @@ impl AudioEditor {
                 out.restructure |= crate::effects::reshapes(&self.window_state.processes, &effects);
                 self.window_state.processes = effects;
             }
-            // a list in hand has no curve to hold
-            crate::effects::Said::Held { .. }
-            | crate::effects::Said::Switched { .. }
-            | crate::effects::Said::Editor { .. } => {}
+            // a list in hand sounds through no node to open an editor over
+            crate::effects::Said::Editor { .. } => {}
         }
         Some((None, self.processes_corrections()))
     }
@@ -207,7 +202,7 @@ impl AudioEditor {
             .corrections(
                 &self.window_state.dialogs.ids,
                 &self.window_state.processes,
-                &|_, _| crate::effects::Reached::Own,
+                &|_, _| crate::effects::View::default(),
             )
             .into_iter()
             .map(|(id, props)| Correction {

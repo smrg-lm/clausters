@@ -81,6 +81,15 @@ pub const HOST_BASE: i64 = CLIENT_BASE + CLIENT_CAPACITY as i64;
 /// How many ids the host's own window holds.
 pub const HOST_CAPACITY: usize = 1 << 20;
 
+/// **Where an application names the parameters of its documents**: past the
+/// host's own window, since an application asks for them as its document
+/// changes and on a thread of its own, and never answers to a number either
+/// of the others hands out.
+pub const PARAMETER_BASE: i64 = HOST_BASE + HOST_CAPACITY as i64;
+
+/// How many ids an application's parameters have.
+pub const PARAMETER_CAPACITY: usize = 1 << 20;
+
 /// The separator inside a composed key. A control character, so a role or a
 /// caller's own key can hold anything printable without ambiguity.
 const SEP: char = '\u{1}';

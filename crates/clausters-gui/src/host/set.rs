@@ -123,6 +123,19 @@ impl Host {
             self.set_param(id, props, effects);
             return true;
         }
+        // the parameters a window declares are not its tree's
+        let (props, listed): (Vec<_>, Vec<_>) = props.into_iter().partition(|(key, _)| {
+            key != super::concerns::parameters::PARAMS || !self.window_defs.contains_key(&id)
+        });
+        for (key, listed) in listed {
+            let mut listed = widget::parse::as_array_props(&key, &listed);
+            if let Some(Value::Array(listed)) = listed.remove(&key) {
+                self.set_params(id, listed, effects);
+            }
+            if props.is_empty() {
+                return true;
+            }
+        }
         for (key, _) in &props {
             self.parameters.states_itself(id, key);
         }
@@ -258,7 +271,7 @@ impl Host {
                 // **What it is the control of is stated, and it is told what
                 // that shows** (`parameters`): nothing moves under a hand, or
                 // under the bus that drives it
-                let shown = widget.kind.controls();
+                let shown = widget.kind.control();
                 let mut states = None;
                 for (k, v) in &props {
                     if let widget::WidgetKind::Custom(el) = &mut widget.kind
@@ -293,12 +306,16 @@ impl Host {
                     }
                 }
                 if let widget::WidgetKind::Custom(el) = &mut widget.kind {
-                    self.parameters
-                        .set(id, &mut **el, states.is_some(), answers);
+                    if states.is_some() && el.value_prop().is_none() {
+                        self.parameters.join_parts(id, &mut **el);
+                    } else {
+                        self.parameters
+                            .set(id, &mut **el, states.is_some(), answers);
+                    }
                     opened = el.take_opened();
                 }
                 if let Some(k) = states
-                    && widget.kind.controls() != shown
+                    && widget.kind.control() != shown
                 {
                     changed = true;
                     live &= matches!(

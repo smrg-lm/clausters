@@ -47,7 +47,6 @@ use std::collections::HashMap;
 
 use clausters_editing::parameter::Waiting;
 
-use super::parameters::Key;
 use super::protocol::ClientId;
 
 /// **Who answers a window's edits.**
@@ -71,7 +70,7 @@ pub struct Pending {
     /// Who is to answer it.
     pub owner: Owner,
     /// What it is of: a value of a parameter, or an act.
-    pub about: Waiting<Key>,
+    pub about: Waiting<i32>,
 }
 
 /// What an owner said: how far it has processed, and what state that left.
@@ -121,7 +120,7 @@ impl Outbox {
     }
 
     /// Says what the edit stamped `seq` is of.
-    pub fn note(&mut self, seq: i32, about: Waiting<Key>) {
+    pub fn note(&mut self, seq: i32, about: Waiting<i32>) {
         if let Some(pending) = self.pending.iter_mut().rev().find(|p| p.seq == seq) {
             pending.about = about;
         }
@@ -129,12 +128,12 @@ impl Outbox {
 
     /// What the edit stamped `seq` is of: an act of the whole window where
     /// nothing said.
-    pub fn about(&self, seq: i32) -> Waiting<Key> {
+    pub fn about(&self, seq: i32) -> Waiting<i32> {
         self.pending
             .iter()
             .rev()
             .find(|p| p.seq == seq)
-            .map_or(Waiting::Act(None), |p| p.about.clone())
+            .map_or(Waiting::Act(None), |p| p.about)
     }
 
     /// Takes an acknowledgement of `owner`: retires every pending edit of

@@ -37,13 +37,15 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
+use clausters_core::graphs::mixer;
 use clausters_core::timing::tempoclock::{
     samples_to_secs, samples_to_secs_over, secs_to_samples, secs_to_samples_over,
 };
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
-use clausters_document::multitrack::{Multitrack, picture};
+use clausters_document::multitrack::parameters::Parameter;
+use clausters_document::multitrack::{ChainOwner, Multitrack, picture};
 use clausters_document::{NodeId, Second, SourceId};
 
 use crate::intake::{Intake, groups, number, text};
@@ -296,8 +298,9 @@ fn domain(curve: &picture::Curve) -> (f64, f64) {
     crate::points::range(&curve.target.0)
 }
 
-/// The rows as the widget's flat nonuples: name, label, height, mute, solo,
-/// gain, curves shown, pan, width.
+/// The rows as the widget's flat quadruples: name, label, height, curves
+/// shown. What a header's controls show is their parameters' to say
+/// ([`clausters_document::multitrack::parameters`]).
 pub fn tracks(multitrack: &Multitrack) -> Vec<Value> {
     let mut out = Vec::new();
     for row in picture::rows(multitrack) {
@@ -305,12 +308,7 @@ pub fn tracks(multitrack: &Multitrack) -> Vec<Value> {
             json!(row.track.0.to_string()),
             json!(row.label),
             json!(ROW_H),
-            json!(row.mute),
-            json!(row.solo),
-            json!(row.gain),
             json!(row.curves),
-            json!(row.pan),
-            json!(row.width),
         ]);
     }
     out
@@ -1258,7 +1256,7 @@ pub fn tempo_map(multitrack: &Multitrack) -> TempoMap {
 
 /// What the `tracks` prop takes and reports: flat `name label height mute solo
 /// gain curves pan width` nonuples.
-pub const TRACK_FIELDS: usize = 9;
+pub const TRACK_FIELDS: usize = 4;
 
 /// What the `clips` prop takes and reports: flat `name track at duration start
 /// label source` septuples.
@@ -1344,14 +1342,32 @@ fn strips(values: &[Value]) -> Vec<picture::Strip> {
     groups(values, TRACK_FIELDS)
         .map(|group| picture::Strip {
             name: text(&group[0]),
-            mute: number(&group[3]) != 0.0,
-            solo: number(&group[4]) != 0.0,
-            gain: number(&group[5]),
-            curves: number(&group[6]) != 0.0,
-            pan: number(&group[7]),
-            width: number(&group[8]),
+            curves: number(&group[3]) != 0.0,
         })
         .collect()
+}
+
+/// **What an undo menu calls a parameter moved**, by what it is of.
+pub fn parameter_label(parameter: &Parameter) -> &'static str {
+    let port = parameter.target.port.as_str();
+    if let Some(owner) = &parameter.target.owner {
+        return if owner.starts_with("fx/") {
+            "set an effect"
+        } else {
+            "set a send"
+        };
+    }
+    match (parameter.holder, port) {
+        (ChainOwner::Track(_), mixer::GAIN) => "set a track's level",
+        (ChainOwner::Track(_), mixer::PAN) => "pan a track",
+        (ChainOwner::Track(_), mixer::WIDTH) => "set a track's width",
+        (ChainOwner::Track(_), mixer::MUTE) => "mute a track",
+        (ChainOwner::Region(_), mixer::GAIN) => "set a clip's level",
+        (ChainOwner::Region(_), mixer::PAN) => "pan a clip",
+        (ChainOwner::Region(_), mixer::MUTE) => "mute a clip",
+        (ChainOwner::Master, _) => "set the master",
+        _ => "set a value",
+    }
 }
 
 /// **What an undo menu calls each of the multitrack's verbs.**
@@ -1364,10 +1380,12 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::PlaceRegion { .. } => "move a clip",
         MultitrackIntent::TrimRegion { .. } => "trim a clip",
         MultitrackIntent::SetTakeLane { .. } => "edit the clips",
-        MultitrackIntent::SetTracks { .. } => "mix a track",
+        MultitrackIntent::SetTracks { .. } => "edit the tracks",
         MultitrackIntent::SplitRegion { .. } => "split a clip",
         MultitrackIntent::JoinRegions { .. } => "join the clips",
-        MultitrackIntent::LevelRegion { .. } => "set a clip's level",
+        MultitrackIntent::SetParameters { values } => {
+            values.keys().next().map_or("set a value", parameter_label)
+        }
         MultitrackIntent::SetAutomation { .. } => "draw a curve",
         MultitrackIntent::ShowAutomation { visible: true, .. } => "show a curve",
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",
@@ -2149,9 +2167,8 @@ mod tests {
         assert_eq!(tracks[0], json!("1"), "a row is named by its track's id");
         assert_eq!(tracks[1], json!("drums"));
         assert_eq!(tracks[2], json!(ROW_H));
-        assert_eq!(tracks[5], json!(0.5));
         assert_eq!(
-            tracks[6],
+            tracks[3],
             json!(false),
             "and says whether its automation is shown -- this curve is not"
         );
@@ -3003,8 +3020,6 @@ mod tests {
         let id = multitrack.tracks[0].automation[0].id.0.to_string();
         assert_eq!(targets(&multitrack), vec![json!(id), json!("pan")]);
         assert!(read(&multitrack, "curve", &[json!("1"), json!("pan")], &look).is_empty());
-        let row = &tracks_of(&multitrack);
-        assert_eq!((row[7].clone(), row[8].clone()), (json!(0.0), json!(1.0)));
     }
 
     /// **Only a curve over the track's own strip is a header control's**: a
@@ -3031,10 +3046,6 @@ mod tests {
         }
         multitrack.tracks.push(track);
         assert_eq!(automated(&multitrack), vec![json!("6"), json!("pan")]);
-    }
-
-    fn tracks_of(multitrack: &Multitrack) -> Vec<Value> {
-        tracks(multitrack)
     }
 
     /// **One curve at a time**: a menu's check shows or hides the curve it
@@ -3098,7 +3109,7 @@ mod tests {
 
         // As drawn: no automation, so the toggle reads as off.
         let drawn = super::tracks(&multitrack);
-        assert_eq!(drawn[6], json!(false));
+        assert_eq!(drawn[3], json!(false));
         assert!(
             read(&multitrack, "tracks", &drawn, &look).is_empty(),
             "the rows as they were drawn are not an edit"
@@ -3106,7 +3117,7 @@ mod tests {
 
         // The toggle goes on, and the multitrack gains the curve.
         let mut asked = drawn.clone();
-        asked[6] = json!(true);
+        asked[3] = json!(true);
         let edits = read(&multitrack, "tracks", &asked, &look);
         let [MultitrackIntent::SetTracks { tracks }] = edits.as_slice() else {
             panic!("one settracks");
@@ -3131,9 +3142,9 @@ mod tests {
 
         // And the second press hides it rather than making a second.
         let drawn = super::tracks(&multitrack);
-        assert_eq!(drawn[6], json!(true), "shown now");
+        assert_eq!(drawn[3], json!(true), "shown now");
         let mut asked = drawn.clone();
-        asked[6] = json!(false);
+        asked[3] = json!(false);
         let edits = read(&multitrack, "tracks", &asked, &look);
         let [MultitrackIntent::SetTracks { tracks }] = edits.as_slice() else {
             panic!("one settracks");

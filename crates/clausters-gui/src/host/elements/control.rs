@@ -49,10 +49,6 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
             r.default = v.as_f64().map(|d| d as f32);
             v.is_null() || r.default.is_some()
         }
-        "reads" => {
-            r.reads = bus_of(v);
-            v.is_null() || v.as_i64().is_some()
-        }
         "label" => parse::set_label(&mut r.label, v),
         "text_size" => parse::set_size(&mut r.text_size, v),
         _ => false,
@@ -72,7 +68,7 @@ pub(super) fn reset(r: &mut Range, input: &Input) -> Option<Claim> {
     Some(Claim::value(OscType::Float(r.value)))
 }
 
-/// **A control that reads a bus** (`reads`) asks for it each frame, as a
+/// **A control a bus drives** (its parameter's `reads`) asks for it each frame, as a
 /// control-rate meter does, and costs no message. **It draws on its live
 /// layer, whole** ([`on_live_layer`]): what it shows moves with the bus, and
 /// a control drawn into the picture made every tick in which anything moved
@@ -90,12 +86,7 @@ pub(super) fn on_live_layer(reads: bool, live: bool) -> bool {
     reads == live
 }
 
-/// The bus a `reads` prop names, `None` for none.
-pub(super) fn bus_of(v: &Value) -> Option<i32> {
-    v.as_i64().filter(|bus| *bus >= 0).map(|bus| bus as i32)
-}
-
-/// [`needs`] for a switch, which has no range: the bus it `reads`.
+/// [`needs`] for a switch, which has no range: the bus that drives it.
 pub(super) fn needs_of(reads: Option<i32>) -> Needs {
     Needs {
         buses: reads.into_iter().collect(),
@@ -104,22 +95,16 @@ pub(super) fn needs_of(reads: Option<i32>) -> Needs {
     }
 }
 
-/// **A ranged control's one parameter** ([`Control`]): its value, the bus it
-/// reads.
-pub(super) fn controls(r: &Range) -> Vec<Control> {
-    vec![Control::whole(Value::from(r.value), r.reads, true)]
-}
-
-/// **What a hand letting go of a control says**: nothing, or `"release"`
-/// for one that reads a bus, whose owner gave the hand what the bus drives
-/// only while it holds the control. The wheel, the keys and a paste have no
-/// let-go, so such a control takes none of them ([`key`], [`wheel`],
-/// [`clip_verb`]): it is moved by a hand on it.
-pub(super) fn let_go(r: &Range) -> Events {
-    if r.reads.is_some() {
-        Events::none().and_interface(vec![OscType::String("release".into())])
-    } else {
-        Events::none()
+/// **A ranged control's value as a parameter** ([`Control`]).
+///
+/// One a bus drives is held by a hand and gives it back as the hand lets go.
+/// The wheel, the keys and a paste have no let-go, so such a control takes
+/// none of them ([`key`], [`wheel`], [`clip_verb`]): it is moved by a hand on
+/// it.
+pub(super) fn control(r: &Range) -> Control {
+    Control {
+        value: Value::from(r.value),
+        continuous: true,
     }
 }
 

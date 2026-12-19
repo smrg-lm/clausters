@@ -17,7 +17,7 @@
 //! and undoing a move made before the lock then finds nothing locked.
 
 use super::edit::MultitrackIntent;
-use super::{Lock, Multitrack, Region, Track};
+use super::{ChainOwner, Lock, Multitrack, Region, Track};
 use crate::NodeId;
 
 /// **Whether `intent` leaves every lock whole**: `Err` names the first
@@ -63,17 +63,16 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), S
         MultitrackIntent::SplitRegion { region, .. } => held_length(multitrack, &[*region]),
         MultitrackIntent::JoinRegions { regions, .. } => held_length(multitrack, regions),
         MultitrackIntent::FadeRegion { region, .. }
-        | MultitrackIntent::LevelRegion { region, .. } => match multitrack.locate(*region) {
-            Some((_, _, held)) if held.lock.everything => Err(refusal(held, "everything")),
-            _ => Ok(()),
-        },
-        MultitrackIntent::SetEffects {
-            owner: super::ChainOwner::Region(region),
+        | MultitrackIntent::SetEffects {
+            owner: ChainOwner::Region(region),
             ..
-        } => match multitrack.locate(*region) {
-            Some((_, _, held)) if held.lock.everything => Err(refusal(held, "everything")),
-            _ => Ok(()),
-        },
+        } => held_whole(multitrack, *region),
+        MultitrackIntent::SetParameters { values } => {
+            values.keys().try_for_each(|p| match p.holder {
+                ChainOwner::Region(region) => held_whole(multitrack, region),
+                _ => Ok(()),
+            })
+        }
         MultitrackIntent::SetAutomation { automation, .. } => {
             match owner(multitrack, *automation) {
                 Some(held) if held.lock.everything => Err(refusal(held, "everything")),
@@ -141,6 +140,14 @@ fn refusal(region: &Region, what: &str) -> String {
         .clone()
         .unwrap_or_else(|| format!("region {}", region.id.0));
     format!("{name} is locked: its lock holds {what}")
+}
+
+/// Refuses where `region`'s lock holds everything.
+fn held_whole(multitrack: &Multitrack, region: NodeId) -> Result<(), String> {
+    match multitrack.locate(region) {
+        Some((_, _, held)) if held.lock.everything => Err(refusal(held, "everything")),
+        _ => Ok(()),
+    }
 }
 
 fn held_length(multitrack: &Multitrack, regions: &[NodeId]) -> Result<(), String> {

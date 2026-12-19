@@ -32,7 +32,7 @@ fn a_marker_is_put_down_told_and_edited_on_its_card() {
             {"id":60,"type":"field","link":9,"sample_rate":48000,"markers":[]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -122,7 +122,7 @@ fn a_cut_name_shows_on_a_tab_as_the_pointer_reaches_it() {
                         23000, "b", "#ff0000"]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,48000,0,"",-1]}]}"##,
     );
     host.sync_track_totals();
@@ -174,7 +174,7 @@ fn a_ruler_with_no_markers_takes_none() {
             {"id":60,"type":"field","link":9},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -205,7 +205,7 @@ fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
              "spans":[24000, 36000, "intro", ""]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,48000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -308,7 +308,7 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
              "span_menu":[{"label":"Delete the Section","verb":"delete_section"}]},
             {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,48000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();

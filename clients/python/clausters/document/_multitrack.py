@@ -309,14 +309,6 @@ class Master:
     def _written(self) -> dict:
         return dict(self._multitrack._mt.call("state").get("master", {}))
 
-    def _set(self, name: str, value, default, label: str) -> None:
-        master = self._written()
-        if value == default:
-            master.pop(name, None)
-        else:
-            master[name] = value
-        self._multitrack._edit({"intent": "setmaster", "master": master}, label)
-
     @property
     def level(self) -> float:
         """**Its fader**, as a linear gain: the last stage of every track."""
@@ -324,7 +316,7 @@ class Master:
 
     @level.setter
     def level(self, value: float) -> None:
-        self._set("level", float(value), 1.0, "set the master's level")
+        self._multitrack._set_parameter("master/gain", value, "set the master's level")
 
     @property
     def pan(self) -> float:
@@ -333,7 +325,7 @@ class Master:
 
     @pan.setter
     def pan(self, value: float) -> None:
-        self._set("pan", float(value), 0.0, "set the master's pan")
+        self._multitrack._set_parameter("master/pan", value, "set the master's pan")
 
     @property
     def effects(self) -> "list[Effect]":
@@ -998,6 +990,10 @@ class Region(_Held):
             intent["fade_out"] = fade_out.write()
         self._multitrack._edit(intent, "fade a region")
 
+    def _parameter(self, port: str, value, label: str) -> None:
+        """Sets ``port`` of its strip, alone."""
+        self._multitrack._set_parameter(f"region/{self._id}/{port}", value, label)
+
     @property
     def name(self) -> "str | None":
         """What a reader calls it -- a label, never a second identity."""
@@ -1014,7 +1010,7 @@ class Region(_Held):
 
     @muted.setter
     def muted(self, value: bool) -> None:
-        self._write("muted", bool(value), "mute a region")
+        self._parameter("mute", bool(value), "mute a region")
 
     @property
     def level(self) -> float:
@@ -1024,8 +1020,7 @@ class Region(_Held):
 
     @level.setter
     def level(self, value: float) -> None:
-        self._multitrack._edit({"intent": "levelregion", "region": self._id,
-                                "level": float(value)}, "set a region's level")
+        self._parameter("gain", value, "set a region's level")
 
     @property
     def effects(self) -> "list[Effect]":
@@ -1054,7 +1049,7 @@ class Region(_Held):
 
     @pan.setter
     def pan(self, value: float) -> None:
-        self._write("pan", float(value), "pan a region")
+        self._parameter("pan", value, "pan a region")
 
     @property
     def color(self) -> "str | None":
@@ -1429,6 +1424,10 @@ class Track(_Held):
                 track[name] = value
         self._multitrack._rewrite_track(self._id, write, label)
 
+    def _parameter(self, port: str, value, label: str) -> None:
+        """Sets ``port`` of its strip, alone."""
+        self._multitrack._set_parameter(f"track/{self._id}/{port}", value, label)
+
     @property
     def name(self) -> "str | None":
         """What a reader calls it."""
@@ -1445,7 +1444,7 @@ class Track(_Held):
 
     @muted.setter
     def muted(self, value: bool) -> None:
-        self._set("muted", bool(value), "mute a track")
+        self._parameter("mute", bool(value), "mute a track")
 
     @property
     def soloed(self) -> bool:
@@ -1464,7 +1463,7 @@ class Track(_Held):
 
     @level.setter
     def level(self, value: float) -> None:
-        self._set("level", float(value), "set a track's level")
+        self._parameter("gain", value, "set a track's level")
 
     @property
     def feed(self) -> "int | None":
@@ -1623,7 +1622,7 @@ class Track(_Held):
 
     @pan.setter
     def pan(self, value: float) -> None:
-        self._set("pan", float(value), "set a track's pan")
+        self._parameter("pan", value, "set a track's pan")
 
     @property
     def width(self) -> float:
@@ -1633,7 +1632,7 @@ class Track(_Held):
 
     @width.setter
     def width(self, value: float) -> None:
-        self._set("width", float(value), "set a track's width")
+        self._parameter("width", value, "set a track's width")
 
     @property
     def color(self) -> "str | None":
@@ -2261,6 +2260,13 @@ class Multitrack:
         if not answer.get("applied") and answer.get("reason"):
             raise ValueError(answer["reason"])
         return answer
+
+    def _set_parameter(self, name: str, value, label: str) -> None:
+        """One parameter set to ``value``, by its name in the document
+        (``"track/10/gain"``, ``"region/7/pan"``, ``"master/gain"``): what
+        each holds and nothing else of its owner, as a hand on its control
+        sets it."""
+        self._edit({"intent": "setparameters", "values": {name: float(value)}}, label)
 
     def _window(self):
         """The multitrack editor whose window has this multitrack open, or

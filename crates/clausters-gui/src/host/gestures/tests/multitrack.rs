@@ -11,7 +11,7 @@ fn a_click_on_a_multitrack_lets_go_of_its_time_range() {
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,1000,0,"",-1, "b","one",9000,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -64,7 +64,7 @@ fn a_time_range_is_swept_on_the_ruler_over_every_track() {
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1, "two", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1, "two", "", 120, 1],
              "clips":["a","one",0,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -156,7 +156,7 @@ fn rows_of_a_list_are_carried_onto_the_tracks() {
             {"id":21,"type":"label","text":"nothing","w":60},
             {"id":70,"type":"multitrack","snap":0,"weight":1,
              "sample_rate":48000,
-             "tracks":["one", "", 60, 0, 0, 1.0, 1, 0, 1, "two", "", 60, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 60, 1, "two", "", 60, 1],
              "clips":["a","one",0,480000,0,"",-1]}]}"#,
     );
     no_status_bar(&mut host, 1);
@@ -257,7 +257,7 @@ fn files_carried_in_from_outside_land_on_the_tracks() {
             {"id":21,"type":"label","text":"nothing","w":60},
             {"id":70,"type":"multitrack","snap":0,"weight":1,
              "sample_rate":48000,
-             "tracks":["one", "", 60, 0, 0, 1.0, 1, 0, 1, "two", "", 60, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 60, 1, "two", "", 60, 1],
              "clips":["a","one",0,480000,0,"",-1]}]}"#,
     );
     no_status_bar(&mut host, 1);
@@ -322,7 +322,7 @@ fn shift_and_the_wheel_over_the_tracks_scroll_the_time() {
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
              "sample_rate":48000,
-             "tracks":["one", "", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "", 120, 1],
              "clips":["a","one",0,48000,0,"",-1, "b","one",96000,48000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();
@@ -357,7 +357,7 @@ fn a_track_s_name_is_typed_as_a_field_is() {
         r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
             {"id":70,"type":"multitrack","link":"a","ruler":"samples",
              "sample_rate":48000,
-             "tracks":["one", "Drums", 120, 0, 0, 1.0, 1, 0, 1],
+             "tracks":["one", "Drums", 120, 1],
              "clips":["a","one",0,1000,0,"",-1]}]}"#,
     );
     host.sync_track_totals();

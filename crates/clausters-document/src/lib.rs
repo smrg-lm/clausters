@@ -171,6 +171,23 @@ pub struct SourceId(pub u64);
 #[serde(transparent)]
 pub struct Opaque(pub serde_json::Value);
 
+/// Whether two opaque values say one thing: numbers are compared as numbers,
+/// since a whole one is `16` or `16.0` by the language that wrote it.
+pub(crate) fn same_json(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    match (a, b) {
+        (serde_json::Value::Number(x), serde_json::Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (serde_json::Value::Array(x), serde_json::Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_json(x, y))
+        }
+        (serde_json::Value::Object(x), serde_json::Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(key, x)| y.get(key).is_some_and(|y| same_json(x, y)))
+        }
+        _ => a == b,
+    }
+}
+
 impl Opaque {
     /// An empty configuration -- a leaf whose author had nothing to say.
     pub fn none() -> Self {

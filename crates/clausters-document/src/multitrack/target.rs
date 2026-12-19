@@ -23,13 +23,12 @@ use serde_json::{Map, Value};
 
 use crate::NodeId;
 use crate::multitrack::edit::MultitrackIntent;
-use crate::multitrack::effects::ChainOwner;
 use crate::multitrack::{Automation, Multitrack, Region, Track};
 use crate::{Opaque, Point, Second};
 
 /// What a curve drives: a port of its holder's strip, or of a node the holder
 /// holds.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CurveTarget {
     /// The node inside the holder, as a path (`send/0`, `fx/1`); `None` for
     /// the holder's own strip.
@@ -268,16 +267,15 @@ pub fn region_value(region: &Region, port: &Port) -> f64 {
 /// control of one of its effects by the value the effect holds. `None`
 /// for a target that names neither, or a control the effect holds no
 /// value of.
-fn resting_value(
-    curve: &Automation<Second>,
+pub(super) fn resting(
+    target: &CurveTarget,
     strip: impl Fn(&Port) -> f64,
     effects: &[super::Effect],
 ) -> Option<f64> {
-    let target = CurveTarget::read(&curve.target)?;
     match &target.owner {
         None => ports::strip_port(&target.port).map(strip),
         Some(owner) => {
-            let effect: u64 = owner.strip_prefix("fx/")?.parse().ok()?;
+            let effect = super::effects::effect_of(owner)?;
             let effect = effects.iter().find(|e| e.id == effect)?;
             effect.values.get(&target.port).copied()
         }
@@ -294,12 +292,9 @@ pub fn track_points(
     if !curve.points.is_empty() {
         return None;
     }
-    let value = resting_value(curve, |port| track_value(track, port), &track.effects)?;
-    Some(resting_line(
-        &CurveTarget::read(&curve.target)?,
-        value,
-        track_span(multitrack),
-    ))
+    let target = CurveTarget::read(&curve.target)?;
+    let value = resting(&target, |port| track_value(track, port), &track.effects)?;
+    Some(resting_line(&target, value, track_span(multitrack)))
 }
 
 /// **A region's curve as it is drawn**: its resting line where it has no
@@ -308,12 +303,9 @@ pub fn region_points(region: &Region, curve: &Automation<Second>) -> Option<Vec<
     if !curve.points.is_empty() {
         return None;
     }
-    let value = resting_value(curve, |port| region_value(region, port), &region.effects)?;
-    Some(resting_line(
-        &CurveTarget::read(&curve.target)?,
-        value,
-        region.length.0,
-    ))
+    let target = CurveTarget::read(&curve.target)?;
+    let value = resting(&target, |port| region_value(region, port), &region.effects)?;
+    Some(resting_line(&target, value, region.length.0))
 }
 
 /// **The edit that gives `owner` a curve over its strip's `port`**: a track's
@@ -440,6 +432,91 @@ fn add_effect_curve(
     })
 }
 
+/// **Every curve of `multitrack` whose id is in `ids`, turned on or off**
+/// (`Automation::enabled`): a track's, a box's or the master's. A curve
+/// that is off stays where it is, drawn and edited, and drives nothing:
+/// what it targets plays its own value. `enabled` `None` gives each the
+/// other state of the first named. One edit of the tracks and one of the
+/// master, each only where something moved; an error names an id that is
+/// no curve.
+pub fn curves_enabled(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+    enabled: Option<bool>,
+) -> Result<Vec<MultitrackIntent>, String> {
+    let first = ids
+        .first()
+        .and_then(|id| curve_anywhere(multitrack, *id))
+        .ok_or("no curve is named")?;
+    let to = enabled.unwrap_or(!first.enabled);
+    edited_curves(multitrack, ids, |curves| {
+        for curve in curves.iter_mut().filter(|c| ids.contains(&c.id)) {
+            curve.enabled = to;
+        }
+    })
+}
+
+/// **Every curve of `multitrack` whose id is in `ids`, removed**, with its
+/// points and its regions: a track's, a box's or the master's. What it
+/// targeted plays its own value again. One edit of the tracks and one of
+/// the master, each only where something went; an error names an id that
+/// is no curve.
+pub fn curves_removed(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+) -> Result<Vec<MultitrackIntent>, String> {
+    edited_curves(multitrack, ids, |curves| {
+        curves.retain(|c| !ids.contains(&c.id))
+    })
+}
+
+/// The curve with id `id`, on a track, a box or the master.
+fn curve_anywhere(multitrack: &Multitrack, id: NodeId) -> Option<&Automation<Second>> {
+    multitrack
+        .automation(id)
+        .or_else(|| multitrack.master.automation.iter().find(|c| c.id == id))
+}
+
+/// **`edit` applied to every list of curves in `multitrack`**: each
+/// track's, each box's and the master's, as the edits that state what
+/// moved, after checking every id names a curve.
+fn edited_curves(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+    edit: impl Fn(&mut Vec<Automation<Second>>),
+) -> Result<Vec<MultitrackIntent>, String> {
+    if ids.is_empty() {
+        return Err("no curve is named".into());
+    }
+    if let Some(id) = ids
+        .iter()
+        .find(|id| curve_anywhere(multitrack, **id).is_none())
+    {
+        return Err(format!("no curve {}", id.0));
+    }
+    let mut tracks = multitrack.tracks.clone();
+    for track in &mut tracks {
+        edit(&mut track.automation);
+        for region in track
+            .take_lanes
+            .iter_mut()
+            .flat_map(|lane| lane.regions.iter_mut())
+        {
+            edit(&mut region.automation);
+        }
+    }
+    let mut master = multitrack.master.clone();
+    edit(&mut master.automation);
+    let mut out = Vec::new();
+    if tracks != multitrack.tracks {
+        out.push(MultitrackIntent::SetTracks { tracks });
+    }
+    if master != multitrack.master {
+        out.push(MultitrackIntent::SetMaster { master });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -448,7 +525,6 @@ mod tests {
     /// turned off and one over another port do not.
     #[test]
     fn a_parameter_finds_the_curve_that_drives_it() {
-        use crate::multitrack::effects::ChainOwner;
         let mut multitrack = Multitrack::default();
         let track = crate::multitrack::Track::new(NodeId(1), NodeId(2));
         multitrack.tracks.push(track);
@@ -551,6 +627,8 @@ mod tests {
     }
 
     use super::*;
+    use crate::multitrack::effects::ChainOwner;
+    use crate::multitrack::parameters::Parameter;
     use serde_json::json;
 
     #[test]
@@ -733,173 +811,4 @@ mod tests {
         assert!(set(&mut multitrack, MultitrackIntent::SetTracks { tracks }).applied);
         assert_eq!(multitrack.tracks[0].pan, -0.5);
     }
-}
-
-/// **A parameter of the multitrack**: one port of one object -- a track's
-/// volume, a send's level, the master's pan, an effect's control in any
-/// chain -- named as a curve over it names it: the holder, and the target
-/// on it.
-///
-/// It is **one value with many views and many writers**: a knob, a slider,
-/// a header's dial, a curve in a lane, a control of a def's own interface,
-/// a plugin's own editor show it; a hand on any of them, a script, a
-/// plugin's editor and its curve write it. Each names the parameter and
-/// none names another, which is what keeps them together, and what lets a
-/// new holder, view or writer be added without touching the rest.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Parameter {
-    /// The object whose port it is: a track, a region or the master.
-    pub holder: ChainOwner,
-    /// The port, on the holder's strip or on a node it holds (`fx/<id>`,
-    /// `send/<id>`).
-    pub target: CurveTarget,
-}
-
-impl Parameter {
-    /// **`port` of `holder`'s own strip**: a track's volume, the master's pan.
-    pub fn strip(holder: ChainOwner, port: impl Into<String>) -> Self {
-        Self {
-            holder,
-            target: CurveTarget::strip(port),
-        }
-    }
-
-    /// **`port` of effect `effect` in `holder`'s chain**.
-    pub fn effect(holder: ChainOwner, effect: u64, port: impl Into<String>) -> Self {
-        Self {
-            holder,
-            target: CurveTarget {
-                owner: Some(format!("fx/{effect}")),
-                port: port.into(),
-            },
-        }
-    }
-
-    /// **`port` of send `send` of track `track`**.
-    pub fn send(track: NodeId, send: u64, port: impl Into<String>) -> Self {
-        Self {
-            holder: ChainOwner::Track(track),
-            target: CurveTarget {
-                owner: Some(format!("send/{send}")),
-                port: port.into(),
-            },
-        }
-    }
-}
-
-impl Multitrack {
-    /// **The curves `holder` holds**, or `None` when it names nothing here.
-    pub fn automation_of(&self, holder: ChainOwner) -> Option<&Vec<Automation<crate::Second>>> {
-        match holder {
-            ChainOwner::Track(id) => self.track(id).map(|t| &t.automation),
-            ChainOwner::Region(id) => self.locate(id).map(|(_, _, r)| &r.automation),
-            ChainOwner::Master => Some(&self.master.automation),
-            ChainOwner::Processes(_) => None,
-        }
-    }
-
-    /// **The curve that drives `parameter`**: the one of its holder's whose
-    /// target is the parameter's, when it is on and has points to say
-    /// something; `None` when the parameter is its own value.
-    pub fn curve_of(&self, parameter: &Parameter) -> Option<&Automation<crate::Second>> {
-        // **a track whose automation is off plays its strip's own values**
-        // (`nodes`), so none of its curves drives anything
-        if let ChainOwner::Track(id) = parameter.holder
-            && self
-                .track(id)
-                .is_some_and(|t| t.automation_mode == Some(super::AutomationMode::Off))
-        {
-            return None;
-        }
-        self.automation_of(parameter.holder)?.iter().find(|curve| {
-            curve.enabled
-                && !curve.points.is_empty()
-                && CurveTarget::read(&curve.target).as_ref() == Some(&parameter.target)
-        })
-    }
-}
-
-/// **Every curve of `multitrack` whose id is in `ids`, turned on or off**
-/// (`Automation::enabled`): a track's, a box's or the master's. A curve
-/// that is off stays where it is, drawn and edited, and drives nothing:
-/// what it targets plays its own value. `enabled` `None` gives each the
-/// other state of the first named. One edit of the tracks and one of the
-/// master, each only where something moved; an error names an id that is
-/// no curve.
-pub fn curves_enabled(
-    multitrack: &Multitrack,
-    ids: &[NodeId],
-    enabled: Option<bool>,
-) -> Result<Vec<MultitrackIntent>, String> {
-    let first = ids
-        .first()
-        .and_then(|id| curve_anywhere(multitrack, *id))
-        .ok_or("no curve is named")?;
-    let to = enabled.unwrap_or(!first.enabled);
-    edited_curves(multitrack, ids, |curves| {
-        for curve in curves.iter_mut().filter(|c| ids.contains(&c.id)) {
-            curve.enabled = to;
-        }
-    })
-}
-
-/// **Every curve of `multitrack` whose id is in `ids`, removed**, with its
-/// points and its regions: a track's, a box's or the master's. What it
-/// targeted plays its own value again. One edit of the tracks and one of
-/// the master, each only where something went; an error names an id that
-/// is no curve.
-pub fn curves_removed(
-    multitrack: &Multitrack,
-    ids: &[NodeId],
-) -> Result<Vec<MultitrackIntent>, String> {
-    edited_curves(multitrack, ids, |curves| {
-        curves.retain(|c| !ids.contains(&c.id))
-    })
-}
-
-/// The curve with id `id`, on a track, a box or the master.
-fn curve_anywhere(multitrack: &Multitrack, id: NodeId) -> Option<&Automation<Second>> {
-    multitrack
-        .automation(id)
-        .or_else(|| multitrack.master.automation.iter().find(|c| c.id == id))
-}
-
-/// **`edit` applied to every list of curves in `multitrack`**: each
-/// track's, each box's and the master's, as the edits that state what
-/// moved, after checking every id names a curve.
-fn edited_curves(
-    multitrack: &Multitrack,
-    ids: &[NodeId],
-    edit: impl Fn(&mut Vec<Automation<Second>>),
-) -> Result<Vec<MultitrackIntent>, String> {
-    if ids.is_empty() {
-        return Err("no curve is named".into());
-    }
-    if let Some(id) = ids
-        .iter()
-        .find(|id| curve_anywhere(multitrack, **id).is_none())
-    {
-        return Err(format!("no curve {}", id.0));
-    }
-    let mut tracks = multitrack.tracks.clone();
-    for track in &mut tracks {
-        edit(&mut track.automation);
-        for region in track
-            .take_lanes
-            .iter_mut()
-            .flat_map(|lane| lane.regions.iter_mut())
-        {
-            edit(&mut region.automation);
-        }
-    }
-    let mut master = multitrack.master.clone();
-    edit(&mut master.automation);
-    let mut out = Vec::new();
-    if tracks != multitrack.tracks {
-        out.push(MultitrackIntent::SetTracks { tracks });
-    }
-    if master != multitrack.master {
-        out.push(MultitrackIntent::SetMaster { master });
-    }
-    Ok(out)
 }

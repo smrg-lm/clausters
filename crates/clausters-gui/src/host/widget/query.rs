@@ -259,9 +259,9 @@ impl WidgetKind {
     }
 
     /// **What this widget is the control of, as it stands**
-    /// ([`Element::controls`]).
-    pub fn controls(&self) -> Vec<super::element::Control> {
-        self.as_element().map_or_else(Vec::new, Element::controls)
+    /// ([`Element::control`]).
+    pub fn control(&self) -> Option<super::element::Control> {
+        self.as_element().and_then(Element::control)
     }
 
     /// **What this widget reads from outside itself** -- the one door every tree

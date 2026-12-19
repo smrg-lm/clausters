@@ -434,10 +434,13 @@ impl Multitrack {
         for i in held {
             let track = &self.tracks[i];
             let strip = self.has_strip(&track.name);
-            if track.mute || (quiet && strip && self.silent.contains(&track.name)) {
+            if track.is_on(rows::MUTE) || (quiet && strip && self.silent.contains(&track.name)) {
                 continue;
             }
-            let level = level * track.gain;
+            let level = level
+                * track
+                    .port(clausters_core::graphs::mixer::GAIN)
+                    .map_or(1.0, |gain| gain.value);
             // a folder is a track that holds others, or one stated as one
             let folder = holdings.held.contains_key(track.name.as_str())
                 || self.folder_sums.contains_key(&track.name);

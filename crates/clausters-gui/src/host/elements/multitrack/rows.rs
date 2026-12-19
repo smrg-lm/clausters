@@ -460,8 +460,8 @@ impl Multitrack {
         let strip = self.has_strip(&track.name);
         track::Header {
             w: (indent > 0.0).then_some(indent),
-            mute: Some(track.mute),
-            solo: Some(track.solo),
+            mute: track.port(MUTE).map(|p| p.shown() >= 0.5),
+            solo: track.port(model::SOLO).map(|p| p.shown() >= 0.5),
             // **its number, and a column for each group that holds it**
             nest: self.depth(&track.name) + 1,
             lanes: self
@@ -471,14 +471,17 @@ impl Multitrack {
                 .map(|shown| shown.contains(&track.name)),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
-            // it, and each drawn live where a curve drives it.
+            // it, and each drawn live where a bus drives it.
             dials: DIAL_PORTS
                 .iter()
                 .filter(|_| strip)
-                .map(|&port| track::Dial {
-                    port,
-                    fraction: dial_fraction(port, port_value(track, port)),
-                    live: self.automation_of(track, port).is_some(),
+                .filter_map(|&port| {
+                    let shown = track.port(port)?;
+                    Some(track::Dial {
+                        port,
+                        fraction: dial_fraction(port, shown.shown()),
+                        live: shown.bus.is_some(),
+                    })
                 })
                 .collect(),
             color: self.colors.get(&track.name).copied(),
@@ -526,60 +529,43 @@ impl Multitrack {
             .filter(|body| !body.points().is_empty())
     }
 
-    /// **The parameters the headers are the controls of**: each track's
-    /// dials and its mute, at the track's own value, with the bus of the
-    /// curve over it (`reads`), or a bus nobody reads for a curve that does
-    /// not sound.
-    pub(super) fn port_controls(&self) -> Vec<Control> {
-        let mut out = Vec::with_capacity(self.tracks.len() * (DIAL_PORTS.len() + 1));
+    /// **The parameter each control of the headers shows.**
+    pub(super) fn port_parts(&self) -> Vec<(ControlPart, i32)> {
+        let mut out = Vec::new();
         for track in &self.tracks {
-            for port in DIAL_PORTS.into_iter().chain([MUTE]) {
-                let part = (track.name.clone(), port.to_string());
-                let bus = match self.reads.get(&part) {
-                    Some(&bus) => Some(bus),
-                    None => self.automation_of(track, port).map(|_| -1),
-                };
-                out.push(Control {
-                    value: Value::from(port_value(track, port)),
-                    part: Some(part),
-                    bus,
-                    continuous: port != MUTE,
-                });
+            for (name, port) in model::PORTS.iter().zip(&track.ports) {
+                if let Some(port) = port {
+                    out.push(((track.name.clone(), (*name).to_string()), port.param));
+                }
             }
         }
         out
     }
 
-    /// **What the control of a parameter shows, told by the host.** Over a
-    /// curve it is drawn and written nowhere; the track's own otherwise.
-    pub(super) fn show_port(&mut self, part: &ControlPart, value: &Value) {
-        let Some(value) = value.as_f64().map(|v| v as f32) else {
-            return;
-        };
-        let Some(i) = self.tracks.iter().position(|t| t.name == part.0) else {
-            return;
-        };
-        let driven =
-            self.reads.contains_key(part) || self.automation_of(&self.tracks[i], &part.1).is_some();
-        if driven {
-            self.shown.insert(part.clone(), value);
-        } else {
-            self.shown.remove(part);
-            set_port(&mut self.tracks[i], &part.1, value);
-        }
+    /// The control of a part, to be told what it shows.
+    pub(super) fn port_at(&mut self, part: &ControlPart) -> Option<&mut model::Port> {
+        self.tracks
+            .iter_mut()
+            .find(|track| track.name == part.0)?
+            .port_mut(&part.1)
     }
 
-    /// **What the control of `port` stands at**: what it was told to show
-    /// over a curve, or the track's own value.
-    pub(super) fn control_value(&self, track: &TrackRow, port: &str) -> f32 {
-        // nothing is looked up for a window with no curve over a control
-        if self.shown.is_empty() {
-            return port_value(track, port);
+    /// **The headers' controls, as `params` names them**: a row keeps what its
+    /// controls showed in `was`, while they show the same parameters.
+    pub(super) fn name_ports(&mut self, was: &[TrackRow]) {
+        let was: HashMap<&str, &TrackRow> = was.iter().map(|t| (t.name.as_str(), t)).collect();
+        for track in &mut self.tracks {
+            for (name, port) in model::PORTS.iter().zip(&mut track.ports) {
+                let part = (track.name.clone(), (*name).to_string());
+                *port = self.params.get(&part).map(|&param| {
+                    was.get(track.name.as_str())
+                        .and_then(|row| row.port(name))
+                        .filter(|port| port.param == param)
+                        .copied()
+                        .unwrap_or_else(|| model::Port::new(param, port_default(name)))
+                });
+            }
         }
-        self.shown
-            .get(&(track.name.clone(), port.to_string()))
-            .copied()
-            .unwrap_or_else(|| port_value(track, port))
     }
 
     /// The same header with the **levels read**, which only a draw can do: the
@@ -587,13 +573,6 @@ impl Multitrack {
     /// meter costs a frame's read rather than a message.
     pub(super) fn live_header(&self, track: &TrackRow, ctx: &Ctx) -> track::Header {
         let mut header = self.header(track, ctx.indent);
-        for dial in &mut header.dials {
-            dial.fraction = dial_fraction(dial.port, self.control_value(track, dial.port));
-        }
-        // the mute is one more view of its parameter: over a curve, its bus
-        if let Some(mute) = &mut header.mute {
-            *mute = self.control_value(track, MUTE) >= 0.5;
-        }
         let Some(meter) = self.meters.get(&track.name) else {
             return header;
         };
@@ -622,31 +601,10 @@ pub(super) const DIAL_PORTS: [&str; track::MAX_DIALS] = [
     clausters_core::graphs::mixer::WIDTH,
 ];
 
-/// What a track's own field says of `port`, where no curve drives it.
-/// **`port` of `track` set to `value`**: the one write a dial's drag and its
-/// double click share.
-pub(super) fn set_port(track: &mut TrackRow, port: &str, value: f32) {
-    match port {
-        clausters_core::graphs::mixer::PAN => track.pan = value,
-        clausters_core::graphs::mixer::WIDTH => track.width = value,
-        MUTE => track.mute = value >= 0.5,
-        _ => track.gain = value,
-    }
-}
-
 /// **The value a dial of `port` goes back to**: the strip's table's initial,
 /// unity for the volume and the width, the centre for the pan.
 pub(super) fn port_default(port: &str) -> f32 {
     clausters_core::graphs::mixer::ports::strip_port(port).map_or(0.0, |spec| spec.initial as f32)
-}
-
-pub(super) fn port_value(track: &TrackRow, port: &str) -> f32 {
-    match port {
-        clausters_core::graphs::mixer::PAN => track.pan,
-        clausters_core::graphs::mixer::WIDTH => track.width,
-        MUTE => f32::from(u8::from(track.mute)),
-        _ => track.gain,
-    }
 }
 
 /// **The range a dial of `port` turns through**: the strip's table's.

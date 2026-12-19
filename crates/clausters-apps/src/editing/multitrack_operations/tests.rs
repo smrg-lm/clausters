@@ -1112,6 +1112,48 @@ impl Fixture {
     fn path(&mut self) -> Value {
         self.editing.multitrack_query(self.member, "file")["path"].clone()
     }
+    /// **A gesture on the parameter `name`**, as any view of it reports it:
+    /// its begin, its values each at a frame of the transport, and its end at
+    /// the last of them. `None` for a frame leaves the transport as it is.
+    fn drags(&mut self, name: &str, seq: i64, values: &[(Option<u64>, f64)], end: Option<u64>) {
+        let id = self.editor().parameter(name);
+        self.gesture(id, seq, "begin", json!([7]));
+        for (at, value) in values {
+            if let Some(at) = at {
+                ROLLING.set(Some(*at));
+            }
+            self.gesture(id, seq, &value.to_string(), json!([value]));
+        }
+        if let Some(at) = end {
+            ROLLING.set(Some(at));
+        }
+        self.gesture(id, seq, "end", json!([7]));
+        if end.is_some() {
+            ROLLING.set(None);
+        }
+    }
+    /// One value of the parameter `name`, with no gesture around it.
+    fn sets(&mut self, name: &str, seq: i64, tag: &str, values: Value) -> Ran {
+        let id = self.editor().parameter(name);
+        self.gesture(id, seq, tag, values)
+    }
+    /// What the window declares of the parameter `name`.
+    fn declares(&self, name: &str) -> Value {
+        let id = self.editor().parameter(name);
+        let window = self.editor().clone().window(40, 41);
+        let declared = window["params"].as_array().expect("params");
+        declared
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap_or_else(|| panic!("{name} is declared"))
+            .clone()
+    }
+    /// The parameter `widget` of the window shows, as it names it.
+    fn shown_by(&self, widget: i32) -> Value {
+        let window = self.editor().clone().window(40, 41);
+        let control = find(&window, &|n| n["id"] == widget).expect("a control");
+        control.get("index").unwrap_or(&control["value"])["param"].clone()
+    }
 }
 
 /// The first node of `tree`, depth first, that `wanted` takes.
@@ -3343,16 +3385,16 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
     let shown = f.gesture(40, 3, "marked", json!(boxes));
     assert!(json!(shown.effects).to_string().contains("Level (dB)"));
     f.gesture(ids["region:relative"], 4, "0", json!([]));
-    f.gesture(ids["region:level"], 4, "-6", json!([]));
+    f.sets("held/40/level", 4, "-6", json!([]));
     assert_eq!(levels(&f), [-6, -6], "both, absolutely");
     f.gesture(40, 5, "marked", json!([boxes[1]]));
-    f.gesture(ids["region:level"], 6, "-12", json!([]));
+    f.sets("held/40/level", 6, "-12", json!([]));
     f.gesture(40, 7, "marked", json!(boxes));
     let said = json!(f.gesture(ids["region:relative"], 8, "1", json!([])).effects).to_string();
     assert!(!said.contains("\"reason\""), "{said}");
-    f.gesture(ids["region:level"], 9, "-3", json!([]));
+    f.sets("held/40/level", 9, "-3", json!([]));
     assert_eq!(levels(&f), [-3, -9], "each by what the shown one moved");
-    f.gesture(ids["region:mute"], 10, "1", json!([]));
+    f.sets("held/40/mute", 10, "1", json!([]));
     assert!(f.editor().multitrack().regions().all(|r| r.muted));
     f.import(json!({"verb":"undo"}));
     assert!(
@@ -3532,9 +3574,14 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
         json!([track.0.to_string(), format!("fx/{}/room", effect.id), 0.9]),
     );
     // made with no points, it drives nothing, and the control is the hand's
-    let window = f.editor().clone().window(40, 41);
-    let control = find(&window, &|n| n["id"] == ids["fx:ctl:0"]).expect("the room's control");
-    assert!(control["reads"].is_null(), "a resting curve: {control}");
+    let named = format!("track/{}/fx/{}/room", track.0, effect.id);
+    let param = f.editor().parameter(&named);
+    assert_eq!(
+        f.shown_by(ids["fx:ctl:0"]),
+        param,
+        "a view of its parameter"
+    );
+    assert!(f.declares(&named)["reads"].is_null(), "a resting curve");
     let made = f.point_on_last_curve(8, 0.9);
     let kinds: Vec<&str> = made
         .effects
@@ -3548,12 +3595,12 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
     let answered = kinds.iter().rposition(|k| *k == "echo").expect("answered");
     assert!(answered < resynced, "the answer first: {kinds:?}");
 
-    let window = f.editor().clone().window(40, 41);
-    let control = find(&window, &|n| n["id"] == ids["fx:ctl:0"]).expect("the room's control");
+    let room_is = f.declares(&named);
     assert!(
-        control["reads"].is_i64(),
-        "it reads the curve's bus: {control}"
+        room_is["reads"].is_i64(),
+        "it reads the curve's bus: {room_is}"
     );
+    let window = f.editor().clone().window(40, 41);
     let text = find(&window, &|n| n["id"] == ids["fx:val:0"]).expect("its text");
     assert_eq!(text["text"], "Curve");
 
@@ -3564,11 +3611,10 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
             .copied()
     };
     let before = room(&f);
-    f.gesture(ids["fx:ctl:0"], 5, "0.25", json!([0.25]));
-    f.gesture(ids["fx:ctl:0"], 6, "release", json!([]));
+    f.drags(&named, 5, &[(None, 0.25)], None);
     assert_eq!(room(&f), before, "held, not set");
 
-    // **the curve's points gone, the control is told it reads no bus** and
+    // **the curve's points gone, the parameter reads no bus** and the control
     // draws no readout of its own, as a control no curve drives
     f.import(json!({"verb": "undo"}));
     assert!(
@@ -3580,11 +3626,7 @@ fn an_effects_control_over_a_curve_reads_it_and_holds_it() {
         .iter()
         .find(|c| c.widget == i64::from(ids["fx:ctl:0"]))
         .expect("the room's control corrected");
-    assert_eq!(
-        control.props.get("reads"),
-        Some(&Value::Null),
-        "{control:?}"
-    );
+    assert!(f.declares(&named)["reads"].is_null());
     assert_eq!(control.props["readout"], json!(false));
     let text = corrected
         .iter()
@@ -3656,13 +3698,16 @@ fn inspected(f: &Fixture, ids: &crate::forms::Ids, name: &str) -> serde_json::Ma
 fn the_inspector_s_pan_reads_a_box_s_curve() {
     let (mut f, ids) = inspected_under_curves(&["pan"]);
     let props = inspected(&f, &ids, "region:pan");
-    assert!(props["reads"].is_i64(), "it reads its curve: {props:?}");
+    assert!(f.declares("held/40/pan")["reads"].is_i64());
+    assert_eq!(
+        f.shown_by(ids["region:pan"]),
+        f.editor().parameter("held/40/pan")
+    );
     assert_eq!(props["label"], "Pan: curve");
     assert_eq!(props["enabled"], true);
     let box_ = |f: &Fixture| f.editor().multitrack().tracks[0].take_lanes[0].regions[0].clone();
     let before = box_(&f);
-    f.gesture(ids["region:pan"], 5, "0.25", json!([0.25]));
-    f.gesture(ids["region:pan"], 6, "release", json!([]));
+    f.drags("held/40/pan", 5, &[(None, 0.25)], None);
     assert_eq!(box_(&f), before, "held, not set");
 }
 
@@ -3678,20 +3723,21 @@ fn the_inspector_shows_a_box_s_mute_curve_and_refuses_a_hand() {
     let (mut f, ids) = inspected_under_curves(&["gain", "mute", "pan"]);
     let mt = |f: &Fixture| f.editor().multitrack().clone();
     let mute = inspected(&f, &ids, "region:mute");
-    assert!(mute["reads"].is_i64(), "{mute:?}");
+    assert!(f.declares("held/40/mute")["reads"].is_i64());
     assert_eq!(
         (&mute["label"], &mute["enabled"]),
         (&json!("Mute: curve"), &json!(false))
     );
     let level = inspected(&f, &ids, "region:level");
-    assert!(level.get("reads").is_none_or(Value::is_null), "{level:?}");
+    assert!(f.declares("held/40/level")["reads"].is_null());
     assert_eq!(
         (&level["label"], &level["enabled"]),
         (&json!("Level (dB)"), &json!(true))
     );
-    assert!(inspected(&f, &ids, "region:pan")["reads"].is_i64());
+    assert!(f.declares("held/40/pan")["reads"].is_i64());
     let before = mt(&f);
-    let refused = f.gesture(ids["region:mute"], 7, "1", json!([1]));
+    let param = f.editor().parameter("held/40/mute");
+    let refused = f.gesture(param, 7, "1", json!([1]));
     assert!(
         json!(refused.effects)
             .to_string()
@@ -3709,9 +3755,9 @@ fn the_inspector_shows_a_box_s_mute_curve_and_refuses_a_hand() {
         .collect();
     f.gesture(40, 8, "marked", json!(boxes));
     let pan = inspected(&f, &ids, "region:pan");
-    assert!(pan["reads"].is_null());
+    assert!(f.declares("held/40/pan")["reads"].is_null());
     assert_eq!(pan["enabled"], false);
-    f.gesture(ids["region:pan"], 9, "0.5", json!([0.5]));
+    f.drags("held/40/pan", 9, &[(None, 0.5)], None);
     assert_eq!(mt(&f), before, "the other box is not set either");
 
     // the curves gone, each is the boxes' own value, told so
@@ -3720,7 +3766,8 @@ fn the_inspector_shows_a_box_s_mute_curve_and_refuses_a_hand() {
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
     for name in ["region:pan", "region:mute"] {
         let props = inspected(&f, &ids, name);
-        assert_eq!(props.get("reads"), Some(&Value::Null), "{name}: {props:?}");
+        let field = name.replace("region:", "held/40/");
+        assert!(f.declares(&field)["reads"].is_null(), "{name}");
         assert_eq!(props["enabled"], true, "{name}");
         assert!(
             !props["label"].as_str().unwrap().contains("curve"),
@@ -4009,21 +4056,21 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert_eq!((send.to, send.tap, send.level), (bus, Tap::PreFader, 0.5));
 
     // the hand: a strip's fader, the second send's tap; **the header's dial
-    // is the same control**, told the level the strip set
-    let moved = f.gesture(ids["mx:0:level"], 6, "0.5", json!([0.5]));
+    // is the same parameter**, so nothing says the level a second time
+    let moved = f.sets(&format!("track/{}/gain", a.0), 6, "0.5", json!([0.5]));
     assert_eq!(tracks(&f)[0].level, 0.5);
-    let told = json!(moved.effects).to_string().replace('\\', "");
+    let told = serde_json::to_value(&moved.effects).unwrap();
     assert!(
-        told.contains(r#""widget":40"#) && told.contains(r#""tracks":"#),
-        "the multitrack's headers corrected: {told}"
+        find(&told, &|n| n["props"]["value"] == 0.5).is_none(),
+        "{told}"
     );
     f.gesture(ids["mx:1:t0"], 7, "2", json!([2]));
     assert_eq!(tracks(&f)[1].sends[0].tap, Tap::PostFader);
 
     // an exclusive solo: the second track's lets go of the first's
     f.gesture(39, 8, "solo_exclusive", json!([]));
-    f.gesture(ids["mx:0:solo"], 9, "1", json!([1]));
-    f.gesture(ids["mx:1:solo"], 10, "1", json!([1]));
+    f.sets(&format!("track/{}/solo", a.0), 9, "1", json!([1]));
+    f.sets(&format!("track/{}/solo", b.0), 10, "1", json!([1]));
     let soloed: Vec<bool> = tracks(&f).iter().map(|t| t.soloed).collect();
     assert_eq!(soloed, [false, true, false]);
 
@@ -4199,17 +4246,7 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
 
     // a drag: the last row moved under the folder's header goes in
     let row = |id: clausters_document::NodeId| {
-        vec![
-            json!(id.0.to_string()),
-            json!(""),
-            json!(100),
-            json!(0),
-            json!(0),
-            json!(1),
-            json!(0),
-            json!(0),
-            json!(1),
-        ]
+        vec![json!(id.0.to_string()), json!(""), json!(100), json!(0)]
     };
     let rows: Vec<Value> = [folder.id, b, a, c].into_iter().flat_map(row).collect();
     let answered = f.gesture(40, 10, "tracks", Value::Array(rows));
@@ -4300,10 +4337,10 @@ fn links_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     assert_eq!(group.mix, MixLink::ALL.to_vec());
     let window = f.editor().clone().window(40, 41).to_string();
     assert!(window.contains(&format!(r#""id":{}"#, ids["mx:g0:gain"])));
-    f.gesture(ids["mx:1:level"], 6, "0.5", json!([0.5]));
+    f.sets(&format!("track/{}/gain", b.0), 6, "0.5", json!([0.5]));
     let levels: Vec<f64> = tracks(&f).iter().map(|t| t.level).collect();
     assert_eq!(levels, [0.5, 0.5, 1.0], "the member moved with it");
-    f.gesture(ids["mx:0:level"], 7, "0.25", json!([0.25]));
+    f.sets(&format!("track/{}/gain", a.0), 7, "0.25", json!([0.25]));
     assert_eq!(tracks(&f)[1].level, 0.25, "by the same ratio");
     f.import(json!({"verb": "undo"}));
     assert_eq!(tracks(&f)[1].level, 0.5, "one entry");
@@ -4332,7 +4369,7 @@ fn links_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
             .mix
             .contains(&MixLink::Gain)
     );
-    f.gesture(ids["mx:0:level"], 10, "1", json!([1.0]));
+    f.sets(&format!("track/{}/gain", a.0), 10, "1", json!([1.0]));
     assert_eq!(tracks(&f)[1].level, 0.5);
 
     // the same reverb on both: a control set on one is set on the other's,
@@ -4391,7 +4428,7 @@ fn links_and_a_vca_are_made_by_the_mixer_and_by_a_script() {
     f.gesture(40, 12, "marked", json!([box_of(&f, 2).0.to_string()]));
     f.gesture(39, 13, "quick_link", json!([{"tracks": [a.0, c.0]}]));
     assert!(f.editor().quick_link().is_some());
-    f.gesture(ids["mx:2:mute"], 14, "1", json!([1]));
+    f.sets(&format!("track/{}/mute", c.0), 14, "1", json!([1]));
     let muted: Vec<bool> = tracks(&f).iter().map(|t| t.muted).collect();
     assert_eq!(
         &muted[..3],
@@ -4749,7 +4786,7 @@ fn a_process_inserted_as_an_effect_is_a_render() {
 }
 
 /// One edit of the multitrack, as a script's handle applies it.
-fn edit(f: &mut Fixture, intent: Value) {
+fn edit(f: &mut Fixture, intent: Value) -> Ran {
     let edited = f.editing.start(
         f.member,
         &json!({"verb": "handle", "label": "edit", "call": {"verb": "apply", "intent": intent}}),
@@ -4758,6 +4795,7 @@ fn edit(f: &mut Fixture, intent: Value) {
         &mut f.ids,
     );
     assert!(matches!(edited.end, Some(Ok(_))), "{:?}", edited.end);
+    edited
 }
 
 /// **The timeline's verbs, by a script**: a track's timebase and automation
@@ -4934,21 +4972,13 @@ fn a_hand_in_touch_writes_the_curve_it_holds() {
             clausters_document::timebase::Second(at),
         )
     };
-    let hold = |f: &mut Fixture, seq: i64, at: u64, value: Option<f64>| {
-        ROLLING.set(Some(at));
-        let mut values = vec![json!(track.0.to_string()), json!("gain")];
-        values.extend(value.map(|v| json!(v)));
-        f.gesture(40, seq, "port_hold", Value::Array(values));
-    };
+    let gain = format!("track/{}/gain", track.0);
     // read: nothing written
-    hold(&mut f, 2, 48_000, Some(0.5));
-    hold(&mut f, 3, 96_000, None);
+    f.drags(&gain, 2, &[(Some(48_000), 0.5)], Some(96_000));
     assert_eq!(curve_at(&f, 1.5), 1.0, "read writes nothing");
     f.gesture(39, 4, "automation_touch", json!([{"tracks": [track.0]}]));
-    hold(&mut f, 5, 48_000, Some(0.5));
-    hold(&mut f, 6, 96_000, Some(0.25));
-    hold(&mut f, 7, 96_000, None);
-    ROLLING.set(None);
+    let steps = [(Some(48_000), 0.5), (Some(96_000), 0.25)];
+    f.drags(&gain, 5, &steps, Some(96_000));
     assert!(
         (curve_at(&f, 1.5) - 0.375).abs() < 1e-6,
         "{}",
@@ -4988,8 +5018,15 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
     tracks[0].automation.push(curve);
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
     f.gesture(39, 2, "toggle_panel:mixer", json!([]));
+    let gain = format!("track/{}/gain", track.0);
+    let param = f.editor().parameter(&gain);
+    assert_eq!(f.shown_by(ids["mx:0:level"]), param, "the fader");
     let window = f.editor().clone().window(40, 41);
-    let fader = find(&window, &|n| n["id"] == ids["mx:0:level"]).expect("a fader");
+    let headers = find(&window, &|n| n["id"] == 40).expect("the multitrack")["params"].clone();
+    let dial = json!([track.0.to_string(), "gain", param]);
+    let mut triples = headers.as_array().unwrap().chunks(3);
+    assert!(triples.any(|t| json!(t) == dial), "the header's: {headers}");
+    let fader = f.declares(&gain);
     assert!(fader["reads"].is_i64(), "it reads the curve's bus: {fader}");
     assert!(
         fader["default"].is_null(),
@@ -4997,12 +5034,8 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
     );
 
     f.gesture(39, 3, "automation_touch", json!([{"tracks": [track.0]}]));
-    ROLLING.set(Some(48_000));
-    f.gesture(ids["mx:0:level"], 4, "0.5", json!([0.5]));
-    ROLLING.set(Some(96_000));
-    f.gesture(ids["mx:0:level"], 5, "0.5", json!([0.5]));
-    f.gesture(ids["mx:0:level"], 6, "release", json!([]));
-    ROLLING.set(None);
+    let steps = [(Some(48_000), 0.5), (Some(96_000), 0.5)];
+    f.drags(&gain, 4, &steps, Some(96_000));
     assert_eq!(
         mt(&f).tracks[0].level,
         level,
@@ -5017,59 +5050,243 @@ fn a_fader_over_a_curve_holds_the_parameter_its_dial_shows() {
         "touch wrote the hold: {written}"
     );
 
-    // **the curve gone, the fader is told it reads no bus**: a correction
-    // sets only what it names, so one that left `reads` out would leave
-    // the fader on the bus it had
+    // **the curve gone, the parameter reads no bus** and is its own value
     let mut tracks = mt(&f).tracks;
     tracks[0].automation.clear();
     edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    let corrected = f.editor().mixer_corrections();
-    let fader = corrected
-        .iter()
-        .find(|c| c.widget == i64::from(ids["mx:0:level"]))
-        .expect("the fader corrected");
-    assert_eq!(fader.props.get("reads"), Some(&Value::Null), "{fader:?}");
-    assert_eq!(fader.props["value"], json!(level));
+    let fader = f.declares(&gain);
+    assert!(fader["reads"].is_null(), "{fader}");
+    assert_eq!(fader["value"], json!(level));
 }
 
-/// **A level that moved nothing is answered with what stands**, as one that
-/// did is: an answer that says no value took the one reported, so a step that
-/// repeats the last one leaves nothing to guess.
+/// **A value the document took is answered with none, and one it did not with
+/// what stands**: an answer that says no value took the one reported.
 #[test]
-fn a_fader_s_step_that_moves_nothing_is_told_where_it_stands() {
+fn a_value_is_stated_back_only_where_it_is_not_the_one_reported() {
     let mut f = Fixture::new();
     let measured = f.open("fader", 1);
     f.land(measured.run, Ok(()));
-    let ids = f.windowed(true);
+    f.windowed(true);
     f.drop(
         1,
         "sources",
         json!([{"source": 1, "seconds": 0.1}]),
         json!({"at": 0.0, "track": null}),
     );
-    f.gesture(39, 2, "toggle_panel:mixer", json!([]));
-    let fader = ids["mx:0:level"];
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let pan = format!("track/{track}/pan");
+    let id = f.editor().parameter(&pan);
     let mut said = |seq: i64, value: f64| -> Option<f64> {
-        let args = json!([fader, seq, f.editing.version, value]);
-        let ran = f.editing.start(
-            f.member,
-            &json!({"verb": "event", "addr": "/gui_event", "args": args}),
-            None,
-            &mut f.disk,
-            &mut f.ids,
-        );
+        let ran = f.gesture(id, seq, &value.to_string(), json!([value]));
         let effects = serde_json::to_value(&ran.effects).unwrap();
-        let answer = find(&effects, &|n| n["seq"] == seq)
-            .expect("an answer")
-            .clone();
+        let answer = find(&effects, &|n| n["seq"] == seq).expect("an answer");
         answer["corrections"]
             .as_array()?
             .iter()
-            .find(|c| c["widget"] == fader)?["props"]["value"]
+            .find(|c| c["widget"] == id)?["props"]["value"]
             .as_f64()
     };
-    assert_eq!(said(3, 0.5), Some(0.5));
-    assert_eq!(said(4, 0.5), Some(0.5), "and where it stays");
+    assert_eq!(said(3, 0.5), None, "taken");
+    assert_eq!(said(4, 0.5), None, "where it stands already");
+    assert_eq!(said(5, 3.0), Some(0.5), "refused: no place there");
+    assert_eq!(said(6, 0.75), None, "and taken again");
+}
+
+/// **A gesture is one entry of the history, whichever parameter it is on**: a
+/// track's level, a send, a box's level and an effect's control, each undone
+/// whole, and the one before it left.
+#[test]
+fn a_gesture_on_any_parameter_is_one_entry() {
+    use clausters_document::multitrack::ChainOwner;
+    let mut f = Fixture::new();
+    let measured = f.open("one entry", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let mt = |f: &Fixture| f.editor().multitrack().clone();
+    let track = mt(&f).tracks[0].id;
+    let region = mt(&f).tracks[0].take_lanes[0].regions[0].id;
+    f.gesture(
+        39,
+        2,
+        "new_bus",
+        json!([{"track": track.0, "name": "Verb"}]),
+    );
+    let owner = json!({"track": track.0});
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": owner, "def": "verb"}]),
+    );
+    f.gesture(39, 4, "toggle_panel:effects", json!([]));
+    f.gesture(39, 5, "show_effects", json!([{ "owner": owner }]));
+    f.gesture(39, 6, "toggle_panel:mixer", json!([]));
+    f.gesture(39, 7, "toggle_panel:inspector", json!([]));
+    f.gesture(40, 8, "marked", json!([region.0.to_string()]));
+    let effect = mt(&f).chain(ChainOwner::Track(track)).unwrap()[0].id;
+    let send = mt(&f).tracks[0].sends[0].id;
+    let mut seq = 10;
+    // the document without its version, which an undo moves on
+    let held = |f: &Fixture| (mt(f).tracks, mt(f).master);
+    for name in [
+        format!("track/{}/gain", track.0),
+        format!("track/{}/send/{send}/gain", track.0),
+        "held/40/level".to_string(),
+        format!("track/{}/fx/{effect}/room", track.0),
+        "master/gain".to_string(),
+    ] {
+        let start = held(&f);
+        f.drags(&name, seq, &[(None, 0.3), (None, 0.2), (None, 0.1)], None);
+        let first = held(&f);
+        assert_ne!(first, start, "{name} moved");
+        f.drags(&name, seq + 1, &[(None, 0.5), (None, 0.6)], None);
+        assert_ne!(held(&f), first);
+        f.import(json!({"verb": "undo"}));
+        assert_eq!(held(&f), first, "{name}: the second gesture whole");
+        f.import(json!({"verb": "undo"}));
+        assert_eq!(held(&f), start, "{name}: and the first");
+        seq += 2;
+    }
+}
+
+/// **What else is edited while a hand holds a fader stays**: a script moves
+/// another track between two steps of the drag, and what the hand does next
+/// is an entry of its own, since the script's came between.
+#[test]
+fn a_script_s_edit_during_a_drag_is_an_entry_between() {
+    let mut f = Fixture::new();
+    let measured = f.open("two writers", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(
+        1,
+        "sources",
+        items.clone(),
+        json!({"at": 0.0, "track": null}),
+    );
+    f.drop(2, "sources", items, json!({"at": 0.0, "track": null}));
+    let level = |f: &Fixture, k: usize| f.editor().multitrack().tracks[k].level;
+    let names: Vec<String> = f
+        .editor()
+        .multitrack()
+        .tracks
+        .iter()
+        .map(|t| format!("track/{}/gain", t.id.0))
+        .collect();
+    let before = level(&f, 0);
+    let held = f.editor().parameter(&names[0]);
+    f.gesture(held, 3, "begin", json!([7]));
+    f.gesture(held, 3, "0.5", json!([0.5]));
+    let values = json!({ (names[1].clone()): 0.25 });
+    edit(&mut f, json!({"intent": "setparameters", "values": values}));
+    f.gesture(held, 3, "0.4", json!([0.4]));
+    f.gesture(held, 3, "end", json!([7]));
+    assert_eq!((level(&f, 0), level(&f, 1)), (0.4, 0.25));
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(
+        (level(&f, 0), level(&f, 1)),
+        (0.5, 0.25),
+        "from the script on"
+    );
+    f.import(json!({"verb": "undo"}));
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(level(&f, 0), before);
+}
+
+/// **A hold is a hold to its end**: the curve under it deleted while the hand
+/// is down, what the hand does next edits nothing, and its end lets go of the
+/// parameter, which is the document's value.
+#[test]
+fn a_curve_deleted_under_a_hold_leaves_the_hold_one() {
+    let mut f = Fixture::new();
+    let measured = f.open("deleted", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id.0;
+    f.gesture(40, 2, "curve", json!([track.to_string(), "gain", 0.9]));
+    f.point_on_last_curve(3, 0.9);
+    let before = f.editor().multitrack().tracks[0].level;
+    let id = f.editor().parameter(&format!("track/{track}/gain"));
+    f.gesture(id, 4, "begin", json!([7]));
+    f.gesture(id, 4, "0.5", json!([0.5]));
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    tracks[0].automation.clear();
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(id, 4, "0.4", json!([0.4]));
+    let ran = f.gesture(id, 4, "end", json!([7]));
+    assert_eq!(f.editor().multitrack().tracks[0].level, before);
+    let said = serde_json::to_value(&ran.effects).unwrap();
+    let stands = find(&said, &|n| n["widget"] == id).expect("told where it stands");
+    assert_eq!(stands["props"]["value"], json!(before));
+    f.drags(&format!("track/{track}/gain"), 5, &[(None, 0.4)], None);
+    assert_eq!(
+        f.editor().multitrack().tracks[0].level,
+        0.4,
+        "the next edits"
+    );
+}
+
+/// **A parameter's value is stated once, under its own id**: every control of
+/// the window that shows one names it, and no correction of a panel states a
+/// value for a control that does.
+#[test]
+fn no_correction_states_the_value_of_a_control_that_shows_a_parameter() {
+    let mut f = Fixture::new();
+    let measured = f.open("once", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id.0;
+    let region = f.editor().multitrack().tracks[0].take_lanes[0].regions[0]
+        .id
+        .0;
+    let owner = json!({"track": track});
+    f.gesture(39, 2, "new_bus", json!([{"track": track, "name": "Verb"}]));
+    f.gesture(
+        39,
+        3,
+        "insert_effect",
+        json!([{"owner": owner, "def": "verb"}]),
+    );
+    for (seq, panel) in (4i64..).zip(["effects", "mixer", "inspector"]) {
+        f.gesture(39, seq, &format!("toggle_panel:{panel}"), json!([]));
+    }
+    f.gesture(39, 8, "show_effects", json!([{ "owner": owner }]));
+    f.gesture(40, 9, "marked", json!([region.to_string()]));
+    let window = f.editor().clone().window(40, 41);
+    let declared: Vec<i64> = window["params"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_i64().unwrap())
+        .collect();
+    let corrected = [
+        f.editor().mixer_corrections(),
+        f.editor().effects_corrections(),
+        f.editor().inspector_corrections(),
+    ]
+    .concat();
+    let mut shown = 0;
+    for correction in &corrected {
+        let Some(control) = find(&window, &|n| n["id"] == correction.widget) else {
+            continue;
+        };
+        for key in ["value", "index"] {
+            let Some(param) = control[key]["param"].as_i64() else {
+                continue;
+            };
+            assert!(declared.contains(&param), "{control} names a declared one");
+            assert!(correction.props.get(key).is_none(), "{correction:?}");
+            shown += 1;
+        }
+    }
+    assert!(shown >= 10, "{shown} controls were looked at");
 }
 
 /// **A track's write mode records a hand on its sends and its effects** as
@@ -5148,17 +5365,17 @@ fn a_write_mode_records_a_hold_on_a_send_and_an_effect() {
             clausters_document::timebase::Second(at),
         )
     };
-    let held = |f: &mut Fixture, id: i32, seq: i64, value: f64| {
-        ROLLING.set(Some(48_000));
-        f.gesture(id, seq, &value.to_string(), json!([value]));
-        ROLLING.set(Some(96_000));
-        f.gesture(id, seq + 1, &value.to_string(), json!([value]));
-        f.gesture(id, seq + 2, "release", json!([]));
-        ROLLING.set(None);
+    let held = |f: &mut Fixture, name: &str, seq: i64, value: f64| {
+        let steps = [(Some(48_000), value), (Some(96_000), value)];
+        f.drags(name, seq, &steps, Some(96_000));
     };
+    let room = format!("track/{}/fx/{effect}/room", track.0);
+    let level = format!("track/{}/send/{send}/gain", track.0);
+    assert_eq!(f.shown_by(ids["fx:ctl:0"]), f.editor().parameter(&room));
+    assert_eq!(f.shown_by(ids["mx:0:s0"]), f.editor().parameter(&level));
 
     f.gesture(39, 7, "automation_touch", json!([{"tracks": [track.0]}]));
-    held(&mut f, ids["fx:ctl:0"], 10, 0.5);
+    held(&mut f, &room, 10, 0.5);
     assert!(
         (curve_at(&f, &fx, false, 1.5) - 0.5).abs() < 1e-6,
         "the effect"
@@ -5167,7 +5384,7 @@ fn a_write_mode_records_a_hold_on_a_send_and_an_effect() {
         (curve_at(&f, &fx, false, 5.0) - 0.9).abs() < 1e-6,
         "after it"
     );
-    held(&mut f, ids["mx:0:s0"], 20, 0.5);
+    held(&mut f, &level, 20, 0.5);
     assert!(
         (curve_at(&f, &to_bus, false, 1.5) - 0.5).abs() < 1e-6,
         "the send"
@@ -5183,7 +5400,7 @@ fn a_write_mode_records_a_hold_on_a_send_and_an_effect() {
     );
 
     f.gesture(39, 30, "automation_trim", json!([{"tracks": [track.0]}]));
-    held(&mut f, ids["mx:0:s0"], 31, 0.25);
+    held(&mut f, &level, 31, 0.25);
     assert!(
         (curve_at(&f, &to_bus, true, 1.5) + 0.65).abs() < 1e-6,
         "an offset from the send's curve, at 0.9 there"
@@ -5251,20 +5468,27 @@ fn a_switch_over_a_curve_latches_while_it_plays() {
     );
     f.gesture(39, 5, "toggle_panel:mixer", json!([]));
     let window = f.editor().clone().window(40, 41);
-    for (name, kind) in [
-        ("fx:ctl:1", "toggle"),
-        ("fx:ctl:2", "choice"),
-        ("mx:0:mute", "toggle"),
-    ] {
-        let control = find(&window, &|n| n["id"] == ids[name]).expect("a switch");
-        assert_eq!(control["type"], kind);
-        assert!(control["reads"].is_i64(), "it reads its curve: {control}");
+    let on_effect = format!("track/{}/fx/{effect}", track.0);
+    let switches = [
+        ("fx:ctl:1", "toggle", format!("{on_effect}/freeze")),
+        ("fx:ctl:2", "choice", format!("{on_effect}/mode")),
+        ("mx:0:mute", "toggle", format!("track/{}/mute", track.0)),
+    ];
+    for (name, kind, parameter) in &switches {
+        let control = find(&window, &|n| n["id"] == ids[*name]).expect("a switch");
+        assert_eq!(control["type"], *kind);
+        assert_eq!(f.shown_by(ids[*name]), f.editor().parameter(parameter));
+        assert!(
+            f.declares(parameter)["reads"].is_i64(),
+            "it reads its curve"
+        );
     }
+    let params = switches.map(|(_, _, name)| f.editor().parameter(&name));
     let text = find(&window, &|n| n["id"] == ids["fx:val:1"]).expect("its text");
     assert_eq!(text["text"], "Curve");
 
     // stopped: refused, with the reason
-    let refused = f.gesture(ids["fx:ctl:1"], 6, "1", json!([1]));
+    let refused = f.gesture(params[0], 6, "1", json!([1]));
     assert!(
         json!(refused.effects)
             .to_string()
@@ -5277,9 +5501,9 @@ fn a_switch_over_a_curve_latches_while_it_plays() {
     // rolling, in touch: latched until the stop, written as steps
     f.gesture(39, 7, "automation_touch", json!([{"tracks": [track.0]}]));
     ROLLING.set(Some(48_000));
-    f.gesture(ids["fx:ctl:1"], 8, "1", json!([1]));
-    f.gesture(ids["fx:ctl:2"], 9, "2", json!([2.0]));
-    f.gesture(ids["mx:0:mute"], 10, "1", json!([1]));
+    f.gesture(params[0], 8, "1", json!([1]));
+    f.gesture(params[1], 9, "2", json!([2.0]));
+    f.gesture(params[2], 10, "1", json!([1]));
     assert_eq!(f.editor().latched().len(), 3, "each latched");
     ROLLING.set(Some(96_000));
     f.gesture(39, 11, "stop", json!([]));

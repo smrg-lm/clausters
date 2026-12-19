@@ -568,10 +568,9 @@ impl Multitrack {
             // **a control back at its default**, as a double click on it
             PORT_RESET => {
                 let (track, port) = rest.rsplit_once(':')?;
-                let row = self.tracks.iter_mut().find(|t| t.name == track)?;
+                let at = self.tracks.iter().position(|t| t.name == track)?;
                 let port = rows::DIAL_PORTS.iter().find(|p| **p == port)?;
-                rows::set_port(row, port, rows::port_default(port));
-                Some(self.tracks_event())
+                Some(self.write_port(at, port, rows::port_default(port), true))
             }
             // **a break-point removed**, as Ctrl and a click on it
             POINT_REMOVE => {

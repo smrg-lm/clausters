@@ -923,25 +923,30 @@ pub(crate) mod tests {
         );
     }
 
-    /// **A control that reads a bus keeps the window's picture.** Each of
+    /// **A control a bus drives keeps the window's picture.** Each of
     /// them drew into the picture, so a mixer with one fader over a curve
     /// drew its whole window on every tick in which a meter moved: thirty
     /// whole frames a second while it played. Drawn on its live layer, a
     /// tick that moved it asks for the live layers alone, and one that
     /// reads no bus stays in the picture.
     #[test]
-    fn a_control_that_reads_a_bus_draws_on_its_live_layer() {
+    fn a_control_a_bus_drives_draws_on_its_live_layer() {
         for control in [
-            r#"{"id":5,"type":"slider","reads":30}"#,
-            r#"{"id":5,"type":"knob","reads":30}"#,
-            r#"{"id":5,"type":"number","reads":30}"#,
-            r#"{"id":5,"type":"toggle","reads":30}"#,
-            r#"{"id":5,"type":"choice","options":["a","b"],"reads":30}"#,
+            r#"{"id":5,"type":"slider"}"#,
+            r#"{"id":5,"type":"knob"}"#,
+            r#"{"id":5,"type":"number"}"#,
+            r#"{"id":5,"type":"toggle"}"#,
+            r#"{"id":5,"type":"choice","options":["a","b"]}"#,
         ] {
-            let window = tree(&format!(
+            let mut window = tree(&format!(
                 r#"{{"type":"window","children":[
                     {{"id":4,"type":"meter","bus":2,"rate":"control"}}, {control}]}}"#
             ));
+            let drive = |window: &mut Widget, bus: Option<i32>| {
+                let shown = window.children[1].kind.as_element_mut();
+                shown.expect("an element").drive(None, bus);
+            };
+            drive(&mut window, Some(30));
             assert!(window.children[1].kind.needs().live, "{control}");
             let moved = Moved {
                 live: true,
@@ -952,12 +957,9 @@ pub(crate) mod tests {
                 TickFrame::Live,
                 "{control}"
             );
-            let free = tree(&format!(
-                r#"{{"type":"window","children":[{}]}}"#,
-                control.replace(r#""reads":30"#, r#""reads":null"#)
-            ));
+            drive(&mut window, None);
             assert!(
-                !free.children[0].kind.needs().live,
+                !window.children[1].kind.needs().live,
                 "{control} reading none"
             );
         }

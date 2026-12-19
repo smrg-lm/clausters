@@ -24,10 +24,14 @@
 //! - **a lock is respected** ([`super::lock::editable`]): a region whose lock
 //!   holds what a verb changes is left as it is, the others acted on.
 
+use clausters_core::graphs::mixer;
+
 use super::area::{self, Mint, Policies};
 use super::behaviour::Facet;
 use super::edit::MultitrackIntent;
+use super::effects::ChainOwner;
 use super::lock::{self, Held};
+use super::parameters::{Parameter, Values};
 use super::{Content, Lock, Matrix, Multitrack, Region, Timebase};
 use crate::timebase::Second;
 use crate::{NodeId, SourceId, SourceRef};
@@ -108,7 +112,7 @@ pub fn linked(multitrack: &Multitrack, ids: &[NodeId]) -> Vec<NodeId> {
 }
 
 /// The region with this id, to be edited.
-fn region_mut(multitrack: &mut Multitrack, id: NodeId) -> Option<&mut Region> {
+pub(super) fn region_mut(multitrack: &mut Multitrack, id: NodeId) -> Option<&mut Region> {
     multitrack
         .tracks
         .iter_mut()
@@ -811,15 +815,22 @@ pub fn normalize(
     target: f64,
 ) -> Edits {
     let all = reach(multitrack, ids, Held::Rest, false)?;
-    Ok(all
+    let values: Values = all
         .iter()
         .filter_map(|id| {
             let p = peak(*id).filter(|p| *p > 0.0)?;
             let level = target / p;
-            (region(multitrack, *id)?.level != level)
-                .then_some(MultitrackIntent::LevelRegion { region: *id, level })
+            (region(multitrack, *id)?.level != level).then(|| {
+                let gain = Parameter::strip(ChainOwner::Region(*id), mixer::GAIN);
+                (gain, Some(level))
+            })
         })
-        .collect())
+        .collect();
+    Ok(if values.is_empty() {
+        Vec::new()
+    } else {
+        vec![MultitrackIntent::SetParameters { values }]
+    })
 }
 
 /// **Each region reading `source`** (whose window reaches `duration` of

@@ -110,8 +110,7 @@ def gestures(multitrack, sources):
                                      {int(k): v for k, v in sources.items()})
     clips = list(props["clips"])
     clips[2] = float(clips[2]) + 4.0 * 48_000.0
-    tracks = list(props["tracks"])
-    tracks[5] = 0.25
+    tracks = [*props["tracks"], "new", "", 100, 1]
     points = list(props["points"])
     points[len(points) - 3] = 0.75
     # A sequence with no tempo map is one beat a second, so `rate` is the
@@ -140,7 +139,7 @@ def gestures(multitrack, sources):
           "rate": 480.0, "editable": True}),
         ("a box dragged four seconds along", "multitrack", "clips",
          {"values": clips, **multitrack_request}),
-        ("a fader moved", "multitrack", "tracks",
+        ("a track made by hand", "multitrack", "tracks",
          {"values": tracks, **multitrack_request}),
         ("a layer's break-point, on its box's own axis", "multitrack", "points",
          {"values": points, **multitrack_request}),

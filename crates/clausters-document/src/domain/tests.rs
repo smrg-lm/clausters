@@ -238,3 +238,18 @@ fn a_gesture_in_a_vocabulary_held_elsewhere_has_no_answer() {
     assert!(edit_all(TREE, &curve(&[0.0]), &[]).is_none());
     assert!(edit_all("nonsense", &curve(&[0.0]), &[]).is_none());
 }
+
+/// **What landed is said only where it is not what was asked**, however the
+/// client's language writes a whole number.
+#[test]
+fn an_edit_that_landed_as_asked_names_nothing_more() {
+    let state = Opaque(serde_json::json!({"version": 1, "master": {"level": 1.0}}));
+    for value in [serde_json::json!(2), serde_json::json!(2.0)] {
+        let payload = Opaque(serde_json::json!({
+            "intent": "setparameters", "values": {"master/gain": value}
+        }));
+        let edited = edit(MULTITRACK, &state, &payload).expect("a multitrack");
+        assert!(edited.applied, "{:?}", edited.reason);
+        assert_eq!(edited.effective, None);
+    }
+}

@@ -52,6 +52,7 @@ pub mod multitrack;
 pub mod notes;
 pub mod on_disk;
 pub mod panels;
+pub mod parameters;
 pub mod points;
 pub mod quitting;
 pub mod ruler;

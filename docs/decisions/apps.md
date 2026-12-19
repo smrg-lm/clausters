@@ -2581,9 +2581,10 @@ correcting every view each frame (a message per frame for what the
 segment already holds); lifting the map while a hand holds (the bus, the
 one place every view and a plugin read, would go on with the curve).
 
-**Consequence.** A control that shows a bus says when a hand lets go of
-it (`"release"`), and takes no wheel, key or paste, which have no
-let-go. A view with no engine behind it shows the document's value under
+**Consequence.** A control that shows a bus takes no wheel, key or paste,
+which have no let-go. *(2026-12-19: the controls no longer name a bus; the
+window declares the parameter and they name it, see "The window declares
+its document's parameters, and a gesture is decided as it begins".)* A view with no engine behind it shows the document's value under
 the curve. A send's level, the master's volume and pan in the strips and
 an effect's controls in the effects panel hold the same way, the shared
 effects component told by its holder how each control is reached; a
@@ -2620,11 +2621,43 @@ nowhere).
 **Consequence.** A `toggle` or a `choice` that reads a bus keeps the
 state a click set until the bus agrees with it, or for half a second,
 so the owner's answer is not drawn as a flicker and a refusal springs
-back. A switch's click reaches the owner as one more hold
-(`port_switch` from a header, the control's value from a strip or the
-effects panel), latched by the holder, which knows whether the transport
-rolls.
+back. A switch's click reaches the owner as one more hold, latched by
+the holder, which knows whether the transport rolls.
 
+
+## The window declares its document's parameters, and a gesture is decided as it begins (2026-12-19)
+
+**Context.** The application kept every view of a parameter together by
+correcting the widgets that showed it: each edit of a level sent the
+tracks' rows, the mixer's strips and the panels, every one with its value
+in it. An answer to a step the hand had already moved past carried that
+value to the control under the hand; a drag of a fader left an entry of
+the history for every step of it; and what each step meant (an edit, a
+hold over a curve, a refusal) was asked anew, so a curve deleted under a
+hold turned the rest of the drag into edits.
+
+**Decision.** The document names its parameters as text
+(`track/10/gain`), the window declares the ones it has a view of, and
+every control names its parameter and states no value. The application
+hears `begin`, values and `end` of a parameter whatever the view. At
+`begin` it decides what the gesture is and keeps that to `end`; its
+values are one entry. They are written by one small edit,
+`SetParameters`, whose links are counted from where each member stood as
+the gesture began. A solo and a solo safe, which are the mixer's rule and
+no port, are declared the same way and written as tracks.
+
+**Rejected.** *A separate fast road for a fader*, straight to the engine
+with the document told at the end: two writers of one value, which is the
+fault being removed. *Links counted from the step before*: a step the
+queue drops would lose its part of a relative move, and a member stopped
+at the end of its range would never come back. *The host minting the ids*:
+the application's parameters change with its document, on a thread of its
+own, so it has a range of the ids' space past the window's.
+
+**Consequence.** A correction says what is a widget's own (a label, an
+option, whether it is enabled) and never a value that a parameter has,
+which `no_correction_states_the_value_of_a_control_that_shows_a_parameter`
+reads off a window.
 
 ## A join renders a box no part can say, as that box read its window (2026-12-11)
 

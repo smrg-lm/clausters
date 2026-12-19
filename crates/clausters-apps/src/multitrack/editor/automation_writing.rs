@@ -30,7 +30,8 @@
 use super::*;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::nodes::{splice_points, value_at};
-use clausters_document::multitrack::target::{CurveTarget, Parameter, conformed};
+use clausters_document::multitrack::parameters::Parameter;
+use clausters_document::multitrack::target::{CurveTarget, conformed};
 use clausters_document::multitrack::{Automation, AutomationMode, Track};
 use clausters_document::timebase::Second;
 use clausters_document::{NodeId, Opaque, Point};

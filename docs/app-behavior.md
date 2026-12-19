@@ -268,16 +268,23 @@ code that keeps it lives.
   the same place on a knob as on a slider, since both read the port
   table's range by one rule. A parameter no curve drives is the
   document's value: a change from any view is an edit, and the window is
-  corrected with the tracks' rows as well as with the mixer; a double
-  click on any view puts it back at the default. A parameter a curve
+  told of the parameter, once, and of no control; a double click on any
+  view puts it back at the default. A parameter a curve
   drives is **its curve's bus**, what is heard, which every view reads
   (`reads`); a hand on any view holds it in the curve's node, so every
   other view follows the hand, and letting go gives it back to the curve.
   A switch (a mute, an effect's toggle or list) over a curve reads its
   bus too; it has no let-go, so a click **latches** it from there until
   the transport stops, and with the transport stopped the click is
-  refused, saying why. The application keeps which view shows which parameter, in one place
-  (`multitrack::editor::parameters`). *(Found 2026-12-10: a fader moved
+  refused, saying why. The window **declares** its parameters and its
+  controls name them (`multitrack::editor::parameters`), so no correction
+  states a value for a control that shows one. **A gesture is one entry**,
+  from the hand's first value to its letting go, and a run of notches of
+  the wheel on one parameter is one too. What a gesture is (an edit, a
+  hold, a refusal) is decided as it begins and kept to its end, even if
+  the curve is deleted meanwhile; and the members a link moves are counted
+  from where they stood as it began, so one that reached the end of its
+  range comes back with the hand. *(Found 2026-12-10: a fader moved
   in the mixer left the header's dial where it was; over a curve the
   dial read the curve and the fader the track's own value, 1 and 0.36.)*
   **A curve is made with no points, and showing one automates nothing.**

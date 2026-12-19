@@ -84,6 +84,11 @@ pub struct Edited {
     /// resend.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// **The payload as it landed**, where a rule added to it or moved it (a
+    /// mix link's members, a snap): what is recorded, so a redo does exactly
+    /// what was done. `None` where it is the payload itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effective: Option<Opaque>,
     /// The payload that puts the structure back -- read before the edit landed.
     /// `None` when the structure cannot describe it, which is what makes an
     /// edit unloggable rather than uninvertible.
@@ -132,6 +137,7 @@ pub fn edit(domain: &str, state: &Opaque, payload: &Opaque) -> Option<Edited> {
                 state: Opaque(serde_json::to_value(&multitrack).ok()?),
                 applied: applied.applied,
                 reason: applied.reason,
+                effective: landed(applied.applied, applied.effective, payload),
                 current,
             })
         }
@@ -216,7 +222,7 @@ pub fn edit_all(domain: &str, state: &Opaque, payloads: &[Opaque]) -> Option<Ges
             }
         }
         pairs.push(Pair {
-            forward: payload.clone(),
+            forward: edited.effective.unwrap_or_else(|| payload.clone()),
             backward: edited.current,
         });
         held = edited.state;
@@ -235,6 +241,11 @@ pub fn edit_all(domain: &str, state: &Opaque, payloads: &[Opaque]) -> Option<Ges
     })
 }
 
+/// The payload as it landed, where it did and it is not `payload` itself.
+fn landed(applied: bool, effective: Opaque, payload: &Opaque) -> Option<Opaque> {
+    (applied && !crate::same_json(&effective.0, &payload.0)).then_some(effective)
+}
+
 /// The two directions, in the order that makes them true: the inverse first.
 fn edited<E: Editable + Serialize>(structure: &mut E, payload: &Opaque) -> Option<Edited> {
     let current = structure.current(payload);
@@ -243,6 +254,7 @@ fn edited<E: Editable + Serialize>(structure: &mut E, payload: &Opaque) -> Optio
         state: Opaque(serde_json::to_value(&*structure).ok()?),
         applied: applied.applied,
         reason: applied.reason,
+        effective: landed(applied.applied, applied.effective, payload),
         current,
     })
 }

@@ -82,7 +82,7 @@ fn from_props(props: &Map<String, Value>) -> Choice {
         view: props.get("view").and_then(view_of).unwrap_or_default(),
         values: props.get("values").map(values_of).unwrap_or_default(),
         list_from: 0,
-        reads: props.get("reads").and_then(control::bus_of),
+        reads: None,
     }
 }
 
@@ -258,10 +258,6 @@ impl Element for Choice {
                 .is_some(),
             "label" => parse::set_label(&mut self.label, v),
             "text_size" => parse::set_size(&mut self.text_size, v),
-            "reads" => {
-                self.reads = control::bus_of(v);
-                v.is_null() || v.as_i64().is_some()
-            }
             _ => false,
         }
     }
@@ -279,8 +275,15 @@ impl Element for Choice {
         matches!(key, "index" | "value")
     }
 
-    fn controls(&self) -> Vec<Control> {
-        vec![Control::whole(Value::from(self.index), self.reads, false)]
+    fn control(&self) -> Option<Control> {
+        Some(Control {
+            value: Value::from(self.index),
+            continuous: false,
+        })
+    }
+
+    fn drive(&mut self, _part: Option<&ControlPart>, bus: Option<i32>) {
+        self.reads = bus;
     }
 
     /// It stands where its bus is: at the option that stands for it.
@@ -487,17 +490,18 @@ mod tests {
         assert_eq!(c.options, ["x", "y"]);
     }
 
-    /// **A choice that reads a bus** asks for it, and a reading of it is the
+    /// **A choice a bus drives** asks for it, and a reading of it is the
     /// option nearest it.
     #[test]
     fn a_choice_reads_the_option_its_bus_is_nearest_to() {
-        let c = from_props(&props(
-            r#"{"options": ["Room", "Hall", "Plate"], "values": [0, 0.5, 1], "reads": 3}"#,
+        let mut c = from_props(&props(
+            r#"{"options": ["Room", "Hall", "Plate"], "values": [0, 0.5, 1]}"#,
         ));
+        c.drive(None, Some(3));
         assert_eq!(c.needs().buses, vec![3]);
         assert_eq!(c.bus_value(None, 0.45), Value::from(1));
         assert_eq!(c.bus_value(None, 1.0), Value::from(2));
-        let plain = from_props(&props(r#"{"options": ["a", "b"], "reads": 3}"#));
+        let plain = from_props(&props(r#"{"options": ["a", "b"]}"#));
         assert_eq!(
             plain.bus_value(None, 7.0),
             Value::from(1),

@@ -73,7 +73,7 @@ pub struct Outcome {
     /// Where the position cursor was placed, in seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub locate: Option<f64>,
-    /// **A hand on a view of a parameter a curve drives**: the parameter,
+    /// **A gesture on a parameter a curve drives**: the parameter,
     /// the value it holds, or `None` as it lets go, and whether it is a
     /// switch's click, latched (`MultitrackEditor::hold`). The engine's,
     /// never a client's; boxed, since an outcome rides every turn and a
@@ -85,9 +85,8 @@ pub struct Outcome {
     /// engine's, never a client's.
     #[serde(skip)]
     pub plugin_editor: Option<(clausters_document::multitrack::ChainOwner, u64)>,
-    /// **The entry continues the one before it**: a hand on a plugin's own
-    /// editor has not let go, so its moves are one entry
-    /// (`MultitrackEditor::plugin_moved`).
+    /// **The entry continues the one before it**: a gesture on a parameter has
+    /// not ended, so its values are one entry ([`crate::parameters::Gestures`]).
     #[serde(skip)]
     pub continuing: bool,
     /// The selection a sweep left, in seconds.
@@ -229,6 +228,7 @@ impl Converse for MultitrackEditor {
         i32::try_from(widget).is_ok_and(|w| self.answers(w, tag))
             || self.close_form.is_some_and(|ids| ids.contains(widget))
             || self.dialogs.name(widget).is_some()
+            || self.named(widget).is_some()
     }
 
     fn asks_to_close(&self) -> bool {
@@ -326,10 +326,16 @@ impl Converse for MultitrackEditor {
         // **The list of the sources and its inspector, and a carry let go
         // over the tracks**: they name no data a gesture was made against,
         // so they are never stale either
+        // **And a parameter**, whose values are each what it is now
         if message.addr == "/gui_event" && message.owns && !message.is_window {
             let values = args.get(4..).unwrap_or_default();
-            let answered = match self
-                .mixer_event(message.widget, &message.tag, values, out)
+            let parameter = i32::try_from(message.widget)
+                .ok()
+                .and_then(|id| Some((id, self.named(message.widget)?)))
+                .filter(|_| self.has_document());
+            let answered = match parameter
+                .map(|(id, named)| self.parameter_event(id, &named, &message.tag, values, out))
+                .or_else(|| self.mixer_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.effects_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.arrange_event(message.widget, &message.tag, values, out))
             {
@@ -648,10 +654,13 @@ pub struct MultitrackEditor {
     /// The effects' panel's own state: the catalog it browses, the effect
     /// chosen, its page, the settings copied ([`crate::effects`]).
     fx: crate::effects::Effects,
-    /// **The gestures plugins' own editors are in**, by the effect's chain,
-    /// its id and the control: whether the gesture has moved yet, so its
-    /// moves after the first continue one entry.
-    plugin_gestures: HashMap<(clausters_document::multitrack::ChainOwner, u64, String), bool>,
+    /// **The gestures open on its parameters** ([`parameters`]): a hand's on
+    /// any view of one, a plugin's own editor's.
+    gestures: crate::parameters::Gestures<parameters::What>,
+    /// The ids its parameters have at the host, and the structure they are
+    /// asked for under.
+    parameter_ids: crate::parameters::Ids,
+    structure: i64,
     /// The effects the last sound left out, by holder and id.
     fx_unplayed: Vec<(String, u64)>,
     /// **Whether the mixer is shown**, under the tracks ([`mixer_panel`]).
@@ -689,7 +698,7 @@ pub struct MultitrackEditor {
     passes: Vec<automation_writing::Pass>,
     /// **The switches a hand latched over their curves** while the
     /// transport rolls, let go as it stops ([`automation_writing`]).
-    latched: Vec<clausters_document::multitrack::target::Parameter>,
+    latched: Vec<clausters_document::multitrack::parameters::Parameter>,
     /// Whether the arrangement's panel is shown ([`arrange_panel`]).
     arrange_panel: bool,
     /// Which row each of its lists has chosen.
@@ -1039,7 +1048,9 @@ impl MultitrackEditor {
             inspector_panel: false,
             effects_panel: false,
             fx_owner: clausters_document::multitrack::ChainOwner::Master,
-            plugin_gestures: HashMap::new(),
+            gestures: crate::parameters::Gestures::default(),
+            parameter_ids: crate::parameters::Ids::default(),
+            structure: 0,
             fx: crate::effects::Effects {
                 editors: true,
                 ..Default::default()
@@ -2630,6 +2641,7 @@ impl MultitrackEditor {
         self.ruler = Some(ruler);
         let held = self.dialogs.dialogs(dialogs::forms());
         let mut def = self.composed(widget, ruler, held.as_deref(), super::window);
+        def["params"] = Value::Array(self.declared());
         for (key, value) in self.own_props() {
             set_on(&mut def, widget, &key, &value);
         }
@@ -2728,6 +2740,7 @@ impl MultitrackEditor {
     /// **One payload of a history step**, applied to the multitrack -- the inverse
     /// of an edit this editor recorded, or the edit again.
     pub fn apply(&mut self, payload: &Value) -> Applied {
+        self.gestures.interrupted();
         let mut out = Applied {
             minted: minted(payload),
             ..Applied::default()
@@ -2748,6 +2761,7 @@ impl MultitrackEditor {
     /// per payload that moved anything, each with the multitrack as the
     /// whole step left it; none when the step was refused.
     pub fn apply_step(&mut self, payloads: &[Value]) -> Vec<Applied> {
+        self.gestures.interrupted();
         let state = serde_json::to_value(&*self.multitrack()).ok().map(Opaque);
         let loads: Vec<Opaque> = payloads.iter().cloned().map(Opaque).collect();
         let Some(gesture) = state.and_then(|state| domain::edit_all(MULTITRACK, &state, &loads))
@@ -2785,7 +2799,8 @@ impl MultitrackEditor {
         if self.has_document() && !self.observes_document() {
             return Answer::Silent;
         }
-        let mut corrections = Vec::new();
+        // the parameters first: the views after them name them
+        let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
         for widget in [self.widget, self.ruler].into_iter().flatten() {
             corrections.extend(self.resync(i64::from(widget)));
         }
@@ -2839,7 +2854,7 @@ impl MultitrackEditor {
     ) -> T {
         // read before the multitrack is held, since it reads it too
         let lanes = self.lanes_shown();
-        let reads = self.header_reads();
+        let params = self.header_params();
         let multitrack = self.multitrack();
         let tempo = projection::tempo_map(&multitrack);
         let table = self.sources_table();
@@ -2859,7 +2874,7 @@ impl MultitrackEditor {
             link: self.link,
             cursor: self.cursor,
             meters: &self.meters,
-            reads: &reads,
+            params: &params,
             transport: self.transport,
             title: &self.title,
             size: self.size,
@@ -2901,6 +2916,9 @@ impl MultitrackEditor {
         let Ok(id) = i32::try_from(widget) else {
             return Vec::new();
         };
+        if let Some(named) = self.named(widget) {
+            return self.stands(&named);
+        }
         let props = self.props(id);
         if props.is_empty() {
             return Vec::new();
@@ -3453,6 +3471,7 @@ impl MultitrackEditor {
             Drawn::Owner => self.picture(id),
         });
         let marks = self.ruler_marks();
+        let worths = self.worths();
         // **The gesture lands whole or not at all** (`domain::edit_all`): an
         // edit of it refused leaves the multitrack as it was, and the window
         // is handed back what it should be drawing, with the reason.
@@ -3470,13 +3489,13 @@ impl MultitrackEditor {
         // an answer that says no value took the one reported: the panels,
         // and what a hand drew over of the multitrack
         if !moved {
-            let mut corrections = match (drawn, before, self.widget) {
-                (Drawn::Hand, Some(before), Some(id)) => vec![Correction {
+            let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
+            if let (Drawn::Hand, Some(before), Some(id)) = (drawn, before, self.widget) {
+                corrections.push(Correction {
                     widget: i64::from(id),
                     props: Value::Object(before),
-                }],
-                _ => Vec::new(),
-            };
+                });
+            }
             corrections.extend(self.panels_corrections());
             return (None, corrections);
         }
@@ -3507,6 +3526,7 @@ impl MultitrackEditor {
             })
             .collect();
         if !legs.is_empty() {
+            self.gestures.interrupted();
             out.record = Some(Record { label, legs });
         }
         out.version += 1;
@@ -3522,7 +3542,8 @@ impl MultitrackEditor {
         // sends the whole picture after this turn, these props with it, and a
         // second push here would only repeat them.
         let resent = self.told.as_ref().is_some_and(|told| *told != self.names());
-        let mut corrections = match (resent, before, self.widget) {
+        let mut corrections = self.parameters_moved(&worths);
+        let picture = match (resent, before, self.widget) {
             (false, Some(before), Some(id)) => {
                 let after = match drawn {
                     Drawn::Hand => self.derived(id),
@@ -3539,6 +3560,7 @@ impl MultitrackEditor {
             }
             _ => Vec::new(),
         };
+        corrections.extend(picture);
         // the markers and the sections the ruler names, when the edit moved
         // them: by a verb as much as by a hand on the strip
         if self.ruler_marks() != marks {
@@ -3559,26 +3581,23 @@ impl MultitrackEditor {
 
     /// **The window as the multitrack stands**, its panels included.
     fn standing(&mut self) -> Vec<Correction> {
-        let mut corrections = self
-            .widget
-            .map_or_else(Vec::new, |id| self.resync(i64::from(id)));
+        let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
+        if let Some(id) = self.widget {
+            corrections.extend(self.resync(i64::from(id)));
+        }
         corrections.extend(self.panels_corrections());
         corrections
     }
 
     /// **The props of the multitrack the owner works out rather than the hand
-    /// draws**: the tracks' strips, which the mixer moves as much as the
-    /// headers do, the curve layers and every curve's points, a box's fade
+    /// draws**: the curve layers and every curve's points, a box's fade
     /// envelope among them -- whose crossfade the edit writes from where the
     /// boxes beside it are, which no gesture on the box draws -- and the
     /// curve regions, which a verb makes and no hand draws.
     fn derived(&self, widget: i32) -> Map<String, Value> {
         let picture = self.picture(widget);
-        // `tracks`: a track's level, pan, width, mute and solo, which the
-        // headers' dials and switches draw, moved by the mixer's strip as by
-        // the header itself -- one control in two places; `reads`: the bus
-        // each dial over a curve reads, which a curve made or gone moves;
-        // `folders`, `folder_sums` and `boxless`: what holds which track and
+        // `tracks`: the rows, with whether each one's curves are shown;
+        // `params`: the parameter each header's control shows; `folders`, `folder_sums` and `boxless`: what holds which track and
         // which plays no regions, which a header dragged into a group or out
         // of one changes by where it lands (`routing::contain_by_place`)
         [
@@ -3586,7 +3605,7 @@ impl MultitrackEditor {
             "folders",
             "folder_sums",
             "boxless",
-            "reads",
+            "params",
             "layers",
             "points",
             "curve_regions",
@@ -3684,23 +3703,6 @@ impl MultitrackEditor {
                 let secs = self.secs_at(number(&values[0]));
                 self.cursor = secs;
                 out.locate = Some(secs);
-            }
-            // Heard, and never written: the curve takes the parameter back when
-            // the hand lets go.
-            "port_hold" => {
-                let text = |i: usize| values.get(i).map(crate::turn::text).unwrap_or_default();
-                if let Ok(track) = text(0).parse() {
-                    let value = values.get(2).map(|v| number(v) as f32);
-                    self.hold(parameters::track_port(track, &text(1)), value, out);
-                }
-            }
-            // a click on a header's switch a curve drives: latched, or refused
-            "port_switch" => {
-                let text = |i: usize| values.get(i).map(crate::turn::text).unwrap_or_default();
-                if let (Ok(track), Some(value)) = (text(0).parse(), values.get(2)) {
-                    let parameter = parameters::track_port(track, &text(1));
-                    self.switch(parameter, number(value) as f32, out);
-                }
             }
             "selection" => {
                 let at = |i: usize| values.get(i).map_or(0.0, |v| self.secs_at(number(v)));
@@ -5492,39 +5494,46 @@ mod tests {
         assert!(matches!(out.answer, Some(Answer::Ack { seq: 2, .. })));
     }
 
+    /// The editor with track 10's `port` under a curve, and its parameter's id.
+    fn under_curve(port: &str) -> (MultitrackEditor, i64) {
+        let ed = editor();
+        let mut curve = clausters_document::multitrack::Automation::new(
+            NodeId(900),
+            clausters_document::Opaque(json!({ "port": port })),
+        );
+        curve.points = vec![clausters_document::Point {
+            at: clausters_document::timebase::Second(0.0),
+            value: 0.0,
+            data: clausters_document::Opaque::none(),
+        }];
+        ed.multitrack().tracks[0].automation.push(curve);
+        let id = ed.parameter(&format!("track/10/{port}"));
+        (ed, i64::from(id))
+    }
+
     /// **A hand on a control over a curve is heard and never written**: it asks
     /// the playback to hold the parameter, and nothing reaches the history.
     #[test]
     fn a_hand_held_parameter_is_no_edit() {
-        let mut ed = editor();
+        let (mut ed, id) = under_curve("gain");
         let before = ed.multitrack().clone();
-        let held = ed.event(
-            &event(
-                41,
-                2,
-                1,
-                "port_hold",
-                vec![json!("10"), json!("gain"), json!(0.5)],
-            ),
-            1,
-        );
+        let parameter = || "track/10/gain".parse().unwrap();
+        ed.event(&event(id, 2, 1, "begin", vec![json!(7)]), 1);
+        let held = ed.event(&event(id, 3, 1, "0.5", vec![json!(0.5)]), 1);
         assert_eq!(
             held.hold.as_deref(),
             Some(&Held {
-                parameter: parameters::track_port(10, "gain"),
+                parameter: parameter(),
                 value: Some(0.5),
                 latch: false,
             })
         );
         assert!(!held.changed && held.record.is_none());
-        let gone = ed.event(
-            &event(41, 3, 1, "port_hold", vec![json!("10"), json!("gain")]),
-            1,
-        );
+        let gone = ed.event(&event(id, 4, 1, "end", vec![json!(7)]), 1);
         assert_eq!(
             gone.hold.as_deref(),
             Some(&Held {
-                parameter: parameters::track_port(10, "gain"),
+                parameter: parameter(),
                 value: None,
                 latch: false,
             })
@@ -5532,26 +5541,17 @@ mod tests {
         assert_eq!(*ed.multitrack(), before);
     }
 
-    /// **A click on a header's switch a curve drives is latched**: a
-    /// `port_switch` is a hold that latches, and no edit.
+    /// **A click on a switch a curve drives is latched**: a hold that latches,
+    /// and no edit.
     #[test]
-    fn a_header_switch_over_a_curve_is_latched_and_no_edit() {
-        let mut ed = editor();
+    fn a_switch_over_a_curve_is_latched_and_no_edit() {
+        let (mut ed, id) = under_curve("mute");
         let before = ed.multitrack().clone();
-        let switched = ed.event(
-            &event(
-                41,
-                2,
-                1,
-                "port_switch",
-                vec![json!("10"), json!("mute"), json!(1.0)],
-            ),
-            1,
-        );
+        let switched = ed.event(&event(id, 2, 1, "1", vec![json!(1.0)]), 1);
         assert_eq!(
             switched.hold.as_deref(),
             Some(&Held {
-                parameter: parameters::track_port(10, "mute"),
+                parameter: "track/10/mute".parse().unwrap(),
                 value: Some(1.0),
                 latch: true,
             })

@@ -877,7 +877,7 @@ multitrack saved in beats, before this, is converted when it is read.
 
 The multitrack has an edit vocabulary of its own, and every change made through
 its objects is one of its verbs: a region's place is `placeregion`, its length
-and window `trimregion`, its fades `faderegion`, its level `levelregion`, a
+and window `trimregion`, its fades `faderegion`, a
 curve's points
 `setautomation` and whether it is shown `showautomation`, a marker
 `setmarker`. The same vocabulary is reached as data
@@ -941,8 +941,10 @@ Seventeen verbs, in three groups. What a **track** is: `settracks` (the tracks
 now, whole — adding, removing and reordering are one verb, because all three
 say the same thing) and `setactivetakelane`, which is comping's one verb. What a
 **region** is: `settakelane` (a take lane's regions, whole), `placeregion`, `trimregion`,
-`splitregion`, `joinregions`, `faderegion` and `levelregion` (its level, the top
-of its fade envelope). What the **multitrack** holds:
+`splitregion`, `joinregions` and `faderegion`. What a **parameter** is worth, a
+track's, a region's, a send's, an effect's or the master's: `setparameters`, the
+values by name (`"track/10/gain"`, `"region/7/pan"`, `"track/10/fx/1/room"`,
+`"master/gain"`). What the **multitrack** holds:
 `setautomation`, `showautomation` (one curve shown or hidden, which a
 reopened multitrack keeps), `setmarker`, `removemarker`, `setrange` (the loop
 or the punch span), `settempomap`, `setmetermap` and `setdefaults` (what a

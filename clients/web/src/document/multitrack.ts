@@ -490,20 +490,13 @@ export class Master {
         return { ...((this.#multitrack.write().master as Extra | undefined) ?? {}) };
     }
 
-    #set(name: string, value: number, fallback: number, label: string): void {
-        const master = this.#written();
-        if (value === fallback) delete master[name];
-        else master[name] = value;
-        this.#multitrack.editIntent({ intent: "setmaster", master }, label);
-    }
-
     /** **Its fader**, as a linear gain: the last stage of every track. */
     get level(): number {
         return num(this.#written().level ?? 1);
     }
 
     set level(value: number) {
-        this.#set("level", Number(value), 1, "set the master's level");
+        this.#multitrack.setParameter("master/gain", value, "set the master's level");
     }
 
     /** Its balance, `-1` to `1`, over a stereo master. */
@@ -512,7 +505,7 @@ export class Master {
     }
 
     set pan(value: number) {
-        this.#set("pan", Number(value), 0, "set the master's pan");
+        this.#multitrack.setParameter("master/pan", value, "set the master's pan");
     }
 
     /**
@@ -1271,6 +1264,11 @@ export class Region extends Held {
         this.owner.editIntent(intent, "fade a region");
     }
 
+    /** Sets `port` of its strip, alone. */
+    #parameter(port: string, value: number | boolean, label: string): void {
+        this.owner.setParameter(`region/${this.ident}/${port}`, value, label);
+    }
+
     /** What a reader calls it -- a label, never a second identity. */
     get name(): string | undefined {
         return this.#fields().name as string | undefined;
@@ -1286,7 +1284,7 @@ export class Region extends Held {
     }
 
     set muted(value: boolean) {
-        this.#write("muted", Boolean(value), "mute a region");
+        this.#parameter("mute", Boolean(value), "mute a region");
     }
 
     /**
@@ -1299,10 +1297,7 @@ export class Region extends Held {
     }
 
     set level(value: number) {
-        this.owner.editIntent(
-            { intent: "levelregion", region: this.ident, level: Number(value) },
-            "set a region's level",
-        );
+        this.#parameter("gain", value, "set a region's level");
     }
 
     /**
@@ -1338,7 +1333,7 @@ export class Region extends Held {
     }
 
     set pan(value: number) {
-        this.#write("pan", Number(value), "pan a region");
+        this.#parameter("pan", value, "pan a region");
     }
 
     /** The color its box is drawn in, as a CSS color; `null` is the track's. */
@@ -1706,6 +1701,11 @@ export class Track extends Held {
         }, label);
     }
 
+    /** Sets `port` of its strip, alone. */
+    #parameter(port: string, value: number | boolean, label: string): void {
+        this.owner.setParameter(`track/${this.ident}/${port}`, value, label);
+    }
+
     /** What a reader calls it. */
     get name(): string | undefined {
         return this.found(true).name as string | undefined;
@@ -1721,7 +1721,7 @@ export class Track extends Held {
     }
 
     set muted(value: boolean) {
-        this.#set("muted", Boolean(value), "mute a track");
+        this.#parameter("mute", Boolean(value), "mute a track");
     }
 
     /**
@@ -1742,7 +1742,7 @@ export class Track extends Held {
     }
 
     set level(value: number) {
-        this.#set("level", Number(value), "set a track's level");
+        this.#parameter("gain", value, "set a track's level");
     }
 
     /**
@@ -1926,7 +1926,7 @@ export class Track extends Held {
     }
 
     set pan(value: number) {
-        this.#set("pan", Number(value), "set a track's pan");
+        this.#parameter("pan", value, "set a track's pan");
     }
 
     /**
@@ -1938,7 +1938,7 @@ export class Track extends Held {
     }
 
     set width(value: number) {
-        this.#set("width", Number(value), "set a track's width");
+        this.#parameter("width", value, "set a track's width");
     }
 
     /**
@@ -2659,6 +2659,17 @@ export class Multitrack implements CurveHolder {
         if (window !== null && answer.applied) window.forward(intent, label, (answer as { current?: unknown }).current);
         if (!answer.applied && answer.reason) throw new Error(`clausters: ${answer.reason}`);
         return answer;
+    }
+
+    /**
+     * One parameter set to `value`, by its name in the document
+     * (`"track/10/gain"`, `"region/7/pan"`, `"master/gain"`): what each holds
+     * and nothing else of its owner, as a hand on its control sets it.
+     *
+     * @internal
+     */
+    setParameter(name: string, value: number | boolean, label: string): void {
+        this.editIntent({ intent: "setparameters", values: { [name]: Number(value) } }, label);
     }
 
     /** The tracks as written. @internal */

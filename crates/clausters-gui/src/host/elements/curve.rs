@@ -593,8 +593,11 @@ impl Element for Curve {
     }
 
     /// Every break-point of it is one value, set and reported whole.
-    fn controls(&self) -> Vec<Control> {
-        vec![Control::whole(self.points_value(), None, false)]
+    fn control(&self) -> Option<Control> {
+        Some(Control {
+            value: self.points_value(),
+            continuous: false,
+        })
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {

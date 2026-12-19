@@ -432,8 +432,11 @@ impl Element for Text {
         Some("value")
     }
 
-    fn controls(&self) -> Vec<Control> {
-        vec![Control::whole(Value::from(self.value.clone()), None, false)]
+    fn control(&self) -> Option<Control> {
+        Some(Control {
+            value: Value::from(self.value.clone()),
+            continuous: false,
+        })
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {

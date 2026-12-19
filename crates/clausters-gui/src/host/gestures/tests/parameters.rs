@@ -269,6 +269,15 @@ impl BusSource for Bus {
     }
 }
 
+/// A window whose owner answers for parameter 50, over bus 7, of the control
+/// `json` is.
+fn driven(value: f64, json: &str) -> Host {
+    host_from(&format!(
+        r#"{{"type":"window","answers":true,"params":[
+            {{"id":50,"value":{value},"reads":7,"answers":1}}],"children":[{json}]}}"#
+    ))
+}
+
 /// One tick of window 1 with the bus at `value`, some blocks on.
 fn tick(host: &mut Host, bus: &Bus, value: f32, blocks: f64) -> Moved {
     let (_, clock) = bus.at();
@@ -283,13 +292,13 @@ fn tick(host: &mut Host, bus: &Bus, value: f32, blocks: f64) -> Moved {
 #[test]
 fn a_control_that_reads_a_bus_waits_for_a_reading_after_the_answer() {
     let bus = Bus::new();
-    let mut host = answering(r#"{"id":10,"type":"knob","value":0.2,"reads":7}"#);
+    let mut host = driven(0.2, r#"{"id":10,"type":"knob","value":{"param":50}}"#);
     assert!(tick(&mut host, &bus, 0.75, 10.0).live, "on its live layer");
     near(&shown(&host, 10, "value"), 0.75);
     assert_eq!(tick(&mut host, &bus, 0.75, 10.0), Moved::default());
     // what its owner states is under the bus, and is what is kept of it
     let set = vec![
-        OscType::Int(10),
+        OscType::Int(50),
         OscType::String("value".into()),
         OscType::Float(0.25),
     ];
@@ -306,7 +315,7 @@ fn a_control_that_reads_a_bus_waits_for_a_reading_after_the_answer() {
     tick(&mut host, &bus, 0.5, 10.0);
     assert_eq!(shown(&host, 10, "value"), hand, "the hand's");
     let released = g.release(&mut host, &ctx, x, y + 20.0);
-    assert!(has_emit_tag(&released, 10, "release"));
+    assert!(has_emit_tag(&released, 50, "end"));
     tick(&mut host, &bus, 0.5, 10.0);
     assert_eq!(shown(&host, 10, "value"), hand, "not answered yet");
     answer(&mut host, &[], stamp(&released), from());
@@ -318,7 +327,7 @@ fn a_control_that_reads_a_bus_waits_for_a_reading_after_the_answer() {
 
     // with nothing driving it, it stands at what is stated
     let set = vec![
-        OscType::Int(10),
+        OscType::Int(50),
         OscType::String("reads".into()),
         OscType::Int(-1),
     ];
@@ -331,14 +340,14 @@ fn a_control_that_reads_a_bus_waits_for_a_reading_after_the_answer() {
 #[test]
 fn a_switch_over_a_bus_stands_where_a_click_left_it() {
     let bus = Bus::new();
-    let mut host = answering(r#"{"id":10,"type":"toggle","value":0,"reads":7}"#);
+    let mut host = driven(0.0, r#"{"id":10,"type":"toggle","value":{"param":50}}"#);
     tick(&mut host, &bus, 1.0, 10.0);
     assert_eq!(shown(&host, 10, "value"), json!(true));
     let (mut g, ctx) = (Gestures::default(), ctx());
     let r = placed_rect(&host, &ctx, 10);
     let at = (f64::from(r.x + 8.0), f64::from(r.y + r.h * 0.5));
-    let clicked = g.press(&mut host, &ctx, at.0, at.1);
-    g.release(&mut host, &ctx, at.0, at.1);
+    let mut clicked = g.press(&mut host, &ctx, at.0, at.1);
+    clicked.extend(g.release(&mut host, &ctx, at.0, at.1));
     for _ in 0..40 {
         tick(&mut host, &bus, 1.0, 10.0);
     }
@@ -361,15 +370,12 @@ fn a_report_says_what_it_is_to_a_queue() {
     let (x, y) = middle(&host, 10);
     let turned = g.wheel(&mut host, &ctx, x, y, 1.0);
     let about = host.outbox.borrow().about(stamp(&turned));
-    assert!(
-        matches!(&about, Waiting::State(key) if key.id == 10),
-        "{about:?}"
-    );
+    assert!(matches!(&about, Waiting::State(10)), "{about:?}");
     let r = placed_rect(&host, &ctx, 11);
     let at = (f64::from(r.x + 8.0), f64::from(r.y + r.h * 0.5));
     let clicked = g.press(&mut host, &ctx, at.0, at.1);
     let about = host.outbox.borrow().about(stamp(&clicked));
-    assert!(matches!(&about, Waiting::Act(Some(key)) if key.id == 11));
+    assert!(matches!(&about, Waiting::Act(Some(11))));
     let verb = host.stamp(1, 1);
     assert_eq!(host.outbox.borrow().about(verb), Waiting::Act(None));
 }

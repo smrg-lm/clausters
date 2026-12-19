@@ -246,13 +246,16 @@ pub enum MultitrackIntent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fade_out: Option<Fade>,
     },
-    /// **A region's level**, a linear gain: the top of its fade trapezoid,
-    /// raised and lowered by a hand, or set by a script.
-    LevelRegion {
-        /// The region.
-        region: NodeId,
-        /// Its level.
-        level: f64,
+    /// **Parameters, each set to a value**: a fader, a send's level, a
+    /// region's pan, a control of an effect, by name ([`super::parameters`]).
+    ///
+    /// Several at once because what a hand moves may be several: a member of
+    /// a mix link moved moves the others in the same edit, and what is
+    /// recorded names them all, so one undo puts each back where it was.
+    SetParameters {
+        /// Each parameter's value; `None` for an effect's control at its
+        /// def's default.
+        values: super::parameters::Values,
     },
     /// What an automation curve holds now, whole.
     ///
@@ -408,7 +411,7 @@ impl MultitrackIntent {
             Self::SplitRegion { .. } => "splitregion",
             Self::JoinRegions { .. } => "joinregions",
             Self::FadeRegion { .. } => "faderegion",
-            Self::LevelRegion { .. } => "levelregion",
+            Self::SetParameters { .. } => "setparameters",
             Self::SetAutomation { .. } => "setautomation",
             Self::ShowAutomation { .. } => "showautomation",
             Self::SetMarker { .. } => "setmarker",
@@ -441,8 +444,7 @@ impl MultitrackIntent {
             Self::PlaceRegion { region, .. }
             | Self::TrimRegion { region, .. }
             | Self::SplitRegion { region, .. }
-            | Self::FadeRegion { region, .. }
-            | Self::LevelRegion { region, .. } => Some(*region),
+            | Self::FadeRegion { region, .. } => Some(*region),
             Self::JoinRegions { into, .. } => Some(*into),
             Self::SetAutomation { automation, .. } | Self::ShowAutomation { automation, .. } => {
                 Some(*automation)
@@ -450,6 +452,7 @@ impl MultitrackIntent {
             Self::SetMarker { marker, .. } | Self::RemoveMarker { marker } => Some(*marker),
             Self::SetEffects { owner, .. } => owner.id(),
             Self::SetTracks { .. }
+            | Self::SetParameters { .. }
             | Self::SetRange { .. }
             | Self::SetBuses { .. }
             | Self::SetLinks { .. }
@@ -505,7 +508,7 @@ impl MultitrackIntent {
             Self::SetActiveTakeLane { .. }
             | Self::PlaceRegion { .. }
             | Self::FadeRegion { .. }
-            | Self::LevelRegion { .. }
+            | Self::SetParameters { .. }
             | Self::SetAutomation { .. }
             | Self::ShowAutomation { .. }
             | Self::SetMarker { .. }
@@ -543,7 +546,7 @@ pub fn apply(
     against: &Against,
     rules: &Rules,
 ) -> Outcome<MultitrackIntent> {
-    // **A linked track's chain is the tracks'** (`links::restated`)
+    // **What a mix link carries is of the edit** (`links::restated`)
     let restated = super::links::restated(multitrack, intent);
     let intent = restated.as_ref().unwrap_or(intent);
     if against.is_stated() && against.version != multitrack.version {
@@ -653,9 +656,7 @@ fn edit(
             fade_in,
             fade_out,
         } => fade_region(multitrack, *region, fade_in.as_ref(), fade_out.as_ref()),
-        MultitrackIntent::LevelRegion { region, level } => {
-            level_region(multitrack, *region, *level)
-        }
+        MultitrackIntent::SetParameters { values } => super::parameters::set(multitrack, values),
         MultitrackIntent::SetAutomation { automation, points } => {
             set_automation(multitrack, *automation, points)
         }
@@ -745,13 +746,9 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
             let (_, lane, _) = multitrack.locate(*regions.first()?)?;
             take_lane_state(multitrack, lane.id)
         }
-        MultitrackIntent::LevelRegion { region, .. } => {
-            let (_, _, held) = multitrack.locate(*region)?;
-            Some(MultitrackIntent::LevelRegion {
-                region: *region,
-                level: held.level,
-            })
-        }
+        MultitrackIntent::SetParameters { values } => Some(MultitrackIntent::SetParameters {
+            values: super::parameters::held(multitrack, values)?,
+        }),
         MultitrackIntent::FadeRegion { region, .. } => {
             let (_, _, held) = multitrack.locate(*region)?;
             Some(MultitrackIntent::FadeRegion {
@@ -1230,31 +1227,6 @@ fn join_regions(
     Outcome::changed(stated)
 }
 
-fn level_region(
-    multitrack: &mut Multitrack,
-    region: NodeId,
-    level: f64,
-) -> Outcome<MultitrackIntent> {
-    let stated = MultitrackIntent::LevelRegion { region, level };
-    if !level.is_finite() || level < 0.0 {
-        return Outcome::refused(stated, "a level is a gain of zero or more");
-    }
-    let Some(held) = multitrack
-        .tracks
-        .iter_mut()
-        .flat_map(|t| t.take_lanes.iter_mut())
-        .flat_map(|l| l.regions.iter_mut())
-        .find(|r| r.id == region)
-    else {
-        return Outcome::refused(stated, "no such region");
-    };
-    if held.level == level {
-        return Outcome::unchanged(stated);
-    }
-    held.level = level;
-    Outcome::changed(stated)
-}
-
 fn fade_region(
     multitrack: &mut Multitrack,
     region: NodeId,
@@ -1641,6 +1613,9 @@ pub fn intent_of(payload: &Opaque) -> Option<MultitrackIntent> {
 /// right for them -- a run of tempo adjustments is also one thing the person
 /// did.
 pub fn coalesce_key(intent: &MultitrackIntent) -> String {
+    if let MultitrackIntent::SetParameters { values } = intent {
+        return format!("{}:{}", intent.kind(), super::parameters::key(values));
+    }
     match intent.subject() {
         Some(id) => format!("{}:{}", intent.kind(), id.0),
         None => intent.kind().to_string(),

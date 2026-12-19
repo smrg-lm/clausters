@@ -39,13 +39,6 @@ pub struct TrackRow {
     pub label: String,
     /// How thick the track is, in logical pixels.
     pub height: f32,
-    /// Silenced. Carried, never interpreted.
-    pub mute: bool,
-    /// Soloed. Carried, never interpreted -- what a solo does to *other* tracks
-    /// is the mixer's rule and the client's.
-    pub solo: bool,
-    /// The fader, over `[0, 1]`.
-    pub gain: f32,
     /// **Whether this track's automation rows are shown.**
     ///
     /// Carried, never interpreted: which rows there are is the `curves` prop's
@@ -53,29 +46,97 @@ pub struct TrackRow {
     /// statement a *track* makes about them -- the header's toggle -- and it is a
     /// field of the track because that is the row the toggle is drawn on.
     pub curves: bool,
-    /// The image, `-1..1`. Carried, never interpreted: which stage it lands
-    /// on is the strip's.
-    pub pan: f32,
-    /// How wide the image is, `0..2`.
-    pub width: f32,
+    /// **The controls its header has**, one a port, each a view of a declared
+    /// parameter; none for a port the `params` prop names no parameter for.
+    pub ports: [Option<Port>; PORTS.len()],
+}
+
+/// **The ports a header may be the control of**: the strip's, in the order of
+/// its table, and its solo.
+pub const PORTS: [&str; 5] = [
+    clausters_core::graphs::mixer::GAIN,
+    clausters_core::graphs::mixer::PAN,
+    clausters_core::graphs::mixer::WIDTH,
+    clausters_core::graphs::mixer::MUTE,
+    SOLO,
+];
+
+/// The port a header's solo is the control of: the mixer's rule and no strip's.
+pub const SOLO: &str = "solo";
+
+/// **One control of a header, as a view of a parameter.**
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Port {
+    /// The parameter it shows.
+    pub param: i32,
+    /// The value it was last told while nothing drove it.
+    pub value: f32,
+    /// What it shows over the bus that drives it.
+    pub live: Option<f32>,
+    /// That bus.
+    pub bus: Option<i32>,
+}
+
+impl Port {
+    /// A view of `param` that was told nothing yet.
+    pub fn new(param: i32, value: f32) -> Self {
+        Self {
+            param,
+            value,
+            live: None,
+            bus: None,
+        }
+    }
+
+    /// What it shows.
+    pub fn shown(&self) -> f32 {
+        self.live.unwrap_or(self.value)
+    }
+
+    /// Shows `value`, over the bus that drives it or as its own.
+    pub fn show(&mut self, value: f32) {
+        match self.bus {
+            Some(_) => self.live = Some(value),
+            None => self.value = value,
+        }
+    }
+
+    /// `bus` drives it from now on, or nothing does.
+    pub fn drive(&mut self, bus: Option<i32>) {
+        if self.bus != bus {
+            self.bus = bus;
+            self.live = None;
+        }
+    }
 }
 
 impl TrackRow {
+    /// Its control of `port`, where its header has one.
+    pub fn port(&self, port: &str) -> Option<&Port> {
+        self.ports[PORTS.iter().position(|p| *p == port)?].as_ref()
+    }
+
+    /// [`Self::port`], to be told something.
+    pub fn port_mut(&mut self, port: &str) -> Option<&mut Port> {
+        self.ports[PORTS.iter().position(|p| *p == port)?].as_mut()
+    }
+
+    /// Whether the switch `port` is on, as its own value says.
+    pub fn is_on(&self, port: &str) -> bool {
+        self.port(port).is_some_and(|p| p.value >= 0.5)
+    }
+
     /// A track of this name, at the default thickness the caller gives.
     pub fn new(name: impl Into<String>, height: f32) -> Self {
         Self {
             name: name.into(),
             label: String::new(),
             height,
-            mute: false,
-            solo: false,
-            gain: 1.0,
             // **Shown unless something says otherwise.** A row a multitrack drew is
             // a row a multitrack meant to be seen, and whether a *curve* is drawn is
             // the `hidden` set's answer, not this one's.
             curves: true,
-            pan: 0.0,
-            width: 1.0,
+            ports: [None; PORTS.len()],
         }
     }
 
@@ -267,17 +328,12 @@ pub fn layers_json(layers: &[Curve]) -> Value {
 /// The inverse of the prop's parse, so what a `/gui_query` reports is what a
 /// `/gui_set` would take -- the contract every non-scalar on this wire keeps.
 pub fn tracks_json(tracks: &[TrackRow]) -> Value {
-    let mut out = Vec::with_capacity(tracks.len() * 9);
+    let mut out = Vec::with_capacity(tracks.len() * 4);
     for l in tracks {
         out.push(Value::from(l.name.clone()));
         out.push(Value::from(l.label.clone()));
         out.push(Value::from(l.height));
-        out.push(Value::from(i64::from(l.mute)));
-        out.push(Value::from(i64::from(l.solo)));
-        out.push(Value::from(l.gain));
         out.push(Value::from(i64::from(l.curves)));
-        out.push(Value::from(l.pan));
-        out.push(Value::from(l.width));
     }
     Value::Array(out)
 }
@@ -340,21 +396,19 @@ mod tests {
         assert_eq!(extent(&[]), 0.0);
     }
 
-    /// The two lists report independently: a fader moved resends the tracks and
-    /// not every clip, which is the whole reason they are two.
+    /// The two lists report independently: a track resized resends the tracks
+    /// and not every clip, which is the whole reason they are two.
     #[test]
     fn each_list_reports_as_a_set_take_would_read_it() {
         let mut tracks = tracks();
-        tracks[0].gain = 0.5;
-        tracks[0].mute = true;
+        tracks[0].curves = false;
 
         let Value::Array(written) = tracks_json(&tracks) else {
             panic!("an array");
         };
-        assert_eq!(written.len(), 18, "nine per track");
+        assert_eq!(written.len(), 8, "four per track");
         assert_eq!(written[0], Value::from("noise"));
-        assert_eq!(written[3], Value::from(1), "muted");
-        assert_eq!(written[5], Value::from(0.5));
+        assert_eq!(written[3], Value::from(0), "its curves hidden");
 
         let Value::Array(written) = clips_json(&clips()) else {
             panic!("an array");

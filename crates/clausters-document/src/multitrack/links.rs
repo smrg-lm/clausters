@@ -17,9 +17,10 @@
 //!   the same offset when the set is **relative** (a fader or a send by the
 //!   same ratio, the same decibels; a pan by the same amount) and to the same
 //!   value when it is absolute, a parameter always to the same value. It is a
-//!   rule of the edit that states the tracks (`SetTracks`), so a hand and a
-//!   script moving one member move the others alike, in one entry; a chain
-//!   set on a member whose inserts are shared is stated as the tracks
+//!   rule of the edits that state a track's mix (`SetParameters`, and
+//!   `SetTracks` where the tracks are stated whole), so a hand and a script
+//!   moving one member move the others alike, in one entry; a chain set on
+//!   a member whose inserts are shared is stated as the tracks
 //!   ([`restated`]).
 //! - **A VCA** ([`LinkSet::vca`]): a track with no audio whose fader, mute and
 //!   curve scale its members' gain **without moving their faders**. It has no
@@ -36,6 +37,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
+use super::edit::MultitrackIntent;
 use super::{Extra, Multitrack, Track};
 use crate::NodeId;
 
@@ -257,21 +259,22 @@ pub fn linked_regions(
 /// and to its value when it is absolute. Sets are taken in order, so a track
 /// in two sets carries a move on.
 pub fn propagate(before: &Multitrack, after: Vec<Track>) -> Vec<Track> {
-    propagate_sets(before, after, before.links.iter())
+    propagate_sets(&before.tracks, after, before.links.iter())
 }
 
 /// [`propagate`] over a quick link: a set the window holds and the document
 /// does not.
 pub fn propagate_quick(before: &Multitrack, after: Vec<Track>, quick: &LinkSet) -> Vec<Track> {
-    propagate_sets(before, after, std::iter::once(quick))
+    propagate_sets(&before.tracks, after, std::iter::once(quick))
 }
 
-fn propagate_sets<'a>(
-    before: &Multitrack,
+/// [`propagate`] over `sets`, from the tracks as they were.
+pub(super) fn propagate_sets<'a>(
+    before: &[Track],
     mut after: Vec<Track>,
     sets: impl Iterator<Item = &'a LinkSet>,
 ) -> Vec<Track> {
-    let old = |id: NodeId| before.track(id);
+    let old = |id: NodeId| before.iter().find(|t| t.id == id);
     for set in sets.filter(|s| s.active && !s.mix.is_empty()) {
         for attr in &set.mix {
             // the member that moved it, and how
@@ -396,11 +399,13 @@ fn carry(track: &mut Track, attr: MixLink, was: &Track, now: &Track, relative: b
 /// over a track that an active set sharing [`MixLink::Inserts`] links to
 /// another track is stated as the tracks, with that chain, so the carry is
 /// [`propagate`]'s one rule and an undo puts back every chain it moved.
+///
+/// **And parameters stated with the ones a link carries**: a member's fader,
+/// pan, mute, send or control set sets the others' in the same edit
+/// ([`super::parameters`]).
+///
 /// `None` for any other edit, which is stated as it is.
-pub fn restated(
-    multitrack: &Multitrack,
-    intent: &super::edit::MultitrackIntent,
-) -> Option<super::edit::MultitrackIntent> {
+pub fn restated(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<MultitrackIntent> {
     restated_by(multitrack, intent, multitrack.links.iter())
 }
 
@@ -408,18 +413,22 @@ pub fn restated(
 /// does not.
 pub fn restated_quick(
     multitrack: &Multitrack,
-    intent: &super::edit::MultitrackIntent,
+    intent: &MultitrackIntent,
     quick: &LinkSet,
-) -> Option<super::edit::MultitrackIntent> {
+) -> Option<MultitrackIntent> {
     restated_by(multitrack, intent, std::iter::once(quick))
 }
 
 fn restated_by<'a>(
     multitrack: &Multitrack,
-    intent: &super::edit::MultitrackIntent,
+    intent: &MultitrackIntent,
     mut sets: impl Iterator<Item = &'a LinkSet>,
-) -> Option<super::edit::MultitrackIntent> {
-    let super::edit::MultitrackIntent::SetEffects {
+) -> Option<MultitrackIntent> {
+    if let MultitrackIntent::SetParameters { values } = intent {
+        let values = super::parameters::linked(multitrack, values, sets)?;
+        return Some(MultitrackIntent::SetParameters { values });
+    }
+    let MultitrackIntent::SetEffects {
         owner: super::ChainOwner::Track(id),
         effects,
     } = intent
@@ -437,7 +446,7 @@ fn restated_by<'a>(
     }
     let mut tracks = multitrack.tracks.clone();
     tracks.iter_mut().find(|t| t.id == *id)?.effects = effects.clone();
-    Some(super::edit::MultitrackIntent::SetTracks { tracks })
+    Some(MultitrackIntent::SetTracks { tracks })
 }
 
 #[cfg(test)]

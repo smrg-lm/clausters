@@ -483,6 +483,9 @@ pub struct Editing {
     /// they wait on ([`crate::file`]).
     files: file_runs::FileRuntimes,
     version: i64,
+    /// The ids its windows' parameters have at the host
+    /// ([`crate::parameters::Ids`]).
+    parameters: crate::parameters::Ids,
     seats: Vec<Seat>,
     /// The most bytes of takes only the history holds, when there is a limit.
     bytes: Option<u64>,
@@ -547,6 +550,7 @@ impl Editing {
             import_ends: Default::default(),
             files: Default::default(),
             version: FIRST_VERSION,
+            parameters: crate::parameters::Ids::default(),
             seats: Vec::new(),
             bytes: None,
             sessions: Default::default(),
@@ -914,6 +918,9 @@ impl Editing {
             Order::Own => histories.focus(object, &domain),
             Order::OwnNamed(key) => histories.own(object, key, &domain),
         };
+        if let Member::Multitrack(editor) = &mut member {
+            editor.share_parameters(self.parameters.clone(), structure.0 as i64);
+        }
         self.seats.push(Seat {
             member,
             structure,

@@ -389,18 +389,19 @@ pan or a send's level puts it back at its default: unity, or the centre.
 
 **A parameter is one value wherever it is shown.** A track's volume is
 its header's dial, its strip's fader and the curve in its lane, and all
-three stand at one value. Where a curve moves the parameter, the dial and
-the fader follow the curve as it plays; a hand on either holds the
-parameter at its value, the other follows the hand, and letting go gives
-it back to the curve (a track in *Touch* or *Latch* writes what the hand
-did). A send's level, an effect's control and the master's volume and pan
-work the same way, and a track's mode writes what a hand does to its
-sends and to the effects of its chain. A switch over a curve (a mute, an
-effect's on/off or a list of its modes) follows the curve too, and has
-nothing to let go of: a click while the multitrack plays holds it at the
-new value until the transport stops, written as a step where the track's
-mode writes; with the transport stopped it is refused, and the status
-line says why.
+three stand at one value. However long you drag one, **one Undo puts it
+back** where the drag began, with the tracks a link moved along. Where a
+curve moves the parameter, the dial and the fader follow the curve as it
+plays; a hand on either holds the parameter at its value, the other
+follows the hand, and letting go gives it back to the curve (a track in
+*Touch* or *Latch* writes what the hand did). A send's level, an
+effect's control and the master's volume and pan work the same way, and
+a track's mode writes what a hand does to its sends and to the effects
+of its chain. A switch over a curve (a mute, an effect's on/off or a
+list of its modes) follows the curve too, and has nothing to let go of:
+a click while the multitrack plays holds it at the new value until the
+transport stops, written as a step where the track's mode writes; with
+the transport stopped it is refused, and the status line says why.
 
 **Every control of a strip names itself**: resting the pointer on one shows
 what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to

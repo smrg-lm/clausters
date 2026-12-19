@@ -12,15 +12,13 @@
 //! multitrack. What the panel shows (its page, the routing grid) and the
 //! solo's mode are the window's and enter no history.
 
+use super::parameters::{SAFE, SOLO};
 use super::*;
-use clausters_core::graphs::mixer::{
-    GAIN, MUTE, PAN,
-    ports::{Domain, strip_port},
-};
+use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
+use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::picture;
 use clausters_document::multitrack::routing::{self, mint_send};
-use clausters_document::multitrack::target::Parameter;
 use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
 
 /// The mixer, View > Mixer.
@@ -258,6 +256,21 @@ struct Args {
 /// One widget of the mixer: its name, its type and its props.
 pub(super) type Shown = (String, &'static str, Map<String, Value>);
 
+/// What the mixer's widgets are made from: each track of the page with the
+/// sends its strip shows, how many strips there are, and the routing's.
+type Layout = (Vec<(u64, Vec<u64>)>, usize, Vec<Option<NodeId>>);
+
+/// A strip's switch: its part, its words, its tip and the port of the track
+/// it shows.
+type Switch = (&'static str, &'static str, &'static str, &'static str);
+
+/// **A strip's switches**, in the order they stand; a VCA's has the first two.
+const SWITCHES: [Switch; 3] = [
+    ("mute", "M", "Mute", MUTE),
+    ("solo", "S", "Solo", SOLO),
+    ("safe", "Safe", "Solo safe", SAFE),
+];
+
 pub(super) fn props(pairs: &[(&str, Value)]) -> Map<String, Value> {
     pairs
         .iter()
@@ -281,12 +294,6 @@ fn bus_labels(buses: &[Bus]) -> Vec<String> {
 /// A fader's or a knob's range, as the strip's table states it.
 fn range(port: &str) -> (f64, f64) {
     strip_port(port).map_or((0.0, 1.0), |p| (p.min, p.max))
-}
-
-/// **What a double click on a control of `port` puts back**: the strip's
-/// table's initial, the value a track starts at (unity, the centre).
-fn initial(port: &str) -> f64 {
-    strip_port(port).map_or(0.0, |p| p.initial)
 }
 
 impl MultitrackEditor {
@@ -427,7 +434,6 @@ impl MultitrackEditor {
         let labels = bus_labels(&buses);
         let (gain_min, gain_max) = range(GAIN);
         let (pan_min, pan_max) = range(PAN);
-        let (gain_default, pan_default) = (initial(GAIN), initial(PAN));
         let fx_text = |effects: &[clausters_document::multitrack::Effect]| {
             if effects.is_empty() {
                 "No effects".to_string()
@@ -481,31 +487,29 @@ impl MultitrackEditor {
         out.push((
             format!("{MASTER}:pan"),
             "knob",
-            self.viewing(
-                &Parameter::strip(ChainOwner::Master, PAN),
-                props(&[
-                    ("label", json!("Pan")),
-                    ("min", json!(pan_min)),
-                    ("max", json!(pan_max)),
-                    ("value", json!(master.pan)),
-                    ("default", json!(pan_default)),
-                ]),
-            ),
+            props(&[
+                ("label", json!("Pan")),
+                ("min", json!(pan_min)),
+                ("max", json!(pan_max)),
+                (
+                    "value",
+                    self.shows_port(Parameter::strip(ChainOwner::Master, PAN)),
+                ),
+            ]),
         ));
         out.push((
             format!("{MASTER}:level"),
             "slider",
-            self.viewing(
-                &Parameter::strip(ChainOwner::Master, GAIN),
-                props(&[
-                    ("vertical", json!(1)),
-                    ("tip", json!("Level")),
-                    ("min", json!(gain_min)),
-                    ("max", json!(gain_max)),
-                    ("value", json!(master.level)),
-                    ("default", json!(gain_default)),
-                ]),
-            ),
+            props(&[
+                ("vertical", json!(1)),
+                ("tip", json!("Level")),
+                ("min", json!(gain_min)),
+                ("max", json!(gain_max)),
+                (
+                    "value",
+                    self.shows_port(Parameter::strip(ChainOwner::Master, GAIN)),
+                ),
+            ]),
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
@@ -558,6 +562,15 @@ impl MultitrackEditor {
         };
         for (n, (_, track)) in self.mixer_page().into_iter().enumerate() {
             let at = |part: &str| strip_name(n, part);
+            let switched = |track: &Track, (part, label, tip, port): &Switch| -> Shown {
+                let shown = Parameter::strip(ChainOwner::Track(track.id), *port);
+                let toggle = props(&[
+                    ("label", json!(label)),
+                    ("tip", json!(tip)),
+                    ("value", self.shows_port(shown)),
+                ]);
+                (at(part), "toggle", toggle)
+            };
             out.push((
                 at("name"),
                 "label",
@@ -568,33 +581,18 @@ impl MultitrackEditor {
                 out.push((
                     at("level"),
                     "slider",
-                    self.viewing(
-                        &Parameter::strip(ChainOwner::Track(track.id), GAIN),
-                        props(&[
-                            ("vertical", json!(1)),
-                            ("tip", json!("Level")),
-                            ("min", json!(gain_min)),
-                            ("max", json!(gain_max)),
-                            ("value", json!(picture::level_of(&track))),
-                            ("default", json!(gain_default)),
-                        ]),
-                    ),
+                    props(&[
+                        ("vertical", json!(1)),
+                        ("tip", json!("Level")),
+                        ("min", json!(gain_min)),
+                        ("max", json!(gain_max)),
+                        (
+                            "value",
+                            self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN)),
+                        ),
+                    ]),
                 ));
-                for (part, label, tip, on) in [
-                    ("mute", "M", "Mute", track.muted),
-                    ("solo", "S", "Solo", track.soloed),
-                ] {
-                    let toggle = props(&[
-                        ("label", json!(label)),
-                        ("tip", json!(tip)),
-                        ("value", json!(u8::from(on))),
-                    ]);
-                    out.push((
-                        at(part),
-                        "toggle",
-                        self.switch_viewing(&track, part, toggle),
-                    ));
-                }
+                out.extend(SWITCHES[..2].iter().map(|switch| switched(&track, switch)));
                 continue;
             }
             let input = track.feed.bus().and_then(bus_index).map_or(0, |i| i + 1);
@@ -621,16 +619,15 @@ impl MultitrackEditor {
                 out.push((
                     send_name(n, k),
                     "knob",
-                    self.viewing(
-                        &Parameter::send(track.id, send.id, GAIN),
-                        props(&[
-                            ("label", json!(format!("To {to}"))),
-                            ("min", json!(gain_min)),
-                            ("max", json!(gain_max)),
-                            ("value", json!(send.level)),
-                            ("default", json!(gain_default)),
-                        ]),
-                    ),
+                    props(&[
+                        ("label", json!(format!("To {to}"))),
+                        ("min", json!(gain_min)),
+                        ("max", json!(gain_max)),
+                        (
+                            "value",
+                            self.shows_port(Parameter::send(track.id, send.id, GAIN)),
+                        ),
+                    ]),
                 ));
                 let tap = TAPS.iter().position(|(_, t)| *t == send.tap).unwrap_or(2);
                 out.push((
@@ -646,31 +643,29 @@ impl MultitrackEditor {
             out.push((
                 at("pan"),
                 "knob",
-                self.viewing(
-                    &Parameter::strip(ChainOwner::Track(track.id), PAN),
-                    props(&[
-                        ("label", json!("Pan")),
-                        ("min", json!(pan_min)),
-                        ("max", json!(pan_max)),
-                        ("value", json!(track.pan)),
-                        ("default", json!(pan_default)),
-                    ]),
-                ),
+                props(&[
+                    ("label", json!("Pan")),
+                    ("min", json!(pan_min)),
+                    ("max", json!(pan_max)),
+                    (
+                        "value",
+                        self.shows_port(Parameter::strip(ChainOwner::Track(track.id), PAN)),
+                    ),
+                ]),
             ));
             out.push((
                 at("level"),
                 "slider",
-                self.viewing(
-                    &Parameter::strip(ChainOwner::Track(track.id), GAIN),
-                    props(&[
-                        ("vertical", json!(1)),
-                        ("tip", json!("Level")),
-                        ("min", json!(gain_min)),
-                        ("max", json!(gain_max)),
-                        ("value", json!(picture::level_of(&track))),
-                        ("default", json!(gain_default)),
-                    ]),
-                ),
+                props(&[
+                    ("vertical", json!(1)),
+                    ("tip", json!("Level")),
+                    ("min", json!(gain_min)),
+                    ("max", json!(gain_max)),
+                    (
+                        "value",
+                        self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN)),
+                    ),
+                ]),
             ));
             let (bus, channels) = self.meter_of(track.id.0);
             out.push((at("meter"), "meter", meter(bus, channels)));
@@ -688,22 +683,7 @@ impl MultitrackEditor {
                     ("tip", json!("Meter point")),
                 ]),
             ));
-            for (part, label, tip, on) in [
-                ("mute", "M", "Mute", track.muted),
-                ("solo", "S", "Solo", track.soloed),
-                ("safe", "Safe", "Solo safe", track.solo_safe),
-            ] {
-                let toggle = props(&[
-                    ("label", json!(label)),
-                    ("tip", json!(tip)),
-                    ("value", json!(u8::from(on))),
-                ]);
-                out.push((
-                    at(part),
-                    "toggle",
-                    self.switch_viewing(&track, part, toggle),
-                ));
-            }
+            out.extend(SWITCHES.iter().map(|switch| switched(&track, switch)));
             let goes = reaches.get(&track.id).copied().flatten();
             let output = goes.and_then(bus_index).map_or(0, |i| i + 1);
             out.push((
@@ -749,58 +729,23 @@ impl MultitrackEditor {
         out
     }
 
-    /// **A control over `parameter`**, with what every view of it shows:
-    /// over a parameter a curve drives, it reads the curve's bus (`reads`)
-    /// and has no default, since a hand on it holds the parameter rather
-    /// than setting it ([`Self::hold`]). **Both are said either way**, a
-    /// bus or `null`: a correction sets only the props it names, so a
-    /// control whose curve is gone would go on reading the bus it had.
-    fn viewing(&self, parameter: &Parameter, mut props: Map<String, Value>) -> Map<String, Value> {
-        match self.reads(parameter) {
-            Some(bus) => {
-                props.insert("reads".into(), json!(bus));
-                props.insert("default".into(), Value::Null);
-            }
-            None => {
-                props.insert("reads".into(), Value::Null);
-            }
+    /// **The parameters the mixer shows that no header does**, while one of its
+    /// bands is: the master's, and each strip's of the page's solo safe and
+    /// sends.
+    pub(super) fn mixer_parameters(&self) -> Vec<Parameter> {
+        if !self.mixer_shown_at_all() {
+            return Vec::new();
         }
-        props
-    }
-
-    /// **A strip's toggle `part` of `track`**, as a view of the parameter
-    /// it is: a mute over a curve reads the curve's bus.
-    fn switch_viewing(
-        &self,
-        track: &Track,
-        part: &str,
-        props: Map<String, Value>,
-    ) -> Map<String, Value> {
-        match part {
-            "mute" => self.viewing(&Parameter::strip(ChainOwner::Track(track.id), MUTE), props),
-            _ => props,
+        let mut out = vec![
+            Parameter::strip(ChainOwner::Master, PAN),
+            Parameter::strip(ChainOwner::Master, GAIN),
+        ];
+        for (_, track) in self.mixer_page() {
+            out.push(Parameter::strip(ChainOwner::Track(track.id), SAFE));
+            let sends = track.sends.iter().take(SENDS);
+            out.extend(sends.map(|send| Parameter::send(track.id, send.id, GAIN)));
         }
-    }
-
-    /// **The parameter a strip's control is a view of**: `who`'s (`m` the
-    /// master, a number a strip of the page) `part`; `None` for a part that
-    /// is no parameter.
-    fn strip_parameter(&self, who: &str, part: &str) -> Option<Parameter> {
-        let port = |part: &str| match part {
-            "pan" => Some(PAN),
-            "level" => Some(GAIN),
-            "mute" => Some(MUTE),
-            _ => None,
-        };
-        if who == "m" {
-            return Some(Parameter::strip(ChainOwner::Master, port(part)?));
-        }
-        let (_, track) = self.mixer_page().get(who.parse::<usize>().ok()?)?.clone();
-        if let Some(k) = part.strip_prefix('s') {
-            let send = track.sends.get(k.parse::<usize>().ok()?)?;
-            return Some(Parameter::send(track.id, send.id, GAIN));
-        }
-        Some(Parameter::strip(ChainOwner::Track(track.id), port(part)?))
+        out
     }
 
     /// The tracks that are a VCA's.
@@ -961,20 +906,17 @@ impl MultitrackEditor {
         if !self.mixer_shown_at_all() || !self.has_document() {
             return Vec::new();
         }
-        self.mixer_shown()
-            .into_iter()
-            .filter_map(|(name, _, props)| {
-                Some(Correction {
-                    widget: i64::from(*self.dialogs.ids.get(&name)?),
-                    props: Value::Object(props),
-                })
-            })
-            .collect()
+        super::parameters::stated_apart(
+            self.mixer_shown()
+                .into_iter()
+                .filter_map(|(name, _, props)| Some((*self.dialogs.ids.get(&name)?, props)))
+                .collect(),
+        )
     }
 
     /// **The tracks a mixer's edit leaves**, `edit` applied to track `id`:
     /// one `SetTracks`.
-    fn tracks_with(&self, id: NodeId, edit: impl FnOnce(&mut Track)) -> Option<Value> {
+    pub(super) fn tracks_with(&self, id: NodeId, edit: impl FnOnce(&mut Track)) -> Option<Value> {
         let mut tracks = self.multitrack().tracks.clone();
         edit(tracks.iter_mut().find(|t| t.id == id)?);
         serde_json::to_value(MultitrackIntent::SetTracks { tracks }).ok()
@@ -1014,14 +956,14 @@ impl MultitrackEditor {
 
     /// What the mixer's composition depends on: the tracks of the page, the
     /// sends each shows, the buses.
-    fn mixer_layout(&self) -> (Vec<(u64, usize)>, usize, Vec<Option<NodeId>>) {
+    fn mixer_layout(&self) -> Layout {
         let multitrack = self.multitrack();
         (
             multitrack
                 .tracks
                 .iter()
                 .filter(|t| t.has_strip())
-                .map(|t| (t.id.0, t.sends.len().min(SENDS)))
+                .map(|t| (t.id.0, t.sends.iter().take(SENDS).map(|s| s.id).collect()))
                 .collect(),
             multitrack.buses.len(),
             // a link added or gone is a row, a VCA a strip
@@ -1054,26 +996,6 @@ impl MultitrackEditor {
         }
         let rest = &name[PREFIX.len() + 1..];
         let (who, part) = rest.split_once(':')?;
-        // **a hand on a view of a parameter a curve drives holds it**, as a
-        // header's dial does: the value while it holds, nothing as it lets go
-        if let Some(parameter) = self.strip_parameter(who, part).filter(|p| self.driven(p)) {
-            // a switch has no let-go: its click is latched
-            if parameter
-                .target
-                .port()
-                .is_some_and(|p| p.domain != Domain::Continuous)
-            {
-                self.switch(parameter, value? as f32, out);
-                return Some((None, Vec::new()));
-            }
-            let held = if tag == "release" {
-                None
-            } else {
-                Some(value? as f32)
-            };
-            self.hold(parameter, held, out);
-            return Some((None, Vec::new()));
-        }
         // **a strip's chain button** shows the chain, on its click alone
         if part == "fx" && !crate::panels::clicked(tag) {
             return Some((None, Vec::new()));
@@ -1087,15 +1009,7 @@ impl MultitrackEditor {
                 let channels = index?.min(WIDTHS.len() - 1) + 1;
                 return Some(self.master_width(channels, out));
             }
-            let value = value?;
-            let mut master = self.multitrack().master.clone();
-            match part {
-                "pan" => master.pan = value,
-                "level" => master.level = value.max(0.0),
-                _ => return Some((None, Vec::new())),
-            }
-            let payload = serde_json::to_value(MultitrackIntent::SetMaster { master }).ok()?;
-            return Some(self.mixed(vec![payload], "set the master", out));
+            return Some((None, Vec::new()));
         }
         // a cell of the routing grid: `r<n>`, its destination
         if let Some(row) = who.strip_prefix('r') {
@@ -1149,47 +1063,19 @@ impl MultitrackEditor {
                 })
                 .map(|p| (vec![p], "add a send"))
             }
-            "pan" => {
-                let pan = value?;
-                self.tracks_with(id, |t| t.pan = pan)
-                    .map(|p| (vec![p], "pan a track"))
-            }
-            "level" => {
-                let level = value?.max(0.0);
-                self.tracks_with(id, |t| t.level = level)
-                    .map(|p| (vec![p], "set a track's level"))
-            }
-            "mute" => {
-                let on = value? != 0.0;
-                self.tracks_with(id, |t| t.muted = on)
-                    .map(|p| (vec![p], "mute a track"))
-            }
-            "solo" => {
-                let on = value? != 0.0;
-                self.soloed(id, on).map(|p| (vec![p], "solo a track"))
-            }
-            "safe" => {
-                let on = value? != 0.0;
-                self.tracks_with(id, |t| t.solo_safe = on)
-                    .map(|p| (vec![p], "make a track solo safe"))
-            }
             // where its meter reads it
             "point" => {
                 let tap = TAPS[index?.min(TAPS.len() - 1)].1;
                 self.tracks_with(id, |t| t.meter_tap = tap)
                     .map(|p| (vec![p], "set where a track is metered"))
             }
-            send if send.starts_with('s') || send.starts_with('t') => {
+            // where a send reads its track
+            send if send.starts_with('t') => {
                 let k: usize = send[1..].parse().ok()?;
-                let tap = send.starts_with('t');
-                let level = value?;
+                let tap = TAPS[index?.min(TAPS.len() - 1)].1;
                 self.tracks_with(id, |t| {
                     if let Some(send) = t.sends.get_mut(k) {
-                        if tap {
-                            send.tap = TAPS[(level.round().max(0.0) as usize).min(2)].1;
-                        } else {
-                            send.level = level.max(0.0);
-                        }
+                        send.tap = tap;
                     }
                 })
                 .map(|p| (vec![p], "set a send"))
@@ -1219,7 +1105,7 @@ impl MultitrackEditor {
 
     /// **A track soloed or let go**, and with an exclusive solo every other
     /// solo let go with it: one `SetTracks`.
-    fn soloed(&self, id: NodeId, on: bool) -> Option<Value> {
+    pub(super) fn soloed(&self, id: NodeId, on: bool) -> Option<Value> {
         let exclusive = self.solo_exclusive;
         let mut tracks = self.multitrack().tracks.clone();
         tracks.iter().find(|t| t.id == id)?;

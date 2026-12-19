@@ -21,7 +21,7 @@ use crate::host::graphics::controls::field_h;
 use crate::host::pointer::Pointer;
 use crate::host::widget::Range;
 use crate::host::widget::element::{
-    Claim, Control, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
+    Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
@@ -134,8 +134,12 @@ impl Element for Number {
         Some("value")
     }
 
-    fn controls(&self) -> Vec<Control> {
-        control::controls(&self.range)
+    fn control(&self) -> Option<Control> {
+        Some(control::control(&self.range))
+    }
+
+    fn drive(&mut self, _part: Option<&ControlPart>, bus: Option<i32>) {
+        self.range.reads = bus;
     }
 
     /// A drag under way goes on over a window defined again.
@@ -237,7 +241,7 @@ impl Element for Number {
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         self.drag.release();
-        control::let_go(&self.range)
+        Events::none()
     }
 
     fn needs(&self) -> Needs {
@@ -257,7 +261,7 @@ impl Element for Number {
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        // a field that reads a bus is moved by a hand on it (`control::let_go`)
+        // a field that reads a bus is moved by a hand on it (`control::control`)
         if self.range.reads.is_some() {
             return None;
         }
