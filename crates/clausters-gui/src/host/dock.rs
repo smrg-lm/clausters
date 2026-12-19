@@ -361,6 +361,9 @@ pub struct Dock {
     folds: HashSet<i32>,
     /// The panes whose panels stay in this dock (`dock_stay`).
     stays: HashSet<i32>,
+    /// **The page each pane taken out of the dock is on** ([`Dock::own_page`]),
+    /// by its name: gone with the pane when nothing else is on it.
+    pub(crate) own_pages: HashMap<i32, String>,
     /// The panes whose work has changes not kept: a dot on the tab.
     modified: HashSet<i32>,
     /// Each pane's tab tip.
@@ -432,6 +435,7 @@ impl Dock {
             fixed: HashSet::new(),
             folds: HashSet::new(),
             stays: HashSet::new(),
+            own_pages: HashMap::new(),
             modified: HashSet::new(),
             tips: HashMap::new(),
             rest: None,
@@ -903,6 +907,15 @@ impl Dock {
         // an application's page goes with it
         if self.apps.remove(&def_id).is_some()
             && let Some(at) = self.page_of(def_id)
+        {
+            self.drop_page(at);
+        }
+        // a page of its own goes with it, when nothing else is on it
+        if let Some(name) = self.own_pages.remove(&def_id)
+            && let Some(at) = self.pages.iter().position(|(n, _)| *n == name)
+            && self
+                .page_tree(at)
+                .is_some_and(|t| t.panes().iter().all(|&p| p == def_id))
         {
             self.drop_page(at);
         }

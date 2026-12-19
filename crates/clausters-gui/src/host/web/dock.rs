@@ -13,10 +13,12 @@
 //! asynchronously, its size and density are the page's to report, and a
 //! finger is routed here, as a pointer is by the front.
 //!
-//! A window taken out of the dock is a **floating panel**: a canvas of its
-//! own appended to the page, drawn as the dock draws a panel -- its pane
-//! under its bar ([`Dock::floating`]) -- so it is a shell like the dock's,
-//! with one pane and no pages ([`Which::Float`]).
+//! **A window taken out of the dock is a page of its own** of the dock,
+//! named after its title ([`Dock::own_page`]), as an application's page is
+//! where natively it has a window: the dock is all a page draws, so a canvas
+//! of its own appended to the page could be out of sight with no way back,
+//! holding its GPU state and its memory. A page in a browser has no floating
+//! panel ([`Which::Float`] is the native front's).
 
 use serde_json::Value;
 
@@ -276,32 +278,6 @@ impl WebApp {
         Some(shell)
     }
 
-    /// **Canvas slot `def` as a floating panel**: a canvas of its own
-    /// appended to the page, as a window the host opens with no place is,
-    /// of the size the window declares with its panel's bar above it.
-    pub(super) fn open_float(&mut self, event_loop: &dyn ActiveEventLoop, def: i32) {
-        let (w, h) = self.host.window_size(def).unwrap_or(CANVAS_SIZE);
-        let bar = Dock::floating((1, 1), self.host.metrics.resolved(1.0)).bar_height();
-        let attrs = WindowAttributes::default()
-            .with_title(format!("clausters-gui {def}"))
-            .with_surface_size(LogicalSize::new(f64::from(w), f64::from(h + bar)))
-            .with_active(false)
-            .with_platform_attributes(Box::new(WindowAttributesWeb::default().with_append(true)));
-        let Some(shell) = self.open_shell(event_loop, attrs, Which::Float(def)) else {
-            return;
-        };
-        self.host.set_ui_scale(def, shell.scale);
-        if let Some((pw, ph)) = self.host.window_size_px(def) {
-            let bar = shell.layout.bar_height();
-            let _ = shell
-                .own
-                .window
-                .request_surface_size(PhysicalSize::new(pw, ph + bar).into());
-        }
-        self.shells.floats.insert(def, shell);
-        self.attach_pane(Which::Float(def), def);
-    }
-
     /// **Canvas slot `def` as a pane** of shell `which`: the shell's
     /// canvas window, its buttons and modifiers, a texture of its own once
     /// the device is up. The panes already there make room for it.
@@ -451,13 +427,12 @@ impl WebApp {
     /// for a hand to close.
     pub(super) fn dock_closed(&mut self, close: crate::host::DockClose) {
         use crate::host::DockClose;
-        let mut panes: Vec<i32> = self
+        let panes: Vec<i32> = self
             .shells
             .main
             .as_ref()
             .map(|s| s.layout.panes().to_vec())
             .unwrap_or_default();
-        panes.extend(self.shells.undocked.iter().copied());
         match close {
             DockClose::Asked => {}
             DockClose::Panes => {
@@ -493,41 +468,35 @@ impl WebApp {
         self.on_tree_changed();
     }
 
-    /// **Window `def` moves into the dock (`into`) or out of it** into a
-    /// canvas of its own, appended to the page as a window the host opens
-    /// with no place is: its GPU state goes with the surface it drew on, and
-    /// it is built again where it goes -- the def and the state the host
-    /// holds of it as they were, its gesture machine and its histories
-    /// carried, its pictures read again.
+    /// **Window `def` moves out of the dock** onto a page of its own
+    /// ([`Dock::own_page`]), **or back into it** (`into`) from that page
+    /// ([`Dock::leave_own_page`]). It stays a pane throughout, drawing into
+    /// the texture it had on the dock's device: nothing of it is built again.
     pub(super) fn move_window(
         &mut self,
-        event_loop: &dyn ActiveEventLoop,
+        _: &dyn ActiveEventLoop,
         def: i32,
         into: bool,
     ) -> Result<(), String> {
-        if self.shells.main.is_none() {
+        let out = self.shells.undocked.contains(&def);
+        let Some(shell) = self.shells.main.as_mut() else {
             return Err(Self::NO_DOCK.into());
-        }
-        self.movable(def, into)?;
-        let old = self
-            .canvases
-            .get_mut(&def)
-            .ok_or_else(|| format!("no window {def}"))?;
-        let gestures = std::mem::take(&mut old.hand.gestures);
-        let histories = std::mem::take(&mut old.histories);
-        self.drop_own(def);
+        };
         if into {
+            if !out {
+                return Err(format!("window {def} is not taken out of the dock"));
+            }
+            shell.layout.leave_own_page(def)?;
             self.shells.undocked.remove(&def);
         } else {
+            if out {
+                return Err(format!("window {def} is on a page of its own already"));
+            }
+            shell.layout.own_page(def)?;
             self.shells.undocked.insert(def);
         }
-        self.attach(event_loop, def, None);
-        if let Some(slot) = self.canvases.get_mut(&def) {
-            slot.hand.gestures = gestures;
-            slot.histories = histories;
-        }
-        self.start_bulk(def);
-        self.on_tree_changed();
+        crate::gpu::ask_redraw(&*shell.own.window);
+        self.settle_dock();
         log(&format!(
             "def {def}: {}",
             if into {

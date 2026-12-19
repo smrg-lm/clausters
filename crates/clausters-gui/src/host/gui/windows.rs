@@ -405,7 +405,15 @@ impl App {
         if !self.host.dock {
             return Err("this host has no dock".into());
         }
-        self.movable(id, into)?;
+        // a window moves into the dock only from out of it, and out only
+        // from in it
+        if self.shells.is_pane(id) == into {
+            return Err(if into {
+                format!("window {id} is a pane already")
+            } else {
+                format!("window {id} is not a pane")
+            });
+        }
         let ws = self
             .windows
             .remove(&id)

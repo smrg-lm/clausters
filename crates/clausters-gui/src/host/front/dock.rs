@@ -551,18 +551,6 @@ pub(crate) trait Docked: Front {
         }
     }
 
-    /// Whether window `def` may move into the dock (`into`) or out of it.
-    fn movable(&self, def: i32, into: bool) -> Result<(), String> {
-        if self.shells().is_pane(def) == into {
-            return Err(if into {
-                format!("window {def} is a pane already")
-            } else {
-                format!("window {def} is not a pane")
-            });
-        }
-        Ok(())
-    }
-
     /// **The pointer moved over a shell's window** to `position`: the pane
     /// it left told so, the pane it is over told where it is, in its own
     /// pixels.

@@ -1240,8 +1240,9 @@ class GuiHost:
         holding a pane to its bar, in a column, when its window says
         ``dock_fold``, and ``False`` opens it;
         ``{"verb": "capture", "path": ...}`` writes the dock's picture;
-        ``{"verb": "undock", "pane": id}`` takes a pane out into a window of
-        its own, and ``{"verb": "dock", "pane": id}`` puts it back.
+        ``{"verb": "undock", "pane": id}`` takes a pane out -- natively into a
+        window of its own, in a page onto a page of the dock of its own, named
+        after its title -- and ``{"verb": "dock", "pane": id}`` puts it back.
         **Pages**: ``{"verb": "page", "name": ...}`` shows a page (made if
         new); ``{"verb": "place", "pane": id}`` and ``{"verb": "leave",
         "pane": id}`` put a pane on the page shown or take it off;

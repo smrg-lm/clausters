@@ -1536,8 +1536,9 @@ export class GuiHost {
      * surface's device pixels; `{ verb: "fold", pane, folded }` folds the
      * panel holding a pane to its bar, in a column, when its window says
      * `dockFold`, and `folded: false` opens it; `{ verb: "capture", path }` writes the dock's
-     * picture; `{ verb: "undock", pane }` takes a pane out into a canvas of
-     * its own, and `{ verb: "dock", pane }` puts it back.
+     * picture; `{ verb: "undock", pane }` takes a pane out -- natively into
+     * a window of its own, in a page onto a page of the dock of its own,
+     * named after its title -- and `{ verb: "dock", pane }` puts it back.
      *
      * **Pages**: `{ verb: "page", name }` shows a page (made if new);
      * `{ verb: "place", pane }` and `{ verb: "leave", pane }` put a pane on

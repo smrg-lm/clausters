@@ -162,6 +162,9 @@ impl Dock {
             .find(|(n, _)| n == name)
             .ok_or_else(|| format!("no page {name:?}"))?;
         page.0 = to.to_string();
+        for own in self.own_pages.values_mut().filter(|own| *own == name) {
+            *own = to.to_string();
+        }
         self.dirty.chrome = true;
         Ok(())
     }
@@ -325,6 +328,76 @@ impl Dock {
         self.arrange();
         self.dirty.layout = true;
         self.dirty.chrome = true;
+    }
+
+    /// **Pane `pane` on a page of its own**, named after its title and
+    /// shown: what a window taken out of the dock is where the dock is all a
+    /// page draws (a browser's), as an application's page stands there for
+    /// the application's window. Refused for an application, which has a
+    /// page of its own already, and for a panel that stays (`dock_stay`).
+    /// Answers the page's name.
+    pub fn own_page(&mut self, pane: i32) -> Result<String, String> {
+        if !self.holds(pane) {
+            return Err(format!("no pane {pane}"));
+        }
+        if self.apps.contains_key(&pane) {
+            return Err(format!(
+                "pane {pane} is an application, on a page of its own"
+            ));
+        }
+        if self.stays(pane) {
+            return Err(format!(
+                "pane {pane} stays in the dock: its window says dock_stay"
+            ));
+        }
+        let from = self
+            .page_of(pane)
+            .ok_or_else(|| format!("pane {pane} is on no page"))?;
+        self.switch_to(from);
+        let title = self.title(pane);
+        let base = if title.is_empty() {
+            "Panel".to_string()
+        } else {
+            title
+        };
+        let name = std::iter::once(base.clone())
+            .chain((2..).map(|n| format!("{base} {n}")))
+            .find(|n| !self.pages.iter().any(|(p, _)| p == n))
+            .unwrap_or(base);
+        self.tree.remove(pane);
+        self.new_page(Some(&name), false)?;
+        self.tree.add(pane);
+        self.own_pages.insert(pane, name.clone());
+        self.focus = Some(pane);
+        self.arrange();
+        self.dirty.layout = true;
+        self.dirty.chrome = true;
+        Ok(name)
+    }
+
+    /// **Pane `pane` back from a page of its own** ([`Dock::own_page`]): a
+    /// column of the first other page that is not an application's, which
+    /// is shown, and the page it leaves gone when nothing else is on it.
+    pub fn leave_own_page(&mut self, pane: i32) -> Result<(), String> {
+        let from = self
+            .page_of(pane)
+            .ok_or_else(|| format!("pane {pane} is on no page"))?;
+        self.own_pages.remove(&pane);
+        let to = (0..self.pages.len())
+            .find(|&i| i != from && self.page_app(i).is_none())
+            .ok_or("there is no other page to go back to")?;
+        self.switch_to(from);
+        self.move_to_page(pane, to);
+        let empty = self.tree.panes().is_empty();
+        self.switch_to(to);
+        self.focus = Some(pane);
+        if empty {
+            self.drop_page(from);
+        }
+        self.arrange();
+        self.dirty.layout = true;
+        self.dirty.chrome = true;
+        Ok(())
     }
 
     /// **Page `to` shown in place of the one shown**: its layout measured,

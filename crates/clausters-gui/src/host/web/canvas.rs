@@ -303,18 +303,14 @@ impl WebApp {
             return;
         }
         // **With a dock, a window is a pane of it**, whatever canvas
-        // the page offered for it -- or, taken out of it, a floating panel's.
+        // the page offered for it -- taken out, on a page of its own.
         if self.shells.main.is_some() {
             if canvas.is_some() {
                 log(&format!(
                     "def {def_id}: a pane of the dock; the canvas offered for it is left empty"
                 ));
             }
-            if self.shells.undocked.contains(&def_id) {
-                self.open_float(event_loop, def_id);
-            } else {
-                self.attach_pane(crate::host::dock::Which::Main, def_id);
-            }
+            self.attach_pane(crate::host::dock::Which::Main, def_id);
             return;
         }
         if let Some(old) = self.canvases.remove(&def_id) {

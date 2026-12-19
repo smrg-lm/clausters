@@ -1343,3 +1343,38 @@ fn a_panel_that_stays_is_moved_to_no_page_or_window() {
     assert_eq!(ws.page, page, "no new page for it");
     assert!(ws.shown(2), "and it is where it was");
 }
+
+/// **A pane taken out onto a page of its own** (a page's dock, where there
+/// is no window of its own to take it): a page named after its title,
+/// shown; back, a column of the page it can go to and its page gone; and
+/// closed while out, its page goes with it.
+#[test]
+fn a_pane_taken_out_has_a_page_of_its_own_and_comes_back() {
+    let mut ws = dock((600, 400), 4.0, &[1, 2]);
+    ws.set_title(2, "plot".into());
+    assert_eq!(ws.own_page(2).unwrap(), "plot");
+    assert_eq!(ws.page_name(), "plot", "its page is shown");
+    assert_eq!(ws.page_names().len(), 2);
+    assert!(ws.shown(2));
+    ws.leave_own_page(2).unwrap();
+    assert_eq!(ws.page_names().len(), 1, "its page went with it");
+    assert!(ws.shown(2) && ws.shown(1), "back beside the others");
+    ws.own_page(2).unwrap();
+    ws.remove(2);
+    assert_eq!(
+        ws.page_names().len(),
+        1,
+        "closed while out, its page goes too"
+    );
+    ws.describe(
+        1,
+        PaneLook {
+            stay: true,
+            ..PaneLook::default()
+        },
+    );
+    assert!(
+        ws.own_page(1).is_err(),
+        "a panel that stays is not taken out"
+    );
+}
