@@ -263,6 +263,10 @@ pub(super) enum ToApp {
         def_id: i32,
         addr: String,
         args: Vec<Value>,
+        /// **A step of a drag along a range** (a fader's, a knob's, a
+        /// number's value), which a later step of the same control waiting
+        /// behind it makes moot (`Host::is_step`).
+        step: bool,
     },
     /// One call through the application door ([`super::GUI_APP_CALL`]).
     Call {
@@ -686,16 +690,26 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
     loop {
         let mut asked = false;
         loop {
-            match rx.try_recv() {
-                Ok(ask) => {
-                    state.handle(ask);
-                    // said right behind the turn's answer, so a close that
-                    // follows an edit finds it
-                    state.unsaved();
-                    asked = true;
+            let mut waiting = Vec::new();
+            let gone = loop {
+                match rx.try_recv() {
+                    Ok(ask) => waiting.push(ask),
+                    Err(TryRecvError::Empty) => break false,
+                    Err(TryRecvError::Disconnected) => break true,
                 }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => return,
+            };
+            if waiting.is_empty() {
+                if gone {
+                    return;
+                }
+                break;
+            }
+            for ask in moot_steps_dropped(waiting) {
+                state.handle(ask);
+                // said right behind the turn's answer, so a close that
+                // follows an edit finds it
+                state.unsaved();
+                asked = true;
             }
         }
         state.landed();
@@ -708,6 +722,46 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
             std::thread::park_timeout(rest(&state.app, served_here));
         }
     }
+}
+
+/// **What is asked, less the steps of a drag the hand has already moved
+/// past**: a step of a control's drag along its range is left out when a
+/// later step of the same control waits right behind it, with no other act
+/// of that control between (a let-go keeps the drag it ends whole).
+///
+/// The hand moves a fader as often as the pointer reports, and each step is
+/// an edit of the document and of what plays; an application slower than
+/// the pointer fell behind it, answered every step in turn, and sounded and
+/// drew where the hand had been, the more the slower it was (a page above
+/// all). The later step is the one the hand meant, and its answer, stamped
+/// after the steps left out, retires them with it (`ack`).
+fn moot_steps_dropped(asks: Vec<ToApp>) -> Vec<ToApp> {
+    // the control an event is of, and whether it is a step
+    let control = |ask: &ToApp| match ask {
+        ToApp::Event {
+            def_id, args, step, ..
+        } => args
+            .first()
+            .and_then(Value::as_i64)
+            .map(|w| ((*def_id, w), *step)),
+        _ => None,
+    };
+    // the controls a step waits behind, walking from the last
+    let mut behind = std::collections::HashSet::new();
+    let mut kept: Vec<ToApp> = asks
+        .into_iter()
+        .rev()
+        .filter(|ask| match control(ask) {
+            Some((c, true)) => behind.insert(c),
+            Some((c, false)) => {
+                behind.remove(&c);
+                true
+            }
+            None => true,
+        })
+        .collect();
+    kept.reverse();
+    kept
 }
 
 impl App {
@@ -892,7 +946,9 @@ impl App {
                 widgets,
                 title,
             } => self.bind(def_id, ids, widgets, &title),
-            ToApp::Event { def_id, addr, args } => self.event(def_id, &addr, args),
+            ToApp::Event {
+                def_id, addr, args, ..
+            } => self.event(def_id, &addr, args),
             ToApp::Call {
                 def_id,
                 call,
@@ -2380,4 +2436,46 @@ impl App {
 fn ended(end: &Result<Value, Raised>) -> Result<Value, (String, String)> {
     end.clone()
         .map_err(|raised| (raised.kind.clone(), raised.message.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(widget: i64, seq: i64, value: Value, step: bool) -> ToApp {
+        ToApp::Event {
+            def_id: 1,
+            addr: "/gui_event".into(),
+            args: vec![json!(widget), json!(seq), json!(0), value],
+            step,
+        }
+    }
+
+    fn seqs(asks: &[ToApp]) -> Vec<i64> {
+        asks.iter()
+            .map(|ask| match ask {
+                ToApp::Event { args, .. } => args[1].as_i64().unwrap(),
+                _ => -1,
+            })
+            .collect()
+    }
+
+    /// **A drag's steps the hand moved past are left out**, each control's
+    /// own: the last step of each fader is answered, in the order it came,
+    /// every act that is no step (a switch, a fader let go) is kept, and
+    /// the step a let-go ends a drag at with it.
+    #[test]
+    fn a_step_a_later_step_of_its_control_waits_behind_is_left_out() {
+        let asks = vec![
+            event(10, 1, json!(0.1), true),
+            event(11, 2, json!(0.5), true),
+            event(10, 3, json!(0.2), true),
+            event(12, 4, json!(1), false),
+            event(12, 5, json!(0), false),
+            event(10, 6, json!("release"), false),
+            event(11, 7, json!(0.6), true),
+            event(10, 8, json!(0.3), true),
+        ];
+        assert_eq!(seqs(&moot_steps_dropped(asks)), [3, 4, 5, 6, 7, 8]);
+    }
 }

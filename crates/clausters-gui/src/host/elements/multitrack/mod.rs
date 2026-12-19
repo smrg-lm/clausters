@@ -636,6 +636,15 @@ impl Element for Multitrack {
         &[]
     }
 
+    /// A header's dial turned reports the tracks at every step.
+    fn steps(&self) -> &'static [&'static str] {
+        if self.fading.is_some() {
+            &["tracks"]
+        } else {
+            &[]
+        }
+    }
+
     /// **The rows as tall as the reader left them, and the stack where it
     /// was scrolled**, across a window its owner composed again (a panel
     /// shown or hidden, a strip added): both are this window's, and no

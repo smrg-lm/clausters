@@ -1977,6 +1977,20 @@ pub trait Element: fmt::Debug {
     /// names a field.
     fn kept(&self) -> &'static [&'static str];
 
+    /// **What a drag of a value in progress writes**, step by step: the
+    /// props each step reports and the next supersedes (a fader's `value`
+    /// while a hand holds it, the tracks while a header's dial turns). None
+    /// while no such drag is held, the default.
+    ///
+    /// A step is reported as often as the pointer moves, faster than an
+    /// owner that answers it with an edit can keep up with; the host leaves
+    /// out the steps an application has not reached when a later one waits
+    /// behind them, and an answer to an older step does not set these props
+    /// over the hand's ([`Host::overtaken`](crate::host::Host)).
+    fn steps(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// **What a hand made of its view, carried across a redefine**: the
     /// state the host writes and the wire never states, such as a reader's
     /// zoom of its rows or its scroll, taken from the element this widget

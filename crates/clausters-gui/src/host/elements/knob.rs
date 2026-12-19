@@ -69,6 +69,10 @@ impl Element for Knob {
         &["value"]
     }
 
+    fn steps(&self) -> &'static [&'static str] {
+        if self.drag.held() { &["value"] } else { &[] }
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         control::set(&mut self.range, key, v)
     }

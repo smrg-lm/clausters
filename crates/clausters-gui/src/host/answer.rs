@@ -54,6 +54,41 @@ impl Host {
         true
     }
 
+    /// **What an answer stamped `seq` may not set on widget `id`**: the
+    /// state its hand makes of it (what its element keeps: a fader's value,
+    /// a choice's index; and what a drag of it in progress writes, the
+    /// tracks a header's dial turns), while the hand has a gesture of the
+    /// widget newer than `seq` still in flight. Nothing otherwise.
+    ///
+    /// An owner answers every step of a drag with the state that step left,
+    /// and every control it shows with it; when the steps come faster than
+    /// it answers, the answer to an old step reaches a fader the hand has
+    /// already moved on, and set there it pulled the fader back to where the
+    /// hand had been: every fader and knob of a mixer jumped under the hand,
+    /// the more the slower the owner. The newest answer is the one
+    /// that settles the widget, a refusal or a transformed value included,
+    /// so nothing the owner decided is lost; what else an old answer says
+    /// (a label, a range) is still set. An unasked push (stamp zero: an
+    /// undo, a script's verb) answers no gesture and is never old.
+    pub(super) fn overtaken(&self, seq: i32, id: i32) -> Vec<&'static str> {
+        let outbox = self.outbox.borrow();
+        let Some(newer) = outbox
+            .pending()
+            .iter()
+            .find(|p| seq > 0 && p.widget_id == id && p.seq > seq)
+        else {
+            return Vec::new();
+        };
+        match self
+            .window_def(newer.def_id)
+            .and_then(|tree| tree.find(id))
+            .map(|w| &w.kind)
+        {
+            Some(WidgetKind::Custom(el)) => [el.kept(), el.steps()].concat(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Answers a gesture **itself**, when this host owns what it draws.
     ///
     /// Returns whether it did: `false` is every host driven by a script, and
@@ -174,9 +209,13 @@ impl Host {
             if let (Ok(id), Value::Object(props)) =
                 (i32::try_from(correction.widget), correction.props)
             {
+                let overtaken = self.overtaken(seq as i32, id);
                 // a file dialog's open and request are its presenter's, as a
                 // client's `/gui_set` of them is
-                let mut props: Vec<(String, Value)> = props.into_iter().collect();
+                let mut props: Vec<(String, Value)> = props
+                    .into_iter()
+                    .filter(|(key, _)| !overtaken.contains(&key.as_str()))
+                    .collect();
                 if self.file_dialogs.contains_key(&id) {
                     props = self.set_file_dialog(id, props, &mut fx);
                 }

@@ -27,7 +27,41 @@ impl Host {
         match packet {
             OscPacket::Message(msg) => self.dispatch(msg, from, effects),
             OscPacket::Bundle(bundle) => {
+                // **an owner's answer** is its sets and its acknowledgement
+                // in one bundle: a set it makes is held to what the hand has
+                // moved since (`Host::overtaken`), as an application's is
+                let answers = bundle.content.iter().find_map(|inner| match inner {
+                    OscPacket::Message(m) if m.addr == GUI_ACK => match m.args.first() {
+                        Some(OscType::Int(seq)) => Some(*seq),
+                        _ => None,
+                    },
+                    _ => None,
+                });
                 for inner in bundle.content {
+                    let inner = match (answers, inner) {
+                        (Some(seq), OscPacket::Message(mut m)) if m.addr == GUI_SET => {
+                            if let Some(id) = int_arg(&m.args, 0) {
+                                let overtaken = self.overtaken(seq, id);
+                                let pairs = m.args.split_off(1);
+                                m.args.extend(
+                                    pairs
+                                        .chunks(2)
+                                        .filter(|pair| {
+                                            !matches!(&pair[0], OscType::String(key)
+                                                if overtaken.contains(&key.as_str()))
+                                        })
+                                        .flatten()
+                                        .cloned(),
+                                );
+                                // nothing left to set
+                                if m.args.len() == 1 {
+                                    continue;
+                                }
+                            }
+                            OscPacket::Message(m)
+                        }
+                        (_, inner) => inner,
+                    };
                     self.dispatch_packet(inner, from, effects);
                 }
             }

@@ -3405,6 +3405,10 @@ fn the_pan_dial_turns_the_pan() {
     assert_eq!(mt.tracks[0].gain, 1.0, "and moves nothing else");
     assert_eq!(moved[0][0], OscType::String("tracks".into()));
     assert_eq!(moved[0][8], OscType::Double(f64::from(mt.tracks[0].pan)));
+    // **each turn is a step the next supersedes**, until the hand lets go
+    assert_eq!(mt.steps(), ["tracks"]);
+    mt.release(on, true, &inp);
+    assert!(mt.steps().is_empty());
 }
 
 /// **Add track, named where it goes**: the menu's entry carries the place.

@@ -3791,3 +3791,36 @@ the share of it it fills (about 17 dB for one window in 47), so a loud click
 still shows zoomed out, dimmer, and at full level once the view is close
 enough. The summary's format is version 3: one of version 2 holds the
 largest and is made again where a view keeps its analysis.
+
+## A drag's steps the application has not reached are left out, and an old answer never moves the hand (2026-12-19)
+
+**Context.** Every fader and knob of the mixer moved erratically under the
+hand, and more so in a page. A drag of a value reports a step at every
+motion of the pointer, and in the multitrack each step is an edit that the
+application, on its own thread (a worker in a page), answers with the state
+it left, correcting every control it shows. A step cost about 9 ms over a
+session with automation in a native release build, most of it the playback
+planned again, and several times that in a page or a debug build: the steps
+queued behind the hand, each answer set a fader back to where the hand had
+been one answer ago, and what was heard trailed the hand by the whole queue.
+
+**Decision.** Two rules, over one declaration. An element says what a drag
+of it in progress writes (`Element::steps`: a fader's, a knob's or a
+number's `value` while a hand holds it, the multitrack's `tracks` while a
+header's dial turns). The host marks a report of those as a step when it
+hands it to the application, and the application's thread, taking what
+waits for it, leaves out a step when a later step of the same control waits
+right behind it; the later answer's stamp retires the steps left out. And
+an answer stamped before a gesture the widget still has in flight does not
+set what the hand writes on it (what its element keeps, and its steps),
+from an application or from a client's bundle alike (`Host::overtaken`).
+
+**Why not the alternatives.** Coalescing pointer motion to a frame in the
+front would take resolution from every gesture, a pencil's line among
+them, to save work only an edit's owner spends. Holding one step in flight
+in the host until its answer comes needs a timeout for an owner that never
+answers, and a control would freeze on one that does not. Ignoring a value
+while a hand holds the control leaves the answers still queued at the
+let-go to replay the end of the drag. The stamp already says which gesture
+an answer is to, and the queue is where the steps wait, so the two rules sit
+where the facts they read already are.

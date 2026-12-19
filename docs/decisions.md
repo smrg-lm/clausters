@@ -263,6 +263,7 @@ quoted title lands here, on the link to the entry.
 - [A moved picture moves what changes with the view alone, decided by the frame (2026-12-15)](decisions/gui.md#a-moved-picture-moves-what-changes-with-the-view-alone-decided-by-the-frame-2026-12-15)
 - [An analysis a view keeps is summarized beside the take's peaks (2026-12-18)](decisions/gui.md#an-analysis-a-view-keeps-is-summarized-beside-the-takes-peaks-2026-12-18)
 - [A spectrogram's column is the mean power of its windows (2026-12-18)](decisions/gui.md#a-spectrograms-column-is-the-mean-power-of-its-windows-2026-12-18)
+- [A drag's steps the application has not reached are left out, and an old answer never moves the hand (2026-12-19)](decisions/gui.md#a-drags-steps-the-application-has-not-reached-are-left-out-and-an-old-answer-never-moves-the-hand-2026-12-19)
 
 ## [The document and the applications](decisions/apps.md)
 

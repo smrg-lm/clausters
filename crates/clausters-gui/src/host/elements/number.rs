@@ -130,6 +130,10 @@ impl Element for Number {
         &["value"]
     }
 
+    fn steps(&self) -> &'static [&'static str] {
+        if self.drag.held() { &["value"] } else { &[] }
+    }
+
     fn set(&mut self, key: &str, v: &Value) -> bool {
         match key {
             "stepper" => crate::host::widget::parse::truthy(v)

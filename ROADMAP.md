@@ -183,8 +183,9 @@ its plan; the plan is where its acceptance is read.
   apps plan's Future directions "The chain of sections played live",
   "The loudness of a master past stereo, and its integrated reading", "A
   group's sum and its minimap, views of one track" and "A track's send to
-  its parent, turned off"; and what the field's editors have and this one
-  does not, each to be designed:
+  its parent, turned off"; its Found by use "An edit of one value plans
+  the whole multitrack again, every curve tabulated anew"; and what the
+  field's editors have and this one does not, each to be designed:
   "Recording into the multitrack", "The tempo and meter maps edited by
   hand", "A metronome and a count-in", "A track's instrument chosen by
   hand" and "An effect fed by another track: the sidechain".

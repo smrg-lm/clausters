@@ -884,11 +884,44 @@ impl Host {
 
     /// **A gesture on an audio editor's window**, handed to its application.
     pub(super) fn answer_audio(&mut self, def_id: i32, message: &OscMessage) -> bool {
+        let step = self.is_step(def_id, message);
         let args: Vec<Value> = message.args.iter().map(document::atom).collect();
         let addr = message.addr.clone();
         self.audio_host()
-            .ask(ToApp::Event { def_id, addr, args })
+            .ask(ToApp::Event {
+                def_id,
+                addr,
+                args,
+                step,
+            })
             .is_ok()
+    }
+
+    /// **Whether `message` is a step of a drag of a value**, which the next
+    /// one of the same widget supersedes: a report of what its element's
+    /// drag in progress writes (`Element::steps`), a number for its `value`
+    /// or a report tagged with the prop (the dial's `tracks`). A switch's or
+    /// a choice's report is an act of its own, and is never one, nor a
+    /// let-go, nor anything else the element says while it drags.
+    fn is_step(&self, def_id: i32, message: &OscMessage) -> bool {
+        let (Some(OscType::Int(widget)), Some(report)) =
+            (message.args.first(), message.args.get(3))
+        else {
+            return false;
+        };
+        let writes = |names: &[&str]| match report {
+            OscType::Float(_) | OscType::Double(_) => names.contains(&"value"),
+            OscType::String(tag) => names.contains(&tag.as_str()),
+            _ => false,
+        };
+        message.addr == protocol::GUI_EVENT
+            && self
+                .window_def(def_id)
+                .and_then(|tree| tree.find(*widget))
+                .is_some_and(|w| match &w.kind {
+                    WidgetKind::Custom(el) => writes(el.steps()),
+                    _ => false,
+                })
     }
 
     /// **One call of a client to window `def_id`'s editor**
