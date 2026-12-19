@@ -157,8 +157,11 @@ A document names another file by a path from its own folder when both are in
 one project, or when the other is under its folder, and by the whole path
 otherwise. So a project moved or copied elsewhere still finds its files.
 
-The audio editor renders its edits into a working folder under your cache, and
-deletes it when the window closes. A file you opened is never deleted. If the
+The audio editor renders its edits into a working folder under your cache (in
+a page, under `clausters.tmp/work` in the page's storage), and deletes it when
+the window closes. A file you opened is never deleted, and neither is anything
+else put among the working folders: only the folders the applications made
+there go. If the
 folder is deleted while the window is open, coming back to the window measures
 the peaks of your files again; the samples your edits wrote went with it, so the
 window says so once, and a save refuses until you undo past those edits.

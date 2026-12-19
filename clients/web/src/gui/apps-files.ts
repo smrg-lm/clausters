@@ -25,6 +25,14 @@ import { moveOver } from "../engine/opfs.ts";
  */
 const TAB_LOCK = "clausters-work:";
 
+/**
+ * **The file inside every working folder that says a tab made it**, the one
+ * thing a sweep reads to take a folder at all: a folder somebody put under the
+ * root has none, and stays. The native working folders carry the same one
+ * (`crates/clausters-gui/src/host/workspace.rs`, `MARKER`).
+ */
+const MARKER = ".clausters-work";
+
 /** What lets go of each working folder's lock, by its path. */
 const releases = new Map<string, () => void>();
 
@@ -215,7 +223,9 @@ async function carry(request: FileRequest): Promise<number> {
                     return new Promise<void>((done) => releases.set(folder, done));
                 });
             });
-            await directory(parts(folder), true);
+            const made = await directory(parts(folder), true);
+            // the folder's claim to be a tab's, before anything is written in it
+            await made.getFileHandle(MARKER, { create: true });
             const encoded = new TextEncoder().encode(folder);
             const room = request.buffer;
             room.set(encoded.subarray(0, room.length));
@@ -228,7 +238,8 @@ async function carry(request: FileRequest): Promise<number> {
             return 0;
         }
         case enumOp.sweep: {
-            // every folder no tab holds or waits for goes
+            // every working folder no tab holds or waits for goes, and only a
+            // working folder: one with the marker a tab put in it
             const state = await navigator.locks.query();
             const held = new Set([...(state.held ?? []), ...(state.pending ?? [])].map((l) => l.name));
             let dir: FileSystemDirectoryHandle;
@@ -243,7 +254,13 @@ async function carry(request: FileRequest): Promise<number> {
             }).entries();
             const names: string[] = [];
             for await (const [name, handle] of listing) {
-                if (handle.kind === "directory" && !held.has(TAB_LOCK + name)) names.push(name);
+                if (handle.kind !== "directory" || held.has(TAB_LOCK + name)) continue;
+                try {
+                    await (handle as FileSystemDirectoryHandle).getFileHandle(MARKER);
+                    names.push(name);
+                } catch {
+                    // not a working folder: somebody else's, left alone
+                }
             }
             for (const name of names) {
                 await dir.removeEntry(name, { recursive: true });

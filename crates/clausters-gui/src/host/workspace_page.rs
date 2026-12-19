@@ -8,14 +8,26 @@
 //! every folder no tab holds or waits for. Both are calls of the file layer
 //! (`clausters_core::platform::files`), made from the application's thread, and the page's file
 //! worker holds the locks for as long as the tab lives.
+//!
+//! **A sweep takes only what a tab made**: every working folder holds the
+//! marker file ([`MARKER`]) the file worker puts in it as it makes it, and a
+//! sweep removes no folder without one, so a folder somebody put under the
+//! root stays (`AGENTS.md`, "Deleting what a reader has"). The root is named
+//! for what it is, a temporary folder of the program's, so the storage's
+//! file dialogs do not show it as a place for one's own files.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// **The file inside every working folder that says a tab made it**, the
+/// one thing a [`sweep`] reads to take a folder at all; the file worker
+/// (`clients/web/src/gui/apps-files.ts`) writes and reads it.
+pub const MARKER: &str = ".clausters-work";
+
 /// **Where working folders are made in a page**: under the origin's
-/// storage, as the web client's own folders are.
+/// storage, in a folder named as the program's temporary one.
 pub fn root() -> PathBuf {
-    PathBuf::from("clausters/work")
+    PathBuf::from("clausters.tmp/work")
 }
 
 /// **A working folder, held**: its folder is removed when this is dropped,
@@ -60,8 +72,8 @@ impl Drop for Workspace {
     }
 }
 
-/// **Removes every working folder under `root` no tab holds**; answers how
-/// many went.
+/// **Removes every working folder under `root` no tab holds**, and only a
+/// working folder ([`MARKER`] inside); answers how many went.
 pub fn sweep(root: &Path) -> usize {
     clausters_core::platform::files::sweep(root).unwrap_or(0)
 }

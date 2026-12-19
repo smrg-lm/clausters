@@ -855,12 +855,35 @@ try {
     };
     const panes = async () => (await host(`return (await host.dockCall({ verb: "layout" })).panes`)).map((p) => p.id);
     const held = await panes();
+    // **A folder somebody put among the working folders is not one**: the
+    // sweep an application makes on its way in leaves it, and takes only
+    // the folders a tab made and marked
+    await evaluate(`(async () => {
+      let dir = await navigator.storage.getDirectory();
+      for (const name of ["clausters.tmp", "work", "ProjectTest"]) dir = await dir.getDirectoryHandle(name, { create: true });
+      const file = await (await dir.getFileHandle("take.wav", { create: true })).createWritable();
+      await file.write("samples");
+      await file.close();
+    })()`);
     await host(`host.verb(${BAR}, "app:notes")`);
     check(await shownTool(false), "the session's tools are not on an application's page");
     // **File > OPFS, in every application's menu and the editor's**: the
     // page's storage over the window, where a folder is made and deleted,
     // and which closes with nobody hearing of it
     const notes = (await panes()).find((id) => !held.includes(id));
+    const work = await evaluate(`(async () => {
+      let dir = await navigator.storage.getDirectory();
+      for (const name of ["clausters.tmp", "work"]) dir = await dir.getDirectoryHandle(name);
+      const out = [];
+      for await (const [name, handle] of dir.entries()) {
+        if (handle.kind !== "directory") continue;
+        const marked = await handle.getFileHandle(".clausters-work").then(() => true, () => false);
+        out.push(name + (marked ? ":marked" : ""));
+      }
+      return out.sort().join(" ");
+    })()`);
+    check(/(^| )ProjectTest( |$)/.test(work), `a folder put among the working folders stays (${work})`);
+    check(/:marked/.test(work), "beside the application's working folder, marked as its own");
     const fileMenu = async (win) => {
       const menu = await host(`return (await host.query(${win})).props.menu`);
       const bar = typeof menu === "string" ? JSON.parse(menu) : menu;

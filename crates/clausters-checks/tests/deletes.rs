@@ -40,7 +40,8 @@ const DELETES: &[(&str, &str)] = &[
     ),
     (
         "clients/web/src/gui/apps-files.ts",
-        "a page's storage: the file worker's answer to the applications",
+        "a page's storage: the file worker's answer to the applications, and the working \
+         folders it marked as its own",
     ),
     (
         "crates/clausters-app-engine/src/app.rs",
@@ -64,7 +65,7 @@ const DELETES: &[(&str, &str)] = &[
     ),
     (
         "crates/clausters-gui/src/host/workspace.rs",
-        "a working folder it made, held by its lock",
+        "a working folder it made, marked inside as its own and held by its lock",
     ),
     (
         "crates/clausters-gui/src/host/workspace_page.rs",

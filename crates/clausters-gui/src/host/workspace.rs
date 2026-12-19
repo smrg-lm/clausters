@@ -17,6 +17,12 @@
 //! behind goes the next time any editor opens.
 //!
 //! The lock file also names its process, for whoever looks at the folder.
+//!
+//! **A sweep takes only what a session made.** Every working folder holds a
+//! marker file ([`MARKER`]) from the moment it is made, and a sweep removes
+//! no folder without one: a folder somebody put under the root -- a project
+//! copied there, a folder of another program -- is not a working folder, and
+//! stays whatever it holds (`AGENTS.md`, "Deleting what a reader has").
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -31,6 +37,11 @@ pub const CACHE_DIR_ENV: &str = "CLAUSTERS_CACHE_DIR";
 /// locked. Beside it and not inside, since a folder with a file open in it
 /// cannot be removed on every platform.
 const LOCK: &str = "lock";
+
+/// **The file inside every working folder that says a session made it**,
+/// and the one thing a [`sweep`] reads to take a folder at all. The page's
+/// working folders carry the same one (`clients/web/src/gui/apps-files.ts`).
+pub const MARKER: &str = ".clausters-work";
 
 /// **How old an unheld lock must be before a sweep takes its folder.** A
 /// session creates its lock file and locks it a moment later, and a sweep in
@@ -103,6 +114,9 @@ impl Workspace {
             (&lock).write_all(format!("{pid}\n").as_bytes())?;
             match fs::create_dir(&path) {
                 Ok(()) => {
+                    // the folder's claim to be a session's, before anything
+                    // is written into it
+                    File::create(path.join(MARKER))?;
                     return Ok(Workspace {
                         path,
                         lock: Some(lock),
@@ -143,8 +157,11 @@ impl Drop for Workspace {
 /// lock file is there, settled, and can be locked, its process having ended,
 /// which lets go of a lock however it ends -- and a settled folder with no
 /// lock beside it at all, since a session makes its lock before its folder
-/// and removes it after, so a folder without one is nobody's. Answers how
-/// many went.
+/// and removes it after, so a folder without one is nobody's. **Only a
+/// working folder** ([`MARKER`] inside) is ever taken, and a lock file only
+/// with its folder or, the folder gone, when it reads as one of ours (the
+/// process it names); anything else under `root` stays. Answers how many
+/// went.
 pub fn sweep(root: &Path) -> usize {
     let Ok(entries) = fs::read_dir(root) else {
         return 0;
@@ -156,7 +173,10 @@ pub fn sweep(root: &Path) -> usize {
             continue;
         }
         if path.is_dir() {
-            if !path.with_extension(LOCK).exists() && fs::remove_dir_all(&path).is_ok() {
+            if !path.with_extension(LOCK).exists()
+                && is_working_folder(&path)
+                && fs::remove_dir_all(&path).is_ok()
+            {
                 gone += 1;
             }
             continue;
@@ -172,6 +192,14 @@ pub fn sweep(root: &Path) -> usize {
             continue;
         }
         let folder = lock_path.with_extension("");
+        let ours = if folder.exists() {
+            is_working_folder(&folder)
+        } else {
+            is_lock_file(&lock_path)
+        };
+        if !ours {
+            continue;
+        }
         let removed = !folder.exists() || fs::remove_dir_all(&folder).is_ok();
         drop(lock);
         if removed && fs::remove_file(&lock_path).is_ok() {
@@ -179,6 +207,21 @@ pub fn sweep(root: &Path) -> usize {
         }
     }
     gone
+}
+
+/// Whether `path` is a folder a session made ([`MARKER`] inside).
+fn is_working_folder(path: &Path) -> bool {
+    path.join(MARKER).is_file()
+}
+
+/// Whether `path` reads as a lock file a session wrote: the number of the
+/// process that held it, or nothing, a session having ended between making
+/// it and writing it.
+fn is_lock_file(path: &Path) -> bool {
+    fs::read_to_string(path).is_ok_and(|text| {
+        let text = text.trim();
+        text.is_empty() || text.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 /// Whether `entry` was last changed long enough ago to be judged
@@ -247,6 +290,7 @@ mod tests {
     fn left_behind(root: &Path, name: &str) -> PathBuf {
         let dead = root.join(name);
         fs::create_dir_all(&dead).unwrap();
+        fs::write(dead.join(MARKER), b"").unwrap();
         fs::write(dead.join("reversed.w64"), b"samples").unwrap();
         let lock = File::create(dead.with_extension(LOCK)).unwrap();
         let old = std::time::SystemTime::now() - SETTLED * 2;
@@ -267,6 +311,7 @@ mod tests {
         // into it as it was removed: nobody's
         let orphan = root.join("audio-4-0");
         fs::create_dir_all(&orphan).unwrap();
+        fs::write(orphan.join(MARKER), b"").unwrap();
         fs::write(orphan.join("reversed-277.w64"), b"samples").unwrap();
         aged(&orphan);
         // and a folder just made
@@ -285,6 +330,40 @@ mod tests {
         assert!(!dead.exists());
         assert_ne!(second.path(), held.path());
         drop((held, second));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// **A folder somebody put under the root is not a working folder**:
+    /// with no lock, with an unheld lock of its own, settled, whatever it
+    /// holds, a sweep leaves it and the lock file beside it.
+    #[test]
+    fn a_sweep_leaves_what_no_session_made() {
+        let root = scratch("foreign");
+        let project = root.join("ProjectTest2");
+        fs::create_dir_all(project.join("audio")).unwrap();
+        fs::write(project.join("audio").join("take.wav"), b"samples").unwrap();
+        aged(&project);
+        let locked = root.join("notes");
+        fs::create_dir_all(&locked).unwrap();
+        fs::write(locked.join("a.txt"), b"theirs").unwrap();
+        aged(&locked);
+        let lock = locked.with_extension(LOCK);
+        fs::write(&lock, b"not a process").unwrap();
+        File::open(&lock)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - SETTLED * 2)
+            .unwrap();
+        let stray = root.join("stray.lock");
+        fs::write(&stray, b"theirs too").unwrap();
+        File::open(&stray)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - SETTLED * 2)
+            .unwrap();
+        assert_eq!(sweep(&root), 0);
+        drop(Workspace::create_in(&root, "audio").unwrap());
+        assert!(project.join("audio").join("take.wav").exists());
+        assert!(locked.join("a.txt").exists() && lock.exists());
+        assert!(stray.exists());
         let _ = fs::remove_dir_all(&root);
     }
 }
