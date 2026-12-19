@@ -837,7 +837,7 @@ fn the_panel_follows_the_roll_and_edits_through_it() {
     let field = Event {
         addr: "/gui_event".into(),
         args: vec![
-            json!(ids("inspect:velocity")),
+            json!(e.field_id("velocity").unwrap()),
             json!(2),
             json!(1),
             json!(110.0),
@@ -1846,4 +1846,86 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
     let told = serde_json::to_string(&out.answer).unwrap();
     assert!(told.contains("no panel named mixer"), "{told}");
     assert!(!out.restructure);
+}
+
+/// **A field over the notes marked is one parameter**: the window declares it,
+/// its control names it, and a drag of it is one entry, counted from the notes
+/// as it found them: one the hand let go of is another's, and a change of
+/// what is marked ends it.
+#[test]
+fn a_drag_of_a_field_of_the_notes_is_one_entry() {
+    let mut editing = crate::editing::Editing::new();
+    let notes = json!({"events": [
+            {"at": 0.0, "data": {"midinote": 60, "sustain": 1.0, "velocity": 80}},
+            {"at": 1.0, "data": {"midinote": 64, "sustain": 1.0, "velocity": 90}}]});
+    let sequence: EventSequence = serde_json::from_value(notes).unwrap();
+    let shared: Shared = std::sync::Arc::new(std::sync::Mutex::new(sequence));
+    let mut editor = NotesEditor::new(shared.clone(), 100.0, 0);
+    let numbered: serde_json::Map<String, Value> = panel::names()
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| (name, json!(200 + i)))
+        .collect();
+    let request = json!({"verb": "window", "widget": 40, "dialogs": numbered}).to_string();
+    call_json(&mut editor, &request);
+    call_json(&mut editor, r#"{"verb": "sync", "window": 39}"#);
+    editor.event(&window_verb("toggle_panel:events"), 0);
+    let member = editing.join("roll", crate::editing::Member::Notes(Box::new(editor)));
+    let mut seq = 1;
+    let mut says = |editing: &mut crate::editing::Editing, widget: i32, args: Vec<Value>| {
+        seq += 1;
+        let mut all = vec![json!(widget), json!(seq), json!(editing.version())];
+        all.extend(args);
+        let event = Event {
+            addr: "/gui_event".into(),
+            args: all,
+        };
+        editing.event(member, &event).expect("a member")
+    };
+    let ids: Vec<u64> = shared.lock().unwrap().events.iter().map(|e| e.id).collect();
+    let marked = |ids: &[u64]| {
+        std::iter::once(json!("marked"))
+            .chain(ids.iter().map(|id| json!(id)))
+            .collect::<Vec<_>>()
+    };
+    says(&mut editing, 40, marked(&ids));
+    let field = |editing: &crate::editing::Editing, name: &str| {
+        let Some(crate::editing::Member::Notes(editor)) = editing.member(member) else {
+            panic!("a roll");
+        };
+        editor.field_id(name).unwrap()
+    };
+    let velocities = || -> Vec<f64> {
+        let held = shared.lock().unwrap();
+        held.events
+            .iter()
+            .map(|e| e.keys()["velocity"].as_f64().unwrap())
+            .collect()
+    };
+    let before = shared.lock().unwrap().clone();
+    let velocity = field(&editing, "velocity");
+    says(&mut editing, velocity, vec![json!("begin"), json!(7)]);
+    for value in [100.0, 110.0, 120.0] {
+        let said = says(&mut editing, velocity, vec![json!(value)]);
+        let answer = format!("{:?}", said.outcome);
+        assert!(!answer.contains("reason: Some"), "{answer}");
+    }
+    says(&mut editing, velocity, vec![json!("end"), json!(7)]);
+    assert_eq!(velocities(), [120.0, 120.0]);
+
+    // the hand still down as the notes marked are others: another's
+    says(&mut editing, velocity, vec![json!("begin"), json!(7)]);
+    says(&mut editing, velocity, vec![json!(70.0)]);
+    says(&mut editing, 40, marked(&ids[1..]));
+    says(&mut editing, velocity, vec![json!(60.0)]);
+    assert_eq!(velocities(), [70.0, 60.0]);
+    let undone: Vec<Vec<f64>> = (0..3)
+        .map(|_| {
+            editing.step(clausters_document::history::Direction::Undo);
+            velocities()
+        })
+        .collect();
+    assert_eq!(undone, [[70.0, 70.0], [120.0, 120.0], [80.0, 90.0]]);
+    assert_eq!(*shared.lock().unwrap(), before, "where it began");
+    assert!(editing.undo_label().is_none(), "one entry each");
 }

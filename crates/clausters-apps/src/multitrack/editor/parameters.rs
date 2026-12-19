@@ -30,7 +30,7 @@
 //!   and the click is refused with the reason.
 
 use super::*;
-use crate::parameters::own_props;
+use crate::parameters::{Began, Worth, answered, held_field, held_name};
 use clausters_core::graphs::mixer::ports::Domain;
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, WIDTH};
 use clausters_core::graphs::node_editor;
@@ -43,33 +43,76 @@ pub(super) const SOLO: &str = "solo";
 /// The port a track's solo safe is declared under.
 pub(super) const SAFE: &str = "safe";
 
-/// **A field of the inspector that is a view of the boxes held**: one value
-/// over several, written on each.
+/// **A field of the inspector**: a view of the boxes held, one value over
+/// several, written on each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Field {
+    /// Where they start, in seconds.
+    Position,
+    /// How long they are, in seconds.
+    Length,
     /// Their level, in dB.
     Level,
     /// Their pan.
     Pan,
+    /// How long their fade in is, in seconds.
+    FadeIn,
+    /// How long their fade out is, in seconds.
+    FadeOut,
+    /// What they are transposed by, in semitones.
+    Pitch,
     /// Their mute.
     Mute,
+    /// Whether a change of length keeps their pitch.
+    KeepPitch,
+    /// Whether a transposition keeps their formants.
+    Formants,
+    /// Their color, by its place in the inspector's list.
+    Color,
 }
 
 impl Field {
-    const ALL: [(Field, &'static str); 3] = [
+    /// Every field, with what its widget is called under the inspector's
+    /// prefix and its parameter among the window's.
+    pub(super) const ALL: [(Field, &'static str); 11] = [
+        (Field::Position, "position"),
+        (Field::Length, "length"),
         (Field::Level, "level"),
         (Field::Pan, "pan"),
+        (Field::FadeIn, "fade_in"),
+        (Field::FadeOut, "fade_out"),
+        (Field::Pitch, "pitch"),
         (Field::Mute, "mute"),
+        (Field::KeepPitch, "keep_pitch"),
+        (Field::Formants, "formants"),
+        (Field::Color, "color"),
     ];
 
-    /// The port of a box's strip it is a view of, where a curve over that port
-    /// sets what it shows: its level is an envelope's, which plays times its
-    /// curve.
-    pub(super) fn driven_port(self) -> Option<&'static str> {
+    /// The port of a box's strip it is a view of; `None` for what is the
+    /// region's own.
+    pub(super) fn port(self) -> Option<&'static str> {
         match self {
-            Field::Level => None,
+            Field::Level => Some(GAIN),
             Field::Pan => Some(PAN),
             Field::Mute => Some(MUTE),
+            _ => None,
+        }
+    }
+
+    /// Its port, where a curve over that port sets what it shows: a box's level
+    /// is an envelope's, which plays times its curve.
+    pub(super) fn driven_port(self) -> Option<&'static str> {
+        self.port().filter(|port| *port != GAIN)
+    }
+
+    /// What the history calls an edit of it.
+    fn label(self) -> &'static str {
+        match self {
+            Field::Mute => "mute the clips",
+            Field::KeepPitch => "keep the pitch",
+            Field::Formants => "keep the formants",
+            Field::Color => "color the clips",
+            _ => "set the clips",
         }
     }
 }
@@ -81,36 +124,6 @@ pub(super) enum Named {
     Port(Parameter),
     /// A field over the boxes held: this window's, whose hold it is.
     Held(Field),
-}
-
-/// What a parameter is worth now, as the host is told it.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) struct Worth {
-    id: i32,
-    value: f64,
-    /// The bus of the curve that drives it, while the engine sounds it.
-    reads: Option<i32>,
-    /// What a double click puts it back at: nothing over a curve, since a
-    /// hand on it holds it rather than setting it.
-    default: Option<f64>,
-}
-
-impl Worth {
-    /// What the host is told of it beside its id.
-    fn props(&self) -> Map<String, Value> {
-        let mut props = Map::new();
-        props.insert("value".into(), json!(self.value));
-        props.insert("reads".into(), json!(self.reads));
-        props.insert("default".into(), json!(self.default));
-        props
-    }
-
-    fn correction(&self) -> Correction {
-        Correction {
-            widget: i64::from(self.id),
-            props: Value::Object(self.props()),
-        }
-    }
 }
 
 /// **What a gesture is**, decided as it begins.
@@ -127,6 +140,14 @@ pub(super) enum What {
     Refused(&'static str),
 }
 
+impl Began for What {
+    fn restart(&mut self) {
+        if let What::Edit(start) = self {
+            *start = None;
+        }
+    }
+}
+
 /// **Where a gesture began**: what it moves is counted from here and never
 /// from the step before, so a step left out changes nothing.
 #[derive(Debug, Clone, Default)]
@@ -135,8 +156,12 @@ pub(super) struct Start {
     values: Values,
     /// For a field over the boxes held, what each box had and what the field
     /// showed.
-    held: Vec<(NodeId, f64)>,
-    shown: f64,
+    pub(super) held: Vec<(NodeId, f64)>,
+    pub(super) shown: f64,
+    /// For one written on the regions themselves, the multitrack as it was: a
+    /// step states what it makes of that, so what an earlier one cut away under
+    /// a box on its way comes back as the box goes on.
+    pub(super) whole: Option<std::sync::Arc<Multitrack>>,
 }
 
 /// The writer a plugin's own editor is, to a gesture: no widget of the host's.
@@ -158,6 +183,12 @@ impl MultitrackEditor {
     pub(crate) fn share_parameters(&mut self, ids: crate::parameters::Ids, structure: i64) {
         self.parameter_ids = ids;
         self.structure = structure;
+    }
+
+    /// **The multitrack was edited by something else**: a gesture open here
+    /// counts from there on.
+    pub(crate) fn interrupted(&mut self) {
+        self.gestures.interrupted();
     }
 
     /// **Whether a curve drives `parameter`**: then a hand holds it rather
@@ -193,8 +224,7 @@ impl MultitrackEditor {
             Named::Port(parameter) => parameter.to_string(),
             Named::Held(field) => {
                 let name = Field::ALL.iter().find(|(f, _)| f == field).map(|f| f.1);
-                let window = self.widget.unwrap_or_default();
-                format!("held/{window}/{}", name.unwrap_or_default())
+                held_name(self.widget.unwrap_or_default(), name.unwrap_or_default())
             }
         }
     }
@@ -213,11 +243,10 @@ impl MultitrackEditor {
     /// The parameter `widget` is the id of.
     pub(super) fn named(&self, widget: i64) -> Option<Named> {
         let text = self.parameter_ids.name(i32::try_from(widget).ok()?)?;
-        if let Some(held) = text.strip_prefix("held/") {
-            let (window, name) = held.split_once('/')?;
-            let mine = window.parse() == Ok(self.widget.unwrap_or_default());
+        if text.starts_with("held/") {
+            let name = held_field(&text, self.widget.unwrap_or_default())?;
             let field = Field::ALL.iter().find(|(_, n)| *n == name)?.0;
-            return mine.then_some(Named::Held(field));
+            return Some(Named::Held(field));
         }
         Some(Named::Port(text.parse().ok()?))
     }
@@ -339,15 +368,7 @@ impl MultitrackEditor {
     /// **The window's `params`**: every parameter it has a view of, with what
     /// it is worth. Its owner answers each one's reports.
     pub(super) fn declared(&self) -> Vec<Value> {
-        self.worths()
-            .iter()
-            .map(|worth| {
-                let mut props = worth.props();
-                props.insert("id".into(), json!(worth.id));
-                props.insert("answers".into(), json!(1));
-                Value::Object(props)
-            })
-            .collect()
+        self.worths().iter().map(Worth::declared).collect()
     }
 
     /// The window told its [`declared`](Self::declared) parameters: the whole
@@ -482,7 +503,7 @@ impl MultitrackEditor {
             }
             _ => {}
         }
-        let Some(value) = spoken_number(tag, values) else {
+        let Some(value) = crate::turn::spoken_number(tag, values) else {
             return (None, Vec::new());
         };
         let open = self.gestures.open_on(id).cloned();
@@ -504,19 +525,7 @@ impl MultitrackEditor {
             }
             What::Edit(start) => self.parameter_edited(id, named, value, start, out),
         };
-        // **an answer that says no value took the one reported**, so one that
-        // is worth something else says it, and one that is not does not
-        let worth = self.worth(named);
-        corrections.retain(|c| {
-            c.widget != i64::from(id)
-                || worth
-                    .as_ref()
-                    .is_none_or(|w| w.value != value || w.reads.is_some())
-        });
-        let told = corrections.iter().any(|c| c.widget == i64::from(id));
-        if let Some(worth) = worth.filter(|w| !told && w.value != value) {
-            corrections.push(worth.correction());
-        }
+        answered(id, value, self.worth(named).as_ref(), &mut corrections);
         (reason, corrections)
     }
 
@@ -560,10 +569,15 @@ impl MultitrackEditor {
                 start
             }
         };
-        let values = self.written_to(named, value, &start);
-        if values.is_empty() {
-            return (Some("no box is held".into()), self.stands(named));
+        if let Named::Held(field) = named {
+            if start.held.is_empty() {
+                return (Some("no box is held".into()), self.stands(named));
+            }
+            if let Some(whole) = &start.whole {
+                return self.field_edited(id, *field, value, whole, &start, out);
+            }
         }
+        let values = self.written_to(named, value, &start);
         let (values, stands) = {
             let multitrack = self.multitrack();
             let quick = self.quick.as_ref();
@@ -576,8 +590,7 @@ impl MultitrackEditor {
             return (None, Vec::new());
         }
         let label = match named {
-            Named::Held(Field::Mute) => "mute the clips",
-            Named::Held(_) => "set the clips",
+            Named::Held(field) => field.label(),
             Named::Port(parameter) => projection::parameter_label(parameter),
         };
         let drawn = match named {
@@ -591,6 +604,41 @@ impl MultitrackEditor {
         let payload =
             serde_json::to_value(MultitrackIntent::SetParameters { values }).unwrap_or_default();
         self.run(id, vec![payload], label.into(), drawn, out)
+    }
+
+    /// **A field of the regions themselves set to `value`** on every box held, by
+    /// a gesture that found the multitrack as `whole`: what it makes of that,
+    /// with what the window's policies do beside it, stated over what is there
+    /// now.
+    fn field_edited(
+        &mut self,
+        id: i32,
+        field: Field,
+        value: f64,
+        whole: &Multitrack,
+        start: &Start,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let intents = self.regions_written(whole, field, value, start);
+        let loads: Vec<Opaque> = intents
+            .iter()
+            .filter_map(|intent| serde_json::to_value(intent).ok())
+            .map(Opaque)
+            .collect();
+        let mut after = whole.clone();
+        let landing = domain::land_multitrack(&mut after, &loads);
+        if landing.reason.is_some() {
+            return (landing.reason, self.stands(&Named::Held(field)));
+        }
+        let payloads: Vec<Value> =
+            clausters_document::multitrack::area::stated(&self.multitrack(), &after)
+                .iter()
+                .filter_map(|intent| serde_json::to_value(intent).ok())
+                .collect();
+        if payloads.is_empty() {
+            return (None, Vec::new());
+        }
+        self.run(id, payloads, field.label().into(), Drawn::Owner, out)
     }
 
     /// **An edit of parameter `id`**, recorded as its gesture is: the entry
@@ -621,10 +669,16 @@ impl MultitrackEditor {
             Named::Port(_) => (Vec::new(), 0.0),
         };
         let mut start = Start {
-            values: Values::new(),
             held,
             shown,
+            ..Start::default()
         };
+        if let Named::Held(field) = named
+            && field.port().is_none()
+        {
+            start.whole = Some(std::sync::Arc::new(self.multitrack().clone()));
+            return start;
+        }
         let written = self.written_to(named, value, &start);
         let multitrack = self.multitrack();
         let quick = self.quick.as_ref();
@@ -637,7 +691,7 @@ impl MultitrackEditor {
     fn written_to(&self, named: &Named, value: f64, start: &Start) -> Values {
         match named {
             Named::Port(parameter) => [(parameter.clone(), Some(value))].into(),
-            Named::Held(field) => self.held_written(*field, value, start.shown, &start.held),
+            Named::Held(field) => self.held_written(*field, value, start),
         }
     }
 
@@ -694,20 +748,6 @@ fn placed(control: &node_editor::Control, value: f64) -> f64 {
         Value::Bool(on) => f64::from(u8::from(*on)),
         at => at.as_f64().unwrap_or(value),
     }
-}
-
-/// **`corrected` without what its parameters say**: a control's value is stated
-/// once, under the id of the parameter it shows.
-pub(super) fn stated_apart(corrected: Vec<(i32, Map<String, Value>)>) -> Vec<Correction> {
-    corrected
-        .into_iter()
-        .map(|(id, props)| (id, own_props(props)))
-        .filter(|(_, props)| !props.is_empty())
-        .map(|(id, props)| Correction {
-            widget: i64::from(id),
-            props: Value::Object(props),
-        })
-        .collect()
 }
 
 /// **A hand on a view of a parameter a curve drives**, as the holder of

@@ -321,6 +321,9 @@ pub struct Entry {
     /// because only the caller knows where the hand stopped. An entry the
     /// work was saved at is never merged into: it is what the file holds.
     pub coalesce: bool,
+    /// Whether it goes on with the gesture the entry before it is of, whatever
+    /// it touches: a drag whose step reaches one thing more is one gesture yet.
+    pub gesture: bool,
     changes: Vec<Change>,
 }
 
@@ -335,6 +338,7 @@ impl Entry {
         Self {
             label: label.into(),
             coalesce: false,
+            gesture: false,
             changes: vec![change(structure, forward, Some(backward))],
         }
     }
@@ -359,6 +363,7 @@ impl Entry {
         Self {
             label: label.into(),
             coalesce: false,
+            gesture: false,
             changes: vec![change(structure, forward, None)],
         }
     }
@@ -381,6 +386,15 @@ impl Entry {
     pub fn continuing(mut self) -> Self {
         self.coalesce = true;
         self
+    }
+
+    /// Marks this entry as the next step of the gesture the one before it is of
+    /// ([`Entry::gesture`]): its legs go on with the ones that entry ends with,
+    /// where they are the same things done the same way, and are added to it
+    /// where they are not. The caller answers for nothing having come between.
+    pub fn of_gesture(mut self) -> Self {
+        self.gesture = true;
+        self.continuing()
     }
 
     /// What makes the last leg *the same thing done the same way* as another --
@@ -437,14 +451,24 @@ impl Entry {
         self.changes.iter().map(|c| c.structure).collect()
     }
 
-    /// Whether this entry and `other` touch the same structures the same way.
-    fn matches(&self, other: &Entry) -> bool {
-        self.changes.len() == other.changes.len()
-            && self
-                .changes
-                .iter()
-                .zip(&other.changes)
-                .all(|(a, b)| a.structure == b.structure && a.key.is_some() && a.key == b.key)
+    /// **Where this entry's last legs touch what `other` touches, the same
+    /// way**: the place of the first of them. `None` where they do not.
+    fn continued_by(&self, other: &Entry) -> Option<usize> {
+        let at = self.changes.len().checked_sub(other.changes.len())?;
+        self.changes[at..]
+            .iter()
+            .zip(&other.changes)
+            .all(|(a, b)| a.structure == b.structure && a.key.is_some() && a.key == b.key)
+            .then_some(at)
+    }
+
+    /// Whether `other`'s legs may be added to this entry's: they are over the
+    /// same structures, and both can be put back.
+    fn takes(&self, other: &Entry) -> bool {
+        let mine = self.structures();
+        self.invertible()
+            && other.invertible()
+            && other.changes.iter().all(|c| mine.contains(&c.structure))
     }
 }
 
@@ -1312,14 +1336,20 @@ impl History {
         let Some(last) = self.entries.last_mut() else {
             return false;
         };
-        if !last.matches(entry) {
-            return false;
-        }
+        let at = match last.continued_by(entry) {
+            Some(at) if at == 0 || entry.gesture => at,
+            _ if entry.gesture && last.takes(entry) => {
+                last.changes.extend(entry.changes.iter().cloned());
+                last.label = entry.label.clone();
+                return true;
+            }
+            _ => return false,
+        };
         // The merged entry keeps the **oldest** inverse and the **newest**
         // forward, which is what makes one undo of a hundred small adjustments
         // land where the run started rather than one step back into it.
         let mut released = Vec::new();
-        for (old, new) in last.changes.iter_mut().zip(&entry.changes) {
+        for (old, new) in last.changes[at..].iter_mut().zip(&entry.changes) {
             if let Some(id) = std::mem::replace(&mut old.forward.blob, new.forward.blob) {
                 released.push(id);
             }

@@ -253,7 +253,7 @@ impl MultitrackEditor {
         }
         let (owner, _, chain) = self.shown_chain();
         let view = |effect: u64, control: &str| self.view_of(owner, effect, control);
-        super::parameters::stated_apart(self.fx.corrections(&self.dialogs.ids, &chain, &view))
+        crate::parameters::stated_apart(self.fx.corrections(&self.dialogs.ids, &chain, &view))
     }
 
     /// **The parameters the effects' panel shows**, while it is: the controls
@@ -287,7 +287,7 @@ impl MultitrackEditor {
     ) -> Option<(Option<String>, Vec<Correction>)> {
         let name = self.dialogs.name(widget)?.to_string();
         if name == OWNER {
-            let index = spoken_number(tag, values)?;
+            let index = crate::turn::spoken_number(tag, values)?;
             let owners = self.chain_owners();
             let at = (index.round().max(0.0) as usize).min(owners.len() - 1);
             self.fx_owner = owners[at].1;

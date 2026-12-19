@@ -38,6 +38,10 @@ pub struct Outcome {
     /// The entry to record, when the turn edited the sequence.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub record: Option<Record>,
+    /// **The entry is the next step of the gesture the one before it is of**: a
+    /// hand on a field of the inspector ([`crate::parameters::Gestures`]).
+    #[serde(skip)]
+    pub continuing: bool,
     /// Whether the sequence changed.
     pub changed: bool,
     /// The version after the turn.
@@ -189,6 +193,13 @@ pub struct NotesEditor {
     domain: YDomain,
     rate: f64,
     editable: bool,
+    /// The ids its parameters have at the host, the fields of the inspector,
+    /// and the structure they are of.
+    parameter_ids: crate::parameters::Ids,
+    structure: i64,
+    /// **The gestures open on them**, each with the sequence as it was when it
+    /// first moved something: a step states what it makes of that.
+    gestures: crate::parameters::Gestures<Option<Box<EventSequence>>>,
     conversation: Conversation,
     window: Option<i32>,
     widget: Option<i32>,
@@ -406,6 +417,9 @@ impl NotesEditor {
             domain: YDomain::midi(),
             rate,
             editable: true,
+            parameter_ids: crate::parameters::Ids::default(),
+            structure: 0,
+            gestures: crate::parameters::Gestures::default(),
             conversation: Conversation::new(version),
             window: None,
             widget: None,
@@ -516,6 +530,7 @@ impl NotesEditor {
     /// Nothing of the document that went stays on the window.
     fn start_over(&mut self) {
         self.binding += 1;
+        self.gestures = crate::parameters::Gestures::default();
         self.leaving = None;
         self.range = None;
         self.marked.clear();
@@ -725,6 +740,7 @@ impl NotesEditor {
     /// recorded under `label`, and the roll corrected. The refusal, if any,
     /// or what the edit renumbered of what it brought in.
     fn record(&mut self, intent: EventsIntent, label: &str, out: &mut Outcome) -> Option<String> {
+        self.gestures.interrupted();
         let payload = serde_json::to_value(&intent).unwrap_or(Value::Null);
         let mut sequence = self.held();
         let backward = events::payload(&sequence.state());
@@ -1088,6 +1104,11 @@ impl NotesEditor {
         // **asked before it closes** only where it is the sequence's one
         // holder and has its form ([`crate::closing`])
         window["ask_close"] = json!(crate::closing::window_asks(self));
+        // **the fields of its inspector**, each a parameter of the window
+        let worths = self.worths();
+        if !worths.is_empty() {
+            window["params"] = worths.iter().map(|w| w.declared()).collect();
+        }
         window
     }
 
@@ -1290,7 +1311,142 @@ impl NotesEditor {
             &self.editing_over(&held),
             &self.marked,
             &self.dialogs.ids,
+            &|name| self.shows(name),
         )
+    }
+
+    /// **The ids its parameters have**, shared by the windows of its
+    /// application: those of `structure`, the sequence's own.
+    pub(crate) fn share_parameters(&mut self, ids: crate::parameters::Ids, structure: i64) {
+        self.parameter_ids = ids;
+        self.structure = structure;
+    }
+
+    /// **The sequence was edited by something else**: a gesture open here counts
+    /// from there on.
+    pub(crate) fn interrupted(&mut self) {
+        self.gestures.interrupted();
+    }
+
+    /// The id the inspector's field `name` has at the host.
+    pub(crate) fn field_id(&self, name: &str) -> Option<i32> {
+        let name = crate::parameters::held_name(self.widget.unwrap_or_default(), name);
+        self.parameter_ids.id(self.structure, &name)
+    }
+
+    /// The field of the inspector `widget` is the parameter of.
+    fn field_of(&self, widget: i64) -> Option<(i32, String)> {
+        let id = i32::try_from(widget).ok()?;
+        let name = self.parameter_ids.name(id)?;
+        let field = crate::parameters::held_field(&name, self.widget.unwrap_or_default())?;
+        Some((id, field.to_string()))
+    }
+
+    /// **What each field of the inspector is worth** over the notes marked:
+    /// the parameters the window declares, none where nobody numbered them.
+    fn worths(&self) -> Vec<crate::parameters::Worth> {
+        if !self.dialogs.ids.contains_key(panel::LIST) {
+            return Vec::new();
+        }
+        let held = self.held();
+        let axis = Axis::of(&held, self.rate);
+        let editing = self.editing_over(&held);
+        panel::worths(&held, &self.domain, &axis, &editing, &self.marked)
+            .into_iter()
+            .filter_map(|(name, value)| {
+                Some(crate::parameters::Worth {
+                    id: self.field_id(name)?,
+                    value,
+                    reads: None,
+                    default: None,
+                })
+            })
+            .collect()
+    }
+
+    /// What a field's control shows: its parameter.
+    fn shows(&self, name: &str) -> Value {
+        self.field_id(name)
+            .map_or(Value::Null, |id| json!({ "param": id }))
+    }
+
+    /// **A report of parameter `id`, the inspector's field `name`**: a gesture's
+    /// begin, its value or its end, or a value alone. The value is written on
+    /// every note marked, as the roll would write it, over the sequence as the
+    /// gesture found it; the values of one gesture are one entry.
+    fn field_event(
+        &mut self,
+        id: i32,
+        name: &str,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let writer = values.first().map_or(0, crate::turn::int);
+        match tag {
+            "begin" => {
+                self.gestures.begin(id, writer, None);
+                return (None, Vec::new());
+            }
+            "end" => {
+                self.gestures.end(id, writer);
+                return (None, Vec::new());
+            }
+            _ => {}
+        }
+        let Some(value) = crate::turn::spoken_number(tag, values) else {
+            return (None, Vec::new());
+        };
+        let start = match self.gestures.open_on(id).cloned().flatten() {
+            Some(start) => start,
+            None => {
+                let start = Box::new(self.held().clone());
+                if let Some(kept) = self.gestures.open_on(id) {
+                    *kept = Some(start.clone());
+                }
+                start
+            }
+        };
+        let report = panel::report(
+            &start,
+            &self.domain,
+            &Axis::of(&start, self.rate),
+            &self.editing_over(&start),
+            &self.marked,
+            name,
+            value,
+        );
+        let (reason, mut corrections) = match report {
+            Some(report) => {
+                // every other edit interrupts the gestures: this one is theirs
+                let mut gestures = std::mem::take(&mut self.gestures);
+                let roll = self.widget.map_or(0, i64::from);
+                let answered = self.written(Some(&start), roll, "notes", &report, out);
+                if out.record.is_some() {
+                    out.continuing = gestures.recorded(id);
+                }
+                self.gestures = gestures;
+                answered
+            }
+            None => (Some("no note is selected".into()), self.panel_corrections()),
+        };
+        let worth = self.worths().into_iter().find(|w| w.id == id);
+        crate::parameters::answered(id, value, worth.as_ref(), &mut corrections);
+        (reason, corrections)
+    }
+
+    /// **The notes marked are others**: a field is of them from here on, so the
+    /// gestures on it are over.
+    fn mark(&mut self, marked: Vec<u64>) {
+        if marked == self.marked {
+            return;
+        }
+        self.marked = marked;
+        for name in panel::fields() {
+            if let Some(id) = self.field_id(name) {
+                self.gestures.close(id);
+            }
+        }
     }
 
     /// What the panel's widgets are corrected with: none while it is hidden.
@@ -1298,74 +1454,41 @@ impl NotesEditor {
         if !self.panel {
             return Vec::new();
         }
+        let worths = self.worths();
+        let mut corrections: Vec<Correction> = worths.iter().map(|w| w.correction()).collect();
         let held = self.held();
         let axis = Axis::of(&held, self.rate);
-        panel::corrections(
+        corrections.extend(panel::corrections(
             &held,
             &self.domain,
             &axis,
             &self.editing_over(&held),
             &self.marked,
             &self.dialogs.ids,
-        )
+            &|name| self.shows(name),
+        ));
+        corrections
     }
 
-    /// **A report from the panel**: a value typed in the inspector, written
-    /// on every marked note as the roll would write it, or rows chosen in the
-    /// list, marked on the roll.
-    fn panel_said(
-        &mut self,
-        name: &str,
-        tag: &str,
-        values: &[Value],
-        out: &mut Outcome,
-    ) -> (Option<String>, Vec<Correction>) {
-        let roll = self.widget.map_or(0, i64::from);
-        if name == panel::LIST {
-            if tag != "select" {
-                return (None, Vec::new());
-            }
-            let rows: Vec<usize> = values
-                .iter()
-                .filter_map(Value::as_f64)
-                .map(|v| v.max(0.0) as usize)
-                .collect();
-            let marked = panel::ids_of_rows(&self.held(), &rows);
-            self.marked = marked;
-            let mut corrections = vec![Correction {
-                widget: roll,
-                props: json!({ "selected": self.marked }),
-            }];
-            corrections.extend(self.panel_corrections());
-            return (None, corrections);
+    /// **A report from the panel's list**: rows chosen, marked on the roll. A
+    /// field's is its parameter's ([`Self::field_event`]).
+    fn panel_said(&mut self, name: &str, tag: &str, values: &[Value]) -> Vec<Correction> {
+        if name != panel::LIST || tag != "select" {
+            return Vec::new();
         }
-        if tag == "focus" {
-            return (None, Vec::new());
-        }
-        let value = values
-            .first()
-            .and_then(Value::as_f64)
-            .or_else(|| tag.parse::<f64>().ok());
-        let Some(value) = value else {
-            return (None, Vec::new());
-        };
-        let report = {
-            let held = self.held();
-            let axis = Axis::of(&held, self.rate);
-            panel::report(
-                &held,
-                &self.domain,
-                &axis,
-                &self.editing_over(&held),
-                &self.marked,
-                name,
-                value,
-            )
-        };
-        let Some(report) = report else {
-            return (Some("no note is selected".into()), self.panel_corrections());
-        };
-        self.gesture(roll, "notes", &report, out)
+        let rows: Vec<usize> = values
+            .iter()
+            .filter_map(Value::as_f64)
+            .map(|v| v.max(0.0) as usize)
+            .collect();
+        let marked = panel::ids_of_rows(&self.held(), &rows);
+        self.mark(marked);
+        let mut corrections = vec![Correction {
+            widget: self.widget.map_or(0, i64::from),
+            props: json!({ "selected": self.marked }),
+        }];
+        corrections.extend(self.panel_corrections());
+        corrections
     }
 
     /// What `widget` is corrected with, or nothing for one that is not the
@@ -1460,6 +1583,7 @@ impl NotesEditor {
     /// **One payload of a history step**, applied to the sequence. Answers
     /// whether it changed.
     pub fn apply(&mut self, payload: &Value) -> bool {
+        self.gestures.interrupted();
         self.held().apply(&Opaque(payload.clone())).applied
     }
 
@@ -1507,11 +1631,12 @@ impl NotesEditor {
         }
         if tag == "marked" {
             // what the hand marked on the roll: the panel follows it
-            self.marked = values
+            let marked = values
                 .iter()
                 .filter_map(Value::as_f64)
                 .map(|v| v.max(0.0) as u64)
                 .collect();
+            self.mark(marked);
             return (None, self.panel_corrections());
         }
         if roll::SELECTIONS.contains(&tag) {
@@ -1533,7 +1658,7 @@ impl NotesEditor {
                 widget,
                 props: json!({ "selected": chosen }),
             }];
-            self.marked = chosen;
+            self.mark(chosen);
             corrections.extend(self.panel_corrections());
             return (None, corrections);
         }
@@ -1554,6 +1679,20 @@ impl NotesEditor {
         {
             return (None, Vec::new());
         }
+        self.written(None, widget, tag, values, out)
+    }
+
+    /// **A report of the roll written into the sequence**: one edit, one entry.
+    /// With `from` the report is read over that, the sequence as a gesture found
+    /// it, and what it makes of it is what the sequence is now.
+    fn written(
+        &mut self,
+        from: Option<&EventSequence>,
+        widget: i64,
+        tag: &str,
+        values: &[Value],
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
         if !self.editable {
             return (
                 Some("these notes are a rendering of an algorithm: render it to a track to edit them".into()),
@@ -1562,9 +1701,10 @@ impl NotesEditor {
         }
         let recorded = {
             let mut sequence = self.held();
-            let axis = Axis::of(&sequence, self.rate);
-            let editing = self.editing_over(&sequence);
-            let intake = roll::intake(&sequence, tag, values, &axis, &self.domain, &editing);
+            let read = from.unwrap_or(&sequence);
+            let axis = Axis::of(read, self.rate);
+            let editing = self.editing_over(read);
+            let intake = roll::intake(read, tag, values, &axis, &self.domain, &editing);
             if let Some(why) = intake.refusal {
                 drop(sequence);
                 return (Some(why), self.resync_widget(widget));
@@ -1599,6 +1739,7 @@ impl NotesEditor {
         let mut said = None;
         if let Some((renumbered, record)) = recorded {
             said = renumbered;
+            self.gestures.interrupted();
             out.record = Some(record);
             out.changed = true;
             out.version += 1;
@@ -1686,7 +1827,9 @@ impl Converse for NotesEditor {
     }
 
     fn owns(&self, widget: i64, _tag: &str) -> bool {
-        self.widget.map(i64::from) == Some(widget) || self.dialogs.name(widget).is_some()
+        self.widget.map(i64::from) == Some(widget)
+            || self.dialogs.name(widget).is_some()
+            || self.field_of(widget).is_some()
     }
 
     /// **The files a roll reads, let go over it**: each opened in a roll of
@@ -1722,6 +1865,9 @@ impl Converse for NotesEditor {
         values: &[Value],
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
+        if let Some((id, name)) = self.field_of(widget) {
+            return self.field_event(id, &name, tag, values, out);
+        }
         if let Some(name) = crate::panels::named(&self.dialogs.ids, widget).map(str::to_string) {
             return crate::panels::reported(self, &name, tag, values, out);
         }
@@ -1731,7 +1877,7 @@ impl Converse for NotesEditor {
                 return self.gesture(widget, tag, values, out);
             }
             if panel::names().contains(&name) {
-                return self.panel_said(&name, tag, values, out);
+                return (None, self.panel_said(&name, tag, values));
             }
             if display::names().contains(&name) {
                 return self.display_said(&name, tag, values);

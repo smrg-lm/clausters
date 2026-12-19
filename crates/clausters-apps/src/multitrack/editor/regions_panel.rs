@@ -12,8 +12,9 @@
 //! roll's report), so the inspector follows a click, a marquee and a
 //! script's `select` alike.
 
+use super::parameters::{Field, Named, Start};
 use super::*;
-use crate::fields::{self, Field};
+use crate::fields;
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::parameters::{Parameter, Values};
@@ -27,36 +28,16 @@ pub const INSPECTOR_PANEL: &str = "inspector";
 const PREFIX: &str = "region";
 /// The switch that writes a value typed by what it moved.
 const RELATIVE: &str = "region:relative";
-/// The region's mute.
-const MUTE: &str = "region:mute";
-/// The region's level.
-const LEVEL: &str = "region:level";
-/// The region's pan.
-const PAN: &str = "region:pan";
-/// The region's color.
-const COLOR: &str = "region:color";
-/// Whether the region is kept at its pitch.
-const KEEP_PITCH: &str = "region:keep_pitch";
-/// Whether the region's formants are kept.
-const FORMANTS: &str = "region:formants";
-
-/// **The parameter a widget of the inspector shows**: its level, its pan and
-/// its mute; `None` for a widget over anything else.
-fn parameter_field(name: &str) -> Option<parameters::Field> {
-    match name {
-        LEVEL => Some(parameters::Field::Level),
-        PAN => Some(parameters::Field::Pan),
-        MUTE => Some(parameters::Field::Mute),
-        _ => None,
-    }
-}
-
 /// What a field's label adds when a curve sets what it would edit.
 const BY_CURVE: &str = ": curve";
 
-/// A switch of the inspector: its widget, its words, and what it reads of
-/// a region.
-type Switch = (&'static str, &'static str, fn(&Region) -> bool);
+/// What the fields that are no number are called.
+const SWITCHES: [(Field, &str); 4] = [
+    (Field::Mute, "Mute"),
+    (Field::KeepPitch, "Keep the pitch"),
+    (Field::Formants, "Keep the formants"),
+    (Field::Color, "Color"),
+];
 
 /// How wide the panel stands.
 const WIDTH: f64 = 260.0;
@@ -65,50 +46,50 @@ const WIDTH: f64 = 260.0;
 const FLOOR_DB: f64 = -96.0;
 
 /// **The numbers**, in the order a region's values are read.
-const FIELDS: [Field; 7] = [
-    Field {
+const NUMBERS: [fields::Field; 7] = [
+    fields::Field {
         name: "position",
         label: "Position (s)",
         min: 0.0,
         max: 1.0e6,
         step: 0.1,
     },
-    Field {
+    fields::Field {
         name: "length",
         label: "Length (s)",
         min: 0.001,
         max: 1.0e6,
         step: 0.1,
     },
-    Field {
+    fields::Field {
         name: "level",
         label: "Level (dB)",
         min: FLOOR_DB,
         max: 24.0,
         step: 0.5,
     },
-    Field {
+    fields::Field {
         name: "pan",
         label: "Pan",
         min: -1.0,
         max: 1.0,
         step: 0.05,
     },
-    Field {
+    fields::Field {
         name: "fade_in",
         label: "Fade in (s)",
         min: 0.0,
         max: 1.0e4,
         step: 0.01,
     },
-    Field {
+    fields::Field {
         name: "fade_out",
         label: "Fade out (s)",
         min: 0.0,
         max: 1.0e4,
         step: 0.01,
     },
-    Field {
+    fields::Field {
         name: "pitch",
         label: "Pitch (semitones)",
         min: -48.0,
@@ -134,11 +115,21 @@ const COLORS: [(&str, Option<&str>); 9] = [
 /// with the dialogs'.
 #[must_use]
 pub fn names() -> Vec<String> {
-    FIELDS
+    Field::ALL
         .iter()
-        .map(|field| format!("{PREFIX}:{}", field.name))
-        .chain([MUTE, KEEP_PITCH, FORMANTS, COLOR, RELATIVE].map(str::to_string))
+        .map(|(_, name)| widget_name(name))
+        .chain(std::iter::once(RELATIVE.to_string()))
         .collect()
+}
+
+/// What the widget of the field called `name` is.
+fn widget_name(name: &str) -> String {
+    format!("{PREFIX}:{name}")
+}
+
+/// The number the field called `name` is, for one that is a number.
+fn number(name: &str) -> Option<&'static fields::Field> {
+    NUMBERS.iter().find(|f| f.name == name)
 }
 
 /// A gain as the level field shows it: the core's decibels, floored.
@@ -171,46 +162,12 @@ impl MultitrackEditor {
         self.inspector_panel
     }
 
-    /// **The regions held**, as the multitrack has them now, in the order
-    /// the window told them.
-    fn held_regions(&self) -> Vec<Region> {
-        let multitrack = self.multitrack();
-        self.held
-            .iter()
-            .filter_map(|id| multitrack.locate(*id).map(|(_, _, r)| r.clone()))
-            .collect()
-    }
-
-    /// Each held region's numbers, in [`FIELDS`]' order.
-    fn held_values(&self) -> Vec<(NodeId, [f64; 7])> {
-        let multitrack = self.multitrack();
-        self.held
-            .iter()
-            .filter_map(|id| {
-                let (_, lane, region) = multitrack.locate(*id)?;
-                let (fade_in, fade_out) = lane.edges(region, &multitrack.defaults);
-                Some((
-                    *id,
-                    [
-                        region.position.0,
-                        region.length.0,
-                        level_db(region.level),
-                        region.pan,
-                        fade_in.length,
-                        fade_out.length,
-                        region.pitch,
-                    ],
-                ))
-            })
-            .collect()
-    }
-
     /// **The curve over what `field` shows**, over the boxes held: `None` where
     /// none drives it on any of them, else the parameter it can be held by. It
     /// has one only over one box and only where the engine reads the curve (a
     /// curve turned off, or before the multitrack sounds, has none): elsewhere
     /// what is heard is the curve's, edited on the box's lane.
-    pub(super) fn held_curve(&self, field: parameters::Field) -> Option<Option<Parameter>> {
+    pub(super) fn held_curve(&self, field: Field) -> Option<Option<Parameter>> {
         let port = field.driven_port()?;
         let parameters: Vec<Parameter> = self
             .held
@@ -226,24 +183,37 @@ impl MultitrackEditor {
         })
     }
 
-    /// What `field` is of each box held, in the field's own units.
-    pub(super) fn held_numbers(&self, field: parameters::Field) -> Vec<(NodeId, f64)> {
-        self.held_regions()
+    /// What `field` is of each box held, in the field's own units, in the order
+    /// the window told them.
+    pub(super) fn held_numbers(&self, field: Field) -> Vec<(NodeId, f64)> {
+        let on = |on: bool| f64::from(u8::from(on));
+        let multitrack = self.multitrack();
+        self.held
             .iter()
-            .map(|region| {
+            .filter_map(|id| {
+                let (_, lane, region) = multitrack.locate(*id)?;
+                let edges = || lane.edges(region, &multitrack.defaults);
                 let number = match field {
-                    parameters::Field::Level => level_db(region.level),
-                    parameters::Field::Pan => region.pan,
-                    parameters::Field::Mute => f64::from(u8::from(region.muted)),
+                    Field::Position => region.position.0,
+                    Field::Length => region.length.0,
+                    Field::Level => level_db(region.level),
+                    Field::Pan => region.pan,
+                    Field::FadeIn => edges().0.length,
+                    Field::FadeOut => edges().1.length,
+                    Field::Pitch => region.pitch,
+                    Field::Mute => on(region.muted),
+                    Field::KeepPitch => on(region.keep_pitch),
+                    Field::Formants => on(region.formants),
+                    Field::Color => color_index(region) as f64,
                 };
-                (region.id, number)
+                Some((*id, number))
             })
             .collect()
     }
 
     /// **What `field` is worth**: the first box's, and the bus of the curve over
     /// it where it can be read.
-    pub(super) fn held_worth(&self, field: parameters::Field) -> (f64, Option<i32>) {
+    pub(super) fn held_worth(&self, field: Field) -> (f64, Option<i32>) {
         let first = self.held_numbers(field).first().map_or(0.0, |(_, v)| *v);
         let bus = self
             .held_curve(field)
@@ -252,97 +222,70 @@ impl MultitrackEditor {
         (fields::round(first), bus)
     }
 
-    /// **`field` written at `value`** on every box it was held over, from what
-    /// each had (`own`) and what the field showed: by what it moved where the
-    /// inspector is relative, else as it is.
-    pub(super) fn held_written(
-        &self,
-        field: parameters::Field,
-        value: f64,
-        shown: f64,
-        own: &[(NodeId, f64)],
-    ) -> Values {
-        use clausters_core::graphs::mixer;
-        let range = |name: &str| {
-            FIELDS
-                .iter()
-                .find(|f| f.name == name)
-                .map_or((f64::MIN, f64::MAX), |f| (f.min, f.max))
+    /// **What a value written on `field` makes of a box that had `own`**: the
+    /// value, or where the inspector is relative what it moved from what the
+    /// field showed, inside the field's range. A switch takes the value.
+    fn taken(&self, field: Field, value: f64, start: &Start, own: f64) -> f64 {
+        let name = Field::ALL.iter().find(|(f, _)| *f == field);
+        match name.and_then(|(_, name)| number(name)) {
+            Some(number) => fields::applied(own, start.shown, value, self.relative)
+                .clamp(number.min, number.max),
+            None => value,
+        }
+    }
+
+    /// **`field`, a port of a box's strip, written at `value`** on every box it
+    /// was held over.
+    pub(super) fn held_written(&self, field: Field, value: f64, start: &Start) -> Values {
+        let Some(port) = field.port() else {
+            return Values::new();
         };
-        own.iter()
+        start
+            .held
+            .iter()
             .map(|(id, own)| {
-                let to = fields::applied(*own, shown, value, self.relative);
-                let within = |(min, max): (f64, f64)| to.clamp(min, max);
-                let (port, to) = match field {
-                    parameters::Field::Level => (mixer::GAIN, gain(within(range("level")))),
-                    parameters::Field::Pan => (mixer::PAN, within(range("pan"))),
-                    parameters::Field::Mute => (mixer::MUTE, f64::from(u8::from(value != 0.0))),
+                let to = match field {
+                    Field::Level => gain(self.taken(field, value, start, *own)),
+                    Field::Mute => f64::from(u8::from(value != 0.0)),
+                    _ => self.taken(field, value, start, *own),
                 };
                 (Parameter::strip(ChainOwner::Region(*id), port), Some(to))
             })
             .collect()
     }
 
-    /// **`props` as the view of a parameter widget `name` is**: it names the
-    /// parameter in place of a value, and over a curve its label says so;
-    /// disabled where a hand on it would be heard nowhere.
-    fn as_view(&self, name: &str, props: &mut Map<String, Value>) {
-        let Some(field) = parameter_field(name) else {
-            return;
-        };
-        props.insert("value".into(), self.shows(&parameters::Named::Held(field)));
-        if let Some(curve) = self.held_curve(field) {
-            let label = props
-                .get("label")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_string();
-            props.insert("label".into(), json!(format!("{label}{BY_CURVE}")));
-            // only a box's pan is held by a hand
-            if curve.is_none() || name != PAN {
-                props.insert("enabled".into(), json!(false));
-            }
-        }
-    }
-
-    /// **What each of the inspector's widgets shows**, by its id.
+    /// **What each of the inspector's widgets shows**, by its id: each field the
+    /// view of its parameter, which says its value; its label says whether the
+    /// boxes differ or a curve drives it, and it is disabled where a hand on it
+    /// would be heard nowhere.
     fn inspector_props(&self) -> Vec<(i32, Map<String, Value>)> {
-        let values = self.held_values();
-        let shown = fields::shown(values.iter().map(|(_, v)| *v));
-        let held = self.held_regions();
         let mut out = Vec::new();
-        for (i, field) in FIELDS.iter().enumerate() {
-            let name = format!("{PREFIX}:{}", field.name);
-            if let Some(id) = self.dialogs.ids.get(&name) {
-                let mut props = fields::props(field, shown.map(|s| s[i]));
-                self.as_view(&name, &mut props);
-                out.push((*id, props));
+        for (field, name) in Field::ALL {
+            let Some(id) = self.dialogs.ids.get(&widget_name(name)) else {
+                continue;
+            };
+            let label = SWITCHES
+                .iter()
+                .find(|(f, _)| *f == field)
+                .map(|(_, label)| *label)
+                .or_else(|| number(name).map(|n| n.label))
+                .unwrap_or_default();
+            let shown = fields::shown(self.held_numbers(field).iter().map(|(_, v)| [*v]));
+            let shows = self.shows(&Named::Held(field));
+            let mut props = fields::props(label, shown.map(|[one]| one), shows);
+            if let Some(curve) = self.held_curve(field) {
+                let said = props["label"].as_str().unwrap_or_default().to_string();
+                props.insert("label".into(), json!(format!("{said}{BY_CURVE}")));
+                // only a box's pan is held by a hand
+                if curve.is_none() || field != Field::Pan {
+                    props.insert("enabled".into(), json!(false));
+                }
             }
-        }
-        let switches: [Switch; 3] = [
-            (MUTE, "Mute", |r| r.muted),
-            (KEEP_PITCH, "Keep the pitch", |r| r.keep_pitch),
-            (FORMANTS, "Keep the formants", |r| r.formants),
-        ];
-        for (name, label, read) in switches {
-            if let Some(id) = self.dialogs.ids.get(name) {
-                let first = held.first().is_some_and(read);
-                let varies = held.iter().any(|r| read(r) != first);
-                let mut props = Map::new();
-                props.insert("value".into(), json!(i32::from(first)));
-                props.insert("label".into(), json!(fields::label(label, varies)));
-                props.insert("enabled".into(), json!(!held.is_empty()));
-                self.as_view(name, &mut props);
-                out.push((*id, props));
+            if field == Field::Color
+                && let Some(shows) = props.remove("value")
+            {
+                props.insert("index".into(), shows);
             }
-        }
-        if let Some(id) = self.dialogs.ids.get(COLOR) {
-            let first = held.first().map_or(0, color_index);
-            let varies = held.iter().any(|r| color_index(r) != first);
-            let mut props = Map::new();
-            props.insert("index".into(), json!(first));
-            props.insert("label".into(), json!(fields::label("Color", varies)));
-            props.insert("enabled".into(), json!(!held.is_empty()));
             out.push((*id, props));
         }
         if let Some(id) = self.dialogs.ids.get(RELATIVE) {
@@ -375,31 +318,27 @@ impl MultitrackEditor {
             };
             let mut widget = props.clone();
             widget.insert("id".into(), json!(id));
-            match name.as_str() {
-                MUTE | KEEP_PITCH | FORMANTS => {
-                    widget.insert("type".into(), json!("toggle"));
-                    state.push(Value::Object(widget));
-                }
-                COLOR => {
-                    widget.insert("type".into(), json!("choice"));
-                    widget.insert(
-                        "options".into(),
-                        json!(COLORS.iter().map(|(n, _)| *n).collect::<Vec<_>>()),
-                    );
-                    state.push(Value::Object(widget));
-                }
-                RELATIVE => {
-                    widget.insert("type".into(), json!("toggle"));
-                    widget.insert("label".into(), json!("Relative"));
-                    numbers.insert(0, Value::Object(widget));
-                }
-                name => {
-                    let named = name.strip_prefix(PREFIX).and_then(|n| n.strip_prefix(':'));
-                    if let Some(field) = FIELDS.iter().find(|f| Some(f.name) == named) {
-                        numbers.push(fields::widget(*id, field, props));
-                    }
-                }
+            if name == RELATIVE {
+                widget.insert("type".into(), json!("toggle"));
+                widget.insert("label".into(), json!("Relative"));
+                numbers.insert(0, Value::Object(widget));
+                continue;
             }
+            let field = name.strip_prefix(PREFIX).and_then(|n| n.strip_prefix(':'));
+            if let Some(number) = field.and_then(number) {
+                numbers.push(fields::widget(*id, number, props));
+                continue;
+            }
+            if widget.contains_key("index") {
+                widget.insert("type".into(), json!("choice"));
+                widget.insert(
+                    "options".into(),
+                    json!(COLORS.iter().map(|(n, _)| *n).collect::<Vec<_>>()),
+                );
+            } else {
+                widget.insert("type".into(), json!("toggle"));
+            }
+            state.push(Value::Object(widget));
         }
         crate::panels::parted(vec![("Boxes", numbers), ("State", state)])
     }
@@ -464,7 +403,7 @@ impl MultitrackEditor {
         if !self.inspector_panel || !self.has_document() {
             return Vec::new();
         }
-        super::parameters::stated_apart(self.inspector_props())
+        crate::parameters::stated_apart(self.inspector_props())
     }
 
     /// **The window told which boxes the hand holds**: the inspector
@@ -498,9 +437,8 @@ impl MultitrackEditor {
         let before = self.worths();
         self.held = whole;
         // a field over the boxes held is of others from here on
-        for (field, _) in [LEVEL, PAN, MUTE].map(|name| (parameter_field(name), name)) {
-            let field = field.map(parameters::Named::Held);
-            if let Some(id) = field.and_then(|field| self.parameter_id(&field)) {
+        for (field, _) in Field::ALL {
+            if let Some(id) = self.parameter_id(&Named::Held(field)) {
                 self.gestures.close(id);
             }
         }
@@ -509,55 +447,38 @@ impl MultitrackEditor {
         (None, corrections)
     }
 
-    /// **A widget of the inspector spoke**: the switch, or a value written
-    /// on every box held. `None` for a widget that is not the inspector's.
+    /// **A widget of the inspector spoke**: the switch, which is the window's
+    /// own. Every other is the view of a parameter, whose reports come under
+    /// its id. `None` for a widget that is not the inspector's.
     pub(super) fn inspector_event(
         &mut self,
         widget: i64,
         tag: &str,
         values: &[Value],
-        out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
         let name = self.panel_widget(widget, PREFIX)?;
-        if tag == "focus" {
-            return Some((None, Vec::new()));
-        }
-        let Some(value) = spoken_number(tag, values) else {
-            return Some((None, Vec::new()));
-        };
-        if name == RELATIVE {
+        if name == RELATIVE
+            && tag != "focus"
+            && let Some(value) = crate::turn::spoken_number(tag, values)
+        {
             self.relative = value != 0.0;
-            return Some((None, Vec::new()));
         }
-        if self.held_values().is_empty() {
-            return Some((Some("no box is held".into()), self.inspector_corrections()));
-        }
-        let payloads = self.written(&name, value);
-        let label = match name.as_str() {
-            KEEP_PITCH => "keep the pitch",
-            FORMANTS => "keep the formants",
-            COLOR => "color the clips",
-            _ => "set the clips",
-        };
-        let (reason, mut corrections) = self.edited(payloads, label.into(), out);
-        corrections.extend(self.inspector_corrections());
-        Some((reason, corrections))
+        Some((None, Vec::new()))
     }
 
-    /// **Field `name` set to `value` on every box held**: each take lane
-    /// that holds one, stated whole, and the crossfades a move or a trim
-    /// makes.
-    fn written(&self, name: &str, value: f64) -> Vec<Value> {
-        let values = self.held_values();
-        let shown = fields::shown(values.iter().map(|(_, v)| *v));
-        let field = name
-            .strip_prefix(PREFIX)
-            .and_then(|n| n.strip_prefix(':'))
-            .and_then(|n| FIELDS.iter().position(|f| f.name == n));
-        let multitrack = self.multitrack();
+    /// **`field` set to `value` on every box held when the gesture began**, over
+    /// the multitrack as it was then (`whole`): each take lane that holds one,
+    /// stated whole, and what the window's policies make follow.
+    pub(super) fn regions_written(
+        &self,
+        whole: &Multitrack,
+        field: Field,
+        value: f64,
+        start: &Start,
+    ) -> Vec<MultitrackIntent> {
         let mut lanes: Vec<(NodeId, Vec<Region>)> = Vec::new();
-        for (id, own) in &values {
-            let Some((_, lane, region)) = multitrack.locate(*id) else {
+        for (id, own) in &start.held {
+            let Some((_, lane, region)) = whole.locate(*id) else {
                 continue;
             };
             let at = match lanes.iter().position(|(l, _)| *l == lane.id) {
@@ -570,42 +491,29 @@ impl MultitrackEditor {
             let Some(slot) = lanes[at].1.iter_mut().find(|r| r.id == *id) else {
                 continue;
             };
-            let (edge_in, edge_out) = lane.edges(region, &multitrack.defaults);
-            match (name, field) {
-                (KEEP_PITCH, _) => slot.keep_pitch = value != 0.0,
-                (FORMANTS, _) => slot.formants = value != 0.0,
-                (COLOR, _) => {
-                    let index = (value.round().max(0.0) as usize).min(COLORS.len() - 1);
+            let edges = || lane.edges(region, &whole.defaults);
+            let to = self.taken(field, value, start, *own);
+            let fade = Second(to.min(slot.length.0));
+            match field {
+                Field::Position => slot.position = Second(to),
+                Field::Length => slot.length = Second(to),
+                Field::Pitch => slot.pitch = to,
+                Field::FadeIn => {
+                    let edge = edges().0;
+                    slot.fade_in = Some(Fade::of(fade).shaped(edge.shape, edge.curve));
+                }
+                Field::FadeOut => {
+                    let edge = edges().1;
+                    slot.fade_out = Some(Fade::of(fade).shaped(edge.shape, edge.curve));
+                }
+                Field::KeepPitch => slot.keep_pitch = to != 0.0,
+                Field::Formants => slot.formants = to != 0.0,
+                Field::Color => {
+                    let index = (to.round().max(0.0) as usize).min(COLORS.len() - 1);
                     slot.color = COLORS[index].1.map(str::to_string);
                 }
-                (_, Some(i)) => {
-                    let to = fields::applied(
-                        own[i],
-                        shown.map_or(own[i], |s| s[i].0),
-                        value,
-                        self.relative,
-                    )
-                    .clamp(FIELDS[i].min, FIELDS[i].max);
-                    match FIELDS[i].name {
-                        "position" => slot.position = Second(to),
-                        "length" => slot.length = Second(to),
-                        "pitch" => slot.pitch = to,
-                        "fade_in" => {
-                            slot.fade_in = Some(
-                                Fade::of(Second(to.min(slot.length.0)))
-                                    .shaped(edge_in.shape, edge_in.curve),
-                            );
-                        }
-                        "fade_out" => {
-                            slot.fade_out = Some(
-                                Fade::of(Second(to.min(slot.length.0)))
-                                    .shaped(edge_out.shape, edge_out.curve),
-                            );
-                        }
-                        _ => {}
-                    }
-                }
-                _ => {}
+                // its strip's, written as its port
+                Field::Level | Field::Pan | Field::Mute => {}
             }
         }
         let intents: Vec<MultitrackIntent> = lanes
@@ -617,9 +525,6 @@ impl MultitrackEditor {
             .collect();
         // what a typed value does beyond itself is the window's policies', as
         // for a box a hand moved
-        clausters_document::multitrack::area::settle(&multitrack, intents, &self.policies)
-            .iter()
-            .map(|intent| serde_json::to_value(intent).unwrap_or_default())
-            .collect()
+        clausters_document::multitrack::area::settle(whole, intents, &self.policies)
     }
 }

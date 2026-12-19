@@ -165,10 +165,14 @@ impl Outcome {
         }
     }
 
-    /// **Whether its entry continues the one before it**: a hand on a
-    /// plugin's own editor that has not let go.
+    /// **Whether its entry is the next step of the gesture the one before it
+    /// is of** ([`crate::parameters::Gestures`]).
     fn continuing(&self) -> bool {
-        matches!(self, Outcome::Multitrack(o) if o.continuing)
+        match self {
+            Outcome::Multitrack(o) => o.continuing,
+            Outcome::Notes(o) => o.continuing,
+            _ => false,
+        }
     }
 
     fn record(&self) -> Option<&Record> {
@@ -918,8 +922,11 @@ impl Editing {
             Order::Own => histories.focus(object, &domain),
             Order::OwnNamed(key) => histories.own(object, key, &domain),
         };
-        if let Member::Multitrack(editor) = &mut member {
-            editor.share_parameters(self.parameters.clone(), structure.0 as i64);
+        let ids = self.parameters.clone();
+        match &mut member {
+            Member::Multitrack(editor) => editor.share_parameters(ids, structure.0 as i64),
+            Member::Notes(editor) => editor.share_parameters(ids, structure.0 as i64),
+            _ => {}
         }
         self.seats.push(Seat {
             member,
@@ -1356,7 +1363,10 @@ impl Editing {
         let Some(structure) = self.seats.get(member as usize).map(|s| s.structure) else {
             return false;
         };
-        let taken = self.record_at(structure, record, coalesce);
+        self.interrupt(structure, None);
+        let taken = self.record_at(structure, record, |entry| {
+            if coalesce { entry.continuing() } else { entry }
+        });
         if taken {
             self.version += 1;
         }
@@ -1391,12 +1401,34 @@ impl Editing {
         };
         let taken = apply(self.services.histories.selected_history_mut(), structure);
         if taken {
+            self.interrupt(structure, None);
             self.version += 1;
         }
         taken
     }
 
-    fn record_at(&mut self, structure: StructureId, record: &Record, coalesce: bool) -> bool {
+    /// **`structure` was edited by `except`, or by none of its windows**: a
+    /// gesture another window of it has open counts from what that left, and its
+    /// next value is an entry of its own.
+    fn interrupt(&mut self, structure: StructureId, except: Option<MemberId>) {
+        for (id, seat) in self.seats.iter_mut().enumerate() {
+            if seat.structure != structure || Some(id as MemberId) == except {
+                continue;
+            }
+            match &mut seat.member {
+                Member::Multitrack(editor) => editor.interrupted(),
+                Member::Notes(editor) => editor.interrupted(),
+                _ => {}
+            }
+        }
+    }
+
+    fn record_at(
+        &mut self,
+        structure: StructureId,
+        record: &Record,
+        as_: impl FnOnce(Entry) -> Entry,
+    ) -> bool {
         let mut entry: Option<Entry> = None;
         for leg in &record.legs {
             let Ok(forward) = serde_json::from_value::<Step>(leg.forward.clone()) else {
@@ -1417,11 +1449,7 @@ impl Editing {
                 next.keyed(leg.key.clone())
             });
         }
-        entry.is_some_and(|entry| {
-            self.services
-                .histories
-                .record(if coalesce { entry.continuing() } else { entry })
-        })
+        entry.is_some_and(|entry| self.services.histories.record(as_(entry)))
     }
 
     /// **One message to a member**, read, recorded and answered.
@@ -1464,7 +1492,15 @@ impl Editing {
             Member::External { .. } => return None,
         };
         if let Some(record) = outcome.record().cloned() {
-            self.record_at(structure, &record, outcome.continuing());
+            let continuing = outcome.continuing();
+            self.interrupt(structure, Some(member));
+            self.record_at(structure, &record, |entry| {
+                if continuing {
+                    entry.of_gesture()
+                } else {
+                    entry
+                }
+            });
         }
         let mut corrections = Vec::new();
         if outcome.changed() {
@@ -1545,7 +1581,8 @@ impl Editing {
             _ => return None,
         };
         if let Some(record) = outcome.record().cloned() {
-            self.record_at(structure, &record, false);
+            self.interrupt(structure, Some(member));
+            self.record_at(structure, &record, |entry| entry);
         }
         let mut corrections = Vec::new();
         if outcome.changed() {
@@ -1630,6 +1667,7 @@ impl Editing {
         let mut refused = false;
         let mut applied = false;
         for (structure, payloads) in &walked.legs {
+            self.interrupt(*structure, None);
             let mut written = false;
             let mut seated = false;
             let mut stepped = false;

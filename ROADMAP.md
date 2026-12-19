@@ -172,7 +172,7 @@ its plan; the plan is where its acceptance is read.
 - ⬜ **The `Y` track: the parameter, one value with many views and writers**
   *(`crates/clausters-gui/PLAN.md`, "Y track")*. Taken first: every control of
   every application stands on it, and what it removes is what each fix so far
-  added. `Y6` and `Y7`; of `Y5` (an edit costs what it changes, with the apps
+  added. `Y7`; of `Y5` (an edit costs what it changes, with the apps
   plan's Found by use "An edit of one value plans the whole multitrack again,
   every curve tabulated anew") only its two measures, on a quiet machine.
 

@@ -9,6 +9,9 @@
 //!
 //! - **[`Ids`]**: a parameter is asked for by the structure it is of and its
 //!   name there, so two windows over one document show one parameter.
+//! - **[`Worth`]**: what a parameter is worth, as the host is told it.
+//! - **A field over the things held** in a window ([`held_name`]) is a
+//!   parameter too, the window's own, since the hold is.
 //! - **[`Gestures`]**: what an open gesture is (an edit, a hold over a curve, a
 //!   refusal) is decided as it begins and kept until it ends, and the values
 //!   of one gesture are **one entry** of the history.
@@ -16,9 +19,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use clausters_core::wire::widgetids::{PARAMETER_BASE, PARAMETER_CAPACITY, WidgetIds};
+use clausters_editing::conversation::Correction;
 
 /// The role a parameter's name is asked for under.
 const ROLE: &str = "parameter";
@@ -82,6 +86,106 @@ impl Ids {
 pub fn own_props(mut props: Map<String, Value>) -> Map<String, Value> {
     props.retain(|_, value| value.get("param").is_none());
     props
+}
+
+/// **`corrected` without what its parameters say**: a control's value is stated
+/// once, under the id of the parameter it shows.
+pub(crate) fn stated_apart(
+    corrected: impl IntoIterator<Item = (i32, Map<String, Value>)>,
+) -> Vec<Correction> {
+    corrected
+        .into_iter()
+        .map(|(id, props)| (id, own_props(props)))
+        .filter(|(_, props)| !props.is_empty())
+        .map(|(id, props)| Correction {
+            widget: i64::from(id),
+            props: Value::Object(props),
+        })
+        .collect()
+}
+
+/// **What the field `field` over the things held in `window` is called**: the
+/// window's own, since what is held is.
+pub(crate) fn held_name(window: i32, field: &str) -> String {
+    format!("held/{window}/{field}")
+}
+
+/// **The field a name [`held_name`] made is of**, where it is `window`'s.
+pub(crate) fn held_field(name: &str, window: i32) -> Option<&str> {
+    let (of, field) = name.strip_prefix("held/")?.split_once('/')?;
+    (of.parse() == Ok(window)).then_some(field)
+}
+
+/// What a parameter is worth now, as the host is told it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Worth {
+    /// Its id at the host.
+    pub id: i32,
+    /// Its value.
+    pub value: f64,
+    /// The bus of the curve that drives it, while the engine sounds it.
+    pub reads: Option<i32>,
+    /// What a double click puts it back at: nothing over a curve, since a
+    /// hand on it holds it rather than setting it.
+    pub default: Option<f64>,
+}
+
+impl Worth {
+    /// What the host is told of it beside its id.
+    fn props(&self) -> Map<String, Value> {
+        let mut props = Map::new();
+        props.insert("value".into(), json!(self.value));
+        props.insert("reads".into(), json!(self.reads));
+        props.insert("default".into(), json!(self.default));
+        props
+    }
+
+    /// The parameter told what it is worth.
+    pub fn correction(&self) -> Correction {
+        Correction {
+            widget: i64::from(self.id),
+            props: Value::Object(self.props()),
+        }
+    }
+
+    /// **What a window's `params` says of it**: its owner answers its reports.
+    pub fn declared(&self) -> Value {
+        let mut props = self.props();
+        props.insert("id".into(), json!(self.id));
+        props.insert("answers".into(), json!(1));
+        Value::Object(props)
+    }
+}
+
+/// **What a report of `value` on parameter `id`, now `worth`, is answered with
+/// of it.** An answer that says no value took the one reported, so one that is
+/// worth something else says it, and one that is not does not.
+pub(crate) fn answered(
+    id: i32,
+    value: f64,
+    worth: Option<&Worth>,
+    corrections: &mut Vec<Correction>,
+) {
+    corrections.retain(|c| {
+        c.widget != i64::from(id) || worth.is_none_or(|w| w.value != value || w.reads.is_some())
+    });
+    let told = corrections.iter().any(|c| c.widget == i64::from(id));
+    if let Some(worth) = worth.filter(|w| !told && w.value != value) {
+        corrections.push(worth.correction());
+    }
+}
+
+/// **What a gesture is, as its editor decided it**, with where it began.
+pub(crate) trait Began {
+    /// Something else moved what it edits: it counts from there on.
+    fn restart(&mut self);
+}
+
+/// An edit counted from where what it moves stood, kept from its first value.
+impl<T> Began for Option<T> {
+    fn restart(&mut self) {
+        *self = None;
+    }
 }
 
 /// One open gesture: what it is, as it was decided when it began.
@@ -164,11 +268,15 @@ impl<W> Gestures<W> {
     }
 
     /// **Something else was recorded, or the history walked**: what comes next
-    /// is an entry of its own.
-    pub fn interrupted(&mut self) {
+    /// is an entry of its own, counted from where that left things.
+    pub(crate) fn interrupted(&mut self)
+    where
+        W: Began,
+    {
         self.alone = None;
         for gesture in self.open.values_mut() {
             gesture.recorded = false;
+            gesture.what.restart();
         }
     }
 }
@@ -196,15 +304,16 @@ mod tests {
     #[test]
     fn a_gesture_is_one_entry_and_a_run_of_notches_another() {
         let mut gestures = Gestures::default();
-        gestures.begin(1, 7, ());
+        gestures.begin(1, 7, None::<()>);
         assert!(!gestures.recorded(1), "the first opens it");
         assert!(gestures.recorded(1) && gestures.recorded(1));
         assert!(gestures.end(1, 7).is_some());
         assert!(gestures.end(1, 7).is_none(), "once");
 
-        gestures.begin(1, 7, ());
+        gestures.begin(1, 7, Some(()));
         assert!(!gestures.recorded(1), "the next gesture is another entry");
         gestures.interrupted();
+        assert_eq!(gestures.open_on(1), Some(&mut None), "from there on");
         assert!(!gestures.recorded(1), "and so is what follows a walk");
         gestures.end(1, 7);
 

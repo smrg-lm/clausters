@@ -107,8 +107,8 @@ across the lane draws a ramp; with the pencil it draws freehand.
 
 **View → Events and inspector** shows a [panel](applications.md#panels) beside the roll: the inspector
 of the selected notes (each value, or that it varies among them), where a
-value typed is written on every selected note, and the list of every event,
-its time as bar and beat. A row chosen in the list selects its note.
+value typed is written on every selected note (a drag of a field is one step
+of the history), and the list of every event, its time as bar and beat. A row chosen in the list selects its note.
 
 **View → Display settings** shows a panel that chooses how the roll draws what is beyond its
 boxes: the slurs, a note's marks, the line of the pitch it sounds, the notes'

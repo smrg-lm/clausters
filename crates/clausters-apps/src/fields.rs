@@ -58,13 +58,14 @@ pub fn round(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
 
-/// **A field's props** for what it shows: its value, its label and whether
-/// anything is held for it to edit.
-pub fn props(field: &Field, shown: Option<(f64, bool)>) -> Map<String, Value> {
-    let (value, varies) = shown.unwrap_or((0.0, false));
+/// **A field's props** for what it shows of the things held: the parameter it is
+/// the view of (`shows`), which says its value; its label, which says where
+/// they differ; and whether anything is held for it to edit.
+pub fn props(own: &str, shown: Option<(f64, bool)>, shows: Value) -> Map<String, Value> {
+    let varies = shown.is_some_and(|(_, varies)| varies);
     let mut props = Map::new();
-    props.insert("value".into(), json!(round(value)));
-    props.insert("label".into(), json!(label(field.label, varies)));
+    props.insert("value".into(), shows);
+    props.insert("label".into(), json!(label(own, varies)));
     props.insert("enabled".into(), json!(shown.is_some()));
     props
 }

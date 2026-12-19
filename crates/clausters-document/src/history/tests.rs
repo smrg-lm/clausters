@@ -905,3 +905,41 @@ fn a_run_that_goes_on_after_a_save_is_unsaved() {
     history.record(step(4));
     assert_eq!(history.len(), 2, "and the run after it is one");
 }
+
+/// **A gesture is one entry whatever its steps reach**: a step that touches one
+/// thing more, or one fewer, is of the entry yet, which goes back to where it
+/// began and forward to where it ended.
+#[test]
+fn a_gesture_whose_steps_reach_different_things_is_one_entry() {
+    let mut history = History::new();
+    let a = history.register("notes");
+    let mut state = [0, 0];
+    let mut start = true;
+    for step in [[1, 0], [2, 5], [3, 6], [4, 6], [5, 0]] {
+        let mut legs = (0..2).filter(|k| state[*k] != step[*k]);
+        let leg = |k: usize, v: i64| Opaque(json!([k, v]));
+        let first = legs.next().unwrap();
+        let key = |k: usize| format!("note:{k}");
+        let mut entry =
+            edit(a, "drag", leg(first, step[first]), leg(first, state[first])).keyed(key(first));
+        for k in legs {
+            entry = entry
+                .and(a, Step::Edit(leg(k, step[k])), leg(k, state[k]))
+                .keyed(key(k));
+        }
+        history.record(if start { entry } else { entry.of_gesture() });
+        (state, start) = (step, false);
+    }
+    assert_eq!(history.len(), 1);
+    let mut walked = state;
+    let walk = |legs: Vec<(StructureId, Opaque)>, state: &mut [i64; 2]| {
+        for (_, leg) in legs {
+            state[leg.0[0].as_u64().unwrap() as usize] = leg.0[1].as_i64().unwrap();
+        }
+    };
+    let undone = history.undo().unwrap().legs;
+    walk(undone, &mut walked);
+    assert_eq!(walked, [0, 0]);
+    walk(history.redo().unwrap().edits, &mut walked);
+    assert_eq!(walked, [5, 0]);
+}

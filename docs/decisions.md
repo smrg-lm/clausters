@@ -342,6 +342,7 @@ quoted title lands here, on the link to the entry.
 - [A switch over a curve latches until the transport stops (2026-12-10)](decisions/apps.md#a-switch-over-a-curve-latches-until-the-transport-stops-2026-12-10)
 - [The window declares its document's parameters, and a gesture is decided as it begins (2026-12-19)](decisions/apps.md#the-window-declares-its-documents-parameters-and-a-gesture-is-decided-as-it-begins-2026-12-19)
 - [An edit says what it reaches, and a curve's table is kept by what it was made of (2026-12-19)](decisions/apps.md#an-edit-says-what-it-reaches-and-a-curves-table-is-kept-by-what-it-was-made-of-2026-12-19)
+- [A step of a gesture is stated over what the gesture found (2026-12-19)](decisions/apps.md#a-step-of-a-gesture-is-stated-over-what-the-gesture-found-2026-12-19)
 - [A join renders a box no part can say, as that box read its window (2026-12-11)](decisions/apps.md#a-join-renders-a-box-no-part-can-say-as-that-box-read-its-window-2026-12-11)
 - [A file's time stamp counts from midnight (2026-12-11)](decisions/apps.md#a-files-time-stamp-counts-from-midnight-2026-12-11)
 - [A plugin's state is read at a save and a render, and given to a node once (2026-12-11)](decisions/apps.md#a-plugins-state-is-read-at-a-save-and-a-render-and-given-to-a-node-once-2026-12-11)

@@ -81,6 +81,15 @@ pub(crate) fn int(value: &Value) -> i64 {
         .unwrap_or(0)
 }
 
+/// **The number a panel's widget said**: its first value, or its tag when
+/// the widget said it as a word.
+pub(crate) fn spoken_number(tag: &str, values: &[Value]) -> Option<f64> {
+    values
+        .first()
+        .and_then(Value::as_f64)
+        .or_else(|| tag.parse::<f64>().ok())
+}
+
 /// A report's number and its word, read as every value on the wire is
 /// (`clausters_editing::intake`): a number written as text is that number.
 pub(crate) use clausters_editing::intake::{number, text};

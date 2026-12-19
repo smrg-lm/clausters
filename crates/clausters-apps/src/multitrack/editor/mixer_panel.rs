@@ -906,11 +906,10 @@ impl MultitrackEditor {
         if !self.mixer_shown_at_all() || !self.has_document() {
             return Vec::new();
         }
-        super::parameters::stated_apart(
+        crate::parameters::stated_apart(
             self.mixer_shown()
                 .into_iter()
-                .filter_map(|(name, _, props)| Some((*self.dialogs.ids.get(&name)?, props)))
-                .collect(),
+                .filter_map(|(name, _, props)| Some((*self.dialogs.ids.get(&name)?, props))),
         )
     }
 
@@ -984,7 +983,7 @@ impl MultitrackEditor {
         if tag == "focus" {
             return Some((None, Vec::new()));
         }
-        let value = spoken_number(tag, values);
+        let value = crate::turn::spoken_number(tag, values);
         let index = value.map(|v| v.round().max(0.0) as usize);
         if name == PAGE {
             self.mixer_page = index.unwrap_or(0);

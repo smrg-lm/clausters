@@ -1879,7 +1879,7 @@ every caller of what it replaces.
   **Take care.** The plan stays a pure function: the tables kept are an argument
   it is handed, and planning with none gives the same plan.
 
-- ⬜ **`Y6`: a field over several things is one parameter.** The inspectors'
+- ✅ **`Y6`: a field over several things is one parameter.** The inspectors'
   fields (`clausters_apps::fields`, over the notes marked and the boxes held)
   show one number for many objects, absolutely or by what it moved.
   - The field is a parameter the window declares for the selection; its value
@@ -1897,6 +1897,34 @@ every caller of what it replaces.
 
   **Done when** both lists are written and the undo test of `Y4` holds for the
   notes editor's and the audio editor's numbers.
+
+  **The sweep.** *A document's value, declared, its drag one entry*: the
+  multitrack's headers (gain, pan, width, mute, solo), the mixer's strips,
+  sends and master (with solo safe), an effect's controls on any chain of the
+  multitrack, the inspector's fields of the boxes held, and the notes
+  editor's of the notes marked. *A document's value a click sets, one
+  entry each and no gesture longer than it, so not declared*: a segment's
+  shape, an effect's bypass, the mixer's outputs, inputs, send points and
+  routing cells, a link's switches, the score's accidental with notes
+  selected and its other marks. *The window's state, private, no entry*: the
+  spectrogram's settings, the notes' display, the effects' browser (kind,
+  family, tag, search), the chooser of pages and of the chain shown, the
+  inspector's Relative, the score's input state (value, dot, rest, an armed
+  accidental), the audio editor's folded channels and its list of processes in
+  hand, and the fields of every dialog.
+
+  **As it landed.** The audio editor has no number of its document: its
+  effects' controls are over the list in hand, which is the window's until a
+  render of it is an edit. A field of the regions themselves is written over
+  the multitrack as the gesture found it and stated as the difference from
+  what is there, so a box dragged past another gives back what it cut
+  (`docs/decisions/apps.md`, "A step of a gesture is stated over what the
+  gesture found"). The history takes a step that touches other things than the
+  one before it into the same entry (`Entry::of_gesture`), and whatever else is
+  recorded over a structure interrupts the gestures its other windows have
+  open (`Editing::interrupt`). Found on the way and fixed apart: a run that
+  went on after a save was merged into the entry the file was saved at, and
+  the work read as saved.
 
 - ⬜ **`Y7`: a thing in the hand is held by what it is.** The same rule for
   structures: boxes, notes, points, markers, rows.

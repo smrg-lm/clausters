@@ -13,7 +13,8 @@
 //!
 //! What the inspector shows of the selection is one value a field when the
 //! notes agree, and the first note's value with its label saying `varies`
-//! when they do not. The panel's widgets are named here ([`names`]) and
+//! when they do not ([`worths`]): a parameter the window declares, which the
+//! field names ([`crate::parameters`]), so a drag of it is one entry. The panel's widgets are named here ([`names`]) and
 //! numbered by the caller with the dialog's, so a window composed without
 //! them has no panel.
 
@@ -87,6 +88,11 @@ pub fn names() -> Vec<String> {
         .map(|field| format!("{INSPECT}:{}", field.name))
         .chain(std::iter::once(LIST.to_string()))
         .collect()
+}
+
+/// What the inspector's fields are called.
+pub(crate) fn fields() -> impl Iterator<Item = &'static str> {
+    FIELDS.iter().map(|field| field.name)
 }
 
 /// The ids the caller numbered the panel's widgets with.
@@ -230,6 +236,7 @@ fn props(
     editing: &Editing,
     marked: &[u64],
     ids: &Ids,
+    shows: &dyn Fn(&str) -> Value,
 ) -> Vec<(i32, Map<String, Value>)> {
     let notes = drawn(sequence, domain, axis, editing);
     let fields = shown(&notes, marked);
@@ -238,7 +245,8 @@ fn props(
         let Some(id) = ids.get(&format!("{INSPECT}:{}", field.name)) else {
             continue;
         };
-        out.push((*id, fields::props(field, fields.map(|f| f[i]))));
+        let shown = fields.map(|f| f[i]);
+        out.push((*id, fields::props(field.label, shown, shows(field.name))));
     }
     if let Some(id) = ids.get(LIST) {
         let (rows, row_ids) = rows(sequence, editing);
@@ -267,8 +275,9 @@ pub fn panel(
     editing: &Editing,
     marked: &[u64],
     ids: &Ids,
+    shows: &dyn Fn(&str) -> Value,
 ) -> Option<Vec<Value>> {
-    let shown = props(sequence, domain, axis, editing, marked, ids);
+    let shown = props(sequence, domain, axis, editing, marked, ids, shows);
     let widget = |id: i32, props: &Map<String, Value>, kind: Value| {
         let mut widget = props.clone();
         widget.insert("id".into(), json!(id));
@@ -310,13 +319,25 @@ pub fn corrections(
     editing: &Editing,
     marked: &[u64],
     ids: &Ids,
+    shows: &dyn Fn(&str) -> Value,
 ) -> Vec<Correction> {
-    props(sequence, domain, axis, editing, marked, ids)
-        .into_iter()
-        .map(|(id, props)| Correction {
-            widget: i64::from(id),
-            props: Value::Object(props),
-        })
+    crate::parameters::stated_apart(props(sequence, domain, axis, editing, marked, ids, shows))
+}
+
+/// **What each field is worth over the notes `marked`**: its name and the value
+/// they share, or the first's; zero with nothing marked.
+pub(crate) fn worths(
+    sequence: &EventSequence,
+    domain: &YDomain,
+    axis: &Axis,
+    editing: &Editing,
+    marked: &[u64],
+) -> Vec<(&'static str, f64)> {
+    let shown = shown(&drawn(sequence, domain, axis, editing), marked);
+    FIELDS
+        .iter()
+        .enumerate()
+        .map(|(i, field)| (field.name, shown.map_or(0.0, |s| round(s[i].0))))
         .collect()
 }
 
@@ -329,7 +350,7 @@ pub fn ids_of_rows(sequence: &EventSequence, rows: &[usize]) -> Vec<u64> {
         .collect()
 }
 
-/// **The roll's report with field `name` set to `value` on every note of
+/// **The roll's report with the field `name` set to `value` on every note of
 /// `marked`**: the `notes` sextuples the roll's reading takes, every other
 /// note as it is drawn. `None` for a name that is no field, or nothing
 /// marked that the roll draws.
@@ -343,7 +364,6 @@ pub fn report(
     name: &str,
     value: f64,
 ) -> Option<Vec<Value>> {
-    let field = name.strip_prefix(INSPECT)?.strip_prefix(':')?;
     let notes = drawn(sequence, domain, axis, editing);
     if !notes.iter().any(|n| marked.contains(&n.id)) {
         return None;
@@ -353,7 +373,7 @@ pub fn report(
         let mut q = note.report;
         if marked.contains(&note.id) {
             let at = note.values[0];
-            match field {
+            match name {
                 "at" => {
                     let start = axis.units(value.max(0.0));
                     let end = axis.units(value.max(0.0) + note.values[1]);
@@ -398,19 +418,17 @@ mod tests {
         let s = sequence();
         let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
         let axis = Axis::constant(100.0);
-        let shown = corrections(
-            &s,
-            &YDomain::midi(),
-            &axis,
-            &Editing::default(),
-            &ids[..2],
-            &numbered(),
-        );
+        let domain = YDomain::midi();
+        let editing = Editing::default();
+        let shows = |_: &str| json!({"param": 9});
+        let shown = corrections(&s, &domain, &axis, &editing, &ids[..2], &numbered(), &shows);
+        let worth = worths(&s, &domain, &axis, &editing, &ids[..2]);
         let field = |i: i64| shown.iter().find(|c| c.widget == i).unwrap().props.clone();
-        assert_eq!(field(101)["value"], json!(1.0), "both last a beat");
+        assert_eq!(worth[1], ("length", 1.0), "both last a beat");
+        assert!(field(101).get("value").is_none(), "its parameter says it");
         assert_eq!(field(101)["label"], json!("Length (beats)"));
         assert_eq!(field(102)["label"], json!("Pitch (varies)"));
-        assert_eq!(field(102)["value"], json!(60.0), "the first's");
+        assert_eq!(worth[2], ("pitch", 60.0), "the first's");
         let list = field(105);
         assert_eq!(list["rows"].as_array().unwrap().len(), 3);
         assert_eq!(list["rows"][0][0], json!("1:1.00"));
@@ -429,7 +447,7 @@ mod tests {
             &axis,
             &Editing::default(),
             &ids[..1],
-            "inspect:velocity",
+            "velocity",
             100.0,
         )
         .unwrap();
@@ -443,7 +461,7 @@ mod tests {
                 &axis,
                 &Editing::default(),
                 &[],
-                "inspect:pitch",
+                "pitch",
                 1.0
             )
             .is_none()

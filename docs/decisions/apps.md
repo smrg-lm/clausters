@@ -2688,6 +2688,27 @@ to be in what the value reaches: the test
 `what_a_value_reaches_is_all_the_window_is_told` lays each answer over the
 picture before it and expects the picture after.
 
+## A step of a gesture is stated over what the gesture found (2026-12-19)
+
+**Context.** A field of the inspector writes on every box held, and what it
+writes may do more than itself: a box moved over another cuts it, or crosses
+fades with it. Each step of a drag was an edit of what the step before
+left, so a box dragged past another left it cut, and each was an entry
+of the history, so one drag took as many undos as it had steps.
+
+**Decision.** The gesture keeps the document as its first value found it, and
+each step is what the value makes of *that*, written as the difference
+from what is there now. The steps are one entry: a step that continues a
+gesture (`Entry::of_gesture`) goes on with the last legs of its entry where it
+touches the same things, and adds its legs where it touches others. What
+anything else edits meanwhile ends that entry, and the gesture counts from
+what it left (`Editing::interrupt`, at the one door of the history), so the
+other edit is never written over.
+
+**Rejected.** *Restating the whole gesture at each step, the entry replaced*:
+its way back would pass a state saved in the middle of it. *Writing only as
+the hand lets go*: a fader is heard while it moves, and a field is a fader.
+
 ## A join renders a box no part can say, as that box read its window (2026-12-11)
 
 **Context.** A join of boxes that are not one run of one source mints a

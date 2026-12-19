@@ -3436,6 +3436,142 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
     assert_eq!(levels(&f), [-3, -9]);
 }
 
+/// **Every field of the inspector is one parameter**: its control names it, the
+/// window declares it, and a drag of it over two boxes is one entry that one
+/// undo takes back whole, each box counted from what it had as the hand took
+/// the field, so a step left out changes nothing.
+#[test]
+fn a_drag_of_any_field_of_the_boxes_is_one_entry() {
+    let mut f = Fixture::at_rate(48_000.0);
+    let measured = f.open("fields", 2);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 2.0}, {"source": 2, "seconds": 2.0}]);
+    f.drop(1, "sources", items, json!({"at": 10.0, "track": null}));
+    f.gesture(39, 2, "toggle_panel:inspector", json!([]));
+    let boxes: Vec<String> = f
+        .editor()
+        .multitrack()
+        .regions()
+        .map(|r| r.id.0.to_string())
+        .collect();
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    let lanes = tracks.iter_mut().flat_map(|t| t.take_lanes.iter_mut());
+    for region in lanes.flat_map(|lane| lane.regions.iter_mut()) {
+        region.length = clausters_document::timebase::Second(2.0);
+    }
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(40, 4, "marked", json!(boxes));
+    let mt = |f: &Fixture| f.editor().multitrack().tracks.clone();
+    let mut seq = 5;
+    for (name, steps) in [
+        ("position", [11.0, 30.0, 12.0]),
+        ("length", [1.5, 0.2, 1.0]),
+        ("level", [-3.0, -90.0, -6.0]),
+        ("pan", [0.5, 1.0, -0.25]),
+        ("fade_in", [0.1, 1.9, 0.5]),
+        ("fade_out", [0.1, 1.9, 0.5]),
+        ("pitch", [1.0, 40.0, 7.0]),
+        ("mute", [1.0, 0.0, 1.0]),
+        ("keep_pitch", [0.0, 1.0, 0.0]),
+        ("formants", [1.0, 0.0, 1.0]),
+        ("color", [1.0, 5.0, 3.0]),
+    ] {
+        let parameter = format!("held/40/{name}");
+        assert_eq!(
+            f.shown_by(ids[&format!("region:{name}")]),
+            f.editor().parameter(&parameter),
+            "{name}"
+        );
+        let before = mt(&f);
+        let switch = matches!(name, "keep_pitch");
+        let steps = match switch && !before[0].take_lanes[0].regions[0].keep_pitch {
+            true => [1.0, 0.0, 1.0],
+            false => steps,
+        };
+        f.drags(&parameter, seq, &steps.map(|v| (None, v)), None);
+        let dragged = mt(&f);
+        assert_ne!(dragged, before, "{name}");
+        assert_eq!(f.declares(&parameter)["value"], json!(steps[2]), "{name}");
+        f.import(json!({"verb": "undo"}));
+        assert_eq!(mt(&f), before, "{name}: one undo takes it all back");
+        // its last step alone is what the whole drag left
+        f.drags(&parameter, seq + 1, &[(None, steps[2])], None);
+        assert_eq!(mt(&f), dragged, "{name}: the steps between change nothing");
+        f.import(json!({"verb": "undo"}));
+        f.import(json!({"verb": "redo"}));
+        assert_eq!(mt(&f), dragged, "{name}: forward again");
+        f.import(json!({"verb": "undo"}));
+        seq += 2;
+    }
+}
+
+/// **A box dragged over another by its field leaves it as it was**: with the
+/// policy that replaces, a step cuts what is under the box, and the next one
+/// gives it back; what another edit does meanwhile stays, and the drag counts
+/// from there on.
+#[test]
+fn a_box_dragged_by_its_field_gives_back_what_it_passed_over() {
+    let mut f = Fixture::at_rate(48_000.0);
+    let measured = f.open("passing", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 2.0}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    f.gesture(39, 2, "toggle_panel:inspector", json!([]));
+    f.gesture(39, 3, "overlap_replace", json!([]));
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    let lane = &mut tracks[0].take_lanes[0];
+    let first = lane.regions[0].id;
+    lane.regions[0].length = clausters_document::timebase::Second(2.0);
+    for (id, at) in [(900, 10.0), (901, 20.0)] {
+        let mut copy = lane.regions[0].clone();
+        copy.id = clausters_document::NodeId(id);
+        copy.position = clausters_document::timebase::Second(at);
+        lane.regions.push(copy);
+    }
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(40, 4, "marked", json!([first.0.to_string()]));
+    let spans = |f: &Fixture| -> Vec<(u64, f64, f64)> {
+        let multitrack = f.editor().multitrack();
+        let regions = multitrack.tracks[0].take_lanes[0].regions.iter();
+        let mut spans: Vec<_> = regions
+            .map(|r| (r.id.0, r.position.0, r.length.0))
+            .collect();
+        spans.sort_by(|a, b| a.1.total_cmp(&b.1));
+        spans
+    };
+    let before = spans(&f);
+    let length = before[0].2;
+    let id = f.editor().parameter("held/40/position");
+    f.gesture(id, 5, "begin", json!([7]));
+    f.gesture(id, 5, "10.5", json!([10.5]));
+    assert_ne!(spans(&f)[0], before[1], "the second is cut under it");
+    f.gesture(id, 5, "5", json!([5.0]));
+    assert_eq!(
+        spans(&f),
+        [(first.0, 5.0, length), before[1], before[2]],
+        "and whole again as it goes on"
+    );
+    // a script moves the last one, the hand still down
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    let regions = &mut tracks[0].take_lanes[0].regions;
+    regions.iter_mut().find(|r| r.id.0 == 901).unwrap().position =
+        clausters_document::timebase::Second(30.0);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    f.gesture(id, 5, "6", json!([6.0]));
+    f.gesture(id, 5, "end", json!([7]));
+    assert_eq!(
+        spans(&f),
+        [(first.0, 6.0, length), before[1], (901, 30.0, length)]
+    );
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(spans(&f)[0], (first.0, 5.0, length), "what came after it");
+    f.import(json!({"verb": "undo"}));
+    f.import(json!({"verb": "undo"}));
+    assert_eq!(spans(&f), before);
+}
+
 /// **A chain is edited by the hand and by a script, each one entry**: the
 /// **A plugin's effect keeps what makes its def again**: inserted from the
 /// catalog it carries the def's reference, and a multitrack that names it

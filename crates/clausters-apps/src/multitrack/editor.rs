@@ -342,7 +342,7 @@ impl Converse for MultitrackEditor {
                 .or_else(|| self.arrange_event(message.widget, &message.tag, values, out))
             {
                 Some(answered) => Some(answered),
-                None => match self.inspector_event(message.widget, &message.tag, values, out) {
+                None => match self.inspector_event(message.widget, &message.tag, values) {
                     Some(answered) => Some(answered),
                     None => self.sources_event(message.widget, &message.tag, values, out),
                 },
@@ -3770,15 +3770,6 @@ fn verb_args<T: serde::de::DeserializeOwned>(values: &[Value]) -> Option<T> {
         .is_object()
         .then(|| serde_json::from_value(value).ok())
         .flatten()
-}
-
-/// **The number a panel's widget said**: its first value, or its tag when
-/// the widget said it as a word.
-fn spoken_number(tag: &str, values: &[Value]) -> Option<f64> {
-    values
-        .first()
-        .and_then(Value::as_f64)
-        .or_else(|| tag.parse::<f64>().ok())
 }
 
 impl MultitrackEditor {
