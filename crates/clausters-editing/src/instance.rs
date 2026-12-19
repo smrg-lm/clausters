@@ -620,6 +620,10 @@ pub struct Instance {
     /// The def names already sent. A multitrack asks for the widths it uses, and a
     /// take of another width arriving later asks for more.
     sent: BTreeSet<String>,
+    /// **The widths those were made for**, with the master's: the defs are made
+    /// again only for others, since every edit comes through here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    made_for: Option<(Vec<(usize, usize)>, usize)>,
     /// Whether the multitrack's own instance is up.
     multitrack: bool,
     /// **The graph it is an instance of** (`mixer::multitrack_name`), which
@@ -1608,6 +1612,15 @@ impl Instance {
 
     /// The defs this multitrack's widths need, and only the ones not sent.
     fn defs(&mut self, plan: &Plan, ops: &mut Vec<Op>) {
+        let made_for = self.made_for.as_ref();
+        if made_for
+            .is_some_and(|(widths, master)| *widths == plan.widths && *master == plan.channels)
+        {
+            return;
+        }
+        self.made_for = Some((plan.widths.clone(), plan.channels));
+        #[cfg(test)]
+        tests::DEFS_MADE.set(tests::DEFS_MADE.get() + 1);
         let Ok(defs) = mixer::defs_for(&plan.widths, plan.channels) else {
             return;
         };
@@ -2738,6 +2751,28 @@ mod tests {
         assert!(!first.is_empty());
         let again = instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
         assert_eq!(again, Vec::new(), "a resend is heard by nobody");
+    }
+
+    thread_local! {
+        /// How many times the multitrack's defs were made.
+        pub(super) static DEFS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// **The defs are made for the widths they are of**, and not again for an
+    /// edit that leaves those as they were.
+    #[test]
+    fn an_edit_that_moves_no_width_makes_no_def() {
+        let mut multitrack = multitrack();
+        let mut instance = Instance::new();
+        DEFS_MADE.set(0);
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        multitrack.tracks[0].level = 0.5;
+        instance.reconcile(&planned(&multitrack), 0.5, PLAYS_ON);
+        assert_eq!(DEFS_MADE.get(), 1);
+        let mut wider = planned(&multitrack);
+        wider.widths.push((2, 1));
+        instance.reconcile(&wider, 0.5, PLAYS_ON);
+        assert_eq!(DEFS_MADE.get(), 2);
     }
 
     /// The defs go once, the barrier goes with them, and a second pass sends
