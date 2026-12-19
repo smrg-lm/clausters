@@ -879,3 +879,29 @@ fn with_nothing_to_undo_the_farthest_redo_goes_first() {
     assert_eq!(history.released_sources(), [SourceId(3)]);
     assert_eq!(history.redo_label().as_deref(), Some("splice"));
 }
+
+/// **What was saved is an entry's end**: a run that goes on after a save is
+/// an entry of its own, so the work is unsaved again and one undo is back at
+/// what the file holds.
+#[test]
+fn a_run_that_goes_on_after_a_save_is_unsaved() {
+    let mut history = History::new();
+    let a = history.register("notes");
+    let step = |to: i64| {
+        edit(a, "drag", Opaque(json!([to])), Opaque(json!([to - 1])))
+            .keyed("note:1")
+            .continuing()
+    };
+    history.record(step(1));
+    history.record(step(2));
+    history.mark_saved();
+    history.record(step(3));
+    assert!(history.dirty(), "the file holds the second step");
+    assert_eq!(history.len(), 2);
+    assert_eq!(
+        history.peek_undo().unwrap().legs,
+        vec![(a, Opaque(json!([2])))]
+    );
+    history.record(step(4));
+    assert_eq!(history.len(), 2, "and the run after it is one");
+}

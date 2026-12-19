@@ -318,7 +318,8 @@ pub struct Entry {
     /// Whether this may merge into the entry before it when they touch the same
     /// thing the same way -- a run of small adjustments becoming one undo
     /// instead of two hundred. The caller decides when a run is continuous,
-    /// because only the caller knows where the hand stopped.
+    /// because only the caller knows where the hand stopped. An entry the
+    /// work was saved at is never merged into: it is what the file holds.
     pub coalesce: bool,
     changes: Vec<Change>,
 }
@@ -937,7 +938,10 @@ impl History {
                 lift(backward, self.spill_above, self.spill.as_mut());
             }
         }
-        if entry.coalesce && self.merge(&entry) {
+        // an entry the file was saved at is never written over: the work
+        // would read as saved with an edit the file does not hold
+        let saved = self.saved == Some(self.cursor);
+        if entry.coalesce && !saved && self.merge(&entry) {
             return true;
         }
         self.entries.push(entry);
