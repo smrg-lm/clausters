@@ -301,8 +301,8 @@ impl Gestures {
         if !(ctx.shift || ctx.ctrl || ctx.alt)
             && let Some(c) = self.click.as_ref()
             && let Some(strip) = c.ruler
-            && let Some(grip) = super::nav::grip_under(host, ctx.def_id, c.id, strip, (cx, cy))
             && let Some((start, len, _)) = super::nav::group_view(host, c.id)
+            && let Some(grip) = super::nav::grip_taken(host, ctx.def_id, c.id, strip, (cx, cy))
         {
             self.drag = Some(Drag::Grip {
                 id: c.id,

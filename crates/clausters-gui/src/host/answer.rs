@@ -48,17 +48,10 @@ impl Host {
             );
         }
         diag::debug!("retired {} pending edit(s)", settled.len());
-        // What the owner pushed is already in the samples, so letting go is
-        // what makes the picture the document's again rather than the hand's.
-        // Only a widget that holds one is changed, and marked: an answer
-        // that retires what a widget no longer holds draws nothing again.
         for p in &settled {
-            let holds = self
-                .window_def(p.def_id)
-                .and_then(|tree| tree.find(p.widget_id))
-                .is_some_and(|w| w.kind.pending_edit().is_some());
-            if holds && let Some(w) = self.widget_mut(p.def_id, p.widget_id) {
-                w.kind.set_pending_edit(None);
+            // a newer edit of it is in flight yet: what it left stands
+            if !self.outbox.borrow().is_pending(p.def_id, p.widget_id) {
+                self.hand_answered(p.def_id, p.widget_id);
             }
         }
         let mut widgets: Vec<(i32, i32)> =
@@ -67,6 +60,35 @@ impl Host {
         widgets.dedup();
         self.parameters_answered(&widgets, seq, effects);
         true
+    }
+
+    /// **What a hand left on widget `widget_id` is the owner's from here on**:
+    /// its last report is answered, or nobody answers it.
+    ///
+    /// What the owner pushed is already in the samples, so letting go is what
+    /// makes the picture the document's again rather than the hand's. Only a
+    /// widget that holds samples draws again: an answer that retires what a
+    /// widget no longer holds draws nothing.
+    pub(super) fn hand_answered(&mut self, def_id: i32, widget_id: i32) {
+        let redraws = self
+            .window_def(def_id)
+            .and_then(|tree| tree.find(widget_id))
+            .is_some_and(|w| w.kind.pending_edit().is_some());
+        let widget = if redraws {
+            self.widget_mut(def_id, widget_id)
+        } else {
+            self.tree_unmarked(def_id)
+                .and_then(|tree| tree.find_mut(widget_id))
+        };
+        let Some(widget) = widget else {
+            return;
+        };
+        if let Some(element) = widget.kind.as_element_mut() {
+            element.answered();
+        }
+        if let Some(editor) = widget.kind.editor_mut() {
+            editor.answered();
+        }
     }
 
     /// Answers a gesture **itself**, when this host owns what it draws.

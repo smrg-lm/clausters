@@ -128,7 +128,11 @@ impl Gestures {
                     return out;
                 }
                 let x = (cx - f64::from(strip.x)) / f64::from(strip.w).max(1.0);
-                super::nav::carry_grip(host, def_id, id, grip, start + len * x);
+                if !super::nav::carry_grip(host, def_id, id, grip, start + len * x) {
+                    self.drag = None;
+                    super::nav::grip_gone(host, &mut out, def_id, id, grip, false);
+                    return out;
+                }
                 self.drag = Some(Drag::Grip {
                     id,
                     grip,
@@ -549,9 +553,7 @@ impl Gestures {
         }) = self.drag
         {
             self.drag = None;
-            if moved {
-                super::nav::report_grip(host, &mut out, def_id, id, grip);
-            }
+            super::nav::grip_gone(host, &mut out, def_id, id, grip, moved);
             return out;
         }
         if let Some(Drag::Card { owner, .. }) = self.drag {

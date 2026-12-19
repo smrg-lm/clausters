@@ -29,6 +29,7 @@ use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::pianoroll::{self, Pitches};
+use crate::host::held::{self, Hold};
 use crate::host::pointer::Pointer;
 use crate::host::ruler;
 use crate::host::structures::boxes::{self, Bounds, Placements};
@@ -65,8 +66,8 @@ const MIN_DUR: f64 = 1.0;
 pub struct Notes {
     notes: Vec<notes::Note>,
     osc: Vec<notes::OscMarker>,
-    /// The multi-note selection (note indices). It clears when a script
-    /// replaces `notes`, since the indices would dangle over the new list.
+    /// The multi-note selection (note indices), found again among the notes
+    /// stated over these ([`held::carried`]).
     selected: Vec<usize>,
     min: f32,
     max: f32,
@@ -83,6 +84,9 @@ pub struct Notes {
     /// as new events that had lost what the roll cannot draw. The list that
     /// arrives is named by the ids beside it whichever of the two came first.
     id_list: Option<Value>,
+    /// What the notes were called before that list, which may name the ones a
+    /// list yet to come holds: what says which of those are these.
+    were_called: Option<Vec<u64>>,
     osc_markers: bool,
     midi_in: bool,
     label: Option<String>,
@@ -91,9 +95,12 @@ pub struct Notes {
     midi: String,
     editor: EditorProps,
     drag: Option<Drag>,
+    /// **The notes the gesture holds** ([`Hold`]), the one grabbed first, and the
+    /// ones the last one left until it is answered.
+    hold: Hold<notes::Note>,
     /// The live-MIDI keys currently down: `(channel, pitch)` and the note each
     /// one is writing into.
-    held: Vec<((i32, i32), usize)>,
+    keys: Vec<((i32, i32), Hold<notes::Note>)>,
     /// Where step entry writes the next note when the transport is stopped.
     step: f64,
     /// Whether a hand may edit what is drawn here.
@@ -125,8 +132,8 @@ pub struct Notes {
     bodies: std::collections::HashMap<String, crate::host::elements::curve::Curve>,
     /// The curve last pressed: the one whose segments bend.
     layer: Option<String>,
-    /// The curve a gesture holds, and its points before it.
-    holding: Option<(String, Value)>,
+    /// The curve a gesture holds.
+    holding: Option<String>,
     /// **Which note goes on into which** (`joins`, index pairs) -- and,
     /// where the owner sent it at all, the sign that the roll's owner speaks
     /// the joins of a line, so `join` asks the owner to join the
@@ -286,63 +293,43 @@ use props::*;
 
 /// What a held press on a roll is doing. Each carries the **press-time data**
 /// it is measured from and no geometry: the rectangle and the axis arrive with
-/// every step, because both may move under the drag.
-#[derive(Debug, Clone)]
+/// every step, because both may move under the drag. The notes it is of, as
+/// they were found, are the roll's `hold`.
+#[derive(Debug, Clone, Copy)]
 enum Drag {
     /// **The selection stretched in time**: every note's onset and length
     /// scaled from the selection's first onset by how far the press moved its
-    /// end -- `orig` is each note's `(index, start, dur)` at the press.
-    Stretch {
-        press_time: f64,
-        anchor: f64,
-        end: f64,
-        orig: Vec<(usize, f64, f64)>,
-    },
+    /// end.
+    Stretch { press_time: f64 },
     /// One note moving in time and pitch, or one of its edges resizing it.
     Note {
-        index: usize,
         part: boxes::Part,
         press_time: f64,
-        orig_start: f64,
-        orig_dur: f64,
         /// **The shortest the note's end drag leaves it**: a note the pencil
         /// is drawing is never shorter than the one a click makes, so a
         /// press that wanders a few pixels before the release still leaves
         /// a note seen and heard. None for a note that was already there.
         least: f64,
     },
-    /// The whole selection moving rigidly: `orig` is `(index, start, pitch)`
-    /// per selected note, the grabbed note leading (it is the snap anchor).
-    Block {
-        press_time: f64,
-        press_pitch: f32,
-        orig: Vec<(usize, f64, f32)>,
-    },
-    /// The selection resized by one selected note's edge: `orig` is each
-    /// note's placement at the press, the grabbed one first.
-    Resize {
-        part: boxes::Part,
-        orig: Vec<(usize, boxes::Placement)>,
-    },
+    /// The whole selection moving rigidly, the grabbed note leading (it is the
+    /// snap anchor).
+    Block { press_time: f64, press_pitch: f32 },
+    /// The selection resized by one selected note's edge, the grabbed one's.
+    Resize { part: boxes::Part },
     /// **An erase**: Ctrl held from a press on a note, every note the
     /// pointer crosses taken away, one edit at the release.
     Erase,
     /// Velocities nudged by the vertical distance from the press, one step a
     /// pixel: the grabbed note's, or every selected one's when it is selected.
-    Level {
-        press_y: f64,
-        orig: Vec<(usize, i32)>,
-        /// The note pressed: Shift and a click that moves nothing toggles it
-        /// in the selection.
-        grabbed: usize,
-    },
+    /// Shift and a click that moves nothing takes the range to the note
+    /// pressed.
+    Level { press_y: f64 },
     /// **A velocity bar in its lane**: the grabbed note's, or every selected
     /// one's when it is selected, moved by the height the pointer travels --
     /// the lane's height is the whole range.
-    Bars {
-        press_y: f64,
-        orig: Vec<(usize, i32)>,
-    },
+    ///
+    /// The bar went to where it was pressed, and the rest with it by `jump`.
+    Bars { press_y: f64, jump: i32 },
     /// **The pencil over the velocity lane**: drawn freehand, every note
     /// shown whose bar the pointer crosses between where it last was and
     /// where it is takes the height the pointer is at there; the rest keep
@@ -351,10 +338,7 @@ enum Drag {
     /// **A ramp across the velocity lane**: from the press, at the velocity
     /// it was at, to the pointer; every note shown that starts between the
     /// two takes the line's velocity, and the rest keep theirs.
-    Ramp {
-        from: (f64, f64),
-        orig: Vec<(usize, i32)>,
-    },
+    Ramp { from: (f64, f64) },
 }
 
 /// **What a plain press on the grid does**: the roll's editing tool, the
@@ -425,6 +409,7 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
         notes,
         ids,
         id_list: None,
+        were_called: None,
         // The OSC markers' strip shows when there are markers or it is
         // explicitly asked for (so an empty one can still be opened).
         osc_markers: props
@@ -445,7 +430,8 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
             .to_string(),
         editor: EditorProps::parse(props, crate::host::widget::RulerY::Off),
         drag: None,
-        held: Vec::new(),
+        hold: Hold::default(),
+        keys: Vec::new(),
         step: 0.0,
         editable: props.get("editable").and_then(truthy).unwrap_or(true),
         rows: curves::parse_rows(props),
@@ -836,6 +822,13 @@ impl Notes {
     }
 }
 
+/// `which`, with `lead` first.
+fn leading(lead: usize, which: &[usize]) -> Vec<usize> {
+    std::iter::once(lead)
+        .chain(which.iter().copied().filter(|&i| i != lead))
+        .collect()
+}
+
 /// Where a press landed and what it landed on.
 struct Hit {
     region: Region,
@@ -913,14 +906,16 @@ impl Element for Notes {
                 true
             }
             "notes" => {
-                self.notes = parse_notes(&parse::as_array_props("notes", v));
+                let parsed = parse_notes(&parse::as_array_props("notes", v));
+                if let Some(ids) = self.were_called.take() {
+                    self.call(&ids);
+                }
+                let was = std::mem::replace(&mut self.notes, parsed);
                 for i in 0..self.notes.len() {
                     self.notes[i].pitch = self.row_of(f64::from(self.notes[i].pitch));
                 }
-                // The indices would dangle over the new list. The ids are the
-                // ones set beside it, if they came first (`id_list`).
-                self.selected.clear();
-                self.held.clear();
+                // The ids are the ones set beside it, if they came first
+                // (`id_list`).
                 if let Some(ids) = self.id_list.take()
                     && ids
                         .as_array()
@@ -928,11 +923,26 @@ impl Element for Notes {
                 {
                     self.ids = set_ids(&mut self.notes, Some(&ids));
                 }
+                self.hold.adopt(&mut self.notes);
+                for (_, key) in &mut self.keys {
+                    key.adopt(&mut self.notes);
+                }
+                self.selected = held::carried(&was, &self.selected, &self.notes)
+                    .into_iter()
+                    .flatten()
+                    .collect();
                 true
             }
             "note_ids" => {
                 let ids = parse::as_array_props("note_ids", v);
-                self.ids = set_ids(&mut self.notes, ids.get("note_ids"));
+                // they may be a list's that is yet to come: what the notes
+                // were called is kept until it does
+                let called = self.notes.iter().map(|n| n.id).collect();
+                self.were_called.get_or_insert(called);
+                let mut named = self.notes.clone();
+                self.ids = set_ids(&mut named, ids.get("note_ids"));
+                let names: Vec<u64> = named.iter().map(|n| n.id).collect();
+                self.call(&names);
                 self.id_list = ids.get("note_ids").cloned();
                 true
             }
@@ -1007,7 +1017,7 @@ impl Element for Notes {
             }
             "points" => {
                 self.curve_points = curves::parse_points(&parse::as_array_props("points", v));
-                self.rebuild_bodies();
+                self.state_points();
                 true
             }
             "min" => v.as_f64().map(|x| self.min = self.row_of(x)).is_some(),
@@ -1119,12 +1129,17 @@ impl Element for Notes {
     /// a held note a slur joins, which reaches the note it joins, and for a
     /// roll on no axis of a group, whose axis is its notes' own extent.
     fn in_hand(&self, ctx: &Ctx) -> Vec<Rect> {
-        let held: Vec<usize> = match &self.drag {
-            Some(Drag::Note { index, .. }) => vec![*index],
-            Some(Drag::Block { orig, .. }) => orig.iter().map(|&(i, ..)| i).collect(),
-            Some(Drag::Resize { orig, .. }) => orig.iter().map(|&(i, _)| i).collect(),
-            Some(Drag::Stretch { orig, .. }) => orig.iter().map(|&(i, ..)| i).collect(),
-            _ => return Vec::new(),
+        if !matches!(
+            self.drag,
+            Some(
+                Drag::Note { .. } | Drag::Block { .. } | Drag::Resize { .. } | Drag::Stretch { .. }
+            )
+        ) {
+            return Vec::new();
+        }
+        let held: Vec<usize> = match self.hold.at(&self.notes) {
+            Some(held) => held.into_iter().map(|(i, _)| i).collect(),
+            None => return Vec::new(),
         };
         let slurred = |i: usize| self.written.slurs.iter().any(|s| s[0] == i || s[1] == i);
         if ctx.time.is_none() || held.iter().any(|&i| slurred(i)) {
@@ -1509,28 +1524,54 @@ impl Element for Notes {
         let (lo, hi) = (axis.lo, axis.hi);
         let time = self.time_at(r.grid, &nav, at.0);
         let limit = self.edit_limit(input);
-        match self.drag.clone() {
-            Some(Drag::Note {
-                index,
+        let Some(drag) = self.drag else {
+            return Events::none();
+        };
+        match drag {
+            Drag::Erase => {
+                if let Some(nh) = self.hit(at, input).note {
+                    self.erase(nh.index);
+                }
+                return Events::none();
+            }
+            Drag::Paint { last } => {
+                self.paint_velocities(last, at, input);
+                self.drag = Some(Drag::Paint { last: at });
+                return Events::none();
+            }
+            _ => {}
+        }
+        // **what it holds, found where it is now**: the owner may have stated
+        // the notes again since the last step
+        let held: Vec<(usize, Note)> = match self.hold.at(&self.notes) {
+            Some(held) => held.into_iter().map(|(i, from)| (i, *from)).collect(),
+            None => {
+                self.drag = None;
+                return self.note_lost();
+            }
+        };
+        let Some(&(index, orig)) = held.first() else {
+            return Events::none();
+        };
+        let velocities =
+            || -> Vec<(usize, i32)> { held.iter().map(|(i, from)| (*i, from.velocity)).collect() };
+        match drag {
+            Drag::Note {
                 part,
                 press_time,
-                orig_start,
-                orig_dur,
                 least,
-            }) => {
+            } => {
                 let bounds = self.edit_bounds(input);
                 match part {
                     boxes::Part::Body => {
-                        let start = orig_start + (time - press_time);
-                        let held = self.notes.get(index).map_or(0.0, |n| n.pitch);
-                        let pitch = self.placed_pitch(axis, r.grid, at.1 as f32, held);
+                        let start = orig.start + (time - press_time);
+                        let pitch =
+                            self.placed_pitch(axis, r.grid, at.1 as f32, self.notes[index].pitch);
                         // The duration is asserted **first**: the clamp against
                         // the far edge measures the note's tail, so a duration
                         // a `set` changed under a running drag has to be the one
                         // in hand before the start is placed against it.
-                        if let Some(n) = self.notes.get_mut(index) {
-                            n.dur = orig_dur;
-                        }
+                        self.notes[index].dur = orig.dur;
                         // Placed already -- a key and its bend, or a round
                         // frequency -- and inside what the window shows.
                         notes::move_note(
@@ -1546,89 +1587,78 @@ impl Element for Notes {
                     }
                     // a note being drawn ends no sooner than a click's would
                     boxes::Part::End => {
-                        let end = time.max(orig_start + least);
+                        let end = time.max(orig.start + least);
                         notes::resize_note(&mut self.notes, index, boxes::Part::End, end, bounds);
                     }
                     other => notes::resize_note(&mut self.notes, index, other, time, bounds),
                 }
-                Events::none()
             }
-            Some(Drag::Block {
+            Drag::Block {
                 press_time,
                 press_pitch,
-                orig,
-            }) => {
-                // The grabbed note (the leading snapshot entry) snaps to the
-                // grid and the whole selection moves rigidly by that delta --
-                // the core clamps it as one.
-                let dt = match orig.first() {
-                    Some((_, s0, _)) => self.grid().snap(s0 + (time - press_time)) - s0,
-                    None => 0.0,
-                };
+            } => {
+                // The grabbed note (the leading one) snaps to the grid and the
+                // whole selection moves rigidly by that delta -- the core clamps
+                // it as one.
+                let dt = self.grid().snap(orig.start + (time - press_time)) - orig.start;
                 let mut dp = axis.pitch(at.1 as f32, r.grid) - press_pitch;
                 // On a line the grabbed note lands on a round frequency and the
                 // rest keep their distance from it; on the keys the block moves
                 // by whole semitones, each note keeping its bend.
-                if let Some(&(_, _, lead)) = orig.first()
-                    && axis.is_line()
-                {
-                    dp = self.round_hz(lead + dp, axis, r.grid) - lead;
+                if axis.is_line() {
+                    dp = self.round_hz(orig.pitch + dp, axis, r.grid) - orig.pitch;
                 }
                 let step = self.step();
-                notes::move_notes_from(&mut self.notes, &orig, dt, dp, lo, hi, step, limit);
-                Events::none()
+                let block: Vec<(usize, f64, f32)> = held
+                    .iter()
+                    .map(|(i, from)| (*i, from.start, from.pitch))
+                    .collect();
+                notes::move_notes_from(&mut self.notes, &block, dt, dp, lo, hi, step, limit);
             }
-            Some(Drag::Resize { part, orig }) => {
+            Drag::Resize { part } => {
                 let bounds = self.edit_bounds(input);
-                boxes::resize_block(&mut self.notes, &orig, part, time, bounds);
-                Events::none()
+                let block: Vec<(usize, boxes::Placement)> = held
+                    .iter()
+                    .map(|(i, from)| (*i, [*from].placement(0)))
+                    .collect();
+                boxes::resize_block(&mut self.notes, &block, part, time, bounds);
             }
-            Some(Drag::Erase) => {
-                if let Some(nh) = self.hit(at, input).note {
-                    notes::remove_note(&mut self.notes, nh.index);
-                    self.selected = notes::selection_after_removal(&self.selected, nh.index);
-                }
-                Events::none()
-            }
-            Some(Drag::Stretch {
-                press_time,
-                anchor,
-                end,
-                orig,
-            }) => {
+            Drag::Stretch { press_time } => {
+                let anchor = held
+                    .iter()
+                    .map(|(_, n)| n.start)
+                    .fold(f64::INFINITY, f64::min);
+                let end = held
+                    .iter()
+                    .map(|(_, n)| n.start + n.dur)
+                    .fold(0.0, f64::max);
                 let span = end - anchor;
                 if span > 0.0 {
                     let to = self.grid().snap(end + (time - press_time));
                     let f = ((to - anchor) / span).max(1e-3);
-                    for (i, start, dur) in orig {
-                        if let Some(n) = self.notes.get_mut(i) {
-                            n.start = anchor + (start - anchor) * f;
-                            n.dur = (dur * f).max(MIN_DUR);
-                        }
+                    for (i, from) in &held {
+                        self.notes[*i].start = anchor + (from.start - anchor) * f;
+                        self.notes[*i].dur = (from.dur * f).max(MIN_DUR);
                     }
                 }
-                Events::none()
             }
-            Some(Drag::Level { press_y, orig, .. }) => {
+            Drag::Level { press_y } => {
                 let dv = ((press_y - at.1) / f64::from(input.scale.max(0.1))).round() as i32;
-                notes::nudge_velocities_from(&mut self.notes, &orig, dv);
-                Events::none()
+                notes::nudge_velocities_from(&mut self.notes, &velocities(), dv);
             }
-            Some(Drag::Bars { press_y, orig }) => {
-                self.drag_bars(press_y, &orig, at, input);
-                Events::none()
+            Drag::Bars { press_y, jump } => {
+                let mut bars = velocities();
+                for (_, v) in &mut bars {
+                    *v = (*v + jump).clamp(1, 127);
+                }
+                self.drag_bars(press_y, &bars, at, input);
             }
-            Some(Drag::Ramp { from, orig }) => {
-                self.drag_ramp(from, &orig, at, input);
-                Events::none()
-            }
-            Some(Drag::Paint { last }) => {
-                self.paint_velocities(last, at, input);
-                self.drag = Some(Drag::Paint { last: at });
-                Events::none()
-            }
-            None => Events::none(),
+            Drag::Ramp { from } => self.drag_ramp(from, &velocities(), at, input),
+            Drag::Erase | Drag::Paint { .. } => {}
         }
+        let places: Vec<usize> = held.iter().map(|(i, _)| *i).collect();
+        self.hold.follow(&self.notes, &places);
+        Events::none()
     }
 
     fn release(&mut self, at: (f64, f64), inside: bool, input: &Input) -> Events {
@@ -1638,21 +1668,44 @@ impl Element for Notes {
         // What the drag amounts to, once -- see `drag`. A marquee edited
         // nothing: it swept a selection, which is screen state and was reported
         // as it went.
-        match self.drag.take() {
-            None => Events::none(),
+        let Some(drag) = self.drag.take() else {
+            return self.note_lost();
+        };
+        let level = match (drag, self.hold.at(&self.notes)) {
+            (Drag::Erase | Drag::Paint { .. }, _) => None,
+            (_, None) => return self.note_lost(),
+            (Drag::Level { .. }, Some(held)) => held
+                .iter()
+                .all(|(i, from)| self.notes[*i].velocity == from.velocity)
+                .then(|| held[0].0),
+            _ => None,
+        };
+        self.hold.let_go(level.is_none());
+        match level {
             // **Shift and a click that moved no velocity** takes the range
             // to the note: every note in the rectangle of time and pitch the
             // selection and it span
-            Some(Drag::Level { orig, grabbed, .. })
-                if orig
-                    .iter()
-                    .all(|(i, v)| self.notes.get(*i).is_some_and(|n| n.velocity == *v)) =>
-            {
+            Some(grabbed) => {
                 let held = self.selected.clone();
                 self.selected = boxes::range_to(&self.notes, &held, grabbed);
                 Events::none()
             }
-            Some(_) => self.notes_event(),
+            None => self.notes_event(),
+        }
+    }
+
+    /// The ids are the notes' own, and say which of them a hand has.
+    fn leads(&self, key: &str) -> bool {
+        key == "note_ids"
+    }
+
+    fn answered(&mut self) {
+        self.hold.answered();
+        for (_, key) in &mut self.keys {
+            key.answered();
+        }
+        for body in self.bodies.values_mut() {
+            body.answered();
         }
     }
 
@@ -1854,9 +1907,10 @@ impl Element for Notes {
         let key = (note.channel, note.pitch);
         if note.retune {
             // An MPE bend moved: the held note is painted where it now is.
-            let &(_, index) = self.held.iter().find(|(k, _)| *k == key)?;
-            let n = self.notes.get_mut(index)?;
-            n.pitch = note.pitch as f32 + note.bend;
+            let (_, hold) = self.keys.iter_mut().find(|(k, _)| *k == key)?;
+            let index = hold.at(&self.notes)?.first()?.0;
+            self.notes[index].pitch = note.pitch as f32 + note.bend;
+            hold.follow(&self.notes, &[index]);
             return Some(self.notes_event());
         }
         if note.on {
@@ -1878,20 +1932,27 @@ impl Element for Notes {
                 velocity: note.velocity,
                 channel: note.channel,
             });
-            self.held.push((key, index));
+            let mut hold = Hold::default();
+            hold.make(&self.notes, index);
+            self.keys.push((key, hold));
             return Some(self.notes_event());
         }
-        let pos = self.held.iter().position(|(k, _)| *k == key)?;
-        let (_, index) = self.held.remove(pos);
+        let pos = self.keys.iter().position(|(k, _)| *k == key)?;
+        let (_, mut hold) = self.keys.remove(pos);
+        let index = hold
+            .at(&self.notes)
+            .and_then(|held| held.first().map(|(i, _)| *i));
         match playhead {
             // Recording: the key was held this long.
             Some(now) => {
-                if let Some(n) = self.notes.get_mut(index) {
+                if let Some(index) = index {
+                    let n = &mut self.notes[index];
                     n.dur = (now - n.start).max(MIN_DUR);
+                    hold.follow(&self.notes, &[index]);
                 }
             }
             // Step entry: the last key up advances the cursor one grid.
-            None if self.held.is_empty() => {
+            None if self.keys.is_empty() => {
                 let grid = self.grid();
                 self.step += if grid.is_set() {
                     grid.step_at(self.step)
@@ -1901,6 +1962,8 @@ impl Element for Notes {
             }
             None => {}
         }
+        // it stands as the key left it until the owner answers
+        self.hold.keep(hold);
         Some(self.notes_event())
     }
 
@@ -2063,15 +2126,9 @@ impl Notes {
             } else {
                 vec![nh.index]
             };
-            let orig = which
-                .iter()
-                .filter_map(|&i| self.notes.get(i).map(|n| (i, n.velocity)))
-                .collect();
-            self.drag = Some(Drag::Level {
-                press_y: at.1,
-                orig,
-                grabbed: nh.index,
-            });
+            // the one pressed leads: a click takes the range to it
+            self.hold.take(&self.notes, &leading(nh.index, &which));
+            self.drag = Some(Drag::Level { press_y: at.1 });
             return Claim::take();
         }
         if input.mods.ctrl {
@@ -2087,8 +2144,8 @@ impl Notes {
                 // down past it -- and the drag goes on erasing what it
                 // crosses: one edit, at the release.
                 Some(nh) => {
-                    notes::remove_note(&mut self.notes, nh.index);
-                    self.selected = notes::selection_after_removal(&self.selected, nh.index);
+                    self.hold.take(&self.notes, &[]);
+                    self.erase(nh.index);
                     self.drag = Some(Drag::Erase);
                     return Claim::take().edge_scrolling();
                 }
@@ -2103,12 +2160,13 @@ impl Notes {
         match (self.tool, h.note) {
             (Tool::Draw, None) if !is_body => return self.press_new_note(h, at),
             (Tool::Erase, Some(nh)) => {
-                notes::remove_note(&mut self.notes, nh.index);
-                self.selected = notes::selection_after_removal(&self.selected, nh.index);
+                self.hold.take(&self.notes, &[]);
+                self.erase(nh.index);
                 self.drag = Some(Drag::Erase);
                 return Claim::take().edge_scrolling();
             }
             (Tool::Erase, None) if !is_body => {
+                self.hold.take(&self.notes, &[]);
                 self.drag = Some(Drag::Erase);
                 return Claim::take().edge_scrolling();
             }
@@ -2129,18 +2187,9 @@ impl Notes {
                 if !self.selected.contains(&nh.index) {
                     self.selected = vec![nh.index];
                 }
-                let orig: Vec<(usize, f64, f64)> = self
-                    .selected
-                    .iter()
-                    .filter_map(|&i| self.notes.get(i).map(|n| (i, n.start, n.dur)))
-                    .collect();
-                let anchor = orig.iter().map(|o| o.1).fold(f64::INFINITY, f64::min);
-                let end = orig.iter().map(|o| o.1 + o.2).fold(0.0, f64::max);
+                self.hold.take(&self.notes, &self.selected);
                 self.drag = Some(Drag::Stretch {
                     press_time: self.time_at(h.grid, &h.nav, at.0),
-                    anchor,
-                    end,
-                    orig,
                 });
                 return Claim::take().edge_scrolling();
             }
@@ -2165,22 +2214,14 @@ impl Notes {
             // Grabbing a **selected** note moves the whole selection; grabbing
             // an unselected one drops the selection and moves singly.
             if self.selected.contains(&nh.index) {
-                let mut idx = self.selected.clone();
-                idx.retain(|&i| i != nh.index);
                 // The grabbed note leads: it is the snap anchor.
-                idx.insert(0, nh.index);
-                let orig: Vec<_> = idx
-                    .iter()
-                    .filter_map(|&i| self.notes.get(i).map(|n| (i, n.start, n.pitch)))
-                    .collect();
-                if !orig.is_empty() {
-                    self.drag = Some(Drag::Block {
-                        press_time,
-                        press_pitch: h.axis.pitch(at.1 as f32, h.grid),
-                        orig,
-                    });
-                    return Claim::take().edge_scrolling();
-                }
+                self.hold
+                    .take(&self.notes, &leading(nh.index, &self.selected));
+                self.drag = Some(Drag::Block {
+                    press_time,
+                    press_pitch: h.axis.pitch(at.1 as f32, h.grid),
+                });
+                return Claim::take().edge_scrolling();
             }
         }
         // **A click selects the note it is on**, and the drag moves it alone
@@ -2193,30 +2234,15 @@ impl Notes {
             && self.selected.len() > 1
             && self.selected.contains(&nh.index)
         {
-            let mut idx = self.selected.clone();
-            idx.retain(|&i| i != nh.index);
-            idx.insert(0, nh.index);
-            let orig = idx
-                .into_iter()
-                .filter(|&i| i < self.notes.len())
-                .map(|i| (i, self.notes.placement(i)))
-                .collect();
-            self.drag = Some(Drag::Resize {
-                part: nh.part,
-                orig,
-            });
+            self.hold
+                .take(&self.notes, &leading(nh.index, &self.selected));
+            self.drag = Some(Drag::Resize { part: nh.part });
             return Claim::take().edge_scrolling();
         }
-        let (orig_start, orig_dur) = self
-            .notes
-            .get(nh.index)
-            .map_or((0.0, 0.0), |n| (n.start, n.dur));
+        self.hold.take(&self.notes, &[nh.index]);
         self.drag = Some(Drag::Note {
-            index: nh.index,
             part: nh.part,
             press_time,
-            orig_start,
-            orig_dur,
             least: 0.0,
         });
         Claim::take().edge_scrolling()
@@ -2234,19 +2260,54 @@ impl Notes {
         let dur = self.default_dur(&h.nav, time);
         let index = self.insert(notes::Note::new(time, dur, pitch));
         self.selected = vec![index];
+        self.hold.take(&self.notes, &[]);
+        self.hold.make(&self.notes, index);
         self.drag = Some(Drag::Note {
-            index,
             part: boxes::Part::End,
             press_time: time,
-            orig_start: time,
-            orig_dur: dur,
             least: dur,
         });
-        // **The edit leaves at the release**, once: a report at the press
-        // would bring the owner's correction mid-drag, its notes in its own
-        // order, and the drag would go on resizing whatever note now has
-        // this index
+        // **The edit leaves at the release**, once: it is one note made, as
+        // long as the hand drew it
         Claim::take().edge_scrolling()
+    }
+
+    /// The notes called by `ids`, one each, and what is held of them with them.
+    fn call(&mut self, ids: &[u64]) {
+        let mut holds = vec![&mut self.hold];
+        holds.extend(self.keys.iter_mut().map(|(_, key)| key));
+        let places: Vec<Vec<usize>> = holds
+            .iter()
+            .map(|hold| {
+                let at = hold.at(&self.notes).unwrap_or_default();
+                at.into_iter().map(|(i, _)| i).collect()
+            })
+            .collect();
+        for (note, id) in self.notes.iter_mut().zip(ids) {
+            note.id = *id;
+        }
+        for (hold, places) in holds.into_iter().zip(places) {
+            hold.follow(&self.notes, &places);
+        }
+    }
+
+    /// The note at `index` taken away by a gesture that erases.
+    fn erase(&mut self, index: usize) {
+        let Some(note) = self.notes.get(index).copied() else {
+            return;
+        };
+        self.hold.took_away(note);
+        notes::remove_note(&mut self.notes, index);
+        self.selected = notes::selection_after_removal(&self.selected, index);
+    }
+
+    /// What a gesture whose note is gone says, once.
+    fn note_lost(&mut self) -> Events {
+        if self.hold.lost() {
+            Events::refused("notes", "the note in the hand is no longer there")
+        } else {
+            Events::none()
+        }
     }
 
     /// A press on the **OSC markers**, which show and do not write.

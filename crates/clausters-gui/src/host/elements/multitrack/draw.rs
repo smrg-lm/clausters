@@ -182,10 +182,8 @@ impl Multitrack {
     /// track carried or sized, a dial, a comp), which reaches past a box.
     /// A drag's step changes nothing of the multitrack but these.
     pub(super) fn held_rects(&self, ctx: &Ctx) -> Vec<Rect> {
-        let Some(grab) = self.grab else {
-            return Vec::new();
-        };
-        if self.holding.is_some()
+        if self.grab.is_none()
+            || self.holding.is_some()
             || self.carrying.is_some()
             || self.sizing.is_some()
             || self.fading.is_some()
@@ -193,10 +191,13 @@ impl Multitrack {
         {
             return Vec::new();
         }
-        let mut held = vec![grab.clip];
-        if grab.part == Part::Body {
-            held.extend(self.block.iter().map(|&(i, ..)| i));
-        }
+        let held: Vec<usize> = self
+            .hold
+            .at(&self.clips)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(i, _)| i)
+            .collect();
         let mut out: Vec<Rect> = self
             .boxes_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
             .iter()
@@ -539,14 +540,14 @@ impl Multitrack {
     /// **The span a hand sweeps over a take lane**, over the lane's row, in
     /// the selection's wash: what a release promotes.
     fn paint_comping(&self, d: &mut Draw, ctx: &Ctx) {
-        let Some(comping) = self.comping.filter(|c| c.moved) else {
+        let Some(comping) = self.comping.as_ref().filter(|c| c.moved) else {
             return;
         };
-        let Some(row) = self
-            .lane_rects(ctx.rect, ctx.metrics)
-            .get(comping.lane)
-            .copied()
-        else {
+        let lane = self.lanes.iter().position(|l| l.name == comping.lane);
+        let Some(row) = lane.and_then(|i| {
+            let rows = self.lane_rects(ctx.rect, ctx.metrics);
+            rows.get(i).copied()
+        }) else {
             return;
         };
         let body = track::track_body(row, false, ctx.indent, ctx.metrics);

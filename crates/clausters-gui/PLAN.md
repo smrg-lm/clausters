@@ -1926,7 +1926,7 @@ every caller of what it replaces.
   went on after a save was merged into the entry the file was saved at, and
   the work read as saved.
 
-- ⬜ **`Y7`: a thing in the hand is held by what it is.** The same rule for
+- ✅ **`Y7`: a thing in the hand is held by what it is.** The same rule for
   structures: boxes, notes, points, markers, rows.
   - A gesture names its objects by identity (a region's, a note's, a curve's
     name), and looks their place up as it needs it. `Fading`, the multitrack's
@@ -1948,6 +1948,19 @@ every caller of what it replaces.
 
   **Done when** no gesture of an element of this list keeps an index past the
   call that computed it.
+
+  **As it landed.** One module holds the rule, `host::held`: `Hold` for a
+  gesture and `carried` for what is only marked, over a `Thing` that says its
+  name, where it stands and what a hand changes of it. The multitrack's boxes,
+  the roll's notes and the keys it records, a curve's points, and the ruler's
+  markers and spans are each a `Thing`; the multitrack's rows, take lanes and
+  curves are held by name, and the score by the id of its element, as it was.
+  `Element::answered` lets go of what a hand left, and the samples' drawing
+  with it, only when no newer edit of the widget is in flight; an owner that
+  answers nothing has the edit as it is told it. Two faults went with the
+  indices: a key held while a roll recorded lost its note at the first answer,
+  and any markers stated closed the card a name was being typed in. The
+  patcher keeps its boxes by place, which is the name its protocol gives them.
 
 ## Definition of done (per milestone)
 

@@ -417,3 +417,62 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
     let selected = pick(&mut g, &mut host, 1);
     assert!(has_emit_tag(&selected, 60, "selection"), "{selected:?}");
 }
+
+/// **The markers stated while one is carried**, and the sections while an edge of
+/// one is: what is in the hand is the same one wherever the list has it, and
+/// what is let go stands until the owner answers.
+#[test]
+fn a_ruler_s_lists_stated_under_a_hand_keep_what_it_carries() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"layout":"col","answers":1,"children":[
+            {"id":60,"type":"field","link":9,"sample_rate":48000,
+             "markers":[200,"one","", 600,"two",""]},
+            {"id":70,"type":"multitrack","link":9,"snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 1],
+             "clips":["a","one",0,1000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let times = |host: &Host| -> Vec<(String, i64)> {
+        let editor = host.window_def(1).unwrap().find(60).unwrap().kind.editor();
+        let marks = editor.unwrap().marks().iter();
+        marks.map(|m| (m.label.clone(), m.time as i64)).collect()
+    };
+    let strip = placed_rect(&host, &ctx, 60);
+    let mid = f64::from(strip.x + strip.w * 0.6);
+    let found = interact::hit(&host, 1, 800, 400, mid, f64::from(strip.y + 3.0), &|_, _| 1);
+    let (_, axis) = interact::time_of(&found.unwrap().chain).unwrap();
+    let x = |t: f64| {
+        f64::from(axis.body.x) + f64::from(axis.body.w) * (t - axis.nav.start) / axis.nav.len
+    };
+    let y = f64::from(strip.y + 3.0);
+    let mut g = Gestures::default();
+    g.press(&mut host, &ctx, x(600.0) + 2.0, y);
+    g.drag_to(&mut host, &ctx, x(700.0), y);
+    let carried = times(&host)[1].1;
+    assert!((carried - 700).abs() < 10, "{carried}");
+    let state = |host: &mut Host, list: serde_json::Value| {
+        host.set_props(60, vec![("markers".into(), list)], &mut Vec::new());
+    };
+    let stated = serde_json::json!([600, "two", "", 900, "new", ""]);
+    state(&mut host, stated.clone());
+    assert_eq!(times(&host), [("two".into(), carried), ("new".into(), 900)]);
+    g.drag_to(&mut host, &ctx, x(800.0), y);
+    let carried = times(&host)[0].1;
+    assert!((carried - 800).abs() < 10);
+    let told = g.release(&mut host, &ctx, x(800.0), y);
+    assert!(has_emit_tag(&told, 60, "markers"));
+    state(&mut host, stated);
+    assert_eq!(times(&host)[0], ("two".into(), carried), "as it was left");
+    // and one that is gone is let go of, and says so
+    g.press(&mut host, &ctx, x(900.0) + 2.0, y);
+    state(&mut host, serde_json::json!([600, "two", ""]));
+    let gone = g.drag_to(&mut host, &ctx, x(950.0), y);
+    assert!(has_emit_tag(&gone, 60, "refused"), "{gone:?}");
+    assert!(!has_emit_tag(
+        &g.release(&mut host, &ctx, x(950.0), y),
+        60,
+        "markers"
+    ));
+}

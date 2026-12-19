@@ -139,6 +139,7 @@ pub mod files;
 // An application's working folder: held on disk natively, by a Web Lock
 // in a page.
 pub mod header;
+pub mod held;
 pub mod holder;
 pub mod menu;
 pub mod menubar;

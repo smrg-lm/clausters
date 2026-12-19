@@ -4895,3 +4895,188 @@ fn the_range_and_a_dial_have_menus_of_their_own() {
     assert!(!told.is_empty(), "reported");
     assert_eq!(shown(&mt, 0, &port), rows::port_default(&port));
 }
+
+/// The boxes as they are drawn: each one's name, track and offset.
+fn drawn_boxes(mt: &Multitrack) -> Vec<(&str, &str, f64)> {
+    mt.clips
+        .iter()
+        .map(|c| (c.name.as_str(), c.track.as_str(), c.place.offset))
+        .collect()
+}
+
+/// **The boxes stated in the middle of a drag**, in another order, with one more
+/// and one fewer, and the tracks reordered under them: the box in the hand is
+/// where the hand has it, every other as stated, and the drag goes on and
+/// reports it. What it left stands over a list stated before the answer.
+#[test]
+fn boxes_stated_under_a_drag_keep_the_one_in_the_hand() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["noise", "", 100, 1, "tone", "", 100, 1],
+            "clips": ["a", "noise", 0, 200, 0, "", 0, "b", "tone", 500, 200, 0, "", 0,
+                      "c", "tone", 800, 100, 0, "", 0]}"#,
+    ));
+    let at = |mt: &Multitrack, t: f64| xy(mt, &m, rect, t, len, 1);
+    let from = at(&mt, 600.0);
+    mt.press(from, &input(&m, rect, len));
+    mt.drag(at(&mt, 650.0), &input(&m, rect, len));
+    assert_eq!(drawn_boxes(&mt)[1], ("b", "tone", 550.0));
+    let stated = props(
+        r#"{"tracks": ["tone", "", 100, 1, "noise", "", 100, 1],
+            "clips": ["d", "noise", 700, 100, 0, "", 0, "b", "tone", 500, 200, 0, "", 0,
+                      "a", "noise", 10, 200, 0, "", 0]}"#,
+    );
+    mt.set("clips", &stated["clips"]);
+    mt.set("tracks", &stated["tracks"]);
+    assert_eq!(
+        drawn_boxes(&mt),
+        [
+            ("d", "noise", 700.0),
+            ("b", "tone", 550.0),
+            ("a", "noise", 10.0)
+        ]
+    );
+    // its track is the first row now: the hand stays on it
+    let to = xy(&mt, &m, rect, 700.0, len, 0);
+    mt.drag(to, &input(&m, rect, len));
+    assert_eq!(drawn_boxes(&mt)[1], ("b", "tone", 600.0));
+    let said = mt.release(to, true, &input(&m, rect, len));
+    assert!(format!("{said:?}").contains("clips"), "{said:?}");
+    // one stated before the owner read it
+    mt.set("clips", &stated["clips"]);
+    assert_eq!(drawn_boxes(&mt)[1], ("b", "tone", 600.0), "as it was left");
+    mt.answered();
+    mt.set("clips", &stated["clips"]);
+    assert_eq!(
+        drawn_boxes(&mt)[1],
+        ("b", "tone", 500.0),
+        "what it says now"
+    );
+}
+
+/// **A box that is gone ends its drag, and the stack says why**; nothing is
+/// reported of the others.
+#[test]
+fn a_box_gone_under_a_drag_ends_it() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    let from = xy(&mt, &m, rect, 250.0, len, 0);
+    mt.press(from, &input(&m, rect, len));
+    let to = xy(&mt, &m, rect, 300.0, len, 0);
+    mt.drag(to, &input(&m, rect, len));
+    let stated = props(r#"{"clips": ["b", "tone", 500, 500, 0, "", 0]}"#);
+    mt.set("clips", &stated["clips"]);
+    let said = refusal(Some(mt.drag(to, &input(&m, rect, len))));
+    assert_eq!(
+        said.as_deref(),
+        Some("the box in the hand is no longer there")
+    );
+    assert_eq!(drawn_boxes(&mt), [("b", "tone", 500.0)]);
+    assert!(mt.release(to, true, &input(&m, rect, len)).is_empty());
+}
+
+/// **A stretch keeps its picture's rate** over the rates stated under it.
+#[test]
+fn rates_stated_under_a_stretch_keep_the_hand_s() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut mt = multitrack();
+    let mut ctrl = input(&m, rect, len);
+    ctrl.mods.ctrl = true;
+    mt.press(xy(&mt, &m, rect, 500.0, len, 0), &ctrl);
+    mt.drag(xy(&mt, &m, rect, 250.0, len, 0), &ctrl);
+    let rate = mt.rate_of("a");
+    assert!(rate > 1.5, "half as long is twice as fast: {rate}");
+    mt.set("rates", &serde_json::json!(["b", 2.0]));
+    assert_eq!((mt.rate_of("a"), mt.rate_of("b")), (rate, 2.0));
+}
+
+/// **The tracks stated while one is carried**, or its height dragged: the one in
+/// the hand is the same one, wherever the list has it now, and the track
+/// selected is the same one too.
+#[test]
+fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 420.0);
+    let len = 1000.0;
+    let names =
+        |mt: &Multitrack| -> Vec<String> { mt.tracks.iter().map(|t| t.name.clone()).collect() };
+    let three = r#"{"tracks": ["one", "", 100, 1, "two", "", 100, 1, "three", "", 100, 1],
+                    "clips": []}"#;
+    let stated = props(
+        r#"{"tracks": ["three", "", 100, 1, "new", "", 100, 1, "one", "", 100, 1,
+                       "two", "", 100, 1]}"#,
+    );
+    let mut mt = from_props(&props(three));
+    mt.carrying = Some(Carrying {
+        track: "one".into(),
+        to: Some(2),
+        held: true,
+    });
+    mt.track = Some(0);
+    mt.place_carried();
+    assert_eq!(names(&mt), ["two", "three", "one"]);
+    mt.set("tracks", &stated["tracks"]);
+    assert_eq!(names(&mt), ["three", "new", "one", "two"]);
+    assert_eq!(mt.track, Some(2), "the one carried is the one selected");
+
+    let mut mt = from_props(&props(three));
+    mt.track = Some(1);
+    mt.sizing = Some(Sizing {
+        track: "two".into(),
+        from: 100.0,
+        at: 0.0,
+    });
+    mt.set("tracks", &stated["tracks"]);
+    mt.drag((0.0, 30.0), &input(&m, rect, len));
+    let tall: Vec<&str> = mt
+        .tracks
+        .iter()
+        .filter(|t| t.height > 100.0)
+        .map(|t| t.name.as_str())
+        .collect();
+    assert_eq!((tall, mt.track), (vec!["two"], Some(3)));
+}
+
+/// **A curve's points stated while one is dragged**, and the curves with them: the
+/// point in the hand is where the hand has it, and the rest as stated.
+#[test]
+fn a_curve_s_points_stated_under_a_drag_keep_the_one_in_the_hand() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let curved = props(
+        r#"{"tracks": ["one", "", 100, 1], "clips": [],
+            "curves": ["g", "one", "gain", 0, 1, 60],
+            "points": ["g", 0, 0.5, 1, 0, "g", 400, 0.5, 1, 0, "g", 1000, 0.5, 1, 0]}"#,
+    );
+    let mut mt = from_props(&curved);
+    let time = |mt: &Multitrack, i: usize| mt.bodies["g"].points()[i].time;
+    let (place, space) = mt
+        .curve_place("g", &input(&m, rect, len))
+        .expect("the curve is drawn");
+    let x = |t: f64| f64::from(place.x) + (t - space.view.start) / len * f64::from(place.w);
+    let y = f64::from(place.y + place.h * 0.5);
+    mt.press((x(400.0), y), &input(&m, rect, len));
+    assert!(mt.holding.is_some(), "the point is taken");
+    mt.drag((x(450.0), y), &input(&m, rect, len));
+    assert!((time(&mt, 1) - 450.0).abs() < 3.0);
+    mt.set("curves", &curved["curves"]);
+    mt.set(
+        "points",
+        &serde_json::json!([
+            "g", 0, 0.2, 1, 0, "g", 100, 0.2, 1, 0, "g", 400, 0.5, 1, 0, "g", 1000, 0.5, 1, 0
+        ]),
+    );
+    assert_eq!(time(&mt, 1), 100.0, "as stated");
+    assert!((time(&mt, 2) - 450.0).abs() < 3.0, "in the hand");
+    mt.drag((x(500.0), y), &input(&m, rect, len));
+    assert!((time(&mt, 2) - 500.0).abs() < 3.0);
+    let said = mt.release((x(500.0), y), true, &input(&m, rect, len));
+    assert!(format!("{said:?}").contains("points"));
+}

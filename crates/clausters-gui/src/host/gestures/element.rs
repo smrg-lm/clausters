@@ -335,6 +335,22 @@ pub(super) fn report(
     out: &mut Vec<GestureEffect>,
     ctx: &GestureCtx,
     id: i32,
+    events: Events,
+) {
+    reported(host, out, ctx, id, events);
+    // **an owner that answers nothing has the edit as it is told it**: what
+    // the hand left is no longer the hand's
+    if !host.answers(id) {
+        host.hand_answered(ctx.def_id, id);
+    }
+}
+
+/// The sending itself ([`report`]).
+fn reported(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    ctx: &GestureCtx,
+    id: i32,
     mut events: Events,
 ) {
     // **The interface events first, and on a road of their own.** What the hand

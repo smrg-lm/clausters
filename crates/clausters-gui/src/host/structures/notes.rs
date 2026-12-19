@@ -36,6 +36,29 @@ pub struct Note {
     pub channel: i32,
 }
 
+/// A note is the event it draws, or where it names none the one at its onset, its
+/// pitch and its channel.
+impl crate::host::held::Thing for Note {
+    type Name<'a> = u64;
+
+    fn name(&self) -> Option<u64> {
+        (self.id != 0).then_some(self.id)
+    }
+
+    fn stands_with(&self, other: &Self) -> bool {
+        (self.start - other.start).abs() < 0.5
+            && (self.pitch - other.pitch).abs() < 1.0e-3
+            && self.channel == other.channel
+    }
+
+    fn put_as(&mut self, hand: &Self) {
+        *self = Self {
+            id: self.id,
+            ..*hand
+        };
+    }
+}
+
 /// The `notes` wire form of a note list: the flat `start dur pitch velocity
 /// channel` quintuple array, as JSON.
 ///

@@ -1593,6 +1593,13 @@ impl Events {
         self
     }
 
+    /// Whether it says that something was refused ([`Self::refused`]).
+    pub fn is_refusal(&self) -> bool {
+        self.msgs
+            .iter()
+            .any(|msg| matches!(msg.first(), Some(OscType::String(tag)) if tag == "refused"))
+    }
+
     pub fn is_empty(&self) -> bool {
         self.msgs.is_empty()
             && self.wrote.is_none()
@@ -2149,6 +2156,15 @@ pub trait Element: fmt::Debug {
     /// -- besides costing a re-summarize per motion event.
     fn set_pending_edit(&mut self, _pending: Option<PendingEdit>) -> bool {
         false
+    }
+
+    /// **The owner answered everything this element told it**: what a hand left
+    /// and the element kept drawing over what was stated meanwhile
+    /// ([`crate::host::held::Hold`], [`PendingEdit`]) is let go of, and what
+    /// the owner states from here on is how things are. It changes nothing
+    /// that is drawn: the corrections come after it.
+    fn answered(&mut self) {
+        self.set_pending_edit(None);
     }
 
     /// **The drag table this element wants** when the wire declares none, or
@@ -2834,6 +2850,13 @@ pub trait Element: fmt::Debug {
     /// For a reading written many times a second (a clock's text): a prop
     /// that sizes nothing and that `draw` does not read.
     fn live_prop(&self, _key: &str) -> bool {
+        false
+    }
+
+    /// **Whether `key` goes before the rest of a set it comes in**: what another
+    /// key of the same set is read by, the names of a list beside the list.
+    /// `false` by default, since the keys of a set are in no order.
+    fn leads(&self, _key: &str) -> bool {
         false
     }
 

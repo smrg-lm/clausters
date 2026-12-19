@@ -17,6 +17,7 @@
 //! `apply`/`parse` where it has one, so a new prop on a bundle is one edit.
 
 use crate::host::diag;
+use crate::host::held::{self, Hold, Thing};
 use std::sync::Arc;
 
 use clausters_core::math::warp;
@@ -263,6 +264,24 @@ pub struct Marker {
     pub color: Option<String>,
 }
 
+/// A marker has no name of its owner's: it is the one at its moment that says
+/// what it says.
+impl Thing for Marker {
+    type Name<'a> = ();
+
+    fn name(&self) -> Option<()> {
+        None
+    }
+
+    fn stands_with(&self, other: &Self) -> bool {
+        (self.time - other.time).abs() < 1.0 && self.label == other.label
+    }
+
+    fn put_as(&mut self, hand: &Self) {
+        self.time = hand.time;
+    }
+}
+
 impl Marker {
     /// The colour it draws in, resolved against the theme it is drawn under.
     pub fn color(
@@ -326,6 +345,42 @@ pub struct Span {
     pub label: String,
     /// Its own colour (`"#rrggbb"`/`"#rrggbbaa"`), or the theme's.
     pub color: Option<String>,
+}
+
+/// The list of an axis a `T` is in.
+trait Listed<T> {
+    fn listed(&self) -> &[T];
+}
+
+impl Listed<Marker> for EditorProps {
+    fn listed(&self) -> &[Marker] {
+        self.markers.as_deref().unwrap_or_default()
+    }
+}
+
+impl Listed<Span> for EditorProps {
+    fn listed(&self) -> &[Span] {
+        self.spans.as_deref().unwrap_or_default()
+    }
+}
+
+/// A span is the one between its two ends that says what it says.
+impl Thing for Span {
+    type Name<'a> = ();
+
+    fn name(&self) -> Option<()> {
+        None
+    }
+
+    fn stands_with(&self, other: &Self) -> bool {
+        (self.start - other.start).abs() < 1.0
+            && (self.end - other.end).abs() < 1.0
+            && self.label == other.label
+    }
+
+    fn put_as(&mut self, hand: &Self) {
+        (self.start, self.end) = (hand.start, hand.end);
+    }
 }
 
 /// Parses the `spans` prop: a flat `[start, end, label, color, ...]` list,
@@ -572,6 +627,11 @@ pub struct EditorProps {
     /// double click on a marker opens it, and the owner hears of the markers
     /// once it is given ([`Naming`]).
     pub naming: Option<Naming>,
+    /// **The marker a hand carries along the ruler**, and the one it left there
+    /// until it is answered.
+    pub held_marker: Hold<Marker>,
+    /// The span an edge of which it moves, the same way.
+    pub held_span: Hold<Span>,
     /// **The owner's list a ruler's secondary button opens**, after the
     /// ruler's own entries (`gestures::ruler_menu`): the bar's View > Ruler,
     /// performed as from the bar. The `ruler_menu` prop.
@@ -716,6 +776,33 @@ impl Naming {
 }
 
 impl EditorProps {
+    /// **The card open over a marker, or over a span**, found again among the ones
+    /// stated over `was`: what is typed in it is kept, and it closes where
+    /// what it names is gone.
+    fn card_kept<T: Thing>(&mut self, span: bool, was: &[T])
+    where
+        Self: Listed<T>,
+    {
+        let Some(index) = self
+            .naming
+            .as_ref()
+            .filter(|n| n.span == span)
+            .map(|n| n.index)
+        else {
+            return;
+        };
+        match held::carried(was, &[index], self.listed())[0] {
+            Some(at) => self.naming.iter_mut().for_each(|n| n.index = at),
+            None => self.naming = None,
+        }
+    }
+
+    /// What a hand left on the ruler is answered ([`Hold::answered`]).
+    pub(crate) fn answered(&mut self) {
+        self.held_marker.answered();
+        self.held_span.answered();
+    }
+
     /// **The markers on this axis**, none where it states none.
     #[must_use]
     pub fn marks(&self) -> &[Marker] {
@@ -815,6 +902,8 @@ impl EditorProps {
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
             naming: None,
+            held_marker: Hold::default(),
+            held_span: Hold::default(),
             ruler_menu: props
                 .get("ruler_menu")
                 .map(crate::host::menu::parse)
@@ -1026,18 +1115,19 @@ impl EditorProps {
             "sel_min" => set_f64(&mut self.sel_min, v),
             "sel_max" => set_f64(&mut self.sel_max, v),
             "markers" => match parse_markers(v) {
-                Some(markers) => {
-                    // the owner's markers are the ones there are: a name
-                    // being typed was over the ones they replace
-                    self.markers = Some(markers);
-                    self.naming = None;
+                Some(mut markers) => {
+                    self.held_marker.adopt(&mut markers);
+                    let was = self.markers.replace(markers);
+                    self.card_kept(false, &was.unwrap_or_default());
                     true
                 }
                 None => false,
             },
             "spans" => match parse_spans(v) {
-                Some(spans) => {
-                    self.spans = Some(spans);
+                Some(mut spans) => {
+                    self.held_span.adopt(&mut spans);
+                    let was = self.spans.replace(spans);
+                    self.card_kept(true, &was.unwrap_or_default());
                     true
                 }
                 None => false,

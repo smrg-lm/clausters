@@ -20,6 +20,7 @@ use clausters_core::wire::osc::OscType;
 
 use crate::host::graphics::bpf::{self, Axes};
 use crate::host::graphics::controls;
+use crate::host::held::{self, Hold};
 use crate::host::pointer::Pointer;
 use crate::host::ruler;
 use crate::host::structures::points::{self, BpfPoint};
@@ -48,9 +49,11 @@ pub struct Curve {
     /// The grab in flight -- the state that used to be two `Drag` variants,
     /// because the widget could not hold it.
     grab: Option<Grab>,
-    /// **The points as the press found them**, so a press that moved nothing is
-    /// no edit: a click that selects a segment reports only that.
-    pressed: Vec<BpfPoint>,
+    /// **The points the gesture holds** ([`Hold`]): the one dragged, the one a
+    /// bent segment starts at, or the two corners of a trapezoid's top. A
+    /// press that moved none of them is no edit: a click that selects a
+    /// segment reports only that.
+    hold: Hold<BpfPoint>,
     /// **The selected segment**, by the point that starts it: the one a press
     /// on a segment chose, which an editor's controls act on -- its shape,
     /// say. View state, set back by the `segment` prop and reported by the
@@ -106,15 +109,12 @@ struct Regions {
 /// What a held press is moving: a breakpoint, or a segment's curvature.
 #[derive(Debug, Clone, Copy)]
 enum Grab {
-    Point(usize),
+    /// The point held.
+    Point,
     /// A segment bent by a vertical drag, measured **from the press**: the y it
     /// started at and the curvature it had. Absolute, not incremental -- see
     /// [`points::bend_curve`] for what the incremental form got wrong.
-    Segment {
-        index: usize,
-        press_y: f64,
-        from: f32,
-    },
+    Segment { press_y: f64 },
     /// **A trapezoid's top**, raised or lowered: its two corners together,
     /// in value only: the region's level, between silence and full level.
     Top,
@@ -160,7 +160,7 @@ fn from_props(props: &Map<String, Value>) -> Curve {
         exp: props.get("exp").and_then(truthy).unwrap_or(false),
         label: label(props),
         grab: None,
-        pressed: Vec::new(),
+        hold: Hold::default(),
         selected: None,
         editable: props.get("editable").and_then(truthy).unwrap_or(true),
         editor: standalone_chrome(props),
@@ -217,6 +217,35 @@ impl Curve {
         }
         let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
         self.grab_point(&ax, at, input.metrics)
+    }
+
+    /// **The points as the owner states them**, under the hand, and the segment
+    /// selected found again among them: the one its point starts, or the one
+    /// in its place where as many points are stated.
+    fn state(&mut self, mut points: Vec<BpfPoint>) {
+        self.hold.adopt(&mut points);
+        // one in the hand keeps its instant among the ones stated around it
+        points.sort_by(|a, b| a.time.total_cmp(&b.time));
+        self.selected = self.selected.and_then(|i| {
+            let found = held::carried(&self.points, &[i], &points)[0];
+            found.or_else(|| (points.len() == self.points.len()).then_some(i))
+        });
+        self.points = points;
+    }
+
+    /// The container reported its points as they stand: what moves after this is
+    /// what its release reports.
+    pub(crate) fn told(&mut self) {
+        self.hold.told();
+    }
+
+    /// **What the hand has of `other`**, this curve built again by the container
+    /// that draws it: the same points, the gesture and the segment selected.
+    pub(crate) fn keeps_hand(&mut self, other: &Curve) {
+        self.points.clone_from(&other.points);
+        self.grab = other.grab;
+        self.hold = other.hold.clone();
+        self.selected = other.selected;
     }
 
     /// **Removes break-point `i`**, as Ctrl and a click on it does: `false`
@@ -612,7 +641,7 @@ impl Element for Curve {
             // (the `/gui_set` scalar carrier).
             "points" => match points::parse_points(v, self.min, self.max) {
                 Some(p) if !p.is_empty() => {
-                    self.points = p;
+                    self.state(p);
                     true
                 }
                 _ => false,
@@ -675,9 +704,12 @@ impl Element for Curve {
             None
         } else {
             match self.grab {
-                Some(Grab::Segment { index, .. }) => Some(index),
+                Some(Grab::Segment { .. }) => self
+                    .hold
+                    .at(&self.points)
+                    .and_then(|held| held.first().map(|(i, _)| *i)),
                 Some(Grab::Top) => Some(1),
-                Some(Grab::Point(_)) => None,
+                Some(Grab::Point) => None,
                 None => ctx
                     .world
                     .cursor
@@ -801,7 +833,6 @@ impl Element for Curve {
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
-        self.pressed.clone_from(&self.points);
         if !self.editable {
             // Consumed and said out loud, like the roll's: a curve drawn from
             // samples this editor cannot write is not a dead widget.
@@ -824,8 +855,11 @@ impl Element for Curve {
                 Some(i) if self.remove_point(i) => {}
                 Some(_) => return Claim::Decline,
                 None => {
-                    self.grab = Some(Grab::Point(ax.add_point(&mut self.points, at.0, at.1)));
+                    let added = ax.add_point(&mut self.points, at.0, at.1);
                     self.stepped();
+                    self.grab = Some(Grab::Point);
+                    self.hold.take(&self.points, &[]);
+                    self.hold.make(&self.points, added);
                 }
             }
             // A point added or removed renumbers the segments after it, so
@@ -837,7 +871,8 @@ impl Element for Curve {
             });
         }
         if let Some(i) = hit {
-            self.grab = Some(Grab::Point(i));
+            self.grab = Some(Grab::Point);
+            self.hold.take(&self.points, &[i]);
             return match self.select_segment(None) {
                 Some(cleared) => Claim::events(Events::message(cleared)),
                 None => Claim::take(),
@@ -859,13 +894,11 @@ impl Element for Curve {
             // whole: its corners keep their instants.
             if self.trapezoid && index == 1 {
                 self.grab = Some(Grab::Top);
+                self.hold.take(&self.points, &[1, 2]);
                 return Claim::take();
             }
-            self.grab = Some(Grab::Segment {
-                index,
-                press_y: at.1,
-                from: self.points.get(index).map_or(0.0, |p| p.curve),
-            });
+            self.grab = Some(Grab::Segment { press_y: at.1 });
+            self.hold.take(&self.points, &[index]);
             // **A press on a segment selects it**, and the bend is the same
             // press held and moved.
             return match self.select_segment(Some(index)) {
@@ -890,16 +923,30 @@ impl Element for Curve {
     /// hand editing it.
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
         let ax = self.axes(input.rect, input.indent, input.metrics, input.time);
-        match &mut self.grab {
-            Some(Grab::Point(i)) if self.trapezoid => {
-                let (i, t) = (*i, ax.t(at.0));
-                self.move_corner(i, t);
+        let Some(grab) = self.grab else {
+            return Events::none();
+        };
+        let held: Vec<(usize, f32)> = match self.hold.at(&self.points) {
+            Some(held) => held.into_iter().map(|(i, from)| (i, from.curve)).collect(),
+            None => {
+                self.grab = None;
+                return if self.hold.lost() {
+                    Events::refused("points", "the point in the hand is no longer there")
+                } else {
+                    Events::none()
+                };
             }
-            Some(Grab::Point(i)) => {
-                ax.move_point(&mut self.points, *i, at.0, at.1);
+        };
+        let Some(&(index, from)) = held.first() else {
+            return Events::none();
+        };
+        match grab {
+            Grab::Point if self.trapezoid => self.move_corner(index, ax.t(at.0)),
+            Grab::Point => {
+                ax.move_point(&mut self.points, index, at.0, at.1);
                 self.stepped();
             }
-            Some(Grab::Top) => {
+            Grab::Top => {
                 let value = ax.value(at.1).clamp(self.min, self.max);
                 for corner in [1, 2] {
                     if let Some(point) = self.points.get_mut(corner) {
@@ -907,27 +954,33 @@ impl Element for Curve {
                     }
                 }
             }
-            Some(Grab::Segment {
-                index,
-                press_y,
-                from,
-            }) => {
-                let dy_frac = (*press_y - at.1) / ax.body.h.max(1.0) as f64;
-                points::bend_curve(&mut self.points, *index, dy_frac, *from);
+            Grab::Segment { press_y } => {
+                let dy_frac = (press_y - at.1) / ax.body.h.max(1.0) as f64;
+                points::bend_curve(&mut self.points, index, dy_frac, from);
             }
-            None => return Events::none(),
         }
+        let places: Vec<usize> = held.iter().map(|(i, _)| *i).collect();
+        self.hold.follow(&self.points, &places);
         Events::none()
     }
 
     fn release(&mut self, _at: (f64, f64), _inside: bool, _input: &Input) -> Events {
         // What the drag amounts to, once -- see `drag`.
         let held = self.grab.take().is_some();
-        if held && self.points != self.pressed {
+        if self.hold.lost() {
+            return Events::refused("points", "the point in the hand is no longer there");
+        }
+        let moved = held && self.hold.moved();
+        self.hold.let_go(moved);
+        if moved {
             self.points_event()
         } else {
             Events::none()
         }
+    }
+
+    fn answered(&mut self) {
+        self.hold.answered();
     }
 
     fn clone_box(&self) -> Box<dyn Element> {
@@ -979,6 +1032,11 @@ mod tests {
     use crate::host::widget::element::{Mods, TimeSpace};
 
     use crate::viewport::View;
+
+    /// The point the hand has, where it is now.
+    fn held(c: &Curve) -> Option<usize> {
+        Some(c.hold.at(&c.points)?.first()?.0)
+    }
 
     fn props(json: &str) -> Map<String, Value> {
         serde_json::from_str(json).unwrap()
@@ -1075,7 +1133,7 @@ mod tests {
             c.press(at, &input(&m, rect, None)),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Point(1))));
+        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
 
         // As a body: the container's rectangle *is* the field, and the window
         // it hands down is what maps time to pixels -- here the second half of
@@ -1097,7 +1155,7 @@ mod tests {
             c.press(at, &input(&m, rect, time)),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Point(1))));
+        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
     }
 
     /// **A point at either end of the range is drawn whole**: the range is
@@ -1132,7 +1190,7 @@ mod tests {
             c.press(at, &input(&m, rect, time)),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Point(1))));
+        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
     }
 
     /// A drag reports the whole list in the envelope's own units -- the owner's
@@ -1147,7 +1205,7 @@ mod tests {
             (field.x as f64, field.y as f64 + field.h as f64),
             &input(&m, rect, None),
         );
-        assert!(matches!(c.grab, Some(Grab::Point(0))));
+        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(0));
 
         // Dragging point 0 to the top of the field takes it to the range top;
         // its time cannot pass its neighbour. The curve follows the hand and
@@ -1192,7 +1250,7 @@ mod tests {
         // and not past the other corner.
         let mut c = fresh();
         c.press((x(20.0), top), &input(&m, rect, None));
-        assert!(matches!(c.grab, Some(Grab::Point(1))));
+        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
         c.drag((x(95.0), bottom), &input(&m, rect, None));
         assert_eq!((c.points[1].time, c.points[1].value), (80.0, 1.0));
         assert_eq!(
@@ -1206,7 +1264,7 @@ mod tests {
         // the end stays where it is -- and Ctrl is no edit.
         let mut c = fresh();
         c.press((x(0.0), bottom), &input(&m, rect, None));
-        assert!(!matches!(c.grab, Some(Grab::Point(_))));
+        assert!(!matches!(c.grab, Some(Grab::Point)));
         c.drag((x(50.0), top), &input(&m, rect, None));
         assert_eq!((c.points[0].time, c.points[0].value), (0.0, 0.0));
         let mut c = fresh();
@@ -1220,7 +1278,7 @@ mod tests {
         let mid = bottom - std::f64::consts::FRAC_PI_4.sin() * (bottom - top);
         assert!(c.layer_hit((x(10.0), mid), &input(&m, rect, None)));
         c.press((x(10.0), mid), &input(&m, rect, None));
-        assert!(matches!(c.grab, Some(Grab::Segment { index: 0, .. })));
+        assert!(matches!(c.grab, Some(Grab::Segment { .. })) && held(&c) == Some(0));
 
         // The flat top is the level: dragged down half way, both corners go
         // to half, at the instants they had, and the release is one report.
@@ -1292,7 +1350,7 @@ mod tests {
         };
         assert!(matches!(c.press(mid, &ctrl), Claim::Take(_)));
         assert_eq!(c.points.len(), 3, "added under the cursor");
-        assert!(matches!(c.grab, Some(Grab::Point(1))));
+        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
 
         // ...and Ctrl on the point it just added takes it away again.
         c.grab = None;
@@ -1352,7 +1410,7 @@ mod tests {
             ),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Segment { index: 0, .. })));
+        assert!(matches!(c.grab, Some(Grab::Segment { .. })) && held(&c) == Some(0));
         let before = points::value_at(&c.points, 50.0);
         c.drag((x, field.y as f64), &input(&m, rect, None));
         assert!(points::value_at(&c.points, 50.0) > before, "bent upward");
@@ -1418,7 +1476,7 @@ mod tests {
 
         let mut c = ramp();
         c.press(at(0.0), &input(&m, rect, None));
-        assert!(matches!(c.grab, Some(Grab::Segment { index: 0, .. })));
+        assert!(matches!(c.grab, Some(Grab::Segment { .. })) && held(&c) == Some(0));
         c.drag(at(20.0), &input(&m, rect, None));
         let twenty = c.points[0].curve;
 
@@ -1437,5 +1495,43 @@ mod tests {
         // the hand" means at the one position where it can be checked exactly.
         c.drag(at(0.0), &input(&m, rect, None));
         assert_eq!(c.points[0].curve, 0.0);
+    }
+
+    /// **The points stated in the middle of a drag**: the one in the hand is where
+    /// the hand has it and the rest as stated, with one more before it; the
+    /// segment selected is the same one.
+    #[test]
+    fn points_stated_under_a_drag_keep_the_one_in_the_hand() {
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 400.0, 100.0);
+        let mut c = from_props(&props(
+            r#"{"min":0,"max":1,"duration":1000,
+                "points":[0,0,1,0, 400,0.5,1,0, 1000,1,1,0]}"#,
+        ));
+        c.selected = Some(1);
+        let i = input(&m, rect, None);
+        let on = |c: &Curve, t: f64, v: f32| {
+            let ax = c.axes(rect, 0.0, &m, None);
+            (f64::from(ax.x(t)), f64::from(ax.y(v)))
+        };
+        c.press(on(&c, 400.0, 0.5), &i);
+        c.selected = Some(1);
+        c.drag(on(&c, 500.0, 0.5), &i);
+        assert!((c.points[1].time - 500.0).abs() < 5.0);
+        let stated = serde_json::json!([0, 0, 1, 0, 100, 0.2, 1, 0, 400, 0.5, 1, 0, 1000, 1, 1, 0]);
+        assert!(c.set("points", &stated));
+        assert_eq!(c.points.len(), 4);
+        assert_eq!(c.points[1].time, 100.0);
+        assert!((c.points[2].time - 500.0).abs() < 5.0, "in the hand");
+        assert_eq!(held(&c), Some(2));
+        c.drag(on(&c, 600.0, 0.5), &i);
+        assert!((c.points[2].time - 600.0).abs() < 5.0);
+        assert!(!c.release(on(&c, 600.0, 0.5), true, &i).is_empty());
+        // and one that is gone ends it
+        c.answered();
+        c.press(on(&c, 600.0, c.points[2].value), &i);
+        c.set("points", &serde_json::json!([0, 0, 1, 0, 1000, 1, 1, 0]));
+        let said = c.drag(on(&c, 650.0, 0.5), &i);
+        assert!(said.is_refusal(), "{said:?}");
     }
 }

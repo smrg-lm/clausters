@@ -30,6 +30,7 @@ use crate::host::elements::notes::Notes;
 use crate::host::elements::signal::{Presentation, SignalElement};
 use crate::host::graphics::multitrack as stack;
 use crate::host::graphics::track;
+use crate::host::held::{self, Hold};
 use crate::host::pointer::Pointer;
 use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Placements};
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
@@ -71,7 +72,7 @@ mod views;
 
 // The children share one type and see each other's helpers: what one question
 // needs of another's answer is named rather than re-derived.
-use hand::{Block, Carrying, Comping, Fading, Grab, Sizing};
+use hand::{Carrying, Comping, Fading, Grab, Sizing};
 use views::{BoxView, take_frames};
 
 /// **What a box is drawn from**: where it is, in what ink, theme and sizes,
@@ -360,7 +361,7 @@ pub struct Multitrack {
     resting: Vec<String>,
     /// The curve a press handed the drag to, and its break-points as they stood
     /// when the press landed -- what says on release whether anything changed.
-    holding: Option<(String, Value)>,
+    holding: Option<String>,
     /// Which clips the hand is holding, by index. **The hand's, not the
     /// multitrack's**: no report announces it, and a script reads it with a
     /// `/gui_query` and writes it with `/gui_set selected` -- by the clips'
@@ -451,8 +452,12 @@ pub struct Multitrack {
     /// The drag in flight. **The state lives in the element**; the machine
     /// keeps only the sequence.
     grab: Option<Grab>,
-    /// The clips a body drag is carrying, snapshotted at the press.
-    block: Block,
+    /// **The boxes the gesture holds** ([`Hold`]), the one grabbed first, and
+    /// the ones the last one left until it is answered.
+    hold: Hold<Clip>,
+    /// **The rate a stretch gives its box**, by the box's name, and whether the
+    /// hand is on it yet: what its picture is drawn at until it is answered.
+    stretched: HashMap<String, (bool, f64)>,
     /// The fader a drag is on, when it is on one.
     fading: Option<Fading>,
     /// The row a drag is resizing, when it is on one.
@@ -533,7 +538,8 @@ impl Default for Multitrack {
             contents: 0,
             kept: Default::default(),
             grab: None,
-            block: Vec::new(),
+            hold: Hold::default(),
+            stretched: HashMap::new(),
             fading: None,
             sizing: None,
             carrying: None,
@@ -754,6 +760,14 @@ impl Element for Multitrack {
     }
     fn release(&mut self, at: (f64, f64), inside: bool, input: &Input) -> Events {
         self.released(at, inside, input)
+    }
+    fn answered(&mut self) {
+        self.hold.answered();
+        self.stretched.retain(|_, (held, _)| *held);
+        self.carrying = self.carrying.take().filter(|c| c.held);
+        for body in self.bodies.values_mut() {
+            body.answered();
+        }
     }
     fn carry_over(&mut self, carry: &Carry, at: (f64, f64), input: &Input) -> bool {
         self.carried_over(carry, at, input)

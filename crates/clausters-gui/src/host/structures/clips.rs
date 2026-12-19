@@ -211,6 +211,29 @@ pub struct Clip {
     pub source: i32,
 }
 
+/// A box is the one its name says. One the host made (the tail of a split, a
+/// paste) has a word of the host's until its owner states it by its own,
+/// where it stands.
+impl crate::host::held::Thing for Clip {
+    type Name<'a> = &'a str;
+
+    fn name(&self) -> Option<&str> {
+        Some(&self.name)
+    }
+
+    /// **A frame, not an epsilon.** An offset goes out in frames, crosses to
+    /// seconds and comes back, so it drifts; two boxes on one track cannot be a
+    /// frame apart and both be the hand's.
+    fn stands_with(&self, other: &Self) -> bool {
+        self.track == other.track && (self.place.offset - other.place.offset).abs() < 1.0
+    }
+
+    fn put_as(&mut self, hand: &Self) {
+        self.place = hand.place;
+        self.track.clone_from(&hand.track);
+    }
+}
+
 impl Clip {
     /// A clip on `track`, placed.
     pub fn new(name: impl Into<String>, track: impl Into<String>, place: Placement) -> Self {

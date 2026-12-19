@@ -3927,3 +3927,30 @@ A **text** is not stated ahead: what a node makes of one is the node's to say. A
 a script's value of a *declared* parameter that is bound is written to the server,
 while a set of a control's own value goes on saying only what the control shows,
 which is what puts a window right without writing the node.
+
+## A hand holds a thing by what it is, and an owner's list is always adopted (2026-12-19)
+
+**Context.** A gesture on a box, a note or a point kept its place in the list.
+The owner states that list whole, and may do it while the hand is down: the
+answer to the gesture before, another window's edit, a script's. The drag then
+went on with whatever had that place, or, where the element guarded against
+it, the list was cleared of what was held.
+
+**Decision.** A gesture keeps the things (`host::held::Hold`): as it found them,
+as the owner last had them and as the hand has them. A list stated under it is
+always adopted, the things held put where the hand has them, and their place
+looked up at each step: by their name, or by where they stand for one that has
+none, a break-point, a marker, a note just made. After the release they stand
+until the answer, as a drawn sample does. One that is gone ends the gesture and
+says why.
+
+**Rejected.** *Refusing a list while a hand is down*: what it says of everything
+else would be lost, which is the fault the parameters had. *Carrying the
+indices over each list*: it is the same search, with a window in every gesture
+where a place is believed unchecked. *A name minted by the host for each thing*:
+the owner would have to answer with it, on every list of the wire.
+
+**Consequence.** The ids of a roll's notes are read before its notes whatever
+order a set has them in (`Element::leads`): they say which note is which. The
+patcher is outside the rule: its protocol names a box by its place, so the
+place is its identity.

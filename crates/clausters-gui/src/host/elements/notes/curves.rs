@@ -176,10 +176,35 @@ impl Notes {
                 if let Some(flat) = self.curve_points.get(name) {
                     props.insert("points".into(), Value::from(flat.clone()));
                 }
-                (name.clone(), curve::body(&props))
+                let mut body = curve::body(&props);
+                // one that was there keeps what the hand has of it
+                if let Some(was) = self.bodies.get(name) {
+                    body.keeps_hand(was);
+                }
+                (name.clone(), body)
             })
             .collect();
         self.bodies = bodies;
+    }
+
+    /// **Every curve's points as the owner states them**, under the hand
+    /// ([`curve::Curve`]): one the list says nothing of is as it is made.
+    pub(super) fn state_points(&mut self) {
+        let names: Vec<String> = self.bodies.keys().cloned().collect();
+        for name in names {
+            match self.curve_points.get(&name) {
+                Some(flat) => {
+                    let flat = Value::from(flat.clone());
+                    if let Some(body) = self.bodies.get_mut(&name) {
+                        body.set("points", &flat);
+                    }
+                }
+                None => {
+                    self.bodies.remove(&name);
+                }
+            }
+        }
+        self.rebuild_bodies();
     }
 
     /// How tall the rows are drawn under a plane of `height`: their own
@@ -676,17 +701,12 @@ impl Notes {
         }
         // **the pencil draws the heights freehand**, from the press on
         if self.tool == Tool::Draw {
+            self.hold.take(&self.notes, &[]);
             self.paint_velocities(at, at, input);
             self.drag = Some(Drag::Paint { last: at });
             return Some(Claim::take());
         }
         let nav = self.view(input.time);
-        let orig_of = |notes: &[Note], which: &[usize]| -> Vec<(usize, i32)> {
-            which
-                .iter()
-                .filter_map(|&i| notes.get(i).map(|n| (i, n.velocity)))
-                .collect()
-        };
         self.drag = Some(match self.bar_under(at, body, &nav, input.metrics) {
             Some(i) => {
                 let which = if self.selected.contains(&i) {
@@ -695,24 +715,21 @@ impl Notes {
                     vec![i]
                 };
                 // the bar goes to where it was pressed, and the rest with it
-                let to = velocity_at(at.1, body);
-                let orig = orig_of(&self.notes, &which);
-                let lead = self.notes[i].velocity;
-                for (j, v) in &orig {
-                    self.notes[*j].velocity = (v + to - lead).clamp(1, 127);
+                let jump = velocity_at(at.1, body) - self.notes[i].velocity;
+                self.hold.take(&self.notes, &which);
+                for &j in &which {
+                    self.notes[j].velocity = (self.notes[j].velocity + jump).clamp(1, 127);
                 }
+                self.hold.follow(&self.notes, &which);
                 Drag::Bars {
                     press_y: at.1,
-                    orig: orig
-                        .into_iter()
-                        .map(|(j, v)| (j, (v + to - lead).clamp(1, 127)))
-                        .collect(),
+                    jump,
                 }
             }
-            None => Drag::Ramp {
-                from: at,
-                orig: orig_of(&self.notes, &self.velocity_shown()),
-            },
+            None => {
+                self.hold.take(&self.notes, &self.velocity_shown());
+                Drag::Ramp { from: at }
+            }
         });
         Some(Claim::take())
     }
@@ -778,19 +795,35 @@ impl Notes {
         let nav = self.view(input.time);
         if (to.0 - from.0).abs() < 1e-9 {
             if let Some(i) = self.bar_under(to, body, &nav, input.metrics) {
-                self.notes[i].velocity = velocity_at(to.1, body);
+                self.paint(&[(i, velocity_at(to.1, body))]);
             }
             return;
         }
         let (x0, x1) = (from.0.min(to.0), from.0.max(to.0));
-        for i in self.velocity_shown() {
-            let x = pianoroll::to_x(self.notes[i].start, &nav, body);
-            if x >= x0 && x <= x1 {
+        let crossed: Vec<(usize, i32)> = self
+            .velocity_shown()
+            .into_iter()
+            .filter_map(|i| {
+                let x = pianoroll::to_x(self.notes[i].start, &nav, body);
                 let along = (x - from.0) / (to.0 - from.0);
                 let y = from.1 + (to.1 - from.1) * along;
-                self.notes[i].velocity = velocity_at(y, body);
-            }
+                (x >= x0 && x <= x1).then(|| (i, velocity_at(y, body)))
+            })
+            .collect();
+        self.paint(&crossed);
+    }
+
+    /// Each of `notes` at the velocity beside it, held by the stroke.
+    fn paint(&mut self, notes: &[(usize, i32)]) {
+        for &(i, _) in notes {
+            self.hold.also(&self.notes, i);
         }
+        let held = self.hold.at(&self.notes).unwrap_or_default();
+        let places: Vec<usize> = held.into_iter().map(|(i, _)| i).collect();
+        for &(i, velocity) in notes {
+            self.notes[i].velocity = velocity;
+        }
+        self.hold.follow(&self.notes, &places);
     }
 
     fn on_curve<'a>(input: &Input<'a>, rect: Rect, space: TimeSpace) -> Input<'a> {
@@ -822,13 +855,15 @@ impl Notes {
         };
         // A point added or removed at the press is already the edit: it is
         // reported now, and the release reports only what moves after it.
-        let now = self.points_of(&name);
-        let events = if now != before {
+        let events = if self.points_of(&name) != before {
+            if let Some(body) = self.bodies.get_mut(&name) {
+                body.told();
+            }
             Events::message(self.points_args())
         } else {
             Events::none()
         };
-        self.holding = Some((name, now));
+        self.holding = Some(name);
         Some(Claim::Take(Take {
             events,
             edge_scroll: true,
@@ -846,7 +881,7 @@ impl Notes {
 
     /// A curve in hand follows it, reporting nothing on the way.
     pub(super) fn drag_curve(&mut self, at: (f64, f64), input: &Input) -> bool {
-        let Some((name, _)) = self.holding.clone() else {
+        let Some(name) = self.holding.clone() else {
             return false;
         };
         if let Some((rect, space)) = self.curve_place(&name, input) {
@@ -865,15 +900,13 @@ impl Notes {
         inside: bool,
         input: &Input,
     ) -> Option<Events> {
-        let (name, before) = self.holding.take()?;
-        if let Some((rect, space)) = self.curve_place(&name, input) {
-            let sub = Self::on_curve(input, rect, space);
-            if let Some(body) = self.bodies.get_mut(&name) {
-                body.release(at, inside, &sub);
-            }
-        }
-        Some(if self.points_of(&name) == before {
-            Events::none()
+        let name = self.holding.take()?;
+        let (rect, space) = self.curve_place(&name, input)?;
+        let sub = Self::on_curve(input, rect, space);
+        let said = self.bodies.get_mut(&name)?.release(at, inside, &sub);
+        // what it reports is its own points, and every curve's leave here
+        Some(if said.is_empty() || said.is_refusal() {
+            said
         } else {
             self.points_event()
         })

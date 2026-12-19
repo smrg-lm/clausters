@@ -17,16 +17,12 @@ use super::*;
 /// why there are three): a press-time origin plus the axis and the grid, so a
 /// clamped edge never drifts and a drag that comes back to where it began is
 /// exactly where it began.
+///
+/// The boxes it is of, as the press found them, are the multitrack's `hold`.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Grab {
-    /// The clip the hand has, by index.
-    pub(super) clip: usize,
-    /// Which part of it -- the body, or one of the two edges.
+    /// Which part of the box grabbed -- the body, or one of the two edges.
     pub(super) part: Part,
-    /// Where it sat when the press landed.
-    pub(super) orig: Placement,
-    /// The track it was on when the press landed, by index.
-    pub(super) track: usize,
     /// The pointer's time at the press, so a body drag moves by the travel
     /// rather than by where inside the box the hand grabbed it.
     pub(super) grabbed_at: f64,
@@ -48,19 +44,22 @@ pub(super) struct Grab {
 }
 
 /// The row a hand is resizing, and what it was when the press landed.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Sizing {
-    pub(super) track: usize,
+    /// The track, by name.
+    pub(super) track: String,
     pub(super) from: f32,
     pub(super) at: f64,
 }
 
-/// **A track a hand carries by its header**: where it was when the press
-/// landed, and whether the drag has moved it yet.
-#[derive(Debug, Clone, Copy)]
+/// **A track a hand carries by its header**: which, by name, where in the stack
+/// the hand has it once the drag has moved it, and whether the hand is on it
+/// yet -- let go, it stands there until it is answered.
+#[derive(Debug, Clone)]
 pub(super) struct Carrying {
-    pub(super) from: usize,
-    pub(super) moved: bool,
+    pub(super) track: String,
+    pub(super) to: Option<usize>,
+    pub(super) held: bool,
 }
 
 /// A **dial** the hand is on (a volume, a pan, a width), kept for the same
@@ -82,11 +81,11 @@ pub(super) struct Fading {
 }
 
 /// **A span swept over a take lane**, to be promoted into its track's comp
-/// when the hand lets go: the lane, by index, and the span's two ends on
+/// when the hand lets go: the lane, by name, and the span's two ends on
 /// the axis, where the press landed and where the hand is.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Comping {
-    pub(super) lane: usize,
+    pub(super) lane: String,
     pub(super) from: f64,
     pub(super) to: f64,
     /// Whether the hand left the press' spot: a press that never did is a
@@ -94,10 +93,11 @@ pub(super) struct Comping {
     pub(super) moved: bool,
 }
 
-/// The block a hand took, as `(index, offset, row)` per clip -- the snapshot
-/// `boxes::move_block` clamps against, so a block stopped at an edge does
-/// not fold against it.
-pub(super) type Block = Vec<(usize, f64, f32)>;
+/// What a gesture whose box, row or lane is gone says.
+fn gone(verb: &str, what: &str) -> Events {
+    Events::refused(verb, &format!("the {what} in the hand is no longer there"))
+}
+
 impl Multitrack {
     /// The clip under `(x, y)`, and which part of it -- **the topmost first**,
     /// since a later clip is drawn over an earlier one and the eye takes the
@@ -304,7 +304,7 @@ impl Multitrack {
             // the scroll: nothing on the wire sets or reports it.
             track::HeaderPart::Edge => {
                 self.sizing = Some(Sizing {
-                    track,
+                    track: self.tracks[track].name.clone(),
                     from: self.tracks[track].height,
                     at: at.1,
                 });
@@ -355,8 +355,9 @@ impl Multitrack {
                     // 2026-12-10: a bus made later stayed under the tracks
                     // it gathers)*
                     self.carrying = Some(Carrying {
-                        from: track,
-                        moved: false,
+                        track: self.tracks[track].name.clone(),
+                        to: None,
+                        held: true,
                     });
                 }
                 Claim::Take(Take {
@@ -441,12 +442,15 @@ impl Multitrack {
             // box, and the layer it moved to stays where it moved.
             return moved.then(|| Claim::events(Events::message(self.layer_args())));
         };
-        self.holding = Some((name.clone(), before.clone()));
+        self.holding = Some(name.clone());
         let mut events = Events::none();
         if moved {
             events = events.and(self.layer_args());
         }
         if self.points_of(&name) != before {
+            if let Some(body) = self.bodies.get_mut(&name) {
+                body.told();
+            }
             events = events.and(self.points_args());
         }
         Some(Claim::Take(Take {
@@ -507,10 +511,10 @@ impl Multitrack {
         self.grab = None;
         self.fading = None;
         self.sizing = None;
-        self.carrying = None;
         self.comping = None;
         self.holding = None;
-        self.block.clear();
+        // a track carried and let go stands where it was left until the answer
+        self.carrying = self.carrying.take().filter(|c| !c.held);
         // The header band first: it is drawn over the gutter, and nothing of
         // the axis is there.
         if let Some((track, part)) = self.header_at(input, at) {
@@ -554,6 +558,9 @@ impl Multitrack {
         // take to choose from, never held or moved
         if let Some(stack::Row::Lane(lane)) = self.row_kind(input, at.1) {
             let t = self.time_at(input, at.0);
+            let Some(lane) = self.lanes.get(lane).map(|lane| lane.name.clone()) else {
+                return Claim::Decline;
+            };
             self.comping = Some(Comping {
                 lane,
                 from: t,
@@ -596,27 +603,24 @@ impl Multitrack {
             self.select_with(clip, input.mods.shift);
             return Claim::take();
         }
-        let Some(track) = self.track_of(&self.clips[clip]) else {
+        if self.track_of(&self.clips[clip]).is_none() {
             return Claim::Decline;
-        };
+        }
         // **An edge is always one clip's**: two clips of different lengths have
-        // no one edge to pull, so a trim lets go of the block.
-        self.block = match part {
-            Part::Body => self
-                .held(clip)
-                .into_iter()
-                .map(|i| (i, self.clips[i].place.offset, self.row(i)))
+        // no one edge to pull, so a trim lets go of the block. The box grabbed
+        // leads, since it is what the hand aims with.
+        let held: Vec<usize> = match part {
+            Part::Body => std::iter::once(clip)
+                .chain(self.held(clip).into_iter().filter(|&i| i != clip))
                 .collect(),
-            _ => vec![(clip, self.clips[clip].place.offset, track as f32)],
+            _ => vec![clip],
         };
+        self.hold.take(&self.clips, &held);
         if part != Part::Body && !self.selected.contains(&clip) {
             self.selected.clear();
         }
         self.grab = Some(Grab {
-            clip,
             part,
-            orig: self.clips[clip].place,
-            track,
             grabbed_at: self.time_at(input, at.0),
             axis: self.view(input.time),
             stretch: (part != Part::Body && input.mods.ctrl)
@@ -695,50 +699,58 @@ impl Multitrack {
     pub(super) fn dragged(&mut self, at: (f64, f64), input: &Input) -> Events {
         // A curve in hand follows it, and reports nothing on the way: what it
         // says for itself is one curve's points, and one gesture is one edit.
-        if let Some((name, _)) = self.holding.clone()
+        if let Some(name) = self.holding.clone()
             && let Some((rect, space)) = self.curve_place(&name, input)
         {
             let sub = Self::on_curve(input, rect, space);
-            if let Some(body) = self.bodies.get_mut(&name) {
-                body.drag(at, &sub);
-            }
-            return Events::none();
+            return match self.bodies.get_mut(&name) {
+                // what it says on the way is that its point is gone
+                Some(body) => body.drag(at, &sub),
+                None => Events::none(),
+            };
         }
-        if let Some(mut c) = self.carrying {
+        if let Some(c) = self.carrying.as_mut().filter(|c| c.held) {
             // **The row moves under the hand**, and the stack is told once,
             // as the hand lets go: one edit for one carry
+            let name = c.track.clone();
+            let Some(now) = self.track_named(&name) else {
+                self.carrying = None;
+                return gone("tracks", "track");
+            };
             let to = self
                 .track_toward(input.rect, input.metrics, at.1)
                 .min(self.tracks.len().saturating_sub(1));
-            let now = self.track.unwrap_or(c.from);
-            if to != now && now < self.tracks.len() {
-                let row = self.tracks.remove(now);
-                self.tracks.insert(to, row);
-                self.track = Some(to);
-                c.moved = true;
-                self.carrying = Some(c);
+            if to != now {
+                if let Some(c) = &mut self.carrying {
+                    c.to = Some(to);
+                }
+                self.place_carried();
             }
             return Events::none();
         }
-        if let Some(s) = self.sizing {
+        if let Some(s) = self.sizing.clone() {
             // The pointer moves in device pixels and the height is logical.
             let moved = (at.1 - s.at) as f32 / input.metrics.ui_scale;
             let height = (s.from + moved).clamp(MIN_LANE_H, MAX_LANE_H);
-            self.size_track(s.track, height);
+            let Some(track) = self.track_named(&s.track) else {
+                self.sizing = None;
+                return gone("height", "track");
+            };
+            self.size_track(track, height);
             return Events::none();
         }
         if let Some(f) = self.fading.clone() {
             // a track that went takes its dial with it
-            let Some(track) = self.tracks.iter().position(|t| t.name == f.track) else {
+            let Some(track) = self.track_named(&f.track) else {
                 return Events::none();
             };
             let turned = track::level_after(f.from, at.1 - f.at, f.cell);
             let level = rows::dial_value(f.port, turned);
             return self.write_port(track, f.port, level, true);
         }
-        if let Some(mut comping) = self.comping {
+        if let Some(mut comping) = self.comping.clone() {
             let t = self.time_at(input, at.0);
-            comping.to = t + self.pull_to_lane(input, comping.lane, t);
+            comping.to = t + self.pull_to_lane(input, &comping.lane, t);
             comping.moved = true;
             self.comping = Some(comping);
             return Events::none();
@@ -747,6 +759,13 @@ impl Multitrack {
             return Events::none();
         };
         let now = self.time_at(input, at.0);
+        // **what it holds, found where it is now**: the owner may have stated
+        // the boxes or the tracks again since the last step
+        let Some(held) = self.held_now() else {
+            self.grab = None;
+            return self.box_lost();
+        };
+        let (clip, orig, track) = held[0];
         match grab.part {
             // **A block travels in time and across the stack, rigidly.** The
             // deltas are clamped as one, so a block stopped at an edge does not
@@ -759,12 +778,12 @@ impl Multitrack {
                 // was, keeping how far off a line it sat.
                 let dt = match self.grid() {
                     grid if self.editor.grid_relative && grid.is_set() => {
-                        let to = grab.orig.offset + now - grab.grabbed_at;
-                        grid.snap_from(grab.orig.offset, to) - grab.orig.offset
+                        let to = orig.offset + now - grab.grabbed_at;
+                        grid.snap_from(orig.offset, to) - orig.offset
                     }
                     // the box's snap point is what lands on a line
                     grid @ boxes::Grid::Beats { .. } => {
-                        let anchor = grab.orig.offset + self.contents_of(grab.clip).snap;
+                        let anchor = orig.offset + self.contents_of(clip).snap;
                         grid.snap(anchor + now - grab.grabbed_at) - anchor
                     }
                     _ => boxes::snap(now - grab.grabbed_at, self.snap),
@@ -773,49 +792,93 @@ impl Multitrack {
                 let dr = if grab.folder {
                     0.0
                 } else {
-                    self.track_toward(input.rect, input.metrics, at.1) as f32 - grab.track as f32
+                    self.track_toward(input.rect, input.metrics, at.1) as f32 - track
                 };
+                let block: Vec<(usize, f64, f32)> = held
+                    .iter()
+                    .map(|(i, from, row)| (*i, from.offset, *row))
+                    .collect();
                 // **and stops short of a row that takes no box**
-                let dr = self.landable(dr);
+                let dr = self.landable(&block, dr);
                 // **The grabbed box's own two edges look for a neighbour.** The
                 // box under the hand is what the hand is aiming with, so it is
                 // the one that snaps; the rest of a block travels with it, as
                 // it does for everything else a block drag does.
-                let orig = grab.orig;
                 let dt = dt
                     + self.pull_to_edge(
                         input,
-                        self.row(grab.clip) + dr,
-                        &self.block.iter().map(|&(i, ..)| i).collect::<Vec<_>>(),
+                        self.row(clip) + dr,
+                        &block.iter().map(|&(i, ..)| i).collect::<Vec<_>>(),
                         &[orig.offset + dt, orig.offset + orig.dur + dt],
                     );
                 let rows = (0.0, self.tracks.len().saturating_sub(1) as f32);
-                let block = std::mem::take(&mut self.block);
                 boxes::move_block(self, &block, dt, dr, rows, 1.0, None);
-                self.block = block;
             }
             // **An edge is one clip's**, and it trims: the placement and the
             // window over the contents move together.
             part => {
                 // An edge looks for a neighbour too: that is how a gap is
                 // closed by trimming rather than by moving.
-                let now = now + self.pull_to_edge(input, self.row(grab.clip), &[grab.clip], &[now]);
+                let now = now + self.pull_to_edge(input, self.row(clip), &[clip], &[now]);
                 if let Some(rate) = grab.stretch {
                     // **a stretch**: the edge goes where the hand does and the
                     // box's picture fills its new length
-                    let place = boxes::stretch(part, now, grab.orig, self.bounds());
-                    self.clips[grab.clip].place = place;
-                    let name = self.clips[grab.clip].name.clone();
-                    self.rates
-                        .insert(name, rate * grab.orig.dur / place.dur.max(f64::EPSILON));
+                    let place = boxes::stretch(part, now, orig, self.bounds());
+                    self.clips[clip].place = place;
+                    let name = self.clips[clip].name.clone();
+                    let rate = rate * orig.dur / place.dur.max(f64::EPSILON);
+                    self.rates.insert(name.clone(), rate);
+                    self.stretched.insert(name, (true, rate));
                 } else {
-                    let contents = self.contents_of(grab.clip);
-                    self.clips[grab.clip].place =
-                        boxes::drag(part, now, grab.orig, contents, self.bounds());
+                    let contents = self.contents_of(clip);
+                    self.clips[clip].place = boxes::drag(part, now, orig, contents, self.bounds());
                 }
             }
         }
+        let places: Vec<usize> = held.iter().map(|(i, ..)| *i).collect();
+        self.hold.follow(&self.clips, &places);
         Events::none()
+    }
+
+    /// **The boxes held, where they are now**: each one's place in the list, and
+    /// where the press found it, its row as the tracks stand. `None` where one
+    /// of them, or a track one was on, is gone.
+    fn held_now(&self) -> Option<Vec<(usize, Placement, f32)>> {
+        self.hold
+            .at(&self.clips)?
+            .into_iter()
+            .map(|(i, from)| Some((i, from.place, self.track_named(&from.track)? as f32)))
+            .collect()
+    }
+
+    /// What a drag of boxes that cannot go on says: that one is gone.
+    fn box_lost(&mut self) -> Events {
+        self.hold.let_go(false);
+        gone("clips", "box")
+    }
+
+    /// The track called `name`, by its place in the stack.
+    pub(super) fn track_named(&self, name: &str) -> Option<usize> {
+        self.tracks.iter().position(|t| t.name == name)
+    }
+
+    /// **The track a hand carries, or left, put where it has it**, the track
+    /// selected with it.
+    pub(super) fn place_carried(&mut self) {
+        let Some((name, to)) = self
+            .carrying
+            .as_ref()
+            .and_then(|c| Some((c.track.clone(), c.to?)))
+        else {
+            return;
+        };
+        let Some(now) = self.track_named(&name) else {
+            return;
+        };
+        let row = self.tracks.remove(now);
+        let to = to.min(self.tracks.len());
+        self.tracks.insert(to, row);
+        self.track = Some(to);
     }
 }
 
@@ -826,15 +889,18 @@ impl Multitrack {
     /// owner an intent to apply and a document an entry to undo, so looking at
     /// four clips would cost four undos.
     pub(super) fn released(&mut self, at: (f64, f64), inside: bool, input: &Input) -> Events {
-        if let Some((name, before)) = self.holding.take() {
-            if let Some((rect, space)) = self.curve_place(&name, input) {
-                let sub = Self::on_curve(input, rect, space);
-                if let Some(body) = self.bodies.get_mut(&name) {
-                    body.release(at, inside, &sub);
-                }
-            }
-            return if self.points_of(&name) == before {
-                Events::none()
+        if let Some(name) = self.holding.take() {
+            let Some((rect, space)) = self.curve_place(&name, input) else {
+                return Events::none();
+            };
+            let sub = Self::on_curve(input, rect, space);
+            let Some(body) = self.bodies.get_mut(&name) else {
+                return Events::none();
+            };
+            // what it reports is its own points, and every curve's leave here
+            let said = body.release(at, inside, &sub);
+            return if said.is_empty() || said.is_refusal() {
+                said
             } else {
                 self.points_event()
             };
@@ -842,12 +908,15 @@ impl Multitrack {
         if let Some(comping) = self.comping.take() {
             return self.promoted(comping);
         }
-        if let Some(c) = self.carrying.take() {
-            return if c.moved {
-                self.tracks_event()
-            } else {
-                Events::none()
-            };
+        if let Some(c) = self.carrying.take_if(|c| c.held) {
+            if c.to.is_none() {
+                return Events::none();
+            }
+            if self.track_named(&c.track).is_none() {
+                return gone("tracks", "track");
+            }
+            self.carrying = Some(Carrying { held: false, ..c });
+            return self.tracks_event();
         }
         if self.sizing.take().is_some() {
             // Nothing leaves: how tall a row is drawn is this window's, and the
@@ -861,11 +930,17 @@ impl Multitrack {
         let Some(grab) = self.grab.take() else {
             return Events::none();
         };
-        let block = std::mem::take(&mut self.block);
-        let moved = block
+        let Some(held) = self.held_now() else {
+            return self.box_lost();
+        };
+        let clip = held[0].0;
+        let moved = held
             .iter()
-            .any(|&(i, offset, row)| self.clips[i].place.offset != offset || self.row(i) != row)
-            || self.clips[grab.clip].place != grab.orig;
+            .any(|&(i, from, row)| self.clips[i].place != from || self.row(i) != row);
+        self.hold.let_go(moved);
+        for (on, _) in self.stretched.values_mut() {
+            *on = false;
+        }
         if !moved {
             // **A press that moved nothing is a click, and a click selects the
             // box it landed on** -- alone, whatever was held before, which is
@@ -881,7 +956,7 @@ impl Multitrack {
             // Nothing leaves: a selection is the hand's, not the document's. A
             // time range goes, as any click lets go of it; the axis is the
             // machine's, so it is asked to.
-            self.selected = vec![grab.clip];
+            self.selected = vec![clip];
             self.held_tracks.clear();
             return Events::none().and_let_go_range();
         }
@@ -889,7 +964,7 @@ impl Multitrack {
         // over the same window reads as a trim, so the owner is told which
         // box now fills which span
         if grab.stretch.is_some() {
-            let clip = &self.clips[grab.clip];
+            let clip = &self.clips[clip];
             return Events::message(vec![
                 OscType::String("stretch".into()),
                 OscType::String(clip.name.clone()),
@@ -1140,12 +1215,12 @@ impl Multitrack {
     /// is no shift at all at worst. A bus track, a folder and a VCA
     /// (`boxless`) take no box, so a block dragged over one stays on the
     /// last rows that do, as the document would refuse it there.
-    fn landable(&self, dr: f32) -> f32 {
+    fn landable(&self, block: &[(usize, f64, f32)], dr: f32) -> f32 {
         if self.boxless.is_empty() {
             return dr;
         }
         let takes = |shift: i64| {
-            self.block.iter().all(|&(_, _, row)| {
+            block.iter().all(|&(_, _, row)| {
                 let to = row.round() as i64 + shift;
                 usize::try_from(to)
                     .ok()
@@ -1167,8 +1242,8 @@ impl Multitrack {
     /// comp's: the span swept, or the box a click landed on whole. Nothing
     /// for a click on bare lane or a span of no length.
     fn promoted(&self, comping: Comping) -> Events {
-        let Some(lane) = self.lanes.get(comping.lane) else {
-            return Events::none();
+        let Some(lane) = self.lanes.iter().find(|l| l.name == comping.lane) else {
+            return gone("promote", "take lane");
         };
         let (start, end) = if comping.moved {
             (comping.from.min(comping.to), comping.from.max(comping.to))
@@ -1199,14 +1274,11 @@ impl Multitrack {
     /// lane `lane`**, or zero when none is near enough: a take is promoted
     /// from where it begins and ends, which a hand reaches without zooming
     /// to the sample.
-    pub(super) fn pull_to_lane(&self, input: &Input, lane: usize, at: f64) -> f64 {
+    pub(super) fn pull_to_lane(&self, input: &Input, lane: &str, at: f64) -> f64 {
         let reach = self.snap_reach(input);
-        let Some(lane) = self.lanes.get(lane) else {
-            return 0.0;
-        };
         self.lane_clips
             .iter()
-            .filter(|c| c.track == lane.name)
+            .filter(|c| c.track == lane)
             .flat_map(|c| [c.place.offset, c.end()])
             .map(|edge| edge - at)
             .filter(|d| d.abs() <= reach)

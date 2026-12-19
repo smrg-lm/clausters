@@ -120,6 +120,12 @@ fn a_roll_follows_the_clock_only_while_a_playhead_is_anchored() {
 
 /// A roll placed on a navigation group: the indent is its keyboard gutter,
 /// the axis is the group's window over its content.
+/// The notes the hand has, where they are now.
+fn held(r: &Notes) -> Vec<usize> {
+    let held = r.hold.at(&r.notes).unwrap_or_default();
+    held.into_iter().map(|(i, _)| i).collect()
+}
+
 fn input<'a>(m: &'a Metrics, rect: Rect, time: Option<TimeSpace>) -> Input<'a> {
     Input {
         metrics: m,
@@ -226,7 +232,7 @@ fn a_note_drag_moves_it_in_time_and_pitch_and_reports_the_list() {
         r.press(at, &input(&m, rect(), axis(1000.0))),
         Claim::Take(_)
     ));
-    assert!(matches!(r.drag, Some(Drag::Note { index: 0, .. })));
+    assert!(matches!(r.drag, Some(Drag::Note { .. })) && held(&r) == [0]);
 
     let to = (x_of(&r, &m, 250.0, 1000.0), y_of(&r, &m, 64.0));
     let events = r.drag(to, &input(&m, rect(), axis(1000.0)));
@@ -758,7 +764,7 @@ fn a_block_moves_together_and_an_unselected_note_alone() {
         roll(r#"{"notes":[0.0,100.0,60.0,100,0,200.0,100.0,64.0,100,0],"min":48,"max":72}"#);
     r.selected = vec![1];
     r.press(at, &input(&m, rect(), axis(1000.0)));
-    assert!(matches!(r.drag, Some(Drag::Note { index: 0, .. })));
+    assert!(matches!(r.drag, Some(Drag::Note { .. })) && held(&r) == [0]);
     assert_eq!(r.selected, vec![0]);
 }
 
@@ -1775,4 +1781,128 @@ fn a_context_menu_holds_its_note_and_offers_the_owner_s() {
     r.selected = vec![0, 1];
     r.context_menu(on(&r, 0), &inp);
     assert_eq!(r.selected, [0, 1], "one of several held");
+}
+
+/// Each note's id, onset and pitch.
+fn drawn(r: &Notes) -> Vec<(u64, f64, f32)> {
+    r.notes.iter().map(|n| (n.id, n.start, n.pitch)).collect()
+}
+
+/// Two notes of a sequence, and the same two with one more before them.
+const PAIR: &str = r#"{"notes":[0,100,60,100,0, 300,100,64,100,0], "note_ids":[1,2],
+                       "min":48,"max":72}"#;
+
+/// **The notes stated in the middle of a drag**, in another order, as many and
+/// then one more: the one in the hand is where the hand has it and the rest as
+/// stated, whoever its ids named before; and what was left stands until the
+/// answer.
+#[test]
+fn notes_stated_under_a_drag_keep_the_one_in_the_hand() {
+    let m = Metrics::default();
+    let mut r = roll(PAIR);
+    let on = |r: &Notes, t: f64, p: f32| (x_of(r, &m, t, 1000.0), y_of(r, &m, p));
+    let state = |r: &mut Notes, json: &str| {
+        let stated = props(json);
+        assert!(r.leads("note_ids") && !r.leads("notes"));
+        r.set("note_ids", &stated["note_ids"]);
+        r.set("notes", &stated["notes"]);
+    };
+    let i = input(&m, rect(), axis(1000.0));
+    r.press(on(&r, 50.0, 60.0), &i);
+    r.drag(on(&r, 150.0, 60.0), &i);
+    let at = drawn(&r)[0].1;
+    assert!((at - 100.0).abs() < 3.0);
+    state(
+        &mut r,
+        r#"{"notes":[300,100,64,100,0, 0,100,60,90,0], "note_ids":[2,1]}"#,
+    );
+    assert_eq!(drawn(&r), [(2, 300.0, 64.0), (1, at, 60.0)]);
+    assert_eq!(r.selected(), [1], "and the one marked is the same one");
+    let stated =
+        r#"{"notes":[300,100,64,100,0, 500,100,50,100,0, 0,100,60,90,0], "note_ids":[2,3,1]}"#;
+    state(&mut r, stated);
+    assert_eq!(
+        drawn(&r),
+        [(2, 300.0, 64.0), (3, 500.0, 50.0), (1, at, 60.0)]
+    );
+    let to = on(&r, 250.0, 62.0);
+    r.drag(to, &i);
+    let (_, start, pitch) = drawn(&r)[2];
+    assert!((start - 200.0).abs() < 3.0 && pitch == 62.0);
+    assert!(!r.release(to, true, &i).is_empty());
+    state(&mut r, stated);
+    assert_eq!(drawn(&r)[2], (1, start, pitch), "as it was left");
+    r.answered();
+    state(&mut r, stated);
+    assert_eq!(drawn(&r)[2], (1, 0.0, 60.0), "what the owner says now");
+}
+
+/// **A note gone under its drag ends it, and the roll says why.**
+#[test]
+fn a_note_gone_under_a_drag_ends_it() {
+    let m = Metrics::default();
+    let mut r = roll(PAIR);
+    let i = input(&m, rect(), axis(1000.0));
+    let at = (x_of(&r, &m, 50.0, 1000.0), y_of(&r, &m, 60.0));
+    r.press(at, &i);
+    let stated = props(r#"{"notes":[300,100,64,100,0], "note_ids":[2]}"#);
+    r.set("note_ids", &stated["note_ids"]);
+    r.set("notes", &stated["notes"]);
+    let said = refusal(Some(r.drag(at, &i)));
+    assert_eq!(
+        said.as_deref(),
+        Some("the note in the hand is no longer there")
+    );
+    assert!(r.release(at, true, &i).is_empty());
+    assert_eq!(drawn(&r), [(2, 300.0, 64.0)]);
+}
+
+/// **Notes rubbed out stay out** of a list stated before the erase is read.
+#[test]
+fn notes_stated_under_an_erase_leave_out_what_it_took() {
+    let m = Metrics::default();
+    let mut r = roll(PAIR);
+    let mut alt = input(&m, rect(), axis(1000.0));
+    alt.mods.alt = true;
+    let at = (x_of(&r, &m, 50.0, 1000.0), y_of(&r, &m, 60.0));
+    r.press(at, &alt);
+    assert_eq!(drawn(&r), [(2, 300.0, 64.0)]);
+    let stated = props(PAIR);
+    r.set("note_ids", &stated["note_ids"]);
+    r.set("notes", &stated["notes"]);
+    assert_eq!(drawn(&r), [(2, 300.0, 64.0)]);
+    r.release(at, true, &alt);
+    r.answered();
+    r.set("note_ids", &stated["note_ids"]);
+    r.set("notes", &stated["notes"]);
+    assert_eq!(drawn(&r).len(), 2, "refused, it is back");
+}
+
+/// **A key held while the roll records keeps its note** through the notes its
+/// owner answers with: the note takes the name it is given and ends where the
+/// key is let go.
+#[test]
+fn a_key_held_through_an_answer_ends_its_own_note() {
+    let mut r = roll(
+        r#"{"notes":[0,100,60,100,0], "note_ids":[1], "min":48, "max":72,
+                         "midi_in":1}"#,
+    );
+    let key = |on: bool| MidiNote {
+        channel: 0,
+        pitch: 64,
+        velocity: 90,
+        on,
+        bend: 0.0,
+        retune: false,
+    };
+    assert!(r.midi(key(true), Some(200.0)).is_some());
+    let dur = r.notes[1].dur;
+    // the answer: its notes in its order, the new one named
+    let stated = serde_json::json!([200.0, dur, 64, 90, 0, 0, 100, 60, 100, 0]);
+    r.set("note_ids", &serde_json::json!([9, 1]));
+    r.set("notes", &stated);
+    r.midi(key(false), Some(700.0));
+    let held = r.notes.iter().find(|n| n.id == 9).expect("named");
+    assert_eq!((held.start, held.dur), (200.0, 500.0));
+    assert_eq!(r.notes.iter().find(|n| n.id == 1).unwrap().dur, 100.0);
 }

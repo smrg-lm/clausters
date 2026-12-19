@@ -267,6 +267,7 @@ quoted title lands here, on the link to the entry.
 - [A control's value has one owner, the parameter, and every writer its own layer (2026-12-19)](decisions/gui.md#a-controls-value-has-one-owner-the-parameter-and-every-writer-its-own-layer-2026-12-19)
 - [A declared parameter has an id of its own and goes with the last thing that names it (2026-12-19)](decisions/gui.md#a-declared-parameter-has-an-id-of-its-own-and-goes-with-the-last-thing-that-names-it-2026-12-19)
 - [A binding names one value, and no client declares it (2026-12-19)](decisions/gui.md#a-binding-names-one-value-and-no-client-declares-it-2026-12-19)
+- [A hand holds a thing by what it is, and an owner's list is always adopted (2026-12-19)](decisions/gui.md#a-hand-holds-a-thing-by-what-it-is-and-an-owners-list-is-always-adopted-2026-12-19)
 
 ## [The document and the applications](decisions/apps.md)
 

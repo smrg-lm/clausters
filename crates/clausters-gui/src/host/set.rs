@@ -273,7 +273,11 @@ impl Host {
                 // under the bus that drives it
                 let shown = widget.kind.control();
                 let mut states = None;
-                for (k, v) in &props {
+                let mut ordered: Vec<_> = props.iter().collect();
+                if let widget::WidgetKind::Custom(el) = &widget.kind {
+                    ordered.sort_by_key(|(k, _)| !el.leads(k));
+                }
+                for (k, v) in ordered {
                     if let widget::WidgetKind::Custom(el) = &mut widget.kind
                         && el.states(k)
                     {

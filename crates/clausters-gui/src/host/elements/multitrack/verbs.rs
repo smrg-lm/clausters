@@ -373,6 +373,12 @@ impl Multitrack {
                 Some((c.name.clone(), flat))
             })
             .collect();
-        curve_bodies(rows, layers, &kept)
+        let mut bodies = curve_bodies(rows, layers, &kept);
+        for (name, body) in &mut bodies {
+            if let Some(was) = self.bodies.get(name) {
+                body.keeps_hand(was);
+            }
+        }
+        bodies
     }
 }

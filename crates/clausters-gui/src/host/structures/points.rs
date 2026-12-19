@@ -34,6 +34,23 @@ pub struct BpfPoint {
     pub curve: f32,
 }
 
+/// A point has no name: it is the one at its instant and its value.
+impl crate::host::held::Thing for BpfPoint {
+    type Name<'a> = ();
+
+    fn name(&self) -> Option<()> {
+        None
+    }
+
+    fn stands_with(&self, other: &Self) -> bool {
+        (self.time - other.time).abs() < 1.0e-6 && (self.value - other.value).abs() < 1.0e-6
+    }
+
+    fn put_as(&mut self, hand: &Self) {
+        *self = *hand;
+    }
+}
+
 /// Parses the `points` property: a flat `[t, v, shape, curve, ...]` JSON array
 /// (or that array as a JSON string, the `/gui_set` carrier -- OSC key/value
 /// pairs are scalars). Incomplete trailing quads are dropped; the points are

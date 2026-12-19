@@ -938,6 +938,16 @@ code that keeps it lives.
   to where it had been an answer ago, and the sound trailed it by the queue
   of steps; and a correction in the middle of a drag could be lost for
   good.)*
+- **What a hand holds of a list, it holds by what it is**: a box, a note, a
+  point, a marker or a section in the hand is the same one when its owner
+  states the list again in the middle of the gesture, in another order, with
+  more of them or fewer (`host::held`). It is drawn where the hand has it and
+  everything else as stated; what the hand left stands until the answer; and
+  where what it holds is gone the gesture ends and the status bar says so. A
+  selection, and the card open over a marker, are found again the same way.
+  *(Found 2026-12-19: a key held while a roll recorded lost its note at the
+  first answer, and kept the length of one step; a name being typed over a
+  marker closed at any edit.)*
 - **An application answers every report with what it left**: one that
   moved nothing, or that it refused, is told the panels' values as they
   stand, since an answer that says no value took the one reported

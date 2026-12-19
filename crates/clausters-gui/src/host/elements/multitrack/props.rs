@@ -169,7 +169,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         contents: 0,
         kept: Default::default(),
         grab: None,
-        block: Vec::new(),
+        hold: Hold::default(),
+        stretched: HashMap::new(),
         fading: None,
     };
     made.mark_steps();
@@ -728,6 +729,10 @@ impl Multitrack {
                     &mut self.tracks,
                     parse_tracks(&parse::as_array_props("tracks", v)),
                 );
+                // the track selected is the same one, wherever it is now
+                let selected = self.track.and_then(|i| was.get(i)).map(|t| t.name.clone());
+                self.track = selected.and_then(|name| self.track_named(&name));
+                self.place_carried();
                 self.name_ports(&was);
                 self.state_heights();
                 self.zoom_rows();
@@ -774,53 +779,17 @@ impl Multitrack {
             }
             "clips" => {
                 // **A correction does not empty the hand.** The list is
-                // replaced whole, so the indices the selection holds mean
-                // nothing afterwards -- but the boxes are the same boxes. This
-                // is how they are found again, and it takes two passes because
-                // a name is not always enough.
-                //
-                // **The name, and then where it is.** A box the *host* made --
-                // the tail of a split, a paste -- carries a word this widget
-                // minted, and the correction that comes back carries the
-                // document's id instead: that is the whole point of the
-                // correction. So the half the hand was still holding vanishes
-                // from a lookup by name, and `j` found one box where the hand
-                // held two -- and a join that joins nothing says nothing, so
-                // the key looked dead. It is the same box in the same place on
-                // the same track, because the multitrack placed it exactly where this
-                // said, and that is what the second pass matches on.
-                let held: Vec<(String, String, f64)> = self
-                    .selected
-                    .iter()
-                    .filter_map(|i| self.clips.get(*i))
-                    .map(|c| (c.name.clone(), c.track.clone(), c.place.offset))
+                // replaced whole, so the places the selection holds mean
+                // nothing afterwards -- but the boxes are the same boxes, and
+                // are found again ([`crate::host::held`]); one a gesture has is
+                // where the gesture has it.
+                let parsed = parse_clips(&parse::as_array_props("clips", v));
+                let was = std::mem::replace(&mut self.clips, parsed);
+                self.hold.adopt(&mut self.clips);
+                self.selected = held::carried(&was, &self.selected, &self.clips)
+                    .into_iter()
+                    .flatten()
                     .collect();
-                self.clips = parse_clips(&parse::as_array_props("clips", v));
-                let mut taken: Vec<usize> = Vec::new();
-                for (name, track, offset) in &held {
-                    let found = self
-                        .clips
-                        .iter()
-                        .position(|c| &c.name == name)
-                        .filter(|i| !taken.contains(i))
-                        .or_else(|| {
-                            self.clips.iter().enumerate().find_map(|(i, c)| {
-                                (!taken.contains(&i)
-                                    && &c.track == track
-                                    // **A frame, not an epsilon.** An offset
-                                    // goes out in frames, crosses to beats and
-                                    // comes back, so it drifts; two boxes on one
-                                    // track cannot be a frame apart and both be
-                                    // the hand's.
-                                    && (c.place.offset - offset).abs() < 1.0)
-                                    .then_some(i)
-                            })
-                        });
-                    if let Some(i) = found {
-                        taken.push(i);
-                    }
-                }
-                self.selected = taken;
                 true
             }
             // **The track automations**: rows of their own under the tracks
@@ -896,6 +865,9 @@ impl Multitrack {
             }
             "rates" => {
                 self.rates = parse_rates(&parse::as_array_props("rates", v));
+                let hand = self.stretched.iter();
+                self.rates
+                    .extend(hand.map(|(name, (_, rate))| (name.clone(), *rate)));
                 true
             }
             "levels" => {
