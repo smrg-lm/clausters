@@ -356,7 +356,6 @@ impl Host {
                 };
                 if self.parameters.tell(id, el) {
                     self.damage_widget(root, id);
-                    self.panel_saw(id);
                     effects.push(HostEffect::RedrawParts(root));
                 }
             }
@@ -516,7 +515,6 @@ impl Host {
             };
             if self.parameters.answered(id, el, stamp) {
                 self.damage_widget(def, id);
-                self.panel_saw(id);
                 effects.push(HostEffect::RedrawParts(def));
             }
         }

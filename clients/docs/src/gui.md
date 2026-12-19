@@ -322,6 +322,10 @@ every one in between. `param(sd{{alt `["cutoff"]` || `.control("cutoff")`}})` ta
 a def's control, as `knob` does, so one `win.bind(synth)` wires all its views at
 once.
 
+Bound to a node (`cutoff.bind(synth)`, or `level.bind(synth, "amp")`) a parameter
+is the server's: `level.value = 0.8` writes the node as a hand would, whatever
+else sets that control shows on every view, and the handlers hear no hand.
+
 ### The two switches, and what a press means
 
 A `button` is momentary and a `toggle` latches, and both send a **pair of
@@ -857,7 +861,9 @@ times a second, for what each of its bindings to `/node_set` writes — with
 so a bound knob moves when the control changes from anywhere else: a
 `synth.set(...)` from this {{alt script || page}}, another client, a plugin's own window, a
 loaded state. The knob a hand is holding is left alone, so a drag is never
-pulled back under the pointer. A binding to `/node_setText` comes back the same
+pulled back under the pointer. Two widgets bound to one control are two views of
+one value, in one window or in several, so what a hand does to either shows on
+the other at once. A binding to `/node_setText` comes back the same
 way, as the control's value **as text** — the plugin's own words for it, or the
 number with its unit — which is how a `label` bound to it shows a value it never
 writes. A control mapped to a control bus reads back what the bus carries, so

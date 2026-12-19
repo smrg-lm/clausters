@@ -239,9 +239,10 @@ export class WindowHandle extends WidgetHandle {
      * this script (see `GuiHost.bind`, which is still there for anything that
      * is not a def control: a bus, an arbitrary address).
      *
-     * **Two widgets on one control are two values** that both set the node.
-     * Where they should stand together, build both over one parameter,
-     * {@link param} of the control, which is bound once.
+     * **Two widgets on one control show one value**, in this window or in
+     * another: what a hand writes on either, and whatever else sets the node,
+     * shows on both. Build them over a {@link param} of the control to read and
+     * write that value from the page as well.
      *
      * `node` is a `Node` (a `Synth`, a `Group`, a GraphDef instance) or a bare
      * node id. Throws when no widget in this window was built from a control,

@@ -7,6 +7,7 @@ use crate::host::diag;
 use crate::host::protocol::int_arg;
 use crate::host::protocol::{ClientId, GUI_BIND};
 use clausters_core::wire::osc::OscType;
+use serde_json::Value;
 
 impl Host {
     /// `/gui_bind <id> "server" <addr> <prefix...>` -- forward this widget's value
@@ -91,6 +92,32 @@ impl Host {
             diag::warn!("{GUI_BIND} {widget_id}: failed to forward to the audio server: {e}");
         }
         true
+    }
+
+    /// **What a set of `props` on `id` writes to the server**: the value of a
+    /// declared parameter that is the server's, which a script writes as a
+    /// hand does. `None` for a control of its own, where a set says only what
+    /// it shows.
+    pub(crate) fn written_to_server(
+        &self,
+        id: i32,
+        props: &[(String, Value)],
+    ) -> Option<Vec<OscType>> {
+        let param = self.value_id(id);
+        self.parameters.declared(param)?;
+        self.bindings.get(&param)?;
+        let key = if param == id {
+            "value"
+        } else {
+            let root = self.registry.root_of(id)?;
+            let widget = self.window_def(root)?.find(id)?;
+            widget.kind.as_element()?.value_prop()?
+        };
+        let (_, value) = props.iter().rev().find(|(name, _)| name == key)?;
+        match value {
+            Value::Array(list) => list.iter().map(json_to_osc).collect(),
+            one => Some(vec![json_to_osc(one)?]),
+        }
     }
 
     /// Whether widget `id`, or the parameter it shows, currently has a binding

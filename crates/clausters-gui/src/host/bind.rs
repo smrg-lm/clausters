@@ -103,9 +103,9 @@ impl Binding {
     }
 }
 
-/// One JSON value as an OSC primitive for a `bind` prefix, keeping integers and
-/// floats apart.
-fn json_to_osc(v: &Value) -> Option<OscType> {
+/// One JSON value as an OSC primitive a binding sends, in its prefix or as the
+/// value, keeping integers and floats apart.
+pub(crate) fn json_to_osc(v: &Value) -> Option<OscType> {
     match v {
         Value::Number(n) if n.is_i64() || n.is_u64() => Some(OscType::Int(n.as_i64()? as i32)),
         Value::Number(n) => Some(OscType::Float(n.as_f64()? as f32)),

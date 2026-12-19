@@ -23,6 +23,7 @@ import { formatWindowProfile, GuiHost, RENEW_EVERY } from "../src/gui/host.ts";
 import {
     button, knob, label, pager, panel, slider, stack, tabs, toJson, waveform, window,
 } from "../src/gui/guidef.ts";
+import { control } from "../src/defs/index.ts";
 import { param } from "../src/gui/param.ts";
 import type { GuiNode } from "../src/gui/guidef.ts";
 import { BASE_ID } from "../src/gui/ids.ts";
@@ -674,6 +675,24 @@ test("param: a handler is the owner, and every report is answered", async () => 
     level.value = 0.3;
     assert.deepEqual(seen.at(-1), ["change", "script", 0.3]);
     assert.equal(level.value, 0.25);
+});
+
+test("param: it is bound to a control of a node, or to an address", () => {
+    const { gui, sent } = recorded();
+    const freq = param(control("freq", 220.0, { min: 110.0, max: 880.0 }));
+    const win = gui.open(window({}, knob(freq), slider(freq)));
+    const { id, label: name, max } = (lastDef(sent).params as Record<string, unknown>[])[0]!;
+    assert.deepEqual([name, max], ["freq", 880.0]);
+    sent.length = 0;
+    win.bind(1000);
+    freq.bind({ id: 1001 }).bind(1002, "detune").bind("/bus_set", 3);
+    assert.deepEqual(sent.map((m) => [m.addr, ...m.args]), [
+        ["/gui_bind", id, "server", "/node_set", 1000, "freq"],
+        ["/gui_bind", id, "server", "/node_set", 1001, "freq"],
+        ["/gui_bind", id, "server", "/node_set", 1002, "detune"],
+        ["/gui_bind", id, "server", "/bus_set", 3],
+    ]);
+    assert.throws(() => param(0.5).bind(1000), /one control of a node/);
 });
 
 test("param: of what waits, the newest value is the one handed on", async () => {

@@ -23,7 +23,7 @@
       import { Server, Synth, SynthDef, GuiHost } from "../dist/index.js";
       import { loadCore } from "../dist/page.js";
       import { control, out, sine } from "../dist/defs/index.js";
-      import { edit } from "../dist/gui/index.js";
+      import { edit, number, param, slider, window as root } from "../dist/gui/index.js";
 
       const log = document.getElementById("log");
       const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -85,6 +85,21 @@
         const texts = await node.getText("freq");
         assert(texts.freq === "880 Hz", `getText: ${JSON.stringify(texts)}`);
 
+        // A parameter of the page over the same control: the page writes it as
+        // a hand does, and every view of it agrees, whoever wrote.
+        const level = param(freq);
+        const beside = host.open(root({ w: 300, h: 120 }, slider(level, { name: "a" }),
+                                      number(level, { name: "b" })));
+        level.bind(node);
+        const stand = (id, prop = "value") => async () => (await host.query(id)).props[prop];
+        level.value = 990.0;
+        await until(stand(win.widget("control:freq").id), 990, "the editor's slider");
+        await until(stand(win.widget("text:freq").id, "text"), "990 Hz", "the node has it");
+        node.set({ freq: 1100.0 });
+        await until(stand(beside.widget("a").id), 1100, "the page's slider");
+        await until(stand(beside.widget("b").id), 1100, "the page's number");
+        beside.close();
+
         // A search redefines the rows, and the names follow.
         editor.search("dep");
         assert(win.has("control:depth") && !win.has("control:freq"), "the search shows depth only");
@@ -97,7 +112,7 @@
 
         editor.close();
         node.free();
-        log.textContent = "PASS: generated, read back, searched and captured";
+        log.textContent = "PASS: generated, read back, shared, searched and captured";
         document.title = "PASS node-editor";
         await fetch("/smoke-verdict-PASS-node-editor");
       } catch (error) {

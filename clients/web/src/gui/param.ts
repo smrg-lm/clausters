@@ -149,13 +149,33 @@ export class Param {
     // ---- where it goes ----
 
     /**
-     * Send its value straight to the audio server, as `WidgetHandle.bind` does
-     * a widget's: the server has it from then on, and the handlers hear no
-     * hand.
+     * Give it to the audio server: a hand writes control `control` of `node`
+     * (the one it was made from, when none is named), and what the node has is
+     * what it shows, whoever writes it:
+     *
+     * ```ts
+     * cutoff.bind(synth);              // param(sd.control("cutoff"))
+     * level.bind(synth, "amp");
+     * ```
+     *
+     * `node` is a `Node` or a node id; or an **address**, with the arguments
+     * that go before the value, as `WidgetHandle.bind` takes one. The handlers
+     * hear no hand from then on.
      */
-    bind(address: string, ...prefix: (number | string)[]): this {
-        this.#bound = [address, ...prefix];
-        for (const [host, id] of this.#ids) host.bind(id, address, ...prefix);
+    bind(node: { id: number } | number | string, ...control: (number | string)[]): this {
+        if (typeof node === "string") {
+            this.#bound = [node, ...control];
+        } else {
+            const name = control.length > 0 || this.control === null ? control : [this.control.name];
+            if (name.length !== 1) {
+                throw new Error(
+                    "a parameter is bound to one control of a node: name it, " +
+                        'level.bind(synth, "amp")',
+                );
+            }
+            this.#bound = ["/node_set", typeof node === "number" ? node : node.id, name[0]!];
+        }
+        for (const [host, id] of this.#ids) host.bind(id, ...this.#bound);
         return this;
     }
 

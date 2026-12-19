@@ -1230,9 +1230,10 @@ pub(super) fn with_clipboard<R>(host: &mut Host, f: impl FnOnce(&mut Host, &mut 
     out
 }
 
-/// **Writes what a walk of a window's own order handed back**: every widget
-/// that writes the target shows the value, and the first one delivers it --
-/// its binding, or the event a hand would have sent -- recording nothing.
+/// **Writes what a walk of a window's own order handed back**: a widget that
+/// writes the target shows the value and delivers it -- its binding, or the
+/// event a hand would have sent -- recording nothing; the other views of the
+/// target follow it, as they do a hand's.
 fn walk_writes(
     host: &mut Host,
     def_id: i32,
@@ -1241,15 +1242,11 @@ fn walk_writes(
     let mut out = Vec::new();
     for write in writes {
         let mut effects = Vec::new();
-        for id in &write.writers {
-            if let Some(prop) = host.read_back_prop(*id, &write.value) {
-                host.set_props(*id, vec![prop], &mut effects);
-            }
+        if let Some(prop) = host.read_back_prop(write.writer, &write.value) {
+            host.set_props(write.writer, vec![prop], &mut effects);
         }
         super::effects::redraws(&mut out, effects);
-        if let Some(first) = write.writers.first() {
-            super::effects::route(host, &mut out, def_id, *first, write.value);
-        }
+        super::effects::route(host, &mut out, def_id, write.writer, write.value);
     }
     out.push(GestureEffect::Redraw(def_id));
     out

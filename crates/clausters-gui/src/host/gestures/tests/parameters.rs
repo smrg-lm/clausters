@@ -633,3 +633,101 @@ fn a_canvas_s_own_params_are_no_parameters() {
         json!([0.25])
     );
 }
+
+/// Two windows over one control of a node: a slider and a choice of numbers
+/// in one, a number beside them, a slider in the other.
+fn over_a_node() -> Host {
+    let mut host = host_from(
+        r#"{"type":"window","history":true,"children":[
+            {"id":10,"type":"slider","min":0.0,"max":10.0,"value":2.0,
+             "bind":["/node_set",1000,"freq"]},
+            {"id":11,"type":"number","min":0.0,"max":10.0,"value":2.0,
+             "bind":["/node_set",1000,"freq"]},
+            {"id":12,"type":"choice","options":["a","b","c"],"values":[0.0,5.0,10.0],
+             "bind":["/node_set",1000,"freq"]},
+            {"id":13,"type":"slider","min":0.0,"max":10.0,"value":2.0,
+             "bind":["/node_set",1001,"freq"]}]}"#,
+    );
+    let other = r#"{"type":"window","children":[
+        {"id":20,"type":"slider","min":0.0,"max":10.0,"value":2.0,
+         "bind":["/node_set",1000,"freq"]}]}"#;
+    let args = vec![OscType::Int(2), OscType::String(other.into())];
+    host.handle_packet(message(GUI_DEF, args), ClientId::own());
+    host
+}
+
+/// What the server says of control `freq` of node 1000.
+fn node_has(value: f32) -> OscMessage {
+    OscMessage {
+        addr: "/node_set".into(),
+        args: vec![
+            OscType::Int(1000),
+            OscType::String("freq".into()),
+            OscType::Float(value),
+        ],
+    }
+}
+
+/// **A binding names one value**: what a hand writes there shows on every
+/// other control of it at once, in every window, each in its own terms, and
+/// not on one of another node. An undo walks it the same way.
+#[test]
+fn what_is_written_on_the_server_every_control_of_it_shows() {
+    let mut host = over_a_node();
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx(), x, y);
+    let out = g.drag_to(&mut host, &ctx(), x + 30.0, y);
+    let at = shown(&host, 10, "value").as_f64().unwrap();
+    assert!(at > 5.0 && at < 7.4, "{at}");
+    near(&shown(&host, 11, "value"), at);
+    near(&shown(&host, 20, "value"), at);
+    assert_eq!(shown(&host, 12, "index"), json!(1), "the option nearest");
+    near(&shown(&host, 13, "value"), 2.0);
+    assert!(
+        out.iter()
+            .any(|e| matches!(e, GestureEffect::Redraw(2) | GestureEffect::Parts(2))),
+        "the other window is drawn: {out:?}"
+    );
+    g.release(&mut host, &ctx(), x + 30.0, y);
+    g.command(&mut host, &ctx(), "undo");
+    for id in [10, 11, 20] {
+        near(&shown(&host, id, "value"), 2.0);
+    }
+}
+
+/// **A hand on one control keeps it** while another client writes the same
+/// place: every other control shows what the server has, and that one does at
+/// the first reading after the hand leaves.
+#[test]
+fn a_hand_on_a_node_s_control_keeps_it_while_another_client_writes() {
+    let mut host = over_a_node();
+    let mut g = Gestures::default();
+    let (x, y) = middle(&host, 10);
+    g.press(&mut host, &ctx(), x, y);
+    g.drag_to(&mut host, &ctx(), x + 30.0, y);
+    let at = shown(&host, 10, "value").as_f64().unwrap();
+    host.read_back(&node_has(9.0));
+    near(&shown(&host, 10, "value"), at);
+    near(&shown(&host, 11, "value"), 9.0);
+    near(&shown(&host, 20, "value"), 9.0);
+    assert_eq!(shown(&host, 12, "index"), json!(2));
+    g.release(&mut host, &ctx(), x + 30.0, y);
+    host.read_back(&node_has(9.0));
+    near(&shown(&host, 10, "value"), 9.0);
+}
+
+/// **A reading that says what a parameter shows changes nothing**: it draws
+/// nothing and sets no prop that reads it, however often it comes.
+#[test]
+fn a_parameter_read_back_where_it_stands_draws_nothing() {
+    let mut host = shared();
+    let bind = ["server", "/node_set"].map(|s| OscType::String(s.into()));
+    let mut args = vec![OscType::Int(50)];
+    args.extend(bind);
+    args.extend([OscType::Int(1000), OscType::String("freq".into())]);
+    host.handle_packet(message("/gui_bind", args), ClientId::own());
+    assert_eq!(host.read_back(&node_has(0.25)), Some(vec![1]));
+    near(&shown(&host, 10, "value"), 0.25);
+    assert_eq!(host.read_back(&node_has(0.25)), Some(vec![]));
+}

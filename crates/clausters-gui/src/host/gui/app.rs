@@ -151,7 +151,9 @@ impl WindowState {
     }
 
     fn ask(&self) {
-        if self.asked.get().is_none() {
+        // a window drawn offscreen has no platform to answer it, so it is
+        // never one whose frames stopped being answered
+        if self.asked.get().is_none() && self.render.gpu.window().is_some() {
             self.asked.set(Some(Instant::now()));
         }
         self.render.gpu.request_redraw();

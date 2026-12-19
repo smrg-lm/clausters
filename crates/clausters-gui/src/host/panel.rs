@@ -13,10 +13,8 @@
 //!   to one control are one target, and a widget and its server control are
 //!   never two. Any other control is its own target.
 //! - **An entry holds the value the target showed when the gesture began and
-//!   the one it left.** [`Panel::shown`] is what each control of the window
-//!   shows as of the last settled change -- the def, a set, a read-back, an
-//!   entry -- since by the time a value is delivered the element has already
-//!   moved.
+//!   the one it left.** The first is the parameter's ([`crate::host::parameters`]),
+//!   which the hand's first value has not reached as the entry is made.
 //! - **A gesture is one entry.** The run of values a hold, or a run of wheel
 //!   or key steps on one control, delivers merges into one entry until the
 //!   run closes: at a release, at the next press, at a walk and as the focus
@@ -29,7 +27,7 @@
 //!   walked past ([`History::forget`]).
 //!
 //! What another writer does -- a read-back, a script's `/gui_set` -- is no
-//! entry: it only moves what [`Panel::shown`] says.
+//! entry: it moves what the parameter shows.
 
 use std::collections::HashMap;
 
@@ -44,8 +42,6 @@ pub(crate) struct Panel {
     pub(crate) history: History,
     /// The targets the order has entries for, by their key.
     pub(crate) targets: HashMap<String, Target>,
-    /// What each control of the window shows, as of the last settled change.
-    pub(crate) shown: HashMap<i32, OscType>,
     /// The key of the target whose run is still open, merging what it
     /// delivers into its entry.
     pub(crate) open: Option<String>,
@@ -58,10 +54,10 @@ pub(crate) struct Target {
     pub(crate) node: Option<i32>,
 }
 
-/// What a walk writes: the value, and the widgets that write its target --
-/// the first one delivers it, every one shows it.
+/// What a walk writes: the value, and a widget that writes its target. What
+/// it writes, every other view of the target shows.
 pub(crate) struct Write {
-    pub writers: Vec<i32>,
+    pub writer: i32,
     pub value: OscType,
 }
 

@@ -658,8 +658,12 @@ impl Host {
             }
         }
         let keys: Vec<String> = props.iter().map(|(k, _)| k.clone()).collect();
+        let written = self.written_to_server(id, &props);
         if !self.set_props(id, props, effects) {
             return diag::warn!("{from}: {GUI_SET} {id}: no such widget");
+        }
+        if let Some(written) = written {
+            self.forward_args(id, written);
         }
         diag::info!("{from}: {GUI_SET} {id}: updated {keys:?}");
     }

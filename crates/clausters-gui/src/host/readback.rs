@@ -21,6 +21,10 @@
 //! failure -- and no longer after its `/node_end`, so a window bound to a node
 //! not made yet, or freed, asks nothing that fails.
 //!
+//! **A binding names one value, and every control bound to it is a view of
+//! that.** What one of them writes is stated to the others as it goes out, in
+//! whatever window they are, and what the server answers is stated to all.
+//!
 //! An answer states the widget's value like anything else that has it
 //! ([`super::parameters`]), so it waits under a hand on the control, or a
 //! field being typed in. **One made before the last write is passed over**:
@@ -30,6 +34,7 @@
 //! Both fronts ask at the same period ([`READ_BACK_MS`]) and hand the replies
 //! here; the rule is written once.
 
+use super::bind::Binding;
 use super::*;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
@@ -236,37 +241,69 @@ impl Host {
             {
                 continue;
             }
-            let bound: Vec<i32> = self
-                .bindings
-                .iter()
-                .filter(|(_, b)| {
-                    b.addr == msg.addr
-                        && b.prefix.len() == 2
-                        && b.prefix[0] == OscType::Int(*node)
-                        && b.prefix[1] == *control
-                })
-                .map(|(id, _)| *id)
-                .collect();
-            for id in bound {
-                if self.shows(id, value) {
-                    continue;
-                }
-                if let Some(prop) = self.read_back_prop(id, value) {
-                    self.set_props(id, vec![prop], &mut effects);
-                }
+            let of = Binding {
+                addr: msg.addr.clone(),
+                prefix: vec![OscType::Int(*node), control.clone()],
+            };
+            self.server_has(&of, value, None, &mut effects);
+        }
+        let mut windows: Vec<i32> = effects
+            .into_iter()
+            .filter_map(|e| match e {
+                HostEffect::Redraw(root)
+                | HostEffect::RedrawLive(root)
+                | HostEffect::RedrawParts(root) => Some(root),
+                _ => None,
+            })
+            .collect();
+        windows.sort_unstable();
+        windows.dedup();
+        Some(windows)
+    }
+
+    /// **What the binding `of` writes is at `value`**, as the server says or
+    /// as a control just wrote: stated to every control and parameter bound
+    /// to it but `but`, each in its own terms, under whatever is over it. A
+    /// binding so names one value, however many controls show it.
+    fn server_has(
+        &mut self,
+        of: &Binding,
+        value: &OscType,
+        but: Option<i32>,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let mut bound: Vec<i32> = self
+            .bindings
+            .iter()
+            .filter(|(id, binding)| Some(**id) != but && *binding == of)
+            .map(|(id, _)| *id)
+            .collect();
+        bound.sort_unstable();
+        for id in bound {
+            if self.shows(id, value) {
+                continue;
+            }
+            if let Some(prop) = self.read_back_prop(id, value) {
+                self.set_props(id, vec![prop], effects);
             }
         }
-        Some(
-            effects
-                .into_iter()
-                .filter_map(|e| match e {
-                    HostEffect::Redraw(root)
-                    | HostEffect::RedrawLive(root)
-                    | HostEffect::RedrawParts(root) => Some(root),
-                    _ => None,
-                })
-                .collect(),
-        )
+    }
+
+    /// **Widget `widget` wrote `value` through its binding**: the other
+    /// controls of the same thing show it without waiting for the server to
+    /// be read. A text is left to the server, which writes it its own way.
+    pub(crate) fn bound_wrote(
+        &mut self,
+        widget: i32,
+        value: &OscType,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let writer = self.value_id(widget);
+        if number(value).is_some()
+            && let Some(of) = self.bindings.get(&writer).cloned()
+        {
+            self.server_has(&of, value, Some(writer), effects);
+        }
     }
 
     /// **Whether a node is there to be read**, from what the server says of
@@ -300,6 +337,16 @@ impl Host {
     /// Whether widget `id` already shows `value`, so reading it back would
     /// change nothing.
     fn shows(&self, id: i32, value: &OscType) -> bool {
+        if self.parameters.declared(id).is_some() {
+            let shown = self.parameters.shown(id);
+            return match (number(value), value) {
+                (Some(value), _) => shown
+                    .and_then(Value::as_f64)
+                    .is_some_and(|x| near(x, value)),
+                (None, OscType::String(text)) => shown.and_then(Value::as_str) == Some(text),
+                _ => false,
+            };
+        }
         let shown = self
             .registry
             .root_of(id)
@@ -309,7 +356,7 @@ impl Host {
         match (shown, value) {
             (Some(OscType::String(a)), OscType::String(b)) => a == *b,
             (Some(shown), value) => match (number(&shown), number(value)) {
-                (Some(a), Some(b)) => (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0),
+                (Some(a), Some(b)) => near(a, b),
                 _ => false,
             },
             // A widget that reports no value (a label) shows what was last set
@@ -343,6 +390,11 @@ impl Host {
             ("value".into(), value)
         })
     }
+}
+
+/// Whether two readings are of one value: the server's numbers are floats.
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
 }
 
 /// An OSC number as `f64`.

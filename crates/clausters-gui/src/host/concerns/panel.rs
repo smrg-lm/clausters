@@ -1,5 +1,5 @@
 //! The host's methods over a panel's history ([`crate::host::panel`]): a
-//! window defined, a value seen, a node ended.
+//! window defined, a hand's change recorded, a node ended.
 
 use crate::host::panel::*;
 use crate::host::widget::WidgetKind;
@@ -20,43 +20,26 @@ impl Host {
     }
 
     /// **Window `root` was defined, or a subtree of it**: an order is opened
-    /// for it when it asks for one and kept across a redefinition, and what
-    /// its controls show is read again; a window that does not ask has none.
+    /// for it when it asks for one and kept across a redefinition; a window
+    /// that does not ask has none.
     pub(crate) fn panel_defined(&mut self, root: i32) {
         if !self.window_history(root) {
             self.panels.remove(&root);
             return;
         }
-        let shown: HashMap<i32, OscType> = self
-            .window_def(root)
-            .map(|tree| {
-                tree.descendants()
-                    .filter_map(|w| Some((w.id?, w.kind.event_value()?)))
-                    .collect()
-            })
-            .unwrap_or_default();
         let panel = self.panels.entry(root).or_default();
-        panel.shown = shown;
         panel.open = None;
     }
 
-    /// **Widget `id` was set from outside** (a `/gui_set`, a read-back): what
-    /// it shows is the baseline its next gesture starts from, and nothing is
-    /// recorded.
-    pub(crate) fn panel_saw(&mut self, id: i32) {
-        let Some(root) = self.registry.root_of(id) else {
-            return;
-        };
-        if !self.panels.contains_key(&root) {
-            return;
-        }
-        let value = self
-            .window_def(root)
-            .and_then(|tree| tree.find(id))
-            .and_then(|w| w.kind.event_value());
-        if let (Some(panel), Some(value)) = (self.panels.get_mut(&root), value) {
-            panel.shown.insert(id, value);
-        }
+    /// **What widget `id` shows before the value a hand has just put on it**:
+    /// its parameter's, which that has not reached, as the widget's events
+    /// say it.
+    fn shown_before(&self, def_id: i32, id: i32) -> Option<OscType> {
+        let widget = self.window_def(def_id)?.find(id)?;
+        let mut el = widget.kind.as_element()?.clone_box();
+        let was = self.parameters.shown_on(id, &*el)?;
+        el.show(None, &was);
+        WidgetKind::Custom(el).event_value()
     }
 
     /// Windows that are gone take their orders with them.
@@ -98,18 +81,13 @@ impl Host {
         }
     }
 
-    /// The widgets of window `root` that write target `key`, in widget order.
-    fn panel_writers(&self, root: i32, key: &str) -> Vec<i32> {
-        let Some(tree) = self.window_def(root) else {
-            return Vec::new();
-        };
-        let mut ids: Vec<i32> = tree
+    /// The first widget of window `root` that writes target `key`.
+    fn panel_writer(&self, root: i32, key: &str) -> Option<i32> {
+        self.window_def(root)?
             .descendants()
             .filter_map(|w| w.id)
             .filter(|id| self.panel_target(*id).0 == key)
-            .collect();
-        ids.sort_unstable();
-        ids
+            .min()
     }
 
     /// **A hand's change of widget `id` in window `def_id`**: recorded in the
@@ -133,11 +111,10 @@ impl Host {
             .unwrap_or(record.kind.as_str())
             .to_string();
         let (key, node) = self.panel_target(id);
-        let Some(panel) = self.panels.get_mut(&def_id) else {
+        let Some(before) = self.shown_before(def_id, id) else {
             return;
         };
-        let Some(before) = panel.shown.insert(id, value.clone()) else {
-            // Nothing known to go back to: what it shows now is the baseline.
+        let Some(panel) = self.panels.get_mut(&def_id) else {
             return;
         };
         let continuing = panel.open.as_deref() == Some(key.as_str());
@@ -189,16 +166,16 @@ impl Host {
         let keys: Vec<String> = self.panels.get(&def_id)?.targets.keys().cloned().collect();
         // A target nothing in the window writes any more is lost first, so the
         // walk passes over it rather than stopping on a value it cannot write.
-        let writers: HashMap<String, Vec<i32>> = keys
+        let writers: HashMap<String, Option<i32>> = keys
             .into_iter()
             .map(|key| {
-                let ids = self.panel_writers(def_id, &key);
-                (key, ids)
+                let writer = self.panel_writer(def_id, &key);
+                (key, writer)
             })
             .collect();
         let panel = self.panels.get_mut(&def_id)?;
-        for (key, ids) in &writers {
-            if ids.is_empty() {
+        for (key, writer) in &writers {
+            if writer.is_none() {
                 panel.lose(key);
             }
         }
@@ -225,14 +202,11 @@ impl Host {
             else {
                 continue;
             };
-            let (Some(ids), Some(value)) = (writers.get(&key), decode(&stored)) else {
+            let (Some(Some(writer)), Some(value)) = (writers.get(&key), decode(&stored)) else {
                 continue;
             };
-            for id in ids {
-                panel.shown.insert(*id, value.clone());
-            }
             writes.push(Write {
-                writers: ids.clone(),
+                writer: *writer,
                 value,
             });
         }

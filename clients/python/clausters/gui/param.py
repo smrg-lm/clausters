@@ -107,13 +107,29 @@ class Param:
 
     # ---- where it goes ----
 
-    def bind(self, address: str, *prefix) -> "Param":
-        """Send its value straight to the audio server, as
-        `clausters.gui.handle.WidgetHandle.bind` does a widget's: the server has
-        it from then on, and the handlers hear no hand."""
-        self._bound = (address, *prefix)
+    def bind(self, node, *control) -> "Param":
+        """Give it to the audio server: a hand writes control ``control`` of
+        ``node`` (the one it was made from, when none is named), and what the
+        node has is what it shows, whoever writes it::
+
+            cutoff.bind(synth)              # param(sd["cutoff"])
+            level.bind(synth, "amp")
+
+        ``node`` is a `clausters.defs.node.Node` or a node id; or an
+        **address**, with the arguments that go before the value, as
+        `clausters.gui.handle.WidgetHandle.bind` takes one. The handlers hear
+        no hand from then on."""
+        if isinstance(node, str):
+            self._bound = (node, *control)
+        else:
+            name = control or ((self.control.name,) if self.control is not None else ())
+            if len(name) != 1:
+                raise ValueError(
+                    "a parameter is bound to one control of a node: name it, "
+                    'level.bind(synth, "amp")')
+            self._bound = ("/node_set", int(getattr(node, "id", node)), *name)
         for host, wid in self._ids.items():
-            host.bind(wid, address, *prefix)
+            host.bind(wid, *self._bound)
         return self
 
     def unbind(self) -> "Param":

@@ -3903,3 +3903,27 @@ wrote what a hand also moved had to set every widget itself.
 drift whenever anything else writes either one. An expression over parameters in
 the def (a sum, a scale) is a language in the document; a handler that writes one
 from another is already that, in the client's own.
+
+## A binding names one value, and no client declares it (2026-12-19)
+
+**Context.** Two controls bound to one control of a node (a knob and a field, the
+generic editor and a window of a script's) agreed only at the next reading of the
+server, up to a fifth of a second behind the hand.
+
+**Decision.** What one of them writes is stated to the others as it goes out, by
+the same door the server's answers are stated through. The address and its prefix
+are already a name every client says the same way, so two windows of two clients
+agree without knowing of each other.
+
+**Why not the alternatives.**
+
+- *A declared parameter per control, made by the clients' `bind`*: it agrees only
+  inside what one client opened, and a declared parameter has one unit, where a
+  switch, a list over numbers and a slider each say the same control their own
+  way.
+- *A faster reading*: it costs messages at rest, and is still behind the hand.
+
+A **text** is not stated ahead: what a node makes of one is the node's to say. And
+a script's value of a *declared* parameter that is bound is written to the server,
+while a set of a control's own value goes on saying only what the control shows,
+which is what puts a window right without writing the node.

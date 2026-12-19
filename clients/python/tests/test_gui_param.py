@@ -177,6 +177,11 @@ def test_a_curve_s_points_and_a_control_are_parameters():
     win.bind(1000)
     assert host._osc.sent == [
         ("/gui_bind", freq._ids[host], "server", "/node_set", 1000, "freq")], "once"
+    freq.bind(1001).bind(1002, "detune").bind("/bus_set", 3)
+    assert [m[3:] for m in host._osc.sent[1:]] == [
+        ("/node_set", 1001, "freq"), ("/node_set", 1002, "detune"), ("/bus_set", 3)]
+    with pytest.raises(ValueError, match="one control of a node"):
+        shape.bind(1000)
     with pytest.raises(TypeError, match="no view of a parameter"):
         guidef.button(freq)
 

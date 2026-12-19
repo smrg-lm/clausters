@@ -1705,7 +1705,7 @@ every caller of what it replaces.
   a bus follows it while a control of that window shows it, since the controls are
   what a window reads its buses for.
 
-- ⬜ **`Y3`: the server as the authority.** A parameter bound to a control.
+- ✅ **`Y3`: the server as the authority.** A parameter bound to a control.
 
   - `level.bind(node, "cutoff")` gives the authority to the server; the host
     writes, and states what it reads back. `read_back_asks` and `read_back` go
@@ -1723,6 +1723,22 @@ every caller of what it replaces.
   **Done when** a node's editor, the plugin's own window and a second client
   move one control and every view agrees, with a hand on one of them
   (`test_node_editor.py`, the web's `node-editor` test, `panels/undo`).
+
+  **As it landed.** Neither `WindowHandle.bind` nor the generic editor declares
+  anything: **the binding is the name**. What is written through one is stated at
+  once to every other control bound to the same address and prefix, in every
+  window, by the door a read-back states through, which says it in each control's
+  own terms (an option, a switch's two numbers). Declaring one parameter per
+  control would have put a toggle and a list over numbers in one unit, and left
+  two windows apart. A script's value of a bound parameter is written to the
+  server too; before, it moved the views and the next reading moved them back.
+  A panel keeps no table of what its controls show: an entry's first value is the
+  parameter's, which the hand's has not reached as the entry is made, and the
+  panel's tests pass unedited. A reading at the value a parameter shows had been
+  setting every prop that reads it, five times a second. A window of a headless
+  host counted as hidden half a second after it was first asked to draw, so its
+  bindings stopped being read; an offscreen window has no platform to answer it
+  and is always seen.
 
 - ⬜ **`Y4`: the multitrack's parameters are the host's.** The application
   stops setting widgets for values.

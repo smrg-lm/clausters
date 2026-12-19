@@ -2620,3 +2620,67 @@ fn a_multitrack_spans_its_boxes_not_the_takes_in_them() {
         "a take inside a box is not the axis"
     );
 }
+
+/// **What a script writes on a parameter that is the server's goes to the
+/// server**, under the parameter's id or one of its views', as a hand's does;
+/// a control of its own only shows what it is set to, and a reading is not
+/// sent back.
+#[test]
+fn a_script_s_value_of_a_bound_parameter_is_written_to_the_server() {
+    use clausters_core::wire::osc::decode_packet;
+    use std::net::UdpSocket;
+    use std::time::Duration;
+
+    let fake_server = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+    fake_server
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let leg = ServerLeg::connect(fake_server.local_addr().unwrap()).unwrap();
+    let mut host = Host::new().with_server(leg);
+    let tree = r#"{"type":"window",
+        "params":[{"id":50,"value":0.5,"bind":["/node_set",1000,"amp"]}],
+        "children":[
+            {"id":10,"type":"knob","value":{"param":50}},
+            {"id":11,"type":"knob","value":0.5,"bind":["/node_set",1001,"amp"]}]}"#;
+    host.handle_packet(def_msg(1, tree), from());
+    let set = |host: &mut Host, id: i32, value: f32| {
+        let args = vec![
+            OscType::Int(id),
+            OscType::String("value".into()),
+            OscType::Float(value),
+        ];
+        let message = OscMessage {
+            addr: GUI_SET.into(),
+            args,
+        };
+        host.handle_packet(OscPacket::Message(message), from());
+    };
+    set(&mut host, 50, 0.25);
+    set(&mut host, 11, 0.125);
+    host.read_back(&OscMessage {
+        addr: "/node_set".into(),
+        args: vec![
+            OscType::Int(1000),
+            OscType::String("amp".into()),
+            OscType::Float(1.0),
+        ],
+    });
+    set(&mut host, 10, 0.75);
+    let sent = || {
+        let mut buf = [0u8; 1024];
+        let (len, _) = fake_server.recv_from(&mut buf).expect("a datagram");
+        match decode_packet(&buf[..len]).unwrap() {
+            OscPacket::Message(m) => m.args,
+            other => panic!("expected a message, got {other:?}"),
+        }
+    };
+    let amp = |node: i32, value: f32| {
+        vec![
+            OscType::Int(node),
+            OscType::String("amp".into()),
+            OscType::Float(value),
+        ]
+    };
+    assert_eq!(sent(), amp(1000, 0.25));
+    assert_eq!(sent(), amp(1000, 0.75), "and nothing between them");
+}

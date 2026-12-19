@@ -231,6 +231,10 @@ pub(super) fn route(
         // history like every other widget's, and it is the same act whichever
         // road the value took.
         host.say(def_id, status::Line::of_bound(widget_id, &value));
+        // and every other control of the same thing shows it
+        let mut effects = Vec::new();
+        host.bound_wrote(widget_id, &value, &mut effects);
+        redraws(out, effects);
         return None;
     }
     let name = host.value_id(widget_id);

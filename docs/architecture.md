@@ -1741,7 +1741,7 @@ objects, and hold no copy of a rule.
 | A file's presentation | `AudioFileViewState`: cursor, selection, folds, layers, views | Belongs to a window/file binding; transient and outside undo |
 | Window and conversation | `AudioWindowState` (widget ids, dialogs, `Conversation`); each other editor its own window state | A rebind advances its binding generation; each view keeps its own acknowledgement |
 | Undo orders | `clausters_apps::application::histories::Histories` over `clausters_document::history::History`, selected by `Editing` | One order per editing unit (a file, a multitrack, a symbolic score) unless a caller composes a shared one (`sharedHistory`); a view joins its document's order (`Editing::join_view`) |
-| A panel's undo order | `crates/clausters-gui/src/host/panel.rs`, one `History` per window with `history: true` | The window's lifetime; kept across a redefinition, fresh after `/gui_load` |
+| A panel's undo order | `crates/clausters-gui/src/host/panel.rs`, one `History` per window with `history: true`, over the parameters its controls write | The window's lifetime; kept across a redefinition, fresh after `/gui_load` |
 | Pending operations | `application::runtime::Runtime<Commit, Outcome>` per application, over the shared `Services` | Operation identity, dependencies, commit and cleanup; a late result addresses its original object |
 | The audio coordinator | `clausters_apps::editing::coordinator`, one per audio member | Owns the member's `AudioEditorPlayback` and the transport facts a script and a hand share |
 | Resources | `application::resources::Resources`: one graph of sources and retention roots | `ResourceId` = server instance + local id; roots are contents, history, clipboard, playback and pending work |

@@ -204,6 +204,13 @@ impl Parameters {
         self.values.get(&Key::of(id)).map(Parameter::shown)
     }
 
+    /// What element `el` of widget `id` shows of its one parameter, as `el`
+    /// would be told it; none for one that is the control of nothing.
+    pub fn shown_on(&self, id: i32, el: &dyn Element) -> Option<Value> {
+        let view = self.of.get(&id)?.iter().find(|view| view.part.is_none())?;
+        Some(shows(el, view, self.values.get(&view.of)?))
+    }
+
     /// **The id widget `widget`'s value reports under**: the declared
     /// parameter it is a view of, or its own.
     pub fn name_of(&self, widget: i32) -> i32 {
