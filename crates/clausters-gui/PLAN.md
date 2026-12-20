@@ -1539,7 +1539,7 @@ of `Y11` is worth doing. `Y12` depends on neither.
   make they are **150 ms and 0.29 ms**. The measures now fail when the session
   is not made. The page's figures of then were over the right one.
 
-- ⬜ **`Y10`: a step of the history says what it reaches.** An undo, a redo
+- ✅ **`Y10`: a step of the history says what it reaches.** An undo, a redo
   and a verb of the window make the plan whole, read every take and draw again
   every window of the context, over any document
   (`Editing::corrections(None, None)`, and the calls of `sound` with
@@ -1558,6 +1558,38 @@ of `Y11` is worth doing. `Y12` depends on neither.
   **Done when** an undo of a level makes no table, reads no take and says
   nothing of any box, counted as a hand's step is
   (`a_step_of_a_level_costs_that_level`).
+
+  **As it landed (2026-12-20).** A step gathers what the edits it puts back
+  reach, for each multitrack it goes through (`Stepped::reached`,
+  `editing::reached`), and the window that asks tells and sounds that and no
+  more, whether by its key or by a script's call.
+  - **An undo and a redo of a value** are the value told, one set to the engine,
+    and the version alone to a window over another structure. An open roll does
+    not take its sequence again.
+  - **A step that reaches the picture** draws its window once. It was corrected
+    whole and then asked to draw itself again.
+  - **A step over anything else** (a sequence, a take, a client's own
+    structure) does not say what it reaches of the windows beside it, and is
+    drawn and made whole, as before.
+  - **A call of the window** that reads it or sets how it looks sounds nothing;
+    one that hands it a multitrack, or an edit to apply, still sounds it whole.
+    An automation pass written sounds what its points reach.
+
+  `Y8`'s check runs each edit undone, done again and undone once more as steps
+  of the window's history, and a field of `Reach` turned off fails it.
+
+  One fault, found by writing it in one place: a step over the multitrack asked
+  for by a script in a roll's window moved the multitrack and was not heard.
+
+  **The measure** (`the_time_each_kind_of_edit_takes`, medians in milliseconds):
+
+  | | 8 tracks of 50 | 80 of 50 |
+  | --- | --- | --- |
+  | undo of a level | 2.0, now 0.31 | 23, now 2.6 |
+  | undo of a box moved | 2.1, now 1.8 | 24, now 23 |
+
+  A box moved keeps its one whole picture, which is `Y11`'s. The measure does not
+  count the second one the host asked for, which is gone.
 
 - ⬜ **`Y11`: a box moved costs that box.** A move, a trim and a fade change
   one region, and as the hand lets go the report of every box is read against

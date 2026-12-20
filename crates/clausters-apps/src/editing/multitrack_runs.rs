@@ -12,7 +12,7 @@
 //!
 //! The vocabulary is the audio editor's: the window's effects are `echo`
 //! (an answer to the window), `set`, `publish`, `resync` (every widget drawn
-//! again, after a history step), `closeWindow` and `closedWindow`; and
+//! again, after a step that reached its picture), `closeWindow` and `closedWindow`; and
 //! `open` (a box of notes asked for its roll, `source`) and `say` (a
 //! `reason` the window shows: a save that failed).
 
@@ -614,7 +614,7 @@ impl Editing {
                     Some(Member::Multitrack(editor)) => call.execute(editor, version),
                     _ => return refused("value", "the member is not a multitrack"),
                 };
-                self.sound(member, tracks, Reach::ALL, ids);
+                self.sound(member, tracks, call.reach(), ids);
                 // what the window shows changed with it: drawn again
                 if call.resyncs() {
                     ran.effects.push(effect("resync", json!({})));
@@ -678,20 +678,8 @@ impl Editing {
                 };
                 let before = self.version;
                 let stepped = self.walk_history(direction);
-                for corrected in &stepped.corrections {
-                    ran.effects
-                        .push(effect("echo", json!({"answer": corrected.answer})));
-                }
-                for freed in self.carry_step(stepped, caller, ids, &mut ran) {
-                    caller.delete(&freed.files);
-                }
-                let applied = self.version != before;
-                if applied {
-                    self.sound(member, tracks, Reach::ALL, ids);
-                    self.sound_rolls(ids);
-                    ran.effects.push(effect("resync", json!({})));
-                }
-                Ok(json!(applied))
+                self.multitrack_walked(member, tracks, stepped, before, caller, ids, &mut ran);
+                Ok(json!(self.version != before))
             }
             ActionKind::Close | ActionKind::Closed => {
                 self.close_tracks(member, tracks, ids);
@@ -846,12 +834,7 @@ impl Editing {
     /// it draws is already that, so the next gesture is made against it and is
     /// not refused as overtaken.
     pub(super) fn told_version(&self) -> Value {
-        let told = clausters_editing::conversation::Answer::Ack {
-            seq: 0,
-            doc_version: self.version,
-            reason: None,
-        };
-        effect("echo", json!({"answer": told}))
+        effect("echo", json!({"answer": self.at_version()}))
     }
 
     /// **The window's closing effect** (`closeWindow` or `closedWindow`),
@@ -944,9 +927,15 @@ impl Editing {
             return;
         };
         let shared = editor.shared();
-        let record = {
+        let (record, reach) = {
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-            super::multitrack_imports::recorded(&mut multitrack, intents, "write automation")
+            let reach = intents
+                .iter()
+                .map(|intent| Reach::of(intent, &multitrack))
+                .fold(Reach::NONE, Reach::with);
+            let record =
+                super::multitrack_imports::recorded(&mut multitrack, intents, "write automation");
+            (record, reach)
         };
         match record {
             Ok(Some(record)) => {
@@ -960,7 +949,7 @@ impl Editing {
                 return;
             }
         }
-        self.sound(member, tracks, Reach::ALL, ids);
+        self.sound(member, tracks, reach, ids);
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
     }
@@ -1065,26 +1054,11 @@ impl Editing {
             }
             Kind::Step => {
                 if let Some(step) = turned.stepped.take() {
-                    // **every window the step moved is corrected**, as an
-                    // undo asked by a client corrects them: a box's roll
-                    // walks the multitrack's history
-                    for corrected in &step.corrections {
-                        ran.effects
-                            .push(effect("echo", json!({"answer":corrected.answer})));
-                    }
-                    for freed in self.carry_step(step, caller, ids, ran) {
-                        caller.delete(&freed.files);
-                    }
-                }
-                let stepped = self.version != before;
-                if stepped {
-                    self.sound(member, tracks, Reach::ALL, ids);
-                    self.sound_rolls(ids);
-                    ran.effects.push(effect("resync", json!({})));
+                    self.multitrack_walked(member, tracks, step, before, caller, ids, ran);
                 }
                 ran.effects
                     .push(effect("echo", json!({"answer": outcome.answer})));
-                return json!(stepped);
+                return json!(self.version != before);
             }
             Kind::Stale | Kind::Route => {}
         }

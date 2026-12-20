@@ -130,14 +130,15 @@ impl Editing {
                     ran.end = Some(Ok(json!(false)));
                     return true;
                 };
-                let corrections = turned
-                    .corrections
-                    .iter()
-                    .chain(turned.stepped.iter().flat_map(|s| &s.corrections));
-                for corrected in corrections {
+                for corrected in &turned.corrections {
                     ran.effects
                         .push(effect("echo", json!({"answer": corrected.answer})));
                 }
+                // whether the notes may have moved with the step
+                let stepped = turned
+                    .stepped
+                    .as_ref()
+                    .is_some_and(|s| self.roll_stepped(member, s, ids, ran));
                 let super::Outcome::Notes(outcome) = turned.outcome else {
                     ran.end = Some(Ok(json!(false)));
                     return true;
@@ -146,10 +147,6 @@ impl Editing {
                     ran.effects.push(self.roll_closing(member, "closedWindow"));
                     ran.end = Some(Ok(json!(false)));
                     return false;
-                }
-                let stepped = turned.stepped.as_ref().is_some_and(|s| s.stepped);
-                if stepped {
-                    ran.effects.push(effect("resync", json!({})));
                 }
                 ran.effects
                     .push(effect("echo", json!({"answer": outcome.answer})));
@@ -170,10 +167,12 @@ impl Editing {
                         json!({"app": "notes", "paths": outcome.opens}),
                     ));
                 }
-                if outcome.changed || stepped {
+                if outcome.changed {
                     ran.effects.push(effect("notes", json!({})));
-                    self.roll_update(member, roll, ids);
                     self.sound_rolls(ids);
+                }
+                if outcome.changed || stepped {
+                    self.roll_update(member, roll, ids);
                 }
                 // **what waits for a save waits until it is confirmed**, and
                 // stays when it was not written ([`crate::file`])
@@ -366,17 +365,10 @@ impl Editing {
                 let before = self.version;
                 self.select(Some(member));
                 let stepped = self.walk_history(direction);
-                for corrected in &stepped.corrections {
-                    ran.effects
-                        .push(effect("echo", json!({"answer": corrected.answer})));
-                }
-                let moved = self.version != before;
-                if moved {
+                if self.roll_stepped(member, &stepped, ids, ran) {
                     self.roll_update(member, roll, ids);
-                    self.sound_rolls(ids);
-                    ran.effects.push(effect("resync", json!({})));
                 }
-                Ok(json!(moved))
+                Ok(json!(self.version != before))
             }
             // **a setting of the window's**, a member's verb that then redraws
             // it: its grid, its value in hand, what is selected
@@ -909,15 +901,14 @@ impl Editing {
             ran.end = Some(Ok(json!(false)));
             return true;
         };
-        for corrected in turned
-            .corrections
-            .iter()
-            .chain(turned.stepped.iter().flat_map(|s| &s.corrections))
-        {
+        for corrected in &turned.corrections {
             ran.effects
                 .push(effect("echo", json!({"answer": corrected.answer})));
         }
-        let stepped = turned.stepped.as_ref().is_some_and(|s| s.stepped);
+        let stepped = turned
+            .stepped
+            .as_ref()
+            .is_some_and(|s| self.roll_stepped(member, s, ids, ran));
         let super::Outcome::Score(outcome) = turned.outcome else {
             ran.end = Some(Ok(json!(false)));
             return true;
@@ -926,9 +917,6 @@ impl Editing {
             ran.effects.push(self.roll_closing(member, "closedWindow"));
             ran.end = Some(Ok(json!(false)));
             return false;
-        }
-        if stepped {
-            ran.effects.push(effect("resync", json!({})));
         }
         ran.effects
             .push(effect("echo", json!({"answer": outcome.answer})));
@@ -940,9 +928,11 @@ impl Editing {
                 json!({"app": "score", "paths": outcome.opens}),
             ));
         }
+        if outcome.changed {
+            self.sound_rolls(ids);
+        }
         if outcome.changed || stepped {
             self.roll_update(member, roll, ids);
-            self.sound_rolls(ids);
         }
         // **what waits for a save waits until it is confirmed**, and stays
         // when it was not written

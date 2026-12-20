@@ -93,6 +93,12 @@ code that keeps it lives.
   from a multitrack's box takes its entries into that multitrack's order, so
   the multitrack's undo walks them, and the same sequence under another
   multitrack is another structure in another order.
+  **An undo and a redo do what their edits do, and no more**, whichever
+  window asks: a level put back is told as that value and heard as it, with
+  the boxes, the curves and the takes left as they are, and a window over
+  another structure is told the version alone
+  (`clausters_apps::editing::reached`). A step that goes through a sequence, a
+  take or a client's own structure is drawn and made whole.
   **A window that holds unsaved work says so**: where the window is the
   work's only holder (it asks before a close), its title is led by `*`
   while the work differs from its file, in every application, and loses

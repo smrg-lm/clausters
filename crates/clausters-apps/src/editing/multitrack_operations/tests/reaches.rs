@@ -268,6 +268,21 @@ impl Told {
             unreachable!("checked by `edit`")
         };
         assert_eq!(answer["applied"], true, "{intent}: {answer}");
+        self.hears(f, &ran);
+        answer["current"].clone()
+    }
+
+    /// **A step of the history**, asked for by the window's key.
+    fn steps(&mut self, f: &mut Fixture, verb: &str) {
+        OPS.take();
+        let before = f.editing.version;
+        let ran = f.gesture(39, 90, verb, json!([]));
+        assert_ne!(f.editing.version, before, "a step: {:?}", ran.effects);
+        self.hears(f, &ran);
+    }
+
+    /// What the window is told of `ran`.
+    fn hears(&mut self, f: &Fixture, ran: &Ran) {
         for effect in &ran.effects {
             if effect["kind"] == "resync" {
                 self.window = Window::whole(f);
@@ -277,7 +292,6 @@ impl Told {
                 self.window.told(&corrections);
             }
         }
-        answer["current"].clone()
     }
 
     /// **Nothing is left to say and nothing left to make**, `after` an edit:
@@ -398,6 +412,107 @@ fn what_an_edit_reaches_is_all_it_changes() {
     let names = unknown.expect_err("no such edit").to_string();
     for name in names.split('`').skip(3).step_by(2) {
         assert!(kinds.contains(name), "no edit of kind {name} is checked");
+    }
+}
+
+/// **The same as steps of the history**: each edit undone and done again
+/// from the window, which hears what the step reaches and no more.
+#[test]
+fn a_step_of_the_history_reaches_what_its_edits_do() {
+    let mut f = opened();
+    let mut told = Told::new(&mut f);
+    let mut behind = Vec::new();
+    let edits = every_edit(&f.editor().multitrack());
+    for intent in edits {
+        let before = f.editor().multitrack().clone();
+        let back = told.lands(&mut f, &intent);
+        let after = f.editor().multitrack().clone();
+        behind.extend(told.behind(&mut f, &intent.to_string()));
+        if back.is_null() {
+            *f.editor().multitrack() = before;
+            told = Told::new(&mut f);
+            continue;
+        }
+        let same = |f: &Fixture, as_it: &Multitrack| {
+            let of = |mt: &Multitrack| {
+                let mut mt = mt.clone();
+                mt.version = 0;
+                serde_json::to_value(mt).unwrap()
+            };
+            of(&f.editor().multitrack()) == of(as_it)
+        };
+        told.steps(&mut f, "undo");
+        assert!(same(&f, &before), "undone: {intent}");
+        behind.extend(told.behind(&mut f, &format!("undone {intent}")));
+        told.steps(&mut f, "redo");
+        assert!(same(&f, &after), "done again: {intent}");
+        behind.extend(told.behind(&mut f, &format!("redone {intent}")));
+        told.steps(&mut f, "undo");
+        behind.extend(told.behind(&mut f, &format!("undone again {intent}")));
+    }
+    assert!(
+        behind.is_empty(),
+        "{} behind:\n{}",
+        behind.len(),
+        behind.join("\n")
+    );
+}
+
+/// **A step asked for in a roll's window is heard by the multitrack it goes
+/// through**, and by nothing else: the level put back is one set, and the roll
+/// is told the version alone.
+#[test]
+fn a_step_from_a_roll_is_heard_by_the_multitrack() {
+    let mut f = opened();
+    let sequence = f.editor().sequence(SourceId(2)).expect("held").clone();
+    let opened: Value = serde_json::from_str(&f.editing.open_notes_in(
+        f.member,
+        "sequence:2",
+        sequence,
+        r#"{"rate": 48000.0}"#,
+    ))
+    .unwrap();
+    let roll = opened["member"].as_u64().unwrap() as MemberId;
+    for call in [
+        json!({"verb": "window", "widget": 180}),
+        json!({"verb": "sync", "window": 179}),
+    ] {
+        call_json(
+            &mut f.editing,
+            &json!({"verb": "member", "member": roll, "call": call}).to_string(),
+        );
+    }
+    f.editing.sound_again(&[f.member], &mut f.ids);
+    for by_script in [false, true] {
+        edit(
+            &mut f,
+            json!({"intent": "setparameters", "values": {"track/36/gain": 0.25}}),
+        );
+        OPS.take();
+        TAKES.set(0);
+        let asked = if by_script {
+            json!({"verb": "undo"})
+        } else {
+            json!({"verb": "event", "addr": "/gui_event",
+                "args": [179, 91, f.editing.version, "undo"]})
+        };
+        let ran = f.editing.start(roll, &asked, None, &mut f.disk, &mut f.ids);
+        let level = f.editor().multitrack().tracks[3].level;
+        assert_eq!(level, 1.0, "{ran:?}");
+        let ops = OPS.take();
+        assert_eq!(TAKES.get(), 0);
+        assert!(
+            matches!(ops.as_slice(), [Op::Set { ports, .. }] if ports.len() == 1),
+            "the one set: {ops:?}"
+        );
+        let said = json!(ran.effects).to_string();
+        assert!(!said.contains(r#""notes""#), "no note moved: {said}");
+        assert!(!said.contains("resync"), "the roll as it was: {said}");
+        let id = f.editor().parameter("track/36/gain");
+        assert!(
+            said.contains(&format!(r#""widget":{id}"#)),
+            "the multitrack's window is told: {said}"
+        );
     }
 }
 

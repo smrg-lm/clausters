@@ -1,7 +1,8 @@
 //! The editor's wire decoded into calls before application dispatch.
 use std::collections::HashMap;
 
-use clausters_document::{SourceId, multitrack::Multitrack};
+use clausters_document::SourceId;
+use clausters_document::multitrack::{Multitrack, reach::Reach};
 use clausters_editing::multitrack as projection;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
@@ -167,6 +168,16 @@ impl Call {
     /// Whether this call changes what the window draws.
     pub fn resyncs(&self) -> bool {
         matches!(self, Self::Sync(_))
+    }
+
+    /// **What this call may move of what sounds**: whatever a caller hands
+    /// over or asks to be applied, and nothing for what reads the window or
+    /// sets how it looks.
+    pub fn reach(&self) -> Reach {
+        match self {
+            Self::Sync(_) | Self::Event(_) | Self::Apply(_) => Reach::ALL,
+            _ => Reach::NONE,
+        }
     }
 
     /// Execute using the owner's current history version.

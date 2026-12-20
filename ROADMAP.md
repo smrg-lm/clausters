@@ -171,7 +171,7 @@ its plan; the plan is where its acceptance is read.
 
 - ⬜ **The `Y` track, continued: an edit costs what it changes, for every
   edit** *(`crates/clausters-gui/PLAN.md`, "Y track, continued")*. In its own
-  order, `Y10` to `Y12`, each with what `Y9` measured of it.
+  order, `Y11` and `Y12`, with what `Y9` measured of them.
   Before `Y11`, the apps plan's Future direction "The multitrack editor's
   file in modules", which is the file it works in.
 

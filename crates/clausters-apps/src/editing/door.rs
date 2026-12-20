@@ -182,6 +182,7 @@ pub(crate) fn call_value(editing: &mut Editing, mut request: Value) -> Value {
                             corrections: Vec::new(),
                             freed: Vec::new(),
                             version: editing.version(),
+                            reached: Default::default(),
                         });
                     };
                     Some(target)

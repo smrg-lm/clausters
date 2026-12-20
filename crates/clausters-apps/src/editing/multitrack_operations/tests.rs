@@ -5480,6 +5480,37 @@ fn a_step_of_a_level_costs_that_level() {
     assert!(!said.contains("resync"), "not the window again: {said}");
     assert!(said.contains("0.25"), "the value: {said}");
     assert!(!said.contains("clips"), "and no box: {said}");
+
+    // **and its undo and its redo**, by the window's key and by a script
+    for (seq, verb, value) in [(32, "undo", "0.5"), (33, "redo", "0.25")] {
+        for by_script in [false, true] {
+            if by_script {
+                // the same step again, asked for the other way
+                f.gesture(
+                    39,
+                    seq,
+                    if verb == "undo" { "redo" } else { "undo" },
+                    json!([]),
+                );
+            }
+            OPS.take();
+            let said = if by_script {
+                f.import(json!({ "verb": verb }))
+            } else {
+                f.gesture(39, seq, verb, json!([]))
+            };
+            let ops = OPS.take();
+            assert_eq!((tables(&f), TAKES.get()), (0, 0), "no table and no take");
+            assert!(
+                matches!(ops.as_slice(), [Op::Set { ports, .. }] if ports.len() == 1),
+                "the one set: {ops:?}"
+            );
+            let said = serde_json::to_string(&said.effects).unwrap();
+            assert!(!said.contains("resync"), "not the window again: {said}");
+            assert!(said.contains(value), "the value: {said}");
+            assert!(!said.contains("clips"), "and no box: {said}");
+        }
+    }
     // the points as the window has them, one of one curve moved
     let mut every = f.editor().picture(40)["points"].as_array().unwrap().clone();
     let moved = curves[3].to_string();

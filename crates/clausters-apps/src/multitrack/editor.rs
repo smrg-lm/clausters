@@ -791,6 +791,7 @@ enum Drawn {
 
 /// **What a window shows before an edit** that it will not draw by itself
 /// ([`MultitrackEditor::moved_since`]).
+#[derive(Debug)]
 struct Shown {
     /// The multitrack's props the edit reaches.
     picture: Option<Map<String, Value>>,
@@ -798,6 +799,16 @@ struct Shown {
     marks: Option<Map<String, Value>>,
     /// What every parameter is worth.
     worths: Vec<crate::parameters::Worth>,
+}
+
+/// **A step of the history as it landed** ([`MultitrackEditor::apply_step`]),
+/// until every structure it goes through took it.
+#[derive(Debug)]
+pub(crate) struct Walked {
+    /// What it reaches.
+    pub(crate) reach: Reach,
+    /// What the window showed before it, where that is not its whole picture.
+    shown: Option<Shown>,
 }
 
 /// What an unsaved reading was read at ([`MultitrackEditor::unsaved_at`]).
@@ -2767,12 +2778,17 @@ impl MultitrackEditor {
     /// **The payloads of one history step, as one**: all of them or none,
     /// through the same door a gesture lands by (`domain::land_multitrack`), so
     /// an undo never leaves a multitrack half of the way back. One [`Applied`]
-    /// per payload that moved anything; none when the step was refused.
-    pub fn apply_step(&mut self, payloads: &[Value]) -> Vec<Applied> {
+    /// per payload that moved anything; none when the step was refused. With
+    /// them what it reaches, for [`walked`](Self::walked) to say.
+    pub(crate) fn apply_step(&mut self, payloads: &[Value]) -> (Vec<Applied>, Walked) {
         self.gestures.interrupted();
         let loads: Vec<Opaque> = payloads.iter().cloned().map(Opaque).collect();
+        let reach = self.reach_of(loads.iter());
+        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach));
         let gesture = domain::land_multitrack(&mut self.multitrack(), &loads);
-        gesture
+        // what a snap made of it is only known once it landed
+        let reach = reach.with(self.reach_of(gesture.pairs.iter().map(|pair| &pair.forward)));
+        let applied = gesture
             .pairs
             .iter()
             .map(|pair| {
@@ -2785,7 +2801,22 @@ impl MultitrackEditor {
                     minted,
                 }
             })
-            .collect()
+            .collect();
+        (applied, Walked { reach, shown })
+    }
+
+    /// **What the window is corrected with after a step**, as
+    /// [`apply_step`](Self::apply_step) left it: the few props that moved, or
+    /// the whole of it ([`resync_all`](Self::resync_all)) where the step
+    /// reached its picture.
+    pub(crate) fn walked(&mut self, walked: Walked, version: i64) -> Answer {
+        match walked.shown {
+            Some(shown) if !walked.reach.picture => {
+                let corrections = self.moved_since(shown, Drawn::Owner, walked.reach);
+                conversation::answer(0, version, None, corrections)
+            }
+            _ => self.resync_all(version),
+        }
     }
 
     /// **Every widget of the window, corrected**, with nothing to retire -- what

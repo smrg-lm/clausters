@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 
 use clausters_document::history::{Direction, Entry, History, Step, StructureId};
 use clausters_document::multitrack::edit::MULTITRACK;
+use clausters_document::multitrack::reach::Reach;
 use clausters_document::{Opaque, SourceId};
 use clausters_editing::conversation::Answer;
 
@@ -65,6 +66,7 @@ mod multitrack_operations;
 mod multitrack_renders;
 mod multitrack_runs;
 mod multitrack_walks;
+mod reached;
 mod roll_runs;
 
 pub use caller::{Caller, PluginTold, Raised, Ran, Render};
@@ -386,6 +388,9 @@ pub struct Stepped {
     pub freed: Vec<Freed>,
     /// The version after the step.
     pub version: i64,
+    /// What it reached, for what sounds to be made again.
+    #[serde(skip)]
+    pub(crate) reached: reached::Reached,
 }
 
 /// Which undo order a member is taken into.
@@ -1636,6 +1641,7 @@ impl Editing {
             corrections: Vec::new(),
             freed: Vec::new(),
             version: self.version,
+            reached: reached::Reached::default(),
         };
         let targets: Vec<_> = self
             .services
@@ -1664,6 +1670,8 @@ impl Editing {
         // the step is kept, so a structure that refuses its legs puts back
         // the ones the step already went through.
         let mut kept: Vec<(usize, Kept)> = Vec::new();
+        // what each multitrack's window is corrected with, once it is
+        let mut walks: Vec<(usize, multitrack::Walked)> = Vec::new();
         let mut refused = false;
         let mut applied = false;
         for (structure, payloads) in &walked.legs {
@@ -1688,7 +1696,17 @@ impl Editing {
                             continue;
                         };
                         kept.push((id, Kept::Multitrack(target, Box::new(before))));
-                        for done in result {
+                        let (landed, walk) = result;
+                        // **one that shares the multitrack a window before it
+                        // put back** moved nothing, and is drawn whole
+                        let reach = if landed.is_empty() {
+                            Reach::ALL
+                        } else {
+                            walk.reach
+                        };
+                        out.reached.multitracks.push((member, reach));
+                        walks.push((id, walk));
+                        for done in landed {
                             stepped = true;
                             out.effects.push(Effect::Multitrack {
                                 member,
@@ -1789,6 +1807,7 @@ impl Editing {
                 refused = true;
                 break;
             }
+            out.reached.others |= !self.is_multitrack(*structure);
             applied |= stepped;
         }
         if refused || !applied {
@@ -1802,15 +1821,57 @@ impl Editing {
                 Direction::Redo => Direction::Undo,
             });
             out.effects.clear();
+            out.reached = reached::Reached::default();
             out.reason = Some(format!("{label}: nothing here can put that edit back"));
             return out;
         }
         self.version += 1;
         out.stepped = true;
         out.version = self.version;
-        out.corrections = self.corrections(None, None);
+        out.corrections = if out.reached.whole() {
+            self.corrections(None, None)
+        } else {
+            self.walked(walks)
+        };
         out.freed = self.release();
         out
+    }
+
+    /// Whether `structure` is a multitrack's, by the windows over it.
+    fn is_multitrack(&self, structure: StructureId) -> bool {
+        self.seats.iter().enumerate().any(|(id, seat)| {
+            matches!(seat.member, Member::Multitrack(_))
+                && (seat.structure == structure
+                    || self
+                        .services
+                        .histories
+                        .object_for(id as MemberId, structure)
+                        .is_some())
+        })
+    }
+
+    /// **What every window is told of a step that reached no whole picture**:
+    /// the multitracks it went through what moved, and the others where the
+    /// version is.
+    fn walked(&mut self, walks: Vec<(usize, multitrack::Walked)>) -> Vec<Corrected> {
+        let version = self.version;
+        let mut said: std::collections::HashMap<usize, Answer> = Default::default();
+        for (id, walk) in walks {
+            if let Some(Member::Multitrack(editor)) = self.seats.get_mut(id).map(|s| &mut s.member)
+            {
+                said.insert(id, editor.walked(walk, version));
+            }
+        }
+        (0..self.seats.len())
+            .filter(|id| self.member_window(*id as MemberId).is_some())
+            .map(|id| Corrected {
+                member: id as MemberId,
+                answer: match said.remove(&id) {
+                    Some(answer) if answer != Answer::Silent => answer,
+                    _ => self.at_version(),
+                },
+            })
+            .collect()
     }
 
     /// What every member's window but `except` is corrected with; with `only`,
@@ -1822,6 +1883,7 @@ impl Editing {
         only: Option<StructureId>,
     ) -> Vec<Corrected> {
         let version = self.version;
+        let told = self.at_version();
         let mut out = Vec::new();
         let shown: Vec<bool> = (0..self.seats.len())
             .map(|id| self.member_window(id as MemberId).is_some())
@@ -1837,11 +1899,7 @@ impl Editing {
                 }
                 out.push(Corrected {
                     member,
-                    answer: Answer::Ack {
-                        seq: 0,
-                        doc_version: version,
-                        reason: None,
-                    },
+                    answer: told.clone(),
                 });
                 continue;
             }

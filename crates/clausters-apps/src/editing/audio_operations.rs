@@ -614,6 +614,7 @@ impl Editing {
             corrections: Vec::new(),
             freed: Vec::new(),
             version: self.version,
+            reached: Default::default(),
         })
     }
 
@@ -626,6 +627,7 @@ impl Editing {
             corrections: Vec::new(),
             freed: Vec::new(),
             version: self.version,
+            reached: Default::default(),
         }
     }
 
