@@ -3487,7 +3487,7 @@ impl MultitrackEditor {
             corrections.extend(self.panels_reached(reach));
             return (None, corrections);
         }
-        // a link's members and a snap are only known once it landed
+        // what a snap made of it is only known once it landed
         let reach = reach.with(self.reach_of(gesture.pairs.iter().map(|pair| &pair.forward)));
         out.reach = reach;
         // what a join minted is learned only once the join stands, and

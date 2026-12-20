@@ -13,6 +13,7 @@ use clausters_core::graphs::mixer;
 
 use super::edit::MultitrackIntent;
 use super::effects::{ChainOwner, effect_of};
+use super::links::restated;
 use super::parameters::Parameter;
 use super::target::CurveTarget;
 use super::{Automation, Multitrack};
@@ -107,9 +108,11 @@ impl Reach {
     }
 
     /// **What `intent` reaches of `multitrack`**, which holds what it names: as
-    /// it stands before the edit or after it.
+    /// it stands before the edit or after it. What a link carries it to is
+    /// reached with it ([`restated`]).
     pub fn of(intent: &MultitrackIntent, multitrack: &Multitrack) -> Self {
-        match intent {
+        let carried = restated(multitrack, intent);
+        match carried.as_ref().unwrap_or(intent) {
             MultitrackIntent::SetParameters { values } => values
                 .keys()
                 .map(|parameter| Self::of_value(parameter, multitrack))
@@ -120,7 +123,8 @@ impl Reach {
                     .any(|region| region.automation.iter().any(|c| c.id == *automation));
                 Self {
                     regions: of_region,
-                    notes: of_region,
+                    // a box's curve is its strip's, after its notes
+                    notes: false,
                     chains: false,
                     timeline: false,
                     ..Self::ALL
@@ -163,7 +167,8 @@ impl Reach {
         Self {
             plan: true,
             regions: region && strip,
-            notes: mute || (region && strip),
+            // which of its messages a silenced box places, and nothing else
+            notes: mute,
             levels: region && strip,
             properties: region && strip,
             points: rests || (region && strip),
