@@ -1457,7 +1457,7 @@ of `Y11` is worth doing. `Y12` depends on neither.
   list does not say it any more. And two reaches were wider than what they
   change: a box's curve, its level and its pan made its notes again.
 
-- ⬜ **`Y9`: the edits that are not a value, measured.** Only a step of a level
+- ✅ **`Y9`: the edits that are not a value, measured.** Only a step of a level
   has been. Over the session of `the_time_a_step_of_a_level_takes` (eight
   tracks, fifty regions each, curves on seven), native in release and in a
   page: a step of a box's move, of its trim and of a note's drag, its let-go,
@@ -1470,6 +1470,74 @@ of `Y11` is worth doing. `Y12` depends on neither.
 
   **Done when** the numbers are in this entry, with what of `Y11` they leave
   worth doing, and what they do not.
+
+  **As it landed (2026-12-20).** The native measures are
+  `editing/multitrack_operations/tests/costs.rs` in `clausters-apps`. They
+  time the applications alone: the engine takes its orders and plays nothing,
+  no take is read from a disk and no window draws, which a script's edit and
+  an undo leave to the host. Medians in milliseconds, in release; three runs
+  agree within a few hundredths, within half of one on the widest.
+
+  | | 8 tracks of 1 box | 8 of 50 | 80 of 50 |
+  | --- | --- | --- | --- |
+  | a step of a level | 0.19 | 0.29 | 2.25 |
+  | a box moved, let go of | 1.4 | 4.0 | 53 |
+  | a box trimmed, let go of | 1.4 | 4.1 | 56 |
+  | a box moved by a script | 0.08 | 0.23 | 2.9 |
+  | a verb, a box muted | 1.3 | 4.4 | 42 |
+  | undo of a level | 0.87 | 2.0 | 23 |
+  | undo of a box moved | 0.92 | 2.1 | 24 |
+  | *the picture, made once* | 0.26 | 0.94 | 13 |
+  | *the sound, made whole* | 0.07 | 0.21 | 2.8 |
+
+  A note let go of in a roll over a box of 50, 500 and 5000 notes: 2.2, 6.3 and
+  67 ms, and its undo 2.7, 8.3 and 71.
+
+  **A drag has no step to measure here.** A box, an edge and a note follow the
+  hand in the host and are reported once, as it lets go. A step is a frame: the
+  parts of the window it draws take 0.22 ms of the host over 32 tracks of 24
+  boxes, where a whole frame takes 0.40.
+
+  **In a page** under Firefox, the session of 8 tracks of 50, what is asked of
+  the window and the question that waits for it: a level by a script 67 ms, a
+  box by a script 138, a box let go of by a hand 109, an undo of either 113, a
+  verb 100. The question alone is 33, and the rest falls near multiples of it:
+  what a page waits for is turns between its threads, not the work.
+
+  **A window**, as a share of one core, the same session on the screen:
+
+  | | at rest | playing |
+  | --- | --- | --- |
+  | the host: all of it | 15% | 41% |
+  | -- its audio callback | 10% | 21% |
+  | -- its window's thread | 2.6% | 14% |
+  | the page: all of Firefox | 34% | 93% |
+  | -- its audio thread | 23% | 31% |
+  | -- the page's own thread | 5% | 23% |
+
+  At rest the window draws no frame; playing, 60 a second of the live layers
+  alone, at 1.2 ms each. Most of what is spent at rest is the audio engine's,
+  over tracks that play nothing.
+
+  **What it says of `Y10` and `Y11`.**
+  - `Y10` is worth doing as it is written: an undo of a level takes seven times
+    what the level does, and ten on the large session.
+  - Of `Y11`, the picture and what reads the report, and only for a large
+    session: 4 ms once per gesture is not felt, 53 is. Of those 53, the picture
+    made twice is 26 and the report read 11; the sound, the plan and the list of
+    every take included, is 3, so the plan by track and the takes by track are
+    not worth their tables.
+  - The report is read by looking each box up among all of them
+    (`picture::read`, `find_region`): ten times the boxes take 22 times as long.
+  - A list prop that states only some of its boxes is not worth a change of the
+    protocol: what a page waits for is the turns.
+
+  **A correction.** The native figures of a step of a level recorded with `Y7`,
+  2.43 ms before that work and 0.054 after, were taken over an almost empty
+  multitrack: the edit that made the session was refused, for a curve of a mute
+  that did not step, and the test did not look. Over the session it meant to
+  make they are **150 ms and 0.29 ms**. The measures now fail when the session
+  is not made. The page's figures of then were over the right one.
 
 - ⬜ **`Y10`: a step of the history says what it reaches.** An undo, a redo
   and a verb of the window make the plan whole, read every take and draw again
@@ -1492,28 +1560,27 @@ of `Y11` is worth doing. `Y12` depends on neither.
   (`a_step_of_a_level_costs_that_level`).
 
 - ⬜ **`Y11`: a box moved costs that box.** A move, a trim and a fade change
-  one region, and at each one the multitrack is copied
-  (`MultitrackPlayback::sync_fed`), the plan is made for every track, every
-  track's regions are read, and the whole picture of the window is made twice
-  to find what moved (`MultitrackEditor::reached`). To reach by: the tracks
-  whose regions moved, and the regions.
-  - **The plan** is kept by track, and the ones reached are made again; what
-    is of the whole multitrack (the routing, the silences, where it ends) is
-    made of those.
-  - **The takes** of the tracks reached, read again.
-  - **The picture** of the boxes reached. A list prop is stated whole on the
-    wire; whether one that states only some of its boxes is worth a change of
-    the protocol is `Y9`'s to say.
+  one region, and as the hand lets go the report of every box is read against
+  every box, and the whole picture of the window is made twice to find what
+  moved (`MultitrackEditor::reached`). To reach by: the tracks whose regions
+  moved, and the regions.
+  - **The report** is read with the boxes looked up by their id, once for the
+    list (`picture::read`).
+  - **The picture** of the boxes reached, and what else is made per box at each
+    edit (the names the window was told). A list prop is stated whole on the
+    wire, as it is.
+  - **Not the plan nor the takes by track**: `Y9` measured them at a
+    twentieth of the edit.
 
   A cut, a join, a track added and what else states the tracks whole stay
-  whole unless `Y9` says they matter.
+  whole.
 
   **Depends on** `Y8`, `Y9` and the apps plan's Future direction "The
   multitrack editor's file in modules", since it works in that file.
 
-  **Done when** a step of a move reads the take of its track and no other,
-  its work is the same with ten times the tracks, and the number is beside
-  `Y9`'s.
+  **Done when** a box let go of makes the picture of the boxes it moved,
+  what it takes beside reading the report is the same with ten times the
+  tracks, and the number is beside `Y9`'s.
 
 - ⬜ **`Y12`: a roll in a page follows its edits as the multitrack does.** A
   change a page makes to a sequence open in a window is answered by the whole

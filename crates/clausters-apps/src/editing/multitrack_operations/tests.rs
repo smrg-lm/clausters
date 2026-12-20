@@ -7,6 +7,7 @@ use clausters_document::{Document, Lifetime, file::Source};
 use clausters_editing::apply::{Applier, Endpoint, Medium, Step};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod costs;
 mod reaches;
 
 thread_local! {
@@ -5489,67 +5490,6 @@ fn a_step_of_a_level_costs_that_level() {
     assert_eq!((tables(&f), TAKES.get()), (1, 0), "that curve's table");
     let buffers = ops.iter().filter(|op| matches!(op, Op::Buffer { .. }));
     assert_eq!(buffers.count(), 1, "{ops:?}");
-}
-
-/// The time a step of a level takes over eight tracks of ten minutes with four
-/// curves each, from the host's message to its answer.
-#[test]
-#[ignore = "a measurement: run in release with --ignored --nocapture"]
-fn the_time_a_step_of_a_level_takes() {
-    let mut f = Fixture::at_rate(48_000.0);
-    let measured = f.open("measured", 1);
-    f.land(measured.run, Ok(()));
-    f.windowed(true);
-    for seq in 0..8 {
-        let items = json!([{"source": 1, "seconds": 0.1}]);
-        f.drop(seq + 1, "sources", items, json!({"at": 0.0, "track": null}));
-    }
-    let mut tracks = f.editor().multitrack().tracks.clone();
-    let mut fresh = clausters_document::multitrack::ids::fresh(&f.editor().multitrack());
-    let region = tracks[1].take_lanes[0].regions[0].clone();
-    for track in &mut tracks {
-        for k in 0..50 {
-            let mut copy = region.clone();
-            copy.id = clausters_document::NodeId(fresh);
-            copy.position = clausters_document::timebase::Second(1.0 + f64::from(k));
-            fresh += 1;
-            track.take_lanes[0].regions.push(copy);
-        }
-        for port in ["pan", "width", "gain", "mute"] {
-            let mut curve = clausters_document::multitrack::Automation::new(
-                clausters_document::NodeId(fresh),
-                clausters_document::Opaque(json!({ "port": port })),
-            );
-            fresh += 1;
-            curve.points = (0..10)
-                .map(|k| clausters_document::Point {
-                    at: clausters_document::timebase::Second(60.0 * f64::from(k)),
-                    value: 0.0,
-                    data: clausters_document::Opaque::none(),
-                })
-                .collect();
-            track.automation.push(curve);
-        }
-    }
-    tracks[0].automation.clear();
-    let gain = format!("track/{}/gain", tracks[0].id.0);
-    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
-    f.gesture(39, 20, "toggle_panel:mixer", json!([]));
-    let id = f.editor().parameter(&gain);
-    f.gesture(id, 30, "begin", json!([7]));
-    let mut took: Vec<f64> = (1..=200)
-        .map(|k| {
-            let value = f64::from(k) / 250.0;
-            let from = std::time::Instant::now();
-            f.gesture(id, 30, &value.to_string(), json!([value]));
-            from.elapsed().as_secs_f64() * 1e3
-        })
-        .collect();
-    took.sort_by(f64::total_cmp);
-    println!(
-        "a step: median {:.3} ms, 95% {:.3} ms",
-        took[100], took[190]
-    );
 }
 
 /// **A parameter's value is stated once, under its own id**: every control of
