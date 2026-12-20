@@ -472,7 +472,7 @@ impl Multitrack {
                     &format!("{CURVE}:{owner}:{}", port.name),
                 )
             });
-        // and each control of its effects, starting at its value
+        // and each control of its effects
         let effects = self
             .fx_ports
             .iter()
@@ -480,7 +480,7 @@ impl Multitrack {
             .map(|fx| {
                 Entry::action(
                     &format!("Add {} Curve", fx.label),
-                    &format!("{CURVE}:{owner}:{}:{}", fx.port, fx.value),
+                    &format!("{CURVE}:{owner}:{}", fx.port),
                 )
             });
         strip.chain(effects).collect()
@@ -497,19 +497,13 @@ impl Multitrack {
             }
             // **A curve asked for**: the owner makes it, as it makes a track,
             // and answers with the picture that holds it.
-            // An effect's control carries the value its curve starts at.
             CURVE => {
-                let mut parts = rest.splitn(3, ':');
-                let (owner, port) = (parts.next()?, parts.next()?);
-                let mut message = vec![
+                let (owner, port) = rest.split_once(':')?;
+                Some(Events::message(vec![
                     OscType::String(CURVE.into()),
                     OscType::String(owner.to_string()),
                     OscType::String(port.to_string()),
-                ];
-                if let Some(value) = parts.next().and_then(|v| v.parse::<f64>().ok()) {
-                    message.push(OscType::Double(value));
-                }
-                Some(Events::message(message))
+                ]))
             }
             ADD_TRACK => {
                 let at = rest

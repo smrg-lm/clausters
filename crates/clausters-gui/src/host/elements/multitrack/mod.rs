@@ -1283,6 +1283,4 @@ pub(super) struct FxPort {
     pub(super) port: String,
     /// What the menu calls it.
     pub(super) label: String,
-    /// What its curve starts at.
-    pub(super) value: f64,
 }

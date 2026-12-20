@@ -506,7 +506,7 @@ pub(super) fn parse_pairs(
 /// `"#rrggbbaa"`. A color that does not parse is dropped, and the box is
 /// drawn in the theme's.
 /// The `targets` prop: flat `curve port` pairs, as a map by curve name.
-/// The `fx_ports` prop: flat `owner port label value` quadruples.
+/// The `fx_ports` prop: flat `owner port label` triples.
 pub(super) fn parse_fx_ports(value: Option<&Value>) -> Vec<super::FxPort> {
     let Some(value) = value else {
         return Vec::new();
@@ -518,7 +518,7 @@ pub(super) fn parse_fx_ports(value: Option<&Value>) -> Vec<super::FxPort> {
         return Vec::new();
     };
     items
-        .as_chunks::<4>()
+        .as_chunks::<3>()
         .0
         .iter()
         .filter_map(|row| {
@@ -526,7 +526,6 @@ pub(super) fn parse_fx_ports(value: Option<&Value>) -> Vec<super::FxPort> {
                 owner: row[0].as_str()?.to_string(),
                 port: row[1].as_str()?.to_string(),
                 label: row[2].as_str()?.to_string(),
-                value: row[3].as_f64()?,
             })
         })
         .collect()

@@ -3216,7 +3216,7 @@ fn a_curve_s_row_turns_it_off_and_removes_it() {
 
 /// **A control of an owner's effect is a curve target too**: the menu
 /// offers it beside the strip's ports until a curve drives it, and the pick
-/// asks the owner for it with the value its curve starts at.
+/// asks the owner for it, which knows the value its curve starts at.
 #[test]
 fn the_menu_offers_a_curve_over_an_effect_s_control() {
     let mut mt = from_props(&props(
@@ -3225,9 +3225,9 @@ fn the_menu_offers_a_curve_over_an_effect_s_control() {
             "curves": ["5", "noise", "gain", 0.0, 1.0, 40],
             "points": ["5", 0, 1.0, 1, 0.0],
             "targets": ["5", "gain"],
-            "fx_ports": ["noise", "fx/2/freq", "darken freq", 600.0,
-                         "noise", "fx/2/q", "darken q", 0.7,
-                         "a", "fx/1/room", "verb room", 0.5]}"#,
+            "fx_ports": ["noise", "fx/2/freq", "darken freq",
+                         "noise", "fx/2/q", "darken q",
+                         "a", "fx/1/room", "verb room"]}"#,
     ));
     let offers = |mt: &Multitrack| -> Vec<String> {
         mt.curve_offers(&mt.curves, "noise")
@@ -3236,12 +3236,9 @@ fn the_menu_offers_a_curve_over_an_effect_s_control() {
             .filter(|verb| verb.contains("fx/"))
             .collect()
     };
-    assert_eq!(
-        offers(&mt),
-        ["curve:noise:fx/2/freq:600", "curve:noise:fx/2/q:0.7"]
-    );
+    assert_eq!(offers(&mt), ["curve:noise:fx/2/freq", "curve:noise:fx/2/q"]);
     let asked = mt
-        .commanded("curve:noise:fx/2/freq:600")
+        .commanded("curve:noise:fx/2/freq")
         .expect("taken")
         .into_messages();
     assert_eq!(
@@ -3250,7 +3247,6 @@ fn the_menu_offers_a_curve_over_an_effect_s_control() {
             OscType::String("curve".into()),
             OscType::String("noise".into()),
             OscType::String("fx/2/freq".into()),
-            OscType::Double(600.0),
         ]]
     );
     // a curve driving it takes it off the menu
@@ -3264,7 +3260,7 @@ fn the_menu_offers_a_curve_over_an_effect_s_control() {
         "targets",
         &serde_json::json!(["5", "gain", "6", "fx/2/freq"])
     ));
-    assert_eq!(offers(&mt), ["curve:noise:fx/2/q:0.7"]);
+    assert_eq!(offers(&mt), ["curve:noise:fx/2/q"]);
 }
 
 /// **A mute's curve only steps**: the `targets` prop says which port a curve

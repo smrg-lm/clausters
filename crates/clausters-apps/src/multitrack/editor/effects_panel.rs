@@ -99,11 +99,11 @@ impl MultitrackEditor {
     }
 
     /// **The controls of the tracks' and the boxes' effects a curve may
-    /// drive**, as flat `owner port label value` quadruples (`port` is
-    /// `fx/<id>/<control>`, `value` the effect's or the def's): what the
-    /// menu over a track or a box offers a curve over beside its strip's
-    /// ports. The catalog says what controls a def has, so a def it does not
-    /// hold offers none.
+    /// drive**, as flat `owner port label` triples (`port` is
+    /// `fx/<id>/<control>`): what the menu over a track or a box offers a
+    /// curve over beside its strip's ports. The catalog says what controls a
+    /// def has, so a def it does not hold offers none. What each is worth is
+    /// not said, so a value that moves leaves the menu as it is.
     pub(super) fn fx_ports(&self) -> Value {
         let multitrack = self.multitrack();
         let mut rows = Vec::new();
@@ -114,11 +114,6 @@ impl MultitrackEditor {
                     if !control.editable() || control.name == "in" || control.name == "out" {
                         continue;
                     }
-                    let value = effect
-                        .values
-                        .get(&control.name)
-                        .copied()
-                        .unwrap_or(control.default);
                     let label = control
                         .label
                         .clone()
@@ -127,7 +122,6 @@ impl MultitrackEditor {
                         json!(owner.0.to_string()),
                         json!(format!("fx/{}/{}", effect.id, control.name)),
                         json!(format!("{name} {label}")),
-                        json!(value),
                     ]);
                 }
             }
@@ -139,6 +133,24 @@ impl MultitrackEditor {
             }
         }
         Value::Array(rows)
+    }
+
+    /// **The value a curve over the control `port` of `owner` stands at**
+    /// where the effect leaves it at its def's, which only the catalog
+    /// knows; `None` for a port of no effect's.
+    pub(super) fn control_default(&self, owner: NodeId, port: &str) -> Option<f64> {
+        let (effect, control) = port.strip_prefix("fx/")?.split_once('/')?;
+        let effect: u64 = effect.parse().ok()?;
+        let multitrack = self.multitrack();
+        let chain = multitrack
+            .chain(ChainOwner::Track(owner))
+            .or_else(|| multitrack.chain(ChainOwner::Region(owner)))?;
+        let def = &chain.iter().find(|e| e.id == effect)?.def;
+        self.fx
+            .controls_of(def)
+            .into_iter()
+            .find(|c| c.name == control)
+            .map(|c| c.default)
     }
 
     /// **Whose chain the panel shows**, and what it is called: the master,
