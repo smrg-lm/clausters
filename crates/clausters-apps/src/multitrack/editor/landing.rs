@@ -8,6 +8,9 @@
 //! window did not draw is told whole ([`Drawn`]).
 
 use super::*;
+use clausters_document::NodeId;
+use clausters_document::multitrack::reach;
+use std::collections::BTreeSet;
 
 /// What a multitrack editor is put back to when a step it took part in is
 /// refused elsewhere ([`MultitrackEditor::before_step`]).
@@ -42,12 +45,25 @@ pub(super) enum Drawn {
 /// ([`MultitrackEditor::moved_since`]).
 #[derive(Debug)]
 struct Shown {
-    /// The multitrack's props the edit reaches.
-    picture: Option<Map<String, Value>>,
+    /// The multitrack's props the edit reaches, where its widget is drawn.
+    picture: Option<Pictured>,
     /// The ruler's marks, where it reaches them.
     marks: Option<Map<String, Value>>,
-    /// What every parameter is worth.
+    /// What every parameter it reaches is worth.
     worths: Vec<crate::parameters::Worth>,
+}
+
+/// **What is kept of the multitrack's picture**, to say what an edit moved of it.
+#[derive(Debug)]
+enum Pictured {
+    /// All of what the window does not draw by itself.
+    Whole(Map<String, Value>),
+    /// The props the edit may move, as they are read of the tracks it reaches
+    /// and of no other (`clausters_editing::multitrack::traces`).
+    Reached {
+        tracks: BTreeSet<NodeId>,
+        traces: Vec<(&'static str, Value)>,
+    },
 }
 
 /// **A step of the history as it landed** ([`MultitrackEditor::apply_step`]),
@@ -99,7 +115,8 @@ impl MultitrackEditor {
         self.gestures.interrupted();
         let loads: Vec<Opaque> = payloads.iter().cloned().map(Opaque).collect();
         let reach = self.reach_of(loads.iter());
-        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach));
+        let shown =
+            (!reach.picture).then(|| self.shown(Drawn::Owner, reach, self.tracks_of(loads.iter())));
         let gesture = domain::land_multitrack(&mut self.multitrack(), &loads);
         // what a snap made of it is only known once it landed
         let reach = reach.with(self.reach_of(gesture.pairs.iter().map(|pair| &pair.forward)));
@@ -162,7 +179,7 @@ impl MultitrackEditor {
         // **What it reaches**, which is all that is drawn, and made, again
         let loads: Vec<Opaque> = payloads.into_iter().map(Opaque).collect();
         let reach = self.reach_of(loads.iter());
-        let shown = self.shown(drawn, reach);
+        let shown = self.shown(drawn, reach, self.tracks_of(loads.iter()));
         // **The gesture lands whole or not at all**
         // (`domain::land_multitrack`): an edit of it refused leaves the
         // multitrack as it was, and the window is handed back what it should
@@ -177,10 +194,16 @@ impl MultitrackEditor {
         // and what a hand drew over of the multitrack
         if !moved {
             let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
-            if let (Drawn::Hand, Some(before), Some(id)) = (drawn, shown.picture, self.widget) {
+            if let (Drawn::Hand, Some(id)) = (drawn, self.widget) {
+                let props = match shown.picture {
+                    Some(Pictured::Whole(stands)) => stands,
+                    _ => self.over_sources(|multitrack, look, lanes| {
+                        projection::said(multitrack, look, lanes, &narrow(drawn, reach))
+                    }),
+                };
                 corrections.push(Correction {
                     widget: i64::from(id),
-                    props: Value::Object(before),
+                    props: Value::Object(props),
                 });
             }
             corrections.extend(self.panels_reached(reach));
@@ -236,7 +259,8 @@ impl MultitrackEditor {
         Vec<Correction>,
     ) {
         let reach = Reach::of(intent, &self.multitrack());
-        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach));
+        let tracks = reach::tracks(intent, &self.multitrack());
+        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach, tracks));
         let applied =
             clausters_document::multitrack::handle::apply(&mut self.multitrack(), intent, inverse);
         let corrections = match shown {
@@ -247,12 +271,19 @@ impl MultitrackEditor {
     }
 
     /// **What the window will not draw by itself** of what `reach` reaches, as
-    /// it is before an edit: [`Self::moved_since`] says what moved.
-    fn shown(&self, drawn: Drawn, reach: Reach) -> Shown {
+    /// it is before an edit of `tracks`: [`Self::moved_since`] says what moved.
+    fn shown(&self, drawn: Drawn, reach: Reach, tracks: BTreeSet<NodeId>) -> Shown {
+        let picture = self.widget.map(|id| {
+            if reach.picture {
+                return Pictured::Whole(self.undrawn(id, drawn));
+            }
+            let traces = self.traces(&narrow(drawn, reach), &tracks);
+            Pictured::Reached { tracks, traces }
+        });
         Shown {
-            picture: self.widget.map(|id| self.reached(id, drawn, reach)),
+            picture,
             marks: reach.timeline.then(|| self.ruler_marks()),
-            worths: self.worths(),
+            worths: self.worths(reach),
         }
     }
 
@@ -274,25 +305,31 @@ impl MultitrackEditor {
         // sends the whole picture after this turn, these props with it, and a
         // second push here would only repeat them.
         let resent = reach.picture && self.told.as_ref().is_some_and(|told| *told != self.names());
-        let mut corrections = self.parameters_moved(&worths);
-        let picture = match (resent, before, self.widget) {
-            (false, Some(before), Some(id)) => {
-                let mut after = self.reached(id, drawn, reach);
-                // of a narrow edit, the props that moved and no other
-                if !reach.picture {
-                    after.retain(|key, value| before.get(key) != Some(value));
-                }
-                let unmoved = after.is_empty();
-                if unmoved || after == before {
-                    Vec::new()
-                } else {
-                    vec![Correction {
-                        widget: i64::from(id),
-                        props: Value::Object(after),
-                    }]
-                }
+        let mut corrections = self.parameters_moved(&worths, reach);
+        let picture = match (before, self.widget) {
+            (Some(before), Some(id)) if !resent => {
+                let props = match before {
+                    // of a narrow edit, the props that moved and no other
+                    Pictured::Reached { tracks, traces } if !reach.picture => {
+                        let after = self.traces(&narrow(drawn, reach), &tracks);
+                        self.over_sources(|multitrack, look, lanes| {
+                            projection::moved(multitrack, look, lanes, &traces, &after)
+                        })
+                    }
+                    before => {
+                        let after = self.undrawn(id, drawn);
+                        match before {
+                            Pictured::Whole(before) if before == after => Map::new(),
+                            _ => after,
+                        }
+                    }
+                };
+                (!props.is_empty()).then(|| Correction {
+                    widget: i64::from(id),
+                    props: Value::Object(props),
+                })
             }
-            _ => Vec::new(),
+            _ => None,
         };
         corrections.extend(picture);
         // the markers and the sections the ruler names, when the edit moved
@@ -317,23 +354,47 @@ impl MultitrackEditor {
             .fold(Reach::NONE, Reach::with)
     }
 
-    /// **What the multitrack's widget shows of what `reach` reaches**: the
-    /// whole of what the window does not draw by itself, or the few props a
-    /// value is in.
-    fn reached(&self, widget: i32, drawn: Drawn, reach: Reach) -> Map<String, Value> {
+    /// The tracks edits written as `payloads` reach ([`reach::tracks`]).
+    fn tracks_of<'a>(&self, payloads: impl Iterator<Item = &'a Opaque>) -> BTreeSet<NodeId> {
+        let multitrack = self.multitrack();
+        payloads
+            .filter_map(clausters_document::multitrack::edit::intent_of)
+            .flat_map(|intent| reach::tracks(&intent, &multitrack))
+            .collect()
+    }
+
+    /// **The whole of what the window does not draw by itself** of the
+    /// multitrack's widget.
+    fn undrawn(&self, widget: i32, drawn: Drawn) -> Map<String, Value> {
         match drawn {
-            _ if !reach.picture => {
-                let table = self.sources_table();
-                let look = Look {
-                    rate: self.rate,
-                    sources: &table,
-                    policies: Default::default(),
-                };
-                projection::reached(&self.multitrack(), &look, reach)
-            }
             Drawn::Hand => self.derived(widget),
             Drawn::Owner => self.picture(widget),
         }
+    }
+
+    /// What the props `names` say of `tracks`.
+    fn traces(
+        &self,
+        names: &[&'static str],
+        tracks: &BTreeSet<NodeId>,
+    ) -> Vec<(&'static str, Value)> {
+        self.over_sources(|multitrack, look, lanes| {
+            projection::traces(multitrack, look, lanes, names, tracks)
+        })
+    }
+
+    /// The multitrack, how it is looked at and the tracks whose take lanes
+    /// are shown, handed to `f`.
+    fn over_sources<T>(&self, f: impl FnOnce(&Multitrack, &Look<'_>, &[NodeId]) -> T) -> T {
+        // read before the multitrack is held, since it reads it too
+        let lanes = self.lanes_shown();
+        let table = self.sources_table();
+        let look = Look {
+            rate: self.rate,
+            sources: &table,
+            policies: Default::default(),
+        };
+        f(&self.multitrack(), &look, &lanes)
     }
 
     /// [`Self::panels_corrections`], of the panels `reach` reaches: a value is
@@ -379,27 +440,10 @@ impl MultitrackEditor {
     /// curve regions, which a verb makes and no hand draws.
     fn derived(&self, widget: i32) -> Map<String, Value> {
         let picture = self.picture(widget);
-        // `tracks`: the rows, with whether each one's curves are shown;
-        // `params`: the parameter each header's control shows; `silent`: what
-        // a solo or a mute elsewhere leaves unheard; `folders`, `folder_sums` and `boxless`: what holds which track and
-        // which plays no regions, which a header dragged into a group or out
-        // of one changes by where it lands (`routing::contain_by_place`)
-        [
-            "tracks",
-            "folders",
-            "folder_sums",
-            "boxless",
-            "params",
-            "silent",
-            "layers",
-            "points",
-            "curve_regions",
-            "lanes",
-            "lane_clips",
-        ]
-        .into_iter()
-        .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
-        .collect()
+        DERIVED
+            .iter()
+            .filter_map(|key| Some((key.to_string(), picture.get(*key)?.clone())))
+            .collect()
     }
 
     /// Applies one payload, answering whether it moved anything and the payload
@@ -430,4 +474,34 @@ pub(super) fn minted(payload: &Value) -> Option<Value> {
         .get("source")
         .filter(|s| s.get("id").is_some_and(|id| !id.is_null()))
         .cloned()
+}
+
+/// **The props a hand does not draw of what it moves**. `tracks`: the rows,
+/// with whether each one's curves are shown; `params`: the parameter each
+/// header's control shows; `silent`: what a solo or a mute elsewhere leaves
+/// unheard; `folders`, `folder_sums` and `boxless`: what holds which track and
+/// which plays no regions, which a header dragged into a group or out of one
+/// changes by where it lands (`routing::contain_by_place`).
+const DERIVED: [&str; 11] = [
+    "tracks",
+    "folders",
+    "folder_sums",
+    "boxless",
+    "params",
+    "silent",
+    "layers",
+    "points",
+    "curve_regions",
+    "lanes",
+    "lane_clips",
+];
+
+/// **The props an edit that reaches `reach` may move**, where that is not the
+/// whole picture: of what a hand moved of the boxes, what the owner works out.
+fn narrow(drawn: Drawn, reach: Reach) -> Vec<&'static str> {
+    let mut names = projection::reached(reach);
+    if drawn == Drawn::Hand && reach.boxes {
+        names.retain(|name| DERIVED.contains(name) || (*name == "levels" && reach.levels));
+    }
+    names
 }

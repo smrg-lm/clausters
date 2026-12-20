@@ -282,18 +282,22 @@ impl MultitrackEditor {
     /// **The parameters the window has a view of**, shown or not by the panel
     /// that has it: the headers', the mixer's, the chain's the effects' panel
     /// shows and the inspector's.
-    fn in_view(&self) -> Vec<Named> {
+    ///
+    /// Of those, the ones `reach` reaches: the ports where it reaches a value,
+    /// and the inspector's fields where it reaches a property of a region.
+    fn in_view(&self, reach: Reach) -> Vec<Named> {
         if !self.has_document() {
             return Vec::new();
         }
-        let mut out: Vec<Named> = self
-            .header_ports()
-            .into_iter()
-            .map(|(track, port)| Named::Port(Parameter::strip(ChainOwner::Track(track), port)))
-            .collect();
-        out.extend(self.mixer_parameters().into_iter().map(Named::Port));
-        out.extend(self.effects_parameters().into_iter().map(Named::Port));
-        if self.inspector_panel() {
+        let mut out: Vec<Named> = Vec::new();
+        if reach.values {
+            out.extend(self.header_ports().into_iter().map(|(track, port)| {
+                Named::Port(Parameter::strip(ChainOwner::Track(track), port))
+            }));
+            out.extend(self.mixer_parameters().into_iter().map(Named::Port));
+            out.extend(self.effects_parameters().into_iter().map(Named::Port));
+        }
+        if self.inspector_panel() && (reach.values || reach.properties) {
             out.extend(Field::ALL.map(|(field, _)| Named::Held(field)));
         }
         out
@@ -357,9 +361,9 @@ impl MultitrackEditor {
         })
     }
 
-    /// What every parameter in view is worth.
-    pub(super) fn worths(&self) -> Vec<Worth> {
-        self.in_view()
+    /// What every parameter in view that `reach` reaches is worth.
+    pub(super) fn worths(&self, reach: Reach) -> Vec<Worth> {
+        self.in_view(reach)
             .iter()
             .filter_map(|n| self.worth(n))
             .collect()
@@ -368,7 +372,10 @@ impl MultitrackEditor {
     /// **The window's `params`**: every parameter it has a view of, with what
     /// it is worth. Its owner answers each one's reports.
     pub(super) fn declared(&self) -> Vec<Value> {
-        self.worths().iter().map(Worth::declared).collect()
+        self.worths(Reach::ALL)
+            .iter()
+            .map(Worth::declared)
+            .collect()
     }
 
     /// The window told its [`declared`](Self::declared) parameters: the whole
@@ -396,9 +403,10 @@ impl MultitrackEditor {
 
     /// **What an edit moved of the parameters in view**, from what they were
     /// worth before it: each one that is worth something else, or the whole
-    /// list where they are not the same ones.
-    pub(super) fn parameters_moved(&self, before: &[Worth]) -> Vec<Correction> {
-        let after = self.worths();
+    /// list where they are not the same ones. `before` is of those `reach`
+    /// reaches.
+    pub(super) fn parameters_moved(&self, before: &[Worth], reach: Reach) -> Vec<Correction> {
+        let after = self.worths(reach);
         let same = before.iter().map(|w| w.id).eq(after.iter().map(|w| w.id));
         if !same {
             return self.declared_correction().into_iter().collect();

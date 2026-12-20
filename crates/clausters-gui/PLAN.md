@@ -1591,7 +1591,7 @@ of `Y11` is worth doing. `Y12` depends on neither.
   A box moved keeps its one whole picture, which is `Y11`'s. The measure does not
   count the second one the host asked for, which is gone.
 
-- ⬜ **`Y11`: a box moved costs that box.** A move, a trim and a fade change
+- ✅ **`Y11`: a box moved costs that box.** A move, a trim and a fade change
   one region, and as the hand lets go the report of every box is read against
   every box, and the whole picture of the window is made twice to find what
   moved (`MultitrackEditor::reached`). To reach by: the tracks whose regions
@@ -1613,6 +1613,49 @@ of `Y11` is worth doing. `Y12` depends on neither.
   **Done when** a box let go of makes the picture of the boxes it moved,
   what it takes beside reading the report is the same with ten times the
   tracks, and the number is beside `Y9`'s.
+
+  **As it landed (2026-12-20).** A move, a trim and a fade say they reach the
+  boxes (`Reach::boxes`) and of which tracks (`reach::tracks`); what those
+  tracks' boxes are drawn from is read before the edit and after it, and a prop
+  is made whole only where the two differ (`traces` and `moved`, in
+  `clausters_editing::multitrack`).
+  - **A hand's move says nothing back**, a script's, a verb's and an undo's the
+    boxes, and one that changes a fade the points too. What a parameter is worth
+    is not read again, but for the fields of a box held.
+  - **The report** looks each box up once for the list, as the groups, the
+    crossfades and the policies of overlap and of following do.
+  - **The picture whole**, where it is made, reads the boxes once for every prop
+    of them.
+  - **Whether there is unsaved work** was read by copying the multitrack after
+    each edit: the tracks are compared first, where an edit nearly always is.
+
+  **One behaviour changed.** An edit of one track's boxes writes the crossfades
+  of that track. It read every track's, so a box moved could rewrite a fade on a
+  track nobody touched, where an edit that writes no crossfade had left one
+  behind its overlap.
+
+  `Y8`'s check has the cases this adds (a box past those beside it, past the end
+  of them all, onto another take lane, read from another source, over boxes each
+  list names), with a track's take lanes shown, and fails with any part of the
+  comparison turned off.
+
+  **The measure** (`the_time_each_kind_of_edit_takes`, medians in milliseconds,
+  each before and after on the same machine):
+
+  | | 8 tracks of 50 | 80 of 50 |
+  | --- | --- | --- |
+  | a box moved, let go of | 4.6, now 1.0 | 61, now 8.8 |
+  | a box trimmed, let go of | 4.7, now 1.6 | 63, now 15 |
+  | undo of a box moved | 2.0, now 0.79 | 23, now 6.3 |
+  | a box moved by a script | 0.25, now 0.70 | 3.3, now 5.5 |
+  | *a report read* | 0.51, now 0.49 | 12, now 4.8 |
+
+  Of a box moved on the large session, the report read is 1.0 ms, the edit and
+  its answer 0.23, as on the small one, and the sound 3.2; the rest is the
+  measure's own copy of the report. What a trim adds is the list of every point,
+  stated whole. A script's move took less because it made no picture and asked
+  the host to draw the window again, which the measure does not count; it is
+  told the boxes now.
 
 - ⬜ **`Y12`: a roll in a page follows its edits as the multitrack does.** A
   change a page makes to a sequence open in a window is answered by the whole

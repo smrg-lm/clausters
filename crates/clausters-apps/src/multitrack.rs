@@ -301,9 +301,8 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     // automations over both, their break-points, which are hidden and which
     // boxes loop. What is added here is a function of something other than the
     // multitrack.
-    let mut props = projection::props(w.multitrack, w.look);
-    // the take lanes, and the boxes on those the window shows
-    projection::with_lanes(&mut props, w.multitrack, w.look, w.lanes);
+    // The take lanes are there too, and the boxes on those the window shows.
+    let mut props = projection::props_with_lanes(w.multitrack, w.look, w.lanes);
     // **Where each track's level is read from**: the control buses its meters
     // write, read by the host every frame straight out of the shared segment.
     let meters: Vec<Value> = w

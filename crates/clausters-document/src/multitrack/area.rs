@@ -27,6 +27,8 @@
 //! cuts it (`edit::halves`), and a curve it cuts keeps every value outside
 //! the cut ([`super::nodes::splice_points`]).
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 
 use super::edit::{self, MultitrackIntent};
@@ -770,19 +772,21 @@ pub fn settle(
     if intents.is_empty() {
         return intents;
     }
-    let mut middle = before.clone();
-    for intent in &intents {
-        edit::apply(&mut middle, intent, &Against::unstated(), &Rules::none());
-    }
-    let mut after = middle.clone();
-    if policies.follows {
-        follow(before, &mut after);
-    }
     let overlap = policies.overlap(before);
-    if overlap == Overlap::Replace {
-        replace_behind(before, &mut after);
+    if policies.follows || overlap == Overlap::Replace {
+        let mut middle = before.clone();
+        for intent in &intents {
+            edit::apply(&mut middle, intent, &Against::unstated(), &Rules::none());
+        }
+        let mut after = middle.clone();
+        if policies.follows {
+            follow(before, &mut after);
+        }
+        if overlap == Overlap::Replace {
+            replace_behind(before, &mut after);
+        }
+        intents.extend(stated(&middle, &after));
     }
-    intents.extend(stated(&middle, &after));
     if overlap == Overlap::Crossfade {
         let crossed = super::picture::crossfaded(before, &intents);
         intents.extend(crossed);
@@ -790,21 +794,27 @@ pub fn settle(
     intents
 }
 
-/// Where a region is: its track's index and its span.
-fn placement(multitrack: &Multitrack, id: NodeId) -> Option<Placement> {
-    let (track, _, region) = multitrack.locate(id)?;
-    let t = multitrack.tracks.iter().position(|x| x.id == track.id)?;
-    Some((t, region.position, region.length))
+/// Where each region is: its track's index and its span.
+fn placements(multitrack: &Multitrack) -> HashMap<NodeId, Placement> {
+    let mut out = HashMap::new();
+    for (t, track) in multitrack.tracks.iter().enumerate() {
+        for region in track.take_lanes.iter().flat_map(|lane| &lane.regions) {
+            out.entry(region.id)
+                .or_insert((t, region.position, region.length));
+        }
+    }
+    out
 }
 
-/// The regions `after` holds whose place differs from `before`'s, with
-/// where each was (`None` for one that is new).
-fn moved(before: &Multitrack, after: &Multitrack) -> Vec<(NodeId, Option<Placement>)> {
+/// The regions `after` holds whose place differs from `before`'s, each with
+/// where it was (`None` for one that is new) and where it is.
+fn moved(before: &Multitrack, after: &Multitrack) -> Vec<(NodeId, Option<Placement>, Placement)> {
+    let (was, now) = (placements(before), placements(after));
     after
         .regions()
         .filter_map(|region| {
-            let was = placement(before, region.id);
-            (was != placement(after, region.id)).then_some((region.id, was))
+            let (was, now) = (was.get(&region.id).copied(), *now.get(&region.id)?);
+            (was != Some(now)).then_some((region.id, was, now))
         })
         .collect()
 }
@@ -813,11 +823,8 @@ fn moved(before: &Multitrack, after: &Multitrack) -> Vec<(NodeId, Option<Placeme
 /// carries the span of its old track's curves under it to the curves of
 /// the same port on its new track.
 fn follow(before: &Multitrack, after: &mut Multitrack) {
-    for (id, was) in moved(before, after) {
+    for (_, was, (to, position, now)) in moved(before, after) {
         let Some((from, start, length)) = was else {
-            continue;
-        };
-        let Some((to, position, now)) = placement(after, id) else {
             continue;
         };
         if now != length {
@@ -853,7 +860,10 @@ fn follow(before: &Multitrack, after: &mut Multitrack) {
 /// on its take lane; regions that moved together stay layered over each
 /// other.
 fn replace_behind(before: &Multitrack, after: &mut Multitrack) {
-    let moved: Vec<NodeId> = moved(before, after).into_iter().map(|(id, _)| id).collect();
+    let moved: HashSet<NodeId> = moved(before, after)
+        .into_iter()
+        .map(|(id, ..)| id)
+        .collect();
     if moved.is_empty() {
         return;
     }

@@ -995,6 +995,9 @@ code that keeps it lives.
   window keeps the policies it passes as window state, which no history
   records; one that is a default of the document (whether an overlap
   crossfades) is an edit of the document.
+- **An edit of boxes changes the tracks it reaches.** A box moved, trimmed
+  or faded writes the crossfades of its track, and of the one it went to,
+  and no fade on another.
 - **A window is found as it was left, and what is kept is declared.** Each
   element names the props of its state that a later run finds
   (`Element::kept`), each window the widgets whose state it keeps

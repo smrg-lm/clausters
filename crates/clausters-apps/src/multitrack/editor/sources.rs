@@ -46,6 +46,10 @@ impl projection::Buffers for Table<'_> {
         let shared = self.sequences.get(&source)?;
         Some(shared.lock().unwrap_or_else(|e| e.into_inner()).clone())
     }
+
+    fn holds_sequence(&self, source: SourceId) -> bool {
+        self.sequences.contains_key(&source)
+    }
 }
 
 impl MultitrackEditor {

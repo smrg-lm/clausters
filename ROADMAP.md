@@ -170,8 +170,8 @@ its plan; the plan is where its acceptance is read.
 ### The near work
 
 - ⬜ **The `Y` track, continued: an edit costs what it changes, for every
-  edit** *(`crates/clausters-gui/PLAN.md`, "Y track, continued")*. In its own
-  order, `Y11` and `Y12`, with what `Y9` measured of them.
+  edit** *(`crates/clausters-gui/PLAN.md`, "Y track, continued")*. `Y12` is
+  what is left of it.
 
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'

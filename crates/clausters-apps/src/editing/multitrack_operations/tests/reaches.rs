@@ -43,6 +43,18 @@ fn curve(id: u64, port: &str, points: Value) -> Value {
 fn every_thing() -> Value {
     let verb = |id: u64| json!({"id": id, "def": "verb", "values": {"room": 0.3}});
     let faded = json!({"length": 0.05, "shape": 1, "curve": 0.0});
+    // a box that each list of boxes names, so two that pass say it in all
+    let marked = |id: u64, at: f64, curve_id: u64| {
+        let mut held = box_of(id, at, 0.5, 0.0);
+        held["content"]["loop"] = json!(true);
+        let hidden = json!({"visible": false, "enabled": false});
+        with(
+            held,
+            json!({"color": "#112233", "lock": {"length": true}, "snap": 0.1,
+            "matrix": [1, 0],
+            "automation": [with(curve(curve_id, "gain", json!([])), hidden)]}),
+        )
+    };
     json!({
         "tracks": [
             {"id": 10, "name": "one", "level": 0.8, "channels": 1,
@@ -54,6 +66,7 @@ fn every_thing() -> Value {
                     with(box_of(13, 1.0, 0.5, 0.0), json!({"fade_out": faded,
                         "automation": [curve(71, "gain", json!([])), curve(72, "pan", json!([]))]})),
                     box_of(16, 2.0, 0.5, 0.0), box_of(17, 2.5, 0.5, 0.5),
+                    marked(18, 4.0, 74), marked(19, 4.6, 75),
                 ]},
                 {"id": 14, "regions": [box_of(15, 0.0, 0.5, 1.0)]}],
              "automation": [curve(20, "pan", json!([[0.0, -0.5], [4.0, 0.5]])),
@@ -136,7 +149,22 @@ fn every_edit(mt: &Multitrack) -> Vec<Value> {
         json!({"intent": "settakelane", "take_lane": 14, "regions": [box_of(15, 0.5, 0.2, 0.0)]}),
         json!({"intent": "placeregion", "region": 12, "track": 36, "take_lane": 37, "position": 1.5}),
         json!({"intent": "placeregion", "region": 32, "track": 30, "take_lane": 31, "position": 0.5}),
+        // past the boxes beside it, past the end of every other, and onto the
+        // take lane its track does not play
+        json!({"intent": "placeregion", "region": 17, "track": 10, "take_lane": 11, "position": 0.2}),
+        json!({"intent": "placeregion", "region": 19, "track": 10, "take_lane": 11, "position": 3.3}),
+        json!({"intent": "placeregion", "region": 16, "track": 10, "take_lane": 11, "position": 9.0}),
+        json!({"intent": "placeregion", "region": 16, "track": 10, "take_lane": 14, "position": 2.0}),
+        json!({"intent": "placeregion", "region": 15, "track": 10, "take_lane": 14, "position": 0.7}),
         json!({"intent": "trimregion", "region": 13, "position": 1.1, "length": 0.3}),
+        json!({"intent": "trimregion", "region": 12, "position": 0.1, "length": 0.2}),
+        // read at another speed, around, from elsewhere and from another source
+        json!({"intent": "trimregion", "region": 17, "position": 2.5, "length": 0.5, "content":
+               with(box_of(17, 0.0, 0.5, 0.3)["content"].clone(),
+                    json!({"playrate": 0.5, "loop": true}))}),
+        json!({"intent": "trimregion", "region": 38, "position": 0.0, "length": 0.5, "content":
+               {"fill": "window", "window": {"start": 0.0, "duration": 0.5,
+                "source": {"source": 2, "lifetime": "session", "generation": 0}}}}),
         json!({"intent": "splitregion", "region": 12, "at": 0.25, "left": 12, "right": 90}),
         json!({"intent": "joinregions", "regions": [16, 17], "into": 16}),
         json!({"intent": "faderegion", "region": 12,
@@ -178,7 +206,9 @@ fn every_edit(mt: &Multitrack) -> Vec<Value> {
         if !curve.points.is_empty() {
             edits.push(json!({"intent": "setautomation", "automation": curve.id, "points": []}));
         }
-        edits.push(json!({"intent": "showautomation", "automation": curve.id, "visible": false}));
+        edits.push(
+            json!({"intent": "showautomation", "automation": curve.id, "visible": !curve.visible}),
+        );
     }
     edits
 }
@@ -361,6 +391,9 @@ fn opened() -> Fixture {
             json!([]),
         );
     }
+    // a track's take lanes are rows of the window
+    f.gesture(40, 19, "show_lanes", json!(["10"]));
+    assert_eq!(f.editor().lanes_shown().len(), 1);
     // two boxes held: what the inspector says of them is where they agree
     f.gesture(40, 20, "marked", json!(["12", "13"]));
     let editor = f.editor();
@@ -514,6 +547,45 @@ fn a_step_from_a_roll_is_heard_by_the_multitrack() {
             "the multitrack's window is told: {said}"
         );
     }
+}
+
+/// **A box moved says what moved and no more**: nothing of a hand's move, which
+/// the window drew; the boxes alone of a script's and of an undo; and the fades
+/// beside them of a trim. None says what a parameter is worth.
+#[test]
+fn a_box_moved_says_that_the_boxes_moved() {
+    let mut f = opened();
+    f.editing.sound_again(&[f.member], &mut f.ids);
+    let said = |ran: &Ran| -> std::collections::BTreeSet<String> {
+        assert!(ran.effects.iter().all(|e| e["kind"] != "resync"), "{ran:?}");
+        ran.effects
+            .iter()
+            .filter_map(|e| e["answer"]["corrections"].as_array())
+            .flatten()
+            .filter(|c| c["widget"] == 40 || c["widget"] == 39)
+            .flat_map(|c| c["props"].as_object().expect("props").keys().cloned())
+            .collect()
+    };
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
+    let mut rows = f.editor().picture(40)["clips"].clone();
+    let at = rows.as_array().unwrap().iter().position(|v| v == "38");
+    let at = at.expect("the box") + 2;
+    rows[at] = json!(rows[at].as_f64().unwrap() + 4800.0);
+    let ran = f.gesture(40, 50, "clips", rows);
+    assert_eq!(said(&ran), names(&[]));
+    let ran = f.gesture(39, 51, "undo", json!([]));
+    assert_eq!(said(&ran), names(&["clips"]));
+    let ran = edit(
+        &mut f,
+        json!({"intent": "placeregion", "region": 38, "track": 36, "take_lane": 37, "position": 0.6}),
+    );
+    assert_eq!(said(&ran), names(&["clips"]));
+    let ran = edit(
+        &mut f,
+        json!({"intent": "trimregion", "region": 38, "position": 0.6, "length": 0.3}),
+    );
+    assert_eq!(said(&ran), names(&["clips", "points"]));
+    assert_eq!(f.editor().multitrack().tracks[3].id.0, 36);
 }
 
 /// **The same by a verb**, whose window drew nothing either: each edit landed

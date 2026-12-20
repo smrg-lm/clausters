@@ -9,6 +9,8 @@
 //! **What is not known to be narrow is whole**: an intent with no answer of its
 //! own reaches everything, which is always right and only slower.
 
+use std::collections::BTreeSet;
+
 use clausters_core::graphs::mixer;
 
 use super::edit::MultitrackIntent;
@@ -17,7 +19,7 @@ use super::links::restated;
 use super::parameters::Parameter;
 use super::target::CurveTarget;
 use super::{Automation, Multitrack};
-use crate::Second;
+use crate::{NodeId, Second};
 
 /// What an edit reaches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,11 @@ pub struct Reach {
     pub chains: bool,
     /// The whole picture. Where it is not, the parts of it below.
     pub picture: bool,
+    /// Where the boxes are: their place, their length, what each shows of its
+    /// source and its fades, of the [`tracks`] reached.
+    pub boxes: bool,
+    /// What a parameter is worth.
+    pub values: bool,
     /// The curves' points, the resting lines and the fades' envelopes among
     /// them.
     pub points: bool,
@@ -61,6 +68,8 @@ impl Reach {
         notes: true,
         chains: true,
         picture: true,
+        boxes: true,
+        values: true,
         points: true,
         levels: true,
         silent: true,
@@ -76,6 +85,8 @@ impl Reach {
         notes: false,
         chains: false,
         picture: false,
+        boxes: false,
+        values: false,
         points: false,
         levels: false,
         silent: false,
@@ -93,6 +104,8 @@ impl Reach {
             notes: self.notes || other.notes,
             chains: self.chains || other.chains,
             picture: self.picture || other.picture,
+            boxes: self.boxes || other.boxes,
+            values: self.values || other.values,
             points: self.points || other.points,
             levels: self.levels || other.levels,
             silent: self.silent || other.silent,
@@ -144,6 +157,21 @@ impl Reach {
                 timeline: true,
                 ..Self::NONE
             },
+            // the boxes of a track or of the two it crosses between; what
+            // plays them is made again, and no parameter but the fields a
+            // box's place and fades are
+            MultitrackIntent::PlaceRegion { .. }
+            | MultitrackIntent::TrimRegion { .. }
+            | MultitrackIntent::FadeRegion { .. } => Self {
+                chains: false,
+                picture: false,
+                values: false,
+                levels: false,
+                silent: false,
+                effects: false,
+                timeline: false,
+                ..Self::ALL
+            },
             _ => Self::ALL,
         }
     }
@@ -166,6 +194,7 @@ impl Reach {
         let mute = strip && parameter.target.port == mixer::MUTE;
         Self {
             plan: true,
+            values: true,
             regions: region && strip,
             // which of its messages a silenced box places, and nothing else
             notes: mute,
@@ -176,6 +205,48 @@ impl Reach {
             effects: effect,
             ..Self::NONE
         }
+    }
+}
+
+/// **The tracks whose boxes and curves `intent` reaches** in `multitrack`, as it
+/// stands before the edit: what is compared to say what moved, of an edit that
+/// does not reach the whole picture ([`Reach::picture`]), of which this says
+/// nothing.
+pub fn tracks(intent: &MultitrackIntent, multitrack: &Multitrack) -> BTreeSet<NodeId> {
+    let holding = |region: NodeId| multitrack.locate(region).map(|(track, ..)| track.id);
+    let carried = restated(multitrack, intent);
+    match carried.as_ref().unwrap_or(intent) {
+        MultitrackIntent::SetParameters { values } => values
+            .keys()
+            .filter_map(|parameter| match parameter.holder {
+                ChainOwner::Track(track) => Some(track),
+                ChainOwner::Region(region) | ChainOwner::Processes(region) => holding(region),
+                ChainOwner::Master => None,
+            })
+            .collect(),
+        MultitrackIntent::PlaceRegion { region, track, .. } => {
+            holding(*region).into_iter().chain([*track]).collect()
+        }
+        MultitrackIntent::TrimRegion { region, .. }
+        | MultitrackIntent::FadeRegion { region, .. } => holding(*region).into_iter().collect(),
+        _ => BTreeSet::new(),
+    }
+}
+
+/// **`multitrack` with the tracks `only` and no other**, and what it states of
+/// all of them: what the boxes of those tracks are read from, at what those
+/// tracks hold.
+pub fn part(multitrack: &Multitrack, only: &BTreeSet<NodeId>) -> Multitrack {
+    Multitrack {
+        tracks: multitrack
+            .tracks
+            .iter()
+            .filter(|track| only.contains(&track.id))
+            .cloned()
+            .collect(),
+        defaults: multitrack.defaults.clone(),
+        links: multitrack.links.clone(),
+        ..Multitrack::new()
     }
 }
 

@@ -32,6 +32,8 @@
 //! because a split names its halves after the box they came from -- and that is
 //! exactly how a new box is told from a moved one.
 
+use std::collections::{HashMap, HashSet};
+
 use clausters_core::graphs::mixer;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -745,14 +747,17 @@ pub fn read(
     policies: &super::area::Policies,
 ) -> Vec<MultitrackIntent> {
     let rows = rows(multitrack);
+    // looked up once for the list, which names every box there is
+    let row_of: HashMap<NodeId, &Row> = rows.iter().map(|row| (row.track, row)).collect();
+    let held = held_by_id(multitrack);
     let mut out = Vec::new();
-    let mut seen: Vec<NodeId> = Vec::new();
+    let mut seen: HashSet<NodeId> = HashSet::new();
     let mut fresh: Vec<(NodeId, Placed)> = Vec::new();
     for box_ in placed {
         // A box naming a row the multitrack has none of is **kept where it is**: the
         // view hands back what it could not place so it can be re-homed, and
         // acting on it would be moving a region onto a track that is not there.
-        let Some(row) = rows.iter().find(|r| r.track == box_.row) else {
+        let Some(row) = row_of.get(&box_.row) else {
             continue;
         };
         let found = box_
@@ -760,13 +765,13 @@ pub fn read(
             .parse::<u64>()
             .ok()
             .map(NodeId)
-            .and_then(|id| find_region(multitrack, id).map(|f| (id, f)));
-        let Some((region_id, (track, region))) = found else {
+            .and_then(|id| held.get(&id).map(|held| (id, *held)));
+        let Some((region_id, (track, _, region))) = found else {
             fresh.push((row.take_lane, box_.clone()));
             continue;
         };
-        seen.push(region_id);
-        let crossed = track != box_.row;
+        seen.insert(region_id);
+        let crossed = track.id != box_.row;
         let moved = (box_.position - region.position).0.abs() > f64::EPSILON;
         let resized = (box_.length - region.length).0.abs() > f64::EPSILON;
         // **What the box reads, and from where.** A trim of the *left* edge
@@ -802,6 +807,7 @@ pub fn read(
     // the hand moved takes the others of its group the same way in time,
     // each on its own track, in the same edit
     let mut followers = Vec::new();
+    let mut moved: HashSet<NodeId> = out.iter().filter_map(placed_by).collect();
     for intent in &out {
         let MultitrackIntent::PlaceRegion {
             region, position, ..
@@ -809,30 +815,23 @@ pub fn read(
         else {
             continue;
         };
-        let Some((_, _, held)) = multitrack.locate(*region) else {
+        let Some((_, _, region)) = held.get(region) else {
             continue;
         };
-        let Some(group) = held.group else {
+        let Some(group) = region.group else {
             continue;
         };
-        let by = *position - held.position;
-        let moved: Vec<NodeId> = out
-            .iter()
-            .chain(followers.iter())
-            .filter_map(|i| match i {
-                MultitrackIntent::PlaceRegion { region, .. } => Some(*region),
-                _ => None,
-            })
-            .collect();
+        let by = *position - region.position;
         let members: Vec<NodeId> = multitrack
             .regions()
             .filter(|r| r.group == Some(group) && !moved.contains(&r.id))
             .map(|r| r.id)
             .collect();
         for member in super::lock::editable(multitrack, &members, super::lock::Held::Position) {
-            let Some((track, lane, r)) = multitrack.locate(member) else {
+            let Some((track, lane, r)) = held.get(&member) else {
                 continue;
             };
+            moved.insert(member);
             followers.push(MultitrackIntent::PlaceRegion {
                 region: member,
                 track: track.id,
@@ -860,16 +859,10 @@ pub fn read(
 /// region, and an overlap made while it was off keeps the fades it has until an
 /// edit touches one of its regions. The regions an edit touches are the ones
 /// it placed, resized or made.
-pub fn crossfades(before: &Multitrack, intents: &[MultitrackIntent]) -> Vec<MultitrackIntent> {
-    if !before.defaults.crossfade {
-        return Vec::new();
-    }
-    crossfaded(before, intents)
-}
-
-/// **The crossfades an edit makes, whatever the default says**: what
-/// [`crossfades`] writes while the switch is on, and what an edit told to
-/// crossfade (`area::Overlap::Crossfade`) writes either way.
+///
+/// **What this answers does not read the switch**: [`super::area::settle`] asks
+/// for it where the switch is on, and where the edit was told to crossfade
+/// whatever it says (`area::Overlap::Crossfade`).
 pub(crate) fn crossfaded(
     before: &Multitrack,
     intents: &[MultitrackIntent],
@@ -877,32 +870,38 @@ pub(crate) fn crossfaded(
     if intents.is_empty() {
         return Vec::new();
     }
+    // of an edit that says which tracks' boxes it reaches, those tracks: an
+    // overlap on any other is as it was
+    let narrow = intents
+        .iter()
+        .all(|intent| !super::reach::Reach::of(intent, before).picture);
+    let reached = narrow.then(|| {
+        let tracks = intents
+            .iter()
+            .flat_map(|intent| super::reach::tracks(intent, before))
+            .collect();
+        super::reach::part(before, &tracks)
+    });
+    let before = reached.as_ref().unwrap_or(before);
     let mut after = before.clone();
     for intent in intents {
         edit::apply(&mut after, intent, &Against::unstated(), &Rules::none());
     }
-    let placement = |multitrack: &Multitrack, id: NodeId| {
-        multitrack
-            .locate(id)
-            .map(|(_, lane, region)| (lane.id, region.position, region.length))
+    let placements = |multitrack: &Multitrack| -> HashMap<NodeId, (NodeId, Second, Second)> {
+        every_take_lane(multitrack)
+            .flat_map(|lane| lane.regions.iter().map(move |r| (lane.id, r)))
+            .map(|(lane, region)| (region.id, (lane, region.position, region.length)))
+            .collect()
     };
-    let touched: Vec<NodeId> = after
-        .tracks
-        .iter()
-        .flat_map(|track| track.take_lanes.iter())
-        .flat_map(|lane| lane.regions.iter().map(move |r| (lane.id, r)))
-        .filter(|(lane, region)| {
-            placement(before, region.id) != Some((*lane, region.position, region.length))
-        })
-        .map(|(_, region)| region.id)
+    let was = placements(before);
+    let touched: HashSet<NodeId> = placements(&after)
+        .into_iter()
+        .filter(|(id, now)| was.get(id) != Some(now))
+        .map(|(id, _)| id)
         .collect();
     let counts = |id: NodeId| touched.contains(&id);
     let mut out = Vec::new();
-    for lane in after
-        .tracks
-        .iter()
-        .flat_map(|track| track.take_lanes.iter())
-    {
+    for lane in every_take_lane(&after) {
         for region in &lane.regions {
             let (fade_in, fade_out) = lane.crossfaded(region, &after.defaults, &counts);
             if fade_in != region.fade_in || fade_out != region.fade_out {
@@ -915,6 +914,14 @@ pub(crate) fn crossfaded(
         }
     }
     out
+}
+
+/// Every take lane of `multitrack`.
+fn every_take_lane(multitrack: &Multitrack) -> impl Iterator<Item = &TakeLane> {
+    multitrack
+        .tracks
+        .iter()
+        .flat_map(|track| track.take_lanes.iter())
 }
 
 /// **A cut where nothing moved is not heard**, whichever way it arrived: a box
@@ -1372,20 +1379,22 @@ fn lane_of_region(multitrack: &Multitrack, region: NodeId) -> Option<(NodeId, &R
 fn lane_lists(
     multitrack: &Multitrack,
     rows: &[Row],
-    seen: &[NodeId],
+    seen: &HashSet<NodeId>,
     fresh: &[(NodeId, Placed)],
     mut next: u64,
     placed: &[Placed],
     reach_of: &dyn Fn(SourceId) -> Option<f64>,
 ) -> Vec<MultitrackIntent> {
+    // the first box that names a region, as the list is read
+    let mut reported: HashMap<u64, &Placed> = HashMap::new();
+    for box_ in placed {
+        if let Ok(id) = box_.name.parse() {
+            reported.entry(id).or_insert(box_);
+        }
+    }
     let mut out = Vec::new();
     for row in rows {
-        let Some(lane) = multitrack
-            .tracks
-            .iter()
-            .find(|t| t.id == row.track)
-            .and_then(active_take_lane)
-        else {
+        let Some(lane) = multitrack.track(row.track).and_then(active_take_lane) else {
             continue;
         };
         // **A box over samples nobody resolved is not invented**: the document
@@ -1413,10 +1422,7 @@ fn lane_lists(
             .filter(|r| seen.contains(&r.id))
             .map(|region| {
                 let mut region = region.clone();
-                if let Some(box_) = placed
-                    .iter()
-                    .find(|b| b.name.parse::<u64>().ok() == Some(region.id.0))
-                {
+                if let Some(box_) = reported.get(&region.id.0) {
                     region.position = box_.position;
                     region.length = box_.length;
                     if let Content::Window { window, .. } = &mut region.content {
@@ -1533,7 +1539,7 @@ fn cut_half(
 }
 
 /// The take lane a track plays, which is the one a row draws.
-fn active_take_lane(track: &Track) -> Option<&TakeLane> {
+pub fn active_take_lane(track: &Track) -> Option<&TakeLane> {
     track
         .active_take_lane()
         .or_else(|| track.take_lanes.first())
@@ -1599,15 +1605,25 @@ fn window_of(region: &Region) -> (Option<SourceId>, f64, f64, bool, f64) {
     )
 }
 
-/// The track a region is on, and the region itself.
-fn find_region(multitrack: &Multitrack, region: NodeId) -> Option<(NodeId, &Region)> {
-    multitrack.tracks.iter().find_map(|track| {
-        track
-            .take_lanes
-            .iter()
-            .find_map(|lane| lane.regions.iter().find(|r| r.id == region))
-            .map(|found| (track.id, found))
-    })
+/// **Every region by its id**, with the track and the take lane it is on.
+fn held_by_id(multitrack: &Multitrack) -> HashMap<NodeId, (&Track, &TakeLane, &Region)> {
+    let mut out = HashMap::new();
+    for track in &multitrack.tracks {
+        for lane in &track.take_lanes {
+            for region in &lane.regions {
+                out.entry(region.id).or_insert((track, lane, region));
+            }
+        }
+    }
+    out
+}
+
+/// The region `intent` places, when that is what it does.
+fn placed_by(intent: &MultitrackIntent) -> Option<NodeId> {
+    match intent {
+        MultitrackIntent::PlaceRegion { region, .. } => Some(*region),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -2370,5 +2386,87 @@ mod tests {
             Second(4.0),
             "locked: stays"
         );
+    }
+
+    /// Boxes of five seconds, one second over each other, on `tracks` tracks.
+    fn overlapping(tracks: u64) -> Multitrack {
+        let mut multitrack = Multitrack::new();
+        multitrack.defaults.crossfade = true;
+        for t in 0..tracks {
+            let mut track = Track::new(NodeId(100 * t + 1), NodeId(100 * t + 2));
+            track.take_lanes[0].regions = (0..3)
+                .map(|k| {
+                    Region::new(
+                        NodeId(100 * t + 10 + k),
+                        Second(4.0 * k as f64),
+                        Second(5.0),
+                        Content::Unknown(serde_json::Value::Null),
+                    )
+                })
+                .collect();
+            multitrack.tracks.push(track);
+        }
+        multitrack
+    }
+
+    /// The boxes as a hand that moved none reports them.
+    fn unmoved(multitrack: &Multitrack) -> Vec<Placed> {
+        boxes(multitrack)
+            .into_iter()
+            .map(|b| Placed {
+                name: b.region.0.to_string(),
+                row: b.row,
+                position: b.position,
+                length: b.length,
+                start: b.start,
+                content: b.content,
+                source: b.source,
+            })
+            .collect()
+    }
+
+    /// **An edit writes the crossfades of the tracks it touches**, and leaves
+    /// an overlap on any other as it was.
+    #[test]
+    fn a_crossfade_is_of_the_tracks_the_edit_reaches() {
+        let multitrack = overlapping(3);
+        let mut placed = unmoved(&multitrack);
+        placed[0].position = Second(0.5);
+        let intents = read(&multitrack, &placed, 1000, &|_| None, &Default::default());
+        let faded: Vec<u64> = intents
+            .iter()
+            .filter_map(|intent| match intent {
+                MultitrackIntent::FadeRegion { region, .. } => Some(region.0),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(faded, vec![10, 11], "{intents:?}");
+        assert_eq!(intents.len(), 3, "and the box placed: {intents:?}");
+    }
+
+    /// **A group goes whole from one of its boxes**, each once, whatever track
+    /// it is on and however many of them the hand moved itself.
+    #[test]
+    fn a_group_follows_whichever_of_its_boxes_moved() {
+        let mut multitrack = overlapping(3);
+        multitrack.defaults.crossfade = false;
+        for track in &mut multitrack.tracks {
+            track.take_lanes[0].regions[2].group = Some(900);
+        }
+        let mut placed = unmoved(&multitrack);
+        for at in [2, 5] {
+            placed[at].position = Second(10.0);
+        }
+        let intents = read(&multitrack, &placed, 1000, &|_| None, &Default::default());
+        let moved: Vec<(u64, f64)> = intents
+            .iter()
+            .map(|intent| match intent {
+                MultitrackIntent::PlaceRegion {
+                    region, position, ..
+                } => (region.0, position.0),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(moved, vec![(12, 10.0), (112, 10.0), (212, 10.0)]);
     }
 }

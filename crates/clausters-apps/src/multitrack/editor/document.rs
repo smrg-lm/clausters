@@ -285,6 +285,11 @@ impl MultitrackEditor {
         let Some(saved) = &self.file().saved else {
             return false;
         };
+        // what an edit moves is nearly always in the tracks, which say so
+        // without a copy of everything
+        if self.multitrack().tracks != saved.multitrack.tracks {
+            return true;
+        }
         let mut current = self.document_snapshot();
         // how the window looks at the multitrack is no edit
         current.views.clone_from(&saved.views);

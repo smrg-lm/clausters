@@ -33,7 +33,8 @@
 //! numbers in three files: a constant that agrees by coincidence is a constant
 //! waiting to stop agreeing.
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeSet, HashMap};
 
 use serde_json::{Map, Value, json};
 
@@ -45,8 +46,8 @@ use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::{self, SourceInfo};
 use clausters_document::multitrack::parameters::Parameter;
-use clausters_document::multitrack::reach::Reach;
-use clausters_document::multitrack::{ChainOwner, Multitrack, picture};
+use clausters_document::multitrack::reach::{self, Reach};
+use clausters_document::multitrack::{ChainOwner, Multitrack, picture, target};
 use clausters_document::{NodeId, Second, SourceId};
 
 use crate::intake::{Intake, groups, number, text};
@@ -124,6 +125,12 @@ pub trait Buffers {
     /// not hold draws empty.
     fn sequence(&self, _source: SourceId) -> Option<clausters_document::EventSequence> {
         None
+    }
+
+    /// Whether `source` is a [`sequence`](Self::sequence) this caller holds,
+    /// where it can say so without making a copy of it.
+    fn holds_sequence(&self, source: SourceId) -> bool {
+        self.sequence(source).is_some()
     }
 
     /// **The segments a source is made of**, when it is a join this caller
@@ -464,9 +471,9 @@ pub fn layers(multitrack: &Multitrack) -> Vec<Value> {
 /// silence, its top at full level), and a report of it comes back as the
 /// region's fades. A box of notes has one too: its voices are heard through
 /// it, as a box of samples' readers are.
-pub fn fade_layers(multitrack: &Multitrack) -> Vec<Value> {
+fn fade_layers(boxes: &[picture::Box]) -> Vec<Value> {
     let mut out = Vec::new();
-    for box_ in picture::boxes(multitrack) {
+    for box_ in boxes {
         let name = box_.region.0.to_string();
         out.extend([
             json!(format!("{}{name}", picture::FADE_LAYER)),
@@ -479,15 +486,16 @@ pub fn fade_layers(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
-/// The break-points of every [`fade_layers`] envelope, as `points` carries
+/// The break-points of every `fade_layers` envelope, as `points` carries
 /// any curve's: measured from the box's start.
 pub fn fade_points(multitrack: &Multitrack, look: &Look<'_>) -> Vec<Value> {
     let mut out = Vec::new();
-    for box_ in picture::boxes(multitrack) {
-        let Some((_, lane, region)) = multitrack.locate(box_.region) else {
-            continue;
-        };
-        let name = format!("{}{}", picture::FADE_LAYER, box_.region.0);
+    let lanes = multitrack
+        .tracks
+        .iter()
+        .filter_map(picture::active_take_lane);
+    for (lane, region) in lanes.flat_map(|lane| lane.regions.iter().map(move |r| (lane, r))) {
+        let name = format!("{}{}", picture::FADE_LAYER, region.id.0);
         for point in picture::fade_points(lane, region, &multitrack.defaults) {
             out.push(json!(name));
             out.extend(
@@ -596,12 +604,7 @@ pub fn automated(multitrack: &Multitrack) -> Vec<Value> {
 /// Which boxes wrap, by name. A box that loops has always more past its end,
 /// which is what an edge drag may do and how the samples draw under a box
 /// longer than they are.
-pub fn loops(multitrack: &Multitrack) -> String {
-    loops_of(&picture::boxes(multitrack))
-}
-
-/// [`loops`], of `boxes`.
-fn loops_of(boxes: &[picture::Box]) -> String {
+fn loops(boxes: &[picture::Box]) -> String {
     boxes
         .iter()
         .filter(|b| b.looping)
@@ -772,13 +775,11 @@ pub fn names_json(multitrack: &str) -> String {
 /// **The rows and boxes drawn in a color of their own**, as flat `name
 /// color` pairs: the tracks and the regions that state one. A box not named
 /// is drawn in its track's, and a track not named in the theme's.
-pub fn colors(multitrack: &Multitrack) -> Vec<Value> {
+fn colors(multitrack: &Multitrack, boxes: &[picture::Box]) -> Vec<Value> {
     let rows = picture::rows(multitrack)
         .into_iter()
         .filter_map(|row| Some([json!(row.track.0.to_string()), json!(row.color?)]));
-    rows.flatten()
-        .chain(box_colors(&picture::boxes(multitrack)))
-        .collect()
+    rows.flatten().chain(box_colors(boxes)).collect()
 }
 
 /// The boxes of `boxes` drawn in a color of their own, as [`colors`] names
@@ -992,42 +993,151 @@ pub fn lanes(multitrack: &Multitrack) -> Vec<Value> {
     out
 }
 
-/// **The take lanes of the tracks `shown` drawn as rows**, added to `props`
-/// ([`props`]): which tracks show them (`lanes_shown`), every lane a track
-/// does not play (`lanes`), the boxes on those of `shown` (`lane_clips`, as
-/// [`clips`] states a track's, each naming its lane as its row), and what
-/// those boxes need beside their place, appended to the lists that say it
-/// of a track's boxes (`rates`, `colors`, `notes`, `loops`). What a window
-/// whose lanes are shown adds to the document's picture: which are shown is
-/// the window's.
-pub fn with_lanes(
-    props: &mut Map<String, Value>,
-    multitrack: &Multitrack,
-    look: &Look<'_>,
-    shown: &[NodeId],
-) {
-    let boxes = picture::alternate_boxes(multitrack, shown);
-    let names: Vec<String> = shown.iter().map(|t| t.0.to_string()).collect();
-    props.insert("lanes_shown".into(), json!(names.join(" ")));
-    props.insert("lanes".into(), Value::Array(lanes(multitrack)));
-    props.insert("lane_clips".into(), Value::Array(clips_of(&boxes, look)));
-    let mut append = |key: &str, more: Vec<Value>| {
-        if let Some(Value::Array(list)) = props.get_mut(key) {
-            list.extend(more);
-        } else {
-            props.insert(key.into(), Value::Array(more));
+/// **The props a multitrack has from the document alone**, by name, as
+/// [`Drawing::prop`] makes each.
+const PROPS: &[&str] = &[
+    "tracks",
+    "folders",
+    "folder_sums",
+    "heights",
+    "clips",
+    "curves",
+    "curve_regions",
+    "layers",
+    "points",
+    "hidden",
+    "off",
+    "resting",
+    "automated",
+    "loops",
+    "frozen",
+    "boxless",
+    "rates",
+    "routes",
+    "levels",
+    "silent",
+    "locked",
+    "snaps",
+    "colors",
+    "targets",
+    "notes",
+];
+
+/// **Those a window whose lanes may be shown has besides**: which tracks show
+/// them, every lane a track does not play, and the boxes on those shown, each
+/// naming its lane as its row.
+const LANES: &[&str] = &["lanes_shown", "lanes", "lane_clips"];
+
+/// **Those read from where the boxes are** ([`Reach::boxes`]): what a box
+/// moved, trimmed or faded may change, and what lists the boxes in their
+/// order, which a box that passes another or crosses to a track changes.
+const OF_BOXES: &[&str] = &[
+    "clips",
+    "layers",
+    "points",
+    "hidden",
+    "off",
+    "resting",
+    "loops",
+    "rates",
+    "routes",
+    "levels",
+    "locked",
+    "snaps",
+    "colors",
+    "targets",
+    "notes",
+    "lane_clips",
+];
+
+/// **The picture of a multitrack**, a prop at a time, over what each is read
+/// from, read once.
+struct Drawing<'a> {
+    multitrack: &'a Multitrack,
+    look: &'a Look<'a>,
+    /// The tracks whose take lanes are drawn as rows.
+    shown: &'a [NodeId],
+    boxes: OnceCell<Vec<picture::Box>>,
+    /// The boxes on the lanes shown.
+    beside: OnceCell<Vec<picture::Box>>,
+}
+
+impl<'a> Drawing<'a> {
+    fn new(multitrack: &'a Multitrack, look: &'a Look<'a>, shown: &'a [NodeId]) -> Self {
+        Self {
+            multitrack,
+            look,
+            shown,
+            boxes: OnceCell::new(),
+            beside: OnceCell::new(),
         }
-    };
-    append("rates", rates_of(&boxes, look));
-    append("colors", box_colors(&boxes));
-    append("notes", notes_of(&boxes, look));
-    let looping = loops_of(&boxes);
-    if !looping.is_empty() {
-        let all = match props.get("loops").and_then(Value::as_str) {
-            Some(was) if !was.is_empty() => format!("{was} {looping}"),
-            _ => looping,
-        };
-        props.insert("loops".into(), json!(all));
+    }
+
+    fn beside(&self) -> &[picture::Box] {
+        self.beside
+            .get_or_init(|| picture::alternate_boxes(self.multitrack, self.shown))
+    }
+
+    /// The boxes the tracks play, and after them those on the lanes shown.
+    fn boxes(&self) -> &[picture::Box] {
+        self.boxes.get_or_init(|| {
+            let mut boxes = picture::boxes(self.multitrack);
+            boxes.extend_from_slice(self.beside());
+            boxes
+        })
+    }
+
+    /// The prop called `name`.
+    fn prop(&self, name: &str) -> Value {
+        let (multitrack, look) = (self.multitrack, self.look);
+        let played = || &self.boxes()[..self.boxes().len() - self.beside().len()];
+        match name {
+            "tracks" => tracks(multitrack).into(),
+            "folders" => folders(multitrack).into(),
+            "folder_sums" => folder_sums(multitrack).into(),
+            "heights" => heights(multitrack).into(),
+            "clips" => clips_of(played(), look).into(),
+            "curves" => curves(multitrack).into(),
+            "curve_regions" => curve_regions(multitrack, look).into(),
+            "layers" => {
+                let mut drawn = layers(multitrack);
+                drawn.extend(fade_layers(played()));
+                drawn.into()
+            }
+            "points" => {
+                let mut every = points(multitrack, look);
+                every.extend(fade_points(multitrack, look));
+                every.into()
+            }
+            "hidden" => hidden(multitrack).into(),
+            "off" => off(multitrack).into(),
+            "resting" => resting(multitrack).into(),
+            "automated" => automated(multitrack).into(),
+            "loops" => loops(self.boxes()).into(),
+            "frozen" => frozen(multitrack).into(),
+            "boxless" => boxless(multitrack).into(),
+            "rates" => rates_of(self.boxes(), look).into(),
+            "routes" => routes(multitrack).into(),
+            "levels" => levels(multitrack).into(),
+            "silent" => silent(multitrack).into(),
+            "locked" => locked(multitrack).into(),
+            "snaps" => snaps(multitrack, look).into(),
+            "colors" => colors(multitrack, self.boxes()).into(),
+            "targets" => targets(multitrack).into(),
+            "notes" => notes_of(self.boxes(), look).into(),
+            "lanes_shown" => {
+                let names: Vec<String> = self.shown.iter().map(|t| t.0.to_string()).collect();
+                names.join(" ").into()
+            }
+            "lanes" => lanes(multitrack).into(),
+            "lane_clips" => clips_of(self.beside(), look).into(),
+            _ => Value::Null,
+        }
+    }
+
+    /// Each of `names`.
+    fn props<'n>(&self, names: impl Iterator<Item = &'n str>) -> Map<String, Value> {
+        names.map(|name| (name.into(), self.prop(name))).collect()
     }
 }
 
@@ -1036,58 +1146,110 @@ pub fn with_lanes(
 /// What a caller adds is what is a function of something other than the multitrack:
 /// the position cursor, the meter buses, and the widget's own chrome.
 pub fn props(multitrack: &Multitrack, look: &Look<'_>) -> Map<String, Value> {
-    let mut out = Map::new();
-    out.insert("tracks".into(), Value::Array(tracks(multitrack)));
-    out.insert("folders".into(), Value::Array(folders(multitrack)));
-    out.insert("folder_sums".into(), Value::Array(folder_sums(multitrack)));
-    out.insert("heights".into(), Value::Array(heights(multitrack)));
-    out.insert("clips".into(), Value::Array(clips(multitrack, look)));
-    out.insert("curves".into(), Value::Array(curves(multitrack)));
-    out.insert(
-        "curve_regions".into(),
-        Value::Array(curve_regions(multitrack, look)),
-    );
-    let mut drawn = layers(multitrack);
-    drawn.extend(fade_layers(multitrack));
-    out.insert("layers".into(), Value::Array(drawn));
-    let mut points = points(multitrack, look);
-    points.extend(fade_points(multitrack, look));
-    out.insert("points".into(), Value::Array(points));
-    out.insert("hidden".into(), json!(hidden(multitrack)));
-    out.insert("off".into(), json!(off(multitrack)));
-    out.insert("resting".into(), json!(resting(multitrack)));
-    out.insert("automated".into(), Value::Array(automated(multitrack)));
-    out.insert("loops".into(), json!(loops(multitrack)));
-    out.insert("frozen".into(), json!(frozen(multitrack)));
-    out.insert("boxless".into(), json!(boxless(multitrack)));
-    out.insert("rates".into(), Value::Array(rates(multitrack, look)));
-    out.insert("routes".into(), Value::Array(routes(multitrack)));
-    out.insert("levels".into(), Value::Array(levels(multitrack)));
-    out.insert("silent".into(), json!(silent(multitrack)));
-    out.insert("locked".into(), json!(locked(multitrack)));
-    out.insert("snaps".into(), Value::Array(snaps(multitrack, look)));
-    out.insert("colors".into(), Value::Array(colors(multitrack)));
-    out.insert("targets".into(), Value::Array(targets(multitrack)));
-    out.insert("notes".into(), Value::Array(notes(multitrack, look)));
-    out
+    Drawing::new(multitrack, look, &[]).props(PROPS.iter().copied())
 }
 
-/// **The props an edit that reaches `reach` moves**, where it does not reach the
-/// whole picture ([`Reach::picture`]): as [`props`] says each.
-pub fn reached(multitrack: &Multitrack, look: &Look<'_>, reach: Reach) -> Map<String, Value> {
-    let mut out = Map::new();
-    if reach.points {
-        let mut points = points(multitrack, look);
-        points.extend(fade_points(multitrack, look));
-        out.insert("points".into(), Value::Array(points));
-    }
-    if reach.levels {
-        out.insert("levels".into(), Value::Array(levels(multitrack)));
-    }
-    if reach.silent {
-        out.insert("silent".into(), json!(silent(multitrack)));
-    }
-    out
+/// **[`props`] with the take lanes of the tracks `shown` drawn as rows**:
+/// which tracks show them (`lanes_shown`), every lane a track does not play
+/// (`lanes`), the boxes on those of `shown` (`lane_clips`, as `clips` states a
+/// track's, each naming its lane as its row), and what those boxes need beside
+/// their place, after what the lists that say it say of a track's boxes
+/// (`rates`, `colors`, `notes`, `loops`). Which are shown is the window's.
+pub fn props_with_lanes(
+    multitrack: &Multitrack,
+    look: &Look<'_>,
+    shown: &[NodeId],
+) -> Map<String, Value> {
+    Drawing::new(multitrack, look, shown).props(PROPS.iter().chain(LANES).copied())
+}
+
+/// **The props an edit that reaches `reach` may move**, by name, where it does
+/// not reach the whole picture ([`Reach::picture`]).
+pub fn reached(reach: Reach) -> Vec<&'static str> {
+    let of_boxes = if reach.boxes { OF_BOXES } else { &[] };
+    let values = [
+        ("points", reach.points),
+        ("levels", reach.levels),
+        ("silent", reach.silent),
+    ];
+    let values = values
+        .into_iter()
+        .filter(|(name, on)| *on && !of_boxes.contains(name));
+    of_boxes
+        .iter()
+        .copied()
+        .chain(values.map(|(name, _)| name))
+        .collect()
+}
+
+/// **What the props `names` say of the tracks `tracks`**, to tell which of them
+/// an edit of those moved by reading it before and after ([`moved`]): the list
+/// of one track's is made and not everybody's, of which it is a stretch.
+pub fn traces(
+    multitrack: &Multitrack,
+    look: &Look<'_>,
+    shown: &[NodeId],
+    names: &[&'static str],
+    tracks: &BTreeSet<NodeId>,
+) -> Vec<(&'static str, Value)> {
+    let part = reach::part(multitrack, tracks);
+    let drawing = Drawing::new(&part, look, shown);
+    names
+        .iter()
+        .map(|name| {
+            let trace = match *name {
+                // a solo on one track silences the others
+                "silent" => silent(multitrack).into(),
+                // the notes are their sequence's, which no edit of a box is
+                "notes" => drawing
+                    .boxes()
+                    .iter()
+                    .filter(|box_| box_.source.is_some_and(|s| look.sources.holds_sequence(s)))
+                    .map(|box_| json!([box_.region.0, box_.source]))
+                    .collect(),
+                // a curve with no points runs to the last box of them all
+                "points" => {
+                    let rests = multitrack
+                        .tracks
+                        .iter()
+                        .flat_map(|track| &track.automation)
+                        .any(|curve| curve.points.is_empty());
+                    let span = rests.then(|| target::track_span(multitrack));
+                    json!([drawing.prop(name), span])
+                }
+                _ => drawing.prop(name),
+            };
+            (*name, trace)
+        })
+        .collect()
+}
+
+/// **The props `names`** of [`props_with_lanes`], whole.
+pub fn said(
+    multitrack: &Multitrack,
+    look: &Look<'_>,
+    shown: &[NodeId],
+    names: &[&'static str],
+) -> Map<String, Value> {
+    Drawing::new(multitrack, look, shown).props(names.iter().copied())
+}
+
+/// **The props that moved**, whole, from what [`traces`] read `before` an edit
+/// and `after` it.
+pub fn moved(
+    multitrack: &Multitrack,
+    look: &Look<'_>,
+    shown: &[NodeId],
+    before: &[(&'static str, Value)],
+    after: &[(&'static str, Value)],
+) -> Map<String, Value> {
+    let was = |name: &str| before.iter().find(|(was, _)| *was == name);
+    let names: Vec<&'static str> = after
+        .iter()
+        .filter(|(name, now)| was(name).is_none_or(|(_, was)| was != now))
+        .map(|(name, _)| *name)
+        .collect();
+    said(multitrack, look, shown, &names)
 }
 
 /// **What the boxes over a sequence play**, placed in seconds of the
@@ -3263,5 +3425,38 @@ mod tests {
             intake(&multitrack, "join", &[json!("10")], &look(&sources)).to_json()["refusal"],
             json!("a join needs two boxes or more in hand")
         );
+    }
+
+    /// **What an edit of a box is told by is of its track**: what is read to
+    /// find what moved names no box of another, and what moved is then the
+    /// whole prop, as the window is told it.
+    #[test]
+    fn what_tells_an_edit_is_read_of_the_tracks_it_reaches() {
+        let mut multitrack = halves();
+        let mut other = multitrack.tracks[0].clone();
+        other.id = NodeId(500);
+        other.take_lanes[0].id = NodeId(501);
+        for (k, region) in other.take_lanes[0].regions.iter_mut().enumerate() {
+            region.id = NodeId(510 + k as u64);
+        }
+        multitrack.tracks.push(other);
+        let sources = HashMap::new();
+        let look = look(&sources);
+        let reach = Reach {
+            boxes: true,
+            ..Reach::NONE
+        };
+        let names = reached(reach);
+        let tracks = BTreeSet::from([multitrack.tracks[0].id]);
+        let before = traces(&multitrack, &look, &[], &names, &tracks);
+        let read = json!(before.iter().map(|(_, trace)| trace).collect::<Vec<_>>());
+        assert!(!read.to_string().contains("51"), "{read}");
+        multitrack.tracks[0].take_lanes[0].regions[1].position = Second(2.0);
+        let after = traces(&multitrack, &look, &[], &names, &tracks);
+        let moved = moved(&multitrack, &look, &[], &before, &after);
+        let whole = props_with_lanes(&multitrack, &look, &[]);
+        assert_eq!(moved.keys().collect::<Vec<_>>(), ["clips"]);
+        assert_eq!(moved["clips"], whole["clips"]);
+        assert_eq!(moved["clips"].as_array().unwrap().len(), 4 * SEPTUPLE);
     }
 }

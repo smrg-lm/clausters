@@ -434,7 +434,12 @@ impl MultitrackEditor {
                 props: serde_json::json!({ "selected": names }),
             });
         }
-        let before = self.worths();
+        // who is held says what the fields are worth, and no port's value
+        let fields = Reach {
+            properties: true,
+            ..Reach::NONE
+        };
+        let before = self.worths(fields);
         self.held = whole;
         // a field over the boxes held is of others from here on
         for (field, _) in Field::ALL {
@@ -442,7 +447,7 @@ impl MultitrackEditor {
                 self.gestures.close(id);
             }
         }
-        corrections.extend(self.parameters_moved(&before));
+        corrections.extend(self.parameters_moved(&before, fields));
         corrections.extend(self.inspector_corrections());
         (None, corrections)
     }
