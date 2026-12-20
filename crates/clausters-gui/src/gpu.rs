@@ -271,12 +271,16 @@ impl Gpu {
     /// window to ask, and a frame is drawn when a capture wants one. A pane
     /// asks its dock's window.
     pub(crate) fn request_redraw(&self) {
-        if let Some(window) = self
-            .window()
-            .or_else(|| self.pane.as_ref().and_then(|p| p.redraws.as_ref()))
-        {
+        if let Some(window) = self.answerer() {
             ask_redraw(&**window);
         }
+    }
+
+    /// **The OS window whose frames answer what this one asks for**: its
+    /// own, or its dock's for a pane. `None` where both are offscreen.
+    pub(crate) fn answerer(&self) -> Option<&Arc<dyn Window>> {
+        self.window()
+            .or_else(|| self.pane.as_ref().and_then(|p| p.redraws.as_ref()))
     }
 
     /// **A pane of the dock drawn by `dock`**: a window with no

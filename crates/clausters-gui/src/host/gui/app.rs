@@ -54,9 +54,8 @@ pub(super) struct WindowState {
     /// ticked or drawn; what it plays goes on, and it draws again whole when
     /// it is seen.
     pub(super) occluded: bool,
-    /// When the oldest frame this window asked for and has not been given
-    /// was asked for ([`WindowState::unanswered`]).
-    pub(super) asked: std::cell::Cell<Option<Instant>>,
+    /// The frame this window asked for and has not been given.
+    pub(super) asked: Wanted,
     /// The server buffer each view reads, by widget: what a redefine keeps
     /// the pictures of (`frame::carry_slots`).
     pub(super) reads: HashMap<i32, i32>,
@@ -69,6 +68,38 @@ pub(super) struct WindowState {
 /// A frame is answered within a refresh or two; a compositor that withholds
 /// it for this long is not showing the window.
 const UNANSWERED: Duration = Duration::from_millis(500);
+
+/// **The frame a window asked for and has not been given**, and since when: what
+/// a dock reads for which of its panes to draw, and what says that a window's
+/// frames stopped being answered.
+#[derive(Default)]
+pub(super) struct Wanted(std::cell::Cell<Option<Instant>>);
+
+impl Wanted {
+    /// A frame is wanted, whoever is to answer it.
+    fn ask(&self) {
+        if self.0.get().is_none() {
+            self.0.set(Some(Instant::now()));
+        }
+    }
+
+    /// Whether a frame is wanted and was not given.
+    pub(super) fn wanted(&self) -> bool {
+        self.0.get().is_some()
+    }
+
+    /// Whether the oldest wanted has waited past [`UNANSWERED`] at `now`.
+    fn late(&self, now: Instant) -> bool {
+        self.0
+            .get()
+            .is_some_and(|at| now.saturating_duration_since(at) > UNANSWERED)
+    }
+
+    /// One was given.
+    fn answer(&self) {
+        self.0.set(None);
+    }
+}
 
 /// **What a window's frames came to over the last second**, for the `debug`
 /// line that says it: how many were drawn whole, how many drew the live
@@ -151,11 +182,7 @@ impl WindowState {
     }
 
     fn ask(&self) {
-        // a window drawn offscreen has no platform to answer it, so it is
-        // never one whose frames stopped being answered
-        if self.asked.get().is_none() && self.render.gpu.window().is_some() {
-            self.asked.set(Some(Instant::now()));
-        }
+        self.asked.ask();
         self.render.gpu.request_redraw();
     }
 
@@ -164,11 +191,10 @@ impl WindowState {
     /// reports a covered or minimized window on X11 and never on Wayland,
     /// where the compositor simply stops calling for frames; a window whose
     /// frame has waited past [`UNANSWERED`] is treated as occluded until one
-    /// is answered.
+    /// is answered. One drawn offscreen, in no dock on the screen, has nobody
+    /// to answer it and is never hidden.
     pub(super) fn unanswered(&self, now: Instant) -> bool {
-        self.asked
-            .get()
-            .is_some_and(|at| now.saturating_duration_since(at) > UNANSWERED)
+        self.render.gpu.answerer().is_some() && self.asked.late(now)
     }
 
     /// A frame was answered. Answers whether the window had counted as
@@ -176,7 +202,7 @@ impl WindowState {
     /// moved on without it.
     pub(super) fn answered(&self) -> bool {
         let hidden = self.unanswered(Instant::now());
-        self.asked.set(None);
+        self.asked.answer();
         hidden
     }
 }
@@ -1263,5 +1289,25 @@ impl App {
             }
             Err(e) => warn!("/gui_server engine: {e}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// **A frame asked for is wanted until it is given**, whatever the window is
+    /// drawn into: a dock draws the panes that want one, and a pane has no
+    /// window of its own. Only its wait says that it is hidden.
+    #[test]
+    fn a_frame_asked_for_is_wanted_until_it_is_given() {
+        let asked = Wanted::default();
+        assert!(!asked.wanted());
+        asked.ask();
+        let now = Instant::now();
+        assert!(asked.wanted() && !asked.late(now));
+        assert!(asked.late(now + UNANSWERED * 2));
+        asked.answer();
+        assert!(!asked.wanted() && !asked.late(now + UNANSWERED * 2));
     }
 }

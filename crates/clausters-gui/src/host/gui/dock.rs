@@ -411,11 +411,7 @@ impl App {
             return;
         };
         for id in shown {
-            if self
-                .windows
-                .get(&id)
-                .is_some_and(|ws| ws.asked.get().is_some())
-            {
+            if self.windows.get(&id).is_some_and(|ws| ws.asked.wanted()) {
                 self.render(id);
             }
         }

@@ -13729,3 +13729,17 @@ module of its own.
   Measured live in release against the build before, the same sweep and
   window: a step 2.91 ms to 2.25, a whole frame of the window (forced by
   setting the theme) 4.09 ms to 3.57.
+
+- ✅ **The panes of a dock on the screen were never drawn** *(2026-12-19,
+  the user, in the code editor: its menus, its code and its documentation
+  were blank, with the dock's own bars drawn)*. A dock draws the panes that
+  asked for a frame, and reads that where the host keeps since when a window
+  waits for one to tell that it is hidden. The Y track's `Y3` stopped keeping
+  it for a window with no platform to answer it, so that a headless host's
+  windows would not count as hidden, and a pane is one: no pane was ever
+  drawn. What a window wants is kept for every window again
+  (`gui::app::Wanted`), and it is the question of whether it is hidden that
+  asks whether anything answers it, its own window or its dock's
+  (`Gpu::answerer`). No test nor a capture had seen it, since a capture draws
+  every pane whether or not it asked: what the screen shows is checked by
+  grabbing the window's pixels.

@@ -190,7 +190,7 @@ impl App {
                 histories,
                 frames: super::app::FrameTally::default(),
                 occluded: false,
-                asked: std::cell::Cell::new(None),
+                asked: Default::default(),
                 reads,
                 min_px: None,
             },
