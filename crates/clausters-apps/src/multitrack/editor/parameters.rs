@@ -18,7 +18,7 @@
 //! - **What one is worth** is said in one place ([`MultitrackEditor::worth`]):
 //!   the document's value, and while a curve drives it **the curve's bus**,
 //!   which is what is heard, read by the host every frame for every view of it.
-//!   An edit states the ones it moved ([`moved`]).
+//!   An edit states the ones it moved ([`MultitrackEditor::parameters_moved`]).
 //! - **What a gesture is** is decided as it begins and kept until it ends
 //!   ([`What`]): an edit, whose values are one entry of the history; a hold
 //!   over the curve that drives it, heard and never written, which gives the

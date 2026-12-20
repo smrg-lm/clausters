@@ -64,7 +64,8 @@
 //! Awaits ([`run::Await`]): steps to carry out, a file to add (its header
 //! read, or a new file's shape), the files on disk, a history step, a
 //! clipboard document to publish. The driver answers each in place through
-//! the caller's [`Services`], and hands back a batch that renders.
+//! the caller's [`Services`](crate::application::services::Services), and hands back a
+//! batch that renders.
 
 use std::collections::{BTreeMap, VecDeque};
 

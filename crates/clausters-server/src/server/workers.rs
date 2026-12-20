@@ -357,7 +357,7 @@ impl WorkerPool {
 
     /// **Closes a block whose wall time was `wall_nanos`**: its load is
     /// reckoned and, in [`Dispatch::Deadline`], added to the callback under
-    /// way. A callback whose blocks so far average past [`URGENT_SHARE`] of
+    /// way. A callback whose blocks so far average past `URGENT_SHARE` of
     /// a block's period (a single block, past the whole period) is running
     /// out of its own, and rises at once rather than at its end. Arithmetic
     /// on cells -- RT-safe.
@@ -389,7 +389,7 @@ impl WorkerPool {
 
     /// **The driver's callback is answered**. In [`Dispatch::Deadline`] the
     /// callback's load is decided on, and when it leaves more than
-    /// [`REST_AFTER_NANOS`] idle before its period runs out the workers park
+    /// `REST_AFTER_NANOS` idle before its period runs out the workers park
     /// now instead of spinning into it; the next fork unparks those it needs.
     /// A shorter idle is spun through: waking a worker would cost the next
     /// callback more than the spin costs this one. Arithmetic and one relaxed

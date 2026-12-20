@@ -2541,6 +2541,7 @@ fn a_frame_of_rects_walks_the_window_once() {
 #[test]
 #[ignore = "timing: only meaningful under --release"]
 fn what_a_frame_of_rects_costs() {
+    #[cfg(feature = "font-atlas")]
     clausters_gui_draw::font::atlas::set_embedded();
     let median = |mut took: Vec<f64>| {
         took.sort_by(f64::total_cmp);
