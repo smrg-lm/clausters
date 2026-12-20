@@ -1382,6 +1382,127 @@ engraving-refinements milestone"), the notation pages of the client's book, and
 the score examples in their `notation/` family — this feature's manual test
 surface — which grow the case the milestone adds, in both packages.
 
+## Y track, continued: an edit costs what it changes, for every edit
+
+*Opened 2026-12-19, from what the Y track left weak. It builds on "Y track: the
+parameter, one value with many views and writers"
+(`docs/history/plans/gui.md`), whose rules and vocabulary hold here.*
+
+**What it is for.** An edit of a value makes again what that value reaches and
+nothing else: a fader's step is one set to the engine and a few props to the
+window (`clausters_document::multitrack::reach::Reach`). Every other edit still
+makes everything: a box moved, a step of the history, a verb. And what an edit
+reaches is declared by hand, intent by intent, with nothing that checks a
+declaration: one that says too little leaves a window or the engine as it was
+before the edit, and only an eye finds it.
+
+**One correction to the archived track.** It says that what is left in a page
+is the client's copy, read whole after each edit. Most of it was an edit of a
+script, which reached everything whatever it changed. Both are fixed
+(`docs/history/plans/apps.md` and `web.md`, "Found by use"), and a level a
+script sets takes the same over any document.
+
+### Order
+
+`Y8` first: it is what makes `Y10` and `Y11` safe. `Y9` second: it says how much
+of `Y11` is worth doing. `Y12` depends on neither.
+
+### The milestones
+
+- ⬜ **`Y8`: what an edit says it reaches is checked against making
+  everything.** For each `MultitrackIntent`, over a multitrack that has what
+  it names: the edit lands by the road a hand's and a script's take
+  (`MultitrackEditor::landed`, `apply_by_script`), and what came of it is
+  held against a window drawn whole and a playback synced whole from the same
+  multitrack.
+  - **The window**: every prop the corrections leave a window with, the
+    parameters' values, the panels and the ruler among them, equal to the
+    picture of a fresh one (`resync_all`).
+  - **The engine**: the plan and the instance after the narrow sound equal to
+    those after `Reach::ALL`, and each track's take with them.
+  - **Its inverse** the same, from the state the edit left.
+
+  The list is an exhaustive `match`, so an intent added without its case does
+  not compile. A `SetParameters` runs once for each port a holder of each kind
+  has, since what it reaches is read off the parameter.
+
+  **Done when** every intent passes, and a field of `Reach` turned off by hand
+  in `Reach::of` fails the test that is about it. A difference it finds is a
+  fault, fixed in `Reach::of` or in what reads it, in a commit of its own.
+
+- ⬜ **`Y9`: the edits that are not a value, measured.** Only a step of a level
+  has been. Over the session of `the_time_a_step_of_a_level_takes` (eight
+  tracks, fifty regions each, curves on seven), native in release and in a
+  page: a step of a box's move, of its trim and of a note's drag, its let-go,
+  an undo of a level and one of a box, and a verb. And what a window costs at
+  rest, and while a multitrack plays, as a share of one core.
+
+  The measures are `#[ignore]` tests beside that one, so `Y10` and `Y11` are
+  read against the same. Taken on a quiet machine: build first, then the run,
+  alone.
+
+  **Done when** the numbers are in this entry, with what of `Y11` they leave
+  worth doing, and what they do not.
+
+- ⬜ **`Y10`: a step of the history says what it reaches.** An undo, a redo
+  and a verb of the window make the plan whole, read every take and draw again
+  every window of the context, over any document
+  (`Editing::corrections(None, None)`, and the calls of `sound` with
+  `Reach::ALL` in `crates/clausters-apps/src/editing/multitrack_runs.rs`). An
+  entry holds the intents it puts back, so it reaches what they reach
+  (`Reach::of` over its legs), and the windows over another structure are told
+  the version alone, as an edit's are.
+
+  What stays whole: a multitrack opened or let go of, an engine that comes
+  back, and an entry holding a leg whose reach is not known.
+
+  **Take care.** A step may cross several structures of the context, and each
+  is corrected for its own legs. `Y8`'s test covers the inverses; here it runs
+  them as steps of the history.
+
+  **Done when** an undo of a level makes no table, reads no take and says
+  nothing of any box, counted as a hand's step is
+  (`a_step_of_a_level_costs_that_level`).
+
+- ⬜ **`Y11`: a box moved costs that box.** A move, a trim and a fade change
+  one region, and at each one the multitrack is copied
+  (`MultitrackPlayback::sync_fed`), the plan is made for every track, every
+  track's regions are read, and the whole picture of the window is made twice
+  to find what moved (`MultitrackEditor::reached`). To reach by: the tracks
+  whose regions moved, and the regions.
+  - **The plan** is kept by track, and the ones reached are made again; what
+    is of the whole multitrack (the routing, the silences, where it ends) is
+    made of those.
+  - **The takes** of the tracks reached, read again.
+  - **The picture** of the boxes reached. A list prop is stated whole on the
+    wire; whether one that states only some of its boxes is worth a change of
+    the protocol is `Y9`'s to say.
+
+  A cut, a join, a track added and what else states the tracks whole stay
+  whole unless `Y9` says they matter.
+
+  **Depends on** `Y8`, `Y9` and the apps plan's Future direction "The
+  multitrack editor's file in modules", since it works in that file.
+
+  **Done when** a step of a move reads the take of its track and no other,
+  its work is the same with ten times the tracks, and the number is beside
+  `Y9`'s.
+
+- ⬜ **`Y12`: a roll in a page follows its edits as the multitrack does.** A
+  change a page makes to a sequence open in a window is answered by the whole
+  sequence read again (`SequenceHandler.followSequence`,
+  `clients/web/src/gui/editing/events.ts`) and by the window drawn anew
+  (`Editing::sequence_handle`). The multitrack's answer is the pattern: an
+  edit is answered with what says the two copies are equal
+  (`MultitrackEditor.forward`), and the window is told what moved. A sequence
+  has no version of its own to answer with: whether it gains one, or the
+  editing context's serves, is settled first. The page of a sequence, which
+  follows it by the same method, goes with it.
+
+  **Done when** two edits of a page's read the sequence no time, a hand's
+  edit between them reads it once, and an event moved by a script draws no
+  window whole. Both clients checked, though the Python one keeps no copy.
+
 ## Definition of done (per milestone)
 
 Following the project rule: code + tests, a clear commit message (the record of *what* shipped) and this file's checkbox updated; developer/user docs where the feature touches them; a commented example when the feature is user-facing — the example is also how new human-visible behavior gets checked by eye; and a `docs/decisions.md` note only when a choice has non-obvious context.
@@ -1460,6 +1581,15 @@ holds what is open.
   for one of them; the hit-test entry in "Found by use" is what made the
   question concrete, since it is a press on a staff that raised it.
 
+- ⬜ **A box of the patcher named by what it is** *(2026-12-19, with the Y
+  track's `Y7`)*. Every other thing a hand holds is held by its name; the
+  patcher's boxes are held, selected and reported by their place in `boxes`,
+  which is the only name its protocol gives them (`"move" index x y`,
+  `"wire" src_box ...`). So a list stated under a hand, in another order,
+  moves another box. **Waits on** the patcher's editing surface (`P5`, in
+  `docs/history/plans/gui.md`), whose design changes what a box is on the
+  wire: an id there, and `host::held` for what is in the hand.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -1485,3 +1615,15 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **A capture of the dock shows what the screen would not** *(2026-12-19,
+  finding the code editor blank)*. `dock_capture`
+  (`crates/clausters-gui/src/host/gui/dock.rs`) asks every shown pane for a
+  whole frame and draws it, and the screen's `compose_dock` draws the panes
+  that asked for one. So a pane that never asks is blank on the screen and
+  right in every capture, and no test of the front reaches the screen's road.
+  **What it takes:** one way to draw the panes for both, where a headless
+  shell answers its panes' asks as a window's frame does and a capture takes
+  what stands; and a test over a headless dock that states a prop of a pane
+  and captures it, which fails where the pane is not drawn for having asked.
+  A capture is still drawn at rest, its motion settled.

@@ -161,6 +161,18 @@ holds what is open.
   windows with no client leg. The editor runs Python sessions, so nothing
   reaches this today.
 
+- ⬜ **An edit waited for in one turn of the threads** *(2026-12-19, measuring
+  a step of a level)*. A page that changes an open window's multitrack and
+  waits for it takes 66 ms over any document, and a question alone takes 33:
+  the edit and the question after it are each asked of the application's
+  thread and waited for. The time is a whole number of frames, which reads as
+  an answer heard at the page's next one and is not confirmed. **The
+  question:** where it waits; whether an answer can reach the page when the application has it rather than
+  at the next frame (the thread wakes the page's, or the page waits on the
+  shared memory they have), and whether what is asked in one turn of the page
+  can be carried in one. What a hand does in the window does not wait for
+  either.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

@@ -169,6 +169,17 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
+- ⬜ **A capture of the dock shows what the screen would not**
+  *(`crates/clausters-gui/PLAN.md`, Found by use)*. First, and small: it is
+  what lets a test see that a front draws nothing.
+
+- ⬜ **The `Y` track, continued: an edit costs what it changes, for every
+  edit** *(`crates/clausters-gui/PLAN.md`, "Y track, continued")*. In its own
+  order, `Y8` to `Y12`: the check of what an edit says it reaches is what
+  makes the rest safe, and the measures say how much of `Y11` is worth doing.
+  Before `Y11`, the apps plan's Future direction "The multitrack editor's
+  file in modules", which is the file it works in.
+
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
   engine is booted again with another configuration")*. Two questions
@@ -196,6 +207,10 @@ its plan; the plan is where its acceptance is read.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
+
+- ⬜ **An edit waited for in one turn of the threads**
+  *(`clients/web/PLAN.md`, Future directions)*. To evaluate, not scheduled: it
+  is felt by a script that waits for each of its edits, never by a hand.
 
 - ⬜ **From a performance to a page, the `Q` track**
   *(`crates/clausters-notate/PLAN.md`)*. A module of its own: beats,
