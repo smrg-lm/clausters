@@ -1,5 +1,5 @@
 //! The preferences, over an application's window: shown, chosen, kept, and
-//! what a new window starts as.
+//! the windows open moved by it, and what a new window starts as.
 
 use super::*;
 use std::sync::Mutex as StdMutex;
@@ -93,15 +93,25 @@ fn a_window_shows_its_application_s_preferences_and_a_choice_is_kept() {
         host.set_preferences(&json!({"audio": {"rms": 2.5, "view": "x"}}))
             .is_err()
     );
-    // a window opened now starts as chosen; the one open stays as it is
-    // another file: one open already comes forward instead
-    let other = take("preferences-next", 4_800);
-    let next = opened(&mut host, &other);
+    // the window open is moved at once, as its View menu would move it,
+    // and a window opened now starts so
     let layers = |host: &mut Host, def_id| {
         ask(host, def_id, json!({"member": {"verb": "binding"}}))["layers"].clone()
     };
+    until(&mut host, "the open window never dropped its level", |h| {
+        layers(h, def_id) == json!(["peak"])
+    });
+    // another file: one open already comes forward instead
+    let other = take("preferences-next", 4_800);
+    let next = opened(&mut host, &other);
     assert_eq!(layers(&mut host, next), json!(["peak"]));
-    assert_eq!(layers(&mut host, def_id), json!(["peak", "rms"]));
+    // the follow too, which its menu then ticks
+    host.set_preferences(&json!({"audio": {"follow": "page"}}))
+        .unwrap();
+    until(&mut host, "the open window never followed by pages", |h| {
+        h.action_state(def_id, "follow_page", &h.clipboard)
+            .is_some_and(|state| state.checked == Some(true))
+    });
     // its close takes it down, and the host forgets it
     let id = dialog["id"].as_i64().unwrap() as i32;
     let cancel = host.event_message(id, 0, vec![OscType::String("cancel".into())]);

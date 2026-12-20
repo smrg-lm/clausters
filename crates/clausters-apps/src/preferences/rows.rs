@@ -107,3 +107,34 @@ impl Row {
         same(&self.factory, value)
     }
 }
+
+/// **The follow chosen, as its verb**: the View menu's Follow.
+pub(crate) fn follow_applied(value: &Value) -> Option<super::Applied> {
+    let mode = Follow::named(value.as_str()?)?;
+    let (verb, _) = crate::follow::VERBS.iter().find(|(_, m)| *m == mode)?;
+    Some(super::Applied::Choose((*verb).to_string()))
+}
+
+/// **The ruler's unit chosen, as its verb**: the View menu's Ruler.
+pub(crate) fn ruler_applied(value: &Value) -> Option<super::Applied> {
+    let unit = crate::ruler::Unit::named(value.as_str()?)?;
+    let (verb, _) = crate::ruler::VERBS.iter().find(|(_, u)| *u == unit)?;
+    Some(super::Applied::Choose((*verb).to_string()))
+}
+
+/// **A switch chosen, as its verb**, toward `value`.
+pub(crate) fn turned(verb: &str, value: &Value) -> Option<super::Applied> {
+    Some(super::Applied::Turn(verb.to_string(), value.as_bool()?))
+}
+
+/// **What every application with a transport and a ruler applies alike**:
+/// the follow, the ruler and the end switch. The space bar is the host's.
+pub(crate) fn transport_applied(key: &str, value: &Value) -> Option<super::Applied> {
+    match key {
+        "follow" => follow_applied(value),
+        "ruler" => ruler_applied(value),
+        "stop_at_end" => turned("stop_at_end", value),
+        "snap" => turned("snap", value),
+        _ => None,
+    }
+}

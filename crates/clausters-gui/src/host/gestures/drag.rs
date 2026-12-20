@@ -165,8 +165,6 @@ impl Gestures {
                 out.push(GestureEffect::Redraw(def_id));
             }
             Drag::Element { at, .. } => {
-                // a hand at work on what a following view shows holds it
-                host.hold_follow_under(at.id);
                 let events = element::step(host, ctx, at, |el, input| el.drag((cx, cy), input));
                 if let Some(mut events) = events {
                     // **the drag became a carry**: the machine holds it now
@@ -448,6 +446,8 @@ impl Gestures {
         cy: f64,
     ) -> Vec<GestureEffect> {
         self.press_ended();
+        // the hand let go: the views it held follow again
+        host.let_go_follows();
         // Taken either way: a gesture that swept is no longer a click, and the
         // press it came from is spent.
         let click = self
@@ -519,6 +519,7 @@ impl Gestures {
     ) -> Vec<GestureEffect> {
         self.click = None;
         self.range_click = None;
+        host.let_go_follows();
         if let Some(Drag::Element { at, .. }) = self.drag {
             self.drag = None;
             let mut out = Vec::new();

@@ -14,11 +14,13 @@
 //! each with. A program over the same host composes the same window over
 //! sections of its own, as the code editor does.
 //!
-//! **A preference is what a new window starts with.** What is changed in a
-//! window stays the window's, what is kept with a document goes over the
-//! preference, and what a script asks as it opens one goes over both. The
-//! space bar's alone is in force at once, since it is the hand's and not a
-//! window's.
+//! **A preference is in force as it is chosen**: in every window of its
+//! application open then, through the verb a hand would use there
+//! ([`Applied`]), and in every window opened after, which starts with it.
+//! What is changed in a window from its menus stays the window's until the
+//! preference is chosen again; what is kept with a document goes over the
+//! preference as it opens, and what a script asks as it opens one goes over
+//! both.
 //!
 //! What is chosen is held here ([`Preferences`]) and kept by the host, in a
 //! file of the user's configuration: only what was chosen, so a value
@@ -31,10 +33,10 @@ use serde_json::{Map, Value, json};
 mod rows;
 mod shown;
 
-pub(crate) use rows::asked;
 pub use rows::{
     GRIDS, PLAY_PAUSE, PLAY_STOP, SPACE_BAR, follow, grid, ruler, snap, space_bar, stop_at_end,
 };
+pub(crate) use rows::{asked, transport_applied, turned};
 pub use shown::{Change, Said, Shown};
 
 /// What the window is called, and the File menu's entry less its dots.
@@ -349,6 +351,22 @@ pub(crate) fn section((name, title): (&str, &str), rows: Vec<Row>) -> Section {
 /// all.
 pub type Table = [(&'static str, Vec<Section>)];
 
+/// **How a preference chosen reaches a window open over its application**:
+/// by what a hand or a client does there, so a window is moved by one path
+/// whoever moves it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Applied {
+    /// A verb that chooses one of several (`follow_page`, `ruler_time`,
+    /// `view_both`), performed as a menu entry is.
+    Choose(String),
+    /// A switch's verb (`view_rms`, `snap`), performed only where the window
+    /// does not stand as `on` already.
+    Turn(String, bool),
+    /// An action of the window's door, as a client asks it (`set_spectrogram`
+    /// with its settings, a grid's step).
+    Act(Value),
+}
+
 /// The audio editor.
 pub const AUDIO: &str = "audio";
 /// The multitrack editor.
@@ -476,6 +494,24 @@ impl Preferences {
             })
             .collect::<Map<_, _>>()
             .into()
+    }
+
+    /// **What is in force now that was not in `before`**, by application
+    /// and key: what the windows open are moved by.
+    #[must_use]
+    pub fn changed(&self, before: &Preferences) -> BTreeMap<String, Map<String, Value>> {
+        let mut out: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
+        for (app, sections) in self.table {
+            for row in sections.iter().flat_map(Section::rows) {
+                let now = self.get(app, &row.key);
+                if !same(&now, &before.get(app, &row.key)) {
+                    out.entry((*app).to_string())
+                        .or_default()
+                        .insert(row.key.clone(), now);
+                }
+            }
+        }
+        out
     }
 
     /// **Every preference in force**, by application: what a client reads.

@@ -561,9 +561,9 @@ class HostedEditor(WindowVerbs):
         cursor still at the middle, the views moving under it). It is the
         View menu's Follow, the window's own and no edit, ``"off"`` until
         another is chosen; read off the window's actions. The host moves the
-        views from the transport, so no message crosses a frame; a hand that
-        scrolls, zooms or edits on them while they play holds them until the
-        next play."""
+        views from the transport, so no message crosses a frame; a hand down
+        on them while they play holds them until it lets go, and nothing else
+        does: a zoom keeps the play cursor where it stands."""
         actions = self.actions
         for mode in self._FOLLOW_MODES:
             if (actions.get(f"follow_{mode}") or {}).get("checked"):

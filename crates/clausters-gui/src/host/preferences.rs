@@ -16,8 +16,10 @@
 //! freed as it closes. It shows the sections of the application whose window
 //! it was asked from, and no other's.
 //!
-//! **The space bar is the one preference in force at once.** What it does
-//! is the key table's `play` in a window whose application plays or pauses
+//! **A choice moves the windows open at once**: the applications' thread
+//! is told (`Host::go_by`) and moves each window of the application by
+//! the verbs its menus use. **The space bar is moved here instead**: what
+//! it does is the key table's `play` in a window whose application plays or pauses
 //! ([`Host::key_verb`]), so a menu, a tip and the key sheet say the same as
 //! the press does; where `[gui.keys]` or a script binds `play`, their word
 //! stands.

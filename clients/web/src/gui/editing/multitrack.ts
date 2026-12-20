@@ -691,8 +691,8 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
      * the middle, the views moving under it). It is the View menu's Follow,
      * the window's own and no edit, `"off"` until another is chosen. The host
      * moves the views from the transport, so no message crosses a frame; a
-     * hand that scrolls, zooms or edits on them while they play holds them
-     * until the next play.
+     * hand down on them while they play holds them until it lets go, and
+     * nothing else does: a zoom keeps the play cursor where it stands.
      */
     async follow(): Promise<string> {
         return this.followMode();

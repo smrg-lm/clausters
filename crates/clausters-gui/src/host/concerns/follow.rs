@@ -3,13 +3,16 @@
 //! moving the group's view from the transport on each tick, read as a
 //! playhead is read, so no client sends the view on every frame.
 //!
-//! A pass is the stretch the transport plays. A hand that moves the group's
-//! view, or drags on what the group shows, holds the follow for the rest of
-//! the pass; a zoom does not, and keeps the cursor where it stands on
-//! screen ([`Following::held`](crate::host::timeline::Following::held)): the view is the hand's until the next
-//! play. The view a pass left is told once, when it ends, with the event a
-//! pan sends (`"view" start len`), so the owner of the window's state hears
-//! where it stands without a message a frame.
+//! A pass is the stretch the transport plays. **A hand down on what the
+//! group shows holds the follow while it is down, and only then**
+//! ([`Following::held`](crate::host::timeline::Following::held)): what it
+//! drags does not slide under it, and when it lets go the view follows
+//! again. Nothing else holds it -- a wheel, a key, a view an owner states
+//! again, a zoom (which keeps the cursor where it stands on screen) -- so the
+//! mode the menu ticks is always what the view does once no hand is on it.
+//! The view a pass left is told once, when it ends, with the event a pan
+//! sends (`"view" start len`), so the owner of the window's state hears where
+//! it stands without a message a frame.
 
 use crate::host::gestures::{GestureEffect, emit_view, view_args};
 use crate::host::timeline::{Follow, GroupKey};
@@ -55,10 +58,10 @@ impl Host {
             .and_then(|f| f.head)
     }
 
-    /// **Someone other than the follow wrote group `key`'s view** (a pan, a
-    /// set): while the transport plays, the view is theirs until the next
-    /// pass. A zoom keeps the follow ([`Host::following_head`]).
-    pub(crate) fn hold_follow(&mut self, key: GroupKey) {
+    /// **A hand is down on what group `key` shows**: while the transport
+    /// plays, the view is the hand's until it lets go
+    /// ([`Host::let_go_follows`]).
+    fn hold_follow(&mut self, key: GroupKey) {
         if let Some(following) = self.timelines.follows.get_mut(&key)
             && following.rolling
         {
@@ -66,10 +69,10 @@ impl Host {
         }
     }
 
-    /// **A hand drags on widget `id`** or on what it holds: the follow of
+    /// **A hand is down on widget `id`** or on what it holds: the follow of
     /// the group it shows, its own or its nearest timeline ancestor's, is
-    /// held for the pass. A drag on anything else (a fader of a mixer)
-    /// leaves the view following.
+    /// held until the hand lets go. A press on anything else (a fader of a
+    /// mixer) leaves the view following.
     pub(crate) fn hold_follow_under(&mut self, id: i32) {
         if self.timelines.follows.is_empty() {
             return;
@@ -81,6 +84,14 @@ impl Host {
                 return;
             }
             at = self.registry.get(id).and_then(|w| w.parent);
+        }
+    }
+
+    /// **The hand let go**: every view it held follows again, from the next
+    /// tick, as its mode says.
+    pub(crate) fn let_go_follows(&mut self) {
+        for following in self.timelines.follows.values_mut() {
+            following.held = false;
         }
     }
 
@@ -435,8 +446,8 @@ mod tests {
     }
 
     /// **A view set to a new length while following keeps following**
-    /// (the window zoomed to fit, or to the selection), and one moved at its
-    /// length holds the follow for the pass.
+    /// (the window zoomed to fit, or to the selection), and so does one moved
+    /// at its length.
     #[test]
     fn a_view_set_to_a_new_length_keeps_the_follow() {
         let mut host = host(r#","follow":"continuous""#);
@@ -447,7 +458,7 @@ mod tests {
         assert_eq!(start(&host), 12_000.0 - 4800.0, "it follows on");
         host.set_timeline_view(10, Some(30_000.0), Some(9600.0));
         host.follow_heads(1, &HeadClocks::uniform(13_000.0));
-        assert_eq!(start(&host), 30_000.0, "a move at its length holds it");
+        assert_eq!(start(&host), 13_000.0 - 4800.0, "a move at its length too");
     }
 
     /// **At the ends of the axis a zoom while following stays inside it**,
@@ -479,24 +490,82 @@ mod tests {
         );
     }
 
-    /// **A hand that moves the view holds the follow for the pass**, a
-    /// mode its owner states again does not take the view back, and the
-    /// next pass follows again.
+    /// **A hand down holds the follow while it is down, and only then**: a
+    /// pan under it stays, a mode its owner states again does not take the
+    /// view back, and as the hand lets go the view follows again -- the mode
+    /// the menu ticks is what the view does.
     #[test]
-    fn a_hand_holds_the_follow_until_the_next_pass() {
+    fn a_hand_holds_the_follow_while_it_is_down() {
         let mut host = host(r#","follow":"continuous""#);
         set(&mut host, "playhead_at", OscType::Double(0.0));
         host.follow_heads(1, &HeadClocks::uniform(10_000.0));
+        host.hold_follow_under(10);
         host.pan_timeline(10, 30_000.0);
         set(&mut host, "follow", OscType::String("continuous".into()));
         host.follow_heads(1, &HeadClocks::uniform(12_000.0));
         assert_eq!(start(&host), 30_000.0, "the view is the hand's");
-        // stopped, then played again
-        set(&mut host, "playhead_at", OscType::Double(-1.0));
-        host.follow_heads(1, &HeadClocks::uniform(12_000.0));
+        host.let_go_follows();
+        host.follow_heads(1, &HeadClocks::uniform(12_500.0));
+        assert_eq!(
+            start(&host),
+            12_500.0 - 2400.0,
+            "it follows as the hand lets go"
+        );
+        assert_eq!(host.follow_mode(GroupKey::Solo(10)), Follow::Continuous);
+    }
+
+    /// **The hand is the gesture machine's**: a press and a drag on what a
+    /// following view shows hold it, the mode stays the one stated, and the
+    /// release gives the view back to the follow.
+    #[test]
+    fn a_press_holds_the_follow_and_its_release_lets_go() {
+        use crate::host::gestures::{GestureCtx, Gestures};
+        let mut host = host(r#","follow":"continuous""#);
         set(&mut host, "playhead_at", OscType::Double(0.0));
-        host.follow_heads(1, &HeadClocks::uniform(14_000.0));
-        assert_eq!(start(&host), 14_000.0 - 2400.0, "the next pass follows");
+        host.follow_heads(1, &HeadClocks::uniform(10_000.0));
+        let rect = host
+            .layout_window(1, 400, 200)
+            .and_then(|placed| placed.into_iter().find(|p| p.widget.id == Some(10)))
+            .expect("the roll is placed")
+            .rect;
+        let (x, y) = (
+            f64::from(rect.x + rect.w * 0.5),
+            f64::from(rect.y + rect.h * 0.5),
+        );
+        let mut hand = Gestures::default();
+        let ctx = GestureCtx::new(1, 400, 200);
+        hand.press(&mut host, &ctx, x, y);
+        hand.drag_to(&mut host, &ctx, x - 60.0, y);
+        let held = start(&host);
+        host.follow_heads(1, &HeadClocks::uniform(12_000.0));
+        assert_eq!(
+            start(&host),
+            held,
+            "the view is the hand's while it is down"
+        );
+        assert_eq!(host.follow_mode(GroupKey::Solo(10)), Follow::Continuous);
+        hand.release(&mut host, &ctx, x - 60.0, y);
+        host.follow_heads(1, &HeadClocks::uniform(12_500.0));
+        assert_eq!(
+            start(&host),
+            12_500.0 - 2400.0,
+            "and the follow's once it lets go"
+        );
+    }
+
+    /// **Nothing but a hand down holds it**: a pan of the wheel, a view an
+    /// owner states again at its length, are followed over at the next tick.
+    #[test]
+    fn a_pan_with_no_hand_down_is_followed_over() {
+        let mut host = host(r#","follow":"continuous""#);
+        set(&mut host, "playhead_at", OscType::Double(0.0));
+        host.follow_heads(1, &HeadClocks::uniform(10_000.0));
+        host.pan_timeline(10, 30_000.0);
+        host.follow_heads(1, &HeadClocks::uniform(11_000.0));
+        assert_eq!(start(&host), 11_000.0 - 2400.0, "a wheel's pan");
+        host.set_timeline_view(10, Some(30_000.0), Some(4800.0));
+        host.follow_heads(1, &HeadClocks::uniform(12_000.0));
+        assert_eq!(start(&host), 12_000.0 - 2400.0, "an owner's view");
     }
 
     /// **The follow is an axis' property**: named in a def as the x axis'

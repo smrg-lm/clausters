@@ -234,6 +234,9 @@ impl Gestures {
         // whatever held it otherwise. It is asked of the widget rather than
         // matched on its kind, so a registered element is a stop like any other.
         focus::on_press(host, &mut out, ctx, Some((hit.id, &hit.kind)));
+        // **A hand down on a view that follows holds it while it is down**,
+        // whatever the press becomes: what it drags does not slide under it
+        host.hold_follow_under(hit.id);
         // An axis grabbed on its own strip, before any modifier and any plan.
         match under::strip_at(host, ctx, &hit, cx, cy) {
             // What is folded is the owner's to say, so the press asks it

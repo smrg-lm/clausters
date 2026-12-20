@@ -658,10 +658,15 @@ code that keeps it lives.
   zoom keeps it: the play cursor stays where it stands on screen (at the
   middle, or where it was on the page; inside the axis at its ends), and
   the follow goes on over the new length, so the mode View > Follow ticks
-  is always the one the view keeps. A pan, a set of the view at its
-  length or a drag on what the group shows holds it for the rest of the
-  pass, an owner that states the same mode again does not take it back,
-  and the next play follows again;
+  is always the one the view keeps. **Only a hand down holds it**: a
+  press on what the group shows (a drag on the ruler, a pan, an edit)
+  holds the view while the button is down, so what it drags does not
+  slide under it, and as it comes up the view follows again; a wheel, a
+  key or a view an owner states again are followed over at the next tick
+  (`Host::hold_follow_under`, `Host::let_go_follows`). A hold that outlived
+  the hand left the menu ticking a mode the view no longer did. *(Found
+  2026-12-18 with a zoom and 2026-12-20 with a drag on the ruler: each
+  left View > Follow ticked over a view that had stopped following.)*
   the view the pass left is told once, when the stop is set. It is window
   state: two windows over one take each follow their own axis, and nothing
   of it is recorded.
@@ -929,16 +934,21 @@ code that keeps it lives.
 
 ## State, history and verbs
 
-- **A preference is what a new window starts with, and nothing more.**
-  What a reader chooses in File > Preferences... is each application's own
-  (the audio editor's, the multitrack's, the notes editor's, the score
-  editor's; the window shows only the sections of the application it was
-  opened from) and is in force for the next window of it: a window keeps
-  what is changed in it from its View menu, what a document keeps goes over
-  the preference, and what a script asks as it opens one goes over both
-  (`clausters_apps::preferences`). It is no history and no document's. The
-  space bar's is the one in force at once, in every open window of its
-  application, since it is the hand's: where it pauses, the menus, the tips
+- **A preference is in force as it is chosen.** What a reader chooses in
+  File > Preferences... is each application's own (the audio editor's, the
+  multitrack's, the notes editor's, the score editor's; the window shows
+  only the sections of the application it was opened from), and it moves
+  every window of that application open then, through the verb its menu
+  or its panel would use (`clausters_apps::editing::preferences::applied`, so
+  the window is drawn and its menus tick what it now does), and every
+  window opened after starts with it. A window's View menu changes that
+  window alone, until the preference is chosen again; what a document
+  keeps goes over the preference as it opens, and what a script asks as it
+  opens one over both (`clausters_apps::preferences`). It is no history
+  and no document's. *(Found 2026-12-20: a preference reached only the
+  windows opened after it, so turning the RMS level off did nothing to the
+  editor it was chosen over.)* The space bar's is in force through the key
+  table rather than a verb, since it is the hand's: where it pauses, the menus, the tips
   and the key sheet show the space beside Pause, and a `play` the reader
   binds in `[gui.keys]` stands over it. A panel of settings (the
   spectrogram's, a roll's display) ends with "Use as default", which makes

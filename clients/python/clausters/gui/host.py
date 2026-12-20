@@ -1228,11 +1228,12 @@ class GuiHost:
         force: the audio editor's, the multitrack's, the notes editor's and
         the score editor's, by the name each is opened with.
 
-        A preference is what a new window of the application starts with: a
-        window keeps what is changed in it, what a document keeps goes over
-        the preference, and what a script asks as it opens one goes over
-        both. The space bar's (``"space_bar"``: ``"play_stop"`` or
-        ``"play_pause"``) is in force at once. The host keeps them in a file
+        A preference is in force as it is chosen: every window of the
+        application open then changes as its View menu would change it, and
+        every window opened after starts with it. What a window's menu changes
+        stays that window's until the preference is chosen again; what a
+        document keeps goes over the preference, and what a script asks as it
+        opens one goes over both. The host keeps them in a file
         of the user's configuration, or in a page's storage.
         """
         return self._app_request("/gui_preferences", timeout=timeout)

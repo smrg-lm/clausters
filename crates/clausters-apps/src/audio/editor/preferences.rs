@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::AudioEditor;
 use crate::follow::Follow;
-use crate::preferences::{self, AUDIO, Group, Preferences, Row, Section, section, titles};
+use crate::preferences::{self, AUDIO, Applied, Group, Preferences, Row, Section, section, titles};
 use crate::ruler::Unit;
 
 /// The prefix the spectrogram's settings are kept under, among the rest.
@@ -47,6 +47,38 @@ pub fn sections() -> Vec<Section> {
         ),
         Section::new("spectrogram", "Spectrogram", spectrogram),
     ]
+}
+
+/// **How what was chosen reaches an audio editor open now** (`changed`, by
+/// key): the view and the level by the verbs of its View menu, the
+/// spectrogram's settings by the call its panel makes, all at once.
+#[must_use]
+pub fn applied(changed: &serde_json::Map<String, Value>) -> Vec<Applied> {
+    let mut out = Vec::new();
+    let mut settings = serde_json::Map::new();
+    for (key, value) in changed {
+        if let Some(name) = key.strip_prefix(SPECTROGRAM) {
+            settings.insert(name.to_string(), value.clone());
+            continue;
+        }
+        match key.as_str() {
+            // the level is kept for the waveform's next view, so it is told
+            // whatever the window shows now
+            "rms" => out.push(Applied::Act(json!({"verb": "verb",
+                "call": {"verb": "view_rms", "on": value.as_bool().unwrap_or(true)}}))),
+            "view" => out.extend(
+                value
+                    .as_str()
+                    .map(|view| Applied::Choose(format!("view_{view}"))),
+            ),
+            _ => out.extend(preferences::transport_applied(key, value)),
+        }
+    }
+    if !settings.is_empty() {
+        settings.insert("verb".into(), json!("set_spectrogram"));
+        out.push(Applied::Act(json!({"verb": "verb", "call": settings})));
+    }
+    out
 }
 
 impl AudioEditor {

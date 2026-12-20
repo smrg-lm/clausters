@@ -248,3 +248,40 @@ fn a_report_is_read_as_the_preference_it_changes() {
     assert_eq!(said(&mut shown, 13, "click", &[]), Some(Said::Closed));
     assert!(shown.event(9, "click", &[]).is_none());
 }
+
+/// **Every preference reaches a window open over its application**, by some
+/// verb or call of the window's: one that maps to nothing would be chosen
+/// and do nothing until a new window opened. The space bar is the host's.
+#[test]
+fn every_preference_reaches_a_window_open_now() {
+    for (app, sections) in crate::editing::preferences::table() {
+        for row in sections.iter().flat_map(Section::rows) {
+            if row.key == SPACE_BAR {
+                continue;
+            }
+            let changed = Map::from_iter([(row.key.clone(), row.factory.clone())]);
+            let applied = crate::editing::preferences::applied(app, &changed);
+            assert!(!applied.is_empty(), "{app}: {} reaches no window", row.key);
+        }
+    }
+}
+
+/// **What changed is what is in force now and was not**, a value given back
+/// to the application's own included.
+#[test]
+fn what_changed_is_what_is_in_force_now() {
+    let before = Preferences::default();
+    let mut after = before.clone();
+    after
+        .set(&json!({"audio": {"rms": false}, "notes": {"snap": true}}))
+        .unwrap();
+    let changed = after.changed(&before);
+    assert_eq!(
+        json!(changed),
+        json!({"audio": {"rms": false}}),
+        "snap was on"
+    );
+    after.set(&json!({"audio": {"rms": null}})).unwrap();
+    let back = Preferences::default().changed(&after);
+    assert!(back.is_empty() && after.changed(&before).is_empty());
+}

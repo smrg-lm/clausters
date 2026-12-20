@@ -3,7 +3,7 @@
 
 use super::{MultitrackEditor, SPECTROGRAM, WAVE};
 use crate::follow::Follow;
-use crate::preferences::{self, MULTITRACK, Preferences, Row, Section, section, titles};
+use crate::preferences::{self, Applied, MULTITRACK, Preferences, Row, Section, section, titles};
 use crate::ruler::Unit;
 
 /// What the multitrack editor declares ([`crate::preferences`]).
@@ -44,6 +44,31 @@ pub fn sections() -> Vec<Section> {
             ],
         ),
     ]
+}
+
+/// **How what was chosen reaches a multitrack open now** (`changed`, by
+/// key): its View and Transport menus' verbs, and the grid's step by the
+/// call a client makes.
+#[must_use]
+pub fn applied(changed: &serde_json::Map<String, serde_json::Value>) -> Vec<Applied> {
+    let mut out = Vec::new();
+    for (key, value) in changed {
+        match key.as_str() {
+            "solo_exclusive" | "grid_relative" => out.extend(preferences::turned(key, value)),
+            "grid" => out.push(Applied::Act(serde_json::json!({"verb": "verb",
+                "call": {"verb": "sync", "grid": value}}))),
+            "samples_view" => out.push(Applied::Choose(
+                if value == SPECTROGRAM {
+                    "view_spectrogram"
+                } else {
+                    "view_wave"
+                }
+                .into(),
+            )),
+            _ => out.extend(preferences::transport_applied(key, value)),
+        }
+    }
+    out
 }
 
 impl MultitrackEditor {

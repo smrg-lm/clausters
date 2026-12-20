@@ -518,7 +518,6 @@ impl Host {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
-        self.hold_follow(key);
         let total = self.timeline_span(key);
         let Some(time) = self.timelines.states.get_mut(&key) else {
             return Vec::new();
@@ -531,22 +530,12 @@ impl Host {
     /// `view_len` keys (either alone keeps the other; a non-positive length
     /// resets to the full timeline). Returns the roots to repaint.
     ///
-    /// A new length is a zoom, which keeps a follow that runs (as
-    /// [`Host::zoom_timeline`] does): the follow places the view at that
-    /// length as its mode says. A view moved at its length holds the follow
-    /// for the pass.
+    /// A follow that runs goes on: it places the view as its mode says at the
+    /// next tick, at the length set. Only a hand down holds it.
     pub fn set_timeline_view(&mut self, id: i32, start: Option<f64>, len: Option<f64>) -> Vec<i32> {
         let Some(key) = self.timeline_key(id) else {
             return Vec::new();
         };
-        let zoom = len.is_some_and(|len| {
-            self.timelines
-                .state(key)
-                .is_none_or(|state| state.nav.len != len)
-        });
-        if !(zoom && self.following_head(key).is_some()) {
-            self.hold_follow(key);
-        }
         let span = self.timeline_span(key);
         let total = self.timeline_total(key);
         let unmeasured = self.awaits_extent(key);

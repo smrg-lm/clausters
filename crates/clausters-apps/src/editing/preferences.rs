@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 #[cfg(feature = "notation")]
 use crate::preferences::SCORE;
-use crate::preferences::{AUDIO, MULTITRACK, NOTES, Preferences, Table};
+use crate::preferences::{AUDIO, Applied, MULTITRACK, NOTES, Preferences, Table};
 
 /// **The applications that have preferences**, by the word a client opens
 /// each with, and what each declares.
@@ -25,6 +25,20 @@ pub fn table() -> &'static Table {
             (SCORE, crate::score::editor::preferences::sections()),
         ]
     })
+}
+
+/// **How what was chosen for application `app` (`changed`, by key) reaches a
+/// window of it open now**, each application saying it in its own verbs.
+#[must_use]
+pub fn applied(app: &str, changed: &serde_json::Map<String, serde_json::Value>) -> Vec<Applied> {
+    match app {
+        AUDIO => crate::audio::editor::preferences::applied(changed),
+        MULTITRACK => crate::multitrack::editor::preferences::applied(changed),
+        NOTES => crate::notes::editor::preferences::applied(changed),
+        #[cfg(feature = "notation")]
+        SCORE => crate::score::editor::preferences::applied(changed),
+        _ => Vec::new(),
+    }
 }
 
 /// **Nothing chosen yet**, of every application's: what a context opens its

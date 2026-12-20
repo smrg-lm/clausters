@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::NotesEditor;
 use crate::follow::Follow;
-use crate::preferences::{self, NOTES, Preferences, Section, section, titles};
+use crate::preferences::{self, Applied, NOTES, Preferences, Section, section, titles};
 use crate::ruler::Unit;
 
 /// The prefix the display settings are kept under, among the rest.
@@ -48,6 +48,31 @@ pub fn sections() -> Vec<Section> {
                 .collect(),
         ),
     ]
+}
+
+/// **How what was chosen reaches a roll open now** (`changed`, by key): its
+/// View and Transport menus' verbs, and the grid's step and the display by
+/// the calls a client makes.
+#[must_use]
+pub fn applied(changed: &serde_json::Map<String, Value>) -> Vec<Applied> {
+    let mut out = Vec::new();
+    let mut display = serde_json::Map::new();
+    for (key, value) in changed {
+        if let Some(name) = key.strip_prefix(DISPLAY) {
+            display.insert(name.to_string(), value.clone());
+            continue;
+        }
+        match key.as_str() {
+            "grid" => out.push(Applied::Act(json!({"verb": "set",
+                "call": {"verb": "sync", "grid": value}}))),
+            _ => out.extend(preferences::transport_applied(key, value)),
+        }
+    }
+    if !display.is_empty() {
+        out.push(Applied::Act(json!({"verb": "set",
+            "call": {"verb": "sync", "display": display}})));
+    }
+    out
 }
 
 impl NotesEditor {

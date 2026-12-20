@@ -1925,7 +1925,7 @@ mod tests;
 
 /// **The name a client opens application `kind` by** ([`GUI_APP_OPEN`]):
 /// a roll, a multitrack's box's or a client's, is the notes application.
-fn app_name(kind: AppKind) -> &'static str {
+pub(super) fn app_name(kind: AppKind) -> &'static str {
     match kind {
         AppKind::Audio => "audio",
         AppKind::Multitrack => "multitrack",

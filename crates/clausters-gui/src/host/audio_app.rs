@@ -810,7 +810,10 @@ impl App {
                     .keep_defs(&project.defs);
                 self.project = project.root;
             }
-            ToApp::Prefer(chosen) => self.editing.prefer(chosen),
+            ToApp::Prefer(chosen) => {
+                let changed = self.editing.prefer(chosen);
+                self.apply_preferences(&changed);
+            }
             ToApp::Settings { def_id } => {
                 let settings = self
                     .windows
@@ -1864,6 +1867,63 @@ impl App {
             self.handed.insert(member);
         }
         self.said(def_id, ran, true);
+    }
+
+    /// **What the reader chose now, in every window open over its
+    /// application** (`changed`, by application and key), through the verbs
+    /// and the calls a hand and a client move a window by
+    /// ([`clausters_apps::editing::preferences::applied`]): the window
+    /// answers each as it answers them, so it is drawn and its menus read as
+    /// it now stands.
+    fn apply_preferences(
+        &mut self,
+        changed: &std::collections::BTreeMap<String, serde_json::Map<String, Value>>,
+    ) {
+        use clausters_apps::preferences::Applied;
+        if changed.is_empty() {
+            return;
+        }
+        let mut windows: Vec<(i32, MemberId, AppKind)> = self
+            .windows
+            .iter()
+            .map(|(id, w)| (*id, w.member, w.kind))
+            .collect();
+        windows.sort_unstable_by_key(|(id, ..)| *id);
+        for (def_id, member, kind) in windows {
+            let Some(moved) = changed.get(super::audio_editor::app_name(kind)) else {
+                continue;
+            };
+            for applied in clausters_apps::editing::preferences::applied(
+                super::audio_editor::app_name(kind),
+                moved,
+            ) {
+                match applied {
+                    Applied::Choose(verb) => self.window_verb(def_id, member, &verb),
+                    Applied::Turn(verb, on) => {
+                        let actions = self.app.call(
+                            &mut self.editing,
+                            &json!({"verb": "actions", "member": member}),
+                        );
+                        // a switch the window does not have, or one that
+                        // stands as chosen, is left
+                        if actions[&verb]["checked"]
+                            .as_bool()
+                            .is_some_and(|checked| checked != on)
+                        {
+                            self.window_verb(def_id, member, &verb);
+                        }
+                    }
+                    Applied::Act(mut action) => {
+                        action["window"] = json!(true);
+                        let ran = self.app.act(&mut self.editing, member, action, 0, None);
+                        if ran.end.is_none() {
+                            self.handed.insert(member);
+                        }
+                        self.said(def_id, ran, true);
+                    }
+                }
+            }
+        }
     }
 
     /// **One call of the door**: a member's verb or a query answered at

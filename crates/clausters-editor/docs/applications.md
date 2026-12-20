@@ -166,8 +166,10 @@ cursor walks off their edge; **A page at a time** turns a page when the cursor
 reaches the right edge, the cursor at the start of the new page; and
 **Continuously** keeps the cursor still at the middle while the lanes, the
 ruler and the take move under it. Zooming while they play keeps them
-following, with the play cursor where it stands on screen; scrolling or
-dragging on the views hands them to you until the next play. Each window follows
+following, with the play cursor where it stands on screen; pressing and
+dragging on the views holds them while the button is down, and they follow
+again when it comes up. Nothing else stops them: the mode ticked in the menu
+is what they do. Each window follows
 its own way, and none is the default but No following.
 
 **The ruler's menu.** The secondary button over the ruler opens what is
@@ -231,11 +233,12 @@ an audio editor shows the audio editor's, the one opened from a roll the
 notes editor's, and so on. The code editor's own File → Preferences... is
 the same window over the editor's settings.
 
-A preference is **what a new window starts with**. A window keeps whatever
-is changed in it from its View menu or its toolbar; a document that keeps a
-setting of its own opens with it; and a script that asks for something as
-it opens a window gets it. So choosing a preference changes no window
-already open, with one exception: the space bar.
+A preference is **in force as it is chosen**: every window of the
+application open then changes as its View menu would change it, and every
+window opened after starts with it. A window's own View menu or toolbar
+changes that window alone, until the preference is chosen again; a document
+that keeps a setting of its own opens with it; and a script that asks for
+something as it opens a window gets it.
 
 | Application | Sections and what they hold |
 |---|---|
@@ -244,8 +247,8 @@ already open, with one exception: the space bar.
 | Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit and every setting of the display panel |
 | Score editor | *Playback*: the space bar, stopping at the end of the contents. *Display*: pages or one continuous system |
 
-**The space bar** plays or stops (the default), or plays or pauses. It is in
-force at once in every window of its application, and the menus, the tools'
+**The space bar** plays or stops (the default), or plays or pauses. In every
+window of its application the menus, the tools'
 tips and the key sheet (`F1`) show the space beside the verb it performs. A
 key bound to `play` in `[gui.keys]` stands over it.
 

@@ -595,9 +595,18 @@ impl Editing {
     }
 
     /// **The reader's preferences, from now on**: what the next editor
-    /// opened starts as. The ones open stay as they are.
-    pub fn prefer(&mut self, chosen: std::sync::Arc<crate::preferences::Preferences>) {
+    /// opened starts as.
+    ///
+    /// Answers what is in force now that was not, by application and key:
+    /// what the windows open over each are moved by
+    /// ([`preferences::applied`]).
+    pub fn prefer(
+        &mut self,
+        chosen: std::sync::Arc<crate::preferences::Preferences>,
+    ) -> std::collections::BTreeMap<String, serde_json::Map<String, serde_json::Value>> {
+        let changed = chosen.changed(&self.preferences);
         self.preferences = chosen;
+        changed
     }
 
     /// **Draws its rolls' marks with the outlines `source` answers**: the
