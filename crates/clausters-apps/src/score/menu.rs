@@ -581,8 +581,9 @@ mod tests {
         );
         for entry in &all {
             let verb = entry["verb"].as_str().expect("a verb");
-            // the look is the host's, which performs it and tells no editor
-            if crate::chrome::LOOK.contains(&verb) {
+            // the look and the preferences are the host's, which performs
+            // them and tells no editor
+            if crate::chrome::LOOK.contains(&verb) || verb == crate::preferences::VERB {
                 continue;
             }
             match read(verb, entry["checked"].as_bool().map(i64::from)) {
@@ -626,6 +627,7 @@ mod tests {
                 "new_file",
                 "open_file",
                 "open_recent",
+                "preferences",
                 "close",
                 "theme_light",
                 "theme_dark",
@@ -652,6 +654,8 @@ mod tests {
                 "-",
                 "Export MIDI...",
                 "Export Clip...",
+                "-",
+                "Preferences...",
                 "-",
                 "Close",
             ]

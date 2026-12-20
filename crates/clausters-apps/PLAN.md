@@ -2953,6 +2953,7 @@ by their headings:
 - Groups, selection and menus: the multitrack as one of a suite
 - X75 — Markers on every time ruler
 - An application's panels: a dock of its own
+- Preferences: what each application starts with
 
 ## The second turn: an editing application holds its engine
 
@@ -3800,9 +3801,27 @@ holds what is open.
   2026-12-07)*. The multitrack window's grid, snap, ruler and editing
   policies (ripple, replace on overlap, automation follows, paste mode) are
   window state that a reopened file does not find, while its zoom and scroll
-  are kept with it. To settle: which of them are the document's view
-  (kept in its file, like the zoom) and which the application's (the same
-  for every document), and whether a script's verbs default to the window's.
+  are kept with it. The grid, the snap and the ruler are now the
+  application's preferences too (`X82`), which a new window starts with. To
+  settle: which of them are also the document's view (kept in its file, like
+  the zoom, over the preference), whether the editing policies become
+  preferences, and whether a script's verbs default to the window's.
+
+- ⬜ **A script's own section of preferences** *(left out of `X82`,
+  2026-12-20)*. The preferences' window shows what the applications declare
+  and the code editor composes it over sections of its own; a script that
+  opens windows of its own may want a section beside an application's, kept
+  by the host with the rest. To settle: how a client declares it (the rows
+  as data over the wire, read back as a value of its own), whose window
+  shows it, and what becomes of a section whose script is gone.
+
+- ⬜ **The grid chosen from the toolbar** *(found 2026-12-20, by the user
+  while deciding `X82`)*. The grid and the snap are preferences now, and the
+  snap is a tool of the multitrack's and the roll's toolbars, but the grid's
+  step has no control in any window: only a script's `grid` sets it. A
+  chooser beside the snap tool, and the same steps as a View > Grid submenu
+  of choice verbs, is what a hand uses while it works; the preference is
+  only where a new window starts.
 
 - ⬜ **The chain of sections played live** *(left out of `X66`,
   2026-12-09)*. A chain is heard by flattening it into the timeline, one

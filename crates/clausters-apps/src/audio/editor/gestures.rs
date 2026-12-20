@@ -81,7 +81,10 @@ impl AudioEditor {
                 None => (Some("layer needs a body name".into()), Vec::new()),
             };
         }
-        if matches!(tag, "view_wave" | "view_spectrogram" | "view_both") {
+        if matches!(
+            tag,
+            "view_wave" | "view_spectrogram" | "view_both" | "view_rms"
+        ) {
             return match self.layer_verb(tag, &Value::Null) {
                 Ok(view) => {
                     out.layers = view.layers;

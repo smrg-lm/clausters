@@ -19,6 +19,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::preferences::{Group, Row};
+
 /// What the panel is called, as the View menu names it.
 pub const TITLE: &str = "Spectrogram settings";
 
@@ -61,6 +63,9 @@ pub const RANGE_DB: (f64, f64) = (20.0, 120.0);
 
 /// How far the top of the colours is lowered below full scale, in decibels.
 pub const GAIN_DB: (f64, f64) = (0.0, 60.0);
+
+/// The A4 a note axis is tuned to, in hertz.
+pub const TUNING_HZ: (f64, f64) = (200.0, 1000.0);
 
 /// The frequency axes, by name, in the order offered.
 pub const SCALES: &[(&str, &str)] = &[
@@ -122,23 +127,46 @@ impl Default for Settings {
     }
 }
 
+/// **The settings as they are offered**, in two groups: what is measured
+/// and how it is drawn. The panel beside the take and the preferences'
+/// page are both made of these.
+#[must_use]
+pub fn groups() -> Vec<Group> {
+    let s = Settings::default();
+    let sizes: Vec<(usize, String)> = WINDOWS.iter().map(|w| (*w, w.to_string())).collect();
+    let sizes: Vec<(usize, &str)> = sizes.iter().map(|(w, words)| (*w, &**words)).collect();
+    let shapes: Vec<(&str, &str)> = SHAPES.iter().map(|(n, words, _)| (*n, *words)).collect();
+    vec![
+        Group::new(
+            "Analysis",
+            vec![
+                Row::choice("window", "Window size", &sizes, s.window),
+                Row::choice("shape", "Window type", &shapes, s.shape),
+                Row::choice("overlap", "Overlap", OVERLAPS, s.overlap),
+            ],
+        ),
+        Group::new(
+            "Display",
+            vec![
+                Row::choice("scale", "Frequency scale", SCALES, s.scale),
+                Row::number("tuning", "Tuning (A\u{2084}, Hz)", TUNING_HZ, 0.1, s.tuning),
+                Row::choice("colormap", "Colors", COLORMAPS, s.colormap),
+                Row::number("range", "Range (dB)", RANGE_DB, 1.0, s.range),
+                Row::number("gain", "Gain (dB)", GAIN_DB, 1.0, s.gain),
+                Row::switch("interpolate", "Interpolate", s.interpolate),
+                Row::switch("normalize", "Normalize bands", s.normalize),
+            ],
+        ),
+    ]
+}
+
 /// The widgets of the panel, by name.
 pub fn names() -> Vec<String> {
-    [
-        "window",
-        "shape",
-        "overlap",
-        "scale",
-        "tuning",
-        "colormap",
-        "range",
-        "gain",
-        "interpolate",
-        "normalize",
-    ]
-    .iter()
-    .map(|n| format!("{PREFIX}:{n}"))
-    .collect()
+    groups()
+        .iter()
+        .flat_map(|g| &g.rows)
+        .map(|row| format!("{PREFIX}:{}", row.key))
+        .collect()
 }
 
 /// The caller's widget id for each widget of the panel it numbered.
@@ -157,16 +185,6 @@ impl Settings {
             .iter()
             .find(|(name, ..)| *name == self.shape)
             .map_or(0, |(.., w)| *w)
-    }
-
-    fn overlap_index(&self) -> usize {
-        (0..OVERLAPS.len())
-            .min_by(|&a, &b| {
-                (OVERLAPS[a].0 - self.overlap)
-                    .abs()
-                    .total_cmp(&(OVERLAPS[b].0 - self.overlap).abs())
-            })
-            .unwrap_or(1)
     }
 
     fn colormap_index(&self) -> usize {
@@ -230,7 +248,7 @@ impl Settings {
         if let Some(tuning) = request.get("tuning") {
             next.tuning = tuning
                 .as_f64()
-                .filter(|t| (200.0..=1000.0).contains(t))
+                .filter(|t| (TUNING_HZ.0..=TUNING_HZ.1).contains(t))
                 .ok_or("a tuning is the A4 of 200 to 1000 Hz")?;
         }
         if let Some(colormap) = request.get("colormap") {
@@ -270,104 +288,29 @@ impl Settings {
     /// that is not a value.
     pub fn read(name: &str, value: &Value) -> Option<Value> {
         let part = name.strip_prefix(PREFIX)?.strip_prefix(':')?;
-        let number = value
-            .as_f64()
-            .or_else(|| value.as_str().and_then(|s| s.parse().ok()))?;
-        let index = number.round().max(0.0) as usize;
-        Some(match part {
-            "window" => json!({"window": WINDOWS.get(index)?}),
-            "shape" => json!({"shape": SHAPES.get(index)?.0}),
-            "overlap" => json!({"overlap": OVERLAPS.get(index)?.0}),
-            "scale" => json!({"scale": SCALES.get(index)?.0}),
-            "tuning" => json!({"tuning": number}),
-            "colormap" => json!({"colormap": COLORMAPS.get(index)?.0}),
-            "range" => json!({"range": number.clamp(RANGE_DB.0, RANGE_DB.1)}),
-            "gain" => json!({"gain": number.clamp(GAIN_DB.0, GAIN_DB.1)}),
-            "interpolate" => json!({"interpolate": number != 0.0}),
-            "normalize" => json!({"normalize": number != 0.0}),
-            _ => return None,
-        })
+        let groups = groups();
+        let row = groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .find(|r| r.key == part)?;
+        Some(json!({ part: row.read(value)? }))
     }
 
     /// **What the settings' panel shows**, its widgets showing these
     /// settings; `None` when the caller numbered none of them.
     pub fn contents(&self, ids: &Ids) -> Option<Vec<Value>> {
-        let id = |name: &str| ids.get(&format!("{PREFIX}:{name}")).copied();
-        let choice = |name: &str, label: &str, options: Vec<&str>, index: usize| {
-            id(name).map(|id| {
-                json!({"type": "choice", "id": id, "label": label,
-                    "options": options, "index": index})
-            })
-        };
-        let window = WINDOWS.iter().position(|w| *w == self.window).unwrap_or(2);
-        let shape = SHAPES
-            .iter()
-            .position(|(n, ..)| *n == self.shape)
-            .unwrap_or(0);
-        let scale = SCALES
-            .iter()
-            .position(|(n, _)| *n == self.scale)
-            .unwrap_or(0);
-        let field = |name: &str, label: &str, (min, max): (f64, f64), step: f64, value: f64| {
-            id(name).map(|id| {
-                json!({"type": "number", "id": id, "label": label, "stepper": true,
-                    "min": min, "max": max, "step": step, "value": value})
-            })
-        };
-        let toggle = |name: &str, label: &str, on: bool| {
-            id(name).map(
-                |id| json!({"type": "toggle", "id": id, "label": label, "value": u8::from(on)}),
-            )
-        };
-        let analysis = vec![
-            choice(
-                "window",
-                "Window size",
-                vec!["256", "512", "1024", "2048", "4096"],
-                window,
-            ),
-            choice(
-                "shape",
-                "Window type",
-                SHAPES.iter().map(|(_, l, _)| *l).collect(),
-                shape,
-            ),
-            choice(
-                "overlap",
-                "Overlap",
-                OVERLAPS.iter().map(|(_, l)| *l).collect(),
-                self.overlap_index(),
-            ),
-        ];
-        let display = vec![
-            choice(
-                "scale",
-                "Frequency scale",
-                SCALES.iter().map(|(_, l)| *l).collect(),
-                scale,
-            ),
-            field(
-                "tuning",
-                "Tuning (A\u{2084}, Hz)",
-                (200.0, 1000.0),
-                0.1,
-                self.tuning,
-            ),
-            choice(
-                "colormap",
-                "Colors",
-                COLORMAPS.iter().map(|(_, l)| *l).collect(),
-                self.colormap_index(),
-            ),
-            field("range", "Range (dB)", RANGE_DB, 1.0, self.range),
-            field("gain", "Gain (dB)", GAIN_DB, 1.0, self.gain),
-            toggle("interpolate", "Interpolate", self.interpolate),
-            toggle("normalize", "Normalize bands", self.normalize),
-        ];
+        let held = json!(self);
+        let groups = groups();
         // one panel of two parts, what is measured and how it is drawn
-        let parts = [("Analysis", analysis), ("Display", display)]
-            .into_iter()
-            .map(|(title, widgets)| (title, widgets.into_iter().flatten().collect()))
+        let parts = groups
+            .iter()
+            .map(|group| {
+                let widgets = group.rows.iter().filter_map(|row| {
+                    let id = *ids.get(&format!("{PREFIX}:{}", row.key))?;
+                    Some(row.widget(id, &held[&row.key], true))
+                });
+                (group.title.as_str(), widgets.collect())
+            })
             .collect();
         crate::panels::parted(parts)
     }

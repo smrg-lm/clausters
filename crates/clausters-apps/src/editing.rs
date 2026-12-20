@@ -66,6 +66,7 @@ mod multitrack_operations;
 mod multitrack_renders;
 mod multitrack_runs;
 mod multitrack_walks;
+pub mod preferences;
 mod reached;
 mod roll_runs;
 
@@ -103,6 +104,17 @@ pub enum Member {
 }
 
 impl Member {
+    /// **The settings its panel shows, as the preferences they are**
+    /// ([`crate::preferences`]); nothing for a window with no such panel.
+    #[must_use]
+    pub fn settings(&self) -> Option<serde_json::Value> {
+        match self {
+            Member::Audio(editor) => Some(editor.settings_chosen()),
+            Member::Notes(editor) => Some(editor.settings_chosen()),
+            _ => None,
+        }
+    }
+
     /// Whether it is an editor whose window has nothing open in it, so has no
     /// order to read.
     fn is_without_document(&self) -> bool {
@@ -534,6 +546,9 @@ pub struct Editing {
     /// **The engraver's reading, where the application holds one**: what a
     /// roll reads a score it opens with ([`crate::notes::file::ScoreReader`]).
     scores: crate::notes::file::Scores,
+    /// **What the reader chose for each application**, which an editor
+    /// starts as ([`crate::preferences`]).
+    preferences: std::sync::Arc<crate::preferences::Preferences>,
 }
 
 impl Default for Editing {
@@ -575,7 +590,14 @@ impl Editing {
             shared: Default::default(),
             outlines: Default::default(),
             scores: Default::default(),
+            preferences: Default::default(),
         }
+    }
+
+    /// **The reader's preferences, from now on**: what the next editor
+    /// opened starts as. The ones open stay as they are.
+    pub fn prefer(&mut self, chosen: std::sync::Arc<crate::preferences::Preferences>) {
+        self.preferences = chosen;
     }
 
     /// **Draws its rolls' marks with the outlines `source` answers**: the
@@ -818,7 +840,12 @@ impl Editing {
                 let stops = self
                     .tracks
                     .get(&member)
-                    .map(multitrack_runs::Tracks::stops_at_end);
+                    .map(multitrack_runs::Tracks::stops_at_end)
+                    // before it plays, where its first pass will end
+                    .or_else(|| {
+                        let end = self.starts_ending(crate::preferences::MULTITRACK);
+                        Some(end == clausters_editing::playback::End::Contents)
+                    });
                 json!(editor.actions(can_undo, can_redo, stops))
             }
             Member::Notes(editor) => json!(editor.actions(can_undo, can_redo)),

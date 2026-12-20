@@ -55,6 +55,7 @@ impl AudioEditor {
                         crate::panels::checked(self, name)
                     }
                     "loop" => Some(view.looping),
+                    "view_rms" => Some(view.rms),
                     "envelope" => Some(self.envelope_panel()),
                     _ if crate::follow::Follow::of_verb(name).is_some() => {
                         self.window_state.follow.chosen_by(name)
@@ -74,6 +75,9 @@ impl AudioEditor {
                         state.refuse("this window has no envelope body");
                     }
                     "ruler_beats" => state.refuse(super::NO_BEATS),
+                    "view_rms" if !view.layers.shows("peak") => {
+                        state.refuse("no waveform is shown");
+                    }
                     "process" if self.window_state.processes.is_empty() => {
                         state.refuse("the processes' list is empty");
                     }

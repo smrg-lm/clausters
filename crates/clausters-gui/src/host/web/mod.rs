@@ -509,6 +509,9 @@ impl WebApp {
         host.keep_memory(crate::host::remember::Remembered::kept_by(Box::new(
             remember::PageRecord::open(crate::host::remember::FILE),
         )));
+        host.keep_preferences(Box::new(remember::PageRecord::open(
+            crate::host::preferences::FILE,
+        )));
         // and what each project was left as, as a native host keeps it in its
         // data directory
         host.projects = crate::host::remember::Projects::kept_by(Box::new(

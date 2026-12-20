@@ -242,6 +242,7 @@ None of these is an edit:
 
 ```python
 editor.view_both()              # the waveform, and the spectrogram under it
+editor.view_rms(False)          # the waveform without its RMS level
 editor.set_spectrogram(window=2048, shape="hann")
 editor.show_panel("spectrogram_settings")
 editor.fold_channel(1)          # the second channel as a strip
@@ -254,6 +255,7 @@ editor.show_panel("files")
 
 ```javascript
 await editor.viewBoth();        // the waveform, and the spectrogram under it
+await editor.viewRms(false);    // the waveform without its RMS level
 await editor.setSpectrogram({ window: 2048, shape: "hann" });
 await editor.showPanel("spectrogram_settings");
 await editor.foldChannel(1);    // the second channel as a strip
@@ -302,7 +304,7 @@ Beside the members every application shares
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
 | `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
 | `process(processes)` | `process(processes)` | Apply processes |
-| `view_wave()`, `view_spectrogram()`, `view_both()`, `ruler`, `follow` | `viewWave()`, ... | the View menu |
+| `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |

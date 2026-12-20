@@ -103,6 +103,7 @@ impl Host {
         let references = self.declare_params(id, &mut node, definer);
         // The host's own dialog over this window stays up over it.
         self.keep_storage(id, &mut node);
+        self.keep_preferences_up(id, &mut node);
         // A file dialog stands in the tree as its presenter draws it.
         self.present_file_dialogs(&mut node);
         // Keep the verbatim JSON: the source of truth for persistence and reload.
@@ -344,6 +345,34 @@ impl Host {
         self.dispatch(message, ClientId::own(), effects);
     }
 
+    /// **A dialog of the host's own put in over window `window`**, which no
+    /// caller defined: `node`, numbered from the host's ids, in the window's
+    /// tree as any dialog is. Answers whether it is in.
+    pub(super) fn put_over(
+        &mut self,
+        window: i32,
+        node: &GuiNode,
+        effects: &mut Vec<HostEffect>,
+    ) -> bool {
+        let Some(id) = node.id else {
+            return false;
+        };
+        match self.build_tree(id, node, &[], None, &HashMap::new()) {
+            Ok(dialog) if self.registry.add(window, id, node) => {
+                let theme = Arc::new(self.theme.clone());
+                if let Some(tree) = self.window_def_mut(window) {
+                    tree.children.push(dialog);
+                    widget::resolve_style(tree, &theme);
+                }
+                self.tree_changed(window, effects);
+                return true;
+            }
+            Ok(_) => diag::warn!("a dialog over {window}: widget id {id} is taken"),
+            Err(e) => diag::warn!("a dialog over {window}: {e}"),
+        }
+        false
+    }
+
     /// **A widget of the host's own freed**, a window or a dialog, as a
     /// client's `/gui_free` frees one.
     pub(super) fn free_own(&mut self, id: i32, effects: &mut Vec<HostEffect>) {
@@ -452,6 +481,7 @@ impl Host {
         self.prune_voices();
         self.panels_forget_gone();
         self.file_dialogs_forget_gone();
+        self.preferences_forget_gone();
     }
 
     /// Registers a [`Binding`] for every widget that declares an inline `bind`

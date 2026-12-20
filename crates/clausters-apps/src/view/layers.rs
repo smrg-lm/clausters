@@ -647,6 +647,18 @@ impl Stack {
         Ok(stack)
     }
 
+    /// **Whether the layer named `name` is drawn.**
+    #[must_use]
+    pub fn shows(&self, name: &str) -> bool {
+        Paint::parse(name).is_some_and(|paint| self.has(paint))
+    }
+
+    /// Whether a layer named `name` is in the stack, drawn or hidden.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        Paint::parse(name).is_some_and(|p| self.layers.iter().any(|l| l.paint == p))
+    }
+
     /// Change every occurrence of a named layer, preserving its place and
     /// settings. Showing an absent layer appends it; other edits require it.
     pub fn edit(&self, name: &str, verb: &str, alpha: Option<f64>) -> Result<Self, String> {

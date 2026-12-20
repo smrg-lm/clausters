@@ -498,6 +498,12 @@ class AudioEditor(HostedEditor):
         spectrogram in a lane under it, on one time axis."""
         self._view("view_both")
 
+    def view_rms(self, on: "bool | None" = None) -> None:
+        """Draw the RMS level inside the waveform's peaks, or not; the other
+        way with ``on`` left out. Kept for the waveform's next view while
+        only the spectrogram shows."""
+        self._view("view_rms", **({} if on is None else {"on": bool(on)}))
+
     @property
     def ruler(self) -> str:
         """**What the window's time ruler counts in**: ``"beats"`` (bars and

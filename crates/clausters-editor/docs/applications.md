@@ -221,6 +221,45 @@ the window. Its **Cancel** button, or `Escape`, stops it: the edit does not
 happen and nothing it wrote is left.
 
 
+## Preferences
+
+File → Preferences... (`Ctrl+,`) chooses how each application starts. The
+window lists its sections at the side and shows the one chosen beside them;
+what changes there is in force at once, and each section has **Restore
+defaults**. Preferences are each application's own: the window opened from
+an audio editor shows the audio editor's, the one opened from a roll the
+notes editor's, and so on. The code editor's own File → Preferences... is
+the same window over the editor's settings.
+
+A preference is **what a new window starts with**. A window keeps whatever
+is changed in it from its View menu or its toolbar; a document that keeps a
+setting of its own opens with it; and a script that asks for something as
+it opens a window gets it. So choosing a preference changes no window
+already open, with one exception: the space bar.
+
+| Application | Sections and what they hold |
+|---|---|
+| Audio editor | *Playback*: the space bar, following the playing cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit. *Spectrogram*: every setting of the spectrogram's panel |
+| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid. *Display*: how boxes of samples are drawn, the time ruler's unit |
+| Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit and every setting of the display panel |
+| Score editor | *Playback*: the space bar, stopping at the end of the contents. *Display*: pages or one continuous system |
+
+**The space bar** plays or stops (the default), or plays or pauses. It is in
+force at once in every window of its application, and the menus, the tools'
+tips and the key sheet (`F1`) show the space beside the verb it performs. A
+key bound to `play` in `[gui.keys]` stands over it.
+
+A panel of settings (the spectrogram's, the roll's display) ends with **Use
+as default**, which makes what it shows the preferences new windows start
+with.
+
+The host keeps the preferences in `preferences.json` beside the user
+configuration (in a page, in the page's storage), only what was chosen. A
+file with a mistake in it is not written over: the applications start as
+they would with no file, and the choices made meanwhile last until the
+program ends. A script reads and chooses them through the host
+([Applications from a script](applications-script.md)).
+
 ## From a script
 
 What a script does with every application, and how it opens one:

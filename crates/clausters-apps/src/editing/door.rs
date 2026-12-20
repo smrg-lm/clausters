@@ -95,17 +95,21 @@ pub(crate) fn call_value(editing: &mut Editing, mut request: Value) -> Value {
         "openMultitrack" => match multitrack::new_json(&request.to_string()) {
             // a session's history is its own, as an audio file's is, unless
             // the caller composes it into the context's shared order
-            Some(editor) if request["sharedHistory"] == true => {
-                joined(editing, &key, Member::Multitrack(Box::new(editor)))
-            }
-            Some(editor) => {
-                let member = editing.open_independent(Member::Multitrack(Box::new(editor)));
-                json!({"member": member, "structure": editing.structure(member)})
+            Some(mut editor) => {
+                editor.prefer(&editing.preferences);
+                let editor = Member::Multitrack(Box::new(editor));
+                if request["sharedHistory"] == true {
+                    joined(editing, &key, editor)
+                } else {
+                    let member = editing.open_independent(editor);
+                    json!({"member": member, "structure": editing.structure(member)})
+                }
             }
             None => json!({ "error": "the request names no multitrack" }),
         },
         "openAudio" => match audio::new_json(&request.to_string()) {
-            Ok(editor) => {
+            Ok(mut editor) => {
+                editor.prefer(&editing.preferences, &request);
                 // An audio file's history is its own unless the caller
                 // composes it into the context's shared order.
                 let editor = Member::Audio(Box::new(editor));
@@ -124,8 +128,9 @@ pub(crate) fn call_value(editing: &mut Editing, mut request: Value) -> Value {
             Err(error) => json!({ "error": error }),
         },
         "openNotes" => {
-            let request = request.to_string();
-            let mut editor = notes::new_json(notes::shared_of(&request), &request);
+            let text = request.to_string();
+            let mut editor = notes::new_json(notes::shared_of(&text), &text);
+            editor.prefer(&editing.preferences, &request);
             editor.set_outlines(editing.mark_outlines());
             editor.set_scores(editing.score_reader());
             joined(editing, &key, Member::Notes(Box::new(editor)))
@@ -387,6 +392,7 @@ impl Editing {
             map.insert("version".into(), json!(self.version));
         }
         let mut editor = notes::new_json(sequence.clone(), &request.to_string());
+        editor.prefer(&self.preferences, &request);
         // beside another window, the sequence is that window's document
         editor.set_view(matches!(placing, Placing::At(super::Place::Beside(_))));
         editor.set_outlines(self.mark_outlines());
@@ -440,7 +446,8 @@ impl Editing {
         if let Some(map) = request.as_object_mut() {
             map.insert("version".into(), json!(self.version));
         }
-        let editor = score::new_json(shared, &request.to_string());
+        let mut editor = score::new_json(shared, &request.to_string());
+        editor.prefer(&self.preferences);
         placed(self, placing, key, Member::Score(Box::new(editor))).to_string()
     }
 
@@ -487,7 +494,10 @@ impl Editing {
             map.insert("version".into(), json!(self.version));
         }
         match score::over_json(shared, sequence, &request.to_string()) {
-            Ok(editor) => placed(self, placing, key, Member::Score(Box::new(editor))).to_string(),
+            Ok(mut editor) => {
+                editor.prefer(&self.preferences);
+                placed(self, placing, key, Member::Score(Box::new(editor))).to_string()
+            }
             Err(error) => json!({ "error": error }).to_string(),
         }
     }

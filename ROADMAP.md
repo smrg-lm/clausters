@@ -279,7 +279,9 @@ Named, not enumerated: each is written where it belongs and is read there.
   parameters; the score
   editor's editing rules as modules; what a score editor's hand expects and
   this one has not; dynamics as a model of the instrument and of hearing; a
-  glissando that arrives without a new attack). Every one of them carries its
+  glissando that arrives without a new attack; a window's settings saved with
+  its file; a script's own section of preferences; the grid chosen from the
+  toolbar). Every one of them carries its
   own checkbox in its own plan.
 
 ## Ports

@@ -197,7 +197,8 @@ impl Editing {
             Some(Member::Audio(editor)) => editor.with_folder(request),
             _ => request.clone(),
         };
-        let file = audio::new_json(&request.to_string()).map_err(|e| (e, Vec::new()))?;
+        let mut file = audio::new_json(&request.to_string()).map_err(|e| (e, Vec::new()))?;
+        file.prefer_file(&self.preferences, &request);
         match self.prepare_audio(member, Command::AddFile(Box::new(file)), 0) {
             Ok(ticket) => Ok(self.audio_next(ticket)),
             Err(error) => Err((error, self.release())),

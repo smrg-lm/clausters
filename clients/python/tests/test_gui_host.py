@@ -455,6 +455,26 @@ def test_call_app_raises_what_the_application_raised(kind, raised):
         host.call_app(7, {"query": "transport"})
 
 
+def test_preferences_are_read_and_chosen_through_the_application_door():
+    """``/gui_preferences`` with nothing reads them and with a request
+    chooses what it names; a value the host refuses raises its reason."""
+    import json
+
+    chosen = {"audio": {"rms": False}}
+    refused = json.dumps({"error": {"type": "value", "message": "audio: no"}})
+    host = GuiHost(interface=_Answering({
+        "/gui_preferences": [("/gui_app_reply", [1, json.dumps({"ok": {"audio": {"rms": True}}})]),
+                             ("/gui_app_reply", [2, json.dumps({"ok": chosen})]),
+                             ("/gui_app_reply", [3, refused])],
+    }))
+    assert host.preferences() == {"audio": {"rms": True}}
+    assert host._osc.sent[0] == ("/gui_preferences", 1)
+    assert host.set_preferences(chosen) == chosen
+    assert host._osc.sent[1] == ("/gui_preferences", 2, '{"audio": {"rms": false}}')
+    with pytest.raises(ValueError, match="audio: no"):
+        host.set_preferences({"audio": {"rms": 3}})
+
+
 def test_capture_raises_the_reason_the_host_gives():
     """A host that wrote nothing says why, and the call raises it."""
     from clausters.errors import CaptureError

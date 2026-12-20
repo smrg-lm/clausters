@@ -353,6 +353,13 @@ pub const GUI_PROJECT: &str = "/gui_project";
 /// no project. The key `host` is the host's own: the applications' windows
 /// it opens again when it goes into the project.
 pub const GUI_KEEP: &str = "/gui_keep";
+/// `/gui_preferences <seq> [json]`: **the reader's preferences**, by
+/// application ([`preferences`](super::preferences)). With no `json` they
+/// are read; with one, `{"audio": {"rms": false}}`, what it names is chosen
+/// and kept, a null giving a preference back to the application's own, whole
+/// or not at all. Answered by [`GUI_APP_REPLY`] with `{"ok": {...}}`, every
+/// preference in force after it, or with why it was refused.
+pub const GUI_PREFERENCES: &str = "/gui_preferences";
 
 /// What a scripted pointer event is ([`GUI_POINTER`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

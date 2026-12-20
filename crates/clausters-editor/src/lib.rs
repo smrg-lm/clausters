@@ -17,6 +17,7 @@ pub mod native;
 #[cfg(target_arch = "wasm32")]
 pub mod page;
 pub mod platform;
+pub mod preferences;
 pub mod settings;
 pub mod store;
 pub mod theme;

@@ -47,6 +47,12 @@ impl Follow {
         }
     }
 
+    /// The mode a word says ([`Follow::prop`]).
+    #[must_use]
+    pub fn named(word: &str) -> Option<Follow> {
+        VERBS.iter().map(|(_, f)| *f).find(|f| f.prop() == word)
+    }
+
     /// The mode a verb of [`VERBS`] chooses.
     #[must_use]
     pub fn of_verb(verb: &str) -> Option<Follow> {

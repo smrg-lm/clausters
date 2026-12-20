@@ -173,6 +173,7 @@ fn sep() -> Value {
 /// | the file | New, Open..., Open Recent (the files of its kinds used recently, which the host lists), Close File |
 /// | its writing | Save, Save As... |
 /// | the application's own | each group between separators: a page's setup, an export, a conversion |
+/// | what it starts as | Preferences... |
 /// | the window | Close, or the program's Quit |
 ///
 /// What a window does not have is left out rather than disabled: a roll a
@@ -236,6 +237,8 @@ pub const NEEDS_NO_FILE: &[&str] = &[
     "theme_dark",
     "theme_system",
     "theme_toggle",
+    // and so are the application's preferences
+    crate::preferences::VERB,
     "close",
 ];
 
@@ -310,6 +313,8 @@ pub fn file_menu(file: &File<'_>) -> Value {
         groups.push(vec![word("opfs")]);
     }
     groups.extend(file.own.iter().cloned());
+    // **the application's preferences**, which the host shows
+    groups.push(vec![word(crate::preferences::VERB)]);
     groups.push(file.last.clone());
     let mut entries = Vec::new();
     for group in groups.into_iter().filter(|g| !g.is_empty()) {
@@ -730,6 +735,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "view_wave"),
             entry(app, "view_spectrogram"),
             entry(app, "view_both"),
+            entry(app, "view_rms"),
             entry(app, "toggle_panel:files"),
             entry(app, "toggle_panel:spectrogram_settings"),
         ]);
@@ -1318,9 +1324,6 @@ pub(crate) mod tests {
                 files: true,
                 saves: true,
                 storage,
-                own: vec![vec![
-                    json!({"label": "Preferences...", "verb": "preferences"}),
-                ]],
                 ..File::new(verbs::EDITOR)
             });
             file_labels(&json!([menu]))
@@ -1381,7 +1384,11 @@ pub(crate) mod tests {
         let multitrack = file_labels(&menu(App::Multitrack, true, false));
         assert_eq!(
             multitrack,
-            [&file[..], &["Import", "Export", "-", "Close"]].concat()
+            [
+                &file[..],
+                &["Import", "Export", "-", "Preferences...", "-", "Close"]
+            ]
+            .concat()
         );
         let roll = file_labels(&menu(App::Notes, true, false));
         assert_eq!(roll[..file.len()], file);

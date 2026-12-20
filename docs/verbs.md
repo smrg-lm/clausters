@@ -49,6 +49,7 @@ The verdict is one of three:
 | `window` | `save` | `AudioEditor.save` `MultitrackEditor.save` `ScoreEditor.save` `NotesEditor.save` | `AudioEditor.save` `MultitrackEditor.save` `ScoreEditor.save` `NotesEditor.save` | **api** |
 | `window` | `save_as` | `AudioEditor.save` `MultitrackEditor.save` `ScoreEditor.save` `NotesEditor.save` | `AudioEditor.save` `MultitrackEditor.save` `ScoreEditor.save` `NotesEditor.save` | **api** — `save(path)`; in the window, the host's chooser with the file's name under it. A client that wants the sequence's bytes rather than the window's file writes them itself (`to_smf`, `to_clip`) |
 | `window` | `close_file` | `AudioEditor.close_file` `MultitrackEditor.close_file` `ScoreEditor.close_file` `NotesEditor.close_file` | `AudioEditor.closeFile` `MultitrackEditor.closeFile` `ScoreEditor.closeFile` `NotesEditor.closeFile` | **api** — the audio editor's file in focus, or one by its index in the list (`focus_file` focuses one); the multitrack's multitrack, the score or the roll's sequence, the window going on empty and what it held handed back to the handler |
+| `window` | `preferences` | — | — | **n/a** — the reader's preferences, the host's window over this one; a client reads and chooses them with `GuiHost.preferences` and `set_preferences` (`preferences()`, `setPreferences`), and `verb("preferences")` shows the window |
 | `window` | `close` | `Editor.close` | `Editor.close` | **api** |
 | `window` | `view_all` | `Editor.view_all` | `Editor.viewAll` | **api** |
 | `window` | `view_selection` | `Editor.view_selection` | `Editor.viewSelection` | **api** |
@@ -91,6 +92,7 @@ The verdict is one of three:
 | `window` | `keys` | — | — | **n/a** — the window's key sheet, a page of the window itself rather than an act on what it holds; `verb("keys")` shows it |
 | `window` | `opfs` | — | — | **n/a** — the files a page keeps, managed in a dialog of the host's own rather than an act on what the window holds; `verb("opfs")` shows it in a page, and a native host, whose files are the disk's, offers none |
 | `audio` | `new_file` | `AudioEditor.new_file` | `AudioEditor.newFile` | **api** — the window's `new_file`, restated only for its ellipsis: a new take asks its shape first, which is added to this editor as a file in focus |
+| `audio` | `settings_default` | — | — | **n/a** — the spectrogram's settings made what a new window starts with, a choice of the reader's for every window; a client sets the same with `GuiHost.set_preferences` (`setPreferences`), and `verb("settings_default")` makes it |
 | `audio` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `audio` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
 | `audio` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
@@ -100,6 +102,7 @@ The verdict is one of three:
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
 | `audio` | `view_both` | `AudioEditor.view_both` | `AudioEditor.viewBoth` | **api** |
+| `audio` | `view_rms` | `AudioEditor.view_rms` | `AudioEditor.viewRms` | **api** — `view_rms(on)`, the other way with no argument |
 | `audio` | `envelope` | `AudioEditor.show_envelope` | `AudioEditor.showEnvelope` | **api** — the gain curve over the take and its panel beside it; `verb("envelope")` puts them away |
 | `audio` | `apply` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** — the one effect today is the gain envelope |
 | `audio` | `apply_envelope` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** |
@@ -256,6 +259,7 @@ The verdict is one of three:
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |
+| `notes` | `settings_default` | — | — | **n/a** — the display settings made what a new roll starts with, a choice of the reader's for every window; a client sets the same with `GuiHost.set_preferences` (`setPreferences`), and `verb("settings_default")` makes it |
 | `notes` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `notes` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
 | `notes` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
@@ -392,7 +396,6 @@ The verdict is one of three:
 | `editor` | `new_project` | — | — | **n/a** |
 | `editor` | `close_project` | — | — | **n/a** |
 | `editor` | `quit` | — | — | **n/a** |
-| `editor` | `preferences` | — | — | **n/a** |
 | `editor` | `evaluate_line` | — | — | **n/a** |
 | `editor` | `evaluate_block` | — | — | **n/a** |
 | `editor` | `eval_paragraph` | — | — | **n/a** |

@@ -634,6 +634,15 @@ export class AudioEditor extends HostedEditor {
      */
     async viewBoth(): Promise<void> { await this.view("view_both"); }
 
+    /**
+     * Draw the RMS level inside the waveform's peaks, or not; the other way
+     * with `on` left out. Kept for the waveform's next view while only the
+     * spectrogram shows.
+     */
+    async viewRms(on?: boolean): Promise<void> {
+        await this.view("view_rms", on === undefined ? {} : { on: Boolean(on) });
+    }
+
     /** The channels drawn folded, in order. A view state, outside the history. */
     async folded(): Promise<number[]> {
         return [...((await this.coreCall("folded")).folded as number[])];

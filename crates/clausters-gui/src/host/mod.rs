@@ -207,6 +207,7 @@ mod define;
 mod dialogs;
 #[cfg(test)]
 mod monitor_tests;
+pub mod preferences;
 pub mod remember;
 mod scripted;
 mod set;
@@ -705,6 +706,9 @@ pub struct Host {
     /// ([`look`]): read from what the host remembers as it is handed its
     /// memory ([`Host::keep_memory`]).
     look: look::Look,
+    /// **What the reader chose for each application**, and the windows it is
+    /// being chosen in ([`preferences`]).
+    preferences: preferences::Held,
     /// **How the server is**, from its last `/server_status` reply
     /// ([`status::ServerStatus`]): what the bars say of it and the figures
     /// a press on that opens. None before one came.
@@ -1021,6 +1025,7 @@ impl Host {
             hearing: Default::default(),
             status_hidden: Default::default(),
             look: Default::default(),
+            preferences: Default::default(),
             server_said: None,
             status_away: Default::default(),
             status_voice: HashMap::new(),

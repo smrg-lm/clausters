@@ -285,6 +285,8 @@ mod tests {
         let asks: Vec<&str> = WINDOW
             .iter()
             .chain(AUDIO)
+            // the preferences are the host's window, and none of its forms
+            .filter(|v| v.name != crate::preferences::VERB)
             .filter_map(|v| v.label.strip_suffix("..."))
             .collect();
         // the close form asks, and no verb opens it; the depth is asked

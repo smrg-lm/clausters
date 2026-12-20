@@ -3028,6 +3028,7 @@ pub fn call_json(editor: &mut ScoreEditor, request: &str) -> String {
 }
 
 mod forms;
+pub mod preferences;
 crate::file::outcome!(Outcome);
 crate::file::application!(ScoreEditor);
 

@@ -1243,7 +1243,11 @@ impl NotesEditor {
         let display = self
             .display_panel
             .then(|| self.display.panel(ids, &lanes, self.notation()))
-            .flatten();
+            .flatten()
+            .map(|mut contents| {
+                contents.extend(crate::preferences::default_button());
+                contents
+            });
         let panels = [
             Panel::beside(EVENTS_PANEL, panel::TITLE, Edge::Right, panel::WIDTH).showing(events),
             Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
@@ -2569,5 +2573,6 @@ fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
     })
 }
 
+pub mod preferences;
 #[cfg(test)]
 mod tests;

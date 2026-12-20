@@ -7,9 +7,6 @@
 //! file dialog no caller asked for, put in over whichever window performed
 //! the `opfs` verb and freed as it closes.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
 use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::{Map, Value, json};
 
@@ -132,19 +129,8 @@ impl Host {
         if let Some(shown) = self.file_dialogs.get_mut(&id) {
             shown.over = Some(window);
         }
-        let built = self.build_tree(id, &node, &[], None, &HashMap::new());
-        match built {
-            Ok(dialog) if self.registry.add(window, id, &node) => {
-                let theme = Arc::new(self.theme.clone());
-                if let Some(tree) = self.window_def_mut(window) {
-                    tree.children.push(dialog);
-                    crate::host::widget::resolve_style(tree, &theme);
-                }
-                self.tree_changed(window, effects);
-                self.focus_opened_file_dialogs(effects);
-            }
-            Ok(_) => diag::warn!("the storage's dialog: widget id {id} is taken"),
-            Err(e) => diag::warn!("the storage's dialog: {e}"),
+        if self.put_over(window, &node, effects) {
+            self.focus_opened_file_dialogs(effects);
         }
     }
 

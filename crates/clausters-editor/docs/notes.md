@@ -112,7 +112,8 @@ of the history), and the list of every event, its time as bar and beat. A row ch
 
 **View → Display settings** shows a panel that chooses how the roll draws what is beyond its
 boxes: the slurs, a note's marks, the line of the pitch it sounds, the notes'
-curves, and which lanes are offered.
+curves, and which lanes are offered. Its **Use as default** makes them what
+new rolls start with ([Preferences](applications.md#preferences)).
 
 ## Files and playing
 

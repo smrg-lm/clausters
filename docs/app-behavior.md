@@ -929,6 +929,20 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **A preference is what a new window starts with, and nothing more.**
+  What a reader chooses in File > Preferences... is each application's own
+  (the audio editor's, the multitrack's, the notes editor's, the score
+  editor's; the window shows only the sections of the application it was
+  opened from) and is in force for the next window of it: a window keeps
+  what is changed in it from its View menu, what a document keeps goes over
+  the preference, and what a script asks as it opens one goes over both
+  (`clausters_apps::preferences`). It is no history and no document's. The
+  space bar's is the one in force at once, in every open window of its
+  application, since it is the hand's: where it pauses, the menus, the tips
+  and the key sheet show the space beside Pause, and a `play` the reader
+  binds in `[gui.keys]` stands over it. A panel of settings (the
+  spectrogram's, a roll's display) ends with "Use as default", which makes
+  what it shows the preference.
 - **What a control shows is the hand's while a hand is on it, then the
   bus's that drives it, then what its owner last stated**, and no writer is
   turned away: each writes its own layer and the first there is shows

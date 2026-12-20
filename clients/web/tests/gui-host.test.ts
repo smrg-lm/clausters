@@ -138,6 +138,22 @@ test("GuiHost: the application door answers by seq, and says what it cannot do",
     });
 });
 
+test("GuiHost: the preferences are read and chosen whole or not at all", {
+    skip: !hasHost,
+}, async () => {
+    await withHost(async (gui) => {
+        // a headless host keeps none: every preference is its application's
+        assert.equal((await gui.preferences()).audio.rms, true);
+        const after = await gui.setPreferences({ audio: { rms: false }, notes: { snap: false } });
+        assert.equal(after.audio.rms, false);
+        assert.equal(after.notes.snap, false);
+        await assert.rejects(gui.setPreferences({ audio: { rms: true, view: "sideways" } }), RangeError);
+        assert.equal((await gui.preferences()).audio.rms, false, "nothing changed");
+        await gui.setPreferences({ audio: { rms: null } });
+        assert.equal((await gui.preferences()).audio.rms, true, "given back");
+    });
+});
+
 test("GuiHost: a client that goes lets go of its applications' windows", {
     skip: !hasHost,
 }, async () => {

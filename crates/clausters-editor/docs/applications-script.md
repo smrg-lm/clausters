@@ -114,6 +114,17 @@ multitrack.history.entry("tidy", () => {
 
 When the window closes, the structure holds what the window left it as.
 
+## Preferences
+
+What the reader chose for each application ([Preferences](applications.md#preferences))
+is read with `host.preferences()`, by application and key, and chosen with
+`host.set_preferences({"audio": {"rms": False}})` (on the web
+`host.setPreferences(...)`), `None` (`null`) giving one back to the
+application's own. A request is taken whole or not at all: a key or a value
+no preference takes raises `ValueError` (the page's promise rejects) and
+nothing changes. A script that opens a window and names how it is drawn
+(an audio editor's `layers`) gets what it names, whatever the preferences say.
+
 ## Windows nobody holds
 
 A window opened from the bar or the tree belongs to the host, not to a script.

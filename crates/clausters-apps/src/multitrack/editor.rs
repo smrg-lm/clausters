@@ -197,6 +197,7 @@ pub struct Outcome {
 pub use crate::closing::{FileChange, Leaving};
 
 mod document;
+pub mod preferences;
 pub use document::Released;
 use document::{DirtyKey, DocumentState};
 mod door;
@@ -1091,10 +1092,10 @@ pub const IMPORT_MIDI_VERB: &str = "import_midi";
 pub const CLOSE_FILE_VERB: &str = "close_file";
 
 /// A box of samples drawn as its take's waveform: the `view` word.
-const WAVE: &str = "trace";
+pub(crate) const WAVE: &str = "trace";
 
 /// ...and as its spectrogram.
-const SPECTROGRAM: &str = "spectrogram";
+pub(crate) const SPECTROGRAM: &str = "spectrogram";
 
 /// The window verb that draws the boxes of samples as waveforms, the audio
 /// editor's own.

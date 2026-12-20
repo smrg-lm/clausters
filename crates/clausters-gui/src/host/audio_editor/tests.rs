@@ -3,6 +3,7 @@
 use super::*;
 
 mod panels;
+mod preferences;
 
 /// **`--roll` reads a score as the sequence it plays as**, through the
 /// engraver the application holds: four quarter notes of ABC are four

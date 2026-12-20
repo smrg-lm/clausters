@@ -386,7 +386,7 @@ pub(super) fn open_keys(host: &mut Host, ctx: &GestureCtx) -> Vec<GestureEffect>
     let scopes = host.window_keys(ctx.def_id);
     let mut entries = Vec::new();
     let sheet = host
-        .keys
+        .window_keymap(ctx.def_id)
         .sheet_offered(&scopes, &|verb| host.lists(ctx.def_id, verb));
     for section in sheet {
         if !entries.is_empty() {

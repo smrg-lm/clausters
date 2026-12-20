@@ -54,6 +54,7 @@ pub mod on_disk;
 pub mod panels;
 pub mod parameters;
 pub mod points;
+pub mod preferences;
 pub mod quitting;
 pub mod ruler;
 pub mod samples;

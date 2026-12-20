@@ -229,10 +229,9 @@ impl Gestures {
         }
         let mut out = Vec::new();
         let command = mods.ctrl || mods.alt || matches!(key, Key::F(_));
-        let scopes = host.window_keys(ctx.def_id);
         if command
             && host.popup(ctx.def_id).is_some()
-            && host.keys.lookup_in(&key, mods, &scopes).is_some()
+            && host.key_verb(ctx.def_id, &key, mods).is_some()
         {
             host.close_popup(ctx.def_id);
             out.push(GestureEffect::Redraw(ctx.def_id));
@@ -247,7 +246,7 @@ impl Gestures {
             out.push(GestureEffect::Redraw(ctx.def_id));
             return Some(out);
         }
-        let Some(verb) = host.keys.lookup_in(&key, mods, &scopes).map(str::to_string) else {
+        let Some(verb) = host.key_verb(ctx.def_id, &key, mods) else {
             diag::note!(host, ctx.def_id, "key", "key {key:?}: bound to nothing");
             return None;
         };
@@ -329,6 +328,12 @@ impl Gestures {
                 .into_iter()
                 .map(GestureEffect::Redraw)
                 .collect();
+        }
+        // **So are the preferences**, in an application's window: which of
+        // them is the window's, and any other window's owner reads the name
+        if let Some(effects) = host.preferences_verb(ctx.def_id, name) {
+            host.pending_effects.extend(effects);
+            return vec![GestureEffect::Redraw(ctx.def_id)];
         }
         if !host.offers(ctx.def_id, name) {
             return Vec::new();

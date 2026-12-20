@@ -127,6 +127,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
         serde_json::from_str(request).map_err(|e| format!("not an audio editor request: {e}"))?;
     let layers = facts.layers.clone().unwrap_or_else(|| json!(MEASURES));
     let stack = Stack::checked(&layers)?;
+    let rms = !stack.shows("peak") || stack.shows("rms");
     let names: Vec<String> = MEASURES.iter().map(|name| name.to_string()).collect();
     let empty = facts.empty == Some(true);
     let channels = facts.channels.unwrap_or(1).max(1);
@@ -198,6 +199,7 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
     let mut editor = AudioEditor::new(opened, channels, rate, &names, facts.version.unwrap_or(0))?;
     editor.file.silence = silence;
 
+    editor.file.presentation.rms = rms;
     editor.file.presentation.layers = stack;
     editor.file.codec = facts.codec.clone();
     editor.file.said = crate::inspector::Said {
@@ -266,7 +268,8 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
 /// - `show_layer`, `hide_layer`, `solo_layer` -- `name`: change a layer;
 ///   solo toggles without changing visibility. `layer_alpha` also takes `alpha`.
 /// - `view_wave`, `view_spectrogram`: the view in the take's lane, one or the
-///   other; `view_both`: both, stacked in two lanes ([`Views`]). An outcome
+///   other; `view_both`: both, stacked in two lanes ([`Views`]); `view_rms`
+///   -- `on`, optional: the level inside the waveform's peaks. An outcome
 ///   with `restructure` asks the client to draw the window again.
 /// - `layer` -- optional `name`: the active edit body and its correction.
 /// - `envelope` -- seconds-based gain quads. `show_envelope` shows the
@@ -567,6 +570,7 @@ const TURN_VERBS: &[&str] = &[
     "view_wave",
     "view_spectrogram",
     "view_both",
+    "view_rms",
     "layer",
     "focus_file",
     "close_file",
@@ -619,7 +623,7 @@ impl AudioEditor {
         };
         Some(match verb {
             "layers" | "show_layer" | "hide_layer" | "solo_layer" | "layer_alpha" | "view_wave"
-            | "view_spectrogram" | "view_both" => {
+            | "view_spectrogram" | "view_both" | "view_rms" => {
                 self.layer_verb(verb, request).map(|mut outcome| {
                     outcome.version = version;
                     outcome.answer = Some(conversation::answer(
@@ -680,7 +684,7 @@ impl AudioEditor {
     pub(crate) fn turn_extras(&self, verb: &str, value: &mut Value) {
         match verb {
             "layers" | "show_layer" | "hide_layer" | "solo_layer" | "layer_alpha" | "view_wave"
-            | "view_spectrogram" | "view_both" => {
+            | "view_spectrogram" | "view_both" | "view_rms" => {
                 value["measure"] = json!(self.file.presentation.layers.to_wire());
             }
             "layer" => value["layer"] = json!(self.file.presentation.edit_layer),

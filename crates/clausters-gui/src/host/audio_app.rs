@@ -230,6 +230,12 @@ pub(super) struct InProject {
 pub(super) enum ToApp {
     /// The host is in another project, or in none.
     Project(InProject),
+    /// What the reader chose for each application: what the next window
+    /// starts as.
+    Prefer(Arc<clausters_apps::preferences::Preferences>),
+    /// **The settings window `def_id`'s panel shows become the reader's**
+    /// (the `settings_default` verb): answered with [`FromApp::Preferred`].
+    Settings { def_id: i32 },
     /// Open an application in window `def_id`: the audio editor over the
     /// file at `path`, the multitrack at `path`, or either
     /// over none.
@@ -411,6 +417,9 @@ pub(super) enum FromApp {
     /// **Multitrack window `def_id`'s multitrack moved by a hand**, to the
     /// context's `version`: its opener is told ([`super::GUI_APP_CHANGED`]).
     Changed { def_id: i32, version: i64 },
+    /// **What a window's settings come to as preferences**, for the host to
+    /// keep ([`ToApp::Settings`]).
+    Preferred(Value),
     /// **The context moved by an ask no hand made** -- a client's call, a
     /// script's step of the history -- to `version`: the host's windows draw
     /// it from now on, so a gesture made after it names it and is not taken
@@ -800,6 +809,17 @@ impl App {
                     .unwrap_or_else(|e| e.into_inner())
                     .keep_defs(&project.defs);
                 self.project = project.root;
+            }
+            ToApp::Prefer(chosen) => self.editing.prefer(chosen),
+            ToApp::Settings { def_id } => {
+                let settings = self
+                    .windows
+                    .get(&def_id)
+                    .and_then(|w| self.editing.member(w.member))
+                    .and_then(clausters_apps::editing::Member::settings);
+                if let Some(chosen) = settings {
+                    self.out.send(Vec::new(), FromApp::Preferred(chosen));
+                }
             }
             ToApp::Packet { bytes, peer } => {
                 let engine = Arc::clone(self.app.engine());

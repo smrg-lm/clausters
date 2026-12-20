@@ -275,6 +275,12 @@ impl Look {
         {
             host.keep_memory(clausters_gui::host::remember::Remembered::at(path));
         }
+        // and so does each application, as its reader chose
+        if !self.headless
+            && let Some(path) = clausters_gui::host::preferences::default_path()
+        {
+            host.keep_preferences(Box::new(clausters_gui::host::remember::FileRecord(path)));
+        }
         // and what a hand used is kept for the next run, as the sizes are:
         // a headless host's hand is a script's
         if !self.headless

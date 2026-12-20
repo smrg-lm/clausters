@@ -2432,6 +2432,47 @@ itself, and its last milestone counts what went.
   way: tab mates hidden one after the other came back apart. No name made
   of a title was left after `X79`.)*
 
+## Preferences: what each application starts with
+
+*Opened 2026-12-20 by the user.* An application had no choice a reader made
+once for every window: the space bar played or stopped everywhere, the audio
+editor opened every take as a waveform with its RMS level, and a
+spectrogram's settings or a roll's display were remade in each window.
+
+- ✅ **X82 - Preferences for each application.** One window, File >
+  Preferences... (`Ctrl+,`, the verb `preferences` of every window's scope),
+  its sections listed at the side and the chosen one's page beside them in a
+  scroll of its own, each preference a caption, its control and its help
+  under, as the forms are; a change is in force at once and each page
+  restores its defaults. What may be chosen is **data**
+  (`clausters_apps::preferences`: a section of groups of rows, each row its
+  key, its words, its kind -- switch, choice, number, text, path, buttons --
+  and the value it has until chosen), so a preference is a row and its
+  reader. **Each application's own, and only its own shown**: the audio
+  editor's (the space bar, follow, the view a file opens in, the RMS level,
+  the ruler, every spectrogram setting), the multitrack's (space bar, follow,
+  stop at end, exclusive solo, grid, snap, relative grid, the boxes of
+  samples' picture, the ruler), the notes editor's (space bar, follow, stop
+  at end, grid, snap, the ruler and every display setting) and the score
+  editor's (space bar, stop at end, pages or one system); the table of all
+  of them is the editing context's (`editing::preferences`), above the
+  editors, and the model under every editor. **A preference is what a new
+  window starts with**: what a window changes stays its own, what a
+  document keeps goes over it, what a script asks as it opens one over both
+  (`docs/app-behavior.md`). The space bar's alone is in force at once,
+  through the key table as each window goes by it, so a menu, a tip and the
+  key sheet say what the press does, and a `play` bound in `[gui.keys]`
+  stands. The host keeps them (`host::preferences`) in `preferences.json`
+  beside the user configuration, in a page in its storage, read again before
+  a window opens, only what was chosen written over what the file holds, a
+  damaged file never written over; a headless host keeps none. A panel of
+  settings ends with "Use as default" (`settings_default`). The audio editor
+  gained View > RMS level (`view_rms`). Clients: `GuiHost.preferences` and
+  `set_preferences` (`preferences`, `setPreferences`), over
+  `/gui_preferences`, and `AudioEditor.view_rms` (`viewRms`). The code
+  editor's own preferences moved to the same window over sections of its
+  own, its old dialog deleted.
+
 ## Future directions: the entries that were done
 
 - ✅ **The roll and the score editor as applications of their own** *(the

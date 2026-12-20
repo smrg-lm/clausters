@@ -51,6 +51,8 @@ pub(crate) struct AudioHost {
     /// What the applications have of the project the host is in
     /// ([`Self::set_project`]).
     project: InProject,
+    /// What the reader chose for each ([`Self::prefer`]).
+    preferences: Arc<clausters_apps::preferences::Preferences>,
     /// What the host asks of the application, once its thread runs.
     to_app: Option<Sender<ToApp>>,
     /// What the application says back, read on the host's tick.
@@ -241,6 +243,7 @@ impl AudioHost {
         AudioHost {
             make: Some(make),
             project: InProject::default(),
+            preferences: Default::default(),
             to_app: None,
             from_app,
             out,
@@ -267,6 +270,15 @@ impl AudioHost {
         }
     }
 
+    /// **What the reader chose**, from now on or from when the applications
+    /// start: what the next window opened starts as.
+    pub(super) fn prefer(&mut self, chosen: Arc<clausters_apps::preferences::Preferences>) {
+        self.preferences = chosen.clone();
+        if self.to_app.is_some() {
+            let _ = self.ask(ToApp::Prefer(chosen));
+        }
+    }
+
     /// **Starts the application's thread**, which opens the engine, if it
     /// has not started: what a host does as it starts, so a client finds the
     /// engine open, and what a client's ask for the engine does in a host
@@ -277,6 +289,7 @@ impl AudioHost {
             let (tx, thread) =
                 super::audio_app::start(make, self.project.clone(), self.out.clone())
                     .map_err(|e| format!("no thread for the audio editor: {e}"))?;
+            let _ = tx.send(ToApp::Prefer(self.preferences.clone()));
             self.to_app = Some(tx);
             self.thread = Some(thread);
         }
@@ -472,6 +485,7 @@ impl Host {
     pub fn hold_audio_engine(&mut self, engine: Arc<Mutex<AppEngine>>) {
         let mut audio = AudioHost::new(Box::new(move || Ok(engine)), self.app_wake.clone());
         audio.set_project(self.in_project());
+        audio.preferences = self.preferences.chosen();
         self.audio = Some(audio);
     }
 
@@ -480,6 +494,7 @@ impl Host {
     pub(super) fn audio_host(&mut self) -> &mut AudioHost {
         let wake = self.app_wake.clone();
         let project = self.in_project();
+        let preferences = self.preferences.chosen();
         #[cfg(not(target_arch = "wasm32"))]
         let workers = self
             .engine_workers
@@ -496,6 +511,7 @@ impl Host {
                 wake,
             );
             audio.set_project(project);
+            audio.preferences = preferences;
             audio
         })
     }
@@ -699,6 +715,8 @@ impl Host {
         save_to: Option<Option<String>>,
         chrome: bool,
     ) -> Result<i32, String> {
+        // as another program may have left them since
+        self.read_preferences();
         let structure = {
             let audio = self.audio_host();
             audio.next_structure += 1;
@@ -1084,6 +1102,11 @@ impl Host {
                     }
                 }
                 FromApp::Changed { def_id, version } => self.changed_audio(def_id, version),
+                FromApp::Preferred(chosen) => {
+                    if let Err(e) = self.set_preferences(&chosen) {
+                        diag::warn!("preferences: {e}");
+                    }
+                }
                 FromApp::Moved { version } => {
                     self.outbox.borrow_mut().moved(ack::Owner::Apps, version)
                 }

@@ -201,6 +201,12 @@ fn run(cli: Cli) -> Result<(), String> {
     {
         host.keep_memory(clausters_gui::host::remember::Remembered::at(path));
     }
+    // and an application starts as its reader chose
+    if !cli.headless
+        && let Some(path) = clausters_gui::host::preferences::default_path()
+    {
+        host.keep_preferences(Box::new(clausters_gui::host::remember::FileRecord(path)));
+    }
     // what each project was left as, among the user's data: the
     // applications' windows open over the one it starts in open again where
     // the files of the last run do

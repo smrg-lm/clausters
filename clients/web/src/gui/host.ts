@@ -1417,6 +1417,46 @@ export class GuiHost {
     }
 
     /**
+     * `/gui_preferences`: **what the reader chose for each application**,
+     * `{ application: { key: value } }`, every preference in force: the
+     * audio editor's, the multitrack's, the notes editor's and the score
+     * editor's, by the name each is opened with.
+     *
+     * A preference is what a new window of the application starts with: a
+     * window keeps what is changed in it, what a document keeps goes over
+     * the preference, and what a script asks as it opens one goes over both.
+     * The space bar's (`"space_bar"`: `"play_stop"` or `"play_pause"`) is in
+     * force at once. The host keeps them in a file of the user's
+     * configuration, or in a page's storage.
+     */
+    async preferences(timeout = 5): Promise<Record<string, Record<string, unknown>>> {
+        return (await this.app("/gui_preferences", [], timeout)) as Record<
+            string,
+            Record<string, unknown>
+        >;
+    }
+
+    /**
+     * `/gui_preferences`: **choose what `chosen` names**,
+     * `{ audio: { rms: false } }`, `null` giving a preference back to the
+     * application's own, and keep it; resolves to every preference in force
+     * after it ({@link GuiHost.preferences}).
+     *
+     * Whole or not at all: rejects naming an application or a key none
+     * declares, or a value its preference does not take, and then nothing
+     * changes.
+     */
+    async setPreferences(
+        chosen: Record<string, Record<string, unknown>>,
+        timeout = 5,
+    ): Promise<Record<string, Record<string, unknown>>> {
+        return (await this.app("/gui_preferences", [JSON.stringify(chosen)], timeout)) as Record<
+            string,
+            Record<string, unknown>
+        >;
+    }
+
+    /**
      * `/gui_app_list`: **the applications' windows this host holds**,
      * whoever opened them -- this page, another client, a menu or a hand --
      * one `{ window, app, title, held, path }` each, `held` whether a client

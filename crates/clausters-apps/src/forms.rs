@@ -273,6 +273,25 @@ pub fn buttons(children: &[Value]) -> Value {
     })
 }
 
+/// **Gives every node of `tree` that has none an id**, counting from
+/// `next`, and answers the next one free: the host skips a node it cannot
+/// address, and a form's captions, rows and spacers have no role of their
+/// own to be named by.
+pub fn number(tree: &mut Value, mut next: i32) -> i32 {
+    if let Some(node) = tree.as_object_mut() {
+        if !node.contains_key("id") {
+            node.insert("id".into(), json!(next));
+            next += 1;
+        }
+        if let Some(Value::Array(children)) = node.get_mut("children") {
+            for child in children {
+                next = number(child, next);
+            }
+        }
+    }
+    next
+}
+
 /// **A dialog's footer of `buttons`**: at its end.
 #[must_use]
 pub fn footer_of(buttons: &[Value]) -> Value {
@@ -781,6 +800,21 @@ impl<F: Spec> Dialogs<F> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every node gets an id, and the ones that had one keep it.
+    #[test]
+    fn every_node_is_numbered() {
+        let mut tree = json!({"id": 5, "type": "layout", "children": [
+            {"type": "label"},
+            {"id": 9, "type": "layout", "children": [{"type": "separator"}]},
+        ]});
+        let next = number(&mut tree, 100);
+        assert_eq!(next, 102);
+        assert_eq!(tree["id"], 5);
+        assert_eq!(tree["children"][0]["id"], 100);
+        assert_eq!(tree["children"][1]["id"], 9);
+        assert_eq!(tree["children"][1]["children"][0]["id"], 101);
+    }
 
     /// A form with a text field and a file request, as an application would
     /// have.

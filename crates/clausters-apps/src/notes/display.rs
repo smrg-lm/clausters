@@ -20,6 +20,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::preferences::{Group, Row};
+
 /// How wide the panel's column is.
 pub const WIDTH: f64 = 260.0;
 
@@ -89,23 +91,47 @@ impl Default for Display {
     }
 }
 
+/// **The settings as they are offered**, in the panel's sections but for
+/// its lanes, which are the sequence's. The panel beside the roll and the
+/// preferences' page are both made of these.
+#[must_use]
+pub fn groups() -> Vec<Group> {
+    let d = Display::default();
+    vec![
+        Group::new(
+            "Slurs",
+            vec![Row::choice("slurs", "Drawn as", SLURS, d.slurs)],
+        ),
+        Group::new(
+            "Articulations",
+            vec![
+                Row::choice("marks", "Laid out", MARK_LAYOUTS, d.marks),
+                Row::choice("marks_place", "Where", MARK_PLACES, d.marks_place),
+            ],
+        ),
+        Group::new(
+            "Lines and curves",
+            vec![
+                Row::switch("pitch_line", "Pitch line between notes", d.pitch_line),
+                Row::switch("note_curves", "Notes' own curves", d.note_curves),
+            ],
+        ),
+    ]
+}
+
 /// The widgets of the panel, by name.
 #[must_use]
 pub fn names() -> Vec<String> {
-    ["slurs", "marks", "marks_place", "pitch_line", "note_curves"]
+    groups()
         .iter()
-        .map(|n| format!("{PREFIX}:{n}"))
+        .flat_map(|g| &g.rows)
+        .map(|row| format!("{PREFIX}:{}", row.key))
         .chain((0..LANE_SLOTS).map(|i| format!("{PREFIX}:lane:{i}")))
         .collect()
 }
 
 /// The caller's widget id for each widget of the panel it numbered.
 pub type Ids = crate::forms::Ids;
-
-/// The index of `name` among `table`'s names.
-fn index_of(table: &[(&str, &str)], name: &str) -> usize {
-    table.iter().position(|(n, _)| *n == name).unwrap_or(0)
-}
 
 impl Display {
     /// **Whether lane `name` is offered as a tab.**
@@ -176,22 +202,17 @@ impl Display {
     #[must_use]
     pub fn read(name: &str, value: &Value, lanes: &[(String, String)]) -> Option<Value> {
         let part = name.strip_prefix(PREFIX)?.strip_prefix(':')?;
-        let number = value
-            .as_f64()
-            .or_else(|| value.as_str().and_then(|s| s.parse().ok()))?;
-        let index = number.round().max(0.0) as usize;
         if let Some(slot) = part.strip_prefix("lane:") {
-            let (lane, _) = lanes.get(slot.parse::<usize>().ok()?)?;
-            return Some(json!({"lanes": {lane.clone(): number != 0.0}}));
+            let (lane, label) = lanes.get(slot.parse::<usize>().ok()?)?;
+            let shown = Row::switch(lane, label, true).read(value)?;
+            return Some(json!({"lanes": {lane.clone(): shown}}));
         }
-        Some(match part {
-            "slurs" => json!({"slurs": SLURS.get(index)?.0}),
-            "marks" => json!({"marks": MARK_LAYOUTS.get(index)?.0}),
-            "marks_place" => json!({"marks_place": MARK_PLACES.get(index)?.0}),
-            "pitch_line" => json!({"pitch_line": number != 0.0}),
-            "note_curves" => json!({"note_curves": number != 0.0}),
-            _ => return None,
-        })
+        let groups = groups();
+        let row = groups
+            .iter()
+            .flat_map(|g| &g.rows)
+            .find(|r| r.key == part)?;
+        Some(json!({ part: row.read(value)? }))
     }
 
     /// **What the panel shows**, its widgets showing these settings over the
@@ -204,7 +225,12 @@ impl Display {
         lanes: &[(String, String)],
         notation: bool,
     ) -> Option<Vec<Value>> {
-        crate::panels::parted(self.widgets(ids, lanes, notation))
+        let sections = self.widgets(ids, lanes, notation);
+        let parts = sections
+            .iter()
+            .map(|(title, widgets)| (title.as_str(), widgets.clone()))
+            .collect();
+        crate::panels::parted(parts)
     }
 
     /// **What the panel's widgets are corrected with**: each one's value and
@@ -272,50 +298,38 @@ impl Display {
         ids: &Ids,
         lanes: &[(String, String)],
         notation: bool,
-    ) -> Vec<(&'static str, Vec<Value>)> {
+    ) -> Vec<(String, Vec<Value>)> {
         let id = |name: &str| ids.get(&format!("{PREFIX}:{name}")).copied();
-        let choice = |name: &str, label: &str, table: &[(&str, &str)], at: &str, on: bool| {
-            id(name).map(|id| {
-                json!({"type": "choice", "id": id, "label": label,
-                    "options": table.iter().map(|(_, l)| *l).collect::<Vec<_>>(),
-                    "index": index_of(table, at), "enabled": u8::from(on)})
+        let held = json!(self);
+        let mut sections: Vec<(String, Vec<Value>)> = groups()
+            .iter()
+            .map(|group| {
+                let widgets = group.rows.iter().filter_map(|row| {
+                    let mut widget = row.widget(id(&row.key)?, &held[&row.key], true);
+                    // what a page's marks are takes a hand in notation mode
+                    let on = match row.key.as_str() {
+                        "slurs" | "marks" => notation,
+                        "marks_place" => notation && self.marks != "none",
+                        _ => return Some(widget),
+                    };
+                    widget["enabled"] = json!(u8::from(on));
+                    Some(widget)
+                });
+                (group.title.clone(), widgets.collect())
             })
-        };
-        let toggle = |name: &str, label: &str, on: bool| {
-            id(name).map(
-                |id| json!({"type": "toggle", "id": id, "label": label, "value": u8::from(on)}),
-            )
-        };
-        let slurs = vec![choice("slurs", "Drawn as", SLURS, &self.slurs, notation)];
-        let marks = vec![
-            choice("marks", "Laid out", MARK_LAYOUTS, &self.marks, notation),
-            choice(
-                "marks_place",
-                "Where",
-                MARK_PLACES,
-                &self.marks_place,
-                notation && self.marks != "none",
-            ),
-        ];
-        let lines = vec![
-            toggle("pitch_line", "Pitch line between notes", self.pitch_line),
-            toggle("note_curves", "Notes' own curves", self.note_curves),
-        ];
+            .collect();
         let tabs = lanes
             .iter()
             .take(LANE_SLOTS)
             .enumerate()
-            .map(|(i, (name, label))| toggle(&format!("lane:{i}"), label, self.shows_lane(name)))
+            .filter_map(|(i, (name, label))| {
+                let row = Row::switch(name, label, true);
+                let shown = json!(self.shows_lane(name));
+                Some(row.widget(id(&format!("lane:{i}"))?, &shown, true))
+            })
             .collect();
-        [
-            ("Slurs", slurs),
-            ("Articulations", marks),
-            ("Lines and curves", lines),
-            ("Lanes", tabs),
-        ]
-        .into_iter()
-        .map(|(title, widgets)| (title, widgets.into_iter().flatten().collect()))
-        .collect()
+        sections.push(("Lanes".into(), tabs));
+        sections
     }
 }
 

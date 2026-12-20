@@ -736,6 +736,7 @@ impl Converse for AudioEditor {
             "view_wave"
                 | "view_spectrogram"
                 | "view_both"
+                | "view_rms"
                 | "apply_envelope"
                 | "apply"
                 | "reverse"
@@ -858,7 +859,12 @@ pub struct Follow {
 /// ([`NEEDS_NO_FILE`](crate::chrome::NEEDS_NO_FILE)), its ruler, and its
 /// panels that need no file: the file list and the settings.
 fn is_window_s(verb: &str) -> bool {
-    const ALSO: &[&str] = &["ruler_beats", "ruler_time", "ruler_samples"];
+    const ALSO: &[&str] = &[
+        "ruler_beats",
+        "ruler_time",
+        "ruler_samples",
+        crate::preferences::SETTINGS_DEFAULT,
+    ];
     crate::chrome::NEEDS_NO_FILE.contains(&verb)
         || ALSO.contains(&verb)
         || crate::follow::Follow::of_verb(verb).is_some()
@@ -1018,6 +1024,9 @@ struct AudioFileViewState {
     looping: bool,
     layers: Stack,
     views: Views,
+    /// **Whether a waveform shows the signal's level inside its peaks**:
+    /// what the next view of the waveform draws too.
+    rms: bool,
     edit_layer: String,
     /// The position cursor, a frame of the take: always somewhere, the
     /// first frame when a file opens, as in any audio editor.
@@ -1026,6 +1035,17 @@ struct AudioFileViewState {
     viewport: Option<(f64, f64)>,
     vertical: BTreeMap<String, (f64, f64)>,
     folded: BTreeSet<u32>,
+}
+
+impl AudioFileViewState {
+    /// The stack a waveform is drawn as: the peaks, and the level inside
+    /// them where it is shown.
+    fn waveform(&self) -> Result<Stack, String> {
+        Stack::checked(&match self.rms {
+            true => json!(["peak", "rms"]),
+            false => json!(["peak"]),
+        })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1146,6 +1166,7 @@ impl AudioEditor {
                     looping: false,
                     layers: Stack::checked(&json!(layers))?,
                     views: Views::Waveform,
+                    rms: true,
                     edit_layer: "take".into(),
                     cursor: 0,
                     selection: None,
@@ -1490,8 +1511,27 @@ impl AudioEditor {
             },
             // The two alternatives in the take's lane, and both stacked: the
             // waveform in the take's lane over the spectrogram's own.
-            "view_wave" | "view_both" => Stack::checked(&json!(["peak", "rms"]))?,
+            "view_wave" | "view_both" => self.file.presentation.waveform()?,
             "view_spectrogram" => Stack::checked(&json!(["spectrogram"]))?,
+            // the level inside the peaks, on or off: the other way with
+            // nothing said, and kept for the next view of the waveform where
+            // what is drawn is none
+            "view_rms" => {
+                let on = request
+                    .get("on")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(!self.file.presentation.rms);
+                self.file.presentation.rms = on;
+                let layers = &self.file.presentation.layers;
+                match (layers.shows("peak"), on) {
+                    (false, _) => layers.clone(),
+                    (true, true) => layers.edit("rms", "show_layer", None)?,
+                    (true, false) if layers.holds("rms") => {
+                        layers.edit("rms", "hide_layer", None)?
+                    }
+                    (true, false) => layers.clone(),
+                }
+            }
             _ => self.file.presentation.layers.edit(
                 request
                     .get("name")
@@ -1501,6 +1541,10 @@ impl AudioEditor {
                 request.get("alpha").and_then(Value::as_f64),
             )?,
         };
+        // a stack written by hand says whether the waveform shows its level
+        if next.shows("peak") {
+            self.file.presentation.rms = next.shows("rms");
+        }
         self.file.presentation.layers = next;
         let before = self.file.presentation.views;
         self.file.presentation.views = match verb {
@@ -1839,7 +1883,11 @@ impl AudioEditor {
         let width = settings::WIDTH.max(crate::effects::WIDTH);
         let settings = (self.window_state.settings_visible && open)
             .then(|| self.window_state.settings.contents(ids))
-            .flatten();
+            .flatten()
+            .map(|mut contents| {
+                contents.extend(crate::preferences::default_button());
+                contents
+            });
         let panels = [
             Panel::beside(FILES_PANEL, "Files", Edge::Left, crate::inspector::WIDTH)
                 .fixed()
@@ -2179,6 +2227,7 @@ mod door;
 mod envelope;
 mod gestures;
 mod markers;
+pub mod preferences;
 pub mod process;
 
 mod files;

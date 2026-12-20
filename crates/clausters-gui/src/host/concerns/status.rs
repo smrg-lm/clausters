@@ -349,7 +349,10 @@ impl Host {
                 return None;
             }
             let (_, section) = self.status_sections(def_id).get(*i)?.clone();
-            let key = section.verb.as_deref().and_then(|v| self.keys.label(v));
+            let key = section
+                .verb
+                .as_deref()
+                .and_then(|v| self.key_label(def_id, v));
             let text = section
                 .tip
                 .clone()

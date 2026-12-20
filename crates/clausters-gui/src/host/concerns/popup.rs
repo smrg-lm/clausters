@@ -84,13 +84,12 @@ impl Host {
         // **A list shows the keys** of the verbs its entries report, read from
         // the table as it opens -- a submenu is opened out of these same
         // entries, so it carries them too.
-        let keys = &self.keys;
         for level in &mut stack.levels {
             // **an Open Recent lists what was used**, as it is now
             if let Ok(mut recent) = self.recent.lock() {
                 recent.fill(&mut level.entries);
             }
-            menu::show_keys(&mut level.entries, &|verb| keys.label(verb));
+            menu::show_keys(&mut level.entries, &|verb| self.key_label(def_id, verb));
             // **the look's choices show the one in force**, the host's
             crate::host::look::fill(&mut level.entries, self.look_pref());
         }
@@ -177,7 +176,7 @@ impl Host {
                     .as_element()
                     .and_then(|el| el.tool_verb())
                     .or(p.widget.shortcut.as_deref())
-                    .and_then(|verb| self.keys.label(verb));
+                    .and_then(|verb| self.key_label(def_id, verb));
                 Some(Tip {
                     widget: id,
                     text,

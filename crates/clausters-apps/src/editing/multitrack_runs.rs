@@ -94,8 +94,10 @@ impl Tracks {
     }
 
     pub(super) fn new(editing: &mut Editing) -> Option<Tracks> {
+        let end = editing.starts_ending(crate::preferences::MULTITRACK);
         let engine = editing.engine.as_mut()?;
         let mut playback = MultitrackPlayback::in_medium(engine.medium());
+        playback.set_end(end);
         // **a master wider than the device is folded down to it**
         playback.set_outputs(engine.outputs());
         Some(Tracks {

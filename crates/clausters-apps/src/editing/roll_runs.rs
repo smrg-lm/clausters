@@ -31,8 +31,8 @@ pub(super) struct Roll {
 
 impl Roll {
     /// **Member `member`'s playback**: a roll's passes roll on past its
-    /// notes, as a multitrack's do, and a page's stop with its score
-    /// (`PAGE_END`), until the end switch is turned.
+    /// notes, as a multitrack's do, and a page's stop with its score, unless
+    /// the reader chose otherwise, until the end switch is turned.
     pub(super) fn new(editing: &mut Editing, member: MemberId) -> Option<Roll> {
         let end = editing.roll_start_end(member);
         let engine = editing.engine.as_mut()?;
@@ -43,10 +43,6 @@ impl Roll {
         })
     }
 }
-
-/// Where a page's pass ends until its end switch is turned: with the score.
-#[cfg(feature = "notation")]
-pub(super) const PAGE_END: End = End::Contents;
 
 /// A window's effect.
 pub(super) fn effect(kind: &str, fields: Value) -> Value {
@@ -708,10 +704,21 @@ impl Editing {
 
     /// Where member `member`'s passes end before its end switch is turned.
     fn roll_start_end(&self, member: MemberId) -> End {
-        match self.member(member) {
+        let app = match self.member(member) {
             #[cfg(feature = "notation")]
-            Some(Member::Score(_)) => PAGE_END,
-            _ => End::Open,
+            Some(Member::Score(_)) => crate::preferences::SCORE,
+            _ => crate::preferences::NOTES,
+        };
+        self.starts_ending(app)
+    }
+
+    /// **Where a pass of application `app` ends as its window opens**: what
+    /// the reader chose, a roll's rolling on past its contents and a page's
+    /// stopping with its score until they do.
+    pub(super) fn starts_ending(&self, app: &str) -> End {
+        match self.preferences.on(app, "stop_at_end") {
+            true => End::Contents,
+            false => End::Open,
         }
     }
 

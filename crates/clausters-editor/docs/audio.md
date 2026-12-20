@@ -32,7 +32,10 @@ the other (`B`), from the View menu. They are pictures of the same take: every
 key, gesture and command does the same in each. View → Spectrogram settings
 opens a panel to change how it is analyzed (the analysis window and its
 overlap) and drawn (the colours, the range of levels, smooth or not). The settings are the
-window's, whatever file is shown.
+window's, whatever file is shown; the panel's **Use as default** makes them
+what new windows start with ([Preferences](applications.md#preferences)).
+View → RMS level draws the level the signal held inside the waveform's
+peaks, or takes it away.
 
 The spectrogram's settings, the processes and the gain curve are
 [panels](applications.md#panels), in one column to the right of the take,

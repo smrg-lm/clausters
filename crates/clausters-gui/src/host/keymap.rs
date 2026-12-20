@@ -424,6 +424,33 @@ impl Keymap {
         self.apply(scope, verb, chords)
     }
 
+    /// **Whether the user or a script bound `verb`** in the table's own
+    /// rows, which nothing but another binding undoes.
+    pub fn user_bound(&self, verb: &str) -> bool {
+        self.bound
+            .iter()
+            .any(|b| b.scope.is_none() && b.verb == verb)
+    }
+
+    /// **`verb`'s chords in the table's own rows performing `other`**, before
+    /// its own: the table as a window goes by it, whose key does another
+    /// verb of the same act.
+    pub fn hand_over(&mut self, verb: &str, other: &str) {
+        let row = |b: &Binding, name: &str| b.scope.is_none() && b.verb == name;
+        let Some(at) = self.bindings.iter().position(|b| row(b, verb)) else {
+            return;
+        };
+        match self.bindings.iter().position(|b| row(b, other)) {
+            Some(to) => {
+                let mut chords = std::mem::take(&mut self.bindings[at].chords);
+                chords.append(&mut self.bindings[to].chords);
+                self.bindings[to].chords = chords;
+            }
+            // a verb with no row takes the one it stands in for
+            None => self.bindings[at].verb = other.into(),
+        }
+    }
+
     /// **An application declares a verb of one of its scopes**: the chords
     /// that perform it unless the user bound others, and what a key sheet
     /// calls it. It goes under what the user and the scripts bound, whenever

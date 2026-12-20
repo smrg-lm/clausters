@@ -58,6 +58,13 @@ impl Link {
         self.send("/gui_set", args);
     }
 
+    /// [`Link::set`] of a whole table of props.
+    pub fn set_all(&self, id: i32, props: &serde_json::Map<String, Value>) {
+        let props: Vec<(&str, Value)> =
+            props.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+        self.set(id, &props);
+    }
+
     /// Ends the host's loop: the program ends once the windows are down.
     pub fn quit(&self) {
         (self.end)();
@@ -238,6 +245,19 @@ impl Said {
 /// payload (`"focus" 1`).
 pub fn typed(tag: &str, args: &[OscType]) -> Option<String> {
     args.is_empty().then(|| tag.to_string())
+}
+
+/// An event's argument as the forms every application shares read it.
+pub fn json(arg: &OscType) -> Value {
+    match arg {
+        OscType::String(s) => Value::from(s.as_str()),
+        OscType::Int(v) => Value::from(*v),
+        OscType::Long(v) => Value::from(*v),
+        OscType::Float(v) => Value::from(f64::from(*v)),
+        OscType::Double(v) => Value::from(*v),
+        OscType::Bool(v) => Value::from(*v),
+        _ => Value::Null,
+    }
 }
 
 /// An event's argument as a string.

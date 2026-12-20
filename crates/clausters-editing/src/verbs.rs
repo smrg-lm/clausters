@@ -274,6 +274,9 @@ pub const WINDOW: &[Verb] = &[
     verb("save", &["Ctrl+S"], "Save"),
     verb("save_as", &["Ctrl+Shift+S"], "Save as..."),
     verb("close_file", &[], "Close file"),
+    // what the application starts as: the host shows it, and performs the
+    // verb in an application's window
+    verb("preferences", &["Ctrl+,"], "Preferences..."),
     verb("close", &[], "Close"),
     verb("view_all", &["R"], "Zoom to fit"),
     verb("view_selection", &["Shift+R"], "Zoom to the selection"),
@@ -358,6 +361,7 @@ pub const TOGGLE_PANEL: Verb = toggle("toggle_panel", &[], "Show or hide a panel
 
 /// Audio view presets; menu commands share the application's JSON verbs.
 pub const AUDIO: &[Verb] = &[
+    SETTINGS_DEFAULT,
     SHOW_PANEL,
     HIDE_PANEL,
     TOGGLE_PANEL,
@@ -380,6 +384,8 @@ pub const AUDIO: &[Verb] = &[
     verb("analyze", &[], "Analyze statistics"),
     choice("views", "view_spectrogram", &["S"], "Spectrogram"),
     choice("views", "view_both", &["B"], "Waveform and spectrogram"),
+    // the level inside the waveform's peaks
+    toggle("view_rms", &[], "RMS level"),
     toggle("toggle_panel:files", &[], "Files"),
     toggle(
         "toggle_panel:spectrogram_settings",
@@ -387,6 +393,10 @@ pub const AUDIO: &[Verb] = &[
         "Spectrogram settings",
     ),
 ];
+
+/// **The settings a panel shows made the reader's preferences**: what a new
+/// window starts with, in every application with a panel of settings.
+pub const SETTINGS_DEFAULT: Verb = verb("settings_default", &[], "Use as default");
 
 /// **The end switch**: whether a pass that is not looped stops where the
 /// contents end, or rolls on past them. Every application whose transport
@@ -616,6 +626,7 @@ pub const NOTES_SCOPE: &str = "notes";
 /// line. They are the roll's in both of its modes.
 pub const NOTES: &[Verb] = &[
     STOP_AT_END,
+    SETTINGS_DEFAULT,
     SHOW_PANEL,
     HIDE_PANEL,
     TOGGLE_PANEL,
@@ -728,7 +739,6 @@ pub const EDITOR: &[Verb] = &[
     verb("new_project", &[], "New project..."),
     verb("close_project", &[], "Close project"),
     verb("quit", &["Ctrl+Q"], "Quit"),
-    verb("preferences", &["Ctrl+,"], "Preferences..."),
     verb(
         "evaluate_line",
         &["Shift+Enter"],

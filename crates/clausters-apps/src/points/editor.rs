@@ -178,6 +178,7 @@ impl PointsEditor {
                     "snap" | "quantize" | "split" | "join" => {
                         state.refuse_absent("a curve has no grid");
                     }
+                    "preferences" => state.refuse_absent("a curve's window has no preferences"),
                     "new_file" | "open_file" | "save" | "save_as" | "close_file" => {
                         state.refuse_absent("a curve is its script's: its window has no file");
                     }

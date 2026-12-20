@@ -1,0 +1,330 @@
+//! **The window the preferences are chosen in**: the sections in a list at
+//! its side and the page of the one chosen beside it, whatever the sections
+//! are and whoever keeps what is chosen.
+//!
+//! It is a dialog of the design system's, composed of what every dialog is
+//! ([`crate::forms`]): a preference is its name, its control and the
+//! sentence that says what it is for, over each other. Its holder numbers
+//! it from a base of its own, defines what [`Shown::dialog`] answers and
+//! hands it the reports of its widgets ([`Shown::event`]), which say what to
+//! keep. **What is chosen is in force at once**: there is nothing to
+//! accept, only a window to close.
+
+use serde_json::{Map, Value, json};
+
+use super::{Row, Section};
+use crate::forms;
+
+/// How wide the list of the sections is, in logical pixels.
+const LIST_W: f64 = 168.0;
+/// The widest a control is drawn, so a word's choice does not run the page.
+const CONTROL_W: f64 = 280.0;
+/// Between a page's preferences, and around them.
+const GAP: f64 = 16.0;
+
+/// A widget of the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    Dialog,
+    List,
+    Pages,
+    Close,
+    /// The button that gives section `0`'s preferences back.
+    Restore(usize),
+    /// The control of a section's preference.
+    Control(usize, usize),
+    /// Button `2` of a preference.
+    Button(usize, usize, usize),
+}
+
+/// **What a hand asked in the window.**
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    /// Preference `key` is `value` now.
+    Chosen { key: String, value: Value },
+    /// Button `name` of preference `key` was pressed.
+    Pressed { key: String, name: String },
+    /// These preferences go back to what they were until chosen.
+    Restored(Vec<String>),
+    /// The window goes.
+    Closed,
+}
+
+/// **What a report comes to**: the window's own widgets to correct, each
+/// with its props, and what was asked, if anything was.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Change {
+    pub set: Vec<(i32, Map<String, Value>)>,
+    pub said: Option<Said>,
+}
+
+/// **The window, up**: the sections it shows, what each preference is and
+/// the page it is on.
+#[derive(Clone, Debug)]
+pub struct Shown {
+    sections: Vec<Section>,
+    values: Vec<Vec<Value>>,
+    parts: Vec<Part>,
+    page: usize,
+    base: i32,
+    /// How many nodes it holds past its parts, which no report names and
+    /// the host still addresses: numbered after them.
+    spare: usize,
+}
+
+impl Shown {
+    /// **The window over `sections`**, each preference what `value` says,
+    /// numbered from `base` ([`Shown::ids`] says how many), at the section
+    /// named `at`, or the first.
+    #[must_use]
+    pub fn new(
+        sections: &[Section],
+        base: i32,
+        at: Option<&str>,
+        value: &dyn Fn(&Row) -> Value,
+    ) -> Self {
+        let mut parts = vec![Part::Dialog, Part::List, Part::Pages, Part::Close];
+        for (s, section) in sections.iter().enumerate() {
+            parts.push(Part::Restore(s));
+            for (r, row) in section.rows().enumerate() {
+                parts.push(Part::Control(s, r));
+                parts.extend((0..row.buttons.len()).map(|b| Part::Button(s, r, b)));
+            }
+        }
+        let mut shown = Self {
+            values: sections
+                .iter()
+                .map(|s| s.rows().map(value).collect())
+                .collect(),
+            page: at
+                .and_then(|name| sections.iter().position(|s| s.name == name))
+                .unwrap_or(0),
+            sections: sections.to_vec(),
+            parts,
+            base,
+            spare: 0,
+        };
+        shown.spare = unnumbered(&shown.drawn());
+        shown
+    }
+
+    /// How many ids a window over `sections` takes.
+    #[must_use]
+    pub fn ids(sections: &[Section]) -> usize {
+        let shown = Self::new(sections, 0, None, &|_| Value::Null);
+        shown.parts.len() + shown.spare
+    }
+
+    /// The dialog's own id.
+    #[must_use]
+    pub fn id(&self) -> i32 {
+        self.base
+    }
+
+    /// Every id it was numbered with.
+    pub fn widgets(&self) -> impl Iterator<Item = i32> + use<> {
+        (self.base..).take(self.parts.len() + self.spare)
+    }
+
+    /// Whether `widget` is one of its own.
+    #[must_use]
+    pub fn owns(&self, widget: i32) -> bool {
+        widget
+            .checked_sub(self.base)
+            .and_then(|at| usize::try_from(at).ok())
+            .is_some_and(|at| at < self.parts.len() + self.spare)
+    }
+
+    fn part(&self, widget: i32) -> Option<Part> {
+        let at = usize::try_from(widget.checked_sub(self.base)?).ok()?;
+        self.parts.get(at).copied()
+    }
+
+    fn at(&self, part: Part) -> i32 {
+        let index = self.parts.iter().position(|p| *p == part).unwrap_or(0);
+        self.base + i32::try_from(index).unwrap_or(0)
+    }
+
+    fn row(&self, section: usize, row: usize) -> Option<&Row> {
+        self.sections.get(section)?.rows().nth(row)
+    }
+
+    /// **The window's dialog, up**, as a GuiDef node, every node of it
+    /// numbered.
+    #[must_use]
+    pub fn dialog(&self) -> Value {
+        let mut dialog = self.drawn();
+        let next = self.base + i32::try_from(self.parts.len()).unwrap_or(0);
+        forms::number(&mut dialog, next);
+        dialog
+    }
+
+    /// The dialog, its parts numbered.
+    fn drawn(&self) -> Value {
+        let titles: Vec<&str> = self.sections.iter().map(|s| s.title.as_str()).collect();
+        let pages: Vec<Value> = (0..self.sections.len()).map(|s| self.page(s)).collect();
+        let list = json!({"type": "layout", "flow": "col", "w": LIST_W, "margin": 0, "gap": 0,
+        "pack": true, "children": [
+            {"type": "choice", "view": "list", "id": self.at(Part::List),
+                "options": titles, "index": self.page},
+        ]});
+        let pages = json!({"type": "layout", "flow": "stack", "weight": 1, "margin": 0,
+            "id": self.at(Part::Pages), "index": self.page, "children": pages});
+        json!({
+            "id": self.at(Part::Dialog), "type": "layout", "modal": true, "large": true,
+            "open": true, "title": super::TITLE, "flow": "col",
+            "children": [
+                {"type": "layout", "flow": "row", "weight": 1, "margin": 0, "gap": GAP,
+                    "children": [list, {"type": "separator"}, pages]},
+                forms::footer_of(&[json!({"id": self.at(Part::Close), "type": "button",
+                    "label": "Close", "default": true, "variant": "outline"})]),
+            ],
+        })
+    }
+
+    /// One section's page: its groups, each headed where it has a title,
+    /// and the button that gives its preferences back.
+    fn page(&self, s: usize) -> Value {
+        let mut children = Vec::new();
+        let mut r = 0;
+        for group in &self.sections[s].groups {
+            if !group.title.is_empty() {
+                if !children.is_empty() {
+                    children.push(json!({"type": "separator"}));
+                }
+                children.push(json!({"type": "label", "text": group.title, "muted": 1}));
+            }
+            for row in &group.rows {
+                children.push(self.field(s, r, row));
+                r += 1;
+            }
+        }
+        // what a page holds that a button changes has nothing to go back to
+        if self.sections[s].rows().any(|row| !row.factory.is_null()) {
+            children.push(forms::buttons(&[json!({"type": "button",
+                "id": self.at(Part::Restore(s)), "label": "Restore defaults",
+                "variant": "ghost"})]));
+        }
+        json!({"type": "plane", "flow": "col", "axis": "y", "zoom": false, "bars": true,
+            "pack": true, "margin": 0, "gap": GAP, "children": children})
+    }
+
+    /// One preference: its name, its control, its sentence and its buttons.
+    fn field(&self, s: usize, r: usize, row: &Row) -> Value {
+        let id = self.at(Part::Control(s, r));
+        let mut control = row.widget(id, &self.values[s][r], false);
+        let mut parts = Vec::new();
+        // a switch says its own name
+        if row.kind != super::Kind::Switch {
+            parts.push(forms::caption(&row.label));
+            if row.kind != super::Kind::Path {
+                control["max_w"] = json!(CONTROL_W);
+                control["anchor"] = json!("left");
+            }
+        }
+        parts.push(control);
+        if !row.help.is_empty() {
+            parts.push(forms::help(&row.help));
+        }
+        if !row.buttons.is_empty() {
+            let buttons: Vec<Value> = row
+                .buttons
+                .iter()
+                .enumerate()
+                .map(|(b, (_, words))| {
+                    json!({"type": "button", "id": self.at(Part::Button(s, r, b)),
+                        "label": words, "variant": "outline"})
+                })
+                .collect();
+            parts.push(forms::buttons(&buttons));
+        }
+        forms::field(&parts)
+    }
+
+    /// **A report of widget `widget`**, its `tag` and the `values` after it
+    /// as every form reads them: a value alone is the tag. `None` for a
+    /// widget of somebody else's.
+    pub fn event(&mut self, widget: i32, tag: &str, values: &[Value]) -> Option<Change> {
+        if !self.owns(widget) {
+            return None;
+        }
+        let mut change = Change::default();
+        // a node of its own that no report means anything of
+        let Some(part) = self.part(widget) else {
+            return Some(change);
+        };
+        if tag == "focus" && values.first().is_some_and(Value::is_number) {
+            return Some(change);
+        }
+        // a control reports its value alone, which reads as the tag
+        let value = values.first().cloned().unwrap_or_else(|| json!(tag));
+        let clicked = tag == "click";
+        match part {
+            Part::Dialog if tag == "cancel" => change.said = Some(Said::Closed),
+            Part::Close if clicked => change.said = Some(Said::Closed),
+            Part::List => {
+                let index = value
+                    .as_f64()
+                    .or_else(|| value.as_str().and_then(|s| s.parse().ok()));
+                if let Some(index) = index {
+                    self.page = (index.max(0.0) as usize).min(self.sections.len() - 1);
+                    let index = Map::from_iter([("index".to_string(), json!(self.page))]);
+                    change.set.push((self.at(Part::Pages), index));
+                }
+            }
+            Part::Restore(s) if clicked => {
+                let keys = self.sections[s]
+                    .rows()
+                    .filter(|row| !row.factory.is_null())
+                    .map(|row| row.key.clone())
+                    .collect();
+                change.said = Some(Said::Restored(keys));
+            }
+            Part::Control(s, r) => {
+                if let Some(row) = self.row(s, r)
+                    && let Some(value) = row.read(&value)
+                {
+                    let key = row.key.clone();
+                    self.values[s][r] = value.clone();
+                    change.said = Some(Said::Chosen { key, value });
+                }
+            }
+            Part::Button(s, r, b) if clicked => {
+                change.said = self.row(s, r).and_then(|row| {
+                    Some(Said::Pressed {
+                        key: row.key.clone(),
+                        name: row.buttons.get(b)?.0.clone(),
+                    })
+                });
+            }
+            _ => {}
+        }
+        Some(change)
+    }
+
+    /// **The preferences are what `value` says now**, whoever changed them:
+    /// the controls to correct.
+    pub fn refresh(&mut self, value: &dyn Fn(&Row) -> Value) -> Vec<(i32, Map<String, Value>)> {
+        let mut set = Vec::new();
+        for s in 0..self.sections.len() {
+            for r in 0..self.values[s].len() {
+                let Some(row) = self.row(s, r) else { continue };
+                let now = value(row);
+                if super::same(&now, &self.values[s][r]) {
+                    continue;
+                }
+                set.push((self.at(Part::Control(s, r)), row.showing(&now)));
+                self.values[s][r] = now;
+            }
+        }
+        set
+    }
+}
+
+/// How many nodes of `tree` have no id.
+fn unnumbered(tree: &Value) -> usize {
+    usize::from(tree.get("id").is_none())
+        + tree["children"]
+            .as_array()
+            .map_or(0, |children| children.iter().map(unnumbered).sum())
+}

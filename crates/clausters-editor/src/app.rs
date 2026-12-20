@@ -17,15 +17,17 @@ use std::sync::mpsc::Receiver;
 use clausters_core::wire::osc::OscType;
 use serde_json::{Value, json};
 
+use clausters_apps::preferences::{Row, Said as Asked, Section, Shown};
 use clausters_apps::{closing, dock_layout};
 
 use crate::config;
 use crate::docs::Book;
 use crate::filedialog::{self, Form};
 use crate::platform::{self, Language, MonoFamily, Offers, Platform, Purpose, Read};
+use crate::preferences;
 use crate::settings::{Settings, ThemePref, WORKSPACE_KEY, Workspace};
 use crate::wire::{self, Link, Said};
-use clausters_apps::forms::{PATH, buttons, caption, field, footer_of, help};
+use clausters_apps::forms::{PATH, buttons, caption, field, footer_of, help, number};
 use clausters_editing::verbs::OPEN_RECENT_PROJECT;
 
 /// What reaches the application's thread.
@@ -133,16 +135,8 @@ const APPS: [(i32, &str, &str, &str); 4] = [
     (IDS + 16, "notes", "keyboard-music", "New notes"),
     (IDS + 17, "audio", "audio-waveform", "New audio"),
 ];
-/// The preferences' dialog.
-const PREFS_DIALOG: i32 = IDS + 20;
-const PREFS_REOPEN: i32 = IDS + 22;
-const PREFS_INDENT: i32 = IDS + 23;
-const PREFS_DOCS_DIR: i32 = IDS + 25;
-const PREFS_DOCS_CHOOSE: i32 = IDS + 27;
-const PREFS_DOCS_BUNDLED: i32 = IDS + 28;
-const PREFS_STARTUP: i32 = IDS + 30;
-const PREFS_STARTUP_EDIT: i32 = IDS + 32;
-const PREFS_CLOSE: i32 = IDS + 35;
+/// The preferences' dialog, and where its widgets are numbered from.
+const PREFS_DIALOG: i32 = IDS + 100;
 
 /// The environments' dialog.
 const ENVS_DIALOG: i32 = IDS + 40;
@@ -163,7 +157,6 @@ const ENVS_ROWS: i32 = IDS + 300;
 /// What the startup code's evaluation names as its file, which the page's
 /// session tells its code intelligence by.
 const STARTUP_FILE: &str = "<startup code>";
-const PREFS_SPARE: i32 = IDS + 100;
 /// The nodes with no role of the project's panel.
 const PROJECT_SPARE: i32 = IDS + 200;
 const ENVS_SPARE: i32 = IDS + 150;
@@ -386,7 +379,8 @@ pub struct App {
     /// **The files a quit would lose work in, as the host was told**: the
     /// editor's own share of the one question the host asks.
     declared: Vec<(i32, String)>,
-    prefs_open: bool,
+    /// The preferences' window, while it is up.
+    prefs: Option<Shown>,
     envs_open: bool,
     /// The folder the question about making it a project is up over.
     making: Option<PathBuf>,
@@ -477,7 +471,7 @@ impl App {
             dock_calls: HashMap::new(),
             host_unsaved: false,
             declared: Vec::new(),
-            prefs_open: false,
+            prefs: None,
             envs_open: false,
             making: None,
             tree_files: Vec::new(),
@@ -780,6 +774,9 @@ impl App {
                 _ => {}
             };
         }
+        if self.on_preference(id, tag, args) {
+            return;
+        }
         match id {
             POST | DOCS => match tag {
                 "link" => self.platform.open_url(&wire::text(args, 0)),
@@ -790,26 +787,8 @@ impl App {
                 }
                 _ => {}
             },
-            PREFS_REOPEN => {
-                self.settings.reopen_files = args.first().is_some_and(on);
-                self.settings.save();
-            }
-            PREFS_INDENT => {
-                self.settings.indent =
-                    ["tab", "2", "4"][wire::int(args, 0).clamp(0, 2) as usize].into();
-                self.settings.save();
-                let indent = self.settings.indent_prop();
-                self.set_codes("indent", &indent);
-            }
-            PREFS_DOCS_CHOOSE if tag == "click" => self.choose_docs_folder(),
-            PREFS_DOCS_BUNDLED if tag == "click" => self.set_docs_dir(None),
-            PREFS_STARTUP_EDIT if tag == "click" => {
-                self.close_dialog();
-                self.edit_startup();
-            }
-            PREFS_CLOSE if tag == "click" => self.close_dialog(),
             // the close button, Escape and the scrim ask a dialog to go
-            PREFS_DIALOG | ENVS_DIALOG if tag == "cancel" => self.close_dialog(),
+            ENVS_DIALOG if tag == "cancel" => self.close_dialog(),
             ENVS_SOURCE | ENVS_NAME => {
                 if let Some(text) = wire::typed(tag, args) {
                     self.fields.insert(id, text);
@@ -1605,7 +1584,7 @@ impl App {
     fn ask_path(&mut self, purpose: Purpose, start: Option<PathBuf>) {
         // the documentation's folder is chosen over the preferences, which
         // say it
-        let over_prefs = self.prefs_open && purpose == Purpose::DocsFolder;
+        let over_prefs = self.prefs.is_some() && purpose == Purpose::DocsFolder;
         if self.dialog_up() && !over_prefs {
             return;
         }
@@ -1849,7 +1828,11 @@ impl App {
     fn save_for_quit(&mut self, win: i32) {
         // a dialog of the editor's that is up would be over the one that
         // asks where, and what it was asked for is the quit's now
-        if self.prefs_open || self.envs_open || self.making.is_some() || self.deleting.is_some() {
+        if self.prefs.is_some()
+            || self.envs_open
+            || self.making.is_some()
+            || self.deleting.is_some()
+        {
             self.close_dialog();
         }
         if let Some(up) = self.file_dialog.take() {
@@ -2378,12 +2361,9 @@ impl App {
             return self.post("info", &format!("Not a folder: {d}\n"));
         }
         match config::update(|c| c.docs_dir = dir) {
-            Ok(config) => {
+            Ok(_) => {
                 self.platform.read_docs();
-                if self.prefs_open {
-                    self.link
-                        .set(PREFS_DOCS_DIR, &[("text", json!(docs_dir_text(&config)))]);
-                }
+                self.show_preferences();
             }
             Err(e) => self.post("info", &format!("{e}\n")),
         }
@@ -2858,7 +2838,6 @@ impl App {
             recent: Some(self.platform.language().types),
             close_file: "close_tab",
             opens: vec![self.project_words()],
-            own: vec![vec![word(EDITOR, "preferences")]],
             last: vec![word(EDITOR, "quit")],
             ..File::new(EDITOR)
         }))
@@ -2909,7 +2888,7 @@ impl App {
 
     /// Whether a dialog is up, which takes everything behind it.
     fn dialog_up(&self) -> bool {
-        self.prefs_open
+        self.prefs.is_some()
             || self.envs_open
             || self.making.is_some()
             || self.deleting.is_some()
@@ -2918,7 +2897,7 @@ impl App {
 
     /// The dialog of the application's that is up goes.
     fn close_dialog(&mut self) {
-        self.prefs_open = false;
+        self.prefs = None;
         self.envs_open = false;
         self.making = None;
         self.deleting = None;
@@ -2934,61 +2913,89 @@ impl App {
         self.menus();
     }
 
+    /// What preference `row` is now.
+    fn preference(&self, row: &Row) -> Value {
+        let startup = self.platform.startup_file();
+        let startup = startup.to_string_lossy();
+        preferences::value(&row.key, &self.settings, &config::get(), &startup)
+    }
+
+    /// **The preferences' window**, every application's, over the editor's
+    /// sections.
     fn open_prefs(&mut self) {
         if self.dialog_up() {
             return;
         }
-        let config = config::get();
-        let indent = ["tab", "2", "4"]
-            .iter()
-            .position(|i| *i == self.settings.indent)
-            .unwrap_or(2);
-        let mut dialog = json!({
-            "id": PREFS_DIALOG, "type": "layout", "modal": 1, "wide": 1, "hug": 1,
-            "title": "Preferences", "flow": "col",
-            "children": [
-                {"id": PREFS_REOPEN, "type": "toggle",
-                    "label": "Open the last session's files and project at startup",
-                    "value": i32::from(self.settings.reopen_files)},
-                field(&[
-                    caption("Indentation"),
-                    json!({"id": PREFS_INDENT, "type": "choice",
-                        "options": ["Tab character", "2 spaces", "4 spaces"], "index": indent,
-                        "max_w": 176, "anchor": "left"}),
-                    help("What Tab inserts at the caret, and one level of indentation for the selected lines."),
-                ]),
-                field(&[
-                    caption("Documentation folder (.md files)"),
-                    json!({"id": PREFS_DOCS_DIR, "type": "label", "variant": "path", "text": docs_dir_text(&config)}),
-                    buttons(&[
-                        json!({"id": PREFS_DOCS_CHOOSE, "type": "button", "label": "Choose folder...",
-                            "variant": "outline"}),
-                        json!({"id": PREFS_DOCS_BUNDLED, "type": "button", "label": "Use bundled",
-                            "variant": "ghost"}),
-                    ]),
-                ]),
-                field(&[
-                    caption("Startup code"),
-                    json!({"id": PREFS_STARTUP, "type": "label", "variant": "path",
-                        "text": self.platform.startup_file().to_string_lossy()}),
-                    help("Runs every time the session starts (when it is first needed, when it is restarted or when its environment changes) and is shown in the post window. Until the file is made, the editor's own runs: every name of the clausters library, and its session as session, server and host."),
-                    buttons(&[
-                        json!({"id": PREFS_STARTUP_EDIT, "type": "button", "label": "Edit...",
-                            "variant": "outline"}),
-                    ]),
-                ]),
-                footer_of(&[json!({"id": PREFS_CLOSE, "type": "button", "label": "Close", "default": 1,
-                    "variant": "outline"})]),
-            ]
-        });
-        // a folder of the user's only where the platform has one to choose
-        if !self.offers.docs_folder
-            && let Some(children) = dialog["children"].as_array_mut()
-        {
-            children.retain(|field| !holds(field, PREFS_DOCS_DIR));
+        let sections = preferences::sections(self.offers.docs_folder);
+        let shown = Shown::new(&sections, PREFS_DIALOG, None, &|row| self.preference(row));
+        let dialog = shown.dialog();
+        let spare = PREFS_DIALOG + i32::try_from(shown.widgets().count()).unwrap_or(0);
+        self.prefs = Some(shown);
+        self.show_dialog(dialog, spare);
+    }
+
+    /// **A report of the preferences' window**, carried out: `true` when it
+    /// was one.
+    fn on_preference(&mut self, id: i32, tag: &str, args: &[OscType]) -> bool {
+        let values: Vec<Value> = args.iter().map(wire::json).collect();
+        let Some(change) = self
+            .prefs
+            .as_mut()
+            .and_then(|shown| shown.event(id, tag, &values))
+        else {
+            return false;
+        };
+        for (widget, props) in &change.set {
+            self.link.set_all(*widget, props);
         }
-        self.prefs_open = true;
-        self.show_dialog(dialog, PREFS_SPARE);
+        match change.said {
+            Some(Asked::Chosen { key, value }) => self.prefer(&key, &value),
+            Some(Asked::Restored(keys)) => {
+                let sections = preferences::sections(self.offers.docs_folder);
+                for row in sections.iter().flat_map(Section::rows) {
+                    if keys.contains(&row.key) {
+                        self.prefer(&row.key, &row.factory);
+                    }
+                }
+                self.show_preferences();
+            }
+            Some(Asked::Pressed { name, .. }) => match name.as_str() {
+                preferences::CHOOSE => self.choose_docs_folder(),
+                preferences::BUNDLED => self.set_docs_dir(None),
+                _ => {
+                    self.close_dialog();
+                    self.edit_startup();
+                }
+            },
+            Some(Asked::Closed) => self.close_dialog(),
+            None => {}
+        }
+        true
+    }
+
+    /// Preference `key` is `value` from now on.
+    fn prefer(&mut self, key: &str, value: &Value) {
+        match key {
+            preferences::REOPEN => self.settings.reopen_files = value == &json!(true),
+            preferences::INDENT => {
+                self.settings.indent = value.as_str().unwrap_or("4").into();
+                let indent = self.settings.indent_prop();
+                self.set_codes("indent", &indent);
+            }
+            _ => return,
+        }
+        self.settings.save();
+    }
+
+    /// The preferences' window, where it is up, shows what they are now.
+    fn show_preferences(&mut self) {
+        let Some(mut shown) = self.prefs.take() else {
+            return;
+        };
+        for (widget, props) in shown.refresh(&|row| self.preference(row)) {
+            self.link.set_all(widget, &props);
+        }
+        self.prefs = Some(shown);
     }
 
     fn open_envs(&mut self) {
@@ -3240,32 +3247,6 @@ fn hide(menu: &mut Value, hidden: &[&str]) {
     *items = tidy;
 }
 
-/// Whether `tree` holds the node `id`.
-fn holds(tree: &Value, id: i32) -> bool {
-    tree["id"].as_i64() == Some(i64::from(id))
-        || tree["children"]
-            .as_array()
-            .is_some_and(|c| c.iter().any(|child| holds(child, id)))
-}
-
-/// **Gives every node of `tree` that has none an id**, counting from
-/// `next`: the host skips a node it cannot address.
-fn number(tree: &mut Value, next: i32) -> i32 {
-    let mut next = next;
-    if let Some(node) = tree.as_object_mut() {
-        if !node.contains_key("id") {
-            node.insert("id".into(), json!(next));
-            next += 1;
-        }
-        if let Some(Value::Array(children)) = node.get_mut("children") {
-            for child in children {
-                next = number(child, next);
-            }
-        }
-    }
-    next
-}
-
 /// Whether an event's argument is on.
 fn on(v: &OscType) -> bool {
     match v {
@@ -3325,13 +3306,6 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
-fn docs_dir_text(config: &config::Config) -> String {
-    config
-        .docs_dir
-        .clone()
-        .unwrap_or_else(|| "The one that comes with the editor".into())
-}
-
 /// **What a session that ended left, as the host listed its applications'
 /// windows** (`listed`, a `/gui_app_list` answer): the windows to let go of
 /// -- each of the session's `orphans` that is an application's, and each
@@ -3365,19 +3339,15 @@ fn left_behind(orphans: &[i32], apps: &[i32], listed: &Value) -> (Vec<i32>, Vec<
 mod tests {
     use super::*;
 
-    /// Every node gets an id, and the ones that had one keep it.
+    /// **The preferences' window fits the block of ids it is numbered in**,
+    /// under the next of the editor's own, whatever the platform offers.
     #[test]
-    fn every_node_is_numbered() {
-        let mut tree = json!({"id": 5, "type": "layout", "children": [
-            {"type": "label"},
-            {"id": 9, "type": "layout", "children": [{"type": "separator"}]},
-        ]});
-        let next = number(&mut tree, 100);
-        assert_eq!(next, 102);
-        assert_eq!(tree["id"], 5);
-        assert_eq!(tree["children"][0]["id"], 100);
-        assert_eq!(tree["children"][1]["id"], 9);
-        assert_eq!(tree["children"][1]["children"][0]["id"], 101);
+    fn the_preferences_fit_their_ids() {
+        for docs_folder in [false, true] {
+            let sections = crate::preferences::sections(docs_folder);
+            let count = i32::try_from(Shown::ids(&sections)).unwrap();
+            assert!(PREFS_DIALOG + count <= ENVS_SPARE, "{count} ids");
+        }
     }
 
     /// **The editor's page is named Code**: the page the post window is on
