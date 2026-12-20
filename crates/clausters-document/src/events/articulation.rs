@@ -74,8 +74,8 @@ pub fn lines(sequence: &EventSequence) -> BTreeMap<Line, Vec<u64>> {
     let mut out: BTreeMap<Line, Vec<(f64, u64)>> = BTreeMap::new();
     for event in &sequence.events {
         let keys = event.keys();
-        if Type::of(&keys) == Type::Note {
-            out.entry(line_of(&keys))
+        if Type::of(keys) == Type::Note {
+            out.entry(line_of(keys))
                 .or_default()
                 .push((event.at.0, event.id));
         }
@@ -98,7 +98,7 @@ fn set_joins(sequence: &mut EventSequence, id: u64, from: Option<u64>) {
     let Some(event) = sequence.events.iter_mut().find(|e| e.id == id) else {
         return;
     };
-    let mut keys = event.keys();
+    let mut keys = event.keys().clone();
     match from {
         Some(from) => keys.insert("joins".into(), json!(from)),
         None => keys.remove("joins"),
@@ -114,8 +114,8 @@ fn by_onset(sequence: &EventSequence, ids: &[u64]) -> Vec<Vec<u64>> {
             continue;
         };
         let keys = event.keys();
-        let pitch = render::pitch_of(&keys)
-            .midinote(&render::scale_of(&keys))
+        let pitch = render::pitch_of(keys)
+            .midinote(&render::scale_of(keys))
             .round();
         match out.last_mut() {
             Some((at, notes)) if *at == event.at.0 => notes.push((pitch, *id)),
@@ -341,7 +341,7 @@ fn selected(sequence: &EventSequence, ids: &[u64]) -> Result<BTreeMap<Line, Vec<
         let event = sequence
             .get(*id)
             .ok_or_else(|| format!("the sequence holds no event {id}"))?;
-        if Type::of(&event.keys()) != Type::Note {
+        if Type::of(event.keys()) != Type::Note {
             return Err(format!(
                 "event {id} is not a note, and only notes are joined"
             ));
@@ -440,13 +440,13 @@ pub fn unjoin(sequence: &mut EventSequence, ids: &[u64]) -> Result<(), String> {
     let notes: Vec<(u64, Option<u64>, Line)> = sequence
         .events
         .iter()
-        .filter(|e| Type::of(&e.keys()) == Type::Note)
+        .filter(|e| Type::of(e.keys()) == Type::Note)
         .map(|e| {
             let keys = e.keys();
             (
                 e.id,
                 keys.get("joins").and_then(Value::as_u64),
-                line_of(&keys),
+                line_of(keys),
             )
         })
         .collect();
@@ -481,7 +481,7 @@ fn holds_one_pitch(sequence: &EventSequence, from: u64, into: u64) -> bool {
         (Type::of(keys) == Type::Note)
             .then(|| render::pitch_of(keys).midinote(&render::scale_of(keys)))
     };
-    let (Some(x), Some(y)) = (pitch(&a.keys()), pitch(&b.keys())) else {
+    let (Some(x), Some(y)) = (pitch(a.keys()), pitch(b.keys())) else {
         return false;
     };
     b.at.0 > a.at.0 && (x - y).abs() < SAME_PITCH
@@ -503,7 +503,7 @@ fn touches(sequence: &EventSequence, from: u64, into: u64) -> bool {
     let (Some(a), Some(b)) = (sequence.get(from), sequence.get(into)) else {
         return false;
     };
-    b.at.0 <= a.at.0 + reach(&a.keys()) + SAME_PITCH
+    b.at.0 <= a.at.0 + reach(a.keys()) + SAME_PITCH
 }
 
 /// **`into` made part of `from`**, the note before it at its own pitch (the
@@ -525,8 +525,8 @@ fn hold_on(sequence: &mut EventSequence, from: u64, into: u64, beat_unit: i64) {
     };
     let offset = gone.at.0 - sequence.events[a].at.0;
     let theirs = gone.keys();
-    let sounds = render::sustain_of(&theirs).max(0.0);
-    let mut keys = sequence.events[a].keys();
+    let sounds = render::sustain_of(theirs).max(0.0);
+    let mut keys = sequence.events[a].keys().clone();
     let ends = render::sustain_of(&keys).max(0.0);
     if keys.contains_key("dur") {
         let dur = theirs.get("dur").and_then(Value::as_f64).unwrap_or(sounds);
@@ -651,7 +651,7 @@ pub fn carry_joins(page: &mut EventSequence, performance: &EventSequence) {
     let at: BTreeMap<u64, (f64, Line)> = page
         .events
         .iter()
-        .map(|e| (e.id, (e.at.0, line_of(&e.keys()))))
+        .map(|e| (e.id, (e.at.0, line_of(e.keys()))))
         .collect();
     let mut touched = BTreeSet::new();
     for event in &performance.events {
@@ -670,17 +670,12 @@ pub fn carry_joins(page: &mut EventSequence, performance: &EventSequence) {
     slurs_from_joins(page, &touched);
 }
 
-/// **A join that no longer says "goes on into the next" goes**: one naming a
-/// note the sequence no longer holds -- what an edit that removes notes
-/// leaves, whoever made it -- and one into a note that does not start after
-/// the note it goes on from, which is what a note moved before it leaves. A
-/// join is made in onset order ([`join`]), so a pair the hand has reordered
-/// joins nothing, and its line's slurs follow. A sequence written in a MIDI
-/// format holds none at all ([`said_in_midi`]).
-pub fn prune(sequence: &mut EventSequence) {
-    if matches!(sequence.format(), super::Format::Midi(_)) {
-        said_in_midi(sequence);
-        return;
+/// The joins [`prune`] takes away, by the note each is into, and the lines
+/// whose slurs follow.
+fn stale(sequence: &EventSequence) -> (Vec<u64>, BTreeSet<Line>) {
+    let joined = |e: &super::Event| e.keys().contains_key("joins");
+    if !sequence.events.iter().any(joined) {
+        return Default::default();
     }
     let at: BTreeMap<u64, f64> = sequence.events.iter().map(|e| (e.id, e.at.0)).collect();
     let mut stale = Vec::new();
@@ -694,11 +689,35 @@ pub fn prune(sequence: &mut EventSequence) {
             None => stale.push(event.id),
             Some(&begins) if event.at.0 <= begins => {
                 stale.push(event.id);
-                touched.insert(line_of(&keys));
+                touched.insert(line_of(keys));
             }
             Some(_) => {}
         }
     }
+    (stale, touched)
+}
+
+/// Whether a join of the sequence says what is no longer so: whether
+/// [`prune`] changes it.
+pub(super) fn is_stale(sequence: &EventSequence) -> bool {
+    let joined = |e: &super::Event| e.keys().contains_key("joins");
+    sequence.events.iter().any(joined)
+        && (matches!(sequence.format(), super::Format::Midi(_)) || !stale(sequence).0.is_empty())
+}
+
+/// **A join that no longer says "goes on into the next" goes**: one naming a
+/// note the sequence no longer holds -- what an edit that removes notes
+/// leaves, whoever made it -- and one into a note that does not start after
+/// the note it goes on from, which is what a note moved before it leaves. A
+/// join is made in onset order ([`join`]), so a pair the hand has reordered
+/// joins nothing, and its line's slurs follow. A sequence written in a MIDI
+/// format holds none at all ([`said_in_midi`]).
+pub fn prune(sequence: &mut EventSequence) {
+    if matches!(sequence.format(), super::Format::Midi(_)) {
+        said_in_midi(sequence);
+        return;
+    }
+    let (stale, touched) = stale(sequence);
     for id in stale {
         set_joins(sequence, id, None);
     }
@@ -732,7 +751,7 @@ mod tests {
     fn written_line() -> EventSequence {
         let mut sequence = played();
         for event in &mut sequence.events {
-            let mut keys = event.keys();
+            let mut keys = event.keys().clone();
             keys.insert("staff".into(), json!(0));
             keys.insert("voice".into(), json!(0));
             keys.insert("value".into(), json!([1, 4]));
@@ -1008,7 +1027,7 @@ mod tests {
         let ids: Vec<u64> = sequence.events.iter().map(|e| e.id).collect();
         assert_eq!(ids, vec![1, 2, 4], "the second note is part of the first");
         let held = sequence.get(2).unwrap().keys();
-        assert_eq!(render::sustain_of(&held), 1.5);
+        assert_eq!(render::sustain_of(held), 1.5);
         assert_eq!(joins(&sequence), vec![None, None, None]);
     }
 
@@ -1064,7 +1083,7 @@ mod tests {
         let ids: Vec<u64> = sequence.events.iter().map(|e| e.id).collect();
         assert_eq!(ids, vec![1, 2, 4, 5]);
         let held = sequence.get(2).unwrap();
-        assert_eq!(render::sustain_of(&held.keys()), 1.5);
+        assert_eq!(render::sustain_of(held.keys()), 1.5);
         let points: Vec<f64> = held.automation[0].points.iter().map(|p| p.at.0).collect();
         assert_eq!(points, vec![1.0, 1.5], "the curve moved with its note");
         assert_eq!(joined_from(&sequence, 4), Some(2), "what went on from 3");
@@ -1102,7 +1121,7 @@ mod tests {
             .unwrap();
         assert_eq!(sequence.events.len(), 1);
         let note = sequence.get(1).unwrap();
-        assert_eq!(render::sustain_of(&note.keys()), 2.0);
+        assert_eq!(render::sustain_of(note.keys()), 2.0);
         let curve = &note.automation[0].points;
         let said = |at: f64| crate::multitrack::nodes::value_at(curve, Beat(at));
         assert_eq!(said(1.0), 1.0, "the first's last value");
@@ -1111,7 +1130,7 @@ mod tests {
         // on a page: a tie, one value
         let mut page = written_line();
         for event in &mut page.events {
-            let mut keys = event.keys();
+            let mut keys = event.keys().clone();
             keys.insert("dur".into(), json!(1.0));
             event.data = crate::Opaque(Value::Object(keys));
         }

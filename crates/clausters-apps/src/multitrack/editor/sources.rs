@@ -42,9 +42,10 @@ impl projection::Buffers for Table<'_> {
         self.lengths.get(&source).copied()
     }
 
-    fn sequence(&self, source: SourceId) -> Option<clausters_document::EventSequence> {
+    fn placed(&self, source: SourceId) -> Option<clausters_editing::notes_playback::Placement> {
         let shared = self.sequences.get(&source)?;
-        Some(shared.lock().unwrap_or_else(|e| e.into_inner()).clone())
+        let held = shared.lock().unwrap_or_else(|e| e.into_inner());
+        Some(clausters_editing::notes_playback::placed(&held))
     }
 
     fn holds_sequence(&self, source: SourceId) -> bool {

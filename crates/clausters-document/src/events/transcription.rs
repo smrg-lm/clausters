@@ -387,7 +387,7 @@ pub fn read(
         .events
         .iter()
         .filter_map(|event| {
-            let keys = event.keys();
+            let keys = event.keys().clone();
             if Type::of(&keys) != Type::Note {
                 return None;
             }

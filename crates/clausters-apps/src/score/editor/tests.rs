@@ -277,10 +277,18 @@ fn a_verb_over_the_selection_is_one_entry_and_puts_back() {
     assert_eq!(record.legs.len(), 1);
     assert_eq!(record.legs[0].backward, json!({"mei": before}));
     // the history walks it back through the editor, by the MEI it names
-    assert!(editor.apply(&record.legs[0].backward));
+    assert!(
+        editor
+            .apply_step(&[Opaque(record.legs[0].backward.clone())])
+            .0
+    );
     assert!(first_marks(&editor).articulations.is_empty());
     // and forward again
-    assert!(editor.apply(&record.legs[0].forward));
+    assert!(
+        editor
+            .apply_step(&[Opaque(record.legs[0].forward.clone())])
+            .0
+    );
     assert_eq!(
         first_marks(&editor).articulations,
         vec!["stacc".to_string()]
@@ -965,7 +973,11 @@ fn the_page_setup_is_the_documents_and_an_edit_like_any_other() {
     assert_eq!(laid()["pageWidth"], 2794);
     assert_eq!(laid()["unit"], 10.0);
     // and the history puts the old one back
-    assert!(editor.apply(&record.legs[0].backward));
+    assert!(
+        editor
+            .apply_step(&[Opaque(record.legs[0].backward.clone())])
+            .0
+    );
     editor.resync_all(2);
     assert_eq!(laid()["pageWidth"], 2100);
     // a paper nobody makes is refused out loud
@@ -2488,9 +2500,12 @@ fn an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence() {
     editor.event(&gesture("element", &[json!(third)]), 1);
     let out = editor.act(&json!({"action": "articulation", "name": "stacc"}), 1);
     assert!(out.changed);
-    // the entry is the sequence's: it is put back by restoring it
+    // the entry is the sequence's: it is put back by the note it was
     let record = out.record.expect("an entry");
-    assert_eq!(record.legs[0].backward["intent"], "restore");
+    let back = &record.legs[0].backward;
+    assert_eq!(back["intent"], "amend");
+    let standing = back["events"]["standing"].as_array().unwrap();
+    assert_eq!(standing.len(), 1, "{back}");
     let now = sequence.lock().unwrap().clone();
     assert_eq!(now.events[2].keys()["articulations"], json!(["stacc"]));
     assert_eq!(now.events[2].at.0, 1.98, "played when it was");
@@ -2498,7 +2513,11 @@ fn an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence() {
         assert_eq!(now.events[i], before.events[i], "the rest as it was played");
     }
     // the step back restores the take, and the page follows
-    assert!(editor.apply(&record.legs[0].backward));
+    assert!(
+        editor
+            .apply_step(&[Opaque(record.legs[0].backward.clone())])
+            .0
+    );
     assert_eq!(*sequence.lock().unwrap(), before);
     assert!(articulations(&editor, 2).is_empty());
 }

@@ -45,11 +45,11 @@ pub fn split(sequence: &mut EventSequence, ids: &[u64], at: f64) -> Result<Vec<u
         };
         let event = &sequence.events[i];
         let keys = event.keys();
-        if Type::of(&keys) != Type::Note {
+        if Type::of(keys) != Type::Note {
             continue;
         }
         let written = keys.contains_key("value");
-        let sounding = render::sustain_of(&keys).max(0.0);
+        let sounding = render::sustain_of(keys).max(0.0);
         let length = if written {
             keys.get("dur").and_then(Value::as_f64).unwrap_or(sounding)
         } else {
@@ -61,7 +61,7 @@ pub fn split(sequence: &mut EventSequence, ids: &[u64], at: f64) -> Result<Vec<u
             continue;
         }
         let second = length - first;
-        let (mut a, mut b) = (keys.clone(), keys);
+        let (mut a, mut b) = (keys.clone(), keys.clone());
         if written {
             for (half, beats) in [(&mut a, first), (&mut b, second)] {
                 if let Some(held) = half.get("sustain").and_then(Value::as_f64) {
@@ -113,8 +113,8 @@ pub fn split(sequence: &mut EventSequence, ids: &[u64], at: f64) -> Result<Vec<u
             automation: after,
         };
         for other in &mut sequence.events {
-            let mut keys = other.keys();
-            if keys.get("joins").and_then(Value::as_u64) == Some(*id) {
+            if other.keys().get("joins").and_then(Value::as_u64) == Some(*id) {
+                let mut keys = other.keys().clone();
                 keys.insert("joins".into(), json!(new));
                 other.data = Opaque(Value::Object(keys));
             }

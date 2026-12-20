@@ -1413,50 +1413,53 @@ impl Editing {
                 engine.close(member, track.0, ids);
             }
         }
-        let feeds: HashMap<NodeId, PlannedFeed> = tracks
-            .taken
-            .iter()
-            .map(|(track, (_, feed))| (*track, feed.clone()))
-            .collect();
-        let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-        // **the defs its effects name, as the engine holds them**: what
-        // fits a chain to the bus it is on, read only when one has any
-        let named = if reach.chains {
-            effect_names(&multitrack)
-        } else {
-            Vec::new()
-        };
-        if !named.is_empty() {
-            engine.read_defs(Some(&named));
-            let held = engine.defs();
-            // **a plugin's def nobody made here**, made from what its effect
-            // keeps of it, once: it lands later, and the defs' stamp brings
-            // the multitrack back here to play it
-            for (name, reference) in plugin_references(&multitrack) {
-                if !held.iter().any(|row| row["name"] == name.as_str())
-                    && self.plugins_asked.insert(name.clone())
-                {
-                    engine.make_plugin_def(&name, &reference);
+        // the plan, its takes and its chains; what the boxes of notes play is
+        // over them, and an edit of a sequence leaves them as they are
+        if reach.plan || reach.regions || reach.chains {
+            let feeds: HashMap<NodeId, PlannedFeed> = tracks
+                .taken
+                .iter()
+                .map(|(track, (_, feed))| (*track, feed.clone()))
+                .collect();
+            let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+            // **the defs its effects name, as the engine holds them**: what
+            // fits a chain to the bus it is on, read only when one has any
+            let named = if reach.chains {
+                effect_names(&multitrack)
+            } else {
+                Vec::new()
+            };
+            if !named.is_empty() {
+                engine.read_defs(Some(&named));
+                let held = engine.defs();
+                // **a plugin's def nobody made here**, made from what its effect
+                // keeps of it, once: it lands later, and the defs' stamp brings
+                // the multitrack back here to play it
+                for (name, reference) in plugin_references(&multitrack) {
+                    if !held.iter().any(|row| row["name"] == name.as_str())
+                        && self.plugins_asked.insert(name.clone())
+                    {
+                        engine.make_plugin_def(&name, &reference);
+                    }
                 }
+                tracks.playback.set_effect_defs(effect_defs(&held));
             }
-            tracks.playback.set_effect_defs(effect_defs(&held));
+            // an id space run out leaves what was made before it
+            let _ = tracks
+                .playback
+                .sync_fed(&multitrack, tracks.rate, &feeds, 1.0, ids);
+            if reach.chains {
+                restore_plugin_states(engine.as_mut(), tracks, &multitrack);
+            }
         }
-        // an id space run out leaves what was made before it
-        let _ = tracks
-            .playback
-            .sync_fed(&multitrack, tracks.rate, &feeds, 1.0, ids);
         let unplayed: Vec<(String, u64)> = tracks.playback.unplayed().to_vec();
-        if reach.chains {
-            restore_plugin_states(engine.as_mut(), tracks, &multitrack);
-        }
-        drop(multitrack);
         tracks.sounded = true;
         // **The boxes of notes**: what they play, on the transport's lane
         if reach.notes
             && let Some(Member::Multitrack(editor)) = self.member(member)
         {
             let placed = editor.placed_notes();
-            let _ = tracks.playback.notes(&placed, ids);
+            let _ = tracks.playback.notes(placed, ids);
         }
         // the meters the window reads, once their buses are made
         let meters =

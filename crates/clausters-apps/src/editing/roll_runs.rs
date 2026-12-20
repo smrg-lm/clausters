@@ -69,10 +69,9 @@ impl Editing {
     /// **A message of a roll's window** -- a notes member opened over a box's
     /// sequence -- as the editing context takes it: the turn recorded, the
     /// window answered, every other window the edit moved corrected (the
-    /// multitrack's box over the same notes), the roll's own pass asked, and
-    /// `notes` said when the sequence changed, for the holder to sound the
-    /// multitrack again. `ids` are the engine's, which the roll's transport
-    /// is taken from.
+    /// multitrack's box over the same notes) and what plays the sequence handed
+    /// it again, and the roll's own pass asked. `ids` are the engine's, which
+    /// the roll's transport is taken from.
     pub(crate) fn notes_act(
         &mut self,
         member: MemberId,
@@ -167,9 +166,10 @@ impl Editing {
                         json!({"app": "notes", "paths": outcome.opens}),
                     ));
                 }
-                if outcome.changed {
-                    ran.effects.push(effect("notes", json!({})));
-                    self.sound_rolls(ids);
+                if outcome.changed
+                    && let Some(shared) = self.shown_sequence(member)
+                {
+                    self.hear_sequence(&shared, ids);
                 }
                 if outcome.changed || stepped {
                     self.roll_update(member, roll, ids);
@@ -411,18 +411,19 @@ impl Editing {
 
     /// **A script's call on the sequence this window has**: `call` is one
     /// verb of the sequence's handle (`clausters_document::events::call_json`),
-    /// answered as the handle answers it. A change is applied, heard and
-    /// drawn in every window over the sequence; a `record` call (`legs`,
-    /// each `{"forward", "backward"}`) makes the changes a script made one
-    /// entry, named `label`, of the history its windows walk.
+    /// answered as the handle answers it. An `apply` is an entry of the
+    /// history its windows walk, under `label`, heard and drawn in every
+    /// window over the sequence -- or, with `record: false`, applied and left
+    /// for a `record` call that makes a script's block one entry, its `legs`
+    /// (`{"forward", "backward"}`) in order, and is what is heard and drawn.
     ///
     /// **Asked `versioned`, it is answered with the versions of the windows
     /// before and after it** (`{"answer", "from", "version"}`): a client that
     /// keeps a copy of the sequence and makes the same change there has the
     /// same sequence still where the change was made on the version its copy
     /// is at, and reads it again only where it was not. The version is the
-    /// windows' and the sequence has none of its own: an undo puts a sequence
-    /// back whole, and one it held would go back with it.
+    /// windows' and the sequence has none of its own: an undo may put a
+    /// sequence back whole, and one it held would go back with it.
     fn sequence_handle(
         &mut self,
         member: MemberId,
@@ -433,50 +434,86 @@ impl Editing {
     ) -> Result<Value, String> {
         use crate::turn::{Leg, Record};
         let call = &action["call"];
+        let label = action["label"].as_str().unwrap_or("edit").to_string();
+        let shared = self
+            .shown_sequence(member)
+            .ok_or("this window shows no sequence")?;
         if call["verb"] == "record" {
             let legs: Vec<Leg> = call["legs"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .map(|leg| Leg {
-                    holds_forward: Vec::new(),
-                    holds_backward: Vec::new(),
-                    key: String::new(),
                     forward: json!({"edit": leg["forward"]}),
                     backward: leg["backward"].clone(),
+                    ..Leg::default()
                 })
                 .collect();
-            let label = action["label"].as_str().unwrap_or("edit").to_string();
             let taken = !legs.is_empty() && self.record(member, &Record { label, legs }, false);
-            ran.effects.push(self.told_version());
+            self.handle_told(member, roll, &shared, ids, ran);
             return Ok(json!(taken));
         }
-        let shared = self
-            .shown_sequence(member)
-            .ok_or("this window shows no sequence")?;
+        // an entry is made of the two directions of the edit, whether or not
+        // the script asked for them
+        let edits = call["verb"] == "apply";
+        let records = edits && action["record"] != false;
+        let mut call = call.clone();
+        let asked = !edits || call["inverse"] != false;
+        if records {
+            call["inverse"] = json!(true);
+        }
         let request = call.to_string();
         let mutates = clausters_document::events::mutates(&request);
         let answer = {
             let mut sequence = shared.lock().unwrap_or_else(|e| e.into_inner());
             clausters_document::events::call_json(&mut sequence, &request)
         };
-        let answer: Value = serde_json::from_str(&answer).map_err(|e| e.to_string())?;
+        let mut answer: Value = serde_json::from_str(&answer).map_err(|e| e.to_string())?;
         if let Some(error) = answer.get("error").and_then(Value::as_str) {
             return Err(error.to_string());
         }
         if mutates && answer["applied"] != false {
-            self.moved();
-            // each window is told what moved, this one as the others
-            for corrected in self.sequence_told(&shared, None) {
-                ran.effects
-                    .push(effect("echo", json!({"answer": corrected.answer})));
+            let record = records.then(|| Record {
+                label,
+                legs: vec![Leg {
+                    forward: json!({"edit": answer["forward"]}),
+                    backward: answer["current"].clone(),
+                    ..Leg::default()
+                }],
+            });
+            if !record.is_some_and(|record| self.record(member, &record, false)) {
+                self.moved();
             }
-            self.roll_update(member, roll, ids);
-            self.sound_rolls(ids);
-            ran.effects.push(effect("notes", json!({})));
-            ran.effects.push(self.told_version());
+            // what is left for a `record` is told by it, once
+            if records || !edits {
+                self.handle_told(member, roll, &shared, ids, ran);
+            }
+        }
+        if !asked && let Some(answer) = answer.as_object_mut() {
+            answer.remove("forward");
+            answer.remove("current");
         }
         Ok(answer)
+    }
+
+    /// **What a script did to `shared` through member `member`'s window, told
+    /// and heard**: every window over it what moved, this one as the others,
+    /// and everything that plays it.
+    fn handle_told(
+        &mut self,
+        member: MemberId,
+        roll: &mut Roll,
+        shared: &crate::notes::Shared,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        for corrected in self.sequence_told(shared, None) {
+            ran.effects
+                .push(effect("echo", json!({"answer": corrected.answer})));
+        }
+        self.roll_update(member, roll, ids);
+        self.hear_sequence(shared, ids);
+        ran.effects.push(self.told_version());
     }
 
     /// **The window's closing effect**, carrying what its member leaves: what
@@ -694,12 +731,22 @@ impl Editing {
         self.roll_with(member, |sequence| roll.playback.update(sequence, rate, ids));
     }
 
-    /// **Every open roll hears its sequence again**: a step the multitrack's
-    /// window walked may have been a roll's edit.
-    pub(super) fn sound_rolls(&mut self, ids: &mut IdSpaces) {
+    /// **The open rolls and pages over `shared` hear it again**, or with none
+    /// every one hears its own.
+    pub(super) fn sound_rolls(
+        &mut self,
+        shared: Option<&crate::notes::Shared>,
+        ids: &mut IdSpaces,
+    ) {
         let mut rolls = std::mem::take(&mut self.rolls);
         for (member, roll) in &mut rolls {
-            self.roll_update(*member, roll, ids);
+            let over = |shared| {
+                let shown = self.shown_sequence(*member);
+                shown.is_some_and(|shown| std::sync::Arc::ptr_eq(&shown, shared))
+            };
+            if shared.is_none_or(over) {
+                self.roll_update(*member, roll, ids);
+            }
         }
         self.rolls = rolls;
     }
@@ -935,7 +982,11 @@ impl Editing {
             ));
         }
         if outcome.changed {
-            self.sound_rolls(ids);
+            match self.shown_sequence(member) {
+                Some(shared) => self.hear_sequence(&shared, ids),
+                // another page may show the same score
+                None => self.sound_rolls(None, ids),
+            }
         }
         if outcome.changed || stepped {
             self.roll_update(member, roll, ids);
@@ -1052,7 +1103,10 @@ impl Editing {
                     .push(effect("echo", json!({"answer": outcome.answer})));
                 if outcome.changed {
                     self.roll_update(member, roll, ids);
-                    self.sound_rolls(ids);
+                    match self.shown_sequence(member) {
+                        Some(shared) => self.hear_sequence(&shared, ids),
+                        None => self.sound_rolls(None, ids),
+                    }
                 }
                 return Ok(json!(outcome.changed));
             }

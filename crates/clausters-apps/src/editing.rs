@@ -1685,6 +1685,8 @@ impl Editing {
             let mut written = false;
             let mut seated = false;
             let mut stepped = false;
+            // the sequence the structure is, where it is one
+            let mut sequence = None;
             for (id, seat) in self.seats.iter_mut().enumerate() {
                 let member = id as MemberId;
                 let object = self.services.histories.object_for(member, *structure);
@@ -1749,11 +1751,9 @@ impl Editing {
                     Member::Notes(editor) if !written => {
                         written = true;
                         seated = true;
-                        kept.push((id, Kept::Notes(editor.before_step())));
-                        let mut done = false;
-                        for payload in payloads {
-                            done |= editor.apply(&payload.0);
-                        }
+                        let (done, back) = editor.apply_step(payloads);
+                        kept.push((id, Kept::Notes(back)));
+                        sequence = Some(editor.sequence().clone());
                         stepped |= done;
                         out.effects.push(Effect::Notes {
                             member,
@@ -1782,11 +1782,9 @@ impl Editing {
                     Member::Score(editor) if !written => {
                         written = true;
                         seated = true;
-                        kept.push((id, Kept::Score(editor.before_step())));
-                        let mut done = false;
-                        for payload in payloads {
-                            done |= editor.apply(&payload.0);
-                        }
+                        let (done, back) = editor.apply_step(payloads);
+                        kept.push((id, Kept::Score(back)));
+                        sequence = editor.sequence().cloned();
                         stepped |= done;
                         out.effects.push(Effect::Score {
                             member,
@@ -1813,7 +1811,10 @@ impl Editing {
                 refused = true;
                 break;
             }
-            out.reached.others |= !self.is_multitrack(*structure);
+            match sequence {
+                Some(sequence) => out.reached.sequences.push(sequence),
+                None => out.reached.others |= !self.is_multitrack(*structure),
+            }
             applied |= stepped;
         }
         if refused || !applied {
@@ -1837,7 +1838,7 @@ impl Editing {
         out.corrections = if out.reached.whole() {
             self.corrections(None, None)
         } else {
-            self.walked(walks)
+            self.walked(walks, &out.reached.sequences)
         };
         out.freed = self.release();
         out
@@ -1857,15 +1858,32 @@ impl Editing {
     }
 
     /// **What every window is told of a step that reached no whole picture**:
-    /// the multitracks it went through what moved, and the others where the
-    /// version is.
-    fn walked(&mut self, walks: Vec<(usize, multitrack::Walked)>) -> Vec<Corrected> {
+    /// the multitracks it went through what moved, those that show a sequence
+    /// of `sequences` what it says now, and the others where the version is.
+    fn walked(
+        &mut self,
+        walks: Vec<(usize, multitrack::Walked)>,
+        sequences: &[crate::notes::Shared],
+    ) -> Vec<Corrected> {
         let version = self.version;
-        let mut said: std::collections::HashMap<usize, Answer> = Default::default();
+        let mut said: std::collections::HashMap<
+            usize,
+            Vec<clausters_editing::conversation::Correction>,
+        > = Default::default();
+        let mut tell = |id: usize, answer: Answer| {
+            if let Answer::Push { corrections, .. } = answer {
+                said.entry(id).or_default().extend(corrections);
+            }
+        };
         for (id, walk) in walks {
             if let Some(Member::Multitrack(editor)) = self.seats.get_mut(id).map(|s| &mut s.member)
             {
-                said.insert(id, editor.walked(walk, version));
+                tell(id, editor.walked(walk, version));
+            }
+        }
+        for shared in sequences {
+            for Corrected { member, answer } in self.sequence_told(shared, None) {
+                tell(member as usize, answer);
             }
         }
         (0..self.seats.len())
@@ -1873,8 +1891,10 @@ impl Editing {
             .map(|id| Corrected {
                 member: id as MemberId,
                 answer: match said.remove(&id) {
-                    Some(answer) if answer != Answer::Silent => answer,
-                    _ => self.at_version(),
+                    Some(corrections) => {
+                        clausters_editing::conversation::answer(0, version, None, corrections)
+                    }
+                    None => self.at_version(),
                 },
             })
             .collect()
@@ -1954,7 +1974,7 @@ impl Editing {
                 .shown_sequence(member)
                 .is_some_and(|shown| std::sync::Arc::ptr_eq(&shown, shared));
             let told = match &mut self.seats[member as usize].member {
-                Member::Notes(editor) if shows => Some(editor.resync_all(version)),
+                Member::Notes(editor) if shows => Some(editor.sequence_moved(version)),
                 #[cfg(feature = "notation")]
                 Member::Score(editor) if shows => Some(editor.resync_all(version)),
                 Member::Multitrack(editor) => editor.sequence_moved(shared, version),
@@ -1972,13 +1992,13 @@ impl Editing {
     }
 }
 
-/// **What a member was before a history step**, put back when another
+/// **What puts a member back where a history step found it**, when another
 /// structure of the same step refuses it.
 enum Kept {
     // boxed: a multitrack is much larger than the other members' states
     Multitrack(i64, Box<crate::multitrack::editor::Kept>),
     Audio(i64, audio::Kept),
-    Notes(clausters_document::EventSequence),
+    Notes(Vec<clausters_document::EventsIntent>),
     Points(clausters_document::multitrack::Automation),
     #[cfg(feature = "notation")]
     Score(crate::score::editor::Kept),

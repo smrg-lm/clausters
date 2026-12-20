@@ -169,10 +169,6 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **An edit of one note costs the whole sequence**
-  *(`crates/clausters-apps/PLAN.md`, Found by use)*. What the `Y` track did
-  for the multitrack, for a roll; it is felt in a roll of thousands of notes.
-
 - ⬜ **`multitrack-editor.html` fails once in a while under Firefox**
   *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
   one a reader of the page meets.
@@ -201,6 +197,10 @@ its plan; the plan is where its acceptance is read.
   Found by use "An undo pressed in a plugin's own editor is the
   plugin's", on its question; and the server plan's Future direction "A UGen
   over the stretch tiers", on a use.
+
+- ⬜ **A lane takes its notes whole** *(`crates/clausters-apps/PLAN.md`, Found
+  by use)*. Not scheduled: it waits on a sequence of thousands of notes edited
+  by hand while something else needs the time.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.

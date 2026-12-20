@@ -73,7 +73,7 @@ pub fn realize(sequence: &EventSequence, interp: &Interpretation) -> Result<Even
                 break;
             };
             let from = theirs[free.remove(pick)];
-            let (said, mut keys) = (from.keys(), out.events[at].keys());
+            let (said, mut keys) = (from.keys(), out.events[at].keys().clone());
             for key in SOUNDING {
                 if let Some(value) = said.get(key) {
                     keys_of::set_key(&mut keys, key, value.clone());
@@ -82,7 +82,7 @@ pub fn realize(sequence: &EventSequence, interp: &Interpretation) -> Result<Even
             let channel = |keys: &serde_json::Map<String, Value>| {
                 keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64
             };
-            channels.entry(channel(&said)).or_insert(channel(&keys));
+            channels.entry(channel(said)).or_insert(channel(&keys));
             let event = &mut out.events[at];
             event.data = crate::Opaque(Value::Object(keys));
             let derived =
@@ -236,7 +236,7 @@ mod tests {
         let written = render(&page(), &interp).unwrap();
         let mut played = written.clone();
         for event in &mut played.events {
-            let mut keys = event.keys();
+            let mut keys = event.keys().clone();
             let dur = keys["dur"].clone();
             keys.insert("sustain".into(), dur);
             keys.insert("amp".into(), json!(1.0));
@@ -312,7 +312,7 @@ mod tests {
         let mut sequence = render(&sheet, &interp).unwrap();
         // the third note joined to the second by hand, against the slur
         let second = sequence.events[1].id;
-        let mut keys = sequence.events[2].keys();
+        let mut keys = sequence.events[2].keys().clone();
         keys.insert("joins".into(), json!(second));
         sequence.events[2].data = crate::Opaque(Value::Object(keys));
         let derived = realize(&sequence, &interp).unwrap();

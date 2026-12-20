@@ -133,6 +133,14 @@ impl EventSequence {
             .map(|e| Holder::NoteCurve(e.id))
     }
 
+    /// Whether every id is one thing's, and none is missing.
+    pub(super) fn ids_are_one_each(&self) -> bool {
+        let mut said = HashSet::new();
+        self.slots()
+            .into_iter()
+            .all(|(_, id, _)| id != 0 && said.insert(id))
+    }
+
     /// Every id in the sequence, in a fixed order: the events, the
     /// sequence's curves, then each event's curves.
     fn slots(&self) -> Vec<(Slot, u64, Holder)> {

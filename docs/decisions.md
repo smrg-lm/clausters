@@ -352,6 +352,7 @@ quoted title lands here, on the link to the entry.
 - [A group sums, a folder only holds (2026-12-12)](decisions/apps.md#a-group-sums-a-folder-only-holds-2026-12-12)
 - [A group is frozen by the tracks it holds (2026-12-12)](decisions/apps.md#a-group-is-frozen-by-the-tracks-it-holds-2026-12-12)
 - [A sequence has no version of its own, and a page follows it by the windows' (2026-12-20)](decisions/apps.md#a-sequence-has-no-version-of-its-own-and-a-page-follows-it-by-the-windows-2026-12-20)
+- [What an edit of a sequence changed is compared, not declared (2026-12-20)](decisions/apps.md#what-an-edit-of-a-sequence-changed-is-compared-not-declared-2026-12-20)
 
 ## [Notation](decisions/notation.md)
 

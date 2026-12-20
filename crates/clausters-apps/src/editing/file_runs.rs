@@ -370,7 +370,7 @@ impl Editing {
         // the next document's order is its own
         self.select_member(member);
         self.roll_update(member, roll, ids);
-        self.sound_rolls(ids);
+        self.sound_rolls(None, ids);
         ran.effects.push(effect("publish", json!({})));
         ran.effects.push(effect("resync", json!({})));
         // a gesture made against the document it let go of is refused, and one

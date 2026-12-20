@@ -134,10 +134,10 @@ pub fn to_notation(
                 continue;
             };
             was.insert(*id, from.id);
-            let mut keys = out.events[at].keys();
+            let mut keys = out.events[at].keys().clone();
             for (key, value) in from.keys() {
                 if !PAGE_KEYS.contains(&key.as_str()) {
-                    keys.entry(key).or_insert(value);
+                    keys.entry(key).or_insert_with(|| value.clone());
                 }
             }
             out.events[at].data = crate::Opaque(Value::Object(keys));
@@ -171,12 +171,13 @@ pub fn to_notation(
             first += part.staves.max(1);
         }
         for event in &mut out.events {
-            let mut keys = event.keys();
-            let staff = keys
+            let staff = event
+                .keys()
                 .get("staff")
                 .and_then(Value::as_u64)
                 .map(|s| s as usize);
             if let Some(channel) = staff.and_then(|s| of_staff.get(&s)) {
+                let mut keys = event.keys().clone();
                 keys.insert("channel".into(), Value::from(*channel));
                 event.data = crate::Opaque(Value::Object(keys));
             }

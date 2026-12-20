@@ -188,12 +188,12 @@ pub fn plan(placement: &Placement, rate: f64) -> CurvePlan {
     type Planned = (String, usize, Vec<(String, Table)>);
     let mut notes: Vec<Option<Planned>> = vec![None; placement.events.len()];
     for (i, event) in placement.events.iter().enumerate() {
-        if Type::of(&event.keys) != Type::Note {
+        // with no curve of its own and none of any sequence, it is a plain synth
+        if (event.curves.is_empty() && placement.curves.is_empty())
+            || Type::of(&event.keys) != Type::Note
+        {
             continue;
         }
-        let Some(Voice { def, controls, .. }) = voice_of(&event.keys) else {
-            continue;
-        };
         let channel = event
             .keys
             .get("channel")
@@ -228,6 +228,9 @@ pub fn plan(placement: &Placement, rate: f64) -> CurvePlan {
         if own.is_empty() && entry.curves.is_empty() {
             continue;
         }
+        let Some(Voice { def, controls, .. }) = voice_of(&event.keys) else {
+            continue;
+        };
         let mut names: Vec<String> = controls.into_iter().map(|(name, _)| name).collect();
         names.sort();
         names.dedup();

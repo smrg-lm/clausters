@@ -2708,16 +2708,6 @@ export class Multitrack implements CurveHolder {
         return [keyOf("multitrack", this), "multitrack"];
     }
 
-    /**
-     * The edit a redo applies: the intent itself, which already names every
-     * identity it makes -- the ids are minted before it is sent.
-     *
-     * @internal
-     */
-    forwardOf(intent: Extra): Extra {
-        return intent;
-    }
-
     // ---- the area's verbs ----
 
     /**

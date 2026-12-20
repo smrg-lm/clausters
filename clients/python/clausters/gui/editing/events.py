@@ -91,14 +91,14 @@ class SequenceHandler(HostedEditor):
         """A change the script's sequence makes: an edit of the window's,
         under ``label``, or a leg of the ``with sequence.history(...)`` block
         open over it."""
-        answer = self._handle({"verb": "apply", "intent": intent, "inverse": True})
+        if self._legs is None:
+            return self._handle({"verb": "apply", "intent": intent, "inverse": False},
+                                label=label)
+        answer = self._do("handle", record=False,
+                          call={"verb": "apply", "intent": intent, "inverse": True})
         if answer.get("applied"):
-            leg = {"forward": sequence._forward(intent, answer),
-                   "backward": answer.get("current")}
-            if self._legs is not None:
-                self._legs.append(leg)
-            else:
-                self._handle({"verb": "record", "legs": [leg]}, label=label)
+            self._legs.append({"forward": answer["forward"],
+                               "backward": answer["current"]})
         return answer
 
     def _block(self, label: str) -> _Block:

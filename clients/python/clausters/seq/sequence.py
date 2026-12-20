@@ -371,8 +371,9 @@ class EventSequence:
 
     def _apply(self, intent: dict, *, inverse: bool = True) -> dict:
         """Apply one edit in the sequence's vocabulary and answer
-        ``{"applied", "current"?, "id"?}`` -- ``current`` the edit that puts it
-        back, read before this one landed, unless ``inverse`` is ``False``.
+        ``{"applied", "forward"?, "current"?, "id"?}`` -- ``current`` the edit
+        that puts it back and ``forward`` the one that makes it again, with the
+        identities it was given, unless ``inverse`` is ``False``.
         `ValueError` when refused. The door the objects write through."""
         return self._seq.call("apply", intent=intent, inverse=bool(inverse))
 
@@ -419,25 +420,6 @@ class EventSequence:
         """The key and the domain it joins a history under -- a notes
         editor's, so the two are one structure."""
         return f"sequence:{id(self)}", _native.EVENTS
-
-    def _restore(self) -> dict:
-        """The edit that puts the sequence back as it is now."""
-        return {"intent": "restore", "sequence": self.data()}
-
-    def _forward(self, intent: dict, answer: dict) -> dict:
-        """The edit a redo applies: ``intent`` with the identity it was given,
-        so a redone add brings back the same event -- and the same object. An
-        edit that mints identities of its own is redone as the state it
-        left."""
-        minted = answer.get("id")
-        kind = intent.get("intent")
-        if minted is None:
-            return intent
-        if kind == "add":
-            return {**intent, "event": {**intent["event"], "id": int(minted)}}
-        if kind in ("automation", "eventautomation"):
-            return {**intent, "automation": {**intent["automation"], "id": int(minted)}}
-        return self._restore()
 
     @property
     def history(self):

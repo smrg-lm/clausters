@@ -139,7 +139,7 @@ impl EventSequence {
             .iter()
             .filter_map(|event| {
                 let keys = event.keys();
-                (Type::of(&keys) == Type::Note).then(|| channel_of(&keys))
+                (Type::of(keys) == Type::Note).then(|| channel_of(keys))
             })
             .collect::<BTreeSet<_>>()
             .into_iter()

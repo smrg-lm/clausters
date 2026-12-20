@@ -143,8 +143,8 @@ mod editing_a_structure_the_crate_can_hold {
         assert_eq!(
             edited.current,
             Some(Opaque(serde_json::json!({
-                "intent": "restore",
-                "sequence": {"events": [{"id": 1, "at": 0.0}], "next_id": 1},
+                "intent": "amend",
+                "events": {"gone": [2]},
             })))
         );
     }

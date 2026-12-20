@@ -70,13 +70,17 @@
 //!   beat until the next run; empty where the sequence states no meter, and
 //!   the ruler then counts bars of its own, which the plane bars as well.
 
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use clausters_core::events::event::amp_of_velocity;
 use clausters_core::events::event::render::{self, Type};
 use clausters_core::timing::tempomap::TempoMap;
-use clausters_document::events::{Event, EventSequence, EventsIntent, channel_of};
+use clausters_document::events::{
+    CurveKind, Event, EventSequence, EventsIntent, amend, channel_of,
+};
 use clausters_document::multitrack::Automation;
 use clausters_document::timebase::Axis as TimeAxis;
 use clausters_document::{Beat, Opaque};
@@ -283,6 +287,115 @@ pub struct Projection {
     /// and `joined` `1` for a slur that joins its notes, `0` for one that
     /// attacks them.
     pub slurs: Vec<usize>,
+}
+
+/// How far apart two numbers of a roll are drawn alike: a thousandth of a
+/// sample, and of a semitone.
+const ALIKE: f64 = 1e-3;
+
+/// Whether two rolls draw these numbers alike.
+fn alike(a: &[f64], b: &[f64]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(a, b)| a == b || (a - b).abs() < ALIKE)
+}
+
+impl Projection {
+    /// **The lists of a roll that has `self` drawn and is to draw `now`**, by
+    /// their names: the ones that differ, and no other.
+    ///
+    /// Most say something of each note, by its place in the notes. With the
+    /// notes others or in another order, every one of those is stated again,
+    /// and where a hand left them so (`reordered`) though the notes themselves
+    /// are the roll's. The notes and their ids go together: one is read by the
+    /// other.
+    #[must_use]
+    pub fn moved(&self, now: &Projection, reordered: bool) -> Vec<&'static str> {
+        let others = self.note_ids != now.note_ids;
+        let notes = others || !alike(&self.notes, &now.notes);
+        let renamed = others || reordered;
+        // a list by the notes' places, and whether either has any of it
+        let by_place = [
+            (
+                "joins",
+                self.joins == now.joins,
+                self.joins.len() + now.joins.len(),
+            ),
+            (
+                "held",
+                alike(&self.held, &now.held),
+                self.held.len() + now.held.len(),
+            ),
+            (
+                "voices",
+                self.voices == now.voices,
+                self.voices.len() + now.voices.len(),
+            ),
+            (
+                "dimmed",
+                self.dimmed == now.dimmed,
+                self.dimmed.len() + now.dimmed.len(),
+            ),
+            (
+                "labels",
+                self.labels == now.labels,
+                self.labels.len() + now.labels.len(),
+            ),
+            (
+                "spelled",
+                self.spelled == now.spelled,
+                self.spelled.len() + now.spelled.len(),
+            ),
+            (
+                "tints",
+                self.tints == now.tints,
+                self.tints.len() + now.tints.len(),
+            ),
+            (
+                "slurs",
+                self.slurs == now.slurs,
+                self.slurs.len() + now.slurs.len(),
+            ),
+            (
+                "marks",
+                self.marks == now.marks,
+                self.marks.len() + now.marks.len(),
+            ),
+        ];
+        let by_place = by_place
+            .into_iter()
+            .filter(|(_, same, any)| !same || (renamed && *any > 0))
+            .map(|(name, ..)| name);
+        let lines = self.lines.len() == now.lines.len()
+            && self.lines.iter().zip(&now.lines).all(|(a, b)| alike(a, b));
+        let others = [
+            ("note_ids", !notes),
+            ("notes", !notes),
+            ("osc", self.osc == now.osc),
+            ("curves", self.curves == now.curves),
+            ("layers", self.layers == now.layers),
+            ("points", self.points == now.points),
+            ("midi", self.midi == now.midi),
+            ("bars", self.bars == now.bars),
+            ("lines", lines),
+        ];
+        let others = others.into_iter().filter(|(_, same)| !same);
+        others.map(|(name, _)| name).chain(by_place).collect()
+    }
+
+    /// **The notes as a roll reports them** (a `notes` report's sextuples),
+    /// which is what it draws from then on. Whether they are others than it
+    /// had, or in another order.
+    pub fn drawn_by_hand(&mut self, report: &[Value]) -> bool {
+        let was = std::mem::take(&mut self.note_ids);
+        self.notes.clear();
+        for sextuple in groups(report, SEXTUPLE) {
+            self.note_ids.push(number(&sextuple[0]).max(0.0) as u64);
+            self.notes.extend(sextuple[1..].iter().map(number));
+        }
+        was != self.note_ids
+    }
 }
 
 /// **How a roll edits**: the options of whoever edits, which are the
@@ -577,6 +690,20 @@ fn point_values<T: TimeAxis>(
     ]
 }
 
+/// **A note as the roll draws it**, `start dur y velocity channel`: at `y`, as
+/// long as `length` beats.
+fn row_of(event: &Event, y: f64, length: f64, axis: &Axis) -> [f64; 5] {
+    let keys = event.keys();
+    let start = axis.units(event.at.0);
+    [
+        start,
+        axis.units(event.at.0 + length) - start,
+        y,
+        render::level_of(keys).velocity(),
+        keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0),
+    ]
+}
+
 /// **What a roll draws of a sequence**: every event the domain places, as a
 /// note, and every raw message as a marker.
 pub fn project(
@@ -601,6 +728,8 @@ pub fn project(
     } else {
         Vec::new()
     };
+    // each note that goes on from another, and which
+    let mut goes_on: Vec<(usize, u64)> = Vec::new();
     let mut out = Projection {
         // which MIDI the notes are written for says nothing of a page: in
         // notation mode the roll shows what is written, and no spec
@@ -619,15 +748,13 @@ pub fn project(
             out.osc.push(json!(label));
             continue;
         }
-        let Some(y) = domain.value(&keys) else {
+        let Some(y) = domain.value(keys) else {
             continue;
         };
-        if !editing.shows(sequence, &keys) {
+        if !editing.shows(sequence, keys) {
             continue;
         }
-        let level = render::level_of(&keys);
-        let start = axis.units(event.at.0);
-        let sounding = render::sustain_of(&keys).max(0.0);
+        let sounding = render::sustain_of(keys).max(0.0);
         // in notation mode a note is as long as it is written, with what it
         // sounds inside it
         let length = if notation {
@@ -638,11 +765,12 @@ pub fn project(
         } else {
             sounding
         };
-        let end = axis.units(event.at.0 + length);
+        let row = row_of(event, y, length, axis);
+        let start = row[0];
         if notation {
             out.held
                 .push(axis.units(event.at.0 + sounding.min(length)) - start);
-            let [staff, voice] = staff_voice(&keys);
+            let [staff, voice] = staff_voice(keys);
             out.voices.extend([staff, voice]);
             out.labels.push(
                 keys.get("dynamic")
@@ -650,8 +778,8 @@ pub fn project(
                     .unwrap_or_default()
                     .to_string(),
             );
-            out.spelled.push(spelled(&keys));
-            out.marks.push(marks_of(&keys));
+            out.spelled.push(spelled(keys));
+            out.marks.push(marks_of(keys));
             out.tints.push(match editing.color_by {
                 ColorBy::Voice => voice,
                 ColorBy::Staff => staff,
@@ -662,17 +790,13 @@ pub fn project(
             });
         }
         if notation || editing.channel.is_some() {
-            out.dimmed.push(u8::from(!editing.takes(&keys)));
+            out.dimmed.push(u8::from(!editing.takes(keys)));
         }
-        out.notes.extend([
-            start,
-            end - start,
-            y,
-            level.velocity(),
-            keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0),
-        ]);
+        if let Some(from) = keys.get("joins").and_then(Value::as_u64) {
+            goes_on.push((out.note_ids.len(), from));
+        }
+        out.notes.extend(row);
         out.note_ids.push(event.id);
-        let from = axis.units(event.at.0);
         for curve in &event.automation {
             let name = curve.id.0.to_string();
             let (label, min, max, pitch) = curve_look(curve);
@@ -685,35 +809,36 @@ pub fn project(
                 json!(pitch),
             ]);
             for point in &curve.points {
-                let at = axis.units(event.at.0 + point.at.0) - from;
+                let at = axis.units(event.at.0 + point.at.0) - start;
                 out.points.extend(point_values(&name, at, point));
             }
         }
     }
     // what goes on into what, by where each is drawn
-    let at: std::collections::BTreeMap<u64, usize> = out
-        .note_ids
-        .iter()
-        .enumerate()
-        .map(|(i, id)| (*id, i))
-        .collect();
-    for (into, id) in out.note_ids.iter().enumerate() {
-        let from = sequence
-            .get(*id)
-            .and_then(|event| event.keys().get("joins").and_then(Value::as_u64))
-            .and_then(|from| at.get(&from));
-        if let Some(from) = from {
-            out.joins.extend([*from, into]);
+    let spanners = if notation {
+        clausters_document::events::articulation::slurs(sequence)
+    } else {
+        Vec::new()
+    };
+    if !goes_on.is_empty() || !spanners.is_empty() {
+        let at: HashMap<u64, usize> = out
+            .note_ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (*id, i))
+            .collect();
+        for (into, from) in goes_on {
+            if let Some(from) = at.get(&from) {
+                out.joins.extend([*from, into]);
+            }
         }
-    }
-    out.lines = pitch_lines(sequence, domain, axis, &out.note_ids);
-    if notation {
-        for (from, to, joined) in clausters_document::events::articulation::slurs(sequence) {
+        for (from, to, joined) in spanners {
             if let (Some(from), Some(to)) = (at.get(&from), at.get(&to)) {
                 out.slurs.extend([*from, *to, usize::from(joined)]);
             }
         }
     }
+    out.lines = pitch_lines(sequence, domain, axis, &out.note_ids);
     for curve in &sequence.automation {
         let name = curve.id.0.to_string();
         let (label, min, max, _) = curve_look(curve);
@@ -839,8 +964,9 @@ fn same(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-4 * a.abs().max(1.0)
 }
 
-/// **What a gesture on a roll means**, in the sequence's vocabulary: one
-/// `setevents` naming every event by id, under the gesture's label.
+/// **What a gesture on a roll means**, in the sequence's vocabulary: one edit
+/// that names the events it changed by id, under the gesture's label, however
+/// many the report says beside them.
 ///
 /// `tag` is the strip the hand touched (`notes` or `osc`), `values` its report,
 /// `axis` where the roll drew the beats, `editing` how the roll edits. The
@@ -901,16 +1027,10 @@ pub fn intake(
             "an articulation is written on a page: convert a copy to notation to write one",
         );
     }
-    let events = match tag {
-        "notes" => {
-            let mut events = notes(sequence, values, axis, domain, editing);
-            if editing.monophonic {
-                monophonic(sequence, &mut events, false);
-            }
-            events
-        }
+    let intent = match tag {
+        "notes" => notes(sequence, values, axis, domain, editing),
         "osc" => match markers(sequence, values, axis) {
-            Some(events) => events,
+            Some(intent) => intent,
             None => {
                 return Intake::refused(
                     "a marker is the message it sends, and a roll cannot say which: \
@@ -925,8 +1045,25 @@ pub fn intake(
     } else {
         "edit the markers"
     };
-    let intent = EventsIntent::SetEvents { events };
     Intake::edit(serde_json::to_value(&intent).unwrap_or(Value::Null), label)
+}
+
+/// **The edit that leaves the sequence with the events `after`**, naming the
+/// ones that are others: what is made of a whole list and changes some.
+fn written(sequence: &EventSequence, after: Vec<Event>) -> EventsIntent {
+    let held: HashMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
+    let kept: HashSet<u64> = after.iter().map(|e| e.id).collect();
+    EventsIntent::WriteEvents {
+        events: after
+            .into_iter()
+            .filter(|e| held.get(&e.id) != Some(&e))
+            .collect(),
+        without: held
+            .keys()
+            .copied()
+            .filter(|id| !kept.contains(id))
+            .collect(),
+    }
 }
 
 /// **How a note is written, as a reader says it**: its written value as a
@@ -1035,16 +1172,16 @@ pub fn select_like(
     };
     let taken = |event: &Event| {
         let keys = event.keys();
-        domain.value(&keys).is_some()
+        domain.value(keys).is_some()
             && label_of(&event.data.0).is_none()
-            && editing.shows(sequence, &keys)
-            && editing.takes(&keys)
+            && editing.shows(sequence, keys)
+            && editing.takes(keys)
     };
     let wanted: Vec<Vec<i64>> = ids
         .iter()
         .filter_map(|id| sequence.get(*id))
         .filter(|event| taken(event))
-        .filter_map(|event| what(&event.keys()))
+        .filter_map(|event| what(event.keys()))
         .collect();
     if wanted.is_empty() {
         return Vec::new();
@@ -1053,7 +1190,7 @@ pub fn select_like(
         .events
         .iter()
         .filter(|event| taken(event))
-        .filter(|event| what(&event.keys()).is_some_and(|w| wanted.contains(&w)))
+        .filter(|event| what(event.keys()).is_some_and(|w| wanted.contains(&w)))
         .map(|event| event.id)
         .collect()
 }
@@ -1079,7 +1216,7 @@ fn transpose(
 ) -> Intake {
     use clausters_core::events::event::notation::{fifths_of, spell_in, stepped_in};
 
-    let ids: Vec<u64> = values.iter().map(|v| number(v).max(0.0) as u64).collect();
+    let ids: HashSet<u64> = values.iter().map(|v| number(v).max(0.0) as u64).collect();
     let sign = if tag.ends_with("_up") { 1 } else { -1 };
     let octave = tag.starts_with("octave");
     let written = editing.mode == Mode::Notation;
@@ -1095,12 +1232,11 @@ fn transpose(
         })
         .unwrap_or_else(|| "C".into());
     let fifths = fifths_of(&key);
-    let mut moved = false;
     let events: Vec<Event> = sequence
         .events
         .iter()
-        .map(|event| {
-            let mut keys = event.keys();
+        .filter_map(|event| {
+            let mut keys = event.keys().clone();
             let taken = if ids.is_empty() {
                 domain.value(&keys).is_some()
                     && label_of(&event.data.0).is_none()
@@ -1110,7 +1246,7 @@ fn transpose(
                 ids.contains(&event.id) && Type::of(&keys) == Type::Note
             };
             if !taken {
-                return event.clone();
+                return None;
             }
             let midi = render::pitch_of(&keys).midinote(&render::scale_of(&keys));
             if octave || !written {
@@ -1128,17 +1264,19 @@ fn transpose(
                 });
                 render::set_key(&mut keys, "pitches", stepped_in(&pitches, sign, fifths));
             }
-            moved = true;
-            Event {
+            Some(Event {
                 data: Opaque(Value::Object(keys)),
                 ..event.clone()
-            }
+            })
         })
         .collect();
-    if !moved {
+    if events.is_empty() {
         return Intake::refused("there is no note to transpose");
     }
-    let intent = EventsIntent::SetEvents { events };
+    let intent = EventsIntent::WriteEvents {
+        events,
+        without: Vec::new(),
+    };
     Intake::edit(
         serde_json::to_value(&intent).unwrap_or(Value::Null),
         "transpose",
@@ -1168,10 +1306,12 @@ fn notation_intake(
     }
 }
 
-/// The sequence after a `notes` gesture: each reported note written onto the
-/// event its id names -- only the keys the roll changed, each with its family's
-/// coherence -- a note with no id as a new event, a note that is no longer
-/// reported removed, and everything that is not a note the roll draws kept.
+/// **What a `notes` gesture changed**: each reported note that is not as the
+/// roll draws it, written onto the event its id names -- only the keys the roll
+/// changed, each with its family's coherence -- a note with no id as a new
+/// event, and a note that is no longer reported removed. A note the hand left
+/// as it was drawn is not named, so it keeps the beat and the keys it has and
+/// not the ones its place on the axis reads back as.
 ///
 /// **An edit in MIDI mode drops the notation keys it contradicts**: a new
 /// length drops the written `value`, a new velocity the `dynamic`, a new
@@ -1183,30 +1323,43 @@ fn notes(
     axis: &Axis,
     domain: &YDomain,
     editing: &Editing,
-) -> Vec<Event> {
-    let drawn = |event: &Event| {
-        let keys = event.keys();
-        domain.value(&keys).is_some()
-            && label_of(&event.data.0).is_none()
-            && editing.shows(sequence, &keys)
-    };
-    let mut out: Vec<Event> = sequence
+) -> EventsIntent {
+    let mut drawn: HashMap<u64, &Event> = sequence
         .events
         .iter()
-        .filter(|e| !drawn(e))
-        .cloned()
+        .filter(|event| {
+            label_of(&event.data.0).is_none()
+                && domain.value(event.keys()).is_some()
+                && editing.shows(sequence, event.keys())
+        })
+        .map(|event| (event.id, event))
         .collect();
+    let mut out: Vec<Event> = Vec::new();
+    // a note the report says twice is that one and another like it
+    let mut said: HashMap<u64, &Event> = HashMap::new();
     for sextuple in groups(values, SEXTUPLE) {
         let id = number(&sextuple[0]).max(0.0) as u64;
+        let first = drawn.remove(&id);
+        let held = first.or_else(|| said.get(&id).copied());
+        let was = held.map(|e| {
+            let y = domain.value(e.keys()).unwrap_or(0.0);
+            row_of(e, y, e.sustain().max(0.0), axis)
+        });
+        let stays = |i: usize| was.is_some_and(|row| reported_as(&sextuple[i + 1], row[i]));
+        if let Some(event) = first {
+            said.insert(id, event);
+            if (0..5).all(stays) {
+                continue;
+            }
+        }
         let start = number(&sextuple[1]);
-        let at = axis.beat(start);
+        let at = match held {
+            Some(event) if stays(0) => event.at.0,
+            _ => axis.beat(start),
+        };
         let length = axis.beat(start + number(&sextuple[2])) - at;
         let y = number(&sextuple[3]);
         let velocity = number(&sextuple[4]).round();
-        let held = (id != 0)
-            .then(|| sequence.get(id))
-            .flatten()
-            .filter(|e| drawn(e));
         // a note made lands on the channel edited
         let channel = match (held, editing.channel) {
             (None, Some(edited)) => f64::from(edited),
@@ -1214,7 +1367,7 @@ fn notes(
         };
         let event = match held {
             Some(was) => {
-                let mut keys = was.keys();
+                let mut keys = was.keys().clone();
                 if domain.value(&keys).is_none_or(|v| !same(v, y)) {
                     render::set_key(&mut keys, &domain.key, json!(y));
                 }
@@ -1243,11 +1396,15 @@ fn notes(
                     keys.remove("staff");
                     keys.remove("voice");
                 }
-                Event {
+                let mut event = Event {
                     at: Beat(at),
                     data: Opaque(Value::Object(keys)),
                     ..was.clone()
+                };
+                if first.is_none() {
+                    event.id = 0;
                 }
+                event
             }
             None => {
                 let mut keys = Map::new();
@@ -1264,15 +1421,43 @@ fn notes(
         };
         out.push(event);
     }
-    out
+    let mut without: Vec<u64> = drawn.into_keys().collect();
+    without.sort_unstable();
+    if !editing.monophonic {
+        return EventsIntent::WriteEvents {
+            events: out,
+            without,
+        };
+    }
+    // the line is read whole, and what the edit covers of it is the edit's too
+    let mut changed: HashMap<u64, Event> = HashMap::new();
+    let mut made = Vec::new();
+    for event in out {
+        if event.id == 0 {
+            made.push(event);
+        } else {
+            changed.insert(event.id, event);
+        }
+    }
+    let gone: HashSet<u64> = without.iter().copied().collect();
+    let mut after: Vec<Event> = sequence
+        .events
+        .iter()
+        .filter(|event| !gone.contains(&event.id))
+        .map(|event| changed.remove(&event.id).unwrap_or_else(|| event.clone()))
+        .chain(made)
+        .collect();
+    monophonic(sequence, &mut after, false);
+    written(sequence, after)
 }
 
-/// **One note at a time in each line**, after a gesture: every note the
-/// gesture changed or made wins over the notes of its line it covers. One it
-/// starts inside is shortened to end where it starts; one that starts inside
-/// it is shortened from its start, its onset moved to where it ends and its
-/// end kept, and removed where it is covered whole. A note's line is its staff
-/// and voice, else its channel (`clausters_document::events::articulation`).
+/// Whether `reported` is the value `drawn` as a roll hands it back, which may
+/// carry it as an `f32`.
+fn reported_as(reported: &Value, drawn: f64) -> bool {
+    let reported = number(reported);
+    reported == drawn || reported == f64::from(drawn as f32)
+}
+
 /// **The pitch lines a roll draws over its boxes**: the document's runs
 /// ([`clausters_document::events::sounding::pitch_runs`]) of the notes drawn,
 /// those that join two notes or bend, as flat `at value` pairs -- `at` in view
@@ -1289,9 +1474,19 @@ fn pitch_lines(
         "freq" => Some(clausters_core::analysis::scale::midi_to_hz(midi)),
         _ => None,
     };
-    if value(0.0).is_none() {
+    // a run is one note at one pitch where nothing joins and nothing bends
+    let bends = |curve: &Automation<Beat>| {
+        CurveKind::of(&curve.target.0) == CurveKind::Bend && !curve.points.is_empty()
+    };
+    let says_more = sequence.automation.iter().any(bends)
+        || sequence
+            .events
+            .iter()
+            .any(|event| event.keys().contains_key("joins") || event.automation.iter().any(bends));
+    if value(0.0).is_none() || !says_more {
         return Vec::new();
     }
+    let drawn: HashSet<u64> = drawn.iter().copied().collect();
     clausters_document::events::sounding::pitch_runs(sequence)
         .into_iter()
         .filter(|run| run.notes.iter().all(|id| drawn.contains(id)))
@@ -1311,6 +1506,12 @@ fn pitch_lines(
         .collect()
 }
 
+/// **One note at a time in each line**, after a gesture: every note the
+/// gesture changed or made wins over the notes of its line it covers. One it
+/// starts inside is shortened to end where it starts; one that starts inside
+/// it is shortened from its start, its onset moved to where it ends and its
+/// end kept, and removed where it is covered whole. A note's line is its staff
+/// and voice, else its channel (`clausters_document::events::articulation`).
 /// A length that reaches the next note joins nothing: it is a length.
 ///
 /// `written` measures and shortens a note by its written length (`dur`, with
@@ -1321,7 +1522,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
 
     let length = |event: &Event| {
         let keys = event.keys();
-        let sounding = render::sustain_of(&keys).max(0.0);
+        let sounding = render::sustain_of(keys).max(0.0);
         if written {
             keys.get("dur")
                 .and_then(Value::as_f64)
@@ -1343,19 +1544,18 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
             keys.remove("value");
         }
     };
+    let held: HashMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
     let edited: Vec<bool> = events
         .iter()
-        .map(
-            |event| match sequence.get(event.id).filter(|_| event.id != 0) {
-                Some(was) => was.at != event.at || was.data != event.data,
-                None => true,
-            },
-        )
+        .map(|event| match held.get(&event.id) {
+            Some(was) => was.at != event.at || was.data != event.data,
+            None => true,
+        })
         .collect();
-    let lines: Vec<_> = events.iter().map(|event| line_of(&event.keys())).collect();
+    let lines: Vec<_> = events.iter().map(|event| line_of(event.keys())).collect();
     let notes: Vec<bool> = events
         .iter()
-        .map(|event| Type::of(&event.keys()) == Type::Note)
+        .map(|event| Type::of(event.keys()) == Type::Note)
         .collect();
     let mut gone = vec![false; events.len()];
     for e in (0..events.len()).filter(|e| edited[*e] && notes[*e]) {
@@ -1365,7 +1565,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
                 continue;
             }
             let (os, oe) = (events[o].at.0, events[o].at.0 + length(&events[o]));
-            let mut keys = events[o].keys();
+            let mut keys = events[o].keys().clone();
             if os < s && oe > s {
                 // it was sounding where the edited one starts: it ends there
                 shorten(&mut keys, s - os);
@@ -1397,7 +1597,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
 /// the hand left them -- back to beats (a note's from its start) -- and the
 /// shape of each segment kept in the point's data. The one curve that changed
 /// is its own edit (`automation` or `eventautomation`, which coalesces per curve); if a
-/// gesture changed more than one, the sequence is restated whole.
+/// gesture changed more than one, the edit names them all.
 fn curves(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Intake {
     let mut reported: Map<String, Value> = Map::new();
     for p in groups(values, 5) {
@@ -1456,9 +1656,7 @@ fn curves(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Intake {
     let intent = match intents.len() {
         0 => return Intake::nothing(),
         1 => intents.remove(0),
-        _ => EventsIntent::Restore {
-            sequence: Box::new(after),
-        },
+        _ => amend::between(sequence, &after).0,
     };
     Intake::edit(
         serde_json::to_value(&intent).unwrap_or(Value::Null),
@@ -1466,23 +1664,18 @@ fn curves(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Intake {
     )
 }
 
-/// The sequence after an `osc` gesture -- the notes untouched and the markers
-/// as the lane now holds them -- or `None` when the gesture added one that has
+/// What an `osc` gesture changed -- the markers it moved and the ones it took
+/// away -- or `None` when the gesture added one that has
 /// no message to send. A marker is matched by its label, then by order among
 /// the ones that share it.
-fn markers(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Option<Vec<Event>> {
+fn markers(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Option<EventsIntent> {
     let held: Vec<&Event> = sequence
         .events
         .iter()
         .filter(|e| label_of(&e.data.0).is_some())
         .collect();
     let mut taken = vec![false; held.len()];
-    let mut out: Vec<Event> = sequence
-        .events
-        .iter()
-        .filter(|e| label_of(&e.data.0).is_none())
-        .cloned()
-        .collect();
+    let mut events = Vec::new();
     for pair in groups(values, PAIR) {
         let (time, label) = (number(&pair[0]), text(&pair[1]));
         let i = held
@@ -1490,12 +1683,16 @@ fn markers(sequence: &EventSequence, values: &[Value], axis: &Axis) -> Option<Ve
             .enumerate()
             .position(|(i, e)| !taken[i] && label_of(&e.data.0).as_deref() == Some(&label))?;
         taken[i] = true;
-        out.push(Event {
-            at: Beat(axis.beat(time)),
-            ..held[i].clone()
-        });
+        if !reported_as(&pair[0], axis.units(held[i].at.0)) {
+            events.push(Event {
+                at: Beat(axis.beat(time)),
+                ..held[i].clone()
+            });
+        }
     }
-    Some(out)
+    let gone = held.iter().zip(&taken).filter(|(_, taken)| !**taken);
+    let without = gone.map(|(event, _)| event.id).collect();
+    Some(EventsIntent::WriteEvents { events, without })
 }
 
 pub mod lanes;

@@ -48,17 +48,15 @@ import type { Score } from "../notation/engraver.ts";
 /**
  * **What a history asks of a structure a page changes** -- a sequence, a
  * multitrack -- through its objects: its own door, the key and the domain it
- * joins a history under, and the edit a redo applies. A structure that can be
- * restored whole says how; one that cannot is recorded as the edits made.
+ * joins a history under. A door that mints identities answers the edit that
+ * makes one again (`forward`); any other's intent names them already.
  */
 export interface ScriptStructure {
     applyIntent(
         intent: Record<string, unknown>,
         inverse?: boolean,
-    ): { applied: boolean; current?: unknown; id?: number; reason?: string };
+    ): { applied: boolean; forward?: unknown; current?: unknown; id?: number; reason?: string };
     scriptKey(): [string, string];
-    forwardOf(intent: Record<string, unknown>, minted: number | undefined): Record<string, unknown>;
-    restore?(): Record<string, unknown>;
 }
 
 /**
@@ -240,12 +238,7 @@ export class Editing {
      * The {@link UndoHistory.entry} blocks open over a structure: one entry,
      * recorded when the outermost closes.
      */
-    readonly #blocks = new Map<object, {
-        depth: number;
-        before: unknown;
-        changed: boolean;
-        legs: { structure: number; forward: unknown; backward: unknown }[] | null;
-    }>();
+    readonly #blocks = new Map<object, { depth: number; legs: RecordingLeg[] }>();
     /**
      * How deep an editor's or a step's own write is. A change it makes through
      * a structure's objects -- a points editor over a held curve writes the
@@ -457,33 +450,17 @@ export class Editing {
     ): { applied: boolean; current?: unknown; id?: number; reason?: string } {
         const block = this.#blocks.get(structure);
         return this.turn(null, () => {
-            if (this.#applying > 0) {
-                const answer = structure.applyIntent(intent, false);
-                if (answer.applied) this.changed();
-                return answer;
-            }
-            if (block !== undefined && block.legs === null) {
-                // A block over a structure that is restored whole: its state
-                // before and after are the entry.
-                const answer = structure.applyIntent(intent, false);
-                if (answer.applied) {
-                    block.changed = true;
-                    this.changed();
-                }
-                return answer;
-            }
-            const answer = structure.applyIntent(intent, true);
+            const records = this.#applying === 0;
+            const answer = structure.applyIntent(intent, records);
             if (answer.applied) {
-                const leg = {
-                    structure: this.#scriptIdentity(structure),
-                    forward: { edit: structure.forwardOf(intent, answer.id) },
-                    backward: answer.current,
-                };
-                if (block !== undefined) {
-                    block.changed = true;
-                    block.legs!.push(leg);
-                } else {
-                    this.record([leg], { label });
+                if (records) {
+                    const leg = {
+                        structure: this.#scriptIdentity(structure),
+                        forward: { edit: answer.forward ?? intent },
+                        backward: answer.current,
+                    };
+                    if (block !== undefined) block.legs.push(leg);
+                    else this.record([leg], { label });
                 }
                 this.changed();
             }
@@ -496,10 +473,8 @@ export class Editing {
      * **one** entry, called `label`, and one turn. Blocks nest: an inner one
      * is part of the outer.
      *
-     * A structure that can be **restored whole** (a sequence) is recorded as
-     * its state before and after; one that cannot (a multitrack, whose
-     * vocabulary states its parts) as the edits made, in order, which an undo
-     * walks back in reverse.
+     * It is recorded as the edits made, in order, which an undo walks back in
+     * reverse.
      */
     block<T>(structure: ScriptStructure, label: string, run: () => T): T {
         const open = this.#blocks.get(structure);
@@ -511,13 +486,7 @@ export class Editing {
                 open.depth -= 1;
             }
         }
-        const whole = structure.restore !== undefined;
-        const block = {
-            depth: 1,
-            before: whole ? structure.restore!() : null,
-            changed: false,
-            legs: whole ? null : [] as { structure: number; forward: unknown; backward: unknown }[],
-        };
+        const block = { depth: 1, legs: [] as RecordingLeg[] };
         this.#blocks.set(structure, block);
         // Recorded inside the turn, so the views are told the version the
         // entry moved to rather than the one before it.
@@ -526,15 +495,7 @@ export class Editing {
                 return run();
             } finally {
                 this.#blocks.delete(structure);
-                if (block.changed && block.legs === null) {
-                    this.record([{
-                        structure: this.#scriptIdentity(structure),
-                        forward: { edit: structure.restore!() },
-                        backward: block.before,
-                    }], { label });
-                } else if (block.changed) {
-                    this.record(block.legs!, { label });
-                }
+                if (block.legs.length > 0) this.record(block.legs, { label });
             }
         });
     }

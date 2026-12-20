@@ -109,18 +109,21 @@ export abstract class SequenceHandler extends HostedEditor {
     }
 
     /**
-     * A change the page's sequence made, `taken` its answer, whose `current`
-     * is the edit that puts it back: an edit of the window's under `label`,
-     * sent after the ones before it -- or, inside an
-     * {@link WindowHistory.entry}, kept for the entry's end.
+     * A change the page's sequence made, `taken` its answer: an edit of the
+     * window's under `label`, sent after the ones before it -- or, inside an
+     * {@link WindowHistory.entry}, kept for the entry's end as the edits that
+     * make it again and put it back.
      *
      * @internal
      */
-    forward(intent: Record<string, unknown>, label: string, taken: { current?: unknown }, applied: Record<string, unknown> = intent): void {
-        this.change({ call: { verb: "apply", intent: applied, inverse: true } });
-        const leg = { forward: intent, backward: taken.current };
-        if (this.legs !== null) this.legs.push(leg);
-        else this.recordLegs([leg], label);
+    forward(intent: Record<string, unknown>, label: string, taken: { forward?: unknown; current?: unknown }): void {
+        const call = { verb: "apply", intent, inverse: false };
+        if (this.legs === null) {
+            this.change({ label, call });
+            return;
+        }
+        this.change({ record: false, call });
+        this.legs.push({ forward: taken.forward, backward: taken.current });
     }
 
     /** @internal */

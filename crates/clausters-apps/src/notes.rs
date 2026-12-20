@@ -42,7 +42,7 @@ use serde_json::{Map, Value, json};
 
 use crate::view::catalogue::{self, Roll};
 use clausters_document::EventSequence;
-use clausters_editing::notes::{self, Axis, Editing, YDomain};
+use clausters_editing::notes::{self, Axis, YDomain};
 use clausters_editing::verbs;
 
 /// A sequence the editor and its holder edit together.
@@ -157,50 +157,36 @@ fn text_of(_: &str) -> Option<&'static str> {
     None
 }
 
-/// **The props the roll is drawn with**: the notes, their ids and the markers,
-/// on the sequence's beats through its tempo map at `rate` samples a second,
-/// as `editing` draws them; read-only when `editable` is `false`.
+/// **The props the roll is drawn with**: the notes, their ids and the markers
+/// as `drawn` has them, on the sequence's beats through `axis`; read-only when
+/// `editable` is `false`.
 pub fn props(
-    sequence: &EventSequence,
+    drawn: &notes::Projection,
+    axis: &Axis,
     domain: &YDomain,
-    rate: f64,
     editable: bool,
-    editing: &Editing,
     symbols: &Symbols,
 ) -> Map<String, Value> {
-    let axis = Axis::of(sequence, rate);
-    let drawn = notes::project(sequence, domain, &axis, editing);
-    let mut beside = Map::new();
-    written(&mut beside, &drawn, symbols);
     let mut out = catalogue::pianoroll(&Roll {
-        notes: drawn.notes,
-        osc: drawn.osc,
+        notes: drawn.notes.clone(),
+        osc: drawn.osc.clone(),
         ruler: "beats".into(),
         tempo_map: serde_json::to_string(&axis.map).ok(),
         sample_rate: axis.rate,
         editable,
         ..Roll::default()
     });
-    out.insert("note_ids".into(), json!(drawn.note_ids));
-    out.insert("curves".into(), json!(drawn.curves));
-    out.insert("layers".into(), json!(drawn.layers));
-    out.insert("points".into(), json!(drawn.points));
-    out.insert("midi".into(), json!(drawn.midi));
-    out.insert("joins".into(), json!(drawn.joins));
-    out.insert("lines".into(), json!(drawn.lines));
-    out.extend(beside);
+    let mut lists = lists(drawn, symbols, None);
+    // the bars are the axis' own, below
+    lists.remove("bars");
+    out.extend(lists);
     out.remove("type");
     // **The window is the reader's**, as the multitrack's is: a content change
     // in an editor is mostly the reader's own edit, or a mode drawing the same
     // notes at their written values, so the axis neither re-frames nor pages
     // forward on one.
     out.insert("autofit".into(), json!(false));
-    let notes: Vec<f64> = out
-        .get("notes")
-        .and_then(Value::as_array)
-        .map(|n| n.iter().filter_map(Value::as_f64).collect())
-        .unwrap_or_default();
-    y_axis(&mut out, &notes, domain);
+    y_axis(&mut out, &drawn.notes, domain);
     // **The play cursor is the transport's position**: anchored at 0, the
     // counter the window's playheads read (the playback's transport) puts the
     // line on the sample the lane is playing, stopped or rolling.
@@ -259,83 +245,68 @@ fn y_axis(props: &mut Map<String, Value>, notes: &[f64], domain: &YDomain) {
     }
 }
 
-/// **What the roll is corrected with** after the sequence changed: the notes,
-/// their ids, the markers, the curves and their points, the pitch lines and the tempo map, each stated even when empty -- a
-/// roll whose last note was removed is told so. The pitch window is left as
-/// the hand has it.
-pub fn correction(
-    sequence: &EventSequence,
-    domain: &YDomain,
-    rate: f64,
-    editing: &Editing,
+/// **The lists of a roll named in `names`** ([`notes::Projection::moved`]), as
+/// its props: `None` for every one, each stated even when empty -- a roll whose
+/// last note was removed is told so. A note's marks are drawn with `symbols`:
+/// its articulations over the box (`marks`), its breath at its end (`breaths`)
+/// and its dynamic in it (`labels`).
+pub fn lists(
+    drawn: &notes::Projection,
     symbols: &Symbols,
+    names: Option<&[&'static str]>,
 ) -> Map<String, Value> {
-    let axis = Axis::of(sequence, rate);
-    let drawn = notes::project(sequence, domain, &axis, editing);
     let mut out = Map::new();
-    out.insert("notes".into(), json!(drawn.notes));
-    out.insert("note_ids".into(), json!(drawn.note_ids));
-    out.insert("osc".into(), json!(drawn.osc));
-    out.insert("curves".into(), json!(drawn.curves));
-    out.insert("layers".into(), json!(drawn.layers));
-    out.insert("points".into(), json!(drawn.points));
-    out.insert("midi".into(), json!(drawn.midi));
-    out.insert("joins".into(), json!(drawn.joins));
-    out.insert("lines".into(), json!(drawn.lines));
-    written(&mut out, &drawn, symbols);
-    out.insert("bars".into(), json!(drawn.bars));
-    if let Ok(map) = serde_json::to_string(&axis.map) {
-        out.insert("tempo_map".into(), json!(map));
+    let mut say = |name: &'static str, value: &dyn Fn() -> Value| {
+        if names.is_none_or(|names| names.contains(&name)) {
+            out.insert(name.into(), value());
+        }
+    };
+    say("notes", &|| json!(drawn.notes));
+    say("note_ids", &|| json!(drawn.note_ids));
+    say("osc", &|| json!(drawn.osc));
+    say("curves", &|| json!(drawn.curves));
+    say("layers", &|| json!(drawn.layers));
+    say("points", &|| json!(drawn.points));
+    say("midi", &|| json!(drawn.midi));
+    say("joins", &|| json!(drawn.joins));
+    say("lines", &|| json!(drawn.lines));
+    say("bars", &|| json!(drawn.bars));
+    // what the notation mode draws beside the notes, empty in MIDI mode,
+    // which takes them away
+    say("held", &|| json!(drawn.held));
+    say("voices", &|| json!(drawn.voices));
+    say("dimmed", &|| json!(drawn.dimmed));
+    say("labels", &|| {
+        let shown = |dynamic: &String| match dynamic.as_str() {
+            "" => String::new(),
+            dynamic => symbols.drawn(dynamic),
+        };
+        json!(drawn.labels.iter().map(shown).collect::<Vec<String>>())
+    });
+    say("spelled", &|| json!(drawn.spelled));
+    say("tints", &|| json!(drawn.tints));
+    say("slurs", &|| json!(drawn.slurs));
+    let breath = |name: &&str| matches!(*name, "breath" | "caesura");
+    // one by one, a space between, for the roll to lay them out
+    let marks = |names: &String| -> String {
+        let marks = names.split_whitespace().filter(|n| !breath(n));
+        marks
+            .map(|n| symbols.drawn(n))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let breaths = |names: &String| -> String {
+        let found = names.split_whitespace().find(breath);
+        found.map(|n| symbols.drawn(n)).unwrap_or_default()
+    };
+    say("marks", &|| {
+        json!(drawn.marks.iter().map(marks).collect::<Vec<_>>())
+    });
+    if out.contains_key("marks") {
+        let breaths: Vec<String> = drawn.marks.iter().map(breaths).collect();
+        out.insert("breaths".into(), json!(breaths));
     }
     out
-}
-
-/// **What the notation mode draws beside the notes**, each list stated --
-/// empty in MIDI mode, which takes them away. A note's marks are drawn with
-/// `symbols`: its articulations over the box (`marks`), its breath at its
-/// end (`breaths`) and its dynamic in it (`labels`).
-fn written(out: &mut Map<String, Value>, drawn: &notes::Projection, symbols: &Symbols) {
-    out.insert("held".into(), json!(drawn.held));
-    out.insert("voices".into(), json!(drawn.voices));
-    out.insert("dimmed".into(), json!(drawn.dimmed));
-    let labels: Vec<String> = drawn
-        .labels
-        .iter()
-        .map(|dynamic| {
-            if dynamic.is_empty() {
-                String::new()
-            } else {
-                symbols.drawn(dynamic)
-            }
-        })
-        .collect();
-    out.insert("labels".into(), json!(labels));
-    out.insert("spelled".into(), json!(drawn.spelled));
-    let breath = |name: &&str| matches!(*name, "breath" | "caesura");
-    let (mut marks, mut breaths) = (Vec::new(), Vec::new());
-    for names in &drawn.marks {
-        let names: Vec<&str> = names.split_whitespace().collect();
-        // one by one, a space between, for the roll to lay them out
-        marks.push(
-            names
-                .iter()
-                .filter(|n| !breath(n))
-                .map(|n| symbols.drawn(n))
-                .collect::<Vec<String>>()
-                .join(" "),
-        );
-        breaths.push(
-            names
-                .iter()
-                .find(|n| breath(n))
-                .map(|n| symbols.drawn(n))
-                .unwrap_or_default(),
-        );
-    }
-    out.insert("tints".into(), json!(drawn.tints));
-    out.insert("slurs".into(), json!(drawn.slurs));
-    out.insert("marks".into(), json!(marks));
-    out.insert("breaths".into(), json!(breaths));
 }
 
 /// **The window**, as a GuiDef rooted at a `window` node: the roll under

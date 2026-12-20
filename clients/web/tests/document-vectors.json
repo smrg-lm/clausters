@@ -2799,38 +2799,26 @@
         },
         "applied": true,
         "effective": {
-          "intent": "restore",
-          "sequence": {
-            "events": [
+          "events": {
+            "standing": [
               {
-                "at": 0.0,
-                "data": {
-                  "pitch": 60
-                },
-                "id": 1
-              },
-              {
-                "at": 2.0,
-                "id": 2
+                "index": 1,
+                "is": {
+                  "at": 2.0,
+                  "id": 2
+                }
               }
-            ],
-            "next_id": 2
-          }
+            ]
+          },
+          "intent": "amend"
         },
         "current": {
-          "intent": "restore",
-          "sequence": {
-            "events": [
-              {
-                "at": 0.0,
-                "data": {
-                  "pitch": 60
-                },
-                "id": 1
-              }
-            ],
-            "next_id": 1
-          }
+          "events": {
+            "gone": [
+              2
+            ]
+          },
+          "intent": "amend"
         }
       }
     },
@@ -2847,10 +2835,7 @@
         },
         "applied": false,
         "current": {
-          "intent": "restore",
-          "sequence": {
-            "events": []
-          }
+          "intent": "amend"
         }
       }
     },

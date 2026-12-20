@@ -224,7 +224,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     ///
     /// A MIDI message and a command are not voices of this: they go where
     /// they name, and no strip reaches them.
-    pub fn notes(&mut self, placed: &Placement, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+    pub fn notes(&mut self, placed: Placement, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
         let (Some(group), Some(transport)) = (
             self.applier.node(crate::instance::TRACKS),
             self.transport.get(),
@@ -234,7 +234,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         if placed.events.is_empty() && self.lane.is_none() {
             return Ok(Vec::new());
         }
-        let mut steps = self.voice(placed, ids)?;
+        let mut steps = self.voice(&placed, ids)?;
         // The voices' group, once a box of notes made it; before that -- a
         // lane of MIDI and commands alone -- the transport's group around
         // the multitrack. Either follows the transport and is not frozen by
@@ -263,7 +263,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             .ops(&plan, parent, std::mem::take(&mut self.passed));
         steps.extend(self.applier.apply(ops, ids)?);
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = crate::notes_playback::data(&routed.events, self.rate, &slots).to_string();
+        let data = crate::notes_playback::data(&routed.events, self.rate, &slots).to_text();
         steps.extend(self.plain(vec![Op::LaneSet { lane: group, data }]));
         Ok(steps)
     }
@@ -296,8 +296,7 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// **`placed` with each note sounding into its box**: its `out` is the
     /// bus the box's clip reads. A note of no box, or of a box that has no
     /// bus yet, is left as it is.
-    fn routed(&self, placed: &Placement) -> Placement {
-        let mut routed = placed.clone();
+    fn routed(&self, mut routed: Placement) -> Placement {
         for event in &mut routed.events {
             let bus = box_of(event)
                 .and_then(|region| self.applier.bus(&crate::instance::voice_bus_handle(region)));
@@ -806,7 +805,7 @@ pub fn sync_json(
 /// "keys"}]`.
 pub fn notes_json(playback: &mut MultitrackPlayback, placed: &str, ids: &mut IdSpaces) -> String {
     match serde_json::from_str::<Placement>(placed) {
-        Ok(placed) => answer_json(playback.notes(&placed, ids)),
+        Ok(placed) => answer_json(playback.notes(placed, ids)),
         Err(e) => json!({ "error": format!("not placed notes: {e}") }).to_string(),
     }
 }
@@ -1181,7 +1180,7 @@ mod tests {
             .unwrap();
         assert!(
             playback
-                .notes(&Placement::default(), &mut ids)
+                .notes(Placement::default(), &mut ids)
                 .unwrap()
                 .is_empty(),
             "no notes, no lane"
@@ -1198,7 +1197,7 @@ mod tests {
             events: vec![note],
             curves: Vec::new(),
         };
-        let steps = playback.notes(&placement, &mut ids).unwrap();
+        let steps = playback.notes(placement.clone(), &mut ids).unwrap();
         assert_eq!(addrs(&steps), ["/lane_new", "/lane_set"]);
         let group = playback.applier.node(crate::instance::TRACKS).unwrap();
         let around = playback.applier.node(crate::instance::TRANSPORT).unwrap();
@@ -1214,7 +1213,7 @@ mod tests {
             ],
             "named by the tracks' group, its notes made where a stop does not freeze them"
         );
-        let again = playback.notes(&placement, &mut ids).unwrap();
+        let again = playback.notes(placement.clone(), &mut ids).unwrap();
         assert_eq!(addrs(&again), ["/lane_set"], "made once");
         let closed = addrs(&playback.close(&mut ids).unwrap());
         assert_eq!(
@@ -1252,7 +1251,7 @@ mod tests {
             ],
             curves: Vec::new(),
         };
-        let steps = playback.notes(&placement, &mut ids).unwrap();
+        let steps = playback.notes(placement.clone(), &mut ids).unwrap();
         let (bus, _) = playback
             .applier
             .bus(&crate::instance::voice_bus_handle(20))
@@ -1317,7 +1316,7 @@ mod tests {
         );
 
         // The same notes again: nothing of the box is made twice.
-        let again = playback.notes(&placement, &mut ids).unwrap();
+        let again = playback.notes(placement.clone(), &mut ids).unwrap();
         assert_eq!(addrs(&again), ["/lane_set"]);
         // And a sync after it plans the box itself.
         let synced = playback
@@ -1329,7 +1328,7 @@ mod tests {
         );
 
         // No notes: the box is no clip any more, and its bus is given back.
-        let cleared = playback.notes(&Placement::default(), &mut ids).unwrap();
+        let cleared = playback.notes(Placement::default(), &mut ids).unwrap();
         assert!(addrs(&cleared).iter().any(|a| a == "/node_free"));
         assert!(
             playback

@@ -156,7 +156,7 @@ pub fn placed(sequence: &EventSequence) -> Placement {
         .events
         .iter()
         .map(|event| {
-            let keys = event.keys();
+            let keys = event.keys().clone();
             let sustain = render::sustain_of(&keys).max(0.0);
             let start = map.secs_at(event.at.0);
             let curves = event
@@ -271,7 +271,7 @@ pub struct SlotNote {
 /// event is the message the core spells it as, which the server plays as
 /// though it had reached its MIDI input; an OSC event is a message the server
 /// runs as written. A rest sounds nothing.
-pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> Value {
+pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLaneData {
     let sample = |secs: f64| (secs.max(0.0) * rate).round() as u64;
     let mut data = EventLaneData::default();
     // Each note's index in the lane, by its event's id, for the joins.
@@ -377,7 +377,7 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> Value {
             Type::Rest => {}
         }
     }
-    data.to_json()
+    data
 }
 
 fn map(sequence: &EventSequence) -> TempoMap {
@@ -572,7 +572,7 @@ impl<M: Medium> NotesPlayback<M> {
         let ops = self.curves.ops(&plan, EDITOR, pass);
         let mut steps = self.applier.apply(ops, ids)?;
         let slots = self.curves.slots(&plan, &self.applier);
-        let data = data(&placement.events, rate, &slots).to_string();
+        let data = data(&placement.events, rate, &slots).to_text();
         steps.extend(self.plain(vec![Op::LaneSet { lane, data }]));
         Ok(steps)
     }
@@ -584,14 +584,15 @@ impl<M: Medium> NotesPlayback<M> {
     /// rings out past it, since a stop releases the notes and does not freeze
     /// them.
     fn end_of(&self, sequence: &EventSequence, rate: f64, looping: bool) -> Option<u64> {
-        let contents = placed(sequence)
-            .events
-            .iter()
-            .filter(|p| render::Type::of(&p.keys) == Type::Note)
-            .map(|p| p.end)
-            .fold(0.0, f64::max);
+        let contents = || {
+            let map = map(sequence);
+            let notes = sequence.events.iter();
+            let notes = notes.filter(|e| render::Type::of(e.keys()) == Type::Note);
+            let ends = notes.map(|e| map.secs_at(e.at.0 + render::sustain_of(e.keys()).max(0.0)));
+            Some(ends.fold(0.0, f64::max)).filter(|end| *end > 0.0)
+        };
         let secs = match (looping, self.end) {
-            (true, _) | (false, End::Contents) => (contents > 0.0).then_some(contents),
+            (true, _) | (false, End::Contents) => contents(),
             (false, End::Open) => None,
             (false, End::At(beat)) => Some(map(sequence).secs_at(beat.max(0.0))),
         };

@@ -156,14 +156,14 @@ pub(super) fn read(messages: &[(f64, Vec<u8>)]) -> (Vec<Event>, Vec<Automation<B
         .iter()
         .map(|event| {
             let keys = event.keys();
-            (render::Type::of(&keys) == render::Type::Note).then(|| {
+            (render::Type::of(keys) == render::Type::Note).then(|| {
                 let channel = keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as u8;
                 let key = keys.get("midinote").and_then(Value::as_f64).unwrap_or(0.0) as u8;
                 (
                     channel,
                     key,
                     event.at.0,
-                    event.at.0 + render::sustain_of(&keys),
+                    event.at.0 + render::sustain_of(keys),
                 )
             })
         })
@@ -264,7 +264,7 @@ pub(super) fn read(messages: &[(f64, Vec<u8>)]) -> (Vec<Event>, Vec<Automation<B
         .enumerate()
         .filter(|(i, event)| {
             let keys = event.keys();
-            render::Type::of(&keys) == render::Type::Note || kept.contains(i)
+            render::Type::of(keys) == render::Type::Note || kept.contains(i)
         })
         .map(|(_, event)| event)
         .collect();
@@ -402,7 +402,7 @@ pub(super) fn write(sequence: &EventSequence, ranges: &HashMap<u8, f64>) -> Vec<
     let mut end = 0.0f64;
     let mut channels_used: Vec<u8> = Vec::new();
     for event in &sequence.events {
-        let mut keys = event.keys();
+        let mut keys = event.keys().clone();
         let at = event.at.0;
         let is_note = render::Type::of(&keys) == render::Type::Note;
         let sustain = render::sustain_of(&keys).max(0.0);
@@ -656,12 +656,12 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
     for event in &sequence.events {
         let keys = event.keys();
         let at = event.at.0;
-        let is_note = render::Type::of(&keys) == render::Type::Note;
-        let Ok(messages) = render::midi(&keys, 0) else {
+        let is_note = render::Type::of(keys) == render::Type::Note;
+        let Ok(messages) = render::midi(keys, 0) else {
             continue;
         };
         let channel = keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as u8 & 0x0F;
-        let sustain = render::sustain_of(&keys).max(0.0);
+        let sustain = render::sustain_of(keys).max(0.0);
         let reach = event
             .automation
             .iter()
@@ -675,7 +675,7 @@ pub(super) fn write_ump(sequence: &EventSequence) -> Vec<(f64, Vec<u32>)> {
                 (true, Some(Message::NoteOn { .. })) => {
                     key = m.bytes.get(1).copied();
                     // whole: sixteen bits say what seven round
-                    let level = render::level_of(&keys);
+                    let level = render::level_of(keys);
                     let velocity = (level.velocity)
                         .unwrap_or_else(|| level.amp() * 127.0)
                         .clamp(1.0, 127.0);

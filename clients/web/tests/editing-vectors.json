@@ -970,17 +970,6 @@
         {
           "events": [
             {
-              "at": 1.0,
-              "data": {
-                "addr": "/cue",
-                "args": [
-                  1
-                ],
-                "type": "osc"
-              },
-              "id": 2
-            },
-            {
               "at": 2.0,
               "data": {
                 "instrument": "bell",
@@ -991,7 +980,7 @@
               "id": 1
             }
           ],
-          "intent": "setevents"
+          "intent": "writeevents"
         }
       ]
     }
@@ -1034,14 +1023,6 @@
         {
           "events": [
             {
-              "at": 0.0,
-              "data": {
-                "instrument": "bell",
-                "midinote": 60
-              },
-              "id": 1
-            },
-            {
               "at": 3.0,
               "data": {
                 "addr": "/cue",
@@ -1053,7 +1034,7 @@
               "id": 2
             }
           ],
-          "intent": "setevents"
+          "intent": "writeevents"
         }
       ]
     }

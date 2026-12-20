@@ -291,5 +291,72 @@ fn the_time_a_note_let_go_of_takes() {
             f.gesture(39, 51, "undo", json!([]));
         });
         println!("  its undo           {line}");
+
+        // what those are made of
+        use clausters_document::events::{EventsIntent, payload};
+        use clausters_editing::notes as roll;
+        let held = f.editor().sequence(SourceId(2)).expect("held").clone();
+        let held = held.lock().unwrap().clone();
+        let axis = roll::Axis::of(&held, 48_000.0);
+        let (domain, editing) = (roll::YDomain::midi(), roll::Editing::default());
+        let read = |rows| roll::intake(&held, "notes", rows, &axis, &domain, &editing);
+        // the first note, at a pitch it does not have
+        let intents = [80.0, 81.0].map(|pitch| {
+            let mut event = held.events[0].clone();
+            event.data.0["midinote"] = json!(pitch);
+            EventsIntent::WriteEvents {
+                events: vec![event],
+                without: Vec::new(),
+            }
+        });
+        let drawn = || roll::project(&held, &domain, &axis, &editing);
+        let mut edited = held.clone();
+        let mut left = String::new();
+        let mut k = 0;
+        let mut say = |what: &str, step: &mut dyn FnMut()| {
+            let line = timed(&mut f, N, ready, |_, _| step());
+            println!("  {what:<18} {line}");
+        };
+        say("a report read", &mut || {
+            std::hint::black_box(read(&rows[0]));
+        });
+        say("the edit", &mut || {
+            k += 1;
+            let change = edited.edit(intents[k % 2].clone()).unwrap();
+            assert!(change.applied);
+            left = payload(&change.backward).0.to_string();
+        });
+        say("the picture once", &mut || {
+            std::hint::black_box(drawn());
+        });
+        let (shown, symbols) = (drawn(), crate::notes::Symbols::default());
+        say("its lists, whole", &mut || {
+            std::hint::black_box(crate::notes::lists(&shown, &symbols, None));
+        });
+        use clausters_editing::{note_curves, notes_playback as plays};
+        let placement = plays::placed(&held);
+        say("placed", &mut || {
+            std::hint::black_box(plays::placed(&held));
+        });
+        say("its curves' plan", &mut || {
+            std::hint::black_box(note_curves::plan(&placement, 48_000.0));
+        });
+        say("its lane's data", &mut || {
+            std::hint::black_box(plays::data(&placement.events, 48_000.0, &[]).to_text());
+        });
+        println!("  put back by {} bytes", left.len());
+        let shared = f.editor().sequence(SourceId(2)).expect("held").clone();
+        let line = timed(&mut f, N, ready, |f, _| {
+            std::hint::black_box(f.editor().placed_notes());
+        });
+        println!("  placed by the box  {line}");
+        let line = timed(&mut f, N, ready, |f, _| {
+            std::hint::black_box(f.editor().sequence_moved(&shared, 1));
+        });
+        println!("  the box told       {line}");
+        let line = timed(&mut f, N, ready, |f, _| {
+            f.editing.hear_sequence(&shared, &mut f.ids);
+        });
+        println!("  heard              {line}");
     }
 }

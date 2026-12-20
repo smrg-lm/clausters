@@ -7,12 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use clausters_document::events::{self, EventsIntent};
-use clausters_document::history::Editable;
 use clausters_document::{EventSequence, Opaque};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_editing::notes::{self as roll, Axis, ColorBy, Editing, Mode, Scope, YDomain};
 
-use super::{Shared, correction, dialogs, display, panel, props, window};
+use super::{Shared, dialogs, display, lists, panel, props, window};
 use crate::forms::{self, Said};
 use crate::turn::{self, Converse, Event, Kind, Leg, Record};
 
@@ -185,6 +184,22 @@ fn only_in_notation(verb: &str) -> bool {
         || clausters_editing::notes::notation::ARTICULATIONS.contains(&verb)
 }
 
+/// **What a roll's window shows**, as it was last told it or a hand left it:
+/// what it is corrected with is what differs ([`NotesEditor::moved`]).
+#[derive(Clone, Debug, Default)]
+struct Told {
+    /// What the roll draws.
+    roll: roll::Projection,
+    /// Whether a hand left the notes others than the rest of it says.
+    reordered: bool,
+    /// The lists a hand drew over since, which are said whatever they were.
+    drawn_over: Vec<&'static str>,
+    /// The roll's props beside its lists.
+    props: Map<String, Value>,
+    /// The props of the ruler and of the list of events, by widget.
+    beside: std::collections::BTreeMap<i64, Map<String, Value>>,
+}
+
 /// **A notes editor**: a shared sequence, the domain its roll is drawn in,
 /// and its end of the conversation.
 #[derive(Clone, Debug)]
@@ -301,6 +316,8 @@ pub struct NotesEditor {
     /// **How the views follow the playing cursor** ([`crate::follow`]): the
     /// window's own, not at all until another is chosen.
     follow: crate::follow::Follow,
+    /// What the window shows, once it is drawn.
+    told: std::cell::RefCell<Option<Told>>,
 }
 
 /// **The window's time ruler** ([`crate::ruler`]), by the name the caller
@@ -454,6 +471,7 @@ impl NotesEditor {
             display_lanes: None,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
+            told: std::cell::RefCell::default(),
             sequence,
         }
     }
@@ -741,20 +759,9 @@ impl NotesEditor {
     /// or what the edit renumbered of what it brought in.
     fn record(&mut self, intent: EventsIntent, label: &str, out: &mut Outcome) -> Option<String> {
         self.gestures.interrupted();
-        let payload = serde_json::to_value(&intent).unwrap_or(Value::Null);
-        let mut sequence = self.held();
-        let backward = events::payload(&sequence.state());
-        match sequence.edit(intent) {
+        match self.held().edit(intent) {
             Ok(change) if change.applied => {
-                out.record = Some(Record {
-                    label: label.into(),
-                    legs: vec![Leg {
-                        forward: json!({ "edit": payload }),
-                        backward: backward.0,
-                        key: events::coalesce_key(&Opaque(payload.clone())).unwrap_or_default(),
-                        ..Leg::default()
-                    }],
-                });
+                out.record = Some(recorded(&change, label));
                 out.changed = true;
                 out.version += 1;
                 events::ids::describe(&change.renumbered)
@@ -1042,17 +1049,22 @@ impl NotesEditor {
     pub fn window(&mut self, widget: i32) -> Value {
         self.widget = Some(widget);
         let glyphs = self.glyphs_owed();
-        let mut drawn = {
+        let (mut drawn, projection) = {
             let held = self.held();
-            props(
-                &held,
-                &self.domain,
-                self.rate,
-                self.editable,
-                &self.editing_over(&held),
-                &self.symbols,
-            )
+            let axis = Axis::of(&held, self.rate);
+            let editing = self.editing_over(&held);
+            let drawn = roll::project(&held, &self.domain, &axis, &editing);
+            let props = props(&drawn, &axis, &self.domain, self.editable, &self.symbols);
+            (props, drawn)
         };
+        // the window states all of it but the band a sweep left, which a
+        // window drawn again keeps and a new one is told
+        let bars = projection.bars.clone();
+        let mut told = self.standing_with(projection);
+        if self.range.is_some() {
+            told.props.retain(|key, _| !key.starts_with("sel_"));
+        }
+        self.told.replace(Some(told));
         if let Some(glyphs) = glyphs {
             drawn.insert("glyphs".into(), glyphs.props["glyphs"].clone());
         }
@@ -1066,7 +1078,7 @@ impl NotesEditor {
             drawn.insert("midi_in".into(), json!(1));
         }
         drawn.insert("tool".into(), json!(self.tool));
-        let ruler = self.time_ruler(&drawn, &self.held());
+        let ruler = self.time_ruler(&bars, &self.held());
         if let Some(ruler) = &ruler {
             ruler.rule(&mut drawn);
         }
@@ -1149,18 +1161,17 @@ impl NotesEditor {
     /// navigation group, named by the roll's widget.
     fn time_ruler(
         &self,
-        roll: &Map<String, Value>,
+        bars: &[f64],
         sequence: &EventSequence,
     ) -> Option<crate::ruler::TimeRuler> {
         let id = *self.dialogs.ids.get(RULER)?;
         let widget = self.widget?;
-        let x = roll.get("axes").and_then(|a| a.get("x"));
         let mut axis = Map::new();
-        for key in ["tempo_map", "bars", "playhead_at"] {
-            if let Some(value) = x.and_then(|x| x.get(key)) {
-                axis.insert(key.into(), value.clone());
-            }
+        if let Ok(map) = serde_json::to_string(&Axis::of(sequence, self.rate).map) {
+            axis.insert("tempo_map".into(), json!(map));
         }
+        axis.insert("bars".into(), json!(bars));
+        axis.insert("playhead_at".into(), json!(0.0));
         let mut ruler = crate::ruler::TimeRuler {
             id,
             unit: self.ruler_unit,
@@ -1491,19 +1502,79 @@ impl NotesEditor {
         corrections
     }
 
-    /// What `widget` is corrected with, or nothing for one that is not the
-    /// roll.
+    /// What `widget` is corrected with, whole, or nothing for one that is not
+    /// the roll.
     fn resync_widget(&self, widget: i64) -> Vec<Correction> {
         if self.widget.map(i64::from) != Some(widget) {
             return Vec::new();
         }
+        let now = self.standing();
+        let said = self.said(&now, None);
+        self.told.replace(Some(now));
+        said
+    }
+
+    /// **What the window is not drawing yet** of the sequence as it stands:
+    /// the lists of the roll that differ from the ones it was last told or a
+    /// hand left it, and no other. What an edit left is compared and not
+    /// declared, since reading the sequence once is what it takes.
+    fn moved(&self) -> Vec<Correction> {
+        if self.widget.is_none() {
+            return Vec::new();
+        }
+        let now = self.standing();
+        let said = self.said(&now, self.told.borrow().as_ref());
+        self.told.replace(Some(now));
+        said
+    }
+
+    /// **What a hand drew**, which the window goes on drawing unless it is told
+    /// otherwise, by the report `tag` of it: the notes are taken as reported,
+    /// and any other list is said again, where the edit leaves it as it was
+    /// too.
+    fn drew(&self, tag: &str, report: &[Value]) {
+        let mut told = self.told.borrow_mut();
+        let Some(told) = told.as_mut() else { return };
+        match tag {
+            "notes" => told.reordered |= told.roll.drawn_by_hand(report),
+            "osc" => told.drawn_over.push("osc"),
+            "markers" => {
+                for props in told.beside.values_mut() {
+                    props.remove("markers");
+                }
+            }
+            _ if tag == "points" || roll::lanes::CURVE_VERBS.contains(&tag) => {
+                told.drawn_over
+                    .extend(["curves", "layers", "points", "lines"]);
+            }
+            _ => {}
+        }
+    }
+
+    /// **What the window is to show**, as the sequence and the window's own
+    /// choices stand.
+    fn standing(&self) -> Told {
+        let drawn = {
+            let held = self.held();
+            let axis = Axis::of(&held, self.rate);
+            roll::project(&held, &self.domain, &axis, &self.editing_over(&held))
+        };
+        self.standing_with(drawn)
+    }
+
+    /// [`Self::standing`], of a roll that draws `drawn`.
+    fn standing_with(&self, drawn: roll::Projection) -> Told {
         let held = self.held();
-        let editing = self.editing_over(&held);
-        let mut props = correction(&held, &self.domain, self.rate, &editing, &self.symbols);
+        let axis = Axis::of(&held, self.rate);
+        let mut props = Map::new();
+        if let Ok(map) = serde_json::to_string(&axis.map) {
+            props.insert("tempo_map".into(), json!(map));
+        }
+        // the display's own props; the lists it empties are stated by
+        // `said`
         self.display.apply(&mut props);
         // The time range is drawn where the hand sweeps one, so a span set
         // from the client shows as the band a sweep leaves.
-        let axis = Axis::of(&held, self.rate);
         let (start, len) = self.range.map_or((0.0, 0.0), |(a, b)| {
             let start = axis.units(a);
             (start, axis.units(b) - start)
@@ -1515,48 +1586,89 @@ impl NotesEditor {
         props.insert("grid".into(), json!(self.grid));
         props.insert("grid_snap".into(), json!(self.snap));
         props.insert("tool".into(), json!(self.tool));
-        let ruler = self.time_ruler(&props, &held);
+        let ruler = self.time_ruler(&drawn.bars, &held);
         if let Some(ruler) = &ruler {
             ruler.rule(&mut props);
         }
-        // the panel reads the sequence again
+        // the lanes read the sequence again
         drop(held);
         if self.tabbed() {
             props.insert("lane".into(), json!(self.lane_shown()));
             props.insert("lane_tabs".into(), self.lane_tabs());
         }
-        let mut corrections = vec![Correction {
-            widget,
-            props: Value::Object(props),
-        }];
+        let mut beside = std::collections::BTreeMap::new();
         // the ruler counts in the window's unit, on the sequence's tempo,
         // and states how the views follow the playing cursor
         if let Some(ruler) = ruler {
             let strip = ruler.widget();
-            let mut flat = serde_json::Map::new();
+            let mut flat = Map::new();
             flat.insert("ruler".into(), json!(ruler.unit.prop()));
             for key in ["tempo_map", "bars", "markers", "follow"] {
                 if let Some(value) = strip["axes"]["x"].get(key) {
                     flat.insert(key.into(), value.clone());
                 }
             }
+            beside.insert(i64::from(ruler.id), flat);
+        }
+        Told {
+            roll: drawn,
+            reordered: false,
+            drawn_over: Vec::new(),
+            props,
+            beside,
+        }
+    }
+
+    /// **The corrections that take a window that shows `told` to `now`**, or
+    /// one that shows nothing known. The panels are read as they stand: what
+    /// they show beside the list of events is a few fields.
+    fn said(&self, now: &Told, told: Option<&Told>) -> Vec<Correction> {
+        let Some(widget) = self.widget.map(i64::from) else {
+            return Vec::new();
+        };
+        let names = told.map(|told| {
+            let mut names = told.roll.moved(&now.roll, told.reordered);
+            names.extend(&told.drawn_over);
+            names
+        });
+        let mut props = lists(&now.roll, &self.symbols, names.as_deref());
+        self.display.apply(&mut props);
+        props.extend(now.props.clone());
+        if let Some(told) = told {
+            props.retain(|key, value| told.props.get(key) != Some(value));
+        }
+        let mut corrections = vec![Correction {
+            widget,
+            props: Value::Object(props),
+        }];
+        for (widget, props) in &now.beside {
+            let mut props = props.clone();
+            if let Some(told) = told.and_then(|told| told.beside.get(widget)) {
+                props.retain(|key, value| told.get(key) != Some(value));
+            }
             corrections.push(Correction {
-                widget: i64::from(ruler.id),
-                props: Value::Object(flat),
+                widget: *widget,
+                props: Value::Object(props),
             });
         }
+        corrections.retain(|c| told.is_none() || c.props != json!({}));
         corrections.extend(self.panel_corrections());
         corrections.extend(self.display_corrections());
         corrections
     }
 
-    /// **Every widget of the window, corrected** -- what a history step leaves
-    /// behind.
+    /// **Every widget of the window, corrected**, whatever it shows.
     pub fn resync_all(&self, version: i64) -> Answer {
         let corrections = self
             .widget
             .map_or_else(Vec::new, |w| self.resync_widget(i64::from(w)));
         conversation::answer(0, version, None, corrections)
+    }
+
+    /// **What the window is told of an edit of its sequence** it did not make:
+    /// what it is not drawing yet, or the version alone.
+    pub(crate) fn sequence_moved(&self, version: i64) -> Answer {
+        conversation::answer(0, version, None, self.moved())
     }
 
     /// Answers the stamp a [`Kind::Step`] carried, once the caller has walked.
@@ -1569,22 +1681,17 @@ impl NotesEditor {
         turn::turn(self, event, version)
     }
 
-    /// **What a history step is put back to** when another structure of the
-    /// same step refuses it: the sequence.
-    pub(crate) fn before_step(&self) -> EventSequence {
-        self.held().clone()
-    }
-
-    /// Puts back what [`before_step`](Self::before_step) kept.
-    pub(crate) fn put_back(&mut self, kept: EventSequence) {
-        *self.held() = kept;
-    }
-
-    /// **One payload of a history step**, applied to the sequence. Answers
-    /// whether it changed.
-    pub fn apply(&mut self, payload: &Value) -> bool {
+    /// **The payloads of a history step**, applied to the sequence: whether it
+    /// changed, and what puts each back when another structure of the same
+    /// step refuses it ([`put_back`](Self::put_back)).
+    pub(crate) fn apply_step(&mut self, payloads: &[Opaque]) -> (bool, Vec<EventsIntent>) {
         self.gestures.interrupted();
-        self.held().apply(&Opaque(payload.clone())).applied
+        step_of(&mut self.held(), payloads)
+    }
+
+    /// Puts back what [`apply_step`](Self::apply_step) did.
+    pub(crate) fn put_back(&mut self, done: Vec<EventsIntent>) {
+        step_back(&mut self.held(), done);
     }
 
     fn gesture(
@@ -1617,8 +1724,13 @@ impl NotesEditor {
         {
             // **a hand on the ruler's markers**: what it did, written into
             // the sequence's markers whole, one edit
+            self.drew(tag, values);
             let (why, roll) = self.markers_said(values, out);
-            return (why, self.resync_widget(roll));
+            let corrections = match why {
+                Some(_) => self.resync_widget(roll),
+                None => self.moved(),
+            };
+            return (why, corrections);
         }
         if tag == "locate" {
             // A click on the ruler: the reader put the position cursor there,
@@ -1699,7 +1811,10 @@ impl NotesEditor {
                 self.resync_widget(widget),
             );
         }
-        let recorded = {
+        if from.is_none() {
+            self.drew(tag, values);
+        }
+        let edited = {
             let mut sequence = self.held();
             let read = from.unwrap_or(&sequence);
             let axis = Axis::of(read, self.rate);
@@ -1712,24 +1827,25 @@ impl NotesEditor {
             let Some(payload) = intake.payloads.into_iter().next() else {
                 return (None, Vec::new());
             };
-            let Ok(intent) = serde_json::from_value::<EventsIntent>(payload.clone()) else {
+            let Ok(intent) = serde_json::from_value::<EventsIntent>(payload) else {
                 return (None, Vec::new());
             };
-            let backward = events::payload(&sequence.state());
-            match sequence.edit(intent) {
-                Ok(change) if change.applied => Some((
-                    events::ids::describe(&change.renumbered),
-                    Record {
-                        label: intake.label,
-                        legs: vec![Leg {
-                            forward: json!({ "edit": payload }),
-                            backward: backward.0,
-                            key: events::coalesce_key(&Opaque(payload.clone())).unwrap_or_default(),
-                            ..Leg::default()
-                        }],
-                    },
-                )),
-                Ok(_) => None,
+            // what it makes of the sequence as the gesture found it is what
+            // the sequence is now, the notes it named before and not now too
+            let edited = match from {
+                Some(start) => {
+                    let mut left = start.clone();
+                    left.edit(intent).and_then(|_| {
+                        let intent = events::amend::between(&sequence, &left).0;
+                        sequence.edit(intent)
+                    })
+                }
+                None => sequence.edit(intent),
+            };
+            match edited {
+                Ok(change) => change
+                    .applied
+                    .then(|| (recorded(&change, &intake.label), change.renumbered)),
                 Err(why) => {
                     drop(sequence);
                     return (Some(why), self.resync_widget(widget));
@@ -1737,15 +1853,64 @@ impl NotesEditor {
             }
         };
         let mut said = None;
-        if let Some((renumbered, record)) = recorded {
-            said = renumbered;
+        if let Some((record, renumbered)) = edited {
+            said = events::ids::describe(&renumbered);
             self.gestures.interrupted();
             out.record = Some(record);
             out.changed = true;
             out.version += 1;
         }
-        // The roll learns the ids the sequence gave the notes the hand made.
-        (said, self.resync_widget(widget))
+        // The roll learns the ids the sequence gave the notes the hand made,
+        // and what it did not draw of what they are now.
+        (said, self.moved())
+    }
+}
+
+/// **An edit as the entry it leaves**: what it changed, forward and back.
+fn recorded(change: &events::Change, label: &str) -> Record {
+    Record {
+        label: label.into(),
+        legs: vec![leg_of(change)],
+    }
+}
+
+/// [`recorded`]'s one leg, which a page over a sequence leaves too.
+pub(crate) fn leg_of(change: &events::Change) -> Leg {
+    let forward = events::payload(&change.forward);
+    Leg {
+        key: events::coalesce_key(&forward).unwrap_or_default(),
+        forward: json!({ "edit": forward.0 }),
+        backward: events::payload(&change.backward).0,
+        ..Leg::default()
+    }
+}
+
+/// **The payloads of a history step applied to `sequence`**: whether it
+/// changed, and what puts each back, in the order they were done.
+pub(crate) fn step_of(
+    sequence: &mut EventSequence,
+    payloads: &[Opaque],
+) -> (bool, Vec<EventsIntent>) {
+    let mut done = Vec::new();
+    for payload in payloads {
+        let payload = payload.0.get("edit").unwrap_or(&payload.0);
+        let Ok(intent) = serde_json::from_value::<EventsIntent>(payload.clone()) else {
+            continue;
+        };
+        if let Ok(change) = sequence.edit(intent)
+            && change.applied
+        {
+            done.push(change.backward);
+        }
+    }
+    (!done.is_empty(), done)
+}
+
+/// Puts back what [`step_of`] did to `sequence`.
+pub(crate) fn step_back(sequence: &mut EventSequence, done: Vec<EventsIntent>) {
+    for back in done.into_iter().rev() {
+        // what it names is what the step left
+        let _ = sequence.edit(back);
     }
 }
 
@@ -2119,10 +2284,12 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.push(RULER.into());
             json!({ "dialogs": names }).to_string()
         }
-        "props" => match editor.resync_widget(i64::from(widget)).into_iter().next() {
-            Some(c) => c.props.to_string(),
-            None => "{}".into(),
-        },
+        // read, and told to no window
+        "props" if editor.widget == Some(widget) => {
+            let said = editor.said(&editor.standing(), None);
+            said.first().map_or("{}".into(), |c| c.props.to_string())
+        }
+        "props" => "{}".into(),
         // **every widget of the window, corrected**: what the host asks after
         // a script's edit, so the ruler and the panels beside the roll show
         // what moved as the roll does

@@ -2022,7 +2022,6 @@ impl App {
     /// props, and the actions' readings when they moved.
     fn said(&mut self, def_id: i32, ran: Ran, say: bool) {
         let mut effects = Vec::with_capacity(ran.effects.len());
-        let mut notes = false;
         let mut focus = Vec::new();
         for mut effect in ran.effects {
             match effect["kind"].as_str().unwrap_or_default() {
@@ -2132,27 +2131,9 @@ impl App {
                         }
                     }
                 }
-                // a roll's sequence changed: the multitrack plays it again
-                "notes" => {
-                    notes = true;
-                    continue;
-                }
                 _ => {}
             }
             effects.push(effect);
-        }
-        if notes {
-            let multitracks: Vec<MemberId> = self
-                .windows
-                .values()
-                .filter(|w| w.kind == AppKind::Multitrack)
-                .map(|w| w.member)
-                .collect();
-            for member in multitracks {
-                let _ = self
-                    .app
-                    .act(&mut self.editing, member, json!({"verb": "sound"}), 0, None);
-            }
         }
         if let Some((title, tip)) = self.title(def_id) {
             effects.push(json!({"kind": "set", "widget": def_id,

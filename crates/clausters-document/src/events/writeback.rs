@@ -116,8 +116,8 @@ pub(super) fn lane_of(curve: &Automation<Beat>) -> String {
 /// The MIDI note an event sounds, rounded.
 pub(super) fn midi_of(event: &Event) -> i64 {
     let keys = event.keys();
-    keys_of::pitch_of(&keys)
-        .midinote(&keys_of::scale_of(&keys))
+    keys_of::pitch_of(keys)
+        .midinote(&keys_of::scale_of(keys))
         .round() as i64
 }
 
@@ -165,7 +165,7 @@ pub fn write_back(
     let mut gone: BTreeSet<u64> = BTreeSet::new();
     let mut added: Vec<(u64, Event)> = Vec::new();
     let fresh = |event: &Event, instrument: &Option<Value>| {
-        let mut keys = event.keys();
+        let mut keys = event.keys().clone();
         // a render's joins name the render's events: the sequence's are
         // derived from its slurs below
         keys.remove("joins");
@@ -383,7 +383,7 @@ fn translated(
 /// to where the event is, and its curves where they differ.
 fn change(event: &mut Event, before: &Event, after: &Event) {
     let (was, is) = (before.keys(), after.keys());
-    let mut keys = event.keys();
+    let mut keys = event.keys().clone();
     // a render's joins name the render's events, not the sequence's: they are
     // written from the slurs, after
     let ours = |key: &&String| key.as_str() != "joins";

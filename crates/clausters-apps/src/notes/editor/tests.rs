@@ -78,16 +78,39 @@ fn a_gesture_edits_the_shared_sequence_and_leaves_its_inverse() {
     assert_eq!(record.label, "edit the notes");
     // The entry's inverse puts the sequence back.
     let backward = record.legs[0].backward.clone();
-    assert!(e.apply(&backward));
+    assert!(e.apply_step(&[Opaque(backward.clone())]).0);
     assert_eq!(
         sequence.lock().unwrap().get(1).unwrap().data.0["midinote"],
         json!(60)
     );
-    // The answer corrects the roll with the notes and their ids.
-    let Some(Answer::Push { corrections, .. }) = out.answer else {
-        panic!("an acknowledgement with corrections");
-    };
-    assert_eq!(corrections[0].props["note_ids"], json!([1, 2]));
+    // the hand drew it: there is nothing to correct
+    assert!(
+        matches!(out.answer, Some(Answer::Ack { .. })),
+        "{:?}",
+        out.answer
+    );
+}
+
+/// **What a hand drew is said again where the edit left it as it was**: the
+/// window shows the hand's, and the last thing it was told is not what it
+/// draws.
+#[test]
+fn a_list_a_hand_drew_over_is_said_again() {
+    let mut e = editor(shared());
+    e.window(40);
+    assert_eq!(e.moved(), vec![], "a window just drawn shows all of it");
+    for (tag, list) in [("osc", "osc"), ("points", "points")] {
+        e.drew(tag, &[]);
+        let said = e.moved();
+        assert!(said[0].props.get(list).is_some(), "{tag}: {said:?}");
+        assert!(said[0].props.get("notes").is_none(), "{tag}: {said:?}");
+        assert_eq!(e.moved(), vec![], "once");
+    }
+    // a note the edit puts back where it was
+    e.drew("notes", &[1, 0, 100, 72, 13, 0].map(|v| json!(v)));
+    let said = e.moved();
+    assert_eq!(said[0].props["note_ids"], json!([1, 2]), "{said:?}");
+    assert_eq!(e.moved(), vec![]);
 }
 
 /// **A roll that paints what is played says so to the host**: opened with
@@ -397,7 +420,7 @@ fn a_curve_drawn_on_the_roll_is_an_edit_of_the_sequence() {
     assert_eq!(record.label, "draw a curve");
     let points = sequence.lock().unwrap().automation[0].points.clone();
     assert_eq!((points[1].at.0, points[1].value), (1.0, 90.0));
-    assert!(e.apply(&record.legs[0].backward));
+    assert!(e.apply_step(&[Opaque(record.legs[0].backward.clone())]).0);
     assert!(sequence.lock().unwrap().automation[0].points.is_empty());
 }
 
@@ -845,7 +868,7 @@ fn the_panel_follows_the_roll_and_edits_through_it() {
     };
     let out = e.event(&field, 1);
     assert!(out.record.is_some(), "one entry");
-    let keys = sequence.lock().unwrap().get(1).unwrap().keys();
+    let keys = sequence.lock().unwrap().get(1).unwrap().keys().clone();
     assert_eq!(keys["velocity"], json!(110.0));
     // a row chosen in the list marks its note
     let list = Event {

@@ -130,7 +130,7 @@ pub fn edit(domain: &str, state: &Opaque, payload: &Opaque) -> Option<Edited> {
     match domain {
         MULTITRACK => edited::<Multitrack>(state, payload, edit_multitrack),
         POINTS => edited::<Points>(state, payload, edit_structure),
-        EVENTS => edited::<EventSequence>(state, payload, edit_structure),
+        EVENTS => edited::<EventSequence>(state, payload, edit_sequence),
         _ => None,
     }
 }
@@ -157,6 +157,30 @@ fn edit_structure<E: Editable>(structure: &mut E, payload: &Opaque) -> One {
         reason: applied.reason,
         effective: landed(applied.applied, applied.effective, payload),
         current,
+    }
+}
+
+/// One edit of a sequence in hand, which says its two directions itself.
+fn edit_sequence(sequence: &mut EventSequence, payload: &Opaque) -> One {
+    let intent =
+        serde_json::from_value(payload.0.clone()).map_err(|_| crate::events::UNREAD.into());
+    match intent.and_then(|intent| sequence.edit(intent)) {
+        Ok(change) => One {
+            applied: change.applied,
+            reason: crate::events::ids::describe(&change.renumbered),
+            effective: landed(
+                change.applied,
+                crate::events::payload(&change.forward),
+                payload,
+            ),
+            current: Some(crate::events::payload(&change.backward)),
+        },
+        Err(reason) => One {
+            applied: false,
+            reason: Some(reason),
+            effective: None,
+            current: Some(crate::events::payload(&sequence.state())),
+        },
     }
 }
 
@@ -227,7 +251,7 @@ pub fn edit_all(domain: &str, state: &Opaque, payloads: &[Opaque]) -> Option<Ges
     match domain {
         MULTITRACK => gesture::<Multitrack>(state, payloads, edit_multitrack),
         POINTS => gesture::<Points>(state, payloads, edit_structure),
-        EVENTS => gesture::<EventSequence>(state, payloads, edit_structure),
+        EVENTS => gesture::<EventSequence>(state, payloads, edit_sequence),
         _ => None,
     }
 }

@@ -68,8 +68,8 @@ export interface SequenceWindow {
         undoLabel(): Promise<string | null>;
         redoLabel(): Promise<string | null>;
     };
-    /** A change made here, `current` the edit that puts it back, as an edit of the window's. */
-    forward(intent: Record<string, unknown>, label: string, taken: { current?: unknown }, applied?: Record<string, unknown>): void;
+    /** A change made here, `taken` its answer, as an edit of the window's. */
+    forward(intent: Record<string, unknown>, label: string, taken: { forward?: unknown; current?: unknown }): void;
 }
 
 /**
@@ -489,13 +489,17 @@ export class EventSequence {
 
     /**
      * Applies one edit in the sequence's vocabulary and answers `{applied,
-     * current?, id?}` -- `current` the edit that puts it back, read before this
-     * one landed, unless `inverse` is `false`. Throws when refused. The door the
-     * objects write through.
+     * forward?, current?, id?}` -- `current` the edit that puts it back and
+     * `forward` the one that makes it again, with the identities it was given,
+     * unless `inverse` is `false`. Throws when refused. The door the objects
+     * write through.
      *
      * @internal
      */
-    applyIntent(intent: Record<string, unknown>, inverse = true): { applied: boolean; current?: unknown; id?: number } {
+    applyIntent(
+        intent: Record<string, unknown>,
+        inverse = true,
+    ): { applied: boolean; forward?: unknown; current?: unknown; id?: number } {
         return this.call("apply", { intent, inverse });
     }
 
@@ -513,7 +517,7 @@ export class EventSequence {
     edit(intent: Record<string, unknown>, label: string): { applied: boolean; id?: number } {
         if (this.window !== null && !this.window.closed) {
             const answer = this.applyIntent(intent, true);
-            if (answer.applied) this.window.forward(this.forwardOf(intent, answer.id), label, answer, intent);
+            if (answer.applied) this.window.forward(intent, label, answer);
             return answer;
         }
         const context = contexts.get(this);
@@ -587,32 +591,6 @@ export class EventSequence {
     /** The key and the domain it joins a history under -- a notes editor's. @internal */
     scriptKey(): [string, string] {
         return [keyOf("sequence", this), "events"];
-    }
-
-    /** The edit that puts the sequence back as it is now. @internal */
-    restore(): Record<string, unknown> {
-        return { intent: "restore", sequence: this.data() };
-    }
-
-    /**
-     * The edit a redo applies: `intent` with the identity it was given, so a
-     * redone add brings back the same event -- and the same object. An edit
-     * that mints identities of its own is redone as the state it left.
-     *
-     * @internal
-     */
-    forwardOf(intent: Record<string, unknown>, minted: number | undefined): Record<string, unknown> {
-        if (minted === undefined) return intent;
-        if (intent.intent === "add") {
-            return { ...intent, event: { ...(intent.event as Record<string, unknown>), id: Number(minted) } };
-        }
-        if (intent.intent === "automation" || intent.intent === "eventautomation") {
-            return {
-                ...intent,
-                automation: { ...(intent.automation as Record<string, unknown>), id: Number(minted) },
-            };
-        }
-        return this.restore();
     }
 
     /** Makes a free curve the view of curve `id`, in the identity map. @internal */

@@ -2286,11 +2286,6 @@ class Multitrack:
         editor's, so the two are one structure."""
         return f"multitrack:{id(self)}", _native.MULTITRACK
 
-    def _forward(self, intent: dict, answer: dict) -> dict:
-        """The edit a redo applies: the intent itself, which already names
-        every identity it makes -- the ids are minted before it is sent."""
-        return intent
-
     # ---- the area's verbs ----
 
     def delete(self, area: Area, *, ripple: str = "off", follows: bool = False) -> None:

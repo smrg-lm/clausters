@@ -83,8 +83,14 @@ class FakeHost {
             this.version += 1;
             return true;
         }
-        if (verb === "apply") this.version += 1;
-        return JSON.parse(this.held!.call(JSON.stringify({ verb, ...args })));
+        if (verb !== "apply") return JSON.parse(this.held!.call(JSON.stringify({ verb, ...args })));
+        this.version += 1;
+        const answer = JSON.parse(this.held!.call(JSON.stringify({ verb, ...args, inverse: true })));
+        // an entry of its own, unless it is left for the block's `record`
+        if (doing.record !== false) {
+            this.recorded.push([doing.label, [{ forward: answer.forward, backward: answer.current }]]);
+        }
+        return answer;
     }
 
     /** A hand's edit in every window, which the page is told of `heard`. */
@@ -207,6 +213,8 @@ test("a page's change is an edit of the window's, under its label, and one entry
     assert.equal(first.get("midinote"), 62, "the copy answers at once");
     await settled(editor);
     assert.equal(host.recorded.length, 1);
+    const edits = () => host.calls.filter((c) => c.do?.verb === "handle" && c.do.call.verb !== "state").map((c) => c.do);
+    assert.deepEqual(edits().map((c) => c.call.verb), ["apply"], "one call, recorded under its label");
     const held = JSON.parse(host.held!.call(JSON.stringify({ verb: "state" })));
     assert.equal(held.events[0].data.midinote, 62, "and the window has it");
     const history = sequence.history as NotesEditor["history"];
@@ -217,7 +225,10 @@ test("a page's change is an edit of the window's, under its label, and one entry
     await settled(editor);
     assert.equal(host.recorded.length, 2);
     assert.equal(host.recorded[1]![0], "both");
-    assert.equal((host.recorded[1]![1] as unknown[]).length, 2);
+    const legs = host.recorded[1]![1] as { forward: Call; backward: Call }[];
+    assert.equal(legs.length, 2);
+    assert.ok(legs.every((leg) => leg.forward.intent === "amend" && leg.backward.intent === "amend"));
+    assert.deepEqual(edits().slice(1).map((c) => [c.call.verb, c.record]), [["apply", false], ["apply", false], ["record", undefined]]);
     await editor.close();
     assert.equal(first.get("midinote"), 62, "it holds what the window left");
 });

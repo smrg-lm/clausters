@@ -68,18 +68,18 @@ pub fn read(event: &Event, key: &str) -> Value {
     match key {
         "at" => return json!(event.at.0),
         "id" => return json!(event.id),
-        "dur" => return json!(length_of(&keys).0),
+        "dur" => return json!(length_of(keys).0),
         _ => {}
     }
-    if Type::of(&keys) != Type::Note {
+    if Type::of(keys) != Type::Note {
         return held();
     }
     match key {
-        "midinote" => json!(render::pitch_of(&keys).midinote(&render::scale_of(&keys))),
-        "freq" => json!(render::pitch_of(&keys).freq(&render::scale_of(&keys))),
-        "amp" => json!(render::level_of(&keys).amp()),
-        "velocity" => json!(render::level_of(&keys).velocity()),
-        "sustain" => json!(render::sustain_of(&keys)),
+        "midinote" => json!(render::pitch_of(keys).midinote(&render::scale_of(keys))),
+        "freq" => json!(render::pitch_of(keys).freq(&render::scale_of(keys))),
+        "amp" => json!(render::level_of(keys).amp()),
+        "velocity" => json!(render::level_of(keys).velocity()),
+        "sustain" => json!(render::sustain_of(keys)),
         _ => held(),
     }
 }
@@ -110,7 +110,7 @@ pub fn line(sequence: &EventSequence, keys: &[String]) -> Vec<Vec<Value>> {
     let notes: Vec<&Event> = sequence
         .events
         .iter()
-        .filter(|event| Type::of(&event.keys()) == Type::Note)
+        .filter(|event| Type::of(event.keys()) == Type::Note)
         .collect();
     let mut groups: Vec<Vec<&Event>> = Vec::new();
     for note in notes {
@@ -141,7 +141,7 @@ pub fn line(sequence: &EventSequence, keys: &[String]) -> Vec<Vec<Value>> {
         // than the next row starts.
         let own = group
             .iter()
-            .map(|event| length_of(&event.keys()).0)
+            .map(|event| length_of(event.keys()).0)
             .fold(0.0, f64::max);
         let next = groups.get(i + 1).map(|g| g[0].at.0);
         let dur = next.map_or(own, |next| own.min(next - at));
@@ -321,7 +321,7 @@ pub fn separate(sequence: &EventSequence, by: By) -> Vec<EventSequence> {
     let mut placed: BTreeMap<(i64, i64), Vec<Event>> = BTreeMap::new();
     for event in &sequence.events {
         placed
-            .entry(by.place(&event.keys()))
+            .entry(by.place(event.keys()))
             .or_default()
             .push(event.clone());
     }
@@ -330,7 +330,7 @@ pub fn separate(sequence: &EventSequence, by: By) -> Vec<EventSequence> {
         .map(|(place, mut events)| {
             let channels: BTreeSet<i64> = events
                 .iter()
-                .map(|event| channel_of(&event.keys()))
+                .map(|event| channel_of(event.keys()))
                 .collect();
             let ids: BTreeSet<u64> = events.iter().map(|event| event.id).collect();
             if by != By::Channel {
@@ -460,7 +460,7 @@ impl EventSequence {
         let mut channels: BTreeSet<i64> = self
             .events
             .iter()
-            .map(|event| channel_of(&event.keys()))
+            .map(|event| channel_of(event.keys()))
             .collect();
         channels.extend(self.automation.iter().filter_map(|curve| {
             curve
@@ -500,7 +500,7 @@ impl EventSequence {
         let mut edges: Vec<(f64, i32)> = self
             .events
             .iter()
-            .filter(|event| Type::of(&event.keys()) == Type::Note)
+            .filter(|event| Type::of(event.keys()) == Type::Note)
             .flat_map(|event| {
                 let end = event.at.0 + event.sustain().max(0.0);
                 [(event.at.0, 1), (end, -1)]

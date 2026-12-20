@@ -92,13 +92,14 @@ impl Event {
     }
 
     /// The event's keys, or an empty map when its data is not one.
-    pub fn keys(&self) -> Map<String, Value> {
-        self.data.0.as_object().cloned().unwrap_or_default()
+    pub fn keys(&self) -> &Map<String, Value> {
+        static NONE: std::sync::LazyLock<Map<String, Value>> = std::sync::LazyLock::new(Map::new);
+        self.data.0.as_object().unwrap_or(&NONE)
     }
 
     /// How long it sounds, in beats (the core's reading of its keys).
     pub fn sustain(&self) -> f64 {
-        render::sustain_of(&self.keys())
+        render::sustain_of(self.keys())
     }
 
     /// Whether two events say the same thing in the same place, identity aside.
@@ -233,6 +234,19 @@ pub enum EventsIntent {
     SetEvents {
         /// The events, in any order.
         events: Vec<Event>,
+    },
+    /// **Some events written, whole, and some gone**: every one it does not
+    /// name is as it was, so an edit of a few notes of many says those few. An
+    /// event with an id the sequence holds is that one, and stays where it
+    /// stands among the others of its beat unless its beat is another; one
+    /// with none is new, and the answer says the first.
+    WriteEvents {
+        /// The events as they are now.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        events: Vec<Event>,
+        /// The events the sequence holds no more, by id.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        without: Vec<u64>,
     },
     /// One event more. Its id is minted when it has none, and the answer says
     /// which.
@@ -408,7 +422,10 @@ pub enum EventsIntent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         interpretation: Option<Value>,
     },
-    /// The sequence as it was: what every edit's inverse is.
+    /// **What an edit changed, as it is now**: what every edit comes to, and
+    /// what puts it back. See [`amend`].
+    Amend(Box<Amendment>),
+    /// The sequence, whole.
     Restore {
         /// All of it.
         sequence: Box<EventSequence>,
@@ -774,7 +791,7 @@ impl EventSequence {
                 .any(|event| event.keys().get("value").is_some())
     }
 
-    /// The edit that puts the sequence back as it is now.
+    /// The edit that makes any sequence this one.
     pub fn state(&self) -> EventsIntent {
         EventsIntent::Restore {
             sequence: Box::new(self.clone()),
@@ -813,14 +830,234 @@ impl EventSequence {
     }
 
     /// Applies one edit, and says what changed. Also what [`Editable::apply`]
-    /// answers through.
+    /// answers through. One that is refused leaves the sequence as it was.
+    ///
+    /// **An edit costs what it names**: one of some events is carried out on
+    /// those and read back from them, and one of a section on the sections.
+    /// Only one that may reach any note (a join, a conversion) is told from a
+    /// copy of the sequence as it was.
     ///
     /// **What an edit brings in is taken in** (see `ids`): a whole list of
     /// events or a whole sequence is reconciled against what held each id
     /// before it, one event or one curve is checked alone, and what was
     /// renumbered is in the answer.
+    ///
+    /// # Errors
+    /// Why the sequence refuses it.
     pub fn edit(&mut self, intent: EventsIntent) -> Result<Change, String> {
+        let counted = self.next_id;
+        let intent = match self.edit_narrowly(intent)? {
+            Narrowly::Done(change) => return Ok(change),
+            Narrowly::Not(intent) => intent,
+        };
+        self.next_id = counted;
         let before = self.clone();
+        match self.carry_out(intent) {
+            Ok((added, renumbered)) => {
+                let (forward, backward) = amend::between(&before, self);
+                Ok(Change {
+                    applied: !forward.changes_nothing(),
+                    added,
+                    renumbered,
+                    forward,
+                    backward,
+                })
+            }
+            Err(why) => {
+                *self = before;
+                Err(why)
+            }
+        }
+    }
+
+    /// **An edit carried out on what it names**, or the edit back where that is
+    /// not known before it is made, the sequence as it was.
+    fn edit_narrowly(&mut self, intent: EventsIntent) -> Result<Narrowly, String> {
+        match intent {
+            // one event, where it stands
+            EventsIntent::Set { id, .. }
+            | EventsIntent::Keys { id, .. }
+            | EventsIntent::EventAutomation { id, .. }
+            | EventsIntent::RemoveEventAutomation { id, .. } => {
+                let index = self.index(id).ok_or_else(|| no_event(id))?;
+                let was = self.events[index].clone();
+                match self.carry_out(intent) {
+                    Ok((added, renumbered)) => {
+                        let is = &self.events[index];
+                        let (forward, backward) = if *is == was {
+                            Default::default()
+                        } else {
+                            let is = is.clone();
+                            (
+                                Amendment::of_event(index, is),
+                                Amendment::of_event(index, was),
+                            )
+                        };
+                        Ok(Narrowly::done(forward, backward, added, renumbered))
+                    }
+                    Err(why) => {
+                        self.events[index] = was;
+                        Err(why)
+                    }
+                }
+            }
+            // what is beside the events
+            EventsIntent::Tempo { .. }
+            | EventsIntent::Automation { .. }
+            | EventsIntent::RemoveAutomation { .. }
+            | EventsIntent::Markers { .. }
+            | EventsIntent::SetParts { .. }
+            | EventsIntent::SetReading { .. } => {
+                let mut before = self.beside_events();
+                let carried = self.carry_out(intent);
+                if let (Ok((added, renumbered)), Some((forward, backward))) =
+                    (&carried, self.moved_beside(&before))
+                {
+                    let renumbered = renumbered.clone();
+                    return Ok(Narrowly::done(forward, backward, *added, renumbered));
+                }
+                let events = std::mem::take(&mut self.events);
+                match carried {
+                    Err(why) => {
+                        *self = before;
+                        self.events = events;
+                        Err(why)
+                    }
+                    Ok((added, renumbered)) => {
+                        before.events.clone_from(&events);
+                        self.events = events;
+                        Ok(Narrowly::Done(Change {
+                            applied: true,
+                            added,
+                            renumbered,
+                            forward: self.state(),
+                            backward: before.state(),
+                        }))
+                    }
+                }
+            }
+            EventsIntent::Add { mut event } => {
+                self.take_in_event(&mut event);
+                let added = Some(event.id);
+                let amendment = self.placing(vec![event], &[]);
+                let backward = self.amended(amendment.clone());
+                Ok(Narrowly::done(amendment, backward, added, Vec::new()))
+            }
+            EventsIntent::Remove { id } => {
+                self.index(id).ok_or_else(|| no_event(id))?;
+                let amendment = self.placing(Vec::new(), &[id]);
+                Ok(self.amend_and_join(amendment, None, EventsIntent::Remove { id }))
+            }
+            EventsIntent::Move { id, at } => {
+                let event = self.get(id).ok_or_else(|| no_event(id))?;
+                let amendment = self.placing(
+                    vec![Event {
+                        at,
+                        ..event.clone()
+                    }],
+                    &[],
+                );
+                Ok(self.amend_and_join(amendment, None, EventsIntent::Move { id, at }))
+            }
+            EventsIntent::WriteEvents { events, without } => {
+                let Some((written, added)) = self.take_in_events(&events) else {
+                    return Ok(Narrowly::Not(EventsIntent::WriteEvents { events, without }));
+                };
+                let amendment = self.placing(written, &without);
+                let intent = EventsIntent::WriteEvents { events, without };
+                Ok(self.amend_and_join(amendment, added, intent))
+            }
+            EventsIntent::Amend(amendment) => {
+                let backward = self.amended((*amendment).clone());
+                // ids it did not find here are another's to have repeated
+                let brought = !backward.events.gone.is_empty()
+                    || !backward.automation.gone.is_empty()
+                    || backward
+                        .events
+                        .standing
+                        .iter()
+                        .any(|s| !s.is.automation.is_empty())
+                    || amendment
+                        .events
+                        .standing
+                        .iter()
+                        .any(|s| !s.is.automation.is_empty());
+                let sorted = self.events.is_sorted_by(|a, b| a.at.0 <= b.at.0);
+                if !sorted || (brought && !self.ids_are_one_each()) {
+                    self.amended(backward);
+                    return Ok(Narrowly::Not(EventsIntent::Amend(amendment)));
+                }
+                Ok(Narrowly::done(*amendment, backward, None, Vec::new()))
+            }
+            whole => Ok(Narrowly::Not(whole)),
+        }
+    }
+
+    /// **`amendment` applied, where no join is left saying what is no longer
+    /// so** ([`articulation::prune`]), which may reach any note: `intent` back,
+    /// and the sequence as it was, where one is.
+    fn amend_and_join(
+        &mut self,
+        amendment: Amendment,
+        added: Option<u64>,
+        intent: EventsIntent,
+    ) -> Narrowly {
+        let backward = self.amended(amendment.clone());
+        if articulation::is_stale(self) {
+            self.amended(backward);
+            return Narrowly::Not(intent);
+        }
+        Narrowly::done(amendment, backward, added, Vec::new())
+    }
+
+    /// **`events` with the ids they are held by**, and the first minted;
+    /// `None` where more than that has to be reconciled: an id said twice or
+    /// held by a curve, a held event whose curves are others, or many new ones.
+    fn take_in_events(&mut self, events: &[Event]) -> Option<(Vec<Event>, Option<u64>)> {
+        const FEW: usize = 8;
+        let mut said = std::collections::HashSet::new();
+        if !events.iter().all(|e| e.id == 0 || said.insert(e.id)) {
+            return None;
+        }
+        let held: std::collections::HashMap<u64, &Event> = self
+            .events
+            .iter()
+            .filter(|e| said.contains(&e.id))
+            .map(|e| (e.id, e))
+            .collect();
+        let (mut written, mut new) = (Vec::with_capacity(events.len()), Vec::new());
+        for event in events {
+            match held.get(&event.id) {
+                Some(was) => {
+                    let mut ids: Vec<u64> = event.automation.iter().map(|c| c.id.0).collect();
+                    ids.sort_unstable();
+                    ids.dedup();
+                    let known = |id: &u64| was.automation.iter().any(|c| c.id.0 == *id);
+                    if ids.len() != event.automation.len() || !ids.iter().all(known) {
+                        return None;
+                    }
+                }
+                None => new.push(written.len()),
+            }
+            written.push(event.clone());
+        }
+        if new.len() > FEW || new.iter().any(|i| self.holder_of(written[*i].id).is_some()) {
+            return None;
+        }
+        for i in &new {
+            self.take_in_event(&mut written[*i]);
+        }
+        let added = new.first().map(|i| written[*i].id);
+        Some((written, added))
+    }
+
+    /// Carries `intent` out on the whole sequence: what it added, and what it
+    /// renumbered of what it brought in. Refused, it may leave the sequence
+    /// part of the way.
+    fn carry_out(
+        &mut self,
+        intent: EventsIntent,
+    ) -> Result<(Option<u64>, Vec<Renumbered>), String> {
         let mut added = None;
         let mut renumbered = Vec::new();
         match intent {
@@ -835,6 +1072,51 @@ impl EventSequence {
                     .unwrap_or(0);
                 self.next_id = self.next_id.max(stated);
                 self.events = self.identify(events);
+                renumbered = self.repair(Some(&prior));
+                self.sort();
+                articulation::prune(self);
+            }
+            EventsIntent::WriteEvents { events, without } => {
+                let prior = self.holders();
+                let stated = events
+                    .iter()
+                    .flat_map(|e| std::iter::once(e.id).chain(e.automation.iter().map(|a| a.id.0)))
+                    .max()
+                    .unwrap_or(0);
+                self.next_id = self.next_id.max(stated);
+                let without: std::collections::HashSet<u64> = without.into_iter().collect();
+                self.events.retain(|e| !without.contains(&e.id));
+                let mut index: std::collections::HashMap<u64, usize> = self
+                    .events
+                    .iter()
+                    .enumerate()
+                    .map(|(i, e)| (e.id, i))
+                    .collect();
+                let mut arriving = Vec::new();
+                let mut leaving = std::collections::HashSet::new();
+                for mut event in events {
+                    // an id said again is another event's
+                    match index.remove(&event.id) {
+                        Some(i) if self.events[i].at == event.at => self.events[i] = event,
+                        Some(i) => {
+                            leaving.insert(i);
+                            arriving.push(event);
+                        }
+                        None => {
+                            if event.id == 0 {
+                                event.id = self.mint();
+                                added = added.or(Some(event.id));
+                            }
+                            arriving.push(event);
+                        }
+                    }
+                }
+                let mut i = 0;
+                self.events.retain(|_| {
+                    i += 1;
+                    !leaving.contains(&(i - 1))
+                });
+                self.events.extend(arriving);
                 renumbered = self.repair(Some(&prior));
                 self.sort();
                 articulation::prune(self);
@@ -854,15 +1136,17 @@ impl EventSequence {
             }
             EventsIntent::Move { id, at } => {
                 let i = self.index(id).ok_or_else(|| no_event(id))?;
-                let mut event = self.events.remove(i);
-                event.at = at;
-                let at = self.events.partition_point(|e| e.at.0 <= event.at.0);
-                self.events.insert(at, event);
+                if self.events[i].at != at {
+                    let mut event = self.events.remove(i);
+                    event.at = at;
+                    let at = self.events.partition_point(|e| e.at.0 <= event.at.0);
+                    self.events.insert(at, event);
+                }
                 articulation::prune(self);
             }
             EventsIntent::Set { id, key, value } => {
                 let i = self.index(id).ok_or_else(|| no_event(id))?;
-                let mut keys = self.events[i].keys();
+                let mut keys = self.events[i].keys().clone();
                 render::set_key(&mut keys, &key, value);
                 self.events[i].data = Opaque(Value::Object(keys));
             }
@@ -962,19 +1246,13 @@ impl EventSequence {
             }
             EventsIntent::SetReading { reading } => self.set_reading(reading)?,
             EventsIntent::Join { ids } => {
-                let mut after = self.clone();
-                articulation::join(&mut after, &ids)?;
-                *self = after;
+                articulation::join(self, &ids)?;
             }
             EventsIntent::Unjoin { ids } => {
-                let mut after = self.clone();
-                articulation::unjoin(&mut after, &ids)?;
-                *self = after;
+                articulation::unjoin(self, &ids)?;
             }
             EventsIntent::Split { ids, at } => {
-                let mut after = self.clone();
-                let made = split::split(&mut after, &ids, at.0)?;
-                *self = after;
+                let made = split::split(self, &ids, at.0)?;
                 added = made.first().copied();
             }
             // A sequence derived here is numbered here, and what is checked
@@ -1003,14 +1281,15 @@ impl EventSequence {
                 renumbered = self.repair(None);
             }
             EventsIntent::AutomationToEvents { curve } => {
-                let mut after = self.clone();
-                after.automation_to_events(curve)?;
-                *self = after;
+                self.automation_to_events(curve)?;
             }
             EventsIntent::EventsToAutomation { target, channel } => {
-                let mut after = self.clone();
-                added = Some(after.events_to_automation(&target.0, channel)?);
-                *self = after;
+                added = Some(self.events_to_automation(&target.0, channel)?);
+            }
+            EventsIntent::Amend(amendment) => {
+                self.amended(*amendment);
+                renumbered = self.repair(None);
+                self.sort();
             }
             EventsIntent::Restore { sequence } => {
                 // Everything as it was but the counter, which only climbs: an
@@ -1026,10 +1305,31 @@ impl EventSequence {
                 self.sort();
             }
         }
-        Ok(Change {
-            applied: *self != before,
+        Ok((added, renumbered))
+    }
+}
+
+/// What came of an edit tried on what it names.
+enum Narrowly {
+    /// It is made.
+    Done(Change),
+    /// It is not, and the sequence is as it was but for its counter.
+    Not(EventsIntent),
+}
+
+impl Narrowly {
+    fn done(
+        forward: Amendment,
+        backward: Amendment,
+        added: Option<u64>,
+        renumbered: Vec<Renumbered>,
+    ) -> Self {
+        Self::Done(Change {
+            applied: !forward.is_empty(),
             added,
             renumbered,
+            forward: EventsIntent::amend(forward),
+            backward: EventsIntent::amend(backward),
         })
     }
 }
@@ -1211,7 +1511,7 @@ fn no_event(id: u64) -> String {
 }
 
 /// What an edit did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Change {
     /// Whether the sequence changed.
     pub applied: bool,
@@ -1221,6 +1521,12 @@ pub struct Change {
     /// The ids of what the edit brought in that named something else, and
     /// the ones they were given (see `ids`).
     pub renumbered: Vec<Renumbered>,
+    /// **The edit as it landed**: what it changed, as it is now, with the ids
+    /// it minted. It is what is recorded, so a redo does what was done and
+    /// brings back the same events.
+    pub forward: EventsIntent,
+    /// The edit that puts the sequence back as it was.
+    pub backward: EventsIntent,
 }
 
 /// A sequence's edit as a history carries it.
@@ -1228,17 +1534,17 @@ pub fn payload(intent: &EventsIntent) -> Opaque {
     Opaque(serde_json::to_value(intent).unwrap_or(Value::Null))
 }
 
+/// Why a payload that does not read is refused.
+pub(crate) const UNREAD: &str = "not an edit written in this sequence's vocabulary";
+
 impl Editable for EventSequence {
     fn apply(&mut self, payload: &Opaque) -> Applied {
         let Ok(intent) = serde_json::from_value::<EventsIntent>(payload.0.clone()) else {
-            return Applied::refused(
-                crate::events::payload(&self.state()),
-                "not an edit written in this sequence's vocabulary",
-            );
+            return Applied::refused(crate::events::payload(&self.state()), UNREAD);
         };
         match self.edit(intent) {
             Ok(change) => Applied {
-                effective: crate::events::payload(&self.state()),
+                effective: crate::events::payload(&change.forward),
                 applied: change.applied,
                 reason: ids::describe(&change.renumbered),
                 stale: false,
@@ -1247,8 +1553,17 @@ impl Editable for EventSequence {
         }
     }
 
-    fn current(&self, _payload: &Opaque) -> Option<Opaque> {
-        Some(crate::events::payload(&self.state()))
+    /// What puts back what `payload` is about to change, read by making the
+    /// edit on a copy: whoever applies it too asks [`EventSequence::edit`],
+    /// which answers both.
+    fn current(&self, payload: &Opaque) -> Option<Opaque> {
+        let edited = serde_json::from_value::<EventsIntent>(payload.0.clone())
+            .map_err(|e| e.to_string())
+            .and_then(|intent| self.clone().edit(intent));
+        Some(match edited {
+            Ok(change) => crate::events::payload(&change.backward),
+            Err(_) => crate::events::payload(&self.state()),
+        })
     }
 
     fn coalesce_key(&self, payload: &Opaque) -> Option<String> {
@@ -1274,7 +1589,9 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
             format!("{EVENTS}:event:{id}:automation:{}", automation.id.0)
         }
         EventsIntent::SetEvents { .. } | EventsIntent::Restore { .. } => EVENTS.to_string(),
-        EventsIntent::Add { .. }
+        EventsIntent::Amend(amendment) => format!("{EVENTS}:amend:{}", amend::touched(&amendment)),
+        EventsIntent::WriteEvents { .. }
+        | EventsIntent::Add { .. }
         | EventsIntent::Remove { .. }
         | EventsIntent::RemoveAutomation { .. }
         | EventsIntent::RemoveEventAutomation { .. }
@@ -1344,10 +1661,10 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 ///   performance written for that spec ([`EventSequence::as_midi`]), changing
 ///   nothing -- or `{"error"}`.
 /// - `"apply"` with `intent`: the edit applied, answering `{"applied",
-///   "current"}` -- `current` the payload that puts it back, read before the
-///   edit -- plus `"id"` for an add, or `{"error"}` when refused. With
-///   `"inverse": false` it leaves `current` out: a caller that records
-///   nothing does not pay for a copy of the whole sequence per edit.
+///   "forward", "current"}` -- `forward` the edit as it landed, with the ids it
+///   minted, which a redo applies, and `current` the one that puts it back
+///   ([`Change`]) -- plus `"id"` for an add, or `{"error"}` when refused. With
+///   `"inverse": false` it leaves both out, for a caller that records nothing.
 ///
 /// A request that does not read answers `{"error": ...}`.
 ///
@@ -1553,22 +1870,20 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
                 .and_then(Value::as_bool)
                 .unwrap_or(true);
             match serde_json::from_value::<EventsIntent>(intent) {
-                Ok(intent) => {
-                    let current = inverse.then(|| payload(&sequence.state()));
-                    match sequence.edit(intent) {
-                        Ok(change) => {
-                            let mut answer = json!({ "applied": change.applied });
-                            if let Some(current) = current {
-                                answer["current"] = current.0;
-                            }
-                            if let Some(id) = change.added {
-                                answer["id"] = json!(id);
-                            }
-                            answer
+                Ok(intent) => match sequence.edit(intent) {
+                    Ok(change) => {
+                        let mut answer = json!({ "applied": change.applied });
+                        if inverse {
+                            answer["forward"] = payload(&change.forward).0;
+                            answer["current"] = payload(&change.backward).0;
                         }
-                        Err(error) => json!({ "error": error }),
+                        if let Some(id) = change.added {
+                            answer["id"] = json!(id);
+                        }
+                        answer
                     }
-                }
+                    Err(error) => json!({ "error": error }),
+                },
                 Err(error) => json!({"error": format!("not an edit of a sequence: {error}")}),
             }
         }
@@ -1605,6 +1920,8 @@ pub fn channel_of(keys: &Map<String, Value>) -> i64 {
     keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64
 }
 
+pub mod amend;
+pub use amend::Amendment;
 pub mod articulation;
 pub mod format;
 pub use format::Format;

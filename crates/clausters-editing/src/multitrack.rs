@@ -119,18 +119,19 @@ pub trait Buffers {
     /// exists to prevent.
     fn source(&self, bufnum: i64) -> Option<SourceId>;
 
-    /// **The event sequence `source` is**, when it is one this caller holds --
+    /// **The event sequence `source` is, placed on its own axis**
+    /// ([`crate::notes_playback::placed`]), when it is one this caller holds --
     /// a notes region's source -- as it stands now. Defaulted to none: a
     /// caller that holds no sequence states none, and a box over one it does
     /// not hold draws empty.
-    fn sequence(&self, _source: SourceId) -> Option<clausters_document::EventSequence> {
+    fn placed(&self, _source: SourceId) -> Option<crate::notes_playback::Placement> {
         None
     }
 
-    /// Whether `source` is a [`sequence`](Self::sequence) this caller holds,
-    /// where it can say so without making a copy of it.
+    /// Whether `source` is a sequence this caller holds, where it can say so
+    /// without [placing](Self::placed) it.
     fn holds_sequence(&self, source: SourceId) -> bool {
-        self.sequence(source).is_some()
+        self.placed(source).is_some()
     }
 
     /// **The segments a source is made of**, when it is a join this caller
@@ -1282,7 +1283,7 @@ pub fn placed_notes(
         let silent = box_.muted || track.is_none_or(|t| nodes::track_mute(multitrack, t) > 0.0);
         // **the track's instrument plays the notes that name none of their own**
         let instrument = track.and_then(|t| t.instrument.clone());
-        let Some(sequence) = box_.source.and_then(|s| sources.sequence(s)) else {
+        let Some(placement) = box_.source.and_then(|s| sources.placed(s)) else {
             continue;
         };
         // a box of notes plays its notes forwards: what a reverse turns is a
@@ -1294,7 +1295,6 @@ pub fn placed_notes(
         };
         let (position, length) = (box_.position.0, box_.length.0);
         let scope = box_.region.0.to_string();
-        let placement = crate::notes_playback::placed(&sequence);
         for event in placement.events {
             if silent && Type::of(&event.keys) != Type::Note {
                 continue;
@@ -1382,12 +1382,12 @@ fn notes_of(boxes: &[picture::Box], look: &Look<'_>) -> Vec<Value> {
     let domain = crate::notes::YDomain::midi();
     let mut out = Vec::new();
     for box_ in boxes {
-        let Some(sequence) = box_.source.and_then(|s| look.sources.sequence(s)) else {
+        let Some(placement) = box_.source.and_then(|s| look.sources.placed(s)) else {
             continue;
         };
         let rate = look.source_rate(box_.source);
         let name = box_.region.0.to_string();
-        for event in crate::notes_playback::placed(&sequence).events {
+        for event in placement.events {
             let keys = event.keys;
             let Some(pitch) = domain.value(&keys) else {
                 continue;
@@ -2053,8 +2053,8 @@ mod tests {
             fn source(&self, _bufnum: i64) -> Option<SourceId> {
                 None
             }
-            fn sequence(&self, source: SourceId) -> Option<clausters_document::EventSequence> {
-                (source == self.0).then(|| self.1.clone())
+            fn placed(&self, source: SourceId) -> Option<crate::notes_playback::Placement> {
+                (source == self.0).then(|| crate::notes_playback::placed(&self.1))
             }
         }
         let source = SourceId(9);
@@ -2140,8 +2140,8 @@ mod tests {
             fn source(&self, _bufnum: i64) -> Option<SourceId> {
                 None
             }
-            fn sequence(&self, source: SourceId) -> Option<clausters_document::EventSequence> {
-                (source == self.0).then(|| self.1.clone())
+            fn placed(&self, source: SourceId) -> Option<crate::notes_playback::Placement> {
+                (source == self.0).then(|| crate::notes_playback::placed(&self.1))
             }
         }
         let source = SourceId(9);

@@ -20,7 +20,7 @@
 use serde_json::{Value, json};
 
 use clausters_core::events::event::render::Type;
-use clausters_document::events::{CurveKind, EventSequence, EventsIntent};
+use clausters_document::events::{CurveKind, EventSequence, EventsIntent, amend};
 use clausters_document::multitrack::Automation;
 use clausters_document::{Beat, NodeId, Opaque, Point};
 
@@ -98,7 +98,7 @@ pub fn intake(sequence: &EventSequence, tag: &str, values: &[Value], editing: &E
     let notes: Vec<_> = ids
         .iter()
         .filter_map(|id| sequence.get(*id))
-        .filter(|e| Type::of(&e.keys()) == Type::Note)
+        .filter(|e| Type::of(e.keys()) == Type::Note)
         .collect();
     if tag.starts_with("curve_") {
         let channel = editing.channel.map_or_else(
@@ -141,8 +141,8 @@ pub fn intake(sequence: &EventSequence, tag: &str, values: &[Value], editing: &E
     if wanting.is_empty() {
         return Intake::refused("every selected note has that curve already");
     }
-    // **one entry for every note**: the curves added to a copy, which the
-    // edit puts in place whole
+    // **one entry for every note**: the curves added to a copy, and the edit
+    // what tells the two apart
     let mut after = sequence.clone();
     for id in wanting {
         let intent = EventsIntent::EventAutomation {
@@ -153,9 +153,7 @@ pub fn intake(sequence: &EventSequence, tag: &str, values: &[Value], editing: &E
             return Intake::refused(why);
         }
     }
-    let intent = EventsIntent::Restore {
-        sequence: Box::new(after),
-    };
+    let intent = amend::between(sequence, &after).0;
     Intake::edit(json!(intent), "add a curve")
 }
 

@@ -261,6 +261,12 @@ impl MultitrackEditor {
         conversation::answer(0, version, None, corrections)
     }
 
+    /// Whether a source of the multitrack is `sequence`.
+    pub(crate) fn has_sequence(&self, sequence: &crate::notes::Shared) -> bool {
+        let mut held = self.doc.sequences.values();
+        held.any(|held| std::sync::Arc::ptr_eq(held, sequence))
+    }
+
     /// **What the window is told of an edit of `sequence`** made in a roll or a
     /// page: the notes its boxes draw, or `None` where no source of the
     /// multitrack is that sequence.
@@ -269,11 +275,7 @@ impl MultitrackEditor {
         sequence: &crate::notes::Shared,
         version: i64,
     ) -> Option<Answer> {
-        let held = self.doc.sequences.values();
-        let widget = self.widget.filter(|_| {
-            held.into_iter()
-                .any(|held| std::sync::Arc::ptr_eq(held, sequence))
-        })?;
+        let widget = self.widget.filter(|_| self.has_sequence(sequence))?;
         if self.has_document() && !self.observes_document() {
             return Some(Answer::Silent);
         }

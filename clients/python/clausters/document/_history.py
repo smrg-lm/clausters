@@ -92,7 +92,7 @@ class Editing:
         #: windows want *one* redraw, not two.
         self._depth = 0
         self._changed = False
-        #: ``id(structure) -> [depth, before, changed]`` -- the ``with
+        #: ``id(structure) -> [depth, legs]`` -- the ``with
         #: history(label)`` blocks open over a structure: one entry, recorded
         #: when the outermost closes.
         self._blocks: dict = {}
@@ -252,29 +252,19 @@ class Editing:
         structure's door answers."""
         block = self._blocks.get(id(structure))
         with self.turn(None):
-            if self._applying:
-                answer = structure._apply(intent, inverse=False)
-                if answer.get("applied"):
-                    self.changed()
-                return answer
-            if block is not None and block[3] is None:
-                # A block over a structure that is restored whole: its state
-                # before and after are the entry.
-                answer = structure._apply(intent, inverse=False)
-                if answer.get("applied"):
-                    block[2] = True
-                    self.changed()
-                return answer
-            answer = structure._apply(intent, inverse=True)
+            records = not self._applying
+            answer = structure._apply(intent, inverse=records)
             if answer.get("applied"):
-                leg = {"structure": self._script_identity(structure),
-                       "forward": {"edit": structure._forward(intent, answer)},
-                       "backward": answer["current"]}
-                if block is not None:
-                    block[2] = True
-                    block[3].append(leg)
-                else:
-                    self.record([leg], label=label)
+                if records:
+                    # a door that mints identities answers the edit that
+                    # makes it again; any other's intent names them already
+                    leg = {"structure": self._script_identity(structure),
+                           "forward": {"edit": answer.get("forward", intent)},
+                           "backward": answer["current"]}
+                    if block is not None:
+                        block[1].append(leg)
+                    else:
+                        self.record([leg], label=label)
                 self.changed()
             return answer
 
@@ -284,10 +274,8 @@ class Editing:
         entry, called ``label``, and one turn. Blocks nest: an inner one is
         part of the outer.
 
-        A structure that can be **restored whole** (a sequence) is recorded as
-        its state before and after; one that cannot (a multitrack, whose
-        vocabulary states its parts) as the edits made, in order, which an
-        undo walks back in reverse."""
+        It is recorded as the edits made, in order, which an undo walks back
+        in reverse."""
         key = id(structure)
         block = self._blocks.get(key)
         if block is not None:
@@ -297,9 +285,7 @@ class Editing:
             finally:
                 block[0] -= 1
             return
-        restore = getattr(structure, "_restore", None)
-        before = restore() if restore is not None else None
-        self._blocks[key] = block = [1, before, False, None if restore is not None else []]
+        self._blocks[key] = block = [1, []]
         # Recorded inside the turn, so the views are told the version the
         # entry moved to rather than the one before it.
         with self.turn(None):
@@ -307,12 +293,8 @@ class Editing:
                 yield
             finally:
                 del self._blocks[key]
-                if block[2] and block[3] is None:
-                    self.record([{"structure": self._script_identity(structure),
-                                  "forward": {"edit": structure._restore()},
-                                  "backward": block[1]}], label=label)
-                elif block[2]:
-                    self.record(block[3], label=label)
+                if block[1]:
+                    self.record(block[1], label=label)
 
     def identity(self, structure, domain: str, applier=None) -> int:
         """This structure's identity in the order, joining it as an **external

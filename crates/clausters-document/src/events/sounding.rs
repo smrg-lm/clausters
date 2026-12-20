@@ -124,7 +124,7 @@ pub fn pitch_runs(sequence: &EventSequence) -> Vec<PitchRun> {
     let mut joins: BTreeMap<u64, u64> = BTreeMap::new();
     for event in &sequence.events {
         let keys = event.keys();
-        if Type::of(&keys) != Type::Note {
+        if Type::of(keys) != Type::Note {
             continue;
         }
         let channel = keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64;
@@ -141,8 +141,8 @@ pub fn pitch_runs(sequence: &EventSequence) -> Vec<PitchRun> {
             Sounding {
                 id: event.id,
                 at,
-                end: at + render::sustain_of(&keys).max(0.0),
-                midi: render::pitch_of(&keys).midinote(&render::scale_of(&keys)),
+                end: at + render::sustain_of(keys).max(0.0),
+                midi: render::pitch_of(keys).midinote(&render::scale_of(keys)),
                 own: first_bend(&event.automation),
                 channel: first_bend(reaching),
             },

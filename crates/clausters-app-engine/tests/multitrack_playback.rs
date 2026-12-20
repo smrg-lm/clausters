@@ -428,7 +428,7 @@ fn a_note_in_a_box(
         }],
         curves: Vec::new(),
     };
-    let steps = playback.notes(&placed, &mut ids).unwrap();
+    let steps = playback.notes(placed.clone(), &mut ids).unwrap();
     run(&mut s, steps);
     let steps = playback.play(false, View::default());
     run(&mut s, steps);

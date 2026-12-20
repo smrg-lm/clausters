@@ -82,7 +82,7 @@ mod gated {
     use clausters_core::events::event::render::{self, Type};
     use clausters_document::events::articulation;
     use clausters_document::events::reading::Transcription;
-    use clausters_document::events::{Event, EventSequence, EventsIntent, Polyphony};
+    use clausters_document::events::{Event, EventSequence, EventsIntent, Polyphony, amend};
     use clausters_document::{Beat, Opaque};
     use clausters_notation::{Interpretation, Pitch, default_interpretation};
 
@@ -131,9 +131,7 @@ mod gated {
             Ok(realized) => realized,
             Err(why) => return Intake::refused(why),
         };
-        let intent = EventsIntent::Restore {
-            sequence: Box::new(after),
-        };
+        let intent = amend::between(sequence, &after).0;
         Intake::edit(serde_json::to_value(&intent).unwrap_or(Value::Null), label)
     }
 
@@ -238,7 +236,7 @@ mod gated {
     /// else the voice's rank among the voices the sequence writes, as a
     /// render numbers them.
     fn channel_of(sequence: &EventSequence, voice: [usize; 2]) -> i64 {
-        let notes: Vec<Map<String, Value>> = sequence
+        let notes: Vec<&Map<String, Value>> = sequence
             .events
             .iter()
             .map(Event::keys)
@@ -247,7 +245,7 @@ mod gated {
         if let Some(keys) = notes.iter().find(|keys| staff_voice(keys) == voice) {
             return keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0) as i64;
         }
-        let mut voices: BTreeSet<[usize; 2]> = notes.iter().map(staff_voice).collect();
+        let mut voices: BTreeSet<[usize; 2]> = notes.iter().copied().map(staff_voice).collect();
         voices.insert(voice);
         voices.iter().position(|v| *v == voice).unwrap_or(0) as i64
     }
@@ -269,9 +267,9 @@ mod gated {
         let grid = Grid::of(&how);
         let drawn = |event: &Event| {
             let keys = event.keys();
-            domain.value(&keys).is_some()
+            domain.value(keys).is_some()
                 && crate::events::label_of(&event.data.0).is_none()
-                && editing.shows(sequence, &keys)
+                && editing.shows(sequence, keys)
         };
         let mut events: Vec<Event> = sequence
             .events
@@ -280,6 +278,7 @@ mod gated {
             .cloned()
             .collect();
         let flats = flats(sequence, &how);
+        let by_id: BTreeMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
         for sextuple in groups(values, SEXTUPLE) {
             let id = number(&sextuple[0]).max(0.0) as u64;
             let start = number(&sextuple[1]);
@@ -287,13 +286,10 @@ mod gated {
             let at = grid.onset(axis.beat(start));
             let y = number(&sextuple[3]);
             let velocity = number(&sextuple[4]).round();
-            let held = (id != 0)
-                .then(|| sequence.get(id))
-                .flatten()
-                .filter(|e| drawn(e));
+            let held = by_id.get(&id).copied().filter(|e| drawn(e));
             let event = match held {
                 Some(was) => {
-                    let mut keys = was.keys();
+                    let mut keys = was.keys().clone();
                     if domain.value(&keys).is_none_or(|v| (v - y).abs() > 1e-4) {
                         render::set_key(&mut keys, &domain.key, json!(y));
                     }
@@ -356,17 +352,17 @@ mod gated {
         let mut voices: BTreeMap<[usize; 2], Vec<(f64, f64, i64)>> = BTreeMap::new();
         for event in events {
             let keys = event.keys();
-            if Type::of(&keys) != Type::Note {
+            if Type::of(keys) != Type::Note {
                 continue;
             }
             let length = keys
                 .get("dur")
                 .and_then(Value::as_f64)
-                .unwrap_or_else(|| render::sustain_of(&keys));
-            let midi = render::pitch_of(&keys)
-                .midinote(&render::scale_of(&keys))
+                .unwrap_or_else(|| render::sustain_of(keys));
+            let midi = render::pitch_of(keys)
+                .midinote(&render::scale_of(keys))
                 .round() as i64;
-            voices.entry(staff_voice(&keys)).or_default().push((
+            voices.entry(staff_voice(keys)).or_default().push((
                 event.at.0,
                 event.at.0 + length,
                 midi,
@@ -413,7 +409,7 @@ mod gated {
         let mut chosen: Vec<&Event> = sequence
             .events
             .iter()
-            .filter(|e| ids.contains(&e.id) && Type::of(&e.keys()) == Type::Note)
+            .filter(|e| ids.contains(&e.id) && Type::of(e.keys()) == Type::Note)
             .collect();
         if chosen.is_empty() {
             return Err("nothing is selected".into());
@@ -431,12 +427,12 @@ mod gated {
                     .map_or(mark, |(_, name)| name);
                 let all = chosen
                     .iter()
-                    .all(|e| articulations(&e.keys()).iter().any(|m| m == name));
+                    .all(|e| articulations(e.keys()).iter().any(|m| m == name));
                 for id in chosen.iter().map(|e| e.id).collect::<Vec<_>>() {
                     let Some(event) = after.events.iter_mut().find(|e| e.id == id) else {
                         continue;
                     };
-                    let mut keys = event.keys();
+                    let mut keys = event.keys().clone();
                     let mut marks = articulations(&keys);
                     marks.retain(|m| m != name);
                     if !all {
@@ -456,7 +452,7 @@ mod gated {
                     let Some(event) = after.events.iter_mut().find(|e| e.id == id) else {
                         continue;
                     };
-                    let mut keys = event.keys();
+                    let mut keys = event.keys().clone();
                     if all {
                         keys.remove("breath");
                     } else {
@@ -471,7 +467,7 @@ mod gated {
                     let Some(event) = after.events.iter_mut().find(|e| e.id == id) else {
                         continue;
                     };
-                    let mut keys = event.keys();
+                    let mut keys = event.keys().clone();
                     if name == "none" {
                         keys.remove("dynamic");
                     } else {
@@ -548,15 +544,15 @@ mod gated {
                     if gone.contains(&a.id) {
                         continue;
                     }
-                    let mut length = written(&a.keys());
+                    let mut length = written(a.keys());
                     for b in &chosen[i + 1..] {
                         let (ka, kb) = (a.keys(), b.keys());
-                        let same = render::pitch_of(&ka).midinote(&render::scale_of(&ka))
-                            == render::pitch_of(&kb).midinote(&render::scale_of(&kb))
-                            && staff_voice(&ka) == staff_voice(&kb);
+                        let same = render::pitch_of(ka).midinote(&render::scale_of(ka))
+                            == render::pitch_of(kb).midinote(&render::scale_of(kb))
+                            && staff_voice(ka) == staff_voice(kb);
                         if same && !gone.contains(&b.id) && (a.at.0 + length - b.at.0).abs() < 1e-6
                         {
-                            length += written(&kb);
+                            length += written(kb);
                             gone.insert(b.id);
                             pairs.push((a.id, b.id));
                         }

@@ -174,6 +174,7 @@ third column is empty is a concept with one implementation.
 | A parameter a document holds: its name as text, its value read and written, what a link carries of it | `clausters_document::multitrack::parameters` (`Parameter`, `Values`, `with_links`), over the edit `SetParameters` | |
 | A curve sampled into the table it is heard through, and when it is made again | `clausters_document::multitrack::nodes::tabulate`, kept from plan to plan by `multitrack::tables` (`Table`, `Tables`), which compares what a table was made of | |
 | What an edit of a multitrack reaches: the plan, the takes, the notes, the chains, the parts of the picture | `clausters_document::multitrack::reach` (`Reach`), read by the window's corrections and by what sounds it, of an edit as of a step of the history (`editing::reached` in `clausters-apps`); which tracks' boxes and curves, `reach::tracks`, and what moved of them, `clausters_editing::multitrack::traces` before and after and `moved`, which makes whole the props that did; every kind of edit is held against making everything again in `crates/clausters-apps/src/editing/multitrack_operations/tests/reaches.rs` | |
+| What an edit of a sequence changes, and what puts it back | `clausters_document::events::amend` (`between`, `Amendment`), the two directions of every edit (`Change`); what a roll is told of it, `clausters_editing::notes::Projection::moved` against what its window was last told; every kind of edit is held against drawing and sounding everything again in `crates/clausters-apps/src/editing/multitrack_operations/tests/reaches.rs` | |
 | The id an application's parameter has at the host, what it is worth as the host is told it, and which of its gestures is one entry | `clausters_apps::parameters` (`Ids`, `Worth`, `Gestures`), over the history's `Entry::of_gesture`; which ones the multitrack declares and what a gesture on one is, `multitrack::editor::parameters` | |
 | Whether a document is saved over the file it came from | `clausters_apps::kinds::saved_over` (the windows through `FileWindow::own_file`, both clients through the document door's `saved_over`) | |
 | A file of a page's storage, read and written by a path | `clausters_core::platform::files`, one door with three ways behind it: the calling thread waits for the worker that has the storage (the applications' threads), the program gives its own bridge (the offline render), or, on a thread that may wait for nothing (the engine in an AudioWorklet), a copy in memory of its data folders answers (`platform::mirror`), which the page reads first and writes after (`clients/web/src/engine/worklet.ts`, `keep`) | |
@@ -1440,13 +1441,22 @@ in one order; a client is its handler through the application door, and a
 script's multitrack reads and edits the member's while the window is open
 (`handle`, recorded in the same history).
 
-**An edit of a sequence is told to the windows that show it**
-(`Editing::sequence_told`), whoever made it: a roll or a page over it is
-corrected with what it says now, a multitrack with the notes of its boxes over
-it (`MultitrackEditor::sequence_moved`), and any other window hears the version
-alone. The window a script edits through is told as the others are, and none is
-drawn whole. A step of the history over a sequence does not say what it
-reached, and draws every window again (`editing::reached`).
+**An edit of a sequence says what it changed, and is told to the windows that
+show it.** What puts one back, and what a redo makes again, is an *amendment*
+(`EventsIntent::Amend`, `clausters_document::events::amend`): the events that go
+and the ones that stand, each at its place, and of everything beside them what
+differs. An edit of a note is an entry of that note, whatever the sequence
+holds, and its two directions come with the edit (`Change`), so no client works
+out what a redo applies. The edit made, `Editing::sequence_told` corrects every
+window over the sequence, whoever made it and by a step of the history as by a
+gesture: a roll with the lists that differ from what it was last told or a hand
+left it (`NotesEditor::moved`, over `Projection::moved`), a page with what it
+says now, a multitrack with the notes of its boxes over it
+(`MultitrackEditor::sequence_moved`), and any other window with the version
+alone. `Editing::hear_sequence` hands what plays it again: the rolls over it and
+the boxes of it, on the plan the multitrack already made. None is drawn whole,
+and a script's block, left with `record: false`, is told and heard once, by the
+`record` that closes it.
 
 **The page keeps a copy** of what a window holds, since its calls are promises,
 and makes a change there before the window does, by the same function; the copy

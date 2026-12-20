@@ -2960,10 +2960,10 @@ its `version`, which each edit moves in both copies.
 `versioned` is answered with the version of the editing context before it and
 after it, and the page keeps the version its copy is at.
 
-**Why not one in the sequence.** What puts an edit of a sequence back is the
-sequence as it was, whole (`EventsIntent::Restore`), so a version it held
-would go back with each undo and name two different sequences. It would also
-be written in every file and clip that holds one, and make two equal sequences
+**Why not one in the sequence.** What puts an edit of a sequence back may be
+the sequence as it was, whole (`EventsIntent::Restore`, where an edit changed
+most of it), so a version it held would go back with that undo and name two
+different sequences. It would also be written in every file and clip that holds one, and make two equal sequences
 differ where they are compared (what is unsaved, what an edit changed). And a
 sequence is changed by more roads than one: an edit, a page written back, a
 step, a file opened. Each already moves the context's version.
@@ -2971,3 +2971,33 @@ step, a file opened. Each already moves the context's version.
 **Consequence.** The context's version moves for any window, so a change in
 another one between two changes of the page's makes it read the sequence
 once more than it needed. It is never read less than it needs.
+
+## What an edit of a sequence changed is compared, not declared (2026-12-20)
+
+**Context.** An edit of one note cost its whole sequence: its inverse was the
+sequence as it was, its window was corrected with every list of the roll, and a
+step drew every window again. An edit of a multitrack declares what it reaches
+(`Reach`), and the same was the shape to follow here.
+
+**Decision.** An edit of a sequence declares nothing. Its inverse is the
+difference between the sequence before and after it (`events::amend`), which is
+an edit of the same vocabulary; and a roll is told the lists that differ from
+the ones its window has.
+
+**Why.** What a multitrack's edit saves by declaring is making the plan and the
+picture, which cost far more than the edit. A roll's picture is read off the
+sequence in one pass, so reading it and comparing costs what knowing would, and
+one note reaches others by too many roads to state per edit: a join ends another
+note, a curve's lines follow the notes a bend falls on, two notes that start
+together change the order every list by place is in. A declaration is also a
+second statement of what an edit does, which every new edit has to keep true; a
+difference is true by construction, and of any edit, a page written back or a
+script's among them.
+
+**What it needs.** The editor keeps what its window shows, and a hand's report
+is written into it before the comparison, since the roll goes on drawing what
+the hand left. Two numbers are alike within a thousandth of a sample.
+
+**Consequence.** Making the picture still reads every note, and what plays the
+sequence takes its notes whole (`/lane_set`). Both grow with the sequence, at a
+fraction of what they were.

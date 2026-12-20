@@ -13,7 +13,6 @@ use clausters_document::Opaque;
 use clausters_document::events::transcription::{self, Transcription};
 use clausters_document::events::writeback::write_back;
 use clausters_document::events::{self, EventSequence};
-use clausters_document::history::Editable;
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_notation::{
     AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, field_of,
@@ -248,11 +247,11 @@ impl std::fmt::Debug for ScoreEditor {
     }
 }
 
-/// What a score editor is put back to when a step it took part in is refused
-/// elsewhere ([`ScoreEditor::before_step`]).
+/// What puts a score editor back when a step it took part in is refused
+/// elsewhere ([`ScoreEditor::apply_step`]).
 pub(crate) enum Kept {
-    /// The sequence the page is over.
-    Over(clausters_document::EventSequence),
+    /// What puts back the sequence the page is over.
+    Over(Vec<events::EventsIntent>),
     /// The page, as MEI.
     Page(String),
 }
@@ -523,19 +522,16 @@ impl ScoreEditor {
         let after = self.held().sheet().cloned()?;
         let over = self.over.as_mut()?;
         let mut sequence = over.sequence.lock().unwrap_or_else(|e| e.into_inner());
-        let backward = events::payload(&sequence.state());
         let written = write_back(&sequence, &over.items, &over.sheet, &after, &over.interp);
         match written {
             Ok(written) => {
-                *sequence = written.sequence;
+                // what the page changed of it, and no more, is the edit
+                let intent = events::amend::between(&sequence, &written.sequence).0;
+                let change = sequence.edit(intent).ok()?;
                 over.items = written.items;
                 over.sheet = after;
                 over.seen = sequence.clone();
-                Some(Leg {
-                    forward: json!({ "edit": events::payload(&sequence.state()).0 }),
-                    backward: backward.0,
-                    ..Leg::default()
-                })
+                Some(crate::notes::editor::leg_of(&change))
             }
             Err(_) => {
                 drop(sequence);
@@ -1395,25 +1391,35 @@ impl ScoreEditor {
         turn::turn(self, event, version)
     }
 
-    /// **What a history step is put back to** when another structure of the
-    /// same step refuses it: the sequence the page is over, or the page.
-    pub(crate) fn before_step(&self) -> Kept {
-        match &self.over {
-            Some(over) => Kept::Over(
-                over.sequence
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .clone(),
-            ),
-            None => Kept::Page(self.held().mei()),
+    /// **The payloads of a history step**, put back on the score: whether it
+    /// changed, and what puts it back when another structure of the same step
+    /// refuses it ([`put_back`](Self::put_back)).
+    pub(crate) fn apply_step(&mut self, payloads: &[Opaque]) -> (bool, Kept) {
+        // Over a sequence the step is the sequence's, written in its
+        // vocabulary: it is applied there and the page read again.
+        if let Some(over) = &self.over {
+            let (applied, done) = {
+                let mut sequence = over.sequence.lock().unwrap_or_else(|e| e.into_inner());
+                crate::notes::editor::step_of(&mut sequence, payloads)
+            };
+            self.follow();
+            return (applied, Kept::Over(done));
         }
+        let before = Kept::Page(self.held().mei());
+        let mut applied = false;
+        for payload in payloads {
+            applied |= self.load_page(&payload.0);
+        }
+        (applied, before)
     }
 
-    /// Puts back what [`before_step`](Self::before_step) kept.
+    /// Puts back what [`apply_step`](Self::apply_step) did.
     pub(crate) fn put_back(&mut self, kept: Kept) {
         match (kept, &self.over) {
-            (Kept::Over(sequence), Some(over)) => {
-                *over.sequence.lock().unwrap_or_else(|e| e.into_inner()) = sequence;
+            (Kept::Over(done), Some(over)) => {
+                let mut sequence = over.sequence.lock().unwrap_or_else(|e| e.into_inner());
+                crate::notes::editor::step_back(&mut sequence, done);
+                drop(sequence);
                 self.follow();
             }
             (Kept::Page(mei), None) => {
@@ -1426,23 +1432,9 @@ impl ScoreEditor {
         }
     }
 
-    /// **One payload of a history step**, put back on the score: the MEI it
-    /// names, as a step forward (`{"edit": {"mei"}}`) or back (`{"mei"}`).
-    /// Answers whether it changed.
-    pub fn apply(&mut self, payload: &Value) -> bool {
-        // Over a sequence the step is the sequence's, written in its
-        // vocabulary: it is applied there and the page read again.
-        if let Some(over) = &self.over {
-            let payload = payload.get("edit").unwrap_or(payload);
-            let applied = over
-                .sequence
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .apply(&Opaque(payload.clone()))
-                .applied;
-            self.follow();
-            return applied;
-        }
+    /// **The page a payload names** (`{"edit": {"mei"}}`, or `{"mei"}`), loaded:
+    /// whether it is another.
+    fn load_page(&mut self, payload: &Value) -> bool {
         let payload = payload.get("edit").unwrap_or(payload);
         let Some(mei) = payload.get("mei").and_then(Value::as_str) else {
             return false;

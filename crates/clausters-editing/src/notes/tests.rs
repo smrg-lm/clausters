@@ -527,16 +527,13 @@ fn a_monophonic_gesture_shortens_what_it_covers_in_its_line() {
     let after = reported(&s, &values, &mono);
     let second = after.get(by(62)).unwrap();
     assert_eq!(second.at, Beat(1.5), "its onset moves to the new end");
-    assert_eq!(render::sustain_of(&second.keys()), 0.5, "and its end stays");
+    assert_eq!(render::sustain_of(second.keys()), 0.5, "and its end stays");
     assert!(
         second.keys().get("value").is_none(),
         "its written value goes"
     );
     let bass = after.get(by(40)).unwrap();
-    assert_eq!(
-        (bass.at, render::sustain_of(&bass.keys())),
-        (Beat(1.0), 2.0)
-    );
+    assert_eq!((bass.at, render::sustain_of(bass.keys())), (Beat(1.0), 2.0));
     // polyphonically, the two overlap
     let poly = reported(&s, &values, &Editing::default());
     assert_eq!(poly.get(by(62)).unwrap().at, Beat(1.0));
@@ -789,7 +786,7 @@ fn the_pages_marks_are_written_over_the_selection() {
     let short = in_notation(&s, "staccato", &ids[..1], &editing).unwrap();
     assert_eq!(short.events[0].keys()["articulations"], json!(["stacc"]));
     assert!(
-        render::sustain_of(&short.events[0].keys()) < render::sustain_of(&short.events[1].keys()),
+        render::sustain_of(short.events[0].keys()) < render::sustain_of(short.events[1].keys()),
         "and heard short"
     );
     let back = in_notation(&short, "staccato", &ids[..1], &editing).unwrap();
@@ -808,8 +805,8 @@ fn the_pages_marks_are_written_over_the_selection() {
     let breathed = in_notation(&s, "breath", &ids[..1], &editing).unwrap();
     assert_eq!(breathed.events[0].keys()["breath"], json!("breath"));
     assert!(
-        render::sustain_of(&breathed.events[0].keys())
-            < render::sustain_of(&breathed.events[1].keys()),
+        render::sustain_of(breathed.events[0].keys())
+            < render::sustain_of(breathed.events[1].keys()),
         "and heard as the shortened note"
     );
     assert_eq!(
@@ -949,7 +946,7 @@ fn a_transposition_in_midi_mode_moves_the_selection_or_every_note() {
     let s = sequence();
     let midi = |s: &EventSequence, i: usize| {
         let keys = s.events[i].keys();
-        render::pitch_of(&keys).midinote(&render::scale_of(&keys))
+        render::pitch_of(keys).midinote(&render::scale_of(keys))
     };
     let first = s.events[0].id;
     let after = answered(&s, "step_up", &[json!(first)], &Editing::default()).unwrap();
@@ -1086,7 +1083,7 @@ fn a_roll_in_notation_mode_says_how_each_note_is_written() {
 #[test]
 fn a_notes_tint_is_its_voice_its_staff_or_its_part() {
     let mut s = written_line();
-    let mut second = s.events[2].keys();
+    let mut second = s.events[2].keys().clone();
     second.insert("staff".into(), json!(1));
     s.events[2].data = clausters_document::Opaque(Value::Object(second));
     let axis = Axis::constant(1.0);

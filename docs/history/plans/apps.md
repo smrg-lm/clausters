@@ -7017,3 +7017,31 @@ itself, and its last milestone counts what went.
   It lands now by what a verb's edit lands by
   (`MultitrackEditor::apply_by_script`, over the `shown` and `moved_since`
   that `landed` is over too), and the window is told the value's few props.
+
+- ✅ **An edit of one note costs the whole sequence** *(2026-12-20, closing
+  the gui plan's `Y12`)*. An edit of a multitrack costs the tracks it reaches;
+  one of a sequence still costs all of it. Letting go of a note in a roll of
+  50, 500 and 5000 takes 0.6, 5.4 and 71 ms, and its undo 2.5, 8.6 and 73
+  (`the_time_a_note_let_go_of_takes`). What is whole: the inverse, the
+  sequence as it was (`EventsIntent::Restore`); the window's correction, every
+  list of the roll made and said (`notes::correction`); and a step, after
+  which every window is drawn again (`editing::reached`, which knows the reach
+  of a multitrack's edits alone). **The shape to follow** is the multitrack's:
+  an inverse that names what it puts back, what an edit reaches declared on
+  the intent and checked against making everything, and a step that says it.
+  And a script's edit in an open window is two calls in both clients, `apply`
+  and `record`, where a multitrack's is one recorded under its label.
+  **Both a design error and slips of programming.** The design: a sequence had
+  no way to say what an edit changed, so its inverse, its window and its step
+  each said all of it. An edit's two directions are an amendment now
+  (`events::amend`), a report of the roll names the notes it changed, a window
+  is told the lists that differ from what it shows, a step goes to who shows
+  and who plays the sequence, and a script's edit is one call in both clients,
+  whose own copy of the rule of what a redo applies is gone; a block of a
+  script's over an open window is told once and not at each edit. The slips:
+  searches of a list inside a walk of it, in reading a report and in drawing
+  joins; voices worked out for curves no note had; the sequence copied to be
+  read, and the notes copied to be sent. In release, native, for 50, 500 and
+  5000 notes: a note 0.51, 4.6 and 65.5 ms before and 0.28, 1.7 and 15.7
+  after; its undo 2.1, 7.4 and 66.7 before and 0.25, 1.4 and 13.5 after. What
+  puts it back is 175 bytes at any size.

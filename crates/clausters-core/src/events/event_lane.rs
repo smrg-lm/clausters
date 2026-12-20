@@ -25,7 +25,8 @@
 //! the list of the note this one continues: a legato line, which the
 //! destination plays as one held voice.
 
-use serde_json::{Map, Value, json};
+use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
+use serde_json::{Value, json};
 
 use crate::events::event::render::Arg;
 
@@ -100,66 +101,11 @@ pub struct EventLaneData {
 }
 
 impl EventLaneData {
-    /// The data as `/lane_set` carries it.
+    /// The data as `/lane_set` carries it: JSON, written straight to the text,
+    /// since a long sequence's is made again on every edit of it.
     #[must_use]
-    pub fn to_json(&self) -> Value {
-        let mut out = Map::new();
-        if !self.notes.is_empty() {
-            let notes = self.notes.iter().map(|note| {
-                let controls: Map<String, Value> = note
-                    .controls
-                    .iter()
-                    .map(|(name, value)| (name.clone(), json!(value)))
-                    .collect();
-                let release = match note.release {
-                    Release::Gate => "gate",
-                    Release::Free => "free",
-                };
-                let destination = match &note.destination {
-                    EventLaneDestination::Node(node) => json!({"node": node}),
-                    EventLaneDestination::Def(def) => json!(def),
-                    EventLaneDestination::Slot { graph, slot } => {
-                        json!({"graph": graph, "slot": slot})
-                    }
-                };
-                match note.joins {
-                    Some(joins) => {
-                        json!([note.start, note.end, destination, controls, release, joins])
-                    }
-                    None => json!([note.start, note.end, destination, controls, release]),
-                }
-            });
-            out.insert("notes".into(), Value::Array(notes.collect()));
-        }
-        if !self.messages.is_empty() {
-            let messages = self.messages.iter().map(|message| {
-                let mut entry = vec![json!(message.position), json!(message.addr)];
-                entry.extend(message.args.iter().map(|arg| match arg {
-                    Arg::Str(s) => json!(s),
-                    Arg::Int(i) => json!(i),
-                    Arg::Float(f) => json!(f64::from(*f)),
-                }));
-                Value::Array(entry)
-            });
-            out.insert("messages".into(), Value::Array(messages.collect()));
-        }
-        if !self.midi.is_empty() {
-            let midi = self.midi.iter().map(|midi| {
-                let mut entry = vec![json!(midi.position)];
-                entry.extend(midi.bytes.iter().map(|b| json!(b)));
-                Value::Array(entry)
-            });
-            out.insert("midi".into(), Value::Array(midi.collect()));
-        }
-        if !self.ump.is_empty() {
-            let ump = self.ump.iter().map(|packet| {
-                let mut entry = vec![json!(packet.position)];
-                entry.extend(packet.words.iter().map(|w| json!(w)));
-                Value::Array(entry)
-            });
-            out.insert("ump".into(), Value::Array(ump.collect()));
-        }
-        Value::Object(out)
+    pub fn to_text(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| "{}".into())
     }
 
     /// Reads the data `/lane_set` carries.
@@ -338,6 +284,100 @@ impl EventLaneData {
     }
 }
 
+impl Serialize for EventLaneData {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut out = to.serialize_map(None)?;
+        if !self.notes.is_empty() {
+            out.serialize_entry("notes", &self.notes)?;
+        }
+        if !self.messages.is_empty() {
+            out.serialize_entry("messages", &self.messages)?;
+        }
+        if !self.midi.is_empty() {
+            out.serialize_entry("midi", &self.midi)?;
+        }
+        if !self.ump.is_empty() {
+            out.serialize_entry("ump", &self.ump)?;
+        }
+        out.end()
+    }
+}
+
+impl Serialize for EventLaneNote {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut out = to.serialize_seq(None)?;
+        out.serialize_element(&self.start)?;
+        out.serialize_element(&self.end)?;
+        match &self.destination {
+            EventLaneDestination::Node(node) => out.serialize_element(&json!({"node": node})),
+            EventLaneDestination::Def(def) => out.serialize_element(def),
+            EventLaneDestination::Slot { graph, slot } => {
+                out.serialize_element(&json!({"graph": graph, "slot": slot}))
+            }
+        }?;
+        out.serialize_element(&Controls(&self.controls))?;
+        out.serialize_element(match self.release {
+            Release::Gate => "gate",
+            Release::Free => "free",
+        })?;
+        if let Some(joins) = self.joins {
+            out.serialize_element(&joins)?;
+        }
+        out.end()
+    }
+}
+
+/// A note's controls, as the object they are written as.
+struct Controls<'a>(&'a [(String, f64)]);
+
+impl Serialize for Controls<'_> {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        to.collect_map(self.0.iter().map(|(name, value)| (name, value)))
+    }
+}
+
+impl Serialize for EventLaneMessage {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        let mut out = to.serialize_seq(Some(2 + self.args.len()))?;
+        out.serialize_element(&self.position)?;
+        out.serialize_element(&self.addr)?;
+        for arg in &self.args {
+            match arg {
+                Arg::Str(s) => out.serialize_element(s),
+                Arg::Int(i) => out.serialize_element(i),
+                Arg::Float(f) => out.serialize_element(&f64::from(*f)),
+            }?;
+        }
+        out.end()
+    }
+}
+
+/// `[position, value, ...]`.
+fn placed_list<S: Serializer>(
+    to: S,
+    position: u64,
+    values: &[impl Serialize],
+) -> Result<S::Ok, S::Error> {
+    let mut out = to.serialize_seq(Some(1 + values.len()))?;
+    out.serialize_element(&position)?;
+    for value in values {
+        out.serialize_element(value)?;
+    }
+    out.end()
+}
+
+impl Serialize for EventLaneMidi {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        placed_list(to, self.position, &self.bytes)
+    }
+}
+
+impl Serialize for EventLaneUmp {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        placed_list(to, self.position, &self.words)
+    }
+}
+
 /// A position: a finite number >= 0, rounded to a sample.
 fn sample(v: &Value, what: &str) -> Result<u64, String> {
     v.as_f64()
@@ -388,13 +428,13 @@ mod tests {
                 words: vec![0x4090_3C00, 0xFFFF_0000],
             }],
         };
-        let text = data.to_json().to_string();
+        let text = data.to_text();
         assert_eq!(EventLaneData::from_json(text.as_bytes()), Ok(data));
     }
 
     #[test]
     fn an_empty_list_is_not_written_and_an_absent_one_is_empty() {
-        assert_eq!(EventLaneData::default().to_json(), json!({}));
+        assert_eq!(EventLaneData::default().to_text(), "{}");
         assert_eq!(
             EventLaneData::from_json(b"{}"),
             Ok(EventLaneData::default())
@@ -419,7 +459,7 @@ mod node_tests {
         assert_eq!(data.notes[0].destination, EventLaneDestination::Node(42));
         assert_eq!(data.notes[1].joins, Some(0));
         assert_eq!(
-            EventLaneData::from_json(&serde_json::to_vec(&data.to_json()).unwrap()).unwrap(),
+            EventLaneData::from_json(data.to_text().as_bytes()).unwrap(),
             data
         );
     }

@@ -106,8 +106,8 @@ impl EventSequence {
             .enumerate()
             .filter(|(_, e)| {
                 let keys = e.keys();
-                render::Type::of(&keys) == render::Type::Note
-                    && channel.is_none_or(|c| c as i64 == channel_of(&keys))
+                render::Type::of(keys) == render::Type::Note
+                    && channel.is_none_or(|c| c as i64 == channel_of(keys))
             })
             .map(|(i, _)| i)
             .collect();
@@ -165,8 +165,8 @@ impl EventSequence {
         let mut spans: Vec<(usize, f64, f64, Vec<Point<Beat>>)> = Vec::new();
         for (i, event) in self.events.iter().enumerate() {
             let keys = event.keys();
-            if render::Type::of(&keys) != render::Type::Note
-                || channel.is_some_and(|c| c != channel_of(&keys))
+            if render::Type::of(keys) != render::Type::Note
+                || channel.is_some_and(|c| c != channel_of(keys))
             {
                 continue;
             }
@@ -222,7 +222,7 @@ impl EventSequence {
         }
         let channels: Vec<i64> = spans
             .iter()
-            .map(|(i, ..)| channel_of(&self.events[*i].keys()))
+            .map(|(i, ..)| channel_of(self.events[*i].keys()))
             .collect();
         let shared = channel.or_else(|| {
             channels

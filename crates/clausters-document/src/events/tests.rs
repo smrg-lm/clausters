@@ -1134,6 +1134,20 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
                 crate::marker::Said(Beat(0.5), None, None),
             ],
         },
+        EventsIntent::WriteEvents {
+            events: vec![note(4.0, 71)],
+            without: vec![101],
+        },
+        EventsIntent::amend(Amendment {
+            midi: Some(Some(MidiSpec::Midi2)),
+            ..Amendment::of_event(
+                0,
+                Event {
+                    id: 101,
+                    ..note(0.0, 30)
+                },
+            )
+        }),
     ];
     // a performance derived from a page needs the notation layer
     #[cfg(feature = "notation")]
@@ -1170,8 +1184,10 @@ fn every_verb(cc: NodeId, held: NodeId) -> Vec<EventsIntent> {
         EventsIntent::ToNotation { .. } => 20,
         EventsIntent::Split { .. } => 21,
         EventsIntent::Markers { .. } => 22,
+        EventsIntent::WriteEvents { .. } => 23,
+        EventsIntent::Amend(_) => 24,
     };
-    let mut seen = [false; 23];
+    let mut seen = [false; 25];
     seen[19] = cfg!(not(feature = "notation"));
     seen[20] = cfg!(not(feature = "notation"));
     for intent in &all {
@@ -1202,6 +1218,199 @@ fn every_verb_applies_and_inverts_to_the_sequence_it_started_from() {
         // handed out is never handed out again.
         sequence.next_id = before.next_id;
         assert_eq!(sequence, before, "{intent:?}");
+    }
+}
+
+/// `sequence` after `intent`, carried out on all of it, with what it added.
+fn wholly(
+    sequence: &EventSequence,
+    intent: &EventsIntent,
+) -> Result<(EventSequence, Option<u64>), String> {
+    let mut after = sequence.clone();
+    let (added, _) = after.carry_out(intent.clone())?;
+    Ok((after, added))
+}
+
+/// `sequence` with its counter at 0, which no undo winds back.
+fn uncounted(sequence: &EventSequence) -> EventSequence {
+    EventSequence {
+        next_id: 0,
+        ..sequence.clone()
+    }
+}
+
+/// **`intent` made on `sequence` and held against what it is**: as it is
+/// carried out on the whole sequence, put back by what it answers, and made
+/// again by it, each as a history reads them from JSON.
+fn checked(sequence: &mut EventSequence, intent: &EventsIntent) -> Option<Change> {
+    let before = sequence.clone();
+    let whole = wholly(&before, intent);
+    let made = sequence.edit(intent.clone());
+    let change = match (made, whole) {
+        (Ok(change), Ok((after, added))) => {
+            assert_eq!(uncounted(sequence), uncounted(&after), "{intent:?}");
+            assert_eq!(change.added, added, "{intent:?}");
+            change
+        }
+        (Err(a), Err(b)) => {
+            assert_eq!(a, b, "{intent:?}");
+            assert_eq!(uncounted(sequence), uncounted(&before), "{intent:?}");
+            return None;
+        }
+        (a, b) => panic!("{intent:?}: {a:?} and {b:?}"),
+    };
+    let after = sequence.clone();
+    assert_eq!(
+        change.applied,
+        uncounted(&before) != uncounted(&after),
+        "{intent:?}"
+    );
+    let read = |half: &EventsIntent| -> EventsIntent {
+        serde_json::from_str(&payload(half).0.to_string()).unwrap()
+    };
+    for (half, stands) in [
+        (&change.backward, &before),
+        (&change.forward, &after),
+        (&change.forward, &after),
+        (&change.backward, &before),
+    ] {
+        sequence.edit(read(half)).unwrap();
+        assert_eq!(uncounted(sequence), uncounted(stands), "{intent:?}");
+    }
+    *sequence = after;
+    Some(change)
+}
+
+#[test]
+fn every_verb_answers_what_it_changed_and_what_puts_it_back() {
+    let (_, cc, held) = every_verb_fixture();
+    for intent in every_verb(cc, held) {
+        let (mut sequence, _, _) = every_verb_fixture();
+        checked(&mut sequence, &intent).expect("it is made");
+    }
+}
+
+/// **An edit of some notes comes to the same made on them as made on all**,
+/// over many edits one after another: notes that start together, joins that go
+/// stale, chords passed and pastes.
+#[test]
+fn an_edit_of_some_notes_is_that_edit_of_the_sequence() {
+    for seed in 0..40u64 {
+        let mut state = seed * 7919 + 1;
+        let mut pick = |n: u64| {
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (state >> 33) % n
+        };
+        let notes = (0..12).map(|k| note((k / 2) as f64, 60 + k)).collect();
+        let mut sequence = EventSequence::new(notes);
+        match seed % 4 {
+            0 => sequence.midi = Some(MidiSpec::Midi1),
+            1 => {
+                let ids: Vec<u64> = sequence.events.iter().step_by(2).map(|e| e.id).collect();
+                sequence.edit(EventsIntent::Join { ids }).unwrap();
+            }
+            _ => {}
+        }
+        for _ in 0..60 {
+            let held: Vec<u64> = sequence.events.iter().map(|e| e.id).collect();
+            let one = held[pick(held.len() as u64) as usize];
+            let beat = Beat(pick(8) as f64);
+            let written = |sequence: &EventSequence, id: u64, at: Beat, pitch: u64| {
+                let mut event = sequence.get(id).cloned().unwrap();
+                event.at = at;
+                let mut keys = event.keys().clone();
+                keys.insert("midinote".into(), json!(40 + pitch));
+                event.data = Opaque(Value::Object(keys));
+                event
+            };
+            let intent = match pick(9) {
+                0 => EventsIntent::Move { id: one, at: beat },
+                1 if held.len() > 4 => EventsIntent::Remove { id: one },
+                2 => EventsIntent::Add {
+                    event: Event {
+                        id: pick(3) * one,
+                        ..note(beat.0, 50)
+                    },
+                },
+                3 => EventsIntent::Set {
+                    id: one,
+                    key: "velocity".into(),
+                    value: json!(pick(100)),
+                },
+                4 => EventsIntent::EventAutomation {
+                    id: one,
+                    automation: ramp(json!({"pressure": true}), &[(0.0, 0.25)]),
+                },
+                5 => EventsIntent::Remove { id: 9999 },
+                _ => {
+                    let mut events = Vec::new();
+                    for id in &held {
+                        if pick(3) == 0 {
+                            let at = sequence.get(*id).unwrap().at;
+                            let at = if pick(2) == 0 {
+                                at
+                            } else {
+                                Beat(pick(8) as f64)
+                            };
+                            events.push(written(&sequence, *id, at, pick(30)));
+                        }
+                    }
+                    for _ in 0..pick(12) {
+                        events.push(note(pick(8) as f64, 33));
+                    }
+                    let kept = |id: &&u64| events.iter().all(|e| e.id != **id);
+                    let without = held.iter().filter(kept).take(pick(3) as usize);
+                    let without = without.copied().collect();
+                    EventsIntent::WriteEvents { events, without }
+                }
+            };
+            checked(&mut sequence, &intent);
+        }
+    }
+}
+
+/// **What a note moved leaves in a history is that note**, whatever the
+/// sequence holds beside it, and one taken away the note that went on from it
+/// too.
+#[test]
+fn an_edit_of_a_note_names_that_note() {
+    let mut sequence = EventSequence::new((0..500).map(|k| note(k as f64, 60)).collect());
+    let moved = sequence.events[200].id;
+    let edits = [
+        (
+            1,
+            EventsIntent::Move {
+                id: moved,
+                at: Beat(320.5),
+            },
+        ),
+        (
+            1,
+            EventsIntent::Set {
+                id: moved,
+                key: "midinote".into(),
+                value: json!(72),
+            },
+        ),
+        (
+            1,
+            EventsIntent::Join {
+                ids: vec![moved, sequence.events[321].id],
+            },
+        ),
+        (2, EventsIntent::Remove { id: moved }),
+    ];
+    for (named, intent) in edits {
+        let change = checked(&mut sequence, &intent).unwrap();
+        for half in [&change.forward, &change.backward] {
+            let EventsIntent::Amend(amendment) = half else {
+                panic!("{half:?}")
+            };
+            assert_eq!(amendment.events.named().count(), named, "{intent:?}");
+            assert!(payload(half).0.to_string().len() < 600, "{half:?}");
+        }
     }
 }
 
