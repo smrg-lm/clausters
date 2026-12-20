@@ -3897,3 +3897,17 @@ finished work, where a pending item reads as done.
   to the server but the audio plane's events, which edits travel by (a key
   kind there moves `PLUGIN_ABI_VERSION`), and what it does is checked only
   by hand, with a display and real plugins.
+
+- ⬜ **An edit of one note costs the whole sequence** *(2026-12-20, closing
+  the gui plan's `Y12`)*. An edit of a multitrack costs the tracks it reaches;
+  one of a sequence still costs all of it. Letting go of a note in a roll of
+  50, 500 and 5000 takes 0.6, 5.4 and 71 ms, and its undo 2.5, 8.6 and 73
+  (`the_time_a_note_let_go_of_takes`). What is whole: the inverse, the
+  sequence as it was (`EventsIntent::Restore`); the window's correction, every
+  list of the roll made and said (`notes::correction`); and a step, after
+  which every window is drawn again (`editing::reached`, which knows the reach
+  of a multitrack's edits alone). **The shape to follow** is the multitrack's:
+  an inverse that names what it puts back, what an edit reaches declared on
+  the intent and checked against making everything, and a step that says it.
+  And a script's edit in an open window is two calls in both clients, `apply`
+  and `record`, where a multitrack's is one recorded under its label.

@@ -1440,6 +1440,25 @@ in one order; a client is its handler through the application door, and a
 script's multitrack reads and edits the member's while the window is open
 (`handle`, recorded in the same history).
 
+**An edit of a sequence is told to the windows that show it**
+(`Editing::sequence_told`), whoever made it: a roll or a page over it is
+corrected with what it says now, a multitrack with the notes of its boxes over
+it (`MultitrackEditor::sequence_moved`), and any other window hears the version
+alone. The window a script edits through is told as the others are, and none is
+drawn whole. A step of the history over a sequence does not say what it
+reached, and draws every window again (`editing::reached`).
+
+**The page keeps a copy** of what a window holds, since its calls are promises,
+and makes a change there before the window does, by the same function; the copy
+is read again only where the two may differ. A multitrack says so itself: an
+edit is answered with its `version`, which is the copy's where both took the
+same edits. A sequence has no version, and its handle is asked `versioned`: the
+answer carries the editing context's version before the change and after it
+(`{"answer", "from", "version"}`), and a change made on the version the copy is
+at leaves both the same (`SequenceHandler.change`,
+`clients/web/src/gui/editing/events.ts`). What says nothing of what it left, a
+hand's edit or a step, makes the copy read again.
+
 Each multitrack file has an identity of its own, distinct from the window's
 binding generation and conversation version, and a window holds one multitrack
 file at a time. `DocumentState` groups a multitrack's contents, resolved

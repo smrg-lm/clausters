@@ -156,7 +156,7 @@ export abstract class HostedEditor {
      * holds**, and so is read again once nothing waits: after anything but a
      * change of the page's that both took alike. @internal
      */
-    private apart = true;
+    protected apart = true;
     private unlisten: (() => void) | null = null;
     private depth = 0;
     /** The legs of the page's block under way, or `null` outside one. @internal */
@@ -188,6 +188,10 @@ export abstract class HostedEditor {
     protected abstract settle(left: Record<string, unknown> | null, last: boolean): void;
     /** Brings the copy the page holds to the window's. */
     protected abstract catchUp(): Promise<void>;
+    /** The copy the page holds may be other than what the window holds, from something that says nothing of what it left. */
+    protected strayed(): void {
+        this.apart = true;
+    }
     /** A hand moved what the window holds. */
     protected changedByHand(): void {}
 
@@ -262,7 +266,7 @@ export abstract class HostedEditor {
             if (Number(msg.args[0]) !== window) return;
             if (msg.addr === "/gui_app_changed") {
                 this.changedByHand();
-                this.apart = true;
+                this.strayed();
                 this.pending += 1;
                 this.queue = this.queue.then(() => this.followed()).then(() => this.onChange?.());
             } else if (msg.addr === "/gui_app_released" && msg.args.length > 1) {
@@ -274,7 +278,7 @@ export abstract class HostedEditor {
         });
         held.editors.push(this);
         if (take) this.taken();
-        this.apart = true;
+        this.strayed();
         this.pending += 1;
         this.queue = this.queue.then(() => this.followed());
         await this.queue;
@@ -412,6 +416,8 @@ export abstract class HostedEditor {
      * A call the page made, in its order, and the copy brought to the window's
      * once nothing else waits. `alike` reads the answer for whether the window
      * now holds what the page's copy does; without it the copy is read again.
+     * It is handed `null` for a call the window refused, after which the copy
+     * is read again whatever it answers.
      */
     protected send(verb: string, args: Record<string, unknown>, alike?: (answer: any) => boolean): void {
         this.pending += 1;
@@ -420,31 +426,18 @@ export abstract class HostedEditor {
         this.queue = this.queue
             .then(() => host.callApp(window, { do: { verb, ...args } }, null))
             .then((answer) => {
-                if (alike?.(answer) !== true) this.apart = true;
-            })
-            .catch((error: unknown) => {
-                this.apart = true;
+                if (alike?.(answer) !== true) this.strayed();
+            }, (error: unknown) => {
+                alike?.(null);
+                this.strayed();
                 console.warn(`clausters: the window refused a change: ${String(error)}`);
             })
             .then(() => this.followed());
     }
 
-    /**
-     * A change the page's sequence made, `taken` its answer, whose `current`
-     * is the edit that puts it back: an edit of the window's under `label`,
-     * sent after the ones before it -- or, inside an
-     * {@link WindowHistory.entry}, kept for the entry's end.
-     *
-     * @internal
-     */
-    forward(intent: Record<string, unknown>, label: string, taken: { current?: unknown }, applied: Record<string, unknown> = intent): void {
-        this.send("handle", { call: { verb: "apply", intent: applied, inverse: true } });
-        const leg = { forward: intent, backward: taken.current };
-        if (this.legs !== null) {
-            this.legs.push(leg);
-            return;
-        }
-        this.send("handle", { label, call: { verb: "record", legs: [leg] } }, () => true);
+    /** The changes of a page's block, made already, recorded as the one entry `label`. @internal */
+    protected recordLegs(legs: Leg[], label: string): void {
+        this.send("handle", { label, call: { verb: "record", legs } }, () => true);
     }
 
     private async followed(): Promise<void> {
@@ -470,7 +463,7 @@ export abstract class HostedEditor {
      */
     protected async actFollowed(verb: string, args: Record<string, unknown> = {}): Promise<any> {
         const answer = await this.act(verb, args);
-        this.apart = true;
+        this.strayed();
         this.pending += 1;
         await this.followed();
         return answer;
@@ -492,9 +485,7 @@ export abstract class HostedEditor {
                     if (this.depth === 0) {
                         const legs = this.legs ?? [];
                         this.legs = null;
-                        if (legs.length > 0 && !this.closed) {
-                            this.send("handle", { label: this.blockLabel, call: { verb: "record", legs } }, () => true);
-                        }
+                        if (legs.length > 0 && !this.closed) this.recordLegs(legs, this.blockLabel);
                     }
                 }
             },

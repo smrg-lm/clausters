@@ -18,6 +18,7 @@ import { HostedTransport, ScoreEditor, edit } from "../src/gui/editing/index.ts"
 import type { GuiHost } from "../src/gui/host.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
+import { JsEventSequence } from "../src/core/clausters_core_web.js";
 
 const engraver = new URL("../vendor/verovio/verovio.js", import.meta.url);
 const PHRASE = "@clef:G-2\n@timesig:4/4\n@data:4CDEF/ 4GABc'/";
@@ -34,6 +35,9 @@ class FakeHost {
     verbs: string[] = [];
     window: Score | null = null;
     sequence: unknown = null;
+    /** The sequence a page is over, as the window holds it, and what each change moves. */
+    held: JsEventSequence | null = null;
+    version = 1;
     closedHandlers = new Map<number, () => void>();
     open = new Set<number>();
     next = 20;
@@ -48,6 +52,7 @@ class FakeHost {
         this.empty = options.mei === undefined && options.sequence === undefined && options.over === undefined;
         if (!this.empty) this.window = await Score.open(options.mei as string);
         this.sequence = options.sequence ?? this.sequence;
+        if (options.sequence !== undefined) this.held = new JsEventSequence(JSON.stringify(options.sequence));
         this.next += 1;
         this.open.add(this.next);
         return this.next;
@@ -71,7 +76,12 @@ class FakeHost {
             if (doing.call.verb === "apply") return this.window!.apply(doing.call.op);
             return null;
         }
-        if (doing.verb === "handle") return { events: [] };
+        if (doing.verb === "handle") {
+            const from = this.version;
+            if (doing.call.verb !== "state") this.version += 1;
+            const answer = doing.call.verb === "record" ? true : JSON.parse(this.held!.call(JSON.stringify(doing.call)));
+            return doing.versioned === true ? { answer, from, version: this.version } : answer;
+        }
         if (doing.verb === "act") return { changed: doing.call.action !== "refused", refused: doing.call.action === "refused" ? "why" : null };
         if (doing.verb === "save") return { destination: doing.path ?? "/kept.mei" };
         if (doing.verb === "new_file" && this.empty) {
@@ -232,6 +242,25 @@ if (!existsSync(engraver)) {
         await editor.newFile();
         assert.equal(await editor.hasDocument(), true);
         assert.equal(await editor.save("/made.mei"), "/made.mei");
+    });
+
+    test("a page over a sequence takes its changes without reading it again, and the page again", async () => {
+        const host = new FakeHost();
+        const sequence = new EventSequence([[0, new Event({ midinote: 60, dur: 1 })], [1, new Event({ midinote: 62, dur: 1 })]]);
+        const page = await ScoreEditor.over(sequence);
+        await page.open(host.asHost());
+        const reads = (verb: string, called: string) =>
+            host.calls.filter((c) => c.do?.verb === verb && c.do.call?.verb === called).length;
+        const opened = [reads("handle", "state"), reads("page", "mei")];
+        const [first, second] = [...sequence.events] as [any, any];
+        first.set("midinote", 64);
+        second.at = 2;
+        await page.query("history");
+        assert.deepEqual([reads("handle", "state"), reads("page", "mei")], [opened[0], opened[1]! + 1]);
+        assert.deepEqual(sequence.data(), JSON.parse(host.held!.call(JSON.stringify({ verb: "state" }))));
+        assert.equal(await page.move(1), true);
+        assert.equal(reads("handle", "state"), opened[0]! + 1, "an edit of the page changes the sequence");
+        await page.close();
     });
 
     test("a page over a sequence opens beside a roll, and plays on a transport of its own", async () => {

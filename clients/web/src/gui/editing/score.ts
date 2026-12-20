@@ -24,7 +24,7 @@ import type { Interpretation, Transcription } from "../../notation/index.ts";
 import { EventSequence } from "../../seq/sequence.ts";
 import { Held, HostedEditor, HostedTransport } from "./hosted.ts";
 import type { HostedEditorOptions } from "./hosted.ts";
-import { SequenceHandler } from "./events.ts";
+import { SequenceHandler, heldOf } from "./events.ts";
 import { plain } from "./samples.ts";
 
 /** How a score editor is opened. */
@@ -244,6 +244,11 @@ export class ScoreEditor extends SequenceHandler {
             if (typeof answer?.mei === "string") this.#score.holdWritten(answer.mei);
         }
         await this.followSequence();
+    }
+
+    /** The page is read into the score again, which a change of the sequence changes; the sequence is not. */
+    protected override sequenceChanged(): void {
+        if (this.#score !== null) this.apart = true;
     }
 
     /** A change the page's score made, in the page's order. @internal */
@@ -870,7 +875,10 @@ export class ScoreEditor extends SequenceHandler {
         const answer = (await this.act("act", { call: plain(call) })) ?? {};
         this.#refused = answer.refused ?? undefined;
         const changed = answer.changed === true;
-        if (changed) await this.catchUp();
+        if (changed) {
+            if (this.sequence !== null) heldOf(this.sequence).version = null;
+            await this.catchUp();
+        }
         return changed;
     }
 }

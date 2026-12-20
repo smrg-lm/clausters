@@ -190,3 +190,15 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **`multitrack-editor.html` fails once in a while under Firefox**
+  *(2026-12-20, running the pages for the gui plan's `Y12`)*. Two failures,
+  each in a page that passes the rest of the time, on a machine doing little
+  else. **"no /gui_app_reply 1 within 5s"**: the first window of an
+  application did not open in the time `openApp` waits; once in a whole run,
+  and once in twelve runs of the commit before. **"the loop played 11776
+  samples of silence"**: the engine ran out of frames read from the page's
+  storage, once in six runs, and not again in twelve of each commit. **To
+  settle:** what the open waits for when it takes that long (the module
+  compiled, the workers started, or a message lost), and whether the read
+  ahead covers a storage worker that is late, rather than a longer wait.

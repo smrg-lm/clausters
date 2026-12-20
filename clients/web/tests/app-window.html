@@ -217,11 +217,22 @@
         const keys = await gui.edit(notes, { title: "keys" });
         const hertz = await gui.edit(notes, { title: "hertz", yAxis: "hz" });
         const note = notes.events.item(0);
+        // two changes of the page's are taken without reading the sequence again
+        let reads = 0;
+        const { callApp } = keys.host;
+        keys.host.callApp = function (window, call, ...more) {
+          if (call.do?.call?.verb === "state") reads += 1;
+          return callApp.call(this, window, call, ...more);
+        };
+        note.set("midinote", 61);
         note.set("midinote", 62);
+        await keys.undoLabel();
+        if (reads !== 0) throw new Error(`two changes of the page's read the sequence ${reads} times`);
+        delete keys.host.callApp;
         const state = await keys.act("handle", { call: { verb: "state" } });
         if (state.events[0].data.midinote !== 62) throw new Error(`the window has not the change: ${JSON.stringify(state)}`);
         if (!(await hertz.undo())) throw new Error("the other roll walked nothing");
-        if (note.get("midinote") !== 60) throw new Error("the copy did not follow the step");
+        if (note.get("midinote") !== 61) throw new Error("the copy did not follow the step");
         await keys.play(0);
         if (!(await keys.playing()) || (await hertz.playing())) throw new Error("the transports are not one each");
         await keys.stop();

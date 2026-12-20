@@ -383,7 +383,16 @@ impl Editing {
                 }
                 Ok(answer)
             }
-            "handle" => self.sequence_handle(member, roll, action, ids, ran),
+            "handle" => {
+                let from = self.version;
+                let answer = self.sequence_handle(member, roll, action, ids, ran);
+                if action["versioned"] == true {
+                    let version = self.version;
+                    answer.map(|answer| json!({"answer": answer, "from": from, "version": version}))
+                } else {
+                    answer
+                }
+            }
             _ => return None,
         })
     }
@@ -400,23 +409,20 @@ impl Editing {
         serde_json::from_str(&answer).unwrap_or(Value::Null)
     }
 
-    /// The sequence member `member` shows: a roll's, or that of a page opened
-    /// over one.
-    fn shown_sequence(&self, member: MemberId) -> Option<crate::notes::Shared> {
-        match self.member(member) {
-            Some(Member::Notes(editor)) => Some(editor.sequence().clone()),
-            #[cfg(feature = "notation")]
-            Some(Member::Score(editor)) => editor.sequence().cloned(),
-            _ => None,
-        }
-    }
-
     /// **A script's call on the sequence this window has**: `call` is one
     /// verb of the sequence's handle (`clausters_document::events::call_json`),
     /// answered as the handle answers it. A change is applied, heard and
     /// drawn in every window over the sequence; a `record` call (`legs`,
     /// each `{"forward", "backward"}`) makes the changes a script made one
     /// entry, named `label`, of the history its windows walk.
+    ///
+    /// **Asked `versioned`, it is answered with the versions of the windows
+    /// before and after it** (`{"answer", "from", "version"}`): a client that
+    /// keeps a copy of the sequence and makes the same change there has the
+    /// same sequence still where the change was made on the version its copy
+    /// is at, and reads it again only where it was not. The version is the
+    /// windows' and the sequence has none of its own: an undo puts a sequence
+    /// back whole, and one it held would go back with it.
     fn sequence_handle(
         &mut self,
         member: MemberId,
@@ -460,13 +466,13 @@ impl Editing {
         }
         if mutates && answer["applied"] != false {
             self.moved();
-            for corrected in self.corrections(Some(member), None) {
+            // each window is told what moved, this one as the others
+            for corrected in self.sequence_told(&shared, None) {
                 ran.effects
                     .push(effect("echo", json!({"answer": corrected.answer})));
             }
             self.roll_update(member, roll, ids);
             self.sound_rolls(ids);
-            ran.effects.push(effect("resync", json!({})));
             ran.effects.push(effect("notes", json!({})));
             ran.effects.push(self.told_version());
         }

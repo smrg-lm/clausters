@@ -6735,6 +6735,321 @@ every caller of what it replaces.
   and any markers stated closed the card a name was being typed in. The
   patcher keeps its boxes by place, which is the name its protocol gives them.
 
+## Y track, continued: an edit costs what it changes, for every edit
+
+*Opened 2026-12-19, from what the Y track left weak. It builds on "Y track: the
+parameter, one value with many views and writers"
+(above), whose rules and vocabulary hold here.*
+
+**What it is for.** An edit of a value makes again what that value reaches and
+nothing else: a fader's step is one set to the engine and a few props to the
+window (`clausters_document::multitrack::reach::Reach`). Every other edit still
+makes everything: a box moved, a step of the history, a verb. And what an edit
+reaches is declared by hand, intent by intent, with nothing that checks a
+declaration: one that says too little leaves a window or the engine as it was
+before the edit, and only an eye finds it.
+
+**One correction to the archived track.** It says that what is left in a page
+is the client's copy, read whole after each edit. Most of it was an edit of a
+script, which reached everything whatever it changed. Both are fixed
+(`docs/history/plans/apps.md` and `web.md`, "Found by use"), and a level a
+script sets takes the same over any document.
+
+### Order
+
+`Y8` first: it is what makes `Y10` and `Y11` safe. `Y9` second: it says how much
+of `Y11` is worth doing. `Y12` depends on neither.
+
+### The milestones
+
+- ✅ **`Y8`: what an edit says it reaches is checked against making
+  everything.** For each `MultitrackIntent`, over a multitrack that has what
+  it names: the edit lands by the road a hand's and a script's take
+  (`MultitrackEditor::landed`, `apply_by_script`), and what came of it is
+  held against a window drawn whole and a playback synced whole from the same
+  multitrack.
+  - **The window**: every prop the corrections leave a window with, the
+    parameters' values, the panels and the ruler among them, equal to the
+    picture of a fresh one (`resync_all`).
+  - **The engine**: the plan and the instance after the narrow sound equal to
+    those after `Reach::ALL`, and each track's take with them.
+  - **Its inverse** the same, from the state the edit left.
+
+  The list is an exhaustive `match`, so an intent added without its case does
+  not compile. A `SetParameters` runs once for each port a holder of each kind
+  has, since what it reaches is read off the parameter.
+
+  **Done when** every intent passes, and a field of `Reach` turned off by hand
+  in `Reach::of` fails the test that is about it. A difference it finds is a
+  fault, fixed in `Reach::of` or in what reads it, in a commit of its own.
+
+  **As it landed (2026-12-20).** The check is
+  `editing/multitrack_operations/tests/reaches.rs` in `clausters-apps`, over
+  one multitrack that has a thing of each kind and the curves, links, folder
+  and buses by which an edit of one reaches another. A window is kept as a host
+  keeps it, by what it is told and no more, and after each edit and each
+  inverse it is held against `resync_all`'s; the engine's half asks for
+  everything again (`Reach::ALL`) and nothing may be left to make: no op, no
+  take, the same notes.
+  - The roads are a script's, with the engine and the inverses, and a verb's
+    (`edited`), whose window drew nothing either. A hand's own is told only
+    what the hand did not draw, so there is no whole picture to hold it
+    against.
+  - The kinds are not a `match` but the names the intent's own reader gives: an
+    intent added without its case fails the test rather than the build.
+  - Each field was turned off for each kind of edit in turn. Every one that is
+    on and has an effect fails the check. The others on are covered by
+    `picture`, which is all of them together, or, for `plan` in an edit that
+    reaches everything, by the parts beside it.
+
+  It found two faults, each fixed where it was: a script's edit of a linked
+  track did not say it reached the tracks its link carries it to, so their
+  resting curves stood where they were; and the menu's list of effect controls
+  carried the value of each, which no edit of a value refreshed, so a curve
+  asked for could start at an old one. The value is the owner's to read and the
+  list does not say it any more. And two reaches were wider than what they
+  change: a box's curve, its level and its pan made its notes again.
+
+- ✅ **`Y9`: the edits that are not a value, measured.** Only a step of a level
+  has been. Over the session of `the_time_a_step_of_a_level_takes` (eight
+  tracks, fifty regions each, curves on seven), native in release and in a
+  page: a step of a box's move, of its trim and of a note's drag, its let-go,
+  an undo of a level and one of a box, and a verb. And what a window costs at
+  rest, and while a multitrack plays, as a share of one core.
+
+  The measures are `#[ignore]` tests beside that one, so `Y10` and `Y11` are
+  read against the same. Taken on a quiet machine: build first, then the run,
+  alone.
+
+  **Done when** the numbers are in this entry, with what of `Y11` they leave
+  worth doing, and what they do not.
+
+  **As it landed (2026-12-20).** The native measures are
+  `editing/multitrack_operations/tests/costs.rs` in `clausters-apps`. They
+  time the applications alone: the engine takes its orders and plays nothing,
+  no take is read from a disk and no window draws, which a script's edit and
+  an undo leave to the host. Medians in milliseconds, in release; three runs
+  agree within a few hundredths, within half of one on the widest.
+
+  | | 8 tracks of 1 box | 8 of 50 | 80 of 50 |
+  | --- | --- | --- | --- |
+  | a step of a level | 0.19 | 0.29 | 2.25 |
+  | a box moved, let go of | 1.4 | 4.0 | 53 |
+  | a box trimmed, let go of | 1.4 | 4.1 | 56 |
+  | a box moved by a script | 0.08 | 0.23 | 2.9 |
+  | a verb, a box muted | 1.3 | 4.4 | 42 |
+  | undo of a level | 0.87 | 2.0 | 23 |
+  | undo of a box moved | 0.92 | 2.1 | 24 |
+  | *the picture, made once* | 0.26 | 0.94 | 13 |
+  | *the sound, made whole* | 0.07 | 0.21 | 2.8 |
+
+  A note let go of in a roll over a box of 50, 500 and 5000 notes: 2.2, 6.3 and
+  67 ms, and its undo 2.7, 8.3 and 71.
+
+  **A drag has no step to measure here.** A box, an edge and a note follow the
+  hand in the host and are reported once, as it lets go. A step is a frame: the
+  parts of the window it draws take 0.22 ms of the host over 32 tracks of 24
+  boxes, where a whole frame takes 0.40.
+
+  **In a page** under Firefox, the session of 8 tracks of 50, what is asked of
+  the window and the question that waits for it: a level by a script 67 ms, a
+  box by a script 138, a box let go of by a hand 109, an undo of either 113, a
+  verb 100. The question alone is 33, and the rest falls near multiples of it:
+  what a page waits for is turns between its threads, not the work.
+
+  **A window**, as a share of one core, the same session on the screen:
+
+  | | at rest | playing |
+  | --- | --- | --- |
+  | the host: all of it | 15% | 41% |
+  | -- its audio callback | 10% | 21% |
+  | -- its window's thread | 2.6% | 14% |
+  | the page: all of Firefox | 34% | 93% |
+  | -- its audio thread | 23% | 31% |
+  | -- the page's own thread | 5% | 23% |
+
+  At rest the window draws no frame; playing, 60 a second of the live layers
+  alone, at 1.2 ms each. Most of what is spent at rest is the audio engine's,
+  over tracks that play nothing.
+
+  **What it says of `Y10` and `Y11`.**
+  - `Y10` is worth doing as it is written: an undo of a level takes seven times
+    what the level does, and ten on the large session.
+  - Of `Y11`, the picture and what reads the report, and only for a large
+    session: 4 ms once per gesture is not felt, 53 is. Of those 53, the picture
+    made twice is 26 and the report read 11; the sound, the plan and the list of
+    every take included, is 3, so the plan by track and the takes by track are
+    not worth their tables.
+  - The report is read by looking each box up among all of them
+    (`picture::read`, `find_region`): ten times the boxes take 22 times as long.
+  - A list prop that states only some of its boxes is not worth a change of the
+    protocol: what a page waits for is the turns.
+
+  **A correction.** The native figures of a step of a level recorded with `Y7`,
+  2.43 ms before that work and 0.054 after, were taken over an almost empty
+  multitrack: the edit that made the session was refused, for a curve of a mute
+  that did not step, and the test did not look. Over the session it meant to
+  make they are **150 ms and 0.29 ms**. The measures now fail when the session
+  is not made. The page's figures of then were over the right one.
+
+- ✅ **`Y10`: a step of the history says what it reaches.** An undo, a redo
+  and a verb of the window make the plan whole, read every take and draw again
+  every window of the context, over any document
+  (`Editing::corrections(None, None)`, and the calls of `sound` with
+  `Reach::ALL` in `crates/clausters-apps/src/editing/multitrack_runs.rs`). An
+  entry holds the intents it puts back, so it reaches what they reach
+  (`Reach::of` over its legs), and the windows over another structure are told
+  the version alone, as an edit's are.
+
+  What stays whole: a multitrack opened or let go of, an engine that comes
+  back, and an entry holding a leg whose reach is not known.
+
+  **Take care.** A step may cross several structures of the context, and each
+  is corrected for its own legs. `Y8`'s test covers the inverses; here it runs
+  them as steps of the history.
+
+  **Done when** an undo of a level makes no table, reads no take and says
+  nothing of any box, counted as a hand's step is
+  (`a_step_of_a_level_costs_that_level`).
+
+  **As it landed (2026-12-20).** A step gathers what the edits it puts back
+  reach, for each multitrack it goes through (`Stepped::reached`,
+  `editing::reached`), and the window that asks tells and sounds that and no
+  more, whether by its key or by a script's call.
+  - **An undo and a redo of a value** are the value told, one set to the engine,
+    and the version alone to a window over another structure. An open roll does
+    not take its sequence again.
+  - **A step that reaches the picture** draws its window once. It was corrected
+    whole and then asked to draw itself again.
+  - **A step over anything else** (a sequence, a take, a client's own
+    structure) does not say what it reaches of the windows beside it, and is
+    drawn and made whole, as before.
+  - **A call of the window** that reads it or sets how it looks sounds nothing;
+    one that hands it a multitrack, or an edit to apply, still sounds it whole.
+    An automation pass written sounds what its points reach.
+
+  `Y8`'s check runs each edit undone, done again and undone once more as steps
+  of the window's history, and a field of `Reach` turned off fails it.
+
+  One fault, found by writing it in one place: a step over the multitrack asked
+  for by a script in a roll's window moved the multitrack and was not heard.
+
+  **The measure** (`the_time_each_kind_of_edit_takes`, medians in milliseconds):
+
+  | | 8 tracks of 50 | 80 of 50 |
+  | --- | --- | --- |
+  | undo of a level | 2.0, now 0.31 | 23, now 2.6 |
+  | undo of a box moved | 2.1, now 1.8 | 24, now 23 |
+
+  A box moved keeps its one whole picture, which is `Y11`'s. The measure does not
+  count the second one the host asked for, which is gone.
+
+- ✅ **`Y11`: a box moved costs that box.** A move, a trim and a fade change
+  one region, and as the hand lets go the report of every box is read against
+  every box, and the whole picture of the window is made twice to find what
+  moved (`MultitrackEditor::reached`). To reach by: the tracks whose regions
+  moved, and the regions.
+  - **The report** is read with the boxes looked up by their id, once for the
+    list (`picture::read`).
+  - **The picture** of the boxes reached, and what else is made per box at each
+    edit (the names the window was told). A list prop is stated whole on the
+    wire, as it is.
+  - **Not the plan nor the takes by track**: `Y9` measured them at a
+    twentieth of the edit.
+
+  A cut, a join, a track added and what else states the tracks whole stay
+  whole.
+
+  **Depends on** `Y8` and `Y9`. What it works in is
+  `crates/clausters-apps/src/multitrack/editor/landing.rs`.
+
+  **Done when** a box let go of makes the picture of the boxes it moved,
+  what it takes beside reading the report is the same with ten times the
+  tracks, and the number is beside `Y9`'s.
+
+  **As it landed (2026-12-20).** A move, a trim and a fade say they reach the
+  boxes (`Reach::boxes`) and of which tracks (`reach::tracks`); what those
+  tracks' boxes are drawn from is read before the edit and after it, and a prop
+  is made whole only where the two differ (`traces` and `moved`, in
+  `clausters_editing::multitrack`).
+  - **A hand's move says nothing back**, a script's, a verb's and an undo's the
+    boxes, and one that changes a fade the points too. What a parameter is worth
+    is not read again, but for the fields of a box held.
+  - **The report** looks each box up once for the list, as the groups, the
+    crossfades and the policies of overlap and of following do.
+  - **The picture whole**, where it is made, reads the boxes once for every prop
+    of them.
+  - **Whether there is unsaved work** was read by copying the multitrack after
+    each edit: the tracks are compared first, where an edit nearly always is.
+
+  **One behaviour changed.** An edit of one track's boxes writes the crossfades
+  of that track. It read every track's, so a box moved could rewrite a fade on a
+  track nobody touched, where an edit that writes no crossfade had left one
+  behind its overlap.
+
+  `Y8`'s check has the cases this adds (a box past those beside it, past the end
+  of them all, onto another take lane, read from another source, over boxes each
+  list names), with a track's take lanes shown, and fails with any part of the
+  comparison turned off.
+
+  **The measure** (`the_time_each_kind_of_edit_takes`, medians in milliseconds,
+  each before and after on the same machine):
+
+  | | 8 tracks of 50 | 80 of 50 |
+  | --- | --- | --- |
+  | a box moved, let go of | 4.6, now 1.0 | 61, now 8.8 |
+  | a box trimmed, let go of | 4.7, now 1.6 | 63, now 15 |
+  | undo of a box moved | 2.0, now 0.79 | 23, now 6.3 |
+  | a box moved by a script | 0.25, now 0.70 | 3.3, now 5.5 |
+  | *a report read* | 0.51, now 0.49 | 12, now 4.8 |
+
+  Of a box moved on the large session, the report read is 1.0 ms, the edit and
+  its answer 0.23, as on the small one, and the sound 3.2; the rest is the
+  measure's own copy of the report. What a trim adds is the list of every point,
+  stated whole. A script's move took less because it made no picture and asked
+  the host to draw the window again, which the measure does not count; it is
+  told the boxes now.
+
+- ✅ **`Y12`: a roll in a page follows its edits as the multitrack does.** A
+  change a page makes to a sequence open in a window is answered by the whole
+  sequence read again (`SequenceHandler.followSequence`,
+  `clients/web/src/gui/editing/events.ts`) and by the window drawn anew
+  (`Editing::sequence_handle`). The multitrack's answer is the pattern: an
+  edit is answered with what says the two copies are equal
+  (`MultitrackEditor.forward`), and the window is told what moved. A sequence
+  has no version of its own to answer with: whether it gains one, or the
+  editing context's serves, is settled first. The page of a sequence, which
+  follows it by the same method, goes with it.
+
+  **Done when** two edits of a page's read the sequence no time, a hand's
+  edit between them reads it once, and an event moved by a script draws no
+  window whole. Both clients checked, though the Python one keeps no copy.
+
+  **As it landed (2026-12-20).** The sequence gains no version: the editing
+  context's serves (`docs/decisions/apps.md`, "A sequence has no version of
+  its own, and a page follows it by the windows'"). The sequence's handle,
+  asked `versioned`, says the version before the change and after it, and the
+  page keeps the one its copy is at, by sequence and not by window, so two
+  windows over one answer for the same copy. A page of a sequence goes by the
+  same: the sequence is not read again, and the score it is read into is.
+  - **A window is told what moved by what shows the sequence**
+    (`Editing::sequence_told`), a script's edit and a hand's alike: the rolls
+    and pages over it what it says now, a multitrack the notes of its boxes,
+    and every other window the version. Before, a script's drew its own window
+    whole, and either corrected every window of the application whole, the
+    audio editors' among them.
+  - `an_edit_of_a_sequence_tells_who_shows_it` holds each window against one
+    drawn whole after each kind of edit. The counts are the web client's
+    (`gui-notes-editor.test.ts`, `gui-score-editor.test.ts`), and
+    `app-window.html` takes two edits with no read in a real window.
+  - A copy read while a change of the page's was on its way lost that change
+    until the next read. It is not held now, and is read again after it.
+  - The Python client keeps no copy and is as it was.
+  - A note let go of in a roll of 50 over a box, in the session `Y9` measures,
+    goes from 2.2 ms to 0.6: the multitrack is told its notes. Of 5000 it takes
+    what it took, since an edit of a sequence still reads and says all of it:
+    that is the apps plan's, "An edit of one note costs the whole sequence".
+
 ## Future directions: the entries that were done
 
 - ✅ **A list's spectrogram kept beside its peaks** *(named 2026-10-22,

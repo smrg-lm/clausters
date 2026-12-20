@@ -2947,3 +2947,27 @@ being heard through their own strips, a send from one of them would have
 to be rendered or refused, and unfreezing would have to give each back.
 Freezing what it holds keeps every track's routing as it is and reuses
 the one freeze there is.
+
+## A sequence has no version of its own, and a page follows it by the windows' (2026-12-20)
+
+**Context.** A page of the web client holds a copy of the sequence a window
+has open, and changes it before the window does. Two copies that take the same
+changes by the same function stay equal, so the copy has to be read again only
+where the window took something else in between. A multitrack answers that with
+its `version`, which each edit moves in both copies.
+
+**Decision.** A sequence gains no version. A change asked of its handle
+`versioned` is answered with the version of the editing context before it and
+after it, and the page keeps the version its copy is at.
+
+**Why not one in the sequence.** What puts an edit of a sequence back is the
+sequence as it was, whole (`EventsIntent::Restore`), so a version it held
+would go back with each undo and name two different sequences. It would also
+be written in every file and clip that holds one, and make two equal sequences
+differ where they are compared (what is unsaved, what an edit changed). And a
+sequence is changed by more roads than one: an edit, a page written back, a
+step, a file opened. Each already moves the context's version.
+
+**Consequence.** The context's version moves for any window, so a change in
+another one between two changes of the page's makes it read the sequence
+once more than it needed. It is never read less than it needs.

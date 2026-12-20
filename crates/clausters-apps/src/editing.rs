@@ -1516,7 +1516,10 @@ impl Editing {
                 Outcome::Multitrack(o) if !o.reach.picture => Some(structure),
                 _ => None,
             };
-            corrections = self.corrections(Some(member), only);
+            corrections = match self.shown_sequence(member) {
+                Some(shared) => self.sequence_told(&shared, Some(member)),
+                None => self.corrections(Some(member), only),
+            };
         }
         let mut stepped = None;
         if outcome.kind() == Kind::Step {
@@ -1592,7 +1595,10 @@ impl Editing {
         let mut corrections = Vec::new();
         if outcome.changed() {
             self.version = outcome.version();
-            corrections = self.corrections(Some(member), None);
+            corrections = match self.shown_sequence(member) {
+                Some(shared) => self.sequence_told(&shared, Some(member)),
+                None => self.corrections(Some(member), None),
+            };
         }
         let freed = self.release();
         Some(Turned {
@@ -1915,6 +1921,52 @@ impl Editing {
             if answer != Answer::Silent {
                 out.push(Corrected { member, answer });
             }
+        }
+        out
+    }
+}
+
+impl Editing {
+    /// The sequence member `member` shows: a roll's, or that of a page opened
+    /// over one.
+    fn shown_sequence(&self, member: MemberId) -> Option<crate::notes::Shared> {
+        match self.member(member) {
+            Some(Member::Notes(editor)) => Some(editor.sequence().clone()),
+            #[cfg(feature = "notation")]
+            Some(Member::Score(editor)) => editor.sequence().cloned(),
+            _ => None,
+        }
+    }
+
+    /// **What an edit of the sequence `shared` tells every window** but
+    /// `except`'s: those that show it, a roll or a page, what it says now; a
+    /// multitrack with boxes over it, their notes; and any other where the
+    /// version is.
+    fn sequence_told(
+        &mut self,
+        shared: &crate::notes::Shared,
+        except: Option<MemberId>,
+    ) -> Vec<Corrected> {
+        let version = self.version;
+        let mut out = Vec::new();
+        for member in (0..self.seats.len() as MemberId).filter(|id| Some(*id) != except) {
+            let shows = self
+                .shown_sequence(member)
+                .is_some_and(|shown| std::sync::Arc::ptr_eq(&shown, shared));
+            let told = match &mut self.seats[member as usize].member {
+                Member::Notes(editor) if shows => Some(editor.resync_all(version)),
+                #[cfg(feature = "notation")]
+                Member::Score(editor) if shows => Some(editor.resync_all(version)),
+                Member::Multitrack(editor) => editor.sequence_moved(shared, version),
+                _ => None,
+            };
+            let answer = match told {
+                Some(Answer::Silent) => continue,
+                Some(answer) => answer,
+                None if self.member_window(member).is_none() => continue,
+                None => self.at_version(),
+            };
+            out.push(Corrected { member, answer });
         }
         out
     }

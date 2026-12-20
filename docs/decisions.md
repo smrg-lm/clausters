@@ -351,6 +351,7 @@ quoted title lands here, on the link to the entry.
 - [A folder contains, a bus track sums, a link shares (2026-12-11)](decisions/apps.md#a-folder-contains-a-bus-track-sums-a-link-shares-2026-12-11)
 - [A group sums, a folder only holds (2026-12-12)](decisions/apps.md#a-group-sums-a-folder-only-holds-2026-12-12)
 - [A group is frozen by the tracks it holds (2026-12-12)](decisions/apps.md#a-group-is-frozen-by-the-tracks-it-holds-2026-12-12)
+- [A sequence has no version of its own, and a page follows it by the windows' (2026-12-20)](decisions/apps.md#a-sequence-has-no-version-of-its-own-and-a-page-follows-it-by-the-windows-2026-12-20)
 
 ## [Notation](decisions/notation.md)
 

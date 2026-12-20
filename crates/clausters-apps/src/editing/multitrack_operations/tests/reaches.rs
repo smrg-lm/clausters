@@ -491,6 +491,112 @@ fn a_step_of_the_history_reaches_what_its_edits_do() {
     );
 }
 
+/// A roll over `sequence`, drawn by `widget` in the window before it.
+fn roll_over(f: &mut Fixture, key: &str, sequence: crate::notes::Shared, widget: i32) -> MemberId {
+    let opened: Value = serde_json::from_str(&f.editing.open_notes_in(
+        f.member,
+        key,
+        sequence,
+        r#"{"rate": 48000.0}"#,
+    ))
+    .unwrap();
+    let roll = opened["member"].as_u64().unwrap() as MemberId;
+    for call in [
+        json!({"verb": "window", "widget": widget}),
+        json!({"verb": "sync", "window": widget - 1}),
+    ] {
+        call_json(
+            &mut f.editing,
+            &json!({"verb": "member", "member": roll, "call": call}).to_string(),
+        );
+    }
+    roll
+}
+
+/// **An edit of a sequence tells the windows that show it**: the rolls over it
+/// what it says now, the multitrack the notes of its boxes, and a roll over
+/// another sequence the version alone. No window is drawn whole, the one a
+/// script edits through no more than the others.
+#[test]
+fn an_edit_of_a_sequence_tells_who_shows_it() {
+    let mut f = opened();
+    let sequence = f.editor().sequence(SourceId(2)).expect("held").clone();
+    let first = roll_over(&mut f, "sequence:2", sequence.clone(), 180);
+    let second = roll_over(&mut f, "sequence:2", sequence.clone(), 280);
+    let other = roll_over(&mut f, "another", Default::default(), 380);
+    f.editing.sound_again(&[f.member], &mut f.ids);
+    // every window over the sequence, drawn whole
+    let whole = |f: &Fixture| {
+        let mut window = Window::whole(f);
+        for roll in [first, second, other] {
+            let Some(Member::Notes(editor)) = f.editing.member(roll) else {
+                panic!("a roll")
+            };
+            if let Answer::Push { corrections, .. } = editor.resync_all(0) {
+                window.told(&corrections);
+            }
+        }
+        window
+    };
+    let (id, len) = {
+        let held = sequence.lock().unwrap();
+        let mut notes = held.events.iter();
+        let note = notes.find(|e| e.keys().contains_key("midinote"));
+        (note.expect("a note").id, held.events.len())
+    };
+    let mut window = whole(&f);
+    let mut behind = Vec::new();
+    let tempo = clausters_core::timing::tempomap::TempoMap::new(1.5);
+    for intent in [
+        json!({"intent": "move", "id": id, "at": 0.25}),
+        json!({"intent": "set", "id": id, "key": "midinote", "value": 67}),
+        json!({"intent": "add", "event": {"at": 1.0, "data": {"midinote": 70, "dur": 0.5}}}),
+        json!({"intent": "tempo", "tempo_map": tempo}),
+        json!({"intent": "markers", "markers": [[0.5, "a"]]}),
+        json!({"intent": "automation", "automation": {"id": 0, "target": {"control": "amp", "channel": 0},
+               "points": [{"at": 0.0, "value": 0.2}, {"at": 1.0, "value": 0.4}]}}),
+        json!({"intent": "remove", "id": id}),
+    ] {
+        let asked = json!({"verb": "handle", "versioned": true,
+            "call": {"verb": "apply", "intent": intent}});
+        let from = f.editing.version;
+        let ran = f
+            .editing
+            .start(first, &asked, None, &mut f.disk, &mut f.ids);
+        let Some(Ok(answer)) = &ran.end else {
+            panic!("{intent}: {:?}", ran.end)
+        };
+        assert_eq!(answer["answer"]["applied"], true, "{intent}: {answer}");
+        assert_eq!(answer["from"], from);
+        assert_eq!(answer["version"], f.editing.version);
+        assert_ne!(f.editing.version, from, "{intent}");
+        for effect in &ran.effects {
+            assert_ne!(effect["kind"], "resync", "{intent}");
+            let said = effect["answer"]["corrections"].clone();
+            let said = serde_json::from_value::<Vec<Correction>>(said).unwrap_or_default();
+            for correction in &said {
+                assert!(correction.widget < 379, "{intent}: {correction:?}");
+                if correction.widget < 179 {
+                    let props = correction.props.as_object().unwrap();
+                    assert!(props.keys().eq(["notes"]), "{intent}: {props:?}");
+                }
+            }
+            window.told(&said);
+        }
+        for line in window.behind(&whole(&f)) {
+            behind.push(format!("{intent}: {line}"));
+        }
+    }
+    assert!(behind.is_empty(), "behind:\n{}", behind.join("\n"));
+    // and a call with no ask for it is answered as the handle answers
+    let asked = json!({"verb": "handle", "call": {"verb": "len"}});
+    let ran = f
+        .editing
+        .start(first, &asked, None, &mut f.disk, &mut f.ids);
+    // one more and one fewer
+    assert_eq!(ran.end.unwrap().unwrap(), json!({ "len": len }));
+}
+
 /// **A step asked for in a roll's window is heard by the multitrack it goes
 /// through**, and by nothing else: the level put back is one set, and the roll
 /// is told the version alone.
@@ -498,23 +604,7 @@ fn a_step_of_the_history_reaches_what_its_edits_do() {
 fn a_step_from_a_roll_is_heard_by_the_multitrack() {
     let mut f = opened();
     let sequence = f.editor().sequence(SourceId(2)).expect("held").clone();
-    let opened: Value = serde_json::from_str(&f.editing.open_notes_in(
-        f.member,
-        "sequence:2",
-        sequence,
-        r#"{"rate": 48000.0}"#,
-    ))
-    .unwrap();
-    let roll = opened["member"].as_u64().unwrap() as MemberId;
-    for call in [
-        json!({"verb": "window", "widget": 180}),
-        json!({"verb": "sync", "window": 179}),
-    ] {
-        call_json(
-            &mut f.editing,
-            &json!({"verb": "member", "member": roll, "call": call}).to_string(),
-        );
-    }
+    let roll = roll_over(&mut f, "sequence:2", sequence, 180);
     f.editing.sound_again(&[f.member], &mut f.ids);
     for by_script in [false, true] {
         edit(

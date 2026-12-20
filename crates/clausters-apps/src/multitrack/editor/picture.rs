@@ -261,6 +261,32 @@ impl MultitrackEditor {
         conversation::answer(0, version, None, corrections)
     }
 
+    /// **What the window is told of an edit of `sequence`** made in a roll or a
+    /// page: the notes its boxes draw, or `None` where no source of the
+    /// multitrack is that sequence.
+    pub(crate) fn sequence_moved(
+        &self,
+        sequence: &crate::notes::Shared,
+        version: i64,
+    ) -> Option<Answer> {
+        let held = self.doc.sequences.values();
+        let widget = self.widget.filter(|_| {
+            held.into_iter()
+                .any(|held| std::sync::Arc::ptr_eq(held, sequence))
+        })?;
+        if self.has_document() && !self.observes_document() {
+            return Some(Answer::Silent);
+        }
+        let props = self.over_sources(|multitrack, look, lanes| {
+            projection::said(multitrack, look, lanes, &["notes"])
+        });
+        let notes = Correction {
+            widget: i64::from(widget),
+            props: Value::Object(props),
+        };
+        Some(conversation::answer(0, version, None, vec![notes]))
+    }
+
     /// **A name the host minted is answered with the one the multitrack kept.**
     ///
     /// A gesture is normally answered with an acknowledgement alone, because the

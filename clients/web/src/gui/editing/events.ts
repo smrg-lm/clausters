@@ -31,18 +31,36 @@ import { MidiItem } from "../../seq/event.ts";
 import { Timeline } from "../../seq/timeline.ts";
 import type { PlayDestination } from "../../seq/timeline.ts";
 import { Held, HostedEditor, HostedTransport } from "./hosted.ts";
-import type { HostedEditorOptions, RulerUnit } from "./hosted.ts";
+import type { HostedEditorOptions, Leg, RulerUnit } from "./hosted.ts";
 import { Marking, marking } from "./marking.ts";
 import type { End, Pass } from "./playback.ts";
 
+/** Who has a sequence, and which of the window's the page's copy of it is. */
+class HeldSequence extends Held {
+    /**
+     * The version of the windows whose sequence the page's copy is equal to,
+     * or `null` while nothing says it is equal to any.
+     */
+    version: number | null = null;
+    /** The page's changes the window has not answered. */
+    unanswered = 0;
+}
+
+/** A change the window took, with the versions before and after it. */
+interface Versioned {
+    answer: unknown;
+    from: number;
+    version: number;
+}
+
 /** Who has each sequence. */
-const heldSequences = new WeakMap<EventSequence, Held>();
+const heldSequences = new WeakMap<EventSequence, HeldSequence>();
 
 /** Who has `sequence`: made once, per sequence. @internal */
-export function heldOf(sequence: EventSequence): Held {
+export function heldOf(sequence: EventSequence): HeldSequence {
     let held = heldSequences.get(sequence);
     if (held === undefined) {
-        held = new Held();
+        held = new HeldSequence();
         heldSequences.set(sequence, held);
     }
     return held;
@@ -77,7 +95,7 @@ export abstract class SequenceHandler extends HostedEditor {
     /** A window over the sequence went: another answers for it, or, the last gone, it holds what that window left it as. */
     protected letGo(left: Record<string, unknown> | null): void {
         const sequence = this.shown as EventSequence;
-        sequence.window = heldOf(sequence).live();
+        sequence.window = heldOf(sequence).live() as SequenceHandler | null;
         if (sequence.window !== null) return;
         const written = left?.sequence;
         if (written !== null && typeof written === "object") {
@@ -90,12 +108,64 @@ export abstract class SequenceHandler extends HostedEditor {
         return written !== null && typeof written === "object" ? EventSequence.fromData(written) : null;
     }
 
-    /** Brings the sequence the page holds to the window's. */
+    /**
+     * A change the page's sequence made, `taken` its answer, whose `current`
+     * is the edit that puts it back: an edit of the window's under `label`,
+     * sent after the ones before it -- or, inside an
+     * {@link WindowHistory.entry}, kept for the entry's end.
+     *
+     * @internal
+     */
+    forward(intent: Record<string, unknown>, label: string, taken: { current?: unknown }, applied: Record<string, unknown> = intent): void {
+        this.change({ call: { verb: "apply", intent: applied, inverse: true } });
+        const leg = { forward: intent, backward: taken.current };
+        if (this.legs !== null) this.legs.push(leg);
+        else this.recordLegs([leg], label);
+    }
+
+    /** @internal */
+    protected override recordLegs(legs: Leg[], label: string): void {
+        this.change({ label, call: { verb: "record", legs } });
+    }
+
+    /**
+     * A change of the page's the window makes too, by the function the page
+     * made it by: made on the version the page's copy is at, both hold the
+     * same sequence after it, and the copy is not read again.
+     */
+    private change(args: Record<string, unknown>): void {
+        const held = heldOf(this.shown as EventSequence);
+        held.unanswered += 1;
+        this.send("handle", { ...args, versioned: true }, (taken: Versioned | null) => {
+            held.unanswered -= 1;
+            const refused = (taken?.answer as { applied?: boolean } | null | undefined)?.applied === false;
+            if (taken === null || refused || taken.from !== held.version) return false;
+            held.version = taken.version;
+            this.sequenceChanged();
+            return true;
+        });
+    }
+
+    /** The window's sequence took a change of the page's, and the page's copy of it is the window's still. */
+    protected sequenceChanged(): void {}
+
+    protected override strayed(): void {
+        super.strayed();
+        if (this.shown !== null) heldOf(this.shown).version = null;
+    }
+
+    /** Brings the sequence the page holds to the window's, where it may be other. */
     protected async followSequence(): Promise<void> {
         const sequence = this.shown;
         if (sequence === null) return;
-        const state = await this.asked("handle", { call: { verb: "state" } });
-        if (state !== null && typeof state === "object") sequence.holdWritten(state as Record<string, unknown>);
+        const held = heldOf(sequence);
+        if (held.version !== null) return;
+        const read = (await this.asked("handle", { call: { verb: "state" }, versioned: true })) as Versioned;
+        // a change the page made meanwhile is not in what was read, and the
+        // sequence is read again after it: it lands on a version this copy is not at
+        if (held.unanswered > 0 || read.answer === null || typeof read.answer !== "object") return;
+        sequence.holdWritten(read.answer as Record<string, unknown>);
+        held.version = read.version;
     }
 }
 

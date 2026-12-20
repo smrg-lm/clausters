@@ -385,7 +385,10 @@ impl MultitrackEditor {
 
     /// The multitrack, how it is looked at and the tracks whose take lanes
     /// are shown, handed to `f`.
-    fn over_sources<T>(&self, f: impl FnOnce(&Multitrack, &Look<'_>, &[NodeId]) -> T) -> T {
+    pub(super) fn over_sources<T>(
+        &self,
+        f: impl FnOnce(&Multitrack, &Look<'_>, &[NodeId]) -> T,
+    ) -> T {
         // read before the multitrack is held, since it reads it too
         let lanes = self.lanes_shown();
         let table = self.sources_table();

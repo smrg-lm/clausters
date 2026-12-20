@@ -998,6 +998,9 @@ code that keeps it lives.
 - **An edit of boxes changes the tracks it reaches.** A box moved, trimmed
   or faded writes the crossfades of its track, and of the one it went to,
   and no fade on another.
+- **An edit of a sequence corrects the windows that show it**, the rolls and
+  pages over it and the multitracks with a box of it, made by a hand or by a
+  script, and no window over anything else.
 - **A window is found as it was left, and what is kept is declared.** Each
   element names the props of its state that a later run finds
   (`Element::kept`), each window the widgets whose state it keeps

@@ -33,6 +33,8 @@ class FakeHost {
     next = 8;
     selected: number[] = [];
     monophonic = false;
+    /** What every change of the context moves. */
+    version = 1;
     open = new Set<number>();
 
     async openApp(app: string, options: Call = {}): Promise<number> {
@@ -57,12 +59,9 @@ class FakeHost {
         }
         const doing = call.do as Call;
         if (doing.verb === "handle") {
-            const { verb, ...args } = doing.call as Call;
-            if (verb === "record") {
-                this.recorded.push([doing.label, args.legs]);
-                return true;
-            }
-            return JSON.parse(this.held!.call(JSON.stringify({ verb, ...args })));
+            const from = this.version;
+            const answer = this.handled(doing);
+            return doing.versioned === true ? { answer, from, version: this.version } : answer;
         }
         if (doing.verb === "select") {
             this.selected = doing.regions;
@@ -75,6 +74,34 @@ class FakeHost {
         if (doing.verb === "playing") return true;
         if (doing.verb === "save") return { destination: doing.path ?? "/held.clseq" };
         return null;
+    }
+
+    private handled(doing: Call): unknown {
+        const { verb, ...args } = doing.call as Call;
+        if (verb === "record") {
+            this.recorded.push([doing.label, args.legs]);
+            this.version += 1;
+            return true;
+        }
+        if (verb === "apply") this.version += 1;
+        return JSON.parse(this.held!.call(JSON.stringify({ verb, ...args })));
+    }
+
+    /** A hand's edit in every window, which the page is told of `heard`. */
+    byHand(intent: Call, heard = true): void {
+        this.held!.call(JSON.stringify({ verb: "apply", intent }));
+        this.version += 1;
+        if (heard) for (const id of this.open) for (const tell of this.listeners) tell({ addr: "/gui_app_changed", args: [id, this.version] });
+    }
+
+    /** What the window holds. */
+    state(): Call {
+        return JSON.parse(this.held!.call(JSON.stringify({ verb: "state" })));
+    }
+
+    /** How many times the page read the whole sequence. */
+    reads(): number {
+        return this.calls.filter((c) => c.do?.call?.verb === "state").length;
     }
 
     closeWindow(id: number): void {
@@ -193,6 +220,67 @@ test("a page's change is an edit of the window's, under its label, and one entry
     assert.equal((host.recorded[1]![1] as unknown[]).length, 2);
     await editor.close();
     assert.equal(first.get("midinote"), 62, "it holds what the window left");
+});
+
+test("the page's sequence is read again only where the window went elsewhere", async () => {
+    const host = new FakeHost();
+    const sequence = take();
+    const editor = new NotesEditor(sequence);
+    await editor.open(host.asHost());
+    const quiet = async () => { await settled(editor); await new Promise((done) => setTimeout(done, 5)); };
+    await quiet();
+    const opened = host.reads();
+    const [first, second] = [...sequence.events] as [any, any];
+    first.set("midinote", 62);
+    second.at = 1.5;
+    await quiet();
+    (sequence.history as NotesEditor["history"]).entry("both", () => {
+        first.at = 0.5;
+        sequence.events.add(3, new Event({ midinote: 70, dur: 1 }));
+    });
+    await quiet();
+    assert.equal(host.reads(), opened, "both took the same changes");
+    assert.deepEqual(sequence.data(), host.state());
+    // a hand's edit the page has not heard of yet
+    const id = host.state().events[1].id;
+    host.byHand({ intent: "move", id, at: 2 }, false);
+    first.set("midinote", 64);
+    await quiet();
+    assert.equal(host.reads(), opened + 1, "the change landed on another version");
+    assert.deepEqual(sequence.data(), host.state());
+    first.set("midinote", 65);
+    await quiet();
+    assert.equal(host.reads(), opened + 1, "and alike again");
+    // one it is told of, with a change of its own behind it
+    host.byHand({ intent: "move", id, at: 2.5 });
+    first.set("midinote", 66);
+    await quiet();
+    assert.equal(host.reads(), opened + 2, "read once, after both");
+    assert.equal(first.get("midinote"), 66);
+    assert.deepEqual(sequence.data(), host.state());
+    await editor.close();
+});
+
+test("two rolls over a sequence answer for one copy of it", async () => {
+    const host = new FakeHost();
+    const sequence = take();
+    const keys = new NotesEditor(sequence);
+    const hertz = new NotesEditor(sequence, { yAxis: "hz" });
+    await keys.open(host.asHost());
+    await hertz.open(host.asHost());
+    const heard: number[] = [];
+    const first = [...sequence.events][0] as any;
+    for (const editor of [keys, hertz]) editor.onChange = () => heard.push(first.at);
+    host.byHand({ intent: "move", id: host.state().events[0].id, at: 0.5 });
+    await new Promise((done) => setTimeout(done, 5));
+    assert.deepEqual(heard, [0.5, 0.5], "each is told, the copy brought to it");
+    const reads = host.reads();
+    await keys.close();
+    first.at = 0.75;
+    await settled(hertz);
+    assert.equal(host.reads(), reads, "the other answers for it, over the same copy");
+    assert.deepEqual(sequence.data(), host.state());
+    await hertz.close();
 });
 
 test("what is marked is the window's, as the events themselves", async () => {

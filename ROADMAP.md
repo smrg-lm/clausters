@@ -169,9 +169,13 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **The `Y` track, continued: an edit costs what it changes, for every
-  edit** *(`crates/clausters-gui/PLAN.md`, "Y track, continued")*. `Y12` is
-  what is left of it.
+- ⬜ **An edit of one note costs the whole sequence**
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*. What the `Y` track did
+  for the multitrack, for a roll; it is felt in a roll of thousands of notes.
+
+- ⬜ **`multitrack-editor.html` fails once in a while under Firefox**
+  *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
+  one a reader of the page meets.
 
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
