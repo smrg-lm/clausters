@@ -520,7 +520,6 @@ const LIGHT: &[(&str, &str)] = &[
     ("separator", "#e5e5e5"),
     ("trace", "#16a34a"),
     ("trace_bright", "#22c55e"),
-    ("trace_body", "#16a34a59"),
     ("point", "#0a0a0a"),
     ("frame", "#e5e5e5"),
     ("view_field", "#ffffff"),
@@ -871,6 +870,24 @@ mod tests {
             "light amber"
         );
         assert_eq!(t.text_on(t.accent_dim), t.text);
+    }
+
+    /// The measured body is translucent, so one of the envelope's own color
+    /// disappears over it at any alpha: it has to be another ink, and it is
+    /// the same one in both looks.
+    #[test]
+    fn the_measured_body_reads_over_the_envelope_in_both_looks() {
+        for t in [Theme::dark(), Theme::light()] {
+            let body = t.trace_body;
+            for ch in 0..4 {
+                let under = t.series(ch);
+                let shift = (0..3)
+                    .map(|i| ((body[i] - under[i]) * body[3]).abs())
+                    .fold(0.0, f32::max);
+                assert!(shift > 0.15, "channel {ch}: {shift}");
+            }
+        }
+        assert_eq!(Theme::dark().trace_body, Theme::light().trace_body);
     }
 
     #[test]
