@@ -1409,7 +1409,7 @@ of `Y11` is worth doing. `Y12` depends on neither.
 
 ### The milestones
 
-- ⬜ **`Y8`: what an edit says it reaches is checked against making
+- ✅ **`Y8`: what an edit says it reaches is checked against making
   everything.** For each `MultitrackIntent`, over a multitrack that has what
   it names: the edit lands by the road a hand's and a script's take
   (`MultitrackEditor::landed`, `apply_by_script`), and what came of it is
@@ -1429,6 +1429,33 @@ of `Y11` is worth doing. `Y12` depends on neither.
   **Done when** every intent passes, and a field of `Reach` turned off by hand
   in `Reach::of` fails the test that is about it. A difference it finds is a
   fault, fixed in `Reach::of` or in what reads it, in a commit of its own.
+
+  **As it landed (2026-12-20).** The check is
+  `editing/multitrack_operations/tests/reaches.rs` in `clausters-apps`, over
+  one multitrack that has a thing of each kind and the curves, links, folder
+  and buses by which an edit of one reaches another. A window is kept as a host
+  keeps it, by what it is told and no more, and after each edit and each
+  inverse it is held against `resync_all`'s; the engine's half asks for
+  everything again (`Reach::ALL`) and nothing may be left to make: no op, no
+  take, the same notes.
+  - The roads are a script's, with the engine and the inverses, and a verb's
+    (`edited`), whose window drew nothing either. A hand's own is told only
+    what the hand did not draw, so there is no whole picture to hold it
+    against.
+  - The kinds are not a `match` but the names the intent's own reader gives: an
+    intent added without its case fails the test rather than the build.
+  - Each field was turned off for each kind of edit in turn. Every one that is
+    on and has an effect fails the check. The others on are covered by
+    `picture`, which is all of them together, or, for `plan` in an edit that
+    reaches everything, by the parts beside it.
+
+  It found two faults, each fixed where it was: a script's edit of a linked
+  track did not say it reached the tracks its link carries it to, so their
+  resting curves stood where they were; and the menu's list of effect controls
+  carried the value of each, which no edit of a value refreshed, so a curve
+  asked for could start at an old one. The value is the owner's to read and the
+  list does not say it any more. And two reaches were wider than what they
+  change: a box's curve, its level and its pan made its notes again.
 
 - ⬜ **`Y9`: the edits that are not a value, measured.** Only a step of a level
   has been. Over the session of `the_time_a_step_of_a_level_takes` (eight

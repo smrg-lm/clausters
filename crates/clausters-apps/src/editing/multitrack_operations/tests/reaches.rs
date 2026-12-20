@@ -1,0 +1,464 @@
+//! **What an edit says it reaches, checked against making everything**
+//! (`clausters_document::multitrack::reach::Reach`): a window and an engine
+//! told only what each edit reaches hold what they would hold made whole.
+
+use super::*;
+use clausters_document::multitrack::edit::{MultitrackIntent, payload};
+use clausters_document::multitrack::parameters::Parameter;
+use clausters_document::multitrack::{ChainOwner, Multitrack};
+use clausters_editing::conversation::{Answer, Correction};
+use clausters_editing::instance::Op;
+
+/// A window onto source 1, `at` and `length` in seconds.
+fn box_of(id: u64, at: f64, length: f64, start: f64) -> Value {
+    json!({"id": id, "position": at, "length": length,
+        "content": {"fill": "window", "window": {"start": start, "duration": length,
+            "source": {"source": 1, "lifetime": "session", "generation": 0}}}})
+}
+
+/// `value` with the fields of `more` over its own.
+fn with(mut value: Value, more: Value) -> Value {
+    let fields = more.as_object().expect("fields").clone();
+    value.as_object_mut().expect("an object").extend(fields);
+    value
+}
+
+/// A curve over `port` through `points`, drawn.
+fn curve(id: u64, port: &str, points: Value) -> Value {
+    let points: Vec<Value> = points
+        .as_array()
+        .expect("points")
+        .iter()
+        .map(|p| json!({"at": p[0], "value": p[1], "data": {"shape": 1}}))
+        .collect();
+    let target = match port.rsplit_once('/') {
+        Some((owner, port)) => json!({"owner": owner, "port": port}),
+        None => json!({"port": port}),
+    };
+    json!({"id": id, "target": target, "points": points, "visible": true})
+}
+
+/// **A multitrack that has one of each thing an edit names**, and the curves,
+/// the routing and the silences by which an edit of one reaches another.
+fn every_thing() -> Value {
+    let verb = |id: u64| json!({"id": id, "def": "verb", "values": {"room": 0.3}});
+    let faded = json!({"length": 0.05, "shape": 1, "curve": 0.0});
+    json!({
+        "tracks": [
+            {"id": 10, "name": "one", "level": 0.8, "channels": 1,
+             "take_lanes": [
+                {"id": 11, "regions": [
+                    with(box_of(12, 0.0, 0.5, 0.0), json!({"fade_in": faded, "level": 0.7,
+                        "automation": [curve(70, "gain", json!([[0.0, 0.2], [0.5, 0.9]]))],
+                        "effects": [verb(1)]})),
+                    with(box_of(13, 1.0, 0.5, 0.0), json!({"fade_out": faded,
+                        "automation": [curve(71, "gain", json!([])), curve(72, "pan", json!([]))]})),
+                    box_of(16, 2.0, 0.5, 0.0), box_of(17, 2.5, 0.5, 0.5),
+                ]},
+                {"id": 14, "regions": [box_of(15, 0.0, 0.5, 1.0)]}],
+             "automation": [curve(20, "pan", json!([[0.0, -0.5], [4.0, 0.5]])),
+                            curve(21, "gain", json!([])), curve(22, "mute", json!([])),
+                            curve(23, "fx/1/room", json!([])),
+                            curve(24, "send/1/gain", json!([]))],
+             "effects": [verb(1), {"id": 2, "def": "verb", "bypass": true}],
+             "sends": [{"id": 1, "to": 40, "level": 0.5}]},
+            {"id": 30, "name": "notes", "take_lanes": [{"id": 31, "regions": [
+                {"id": 32, "position": 0.0, "length": 1.0,
+                 "automation": [curve(33, "gain", json!([]))], "content": {"fill": "window",
+                    "window": {"start": 0.0, "duration": 1.0,
+                        "source": {"source": 2, "lifetime": "session", "generation": 0}}}}]}]},
+            {"id": 35, "name": "folder", "children": [36], "folder": true},
+            {"id": 36, "name": "inside", "take_lanes": [{"id": 37, "regions": [
+                box_of(38, 0.5, 0.5, 0.0)]}]},
+            {"id": 41, "name": "return", "feed": {"bus": 40}},
+        ],
+        "buses": [{"id": 40, "name": "verb", "channels": 2}],
+        "links": [{"id": 50, "members": [10, 30], "mix": ["gain", "mute", "solo"],
+                   "edit": ["selection"], "relative": true, "active": true}],
+        "master": {"level": 0.9, "effects": [verb(1)],
+                   "automation": [curve(60, "gain", json!([[0.0, 1.0], [4.0, 0.5]])),
+                                  curve(61, "pan", json!([]))]},
+        "markers": [{"id": 80, "at": 1.0, "name": "a"}],
+        "sections": [{"id": 81, "name": "verse", "span": {"start": 0.0, "end": 1.0}}],
+        "snapshots": [],
+        "channels": 2,
+    })
+}
+
+/// **Every parameter of `mt`**, each holder's ports, and a value that is not
+/// the one it has.
+fn every_parameter(mt: &Multitrack) -> Vec<(Parameter, f64)> {
+    let mut holders = vec![ChainOwner::Master];
+    holders.extend(mt.tracks.iter().map(|t| ChainOwner::Track(t.id)));
+    holders.extend(mt.regions().map(|r| ChainOwner::Region(r.id)));
+    let mut out = Vec::new();
+    for holder in holders {
+        for port in ["gain", "pan", "width", "mute"] {
+            out.push(Parameter::strip(holder, port));
+        }
+        for effect in mt.chain(holder).into_iter().flatten() {
+            out.push(Parameter::effect(holder, effect.id, "room"));
+        }
+        if let ChainOwner::Track(id) = holder {
+            for send in &mt.track(id).expect("a track").sends {
+                for port in ["gain", "pan", "mute"] {
+                    out.push(Parameter::send(id, send.id, port));
+                }
+            }
+        }
+    }
+    out.into_iter()
+        .filter(|parameter| mt.holds(parameter))
+        .map(|parameter| {
+            let value = match parameter.target.port.as_str() {
+                "mute" => 1.0 - mt.value_of(&parameter).unwrap_or(0.0),
+                _ => 0.25,
+            };
+            (parameter, value)
+        })
+        .collect()
+}
+
+/// **The edits checked**, one at least of each kind there is, over
+/// [`every_thing`].
+fn every_edit(mt: &Multitrack) -> Vec<Value> {
+    let mut tracks = serde_json::to_value(&mt.tracks).unwrap();
+    tracks[0]["soloed"] = json!(true);
+    let solo = json!({"intent": "settracks", "tracks": tracks});
+    tracks[0]["soloed"] = json!(false);
+    tracks[0]["name"] = json!("renamed");
+    tracks.as_array_mut().unwrap().swap(0, 1);
+    let mut edits = vec![
+        json!({"intent": "seteffects", "owner": {"track": 36}, "effects": [{"id": 1, "def": "echo"}]}),
+        solo,
+        json!({"intent": "settracks", "tracks": tracks}),
+        json!({"intent": "setactivetakelane", "track": 10, "take_lane": 14}),
+        json!({"intent": "settakelane", "take_lane": 14, "regions": [box_of(15, 0.5, 0.2, 0.0)]}),
+        json!({"intent": "placeregion", "region": 12, "track": 36, "take_lane": 37, "position": 1.5}),
+        json!({"intent": "placeregion", "region": 32, "track": 30, "take_lane": 31, "position": 0.5}),
+        json!({"intent": "trimregion", "region": 13, "position": 1.1, "length": 0.3}),
+        json!({"intent": "splitregion", "region": 12, "at": 0.25, "left": 12, "right": 90}),
+        json!({"intent": "joinregions", "regions": [16, 17], "into": 16}),
+        json!({"intent": "faderegion", "region": 12,
+               "fade_out": {"length": 0.1, "shape": 1, "curve": 0.0}}),
+        json!({"intent": "setmarker", "marker": 82, "at": 2.0, "name": "b"}),
+        json!({"intent": "setmarker", "marker": 80, "at": 0.5, "name": "a", "color": "#ff0000"}),
+        json!({"intent": "removemarker", "marker": 80}),
+        json!({"intent": "setrange", "range": "loop", "span": {"start": 0.0, "end": 1.0}}),
+        json!({"intent": "setrange", "range": "punch", "span": {"start": 0.0, "end": 1.0}}),
+        json!({"intent": "settempomap", "tempo": [{"at": 0.0, "tempo": 1.5}]}),
+        json!({"intent": "setmetermap", "meter": [{"at": 0.0, "beats": 3, "unit": 4}]}),
+        json!({"intent": "setdefaults", "defaults":
+               {"fade": {"length": 0.02, "shape": 1, "curve": 0.0}, "crossfade": true}}),
+        json!({"intent": "seteffects", "owner": {"track": 30},
+               "effects": [{"id": 1, "def": "verb", "values": {"room": 0.6}}]}),
+        json!({"intent": "seteffects", "owner": "master", "effects": []}),
+        json!({"intent": "setbuses", "buses": [{"id": 40, "name": "verb", "channels": 1}]}),
+        json!({"intent": "setchannels", "channels": 1}),
+        json!({"intent": "setmaster", "master": {"level": 0.4, "pan": 0.2}}),
+        json!({"intent": "setlinks", "links": []}),
+        json!({"intent": "setsections", "sections":
+               [{"id": 83, "name": "end", "span": {"start": 1.0, "end": 2.0}}]}),
+        json!({"intent": "setsnapshots", "snapshots": [
+            {"id": 84, "name": "mix", "strips": [], "master": {"level": 1.0, "pan": 0.0}}]}),
+    ];
+    for (parameter, value) in every_parameter(mt) {
+        edits.push(json!({"intent": "setparameters",
+                          "values": {parameter.to_string(): value}}));
+    }
+    // the master's are stated with it, whole
+    let of_tracks = mt.tracks.iter().flat_map(|t| &t.automation);
+    let of_regions = mt.regions().flat_map(|r| &r.automation);
+    for curve in of_tracks.chain(of_regions) {
+        // a switch's curve only steps
+        let shape = i32::from(curve.target.0["port"] != "mute");
+        let points = json!([{"at": 0.0, "value": 1.0, "data": {"shape": shape}},
+                            {"at": 0.4, "value": 0.0, "data": {"shape": shape}}]);
+        edits.push(json!({"intent": "setautomation", "automation": curve.id, "points": points}));
+        if !curve.points.is_empty() {
+            edits.push(json!({"intent": "setautomation", "automation": curve.id, "points": []}));
+        }
+        edits.push(json!({"intent": "showautomation", "automation": curve.id, "visible": false}));
+    }
+    edits
+}
+
+/// **A window as it stands from what it was told**: each widget's props, and
+/// what each parameter is worth under its own id, as the host holds them.
+#[derive(Debug, Default, Clone, PartialEq)]
+struct Window(std::collections::BTreeMap<i64, serde_json::Map<String, Value>>);
+
+impl Window {
+    fn told(&mut self, corrections: &[Correction]) {
+        for Correction { widget, props } in corrections {
+            for (key, value) in props.as_object().expect("props") {
+                if key != "params" || !value[0].is_object() {
+                    let shown = self.0.entry(*widget).or_default();
+                    shown.insert(key.clone(), value.clone());
+                    continue;
+                }
+                // the window's parameters: which there are, and each its own
+                let ids: Vec<&Value> = value.as_array().unwrap().iter().map(|p| &p["id"]).collect();
+                let shown = self.0.entry(*widget).or_default();
+                shown.insert("params".into(), json!(ids));
+                for parameter in value.as_array().unwrap() {
+                    let id = parameter["id"].as_i64().expect("an id");
+                    let mut worth = parameter.as_object().unwrap().clone();
+                    worth.retain(|key, _| key != "id" && key != "answers");
+                    self.0.entry(id).or_default().extend(worth);
+                }
+            }
+        }
+    }
+
+    /// The window as everything made again leaves it.
+    fn whole(f: &Fixture) -> Self {
+        let mut window = Self::default();
+        if let Answer::Push { corrections, .. } = f.editor().clone().resync_all(0) {
+            window.told(&corrections);
+        }
+        window
+    }
+
+    /// What it shows that `whole` does not, a line for each.
+    fn behind(&self, whole: &Self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (widget, props) in &whole.0 {
+            for (key, value) in props {
+                let shown = self.0.get(widget).and_then(|props| props.get(key));
+                if shown != Some(value) {
+                    out.push(format!("{widget} {key}: {} for {value}", json!(shown)));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// A window and an engine that hear what each edit of `f` reaches.
+struct Told {
+    window: Window,
+    /// What the lane of notes was last given.
+    lane: Option<String>,
+}
+
+/// The last data of a lane among `ops`.
+fn lane(ops: &[Op]) -> Option<String> {
+    ops.iter().rev().find_map(|op| match op {
+        Op::LaneSet { data, .. } => Some(data.clone()),
+        _ => None,
+    })
+}
+
+impl Told {
+    fn new(f: &mut Fixture) -> Self {
+        OPS.take();
+        f.editing.sound_again(&[f.member], &mut f.ids);
+        Self {
+            window: Window::whole(f),
+            lane: lane(&OPS.take()),
+        }
+    }
+
+    /// **`intent` by a script**: the intent that puts it back.
+    fn lands(&mut self, f: &mut Fixture, intent: &Value) -> Value {
+        OPS.take();
+        let ran = edit(f, intent.clone());
+        let Some(Ok(answer)) = &ran.end else {
+            unreachable!("checked by `edit`")
+        };
+        assert_eq!(answer["applied"], true, "{intent}: {answer}");
+        for effect in &ran.effects {
+            if effect["kind"] == "resync" {
+                self.window = Window::whole(f);
+            }
+            let said = effect["answer"]["corrections"].clone();
+            if let Ok(corrections) = serde_json::from_value::<Vec<Correction>>(said) {
+                self.window.told(&corrections);
+            }
+        }
+        answer["current"].clone()
+    }
+
+    /// **Nothing is left to say and nothing left to make**, `after` an edit:
+    /// what is behind, a line for each.
+    fn behind(&mut self, f: &mut Fixture, after: &str) -> Vec<String> {
+        let mut out = self.window.behind(&Window::whole(f));
+        self.lane = lane(&OPS.take()).or(self.lane.take());
+        TAKES.set(0);
+        f.editing.sound_again(&[f.member], &mut f.ids);
+        let ops = OPS.take();
+        let whole = lane(&ops);
+        if whole.is_some() && whole != self.lane {
+            out.push("the notes: another lane".into());
+        }
+        self.lane = whole.or(self.lane.take());
+        if TAKES.get() != 0 {
+            out.push(format!("the takes: {} read late", TAKES.get()));
+        }
+        for op in ops {
+            if !matches!(op, Op::LaneSet { .. }) {
+                out.push(format!("the engine: {op:?}"));
+            }
+        }
+        out.into_iter()
+            .map(|line| format!("{after}: {}", line.chars().take(300).collect::<String>()))
+            .collect()
+    }
+}
+
+/// [`every_thing`] open in a window whose panels are shown, and heard.
+fn opened() -> Fixture {
+    let mut f = Fixture::at_rate(48_000.0);
+    let mut notes = Source::file("", Lifetime::Session);
+    let mut sequence = clausters_document::EventSequence::from_midi(
+        480,
+        &[
+            (0, vec![0xC0, 5]),
+            (0, vec![0x90, 64, 100]),
+            (240, vec![0x80, 64, 0]),
+        ],
+        &[],
+    )
+    .unwrap();
+    sequence.midi = None;
+    notes.location = clausters_document::file::Location::Events {
+        sequence: Box::new(sequence),
+    };
+    let wave = Source::file("wave.wav", Lifetime::Session);
+    f.open_with("every", vec![(1, wave), (2, notes)]);
+    f.windowed(true);
+    *f.editor().multitrack() = serde_json::from_value(every_thing()).expect("a multitrack");
+    for (seq, panel) in [
+        "mixer",
+        "effects",
+        "inspector",
+        "routing",
+        "links",
+        "sources",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        f.gesture(
+            39,
+            seq as i64 + 1,
+            &format!("toggle_panel:{panel}"),
+            json!([]),
+        );
+    }
+    // two boxes held: what the inspector says of them is where they agree
+    f.gesture(40, 20, "marked", json!(["12", "13"]));
+    let editor = f.editor();
+    let inspector = editor.inspector_corrections();
+    assert!(
+        inspector.iter().any(|c| c.props["enabled"] == true),
+        "boxes held"
+    );
+    assert!(!editor.effects_corrections().is_empty());
+    assert!(!editor.mixer_corrections().is_empty());
+    f
+}
+
+/// **Every kind of edit, and what puts it back, leaves a window and an engine
+/// told only what it reaches as everything made again leaves them.**
+#[test]
+fn what_an_edit_reaches_is_all_it_changes() {
+    let mut f = opened();
+    let mut told = Told::new(&mut f);
+    assert_eq!(told.behind(&mut f, "opened"), Vec::<String>::new());
+    // a def sent since, which the first edit's chain names
+    let mut echo = Engine.defs().swap_remove(0);
+    echo["name"] = json!("echo");
+    DEFS_SENT.with_borrow_mut(|sent| sent.push(echo));
+    let mut kinds = std::collections::BTreeSet::new();
+    let mut behind = Vec::new();
+    let edits = every_edit(&f.editor().multitrack());
+    for intent in edits {
+        kinds.insert(intent["intent"].as_str().unwrap().to_string());
+        let before = serde_json::to_value(&*f.editor().multitrack()).unwrap();
+        let back = told.lands(&mut f, &intent);
+        behind.extend(told.behind(&mut f, &intent.to_string()));
+        if back.is_null() {
+            *f.editor().multitrack() = serde_json::from_value(before).unwrap();
+            told = Told::new(&mut f);
+            continue;
+        }
+        told.lands(&mut f, &back);
+        behind.extend(told.behind(&mut f, &format!("back from {intent}")));
+    }
+    assert!(
+        behind.is_empty(),
+        "{} behind:\n{}",
+        behind.len(),
+        behind.join("\n")
+    );
+    // every kind there is, as its reader names them
+    let unknown = serde_json::from_value::<MultitrackIntent>(json!({"intent": "?"}));
+    let names = unknown.expect_err("no such edit").to_string();
+    for name in names.split('`').skip(3).step_by(2) {
+        assert!(kinds.contains(name), "no edit of kind {name} is checked");
+    }
+}
+
+/// **The same by a verb**, whose window drew nothing either: each edit landed
+/// as a verb's lands, and put back.
+#[test]
+fn what_a_verb_changes_its_window_is_told() {
+    let mut f = opened();
+    let mut behind = Vec::new();
+    let edits = every_edit(&f.editor().multitrack());
+    for intent in edits {
+        let before = f.editor().multitrack().clone();
+        let mut window = Window::whole(&f);
+        let read: MultitrackIntent = serde_json::from_value(intent.clone()).unwrap();
+        let Some(Member::Multitrack(editor)) = f.editing.member_mut(f.member) else {
+            panic!()
+        };
+        let mut out = crate::multitrack::editor::Outcome::default();
+        let (refused, corrections) = editor.edited(vec![payload(&read).0], "edit".into(), &mut out);
+        assert_eq!(refused, None, "{intent}");
+        window.told(&corrections);
+        if let Answer::Push { corrections, .. } = editor.settle(0) {
+            window.told(&corrections);
+        }
+        for line in window.behind(&Window::whole(&f)) {
+            behind.push(format!(
+                "{intent}: {}",
+                line.chars().take(300).collect::<String>()
+            ));
+        }
+        *f.editor().multitrack() = before;
+    }
+    assert!(
+        behind.is_empty(),
+        "{} behind:\n{}",
+        behind.len(),
+        behind.join("\n")
+    );
+}
+
+/// **A curve asked for over an effect's control stands at what the control
+/// is worth**: the effect's value, and the def's where it has none, which the
+/// owner reads from its catalog and the menu does not say.
+#[test]
+fn a_curve_over_a_control_stands_at_its_value() {
+    let mut f = opened();
+    let value = |f: &Fixture, effect: u64, control: &str| -> Option<f64> {
+        let mt = f.editor().multitrack();
+        let chain = &mt.tracks[0].effects;
+        let effect = chain.iter().find(|e| e.id == effect).expect("an effect");
+        effect.values.get(control).copied()
+    };
+    for (seq, port) in [(30, "fx/1/room"), (31, "fx/2/room"), (32, "fx/2/mode")] {
+        f.gesture(40, seq, "curve", json!(["10", port]));
+    }
+    assert_eq!(value(&f, 1, "room"), Some(0.3), "its own");
+    assert_eq!(value(&f, 2, "room"), Some(0.5), "the def's");
+    let mt = f.editor().multitrack().clone();
+    let over = |port: &str| {
+        let target = json!({"owner": "fx/2", "port": port});
+        mt.tracks[0].automation.iter().any(|c| c.target.0 == target)
+    };
+    assert!(over("room") && over("mode"), "each has its curve");
+}

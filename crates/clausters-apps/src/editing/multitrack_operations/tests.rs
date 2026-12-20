@@ -7,6 +7,8 @@ use clausters_document::{Document, Lifetime, file::Source};
 use clausters_editing::apply::{Applier, Endpoint, Medium, Step};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod reaches;
+
 thread_local! {
     /// **Whether the fixture's transport rolls, and where it is**, in
     /// samples: per test, since each runs on a thread of its own.
@@ -22,6 +24,12 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
     /// The states given back to plugin nodes, by node.
     static STATES_LOADED: std::cell::RefCell<Vec<(i32, Vec<u8>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// The defs a test sends beside those the engine has.
+    static DEFS_SENT: std::cell::RefCell<Vec<Value>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -65,11 +73,11 @@ impl HeldEngine for Engine {
     fn rate(&self) -> f64 {
         48_000.0
     }
-    /// A track's take handed over: an import's tracks sound, and the
-    /// fixture plays nothing.
-    fn take(&mut self, _: MemberId, _: &HeldTake, _: &mut IdSpaces) -> Result<Vec<i32>, String> {
+    /// A track's take handed over: a buffer a channel, and the fixture plays
+    /// nothing.
+    fn take(&mut self, _: MemberId, take: &HeldTake, _: &mut IdSpaces) -> Result<Vec<i32>, String> {
         TAKES.set(TAKES.get() + 1);
-        Ok(Vec::new())
+        Ok((0..take.channels as i32).collect())
     }
     fn revision(&self, _: MemberId, _: u64) -> Option<u64> {
         None
@@ -128,6 +136,7 @@ impl HeldEngine for Engine {
                          {"name": "freeze", "default": 0, "min": 0, "max": 1, "step": 1},
                          {"name": "mode", "default": 0, "min": 0, "max": 2, "step": 1,
                           "labels": ["Room", "Hall", "Plate"]}]})];
+        defs.extend(DEFS_SENT.with_borrow(Clone::clone));
         if PLUGIN_HELD.load(Ordering::Relaxed) {
             defs.push(
                 json!({"name": "pverb", "family": "plugin", "kind": "effect",

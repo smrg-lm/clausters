@@ -3455,7 +3455,7 @@ impl MultitrackEditor {
     /// window did not draw -- a verb, a panel's field, a policy -- so the
     /// window is corrected with its whole picture when the edit moved it
     /// ([`landed`](Self::landed)).
-    fn edited(
+    pub(crate) fn edited(
         &mut self,
         payloads: Vec<Value>,
         label: String,
