@@ -183,6 +183,24 @@ pub(crate) trait Docked: Front {
     /// is seen again.
     fn pane_seen(&mut self, def: i32, seen: bool);
 
+    /// Pane `def`'s frame drawn into its texture, if it asked for one.
+    fn pane_frame(&mut self, def: i32);
+
+    /// **What every picture of shell `which` is composed over**, the
+    /// screen's and a capture's alike: each shown pane that asked for a frame
+    /// draws it, and one that did not stands as it was drawn last. So a pane
+    /// the screen would leave undrawn is undrawn in a capture too.
+    fn draw_panes(&mut self, which: Which) {
+        let shown: Vec<i32> = self
+            .shells()
+            .get(which)
+            .map(|s| s.layout.placed().map(|(def, _)| def).collect())
+            .unwrap_or_default();
+        for def in shown {
+            self.pane_frame(def);
+        }
+    }
+
     /// Shell `which`'s window comes forward, with the keyboard.
     fn shell_raise(&self, which: Which);
 

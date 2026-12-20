@@ -94,6 +94,12 @@ impl Docked for WebApp {
         }
     }
 
+    fn pane_frame(&mut self, def: i32) {
+        if self.canvases.get(&def).is_some_and(|s| s.owed.take()) {
+            self.draw(def);
+        }
+    }
+
     fn shell_raise(&self, which: Which) {
         if let Some(canvas) = self
             .shells
@@ -551,18 +557,7 @@ impl WebApp {
     /// it into its texture, then every shown pane is copied into its place
     /// in the surface with the dock's chrome over them.
     fn compose_dock(&mut self, which: Which) {
-        let Some(shown) = self
-            .shells
-            .get(which)
-            .map(|s| s.layout.placed().map(|(def, _)| def).collect::<Vec<_>>())
-        else {
-            return;
-        };
-        for def in shown {
-            if self.canvases.get(&def).is_some_and(|s| s.owed.take()) {
-                self.draw(def);
-            }
-        }
+        self.draw_panes(which);
         let clear = divider_color(&self.host.theme);
         let WebApp {
             shells,
@@ -610,8 +605,8 @@ impl WebApp {
         gpu.present(frame);
     }
 
-    /// **The dock's picture at `path`**: every shown pane drawn into its
-    /// texture, composed with the chrome into a texture of the surface's
+    /// **The dock's picture at `path`**: its panes as [`Docked::draw_panes`]
+    /// leaves them, composed with the chrome into a texture of the surface's
     /// size, and written into the page's storage once the card has it --
     /// answered then.
     fn dock_capture(
@@ -621,20 +616,9 @@ impl WebApp {
         path: String,
         from: ClientId,
     ) -> Result<(), String> {
-        let shown: Vec<i32> = self
-            .shells
-            .get(which)
-            .map(|s| s.layout.placed().map(|(def, _)| def).collect())
-            .unwrap_or_default();
         // a capture is drawn at rest, the panes in it too
         self.still = true;
-        for def in shown {
-            if let Some(slot) = self.canvases.get(&def) {
-                slot.request_redraw();
-                slot.owed.set(false);
-            }
-            self.draw(def);
-        }
+        self.draw_panes(which);
         self.still = false;
         let clear = divider_color(&self.host.theme);
         let host_id = self.id;

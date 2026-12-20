@@ -1615,15 +1615,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **A capture of the dock shows what the screen would not** *(2026-12-19,
-  finding the code editor blank)*. `dock_capture`
-  (`crates/clausters-gui/src/host/gui/dock.rs`) asks every shown pane for a
-  whole frame and draws it, and the screen's `compose_dock` draws the panes
-  that asked for one. So a pane that never asks is blank on the screen and
-  right in every capture, and no test of the front reaches the screen's road.
-  **What it takes:** one way to draw the panes for both, where a headless
-  shell answers its panes' asks as a window's frame does and a capture takes
-  what stands; and a test over a headless dock that states a prop of a pane
-  and captures it, which fails where the pane is not drawn for having asked.
-  A capture is still drawn at rest, its motion settled.

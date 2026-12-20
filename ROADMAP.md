@@ -169,10 +169,6 @@ its plan; the plan is where its acceptance is read.
 
 ### The near work
 
-- ⬜ **A capture of the dock shows what the screen would not**
-  *(`crates/clausters-gui/PLAN.md`, Found by use)*. First, and small: it is
-  what lets a test see that a front draws nothing.
-
 - ⬜ **The `Y` track, continued: an edit costs what it changes, for every
   edit** *(`crates/clausters-gui/PLAN.md`, "Y track, continued")*. In its own
   order, `Y8` to `Y12`: the check of what an edit says it reaches is what

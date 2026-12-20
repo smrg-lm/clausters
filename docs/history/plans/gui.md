@@ -13743,3 +13743,17 @@ module of its own.
   (`Gpu::answerer`). No test nor a capture had seen it, since a capture draws
   every pane whether or not it asked: what the screen shows is checked by
   grabbing the window's pixels.
+
+- ✅ **A capture of the dock shows what the screen would not** *(2026-12-19,
+  finding the code editor blank)*. `dock_capture`
+  (`crates/clausters-gui/src/host/gui/dock.rs`) asks every shown pane for a
+  whole frame and draws it, and the screen's `compose_dock` draws the panes
+  that asked for one. So a pane that never asks is blank on the screen and
+  right in every capture, and no test of the front reaches the screen's road.
+  **Fixed 2026-12-20:** the panes are drawn one way for both
+  (`Docked::draw_panes`, in the native front and in the page's): each shown one
+  that asked for a frame draws it, and one that did not stands as it was. A
+  capture is drawn at rest as before, the panes that draw for it too. A test
+  runs a dock with no screen, states a prop of a pane and holds the pane's
+  place in the capture against the window's own picture; it fails with the
+  fault that left the code editor blank put back.

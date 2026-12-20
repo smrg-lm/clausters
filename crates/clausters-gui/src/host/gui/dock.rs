@@ -87,6 +87,12 @@ impl Docked for App {
         }
     }
 
+    fn pane_frame(&mut self, def: i32) {
+        if self.windows.get(&def).is_some_and(|ws| ws.asked.wanted()) {
+            self.render(def);
+        }
+    }
+
     fn shell_raise(&self, which: Which) {
         if let Some(window) = self.shells.get(which).and_then(|s| s.own.gpu.window()) {
             window.set_minimized(false);
@@ -128,7 +134,10 @@ impl Docked for App {
         path: String,
         _from: ClientId,
     ) -> Result<Option<Value>, String> {
-        self.dock_capture(which, &path)?;
+        let readback = self.dock_picture(which)?;
+        let (width, height, rgba) = readback.pixels();
+        clausters_core::platform::files::write(&path, png::encode_rgba(width, height, &rgba))
+            .map_err(|e| e.to_string())?;
         Ok(Some(json!({ "path": path })))
     }
 
@@ -403,18 +412,7 @@ impl App {
     /// it into its texture, then every shown pane is copied into its place
     /// in the surface with the shell's chrome over them.
     fn compose_dock(&mut self, which: Which) {
-        let Some(shown) = self
-            .shells
-            .get(which)
-            .map(|s| s.layout.placed().map(|(id, _)| id).collect::<Vec<_>>())
-        else {
-            return;
-        };
-        for id in shown {
-            if self.windows.get(&id).is_some_and(|ws| ws.asked.wanted()) {
-                self.render(id);
-            }
-        }
+        self.draw_panes(which);
         let clear = divider_color(&self.host.theme);
         let App {
             shells,
@@ -457,23 +455,12 @@ impl App {
         gpu.present(frame);
     }
 
-    /// **A shell's picture at `path`**: every shown pane drawn into its
-    /// texture, then composed with the chrome into a texture of the
-    /// surface's size, read back and written as a PNG.
-    fn dock_capture(&mut self, which: Which, path: &str) -> Result<(), String> {
-        let shown: Vec<i32> = self
-            .shells
-            .get(which)
-            .map(|s| s.layout.placed().map(|(id, _)| id).collect())
-            .unwrap_or_default();
-        // a capture is drawn at rest, the panes in it too
+    /// **A shell's picture**: its panes as [`Docked::draw_panes`] leaves them,
+    /// composed with the chrome into a texture of the surface's size and read
+    /// back. Drawn at rest, the panes that draw for it too.
+    fn dock_picture(&mut self, which: Which) -> Result<crate::host::frame::Readback, String> {
         self.still = true;
-        for &id in &shown {
-            if let Some(ws) = self.windows.get(&id) {
-                ws.render.batches.want_whole();
-            }
-            self.render(id);
-        }
+        self.draw_panes(which);
         self.still = false;
         let clear = divider_color(&self.host.theme);
         let App {
@@ -492,8 +479,98 @@ impl App {
         let Own { gpu, composer } = &mut shell.own;
         let readback = composer.capture(gpu, clear, &views, &chrome, &dialogs)?;
         readback.wait(&gpu.device)?;
-        let (width, height, rgba) = readback.pixels();
-        clausters_core::platform::files::write(path, png::encode_rgba(width, height, &rgba))
-            .map_err(|e| e.to_string())
+        Ok(readback)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clausters_core::wire::osc::{OscMessage, OscPacket, OscType};
+
+    use super::*;
+    use crate::host::{GUI_DEF, GUI_SET, Host};
+
+    /// **A capture of the dock shows what its panes asked to draw**, as the
+    /// screen does: a pane opened is its window's own picture in its place, a
+    /// prop stated draws it again, and a pane that asks for nothing stands as
+    /// it was.
+    #[test]
+    fn a_dock_s_picture_is_what_its_panes_asked_for() {
+        if let Err(e) = crate::host::gui::can_draw_offscreen() {
+            eprintln!("nothing to draw offscreen with: {e}");
+            return;
+        }
+        let mut host = Host::new();
+        host.dock = true;
+        host.dock_opens = Some(("dock".into(), (300, 200)));
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+        let mut app = App::new(
+            host,
+            Arc::new(socket),
+            None,
+            Arc::new(clausters_net::Inflight::new(1)),
+            true,
+        );
+        let exit = std::cell::Cell::new(false);
+        app.start(Loop::Headless(&exit));
+        let from = ClientId::own();
+        let send = |app: &mut App, addr: &str, args: Vec<OscType>| {
+            let packet = OscPacket::Message(OscMessage {
+                addr: addr.into(),
+                args,
+            });
+            let effects = app.host.handle_packet(packet, from);
+            app.apply(Loop::Headless(&exit), from, effects);
+        };
+        let json = r#"{"type":"window","children":[{"id":2,"type":"slider","value":0.2}]}"#;
+        send(
+            &mut app,
+            GUI_DEF,
+            vec![OscType::Int(1), OscType::String(json.into())],
+        );
+        let pane = |app: &mut App| -> Vec<u8> {
+            let rect = app.shells.main.as_ref().unwrap().layout.rect(1).unwrap();
+            let (w, _, rgba) = app.dock_picture(Which::Main).expect("drawn").pixels();
+            (rect.y..rect.y + rect.h)
+                .flat_map(|y| {
+                    let at = ((y * w + rect.x) * 4) as usize;
+                    rgba[at..at + (rect.w * 4) as usize].to_vec()
+                })
+                .collect()
+        };
+        let own = |app: &mut App| -> Vec<u8> {
+            let readback = app.capture_frame(1).expect("drawn");
+            let ws = &app.windows[&1];
+            readback.wait(&ws.render.gpu.device).expect("mapped");
+            readback.pixels().2
+        };
+        let alike = |a: &[u8], b: &[u8]| {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 2)
+        };
+        let opened = pane(&mut app);
+        assert!(
+            alike(&opened, &own(&mut app)),
+            "its own picture, in its place"
+        );
+        send(
+            &mut app,
+            GUI_SET,
+            vec![
+                OscType::Int(2),
+                OscType::String("value".into()),
+                OscType::Float(0.9),
+            ],
+        );
+        let moved = pane(&mut app);
+        assert!(!alike(&opened, &moved), "what was stated is drawn");
+        assert!(alike(&moved, &own(&mut app)));
+        assert!(
+            !app.windows[&1].asked.wanted(),
+            "and it was given its frame"
+        );
+        assert!(
+            alike(&moved, &pane(&mut app)),
+            "with nothing asked it stands"
+        );
     }
 }
