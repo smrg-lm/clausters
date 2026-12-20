@@ -3420,6 +3420,25 @@ itself, and its last milestone counts what went.
   every frame") is built, a view that follows continuously is drawn whole
   on every tick it moves.
 
+- ✅ **The multitrack editor's file in modules** *(2026-12-19, closing the
+  GUI's Y track)*. `crates/clausters-apps/src/multitrack/editor.rs` holds
+  some four thousand lines before its tests: the state, the conversation with
+  the window, the files, how an edit lands and what it is answered with, the
+  picture and the selection. Some of it has left already, one file a subject
+  (`editor/parameters.rs`, `policy.rs`, `region_verbs.rs`, the panels), and
+  the rest goes the same way: the landing of an edit and its corrections
+  (`landed`, `shown`, `moved_since`, `reached`) first, since they are what the
+  next work touches; the files; the picture. **No behaviour changes**: the
+  suites pass with no test edited, and a difference found between two copies
+  is settled in a commit of its own. **Before** the GUI plan's `Y11`.
+  **As it landed** *(2026-12-20)*: `editor.rs` keeps the outcome of a turn,
+  the state and which widget's message is whose; `editor/landing.rs`,
+  `gestures.rs`, `document.rs`, `sources.rs`, `files.rs`, `selection.rs`,
+  `transport.rs`, `picture.rs` and `door.rs` hold a subject each, and the
+  tests are `editor/tests.rs`. Every function moved as it was: the code
+  before and after is the same but for paths and visibility, and no two
+  copies differed, so nothing was settled apart.
+
 
 ## Found by use: the entries that were fixed
 

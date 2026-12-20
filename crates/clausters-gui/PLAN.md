@@ -1607,8 +1607,8 @@ of `Y11` is worth doing. `Y12` depends on neither.
   A cut, a join, a track added and what else states the tracks whole stay
   whole.
 
-  **Depends on** `Y8`, `Y9` and the apps plan's Future direction "The
-  multitrack editor's file in modules", since it works in that file.
+  **Depends on** `Y8` and `Y9`. What it works in is
+  `crates/clausters-apps/src/multitrack/editor/landing.rs`.
 
   **Done when** a box let go of makes the picture of the boxes it moved,
   what it takes beside reading the report is the same with ten times the

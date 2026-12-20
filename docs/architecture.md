@@ -1428,7 +1428,11 @@ transport row's buttons and the window's space bar are the editor's, so a click,
 a key and a script's `toggle` are one path. It answers rather than performs what
 belongs to a running system: the editing context records the entry in the one
 history it holds, and a client or the host makes the minted source and sends the
-transport's steps. The application the GUI host holds opens it as a member of
+transport's steps. Each subject is a module under it: how an edit lands and
+what the window is corrected with is `landing`, which verb or edit a gesture is
+`gestures`, the multitrack held `document`, the sources its regions read
+`sources`, the window's files `files`, and what it draws `picture`. The
+application the GUI host holds opens it as a member of
 an editing context (`clausters_apps::editing`, run by
 `clausters_app_engine::app::App`), where a roll opened from a box is a notes
 member beside the multitrack, so a box moved and a note edited in its roll undo

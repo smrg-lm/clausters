@@ -1,0 +1,421 @@
+//! **What the window draws**: its GuiDef, the props of the tracks and of the
+//! ruler, and the correction that hands a widget its picture back.
+
+use super::*;
+
+impl MultitrackEditor {
+    /// **The window's actions as they read now**, by verb: `undo` and `redo`
+    /// as the context's history reads, the snap switch, the automatic
+    /// crossfade, how a box of samples is drawn, and where a pass ends
+    /// (`stops_at_end`, the transport's, which its holder reads).
+    #[must_use]
+    pub fn actions(
+        &self,
+        undo: bool,
+        redo: bool,
+        stops_at_end: Option<bool>,
+    ) -> std::collections::BTreeMap<&'static str, clausters_editing::verbs::ActionState> {
+        // with no multitrack, what refuses a verb is that nothing is open, not
+        // what the history reads: the first reason given is the one kept
+        let open = self.has_document();
+        let mut actions = crate::chrome::grid_actions(
+            crate::chrome::App::Multitrack,
+            true,
+            self.saves,
+            undo || !open,
+            redo || !open,
+            &|verb| match verb {
+                crate::notes::editor::SNAP_VERB => Some(self.snap),
+                GRID_RELATIVE_VERB => Some(self.grid_relative),
+                STOP_AT_END_VERB => stops_at_end,
+                LOOP_KEY => Some(self.looping),
+                VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
+                VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
+                _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
+                mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
+                links_panel::QUICK_LINK_VERB => Some(self.quick.is_some()),
+                _ => policy::chosen(&self.policies(), verb)
+                    .or_else(|| self.ruler_unit.chosen_by(verb))
+                    .or_else(|| self.follow.chosen_by(verb))
+                    .or_else(|| {
+                        region_verbs::real_time_stretch_of(verb)
+                            .map(|s| self.multitrack().defaults.real_time_stretch == s)
+                    }),
+            },
+        );
+        // **A render of what the hand holds needs a box held**, and a
+        // freeze a track that is not frozen, an unfreeze one that is
+        let held_track = self.held_tracks().first().copied();
+        let frozen = held_track.map(|t| {
+            self.multitrack()
+                .track(t)
+                .is_some_and(|t| t.frozen.is_some())
+        });
+        let processed = self.held.first().is_some_and(|id| {
+            self.multitrack()
+                .locate(*id)
+                .is_some_and(|(_, _, r)| r.processed.is_some())
+        });
+        for verb in [
+            "glue",
+            "render_in_place",
+            "freeze",
+            "unfreeze",
+            "clear_processes",
+        ] {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
+            if self.held.is_empty() {
+                state.refuse("no box is held");
+            } else if verb == "freeze" && frozen == Some(true) {
+                state.refuse("the track is frozen");
+            } else if verb == "unfreeze" && frozen != Some(true) {
+                state.refuse("the track is not frozen");
+            } else if verb == "clear_processes" && !processed {
+                state.refuse("the box has no processes");
+            }
+        }
+        // **Showing take lanes needs a track that holds more than one**
+        if let Some(state) = actions.get_mut(timeline_verbs::SHOW_LANES_VERB)
+            && !self
+                .multitrack()
+                .tracks
+                .iter()
+                .any(|t| t.take_lanes.len() > 1)
+        {
+            state.refuse("no track holds more than one take lane");
+        }
+        // **A fold needs a folder**
+        if let Some(state) = actions.get_mut(mixer_panel::FOLD_VERB)
+            && !self.multitrack().tracks.iter().any(|t| t.is_folder())
+        {
+            state.refuse("the multitrack has no folder");
+        }
+        // **Taking out of a folder needs a held track a folder holds**, and
+        // a folder's sum a folder held
+        if let Some(state) = actions.get_mut(mixer_panel::SET_FOLDER_VERB) {
+            // held first: the multitrack's guard is not taken twice
+            let held = self.held_tracks();
+            let multitrack = self.multitrack();
+            if held.is_empty() {
+                state.refuse("no track is held");
+            } else if !held.iter().any(|id| {
+                clausters_document::multitrack::routing::folder_of(&multitrack, *id).is_some()
+            }) {
+                state.refuse("no track held is in a folder");
+            }
+        }
+        if let Some(state) = actions.get_mut(mixer_panel::FOLDER_SUM_VERB) {
+            let held = self.held_tracks();
+            let multitrack = self.multitrack();
+            if !held
+                .iter()
+                .any(|id| multitrack.track(*id).is_some_and(|t| t.is_folder()))
+            {
+                state.refuse("no folder is held");
+            }
+        }
+        // **The verbs over regions need a box held** (a regroup, a group
+        // undone), and a fill and a trim to the range a time range too
+        for verb in REGION_VERBS {
+            let Some(state) = actions.get_mut(verb) else {
+                continue;
+            };
+            if *verb == "regroup" {
+                if self.ungrouped.is_empty() {
+                    state.refuse("no group was undone to make again");
+                }
+            } else if self.held.is_empty() {
+                state.refuse("no box is held");
+            } else if matches!(*verb, "fill" | "trim_to_range") && self.range.is_none() {
+                state.refuse("no time range is selected");
+            }
+        }
+        // **A quantize needs a box held and a grid**
+        if let Some(state) = actions.get_mut("quantize") {
+            if self.held.is_empty() {
+                state.refuse("no box is held");
+            } else if self.grid <= 0.0 {
+                state.refuse(region_verbs::NO_GRID);
+            }
+        }
+        // **The area's verbs need a time range**
+        if self.range.is_none() {
+            for verb in policy::AREA_VERBS {
+                if let Some(state) = actions.get_mut(verb) {
+                    state.refuse("no time range is selected");
+                }
+            }
+        }
+        if !self.has_document() {
+            for (verb, state) in &mut actions {
+                if !crate::chrome::NEEDS_NO_FILE.contains(verb) {
+                    state.refuse("no file is open");
+                }
+            }
+        }
+        actions
+    }
+
+    /// **What the window's status bar says of the multitrack**: the rate it
+    /// runs at, and the bit depth of the files it writes of its own (a
+    /// decoded import, a render in place), which is the depth its sources
+    /// are processed in.
+    pub fn status_items(&self) -> Value {
+        let mut items = vec![crate::chrome::rate_fact(self.rate)];
+        items.extend(crate::chrome::depth_fact(crate::kinds::FLOAT));
+        Value::Array(items)
+    }
+
+    /// **The window**, composed around the multitrack's widget and ruler ids, which
+    /// are the ones a hand's gestures come back on.
+    pub fn window(&mut self, widget: i32, ruler: i32) -> Value {
+        self.widget = Some(widget);
+        self.ruler = Some(ruler);
+        let held = self.dialogs.dialogs(dialogs::forms());
+        let mut def = self.composed(widget, ruler, held.as_deref(), crate::multitrack::window);
+        def["params"] = Value::Array(self.declared());
+        for (key, value) in self.own_props() {
+            set_on(&mut def, widget, &key, &value);
+        }
+        self.compose_panels(&mut def, widget, ruler);
+        self.remember_names();
+        // what the file kept of the window, handed back to it
+        if !self.file().handed.is_empty()
+            && let Some(root) = def.as_object_mut()
+        {
+            root.insert("kept".into(), Value::Object(self.file().handed.clone()));
+        }
+        def
+    }
+
+    /// **Everything `widget` should be drawing**, for a correction: the
+    /// [`picture`](Self::picture), and the names it tells the host the rows,
+    /// the boxes and the curves are called, kept as told.
+    pub fn props(&mut self, widget: i32) -> Map<String, Value> {
+        let props = self.picture(widget);
+        if self.ruler != Some(widget) {
+            self.remember_names();
+        }
+        props
+    }
+
+    /// **Everything `widget` should be drawing**, with nothing kept of having
+    /// said it: what a holder that redraws the window itself reads, while the
+    /// names it tells stay this editor's to settle ([`settle`](Self::settle)).
+    pub fn picture(&self, widget: i32) -> Map<String, Value> {
+        let (multitrack, ruler) = (
+            self.widget.unwrap_or(widget),
+            self.ruler.unwrap_or(i32::MIN),
+        );
+        let mut props = self.composed(multitrack, ruler, None, |w| {
+            crate::multitrack::props(w, widget)
+        });
+        if widget == multitrack && !props.is_empty() {
+            props.extend(self.own_props());
+        }
+        props
+    }
+
+    /// **What the multitrack widget draws that is this window's own** and
+    /// not the projection's: one list for the window defined and for every
+    /// correction, so a window defined again (a panel shown) draws what the
+    /// corrections said.
+    fn own_props(&self) -> Map<String, Value> {
+        let mut props = Map::new();
+        // how a box of samples is drawn: its take's waveform or spectrogram
+        props.insert("view".into(), json!(self.samples_view));
+        // The time range is drawn where the hand sweeps one, so a span set
+        // from the client shows as the band a sweep leaves.
+        let (start, len) = self
+            .range
+            .map_or((0.0, 0.0), |(a, b)| (a * self.rate, (b - a) * self.rate));
+        props.insert("sel_start".into(), json!(start));
+        props.insert("sel_len".into(), json!(len));
+        if let Some(lists) = self.lists() {
+            props.insert("lists".into(), lists);
+        }
+        // the effects' controls a curve may drive, which only the
+        // catalog knows
+        props.insert("fx_ports".into(), self.fx_ports());
+        // the folders this window folds, which offers every folder the
+        // toggle
+        props.insert("folded".into(), json!(self.folded_names()));
+        props
+    }
+
+    /// **Every widget of the window, corrected**, with nothing to retire -- what
+    /// a history step leaves behind, and what a second window over the multitrack
+    /// is told when this one edited it.
+    pub fn resync_all(&mut self, version: i64) -> Answer {
+        if self.has_document() && !self.observes_document() {
+            return Answer::Silent;
+        }
+        // the parameters first: the views after them name them
+        let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
+        for widget in [self.widget, self.ruler].into_iter().flatten() {
+            corrections.extend(self.resync(i64::from(widget)));
+        }
+        corrections.extend(self.panels_corrections());
+        conversation::answer(0, version, None, corrections)
+    }
+
+    /// **A name the host minted is answered with the one the multitrack kept.**
+    ///
+    /// A gesture is normally answered with an acknowledgement alone, because the
+    /// report described the result. Where the host **makes** something -- a
+    /// track from a double click, a box from a split -- the host mints the word
+    /// and the document mints the id, and a name the multitrack does not know is
+    /// read as something new on the next report. So when what the host was last
+    /// told differs from what the multitrack now holds, the multitrack goes back whole.
+    ///
+    /// Called once a changed turn has been carried out -- after a minted source
+    /// has a buffer, so the box that windows it draws.
+    pub fn settle(&mut self, version: i64) -> Answer {
+        let (Some(_), Some(widget), Some(told)) = (self.window, self.widget, self.told.as_ref())
+        else {
+            return Answer::Silent;
+        };
+        if *told == self.names() {
+            return Answer::Silent;
+        }
+        let corrections = self.resync(i64::from(widget));
+        conversation::answer(0, version, None, corrections)
+    }
+
+    /// The window over the editor's state, handed to `f`.
+    pub(super) fn composed<T>(
+        &self,
+        widget: i32,
+        ruler: i32,
+        dialogs: Option<&[Value]>,
+        f: impl FnOnce(&Window<'_>) -> T,
+    ) -> T {
+        // read before the multitrack is held, since it reads it too
+        let lanes = self.lanes_shown();
+        let params = self.header_params();
+        let multitrack = self.multitrack();
+        let tempo = projection::tempo_map(&multitrack);
+        let table = self.sources_table();
+        let look = Look {
+            rate: self.rate,
+            sources: &table,
+            policies: Default::default(),
+        };
+        f(&Window {
+            multitrack: &multitrack,
+            look: &look,
+            tempo: &tempo,
+            widget,
+            ruler,
+            unit: self.ruler_unit,
+            follow: self.follow,
+            link: self.link,
+            cursor: self.cursor,
+            meters: &self.meters,
+            params: &params,
+            transport: self.transport,
+            title: &self.title,
+            size: self.size,
+            close_form: self.close_form,
+            asks: self.asks,
+            saves: self.saves,
+            dialogs,
+            bare: self.bare,
+            grid: self.grid,
+            snap: self.snap,
+            grid_relative: self.grid_relative,
+            lanes: &lanes,
+        })
+    }
+
+    /// What the multitrack calls its rows, its boxes and its curves.
+    pub(super) fn names(&self) -> [HashSet<String>; 3] {
+        let named = projection::names(&self.multitrack());
+        let set = |key: &str| -> HashSet<String> {
+            named[key]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        [set("rows"), set("boxes"), set("curves")]
+    }
+
+    fn remember_names(&mut self) {
+        self.told = Some(self.names());
+    }
+
+    /// What `widget` should be drawing, as the one correction it needs.
+    pub(super) fn resync(&mut self, widget: i64) -> Vec<Correction> {
+        let Ok(id) = i32::try_from(widget) else {
+            return Vec::new();
+        };
+        if let Some(named) = self.named(widget) {
+            return self.stands(&named);
+        }
+        let props = self.props(id);
+        if props.is_empty() {
+            return Vec::new();
+        }
+        vec![Correction {
+            widget,
+            props: Value::Object(props),
+        }]
+    }
+
+    /// **What the ruler names on the timeline**: its markers and its spans,
+    /// the sections.
+    pub(super) fn ruler_marks(&self) -> Map<String, Value> {
+        let Some(ruler) = self.ruler else {
+            return Map::new();
+        };
+        let picture = self.picture(ruler);
+        ["markers", "spans"]
+            .into_iter()
+            .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
+            .collect()
+    }
+
+    /// The corrections that tell the ruler its marks, and the multitrack the
+    /// markers a box's edge snaps to.
+    pub(super) fn marks_corrections(&self) -> Vec<Correction> {
+        let mut out = Vec::new();
+        let marks = self.ruler_marks();
+        if let Some(ruler) = self.ruler {
+            out.push(Correction {
+                widget: i64::from(ruler),
+                props: Value::Object(marks.clone()),
+            });
+        }
+        if let (Some(widget), Some(markers)) = (self.widget, marks.get("markers")) {
+            out.push(Correction {
+                widget: i64::from(widget),
+                props: json!({ "markers": markers }),
+            });
+        }
+        out
+    }
+}
+
+/// Sets `key` on the node of `def` whose id is `widget`.
+fn set_on(def: &mut Value, widget: i32, key: &str, value: &Value) -> bool {
+    if def["id"].as_i64() == Some(i64::from(widget))
+        && let Some(map) = def.as_object_mut()
+    {
+        map.insert(key.into(), value.clone());
+        return true;
+    }
+    let children = def.get_mut("children").and_then(Value::as_array_mut);
+    for child in children.into_iter().flatten() {
+        if set_on(child, widget, key, value) {
+            return true;
+        }
+    }
+    false
+}

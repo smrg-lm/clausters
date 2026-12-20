@@ -1,0 +1,433 @@
+//! **How an edit lands, and what the window is answered with**: the one door
+//! every edit of the editor goes through, a hand's, a verb's, a script's and
+//! a step of the history's.
+//!
+//! What an edit reaches is asked first ([`Reach`]), so only that is made
+//! before it and after it, and only what differs is corrected. A hand drew
+//! what it moved and is told what the owner worked out from it; an edit the
+//! window did not draw is told whole ([`Drawn`]).
+
+use super::*;
+
+/// What a multitrack editor is put back to when a step it took part in is
+/// refused elsewhere ([`MultitrackEditor::before_step`]).
+pub(crate) struct Kept(
+    clausters_document::multitrack::Multitrack,
+    HashMap<SourceId, Vec<clausters_document::file::Part>>,
+);
+
+/// What one payload of a history step did to the multitrack.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Applied {
+    /// Whether anything moved.
+    pub applied: bool,
+    /// The source it minted, if it minted one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minted: Option<Value>,
+}
+
+/// **Who drew an edit before the owner applied it**, which says what the
+/// answer corrects ([`MultitrackEditor::landed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Drawn {
+    /// A hand on the multitrack, whose picture already shows what it moved:
+    /// only what the owner works out from that is corrected.
+    Hand,
+    /// The owner, for a verb, a panel's field or a policy: the window drew
+    /// nothing, so whatever the edit changed in its picture is corrected.
+    Owner,
+}
+
+/// **What a window shows before an edit** that it will not draw by itself
+/// ([`MultitrackEditor::moved_since`]).
+#[derive(Debug)]
+struct Shown {
+    /// The multitrack's props the edit reaches.
+    picture: Option<Map<String, Value>>,
+    /// The ruler's marks, where it reaches them.
+    marks: Option<Map<String, Value>>,
+    /// What every parameter is worth.
+    worths: Vec<crate::parameters::Worth>,
+}
+
+/// **A step of the history as it landed** ([`MultitrackEditor::apply_step`]),
+/// until every structure it goes through took it.
+#[derive(Debug)]
+pub(crate) struct Walked {
+    /// What it reaches.
+    pub(crate) reach: Reach,
+    /// What the window showed before it, where that is not its whole picture.
+    shown: Option<Shown>,
+}
+
+impl MultitrackEditor {
+    /// **What a history step is put back to** when another structure of the
+    /// same step refuses it: the multitrack and the joins this editor knows.
+    pub(crate) fn before_step(&self) -> Kept {
+        Kept(self.multitrack().clone(), self.doc.segments.clone())
+    }
+
+    /// Puts back what [`before_step`](Self::before_step) kept.
+    pub(crate) fn put_back(&mut self, kept: Kept) {
+        *self.multitrack() = kept.0;
+        self.doc.segments = kept.1;
+    }
+
+    /// **One payload of a history step**, applied to the multitrack -- the inverse
+    /// of an edit this editor recorded, or the edit again.
+    pub fn apply(&mut self, payload: &Value) -> Applied {
+        self.gestures.interrupted();
+        let mut out = Applied {
+            minted: minted(payload),
+            ..Applied::default()
+        };
+        if let Some(source) = &out.minted {
+            self.learn(source);
+        }
+        if let Some((true, _)) = self.edit(payload) {
+            out.applied = true;
+        }
+        out
+    }
+
+    /// **The payloads of one history step, as one**: all of them or none,
+    /// through the same door a gesture lands by (`domain::land_multitrack`), so
+    /// an undo never leaves a multitrack half of the way back. One [`Applied`]
+    /// per payload that moved anything; none when the step was refused. With
+    /// them what it reaches, for [`walked`](Self::walked) to say.
+    pub(crate) fn apply_step(&mut self, payloads: &[Value]) -> (Vec<Applied>, Walked) {
+        self.gestures.interrupted();
+        let loads: Vec<Opaque> = payloads.iter().cloned().map(Opaque).collect();
+        let reach = self.reach_of(loads.iter());
+        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach));
+        let gesture = domain::land_multitrack(&mut self.multitrack(), &loads);
+        // what a snap made of it is only known once it landed
+        let reach = reach.with(self.reach_of(gesture.pairs.iter().map(|pair| &pair.forward)));
+        let applied = gesture
+            .pairs
+            .iter()
+            .map(|pair| {
+                let minted = minted(&pair.forward.0);
+                if let Some(source) = &minted {
+                    self.learn(source);
+                }
+                Applied {
+                    applied: true,
+                    minted,
+                }
+            })
+            .collect();
+        (applied, Walked { reach, shown })
+    }
+
+    /// **What the window is corrected with after a step**, as
+    /// [`apply_step`](Self::apply_step) left it: the few props that moved, or
+    /// the whole of it ([`resync_all`](Self::resync_all)) where the step
+    /// reached its picture.
+    pub(crate) fn walked(&mut self, walked: Walked, version: i64) -> Answer {
+        match walked.shown {
+            Some(shown) if !walked.reach.picture => {
+                let corrections = self.moved_since(shown, Drawn::Owner, walked.reach);
+                conversation::answer(0, version, None, corrections)
+            }
+            _ => self.resync_all(version),
+        }
+    }
+
+    /// **Applies `payloads` as one edit labelled `label`**, which the
+    /// window did not draw -- a verb, a panel's field, a policy -- so the
+    /// window is corrected with its whole picture when the edit moved it
+    /// ([`landed`](Self::landed)).
+    pub(crate) fn edited(
+        &mut self,
+        payloads: Vec<Value>,
+        label: String,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        self.landed(payloads, label, Drawn::Owner, out)
+    }
+
+    /// **Applies `payloads` as one edit labelled `label`**: recorded with the
+    /// payloads that put it back, the version moved, and answered with what
+    /// the window is not drawing yet: after a hand's gesture, what the owner
+    /// works out from what the hand moved; after an edit the window did not
+    /// draw, everything the edit changed.
+    pub(super) fn landed(
+        &mut self,
+        payloads: Vec<Value>,
+        label: String,
+        drawn: Drawn,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        // **What it reaches**, which is all that is drawn, and made, again
+        let loads: Vec<Opaque> = payloads.into_iter().map(Opaque).collect();
+        let reach = self.reach_of(loads.iter());
+        let shown = self.shown(drawn, reach);
+        // **The gesture lands whole or not at all**
+        // (`domain::land_multitrack`): an edit of it refused leaves the
+        // multitrack as it was, and the window is handed back what it should
+        // be drawing, with the reason.
+        let gesture = domain::land_multitrack(&mut self.multitrack(), &loads);
+        if let Some(why) = gesture.reason {
+            return (Some(why), self.standing());
+        }
+        let moved = gesture.applied;
+        // **An edit that moved nothing is answered with what stands**, since
+        // an answer that says no value took the one reported: the panels,
+        // and what a hand drew over of the multitrack
+        if !moved {
+            let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
+            if let (Drawn::Hand, Some(before), Some(id)) = (drawn, shown.picture, self.widget) {
+                corrections.push(Correction {
+                    widget: i64::from(id),
+                    props: Value::Object(before),
+                });
+            }
+            corrections.extend(self.panels_reached(reach));
+            return (None, corrections);
+        }
+        // what a snap made of it is only known once it landed
+        let reach = reach.with(self.reach_of(gesture.pairs.iter().map(|pair| &pair.forward)));
+        out.reach = reach;
+        // what a join minted is learned only once the join stands, and
+        // before its legs name what they hold
+        for pair in &gesture.pairs {
+            if let Some(source) = minted(&pair.forward.0) {
+                self.learn(&source);
+                out.minted.push(source);
+            }
+        }
+        // a lone edit with no inverse moves the version and leaves no
+        // entry; `edit_all` has refused one among several
+        let legs: Vec<Leg> = gesture
+            .pairs
+            .into_iter()
+            .filter_map(|pair| Some((pair.forward.0, pair.backward?.0)))
+            .map(|(forward, backward)| Leg {
+                holds_forward: self.joins_named(&forward),
+                holds_backward: self.joins_named(&backward),
+                key: domain::coalesce_key(MULTITRACK, &Opaque(forward.clone())).unwrap_or_default(),
+                forward: json!({ "edit": forward }),
+                backward,
+            })
+            .collect();
+        if !legs.is_empty() {
+            self.gestures.interrupted();
+            out.record = Some(Record { label, legs });
+        }
+        out.version += 1;
+        out.changed = true;
+        (None, self.moved_since(shown, drawn, reach))
+    }
+
+    /// **A script's edit of the multitrack**, by the function the script's own
+    /// copy took it by ([`handle::apply`]), with what it reaches and what the
+    /// window is not drawing of it. Of an edit that reaches the whole picture
+    /// nothing is said: its window is drawn again.
+    ///
+    /// [`handle::apply`]: clausters_document::multitrack::handle::apply
+    pub(crate) fn apply_by_script(
+        &mut self,
+        intent: &MultitrackIntent,
+        inverse: bool,
+    ) -> (
+        clausters_document::multitrack::handle::Applied,
+        Reach,
+        Vec<Correction>,
+    ) {
+        let reach = Reach::of(intent, &self.multitrack());
+        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach));
+        let applied =
+            clausters_document::multitrack::handle::apply(&mut self.multitrack(), intent, inverse);
+        let corrections = match shown {
+            Some(shown) if applied.applied => self.moved_since(shown, Drawn::Owner, reach),
+            _ => Vec::new(),
+        };
+        (applied, reach, corrections)
+    }
+
+    /// **What the window will not draw by itself** of what `reach` reaches, as
+    /// it is before an edit: [`Self::moved_since`] says what moved.
+    fn shown(&self, drawn: Drawn, reach: Reach) -> Shown {
+        Shown {
+            picture: self.widget.map(|id| self.reached(id, drawn, reach)),
+            marks: reach.timeline.then(|| self.ruler_marks()),
+            worths: self.worths(),
+        }
+    }
+
+    /// **What an edit that reaches `reach` moved and the window is not
+    /// drawing**, against what it was [`Self::shown`] before it.
+    fn moved_since(&mut self, shown: Shown, drawn: Drawn, reach: Reach) -> Vec<Correction> {
+        let Shown {
+            picture: before,
+            marks,
+            worths,
+        } = shown;
+        // **What the hand did not draw is told**: a gesture that applies
+        // cleanly is acknowledged and the window keeps its own picture, which
+        // is right for what the hand moved and wrong for what the owner works
+        // out from it -- a box's fade envelope, which the edit wrote a
+        // crossfade into because of the box it was dragged over. Those are corrected whenever the edit
+        // moved them.
+        // When the names the host was last told no longer match, `settle`
+        // sends the whole picture after this turn, these props with it, and a
+        // second push here would only repeat them.
+        let resent = reach.picture && self.told.as_ref().is_some_and(|told| *told != self.names());
+        let mut corrections = self.parameters_moved(&worths);
+        let picture = match (resent, before, self.widget) {
+            (false, Some(before), Some(id)) => {
+                let mut after = self.reached(id, drawn, reach);
+                // of a narrow edit, the props that moved and no other
+                if !reach.picture {
+                    after.retain(|key, value| before.get(key) != Some(value));
+                }
+                let unmoved = after.is_empty();
+                if unmoved || after == before {
+                    Vec::new()
+                } else {
+                    vec![Correction {
+                        widget: i64::from(id),
+                        props: Value::Object(after),
+                    }]
+                }
+            }
+            _ => Vec::new(),
+        };
+        corrections.extend(picture);
+        // the markers and the sections the ruler names, when the edit moved
+        // them: by a verb as much as by a hand on the strip
+        if marks.is_some_and(|marks| marks != self.ruler_marks()) {
+            corrections.extend(self.marks_corrections());
+        }
+        corrections.extend(self.panels_reached(reach));
+        corrections
+    }
+
+    /// What edits written as `payloads` reach.
+    fn reach_of<'a>(&self, payloads: impl Iterator<Item = &'a Opaque>) -> Reach {
+        let multitrack = self.multitrack();
+        payloads
+            .map(
+                |payload| match clausters_document::multitrack::edit::intent_of(payload) {
+                    Some(intent) => Reach::of(&intent, &multitrack),
+                    None => Reach::ALL,
+                },
+            )
+            .fold(Reach::NONE, Reach::with)
+    }
+
+    /// **What the multitrack's widget shows of what `reach` reaches**: the
+    /// whole of what the window does not draw by itself, or the few props a
+    /// value is in.
+    fn reached(&self, widget: i32, drawn: Drawn, reach: Reach) -> Map<String, Value> {
+        match drawn {
+            _ if !reach.picture => {
+                let table = self.sources_table();
+                let look = Look {
+                    rate: self.rate,
+                    sources: &table,
+                    policies: Default::default(),
+                };
+                projection::reached(&self.multitrack(), &look, reach)
+            }
+            Drawn::Hand => self.derived(widget),
+            Drawn::Owner => self.picture(widget),
+        }
+    }
+
+    /// [`Self::panels_corrections`], of the panels `reach` reaches: a value is
+    /// its parameter's to say, and what a panel says beside it is an effect's
+    /// readout or a box's field.
+    fn panels_reached(&self, reach: Reach) -> Vec<Correction> {
+        if reach.picture {
+            return self.panels_corrections();
+        }
+        let mut corrections = Vec::new();
+        if reach.properties {
+            corrections.extend(self.inspector_corrections());
+        }
+        if reach.effects {
+            corrections.extend(self.effects_corrections());
+        }
+        corrections
+    }
+
+    /// What the panels beside the multitrack show: the inspector, the
+    /// effects and the mixer.
+    pub(super) fn panels_corrections(&self) -> Vec<Correction> {
+        let mut corrections = self.inspector_corrections();
+        corrections.extend(self.effects_corrections());
+        corrections.extend(self.mixer_corrections());
+        corrections
+    }
+
+    /// **The window as the multitrack stands**, its panels included.
+    fn standing(&mut self) -> Vec<Correction> {
+        let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
+        if let Some(id) = self.widget {
+            corrections.extend(self.resync(i64::from(id)));
+        }
+        corrections.extend(self.panels_corrections());
+        corrections
+    }
+
+    /// **The props of the multitrack the owner works out rather than the hand
+    /// draws**: the curve layers and every curve's points, a box's fade
+    /// envelope among them -- whose crossfade the edit writes from where the
+    /// boxes beside it are, which no gesture on the box draws -- and the
+    /// curve regions, which a verb makes and no hand draws.
+    fn derived(&self, widget: i32) -> Map<String, Value> {
+        let picture = self.picture(widget);
+        // `tracks`: the rows, with whether each one's curves are shown;
+        // `params`: the parameter each header's control shows; `silent`: what
+        // a solo or a mute elsewhere leaves unheard; `folders`, `folder_sums` and `boxless`: what holds which track and
+        // which plays no regions, which a header dragged into a group or out
+        // of one changes by where it lands (`routing::contain_by_place`)
+        [
+            "tracks",
+            "folders",
+            "folder_sums",
+            "boxless",
+            "params",
+            "silent",
+            "layers",
+            "points",
+            "curve_regions",
+            "lanes",
+            "lane_clips",
+        ]
+        .into_iter()
+        .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
+        .collect()
+    }
+
+    /// Applies one payload, answering whether it moved anything and the payload
+    /// that puts it back. `None` for a payload the multitrack cannot read.
+    fn edit(&mut self, payload: &Value) -> Option<(bool, Option<Value>)> {
+        let state = Opaque(serde_json::to_value(&*self.multitrack()).ok()?);
+        let edited = domain::edit(MULTITRACK, &state, &Opaque(payload.clone()))?;
+        let current = edited.current.map(|c| c.0);
+        if !edited.applied {
+            return Some((false, current));
+        }
+        *self.multitrack() = serde_json::from_value(edited.state.0).ok()?;
+        Some((true, current))
+    }
+}
+
+/// The edits as the payloads a history records.
+pub(super) fn to_payloads(intents: &[MultitrackIntent]) -> Vec<Value> {
+    intents
+        .iter()
+        .map(|intent| serde_json::to_value(intent).unwrap_or_default())
+        .collect()
+}
+
+/// The source a payload minted, when it names one.
+pub(super) fn minted(payload: &Value) -> Option<Value> {
+    payload
+        .get("source")
+        .filter(|s| s.get("id").is_some_and(|id| !id.is_null()))
+        .cloned()
+}

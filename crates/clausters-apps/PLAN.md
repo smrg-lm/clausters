@@ -3862,18 +3862,6 @@ holds what is open.
   routing grid and the effect's panel show it, and the order the plan gives
   the two tracks.
 
-- ⬜ **The multitrack editor's file in modules** *(2026-12-19, closing the
-  GUI's Y track)*. `crates/clausters-apps/src/multitrack/editor.rs` holds
-  some four thousand lines before its tests: the state, the conversation with
-  the window, the files, how an edit lands and what it is answered with, the
-  picture and the selection. Some of it has left already, one file a subject
-  (`editor/parameters.rs`, `policy.rs`, `region_verbs.rs`, the panels), and
-  the rest goes the same way: the landing of an edit and its corrections
-  (`landed`, `shown`, `moved_since`, `reached`) first, since they are what the
-  next work touches; the files; the picture. **No behaviour changes**: the
-  suites pass with no test edited, and a difference found between two copies
-  is settled in a commit of its own. **Before** the GUI plan's `Y11`.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
