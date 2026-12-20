@@ -275,6 +275,39 @@ def test_hands_a_handler_and_a_script_at_random_leave_one_value():
         host.stop()
 
 
+def test_a_script_s_write_is_not_overtaken_by_the_answer_to_a_hand():
+    """A script writes while the host is being answered a hand's report: what
+    the host is told last is the value the object has."""
+    import threading
+
+    level = param(0.0, min=0.0, max=1.0)
+    told = []
+
+    class Host:
+        def set(self, _wid, **props):
+            told.append(props["value"])
+
+        def _answer_param(self, _seq, _wid, value):
+            script = threading.Thread(target=setattr, args=(level, "value", 1.0))
+            script.start()
+            script.join(0.2)        # it has its time to come first
+            told.append(value)
+            scripts.append(script)
+
+    scripts = []
+    host = Host()
+    level._ids[host] = 7
+
+    def snaps(change):
+        if change.by == "hand":
+            level.value = 0.375
+
+    level.on_change(snaps)
+    level._reported(host, 7, 1, [0.4])
+    scripts[0].join(5.0)
+    assert (told[-1], level.value) == (1.0, 1.0), told
+
+
 def test_a_saved_def_s_parameter_has_nobody_to_wait_for(tmp_path):
     """A GuiDef on disk with a parameter in it: the host moves every view of it
     with no client's object behind, and a value set later is taken."""

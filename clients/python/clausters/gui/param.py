@@ -20,6 +20,7 @@ one that raises is a refusal.
 
 from __future__ import annotations
 
+import threading
 from typing import NamedTuple
 
 __all__ = ["Change", "Param", "param"]
@@ -59,6 +60,11 @@ class Param:
         #: whether the handlers are running: a value written meanwhile is what
         #: they leave, and no change of its own.
         self._running = False
+        #: held while the value is written or read together with what the hosts
+        #: are told of it, so that what each is told last is what it is: a
+        #: hand's turn runs in the host's loop and a script in its own thread.
+        #: Never while a handler runs, which may wait for the other.
+        self._said = threading.RLock()
         #: how a value is written where the prop takes more than one spelling.
         self._write = None
 
@@ -74,10 +80,11 @@ class Param:
     def value(self, value):
         if self._write is not None:
             value = self._write(value)
-        before, self._value = self._value, value
-        if self._running:
-            return
-        self._tell(value=value)
+        with self._said:
+            before, self._value = self._value, value
+            if self._running:
+                return
+            self._tell(value=value)
         self._run(Change(value, "change", "script"), before)
 
     def set(self, **props) -> "Param":
@@ -171,9 +178,10 @@ class Param:
             self._value = before
             raise
         finally:
-            self._running = False
-            if change.by == "script" and self._value != wrote:
-                self._tell(value=self._value)
+            with self._said:
+                self._running = False
+                if change.by == "script" and self._value != wrote:
+                    self._tell(value=self._value)
 
     def _document(self, wid: int) -> dict:
         """What a def declares it with."""
@@ -197,13 +205,14 @@ class Param:
         try:
             self._run(Change(self._value, phase, "hand"), before)
         finally:
-            if self._value == reported and phase == "change":
-                # an answer that says no value took the one reported
-                host._send("/gui_ack", int(seq))
-            else:
-                host._answer_param(seq, wid, self._value)
-            if phase == "change":
-                self._tell(_but=host, value=self._value)
+            with self._said:
+                if self._value == reported and phase == "change":
+                    # an answer that says no value took the one reported
+                    host._send("/gui_ack", int(seq))
+                else:
+                    host._answer_param(seq, wid, self._value)
+                if phase == "change":
+                    self._tell(_but=host, value=self._value)
 
     def __repr__(self) -> str:
         return f"Param({self._value!r})"
