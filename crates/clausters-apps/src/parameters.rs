@@ -9,8 +9,8 @@
 //!
 //! - **[`Ids`]**: a parameter is asked for by the structure it is of and its
 //!   name there, so two windows over one document show one parameter.
-//! - **[`Worth`]**: what a parameter is worth, as the host is told it.
-//! - **A field over the things held** in a window ([`held_name`]) is a
+//! - **`Worth`**: what a parameter is worth, as the host is told it.
+//! - **A field over the things held** in a window (`held_name`) is a
 //!   parameter too, the window's own, since the hold is.
 //! - **[`Gestures`]**: what an open gesture is (an edit, a hold over a curve, a
 //!   refusal) is decided as it begins and kept until it ends, and the values

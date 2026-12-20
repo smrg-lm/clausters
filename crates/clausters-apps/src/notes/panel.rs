@@ -13,7 +13,7 @@
 //!
 //! What the inspector shows of the selection is one value a field when the
 //! notes agree, and the first note's value with its label saying `varies`
-//! when they do not ([`worths`]): a parameter the window declares, which the
+//! when they do not (`worths`): a parameter the window declares, which the
 //! field names ([`crate::parameters`]), so a drag of it is one entry. The panel's widgets are named here ([`names`]) and
 //! numbered by the caller with the dialog's, so a window composed without
 //! them has no panel.
