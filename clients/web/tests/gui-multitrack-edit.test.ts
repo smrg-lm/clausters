@@ -278,6 +278,34 @@ test("what a hand does in the window reaches the page's multitrack", async () =>
     assert.equal(host.listeners.size, 0, "a closed window is not listened to");
 });
 
+test("the page's copy is read again only where the window went elsewhere", async () => {
+    const host = new FakeHost();
+    const multitrack = new Multitrack();
+    const track = multitrack.tracks.add("one");
+    const editor = new MultitrackEditor(multitrack);
+    await editor.open(host as unknown as GuiHost);
+    const settled = async () => { await editor.output(); await new Promise((done) => setTimeout(done, 5)); };
+    const reads = () => host.calls.filter(([kind, , call]) =>
+        kind === "call" && (call as Call).do?.call?.verb === "state").length;
+    await settled();
+    const opened = reads();
+    track.level = 0.5;
+    track.level = 0.4;
+    await settled();
+    assert.equal(reads(), opened, "both took the same edits");
+    assert.deepEqual(multitrack.write(), host.held!.write());
+    // a hand's edit the page has not heard of yet
+    host.held!.tracks.add("by hand");
+    track.level = 0.3;
+    await settled();
+    assert.equal(reads(), opened + 1, "the window is at another version");
+    assert.deepEqual(multitrack.write(), host.held!.write());
+    track.level = 0.2;
+    await settled();
+    assert.equal(reads(), opened + 1, "and alike again");
+    await editor.close();
+});
+
 test("the transport and the save are calls to the application", async () => {
     const host = new FakeHost();
     const editor = new MultitrackEditor(aFile("/songs/other.clmt"), { title: "mix" });

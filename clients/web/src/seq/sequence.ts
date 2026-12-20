@@ -69,7 +69,7 @@ export interface SequenceWindow {
         redoLabel(): Promise<string | null>;
     };
     /** A change made here, `current` the edit that puts it back, as an edit of the window's. */
-    forward(intent: Record<string, unknown>, label: string, current: unknown, applied?: Record<string, unknown>): void;
+    forward(intent: Record<string, unknown>, label: string, taken: { current?: unknown }, applied?: Record<string, unknown>): void;
 }
 
 /**
@@ -513,7 +513,7 @@ export class EventSequence {
     edit(intent: Record<string, unknown>, label: string): { applied: boolean; id?: number } {
         if (this.window !== null && !this.window.closed) {
             const answer = this.applyIntent(intent, true);
-            if (answer.applied) this.window.forward(this.forwardOf(intent, answer.id), label, answer.current, intent);
+            if (answer.applied) this.window.forward(this.forwardOf(intent, answer.id), label, answer, intent);
             return answer;
         }
         const context = contexts.get(this);

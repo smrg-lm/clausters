@@ -2233,7 +2233,7 @@ class Multitrack:
 
     def _apply(self, intent: dict, *, inverse: bool = True) -> dict:
         """Apply one edit in the multitrack's vocabulary and answer
-        ``{"applied", "current"?, "reason"?}``. The door the objects write
+        ``{"applied", "current"?, "reason"?, "version"}``. The door the objects write
         through."""
         return self._mt.call("apply", intent=intent, inverse=bool(inverse))
 

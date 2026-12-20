@@ -103,6 +103,9 @@
         // All three on the same quant, so they start on one beat boundary and
         // the grid is read relative to it -- what has to hold is the spacing,
         // not which absolute beat a freshly started clock happened to be on.
+        // Started within one beat, or the first would take the boundary the
+        // others are already past: a clock just started stands on beat 0.
+        while (clock.beats() % 1 < 0.05 || clock.beats() % 1 > 0.5) await sleep(5);
         bind().play(clock, oscLeg, 1);
         bind().play(clock, score, 1);
         bind().play(clock, live, 1);

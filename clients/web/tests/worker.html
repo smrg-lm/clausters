@@ -77,8 +77,10 @@
             if (msg.type === "log") log(`worker: ${msg.line}`);
             else if (msg.type === "error") reject(new Error(msg.message));
             else if (msg.type === "measure") {
+              // until it is heard: a routine starts when its thread gets to it
               let p = 0;
-              for (let i = 0; i < 6; i++) { await wait(60); p = Math.max(p, peak()); }
+              const end = performance.now() + 10_000;
+              while (p < 0.19 && performance.now() < end) { await wait(20); p = Math.max(p, peak()); }
               worker.postMessage({ type: "peak", value: p });
             } else if (msg.type === "results") found = msg;
             else if (msg.type === "looping") resolve(found);

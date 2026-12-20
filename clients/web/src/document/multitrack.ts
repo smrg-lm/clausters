@@ -50,7 +50,7 @@ export interface WindowOver {
     /** The window's history. */
     readonly history: WindowHistory;
     /** A change made here, `current` the edit that puts it back, as an edit of the window's. */
-    forward(intent: Extra, label: string, current: unknown): void;
+    forward(intent: Extra, label: string, taken: { current?: unknown; version?: number }): void;
 }
 
 /**
@@ -2631,8 +2631,8 @@ export class Multitrack implements CurveHolder {
      *
      * @internal
      */
-    applyIntent(intent: Extra, inverse = true): { applied: boolean; current?: unknown; reason?: string } {
-        return this.call("apply", { intent, inverse }) as { applied: boolean; current?: unknown; reason?: string };
+    applyIntent(intent: Extra, inverse = true): { applied: boolean; current?: unknown; reason?: string; version: number } {
+        return this.call("apply", { intent, inverse }) as ReturnType<Multitrack["applyIntent"]>;
     }
 
     /**
@@ -2652,11 +2652,16 @@ export class Multitrack implements CurveHolder {
     editIntent(intent: Extra, label: string): { applied: boolean; reason?: string } {
         const context = contexts.get(this);
         const window = this.window !== null && !this.window.closed ? this.window : null;
-        const answer = window !== null || context === undefined
-            ? this.applyIntent(intent, window !== null)
-            : context.scriptEdit(this, intent, label);
         // the window's is the multitrack: the change is an edit of the window's
-        if (window !== null && answer.applied) window.forward(intent, label, (answer as { current?: unknown }).current);
+        if (window !== null) {
+            const taken = this.applyIntent(intent);
+            if (taken.applied) window.forward(intent, label, taken);
+            else if (taken.reason) throw new Error(`clausters: ${taken.reason}`);
+            return taken;
+        }
+        const answer = context === undefined
+            ? this.applyIntent(intent, false)
+            : context.scriptEdit(this, intent, label);
         if (!answer.applied && answer.reason) throw new Error(`clausters: ${answer.reason}`);
         return answer;
     }

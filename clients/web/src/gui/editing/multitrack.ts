@@ -215,20 +215,23 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     // ---- the door ----
 
     /**
-     * A change the page's multitrack made, `current` the edit that puts it
-     * back: an edit of the window's under `label`, sent after the ones
-     * before it -- or, inside an {@link WindowHistory.entry}, kept for the
-     * entry's end.
+     * A change the page's multitrack made, with its answer, whose `current`
+     * is the edit that puts it back: an edit of the window's under `label`,
+     * sent after the ones before it -- or, inside an
+     * {@link WindowHistory.entry}, kept for the entry's end. `version` is the one the page's copy is at after it: the
+     * window applies the same edit by the same function, so where it answers
+     * that version too the copy is right and is not read again.
      *
      * @internal
      */
-    forward(intent: Extra, label: string, current: unknown): void {
+    forward(intent: Extra, label: string, { current, version }: { current?: unknown; version?: number }): void {
+        const alike = (answer: Extra | null) => answer?.applied === true && answer.version === version;
         if (this.legs !== null) {
             this.legs.push({ forward: intent, backward: current });
-            this.send("handle", { call: { verb: "apply", intent }, label, record: false });
+            this.send("handle", { call: { verb: "apply", intent }, label, record: false }, alike);
             return;
         }
-        this.send("handle", { call: { verb: "apply", intent }, label });
+        this.send("handle", { call: { verb: "apply", intent }, label }, alike);
     }
 
     // ---- the window's verbs ----

@@ -61,7 +61,7 @@ use crate::intent::{Against, Rules};
 ///   come back, which is safe because recording any edit drops the redo that
 ///   could have brought the old one back.
 /// - `"apply"` with `intent`: the edit applied against what the multitrack says
-///   now, answering `{"applied", "current"?, "reason"?}` -- `current` the edit
+///   now, answering `{"applied", "current"?, "reason"?, "version"}` -- `current` the edit
 ///   that puts it back, read before this one landed, unless `"inverse": false`
 ///   -- or `{"error"}` for an intent that does not read.
 ///
@@ -181,6 +181,9 @@ pub struct Applied {
     pub current: Option<MultitrackIntent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// **The version the multitrack is at after it**: two copies equal before
+    /// an edit are equal after it where they say the same.
+    pub version: u64,
 }
 
 /// Apply a typed intent, reading its inverse before changing the multitrack.
@@ -191,6 +194,7 @@ pub fn apply(multitrack: &mut Multitrack, intent: &MultitrackIntent, inverse: bo
         applied: outcome.applied,
         current: current.filter(|_| outcome.applied),
         reason: outcome.reason,
+        version: multitrack.version,
     }
 }
 

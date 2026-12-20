@@ -5553,3 +5553,26 @@ sound.
   saving and the pane in the closed tab's place; `docs/app-behavior.md`,
   which still said the last tab became a new empty one, says what it does.
   **Fixed 2026-12-06**; both browsers pass the whole e2e.
+
+- ✅ **A page reads the whole multitrack again after each change**
+  *(2026-12-19, measuring a step of a level)*. The copy a page holds of an
+  open window's multitrack follows it by asking for its whole state after
+  every change, the page's own included (`HostedEditor.followed`,
+  `MultitrackEditor.catchUp`), and holds it by writing it as JSON into a new
+  one. Over eight tracks with fifty regions and four curves each, a level set
+  by a script and waited for takes 168 ms, and 100 over an almost empty
+  multitrack, where what is left is the turns of the two threads. **Fixed:**
+  the window applies a page's edit by the function the page applied it by, so
+  two copies that were equal stay so: an edit is answered with the version the
+  multitrack is at after it, and the state is read again only where that is
+  not the page's, where the window refused the edit, or after anything that
+  was not one (a hand's edit, an undo, an action).
+
+- ✅ **Two acceptance pages took their timing for granted** *(2026-12-19)*.
+  `tests/midi.html` failed in every whole run of the pages under Firefox,
+  "note 0: MIDI at 1, OSC at 0": it starts three patterns on the next beat one
+  after the other, and over a clock just started the first found it standing
+  on beat 0, which is a beat to start on, and the others found it past it. It
+  waits to be well inside a beat. `tests/worker.html` failed in one, its
+  routine heard as silence: it listened for a third of a second from the
+  moment the worker asked. It listens until it is heard.
