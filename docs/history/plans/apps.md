@@ -6989,3 +6989,12 @@ itself, and its last milestone counts what went.
   first of the two, with an edit that says what it reaches, and the mixer's
   defs, which every edit made again too. A step of a level over eight tracks
   with four curves each went from 2.43 ms to 0.054 ms, native, in release.
+
+- ✅ **A script's edit of one value reached the whole multitrack**
+  *(2026-12-19, measuring a step of a level in a page)*. What a hand's edit
+  reaches is all that is made and drawn again, and an edit a script makes
+  through the handle (`Editing::multitrack_handle`) took none of it: every
+  track's take was read again, the plan made whole and the window drawn anew.
+  It lands now by what a verb's edit lands by
+  (`MultitrackEditor::apply_by_script`, over the `shown` and `moved_since`
+  that `landed` is over too), and the window is told the value's few props.

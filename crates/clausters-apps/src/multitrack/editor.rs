@@ -789,6 +789,17 @@ enum Drawn {
     Owner,
 }
 
+/// **What a window shows before an edit** that it will not draw by itself
+/// ([`MultitrackEditor::moved_since`]).
+struct Shown {
+    /// The multitrack's props the edit reaches.
+    picture: Option<Map<String, Value>>,
+    /// The ruler's marks, where it reaches them.
+    marks: Option<Map<String, Value>>,
+    /// What every parameter is worth.
+    worths: Vec<crate::parameters::Worth>,
+}
+
 /// What an unsaved reading was read at ([`MultitrackEditor::unsaved_at`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct DirtyKey {
@@ -3452,11 +3463,7 @@ impl MultitrackEditor {
         // **What it reaches**, which is all that is drawn, and made, again
         let loads: Vec<Opaque> = payloads.into_iter().map(Opaque).collect();
         let reach = self.reach_of(loads.iter());
-        // **What the window will not draw by itself**, before the edit: see
-        // `derived` below, or the whole picture when no hand drew it.
-        let before = self.widget.map(|id| self.reached(id, drawn, reach));
-        let marks = reach.timeline.then(|| self.ruler_marks());
-        let worths = self.worths();
+        let shown = self.shown(drawn, reach);
         // **The gesture lands whole or not at all**
         // (`domain::land_multitrack`): an edit of it refused leaves the
         // multitrack as it was, and the window is handed back what it should
@@ -3471,7 +3478,7 @@ impl MultitrackEditor {
         // and what a hand drew over of the multitrack
         if !moved {
             let mut corrections: Vec<Correction> = self.declared_correction().into_iter().collect();
-            if let (Drawn::Hand, Some(before), Some(id)) = (drawn, before, self.widget) {
+            if let (Drawn::Hand, Some(before), Some(id)) = (drawn, shown.picture, self.widget) {
                 corrections.push(Correction {
                     widget: i64::from(id),
                     props: Value::Object(before),
@@ -3511,6 +3518,53 @@ impl MultitrackEditor {
         }
         out.version += 1;
         out.changed = true;
+        (None, self.moved_since(shown, drawn, reach))
+    }
+
+    /// **A script's edit of the multitrack**, by the function the script's own
+    /// copy took it by ([`handle::apply`]), with what it reaches and what the
+    /// window is not drawing of it. Of an edit that reaches the whole picture
+    /// nothing is said: its window is drawn again.
+    ///
+    /// [`handle::apply`]: clausters_document::multitrack::handle::apply
+    pub(crate) fn apply_by_script(
+        &mut self,
+        intent: &MultitrackIntent,
+        inverse: bool,
+    ) -> (
+        clausters_document::multitrack::handle::Applied,
+        Reach,
+        Vec<Correction>,
+    ) {
+        let reach = Reach::of(intent, &self.multitrack());
+        let shown = (!reach.picture).then(|| self.shown(Drawn::Owner, reach));
+        let applied =
+            clausters_document::multitrack::handle::apply(&mut self.multitrack(), intent, inverse);
+        let corrections = match shown {
+            Some(shown) if applied.applied => self.moved_since(shown, Drawn::Owner, reach),
+            _ => Vec::new(),
+        };
+        (applied, reach, corrections)
+    }
+
+    /// **What the window will not draw by itself** of what `reach` reaches, as
+    /// it is before an edit: [`Self::moved_since`] says what moved.
+    fn shown(&self, drawn: Drawn, reach: Reach) -> Shown {
+        Shown {
+            picture: self.widget.map(|id| self.reached(id, drawn, reach)),
+            marks: reach.timeline.then(|| self.ruler_marks()),
+            worths: self.worths(),
+        }
+    }
+
+    /// **What an edit that reaches `reach` moved and the window is not
+    /// drawing**, against what it was [`Self::shown`] before it.
+    fn moved_since(&mut self, shown: Shown, drawn: Drawn, reach: Reach) -> Vec<Correction> {
+        let Shown {
+            picture: before,
+            marks,
+            worths,
+        } = shown;
         // **What the hand did not draw is told**: a gesture that applies
         // cleanly is acknowledged and the window keeps its own picture, which
         // is right for what the hand moved and wrong for what the owner works
@@ -3548,7 +3602,7 @@ impl MultitrackEditor {
             corrections.extend(self.marks_corrections());
         }
         corrections.extend(self.panels_reached(reach));
-        (None, corrections)
+        corrections
     }
 
     /// What edits written as `payloads` reach.

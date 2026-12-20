@@ -5455,6 +5455,21 @@ fn a_step_of_a_level_costs_that_level() {
     assert!(!said.contains("corrections"), "nothing to say: {said}");
 
     f.gesture(id, 30, "end", json!([7]));
+
+    // and a script's, which no hand drew: the parameter is told, and nothing
+    // of the window beside it
+    let values = json!({ gain.clone(): 0.25 });
+    let said = edit(&mut f, json!({"intent": "setparameters", "values": values}));
+    let ops = OPS.take();
+    assert_eq!((tables(&f), TAKES.get()), (0, 0), "no table and no take");
+    assert!(
+        matches!(ops.as_slice(), [Op::Set { ports, .. }] if ports.len() == 1),
+        "the one set: {ops:?}"
+    );
+    let said = serde_json::to_string(&said.effects).unwrap();
+    assert!(!said.contains("resync"), "not the window again: {said}");
+    assert!(said.contains("0.25"), "the value: {said}");
+    assert!(!said.contains("clips"), "and no box: {said}");
     // the points as the window has them, one of one curve moved
     let mut every = f.editor().picture(40)["points"].as_array().unwrap().clone();
     let moved = curves[3].to_string();

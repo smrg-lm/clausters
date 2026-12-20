@@ -749,17 +749,20 @@ impl Editing {
             handle,
         };
 
-        let call = &action.call;
-        let label = action.label.clone();
-        let Some(Member::Multitrack(editor)) = self.member(member) else {
-            return Err("the member is not a multitrack".into());
-        };
-        let leg = |forward: &MultitrackIntent, backward: &MultitrackIntent| Leg {
+        let leg = |editor: &crate::multitrack::editor::MultitrackEditor,
+                   forward: &MultitrackIntent,
+                   backward: &MultitrackIntent| Leg {
             holds_forward: editor.joins_in_intent(forward),
             holds_backward: editor.joins_in_intent(backward),
             key: String::new(),
             forward: json!({ "edit": payload(forward).0 }),
             backward: payload(backward).0,
+        };
+
+        let call = &action.call;
+        let label = action.label.clone();
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            return Err("the member is not a multitrack".into());
         };
         if matches!(
             call,
@@ -777,7 +780,7 @@ impl Editing {
         if let HandleCall::Record(recorded) = call {
             let legs: Vec<Leg> = recorded
                 .iter()
-                .map(|recorded| leg(&recorded.forward, &recorded.backward))
+                .map(|recorded| leg(editor, &recorded.forward, &recorded.backward))
                 .collect();
             let taken = !legs.is_empty() && self.record(member, &Record { label, legs }, false);
             ran.effects.push(self.told_version());
@@ -786,29 +789,35 @@ impl Editing {
         let HandleCall::Request(request) = call else {
             unreachable!()
         };
-        let shared = editor.shared();
-        let (answer, entry) = {
+        let handle::Request::Apply { intent, inverse } = request else {
+            let shared = editor.shared();
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-            let handle::Request::Apply { intent, inverse } = request else {
-                let answer = if action.whole {
-                    clausters_document::value::wholly(|| request.execute(&mut multitrack))
-                } else {
-                    request.execute(&mut multitrack)
-                };
-                return if let Some(error) = answer["error"].as_str() {
-                    Err(error.to_string())
-                } else {
-                    Ok(answer)
-                };
+            let answer = if action.whole {
+                clausters_document::value::wholly(|| request.execute(&mut multitrack))
+            } else {
+                request.execute(&mut multitrack)
             };
-            let applied = handle::apply(&mut multitrack, intent, *inverse);
+            return if let Some(error) = answer["error"].as_str() {
+                Err(error.to_string())
+            } else {
+                Ok(answer)
+            };
+        };
+        let Some(Member::Multitrack(editor)) = self.member_mut(member) else {
+            unreachable!("read above");
+        };
+        let (applied, reach, corrections) = editor.apply_by_script(intent, *inverse);
+        let Some(Member::Multitrack(editor)) = self.member(member) else {
+            unreachable!("read above");
+        };
+        let (answer, entry) = {
             let entry = applied
                 .current
                 .as_ref()
                 .filter(|_| action.record)
                 .map(|current| Record {
                     label,
-                    legs: vec![leg(intent, current)],
+                    legs: vec![leg(editor, intent, current)],
                 });
             let answer = serde_json::to_value(&applied).unwrap_or(Value::Null);
             if !applied.applied {
@@ -820,8 +829,14 @@ impl Editing {
         if !taken {
             self.moved();
         }
-        self.sound(member, tracks, Reach::ALL, ids);
-        ran.effects.push(effect("resync", json!({})));
+        self.sound(member, tracks, reach, ids);
+        // the window is told what moved, or drawn again where that is all
+        if reach.picture {
+            ran.effects.push(effect("resync", json!({})));
+        } else if !corrections.is_empty() {
+            let told = clausters_editing::conversation::answer(0, self.version, None, corrections);
+            ran.effects.push(effect("echo", json!({ "answer": told })));
+        }
         ran.effects.push(self.told_version());
         Ok(answer)
     }
