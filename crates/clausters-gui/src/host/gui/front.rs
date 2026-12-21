@@ -303,11 +303,9 @@ impl Framed for App {
             host, windows, shm, ..
         } = self;
         let ws = windows.get_mut(&def)?;
-        // A window reads its own source where it has one (an application's
-        // engine), the segment otherwise; its playheads are clocked by the
-        // segment.
+        // The segment is the bus a window reads where it has no source of
+        // its own, and what its playheads are clocked by.
         Some(FrameParts {
-            own: host.source_of(def),
             host,
             render: Some(&mut ws.render),
             hand: &ws.hand,

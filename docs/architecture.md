@@ -1326,8 +1326,10 @@ threads of their own, which in a page serve their file streams through
 play cursor read the engine the application holds, not a server's segment:
 a window may have a bus source of its own (`Host::source_of`, an
 `EngineReading` the engine's handle hands out), which both fronts tick it
-from and `Host::head_clocks` reads, with each source's counters glided
-apart; a page subscribes no stream and polls no counter of the server for
+from, its frame draws from (`Framed::draw_frame` reads it, once for both
+fronts, so what an element reads only while it draws, as a track header's
+meter does, reads the same engine) and `Host::head_clocks` reads, with each
+source's counters glided apart; a page subscribes no stream and polls no counter of the server for
 such a window. `clausters-gui --audio [file]` opens it with nobody behind it.
 
 `crates/clausters-apps` sits over the projections and holds the **applications**

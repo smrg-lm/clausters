@@ -379,7 +379,6 @@ impl Framed for WebApp {
             host,
             render: slot.render.as_mut(),
             hand: &slot.hand,
-            own: None,
             bus: Some(bus),
             clock: Some(bus),
             rate: Some(*server_rate),

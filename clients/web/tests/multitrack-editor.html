@@ -16,7 +16,8 @@
       its engine plays, in an AudioWorklet over the same memory. The calls are
       the example's (examples/editors/load-multitrack.html): a file written
       with its takes, `edit` over it, a pass looped across the seams of three
-      files, a change the page makes heard in the window, a file dragged in
+      files with the track's meter drawn in its header, a change the page
+      makes heard in the window, a file dragged in
       from the desktop placed on the track it is let go over, and the close.
       Verdict beaconed as a fetch, read from the access log.
     -->
@@ -43,6 +44,30 @@
           await sleep(20);
         }
       };
+
+      // A capture of the window, as its pixels.
+      const picture = async (window, path) => {
+        await host.capture(window, path, 30);
+        const bitmap = await createImageBitmap(new Blob([await opfs.readFile(path)], { type: "image/png" }));
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d");
+        context.drawImage(bitmap, 0, 0);
+        return context.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      // How many pixels of each column changed between two pictures.
+      const changed = (a, b) => {
+        const columns = new Array(a.width).fill(0);
+        for (let y = 0; y < a.height; y++) {
+          for (let x = 0; x < a.width; x++) {
+            const i = 4 * (y * a.width + x);
+            const d = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1])
+              + Math.abs(a.data[i + 2] - b.data[i + 2]);
+            if (d > 30) columns[x] += 1;
+          }
+        }
+        return columns;
+      };
+      let host;
 
       try {
         if (!crossOriginIsolated) throw new Error("the page is not cross-origin isolated");
@@ -72,7 +97,7 @@
         }
         await saved.save("out/multitrack_page.json");
 
-        await session.gui();
+        host = await session.gui();
         const editor = await gui.edit(saved, { title: "multitrack", stage: document.getElementById("stage") });
         log("opened: the multitrack, its takes read where they are");
 
@@ -82,10 +107,20 @@
         // would have ended; the track's meter reads the takes, and the
         // engine played no silence for want of a frame.
         const starvedBefore = (await editor.output()).starved;
+        const standing = await picture(editor.id, "out/multitrack_page-standing.png");
         await editor.transport.play(0.25, 1.25, { looping: true });
         await until(() => editor.transport.playing(), "the loop to play");
         await sleep(600);
         const output = await editor.output();
+        // **The window draws the track's meter from the engine it plays
+        // on**: while the loop plays, what changed in the picture is the
+        // play cursor, a line down the whole stack, and the meter in the
+        // track's header, a column no taller than the track.
+        const columns = changed(standing, await picture(editor.id, "out/multitrack_page-playing.png"));
+        const tallest = Math.max(...columns);
+        if (!columns.some((n) => n > 0 && n < tallest / 2)) {
+          throw new Error("the track's meter in its header drew nothing while the loop played");
+        }
         await sleep(1_400);
         if (!(await editor.transport.playing())) throw new Error("the loop ended like a pass");
         const levels = Object.values(output.tracks ?? {})[0] ?? [];
@@ -96,7 +131,7 @@
         if (starved !== 0) throw new Error(`the loop played ${starved} samples of silence`);
         await editor.transport.stop();
         log(`played: a loop across the seams of three files at ${Math.max(...levels).toFixed(3)}, ` +
-          "no frame missing");
+          "no frame missing, the track's meter drawn");
 
         // **The page's multitrack is the window's**: a box moved here is moved
         // in the window, and the window's history takes it back.

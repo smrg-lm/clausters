@@ -220,14 +220,13 @@ pub(crate) struct FrameParts<'a> {
     pub(crate) host: &'a Host,
     pub(crate) render: Option<&'a mut WindowRender>,
     pub(crate) hand: &'a Hand,
-    /// The window's own source, where it has one (an application's engine).
-    pub(crate) own: Option<std::sync::Arc<dyn BusSource>>,
     /// The front's bus, which the window reads where it has no source of
-    /// its own.
+    /// its own ([`Host::source_of`]).
     pub(crate) bus: Option<&'a dyn BusSource>,
     /// The bus the playheads are clocked by.
     pub(crate) clock: Option<&'a dyn BusSource>,
-    /// The rate of what the window reads, `None` for the bus's own.
+    /// The rate of the front's bus, `None` for the bus's own; a window over
+    /// a source of its own reads that source's.
     pub(crate) rate: Option<f64>,
 }
 
@@ -422,7 +421,11 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         let parts = self.frame_parts(def)?;
         let host = parts.host;
         let tree = host.window_def(def)?;
-        let bus = parts.own.as_deref().or(parts.bus);
+        // **A window reads its own source where it has one** (an
+        // application's engine), at that source's rate, and the front's bus
+        // otherwise: decided here, once for both fronts.
+        let own = host.source_of(def);
+        let bus = own.as_deref().or(parts.bus);
         let clocks = host.head_clocks(def, parts.clock);
         let head = clocks.window;
         // Held for the length of the frame it feeds: the log is the host's,
@@ -436,9 +439,12 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
                 bus,
                 node_trees: host.node_trees(),
                 server_attached: host.server().is_some(),
-                sample_rate: parts
-                    .rate
-                    .unwrap_or_else(|| bus.map_or(0.0, |s| s.sample_rate())),
+                sample_rate: match own.as_deref() {
+                    Some(own) => own.sample_rate(),
+                    None => parts
+                        .rate
+                        .unwrap_or_else(|| bus.map_or(0.0, |s| s.sample_rate())),
+                },
                 clocks,
                 cursor: parts.hand.cursor,
                 timelines: host.timelines(),
