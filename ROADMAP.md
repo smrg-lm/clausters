@@ -281,7 +281,8 @@ Named, not enumerated: each is written where it belongs and is read there.
   this one has not; dynamics as a model of the instrument and of hearing; a
   glissando that arrives without a new attack; a window's settings saved with
   its file; a script's own section of preferences; the grid chosen from the
-  toolbar). Every one of them carries its
+  toolbar; a plot of notes or of a symbolic score as a view, not an
+  editor). Every one of them carries its
   own checkbox in its own plan.
 
 ## Ports

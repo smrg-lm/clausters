@@ -3881,6 +3881,35 @@ holds what is open.
   routing grid and the effect's panel show it, and the order the plan gives
   the two tracks.
 
+- ⬜ **A plot of notes or of a symbolic score is a view, not an editor**
+  *(the user, 2026-12-21)*. `plot` of an `EventSequence`, a `Timeline` or a
+  `Score` opens the notes or the score editor through `edit`, read-only:
+  the whole application (its engine, its document, its history, its
+  verbs) with every edit refused at its door. That is `edit` with a flag,
+  and a plot is meant to be light. A signal's plot already is: a `signal`
+  element, `navigable`, in a bare window, drawn by the waveform's view
+  (its peak pyramid, its rulers, the wheel's zoom and pan, the hover
+  readout), with no application, document, history or engine behind it.
+  Notes and pages take the same shape:
+  - a `Score` is engraved (its `display_list`, the clients' binding of the
+    one engraver) and the page goes to the host's `score` element in a
+    scroll, as `score_view` builds it, with nothing behind it; notes asked
+    for with `view="score"` are read into a `Score` first
+    (`Score.from_events`, `Score.from_timeline`);
+  - notes on a roll go to the host's `notes` element, not editable, in a
+    bare window. The bare roll builder left both clients because its edits
+    had nowhere to live; a plot edits nothing, so `plot` builds the element
+    itself, as it builds a signal's, and the public builder stays gone.
+
+  What it has to settle: what a plotted page and roll keep of navigation
+  (the page's zoom and scroll, the roll's two axes) and whether they play,
+  which a signal's plot does not; whether `plot` returns a `PlotWindow`
+  for them too, with `set`; and what of the score editor's `editable` and
+  the roll's read-only reason has a caller once `plot` no longer opens an
+  editor (`edit(..., editable=False)` is public and may keep them). Both
+  clients at once, with the plotting tour's notes step and the verbs
+  chapter.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
