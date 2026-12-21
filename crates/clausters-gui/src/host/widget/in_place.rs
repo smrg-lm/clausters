@@ -1,13 +1,13 @@
 //! **A name typed in place, as the tree knows it**: the seam between the
-//! owners of a name typed over a label -- an element, or the ruler for a
-//! marker -- and the one field that is typed into.
+//! owner of a name typed over a label -- an element -- and the one field
+//! that is typed into.
 //!
 //! The field is written once, in `host::elements::in_place` (`InPlace`), and
 //! is driven once, by the host (`host::gestures::in_place`). What the layers
 //! under the elements hold of it -- an element's answer
-//! ([`Element::in_place`](super::element::Element::in_place)), a marker's
-//! name on its view ([`Naming`](super::Naming)), the tree's question of which
-//! one is open -- is this trait, as an element is the [`Element`] trait.
+//! ([`Element::in_place`](super::element::Element::in_place)), the tree's
+//! question of which one is open -- is this trait, as an element is the
+//! [`Element`] trait.
 //!
 //! [`Element`]: super::element::Element
 

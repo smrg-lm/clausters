@@ -1345,7 +1345,7 @@ pub enum GestureStep {
     /// ruler numbers its markers itself, which is what makes the gesture
     /// usable with no text entry in front of it. A double click on a marker
     /// opens its card, where its text, its time and its colour are edited
-    /// ([`Naming`]).
+    /// (`host::ruler_card`).
     ///
     /// It **declines where there is no ruler to put one on**, so a plan naming
     /// it over a plain body falls through to whatever it names next.

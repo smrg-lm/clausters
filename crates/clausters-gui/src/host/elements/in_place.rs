@@ -1,6 +1,6 @@
 //! **A name typed in place**: a field opened over a label, where the label
 //! is, by whatever draws the label -- a track's name on its header, an entry
-//! of a file list, a marker on a ruler.
+//! of a file list.
 //!
 //! It is one thing, written once. The field is the `text` element's line
 //! ([`Text`]), with its caret, its selection and its own history; the owner
@@ -20,8 +20,7 @@
 //! it: it forwards nothing.
 //!
 //! An element owns one through [`Element::in_place`] and
-//! [`Element::in_place_given`]; a marker's name is the host's own
-//! ([`crate::host::widget::Naming`]). Below the elements it is seen through
+//! [`Element::in_place_given`]. Below the elements it is seen through
 //! [`InPlaceField`], of which this is the one implementation.
 //!
 //! [`Element::in_place`]: crate::host::widget::element::Element::in_place
