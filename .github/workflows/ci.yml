@@ -257,10 +257,15 @@ jobs:
       - uses: ./.github/actions/verovio
         with:
           prefix: ${{ env.VEROVIO_PREFIX }}
+      # mesa-vulkan-drivers is the software adapter (lavapipe): a headless
+      # GUI host draws its windows offscreen only where an adapter answers,
+      # and with none it runs the protocol alone and drops what a test plays
+      # to a window (/gui_pointer), so the tests of a hand on a real host
+      # need one on a runner with no card.
       - name: System deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libasound2-dev libpipewire-0.3-dev libdbus-1-dev clang
+          sudo apt-get install -y pkg-config libasound2-dev libpipewire-0.3-dev libdbus-1-dev clang mesa-vulkan-drivers
       - uses: Swatinem/rust-cache@v2
       # Debug profile: the tests only need working cdylibs, not optimized ones.
       - name: Build and stage the native artifacts
