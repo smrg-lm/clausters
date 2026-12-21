@@ -1065,7 +1065,7 @@ def signal(*, view: str | None = None, data=None, blob: int | None = None,
       ``{"draw": "rms", "alpha": 0.5, "y": "box", "visible": False,
       "solo": True}``. The order is yours: ``"rms peak"`` draws the level under
       the envelope, ``"peak rms"`` over it. The default is the presentation's
-      own -- ``"peak signal"`` for a trace, ``"spectrogram"`` for the
+      own -- ``"peak rms"`` for a trace, ``"spectrogram"`` for the
       time-frequency view. ``measure`` is the same prop under its older name.
 
       It is a factor of the view rather than a composition of widgets: one
@@ -2697,7 +2697,7 @@ def waveform(*, autofit: bool | None = None,
     between the samples), the loudness curves, ``"spectrogram"`` (the texture),
     as one space-separated string or as a list whose entries may say what a
     layer does with itself (``alpha``, ``visible``, ``solo``, ``y``). The
-    default is ``"peak signal"``, and ``measure`` is the same prop under its
+    default is ``"peak rms"``, and ``measure`` is the same prop under its
     older name; the whole of it is in `signal`. A stack is a prop of *one* view
     and not two views layered -- a view paints its own field before it draws, so
     the second would hide the first.

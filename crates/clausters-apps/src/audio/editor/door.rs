@@ -125,10 +125,11 @@ pub(crate) fn reads_in_place(codec: Option<&str>) -> bool {
 pub fn new_json(request: &str) -> Result<AudioEditor, String> {
     let facts: Facts =
         serde_json::from_str(request).map_err(|e| format!("not an audio editor request: {e}"))?;
-    let layers = facts.layers.clone().unwrap_or_else(|| json!(MEASURES));
-    let stack = Stack::checked(&layers)?;
+    let stack = match &facts.layers {
+        Some(layers) => Stack::checked(layers)?,
+        None => Stack::default(),
+    };
     let rms = !stack.shows("peak") || stack.shows("rms");
-    let names: Vec<String> = MEASURES.iter().map(|name| name.to_string()).collect();
     let empty = facts.empty == Some(true);
     let channels = facts.channels.unwrap_or(1).max(1);
     let rate = facts.rate.filter(|r| *r > 0.0).unwrap_or(48_000.0);
@@ -196,11 +197,10 @@ pub fn new_json(request: &str) -> Result<AudioEditor, String> {
         // nothing named: an open editor over an empty take
         (None, false)
     };
-    let mut editor = AudioEditor::new(opened, channels, rate, &names, facts.version.unwrap_or(0))?;
+    let mut editor = AudioEditor::new(opened, channels, rate, stack, facts.version.unwrap_or(0))?;
     editor.file.silence = silence;
 
     editor.file.presentation.rms = rms;
-    editor.file.presentation.layers = stack;
     editor.file.codec = facts.codec.clone();
     editor.file.said = crate::inspector::Said {
         codec: facts.codec.clone(),

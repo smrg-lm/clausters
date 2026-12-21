@@ -28,10 +28,6 @@ use serde_json::{Map, Value, json};
 
 use crate::view::catalogue::{self, Waveform};
 
-/// **The audio editor's default stack**: what the signal reached, and
-/// what it held inside that. Other layers use the shared view vocabulary.
-pub const MEASURES: [&str; 2] = ["peak", "rms"];
-
 /// **A measure stack, checked.**
 ///
 /// A stack is written by hand, so a silent typo is a layer that quietly does not

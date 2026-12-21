@@ -1201,8 +1201,11 @@ time-frequency texture). `measure` is the **same prop under its older name** —
 one field behind two words, as `fft_size`/`window_size` already are — and it is
 what a stack of nothing but measures has always been called.
 
-The default is the presentation's own: **`"peak signal"`** for a trace and
-**`"spectrogram"`** for the time-frequency view. Both are live on `/gui_set`,
+The default is the presentation's own: **`"peak rms"`** for a trace and
+**`"spectrogram"`** for the time-frequency view. The trace's is the audio
+editor's waveform, and it is the one picture of a signal every view draws —
+a plot, a clip's take, a scope — until an application or a script declares
+another stack. Both are live on `/gui_set`,
 because a picture is read by turning its layers on and off, and `/gui_query`
 answers `layers` with the form it was given.
 

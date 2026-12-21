@@ -787,11 +787,13 @@ mod tests {
             Rect::new(0.0, 0.0, 100.0, 80.0),
             &p,
         );
-        // One bar per column (<= width), each a quad (6 verts): far below the
-        // 100k-sample count -- proof we never resolve finer than the screen.
+        // One bar per column (<= width) for each layer drawn, each a quad (6
+        // verts): far below the 100k-sample count -- proof we never resolve
+        // finer than the screen.
+        let layers = p.layers.layers().len();
         assert!(m.vertex_count() > 0);
         assert!(
-            m.vertex_count() < 100 * 6 + 64,
+            m.vertex_count() < layers as u32 * 100 * 6 + 64,
             "decimated to the pixel width"
         );
     }

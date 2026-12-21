@@ -1320,6 +1320,7 @@ mod tests {
     fn a_long_history_costs_the_body_not_its_samples() {
         let body = Rect::new(0.0, 0.0, 80.0, 60.0);
         let history: Vec<f32> = (0..20_000).map(|i| (i as f32 * 0.01).sin()).collect();
+        let stack = layers::Stack::default();
         let mut mesh = Mesh::new();
         draw_scope(
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
@@ -1328,12 +1329,13 @@ mod tests {
             -1.0,
             1.0,
             None,
-            &layers::Stack::default(),
+            &stack,
         );
-        // The field, its border and at most one six-vertex column per pixel.
+        // The field, its border and at most one six-vertex column per pixel
+        // for each layer the stack draws.
         let columns = (mesh.vertex_count() as f32 - 60.0) / 6.0;
         assert!(
-            columns <= body.w + 2.0,
+            columns <= stack.layers().len() as f32 * (body.w + 2.0),
             "a screenful of columns, not 20000 segments: {columns}"
         );
         assert!(!mesh.is_empty());

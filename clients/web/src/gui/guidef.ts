@@ -1548,7 +1548,7 @@ export function signal(
          * space-separated string, or as a list whose entries may say what a
          * layer does with itself ({@link SignalLayer}). The order is yours:
          * `"rms peak"` draws the level under the envelope, `"peak rms"` over
-         * it. The default is the presentation's own -- `"peak signal"` for a
+         * it. The default is the presentation's own -- `"peak rms"` for a
          * trace, `"spectrogram"` for the time-frequency view.
          *
          * A factor of the view rather than a composition of widgets: one body,
@@ -3572,7 +3572,7 @@ export function waveform(
          * between the samples), the loudness curves, `"spectrogram"` (the
          * texture) -- as one space-separated string or as a list whose entries
          * say what a layer does with itself ({@link SignalLayer}). The default
-         * is `"peak signal"`, and the whole of it is in {@link signal}. A stack
+         * is `"peak rms"`, and the whole of it is in {@link signal}. A stack
          * is a prop of *one* view and not two views layered: a view paints its
          * own field before it draws, so the second would hide the first.
          */

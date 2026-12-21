@@ -2297,7 +2297,13 @@ is the `signal` **measure** — a layer in the same stack as `peak` and `rms`, i
 an ink of its own — so the sample picture under it is continuous at every zoom
 and the curve is *added* where the samples are separate points. Where it is
 drawn, the sample layer keeps its dots and drops only the straight segment the
-curve stands in for. It is on by default (`"peak signal"`), as it is in RX.
+curve stands in for. It is **not** on by default: the default stack is the
+audio editor's waveform (`"peak rms"`), and the reconstruction is a layer an
+application or a script asks for. *(Changed 2026-12-21: it was on by default
+in every view but the audio editor, which declared `peak rms` for itself, so
+a plot zoomed in to its samples drew them in another ink than the editor did.
+One picture of a signal is the default everywhere, held in one place,
+`Stack::default`.)*
 
 Zoomed out the layer draws nothing yet. Drawing it there means the envelope of
 the *reconstructed* signal at every zoom, which belongs in the peak pyramid as a
@@ -2419,7 +2425,7 @@ one rectangle, and that is the mistake this project already made once: every
 view of a signal paints its field before it draws, so the second is a lid rather
 than a layer (see "A measure is a factor of the signal element"). The
 presentation therefore stopped saying what is drawn and now says only what the
-**default** stack is — `peak signal` for a trace, `spectrogram` for the
+**default** stack is — `peak rms` for a trace, `spectrogram` for the
 time-frequency view — and everything that used to ask it what the picture was
 asks the stack instead: whether there is a texture, what a live tick
 accumulates, how wide a tap read is, which bulk form is loaded, whether a y zoom

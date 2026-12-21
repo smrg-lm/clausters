@@ -61,7 +61,7 @@ use crate::audio::renders;
 use crate::audio::settings;
 use crate::audio::shared;
 use crate::on_disk::same_file;
-use crate::samples::{MEASURES, MeterAt, Window, props, window};
+use crate::samples::{MeterAt, Window, props, window};
 use crate::turn::{self, Converse, Event, Kind, Leg, Record, int, number, text};
 use sources::{FileSource, Moved, Sources};
 
@@ -1156,7 +1156,7 @@ impl AudioEditor {
         opened: Option<FileSource>,
         channels: u32,
         rate: f64,
-        layers: &[String],
+        layers: Stack,
         version: i64,
     ) -> Result<Self, String> {
         let mut editor = Self {
@@ -1164,7 +1164,7 @@ impl AudioEditor {
                 id: FileId(1),
                 presentation: AudioFileViewState {
                     looping: false,
-                    layers: Stack::checked(&json!(layers))?,
+                    layers,
                     views: Views::Waveform,
                     rms: true,
                     edit_layer: "take".into(),

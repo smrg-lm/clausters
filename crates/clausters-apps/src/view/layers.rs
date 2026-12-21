@@ -155,18 +155,6 @@ impl Measure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Measures(u8);
 
-impl Default for Measures {
-    /// **The envelope, and the reconstruction over it.** The reconstruction
-    /// only draws where the samples are separate points, so at every other zoom
-    /// the default is the envelope every editor draws; where they are, it is
-    /// the dots and the signal through them rather than straight segments --
-    /// the picture a reader zooming in to the samples is asking for. A view that wants the bare samples says
-    /// `measure: "peak"`.
-    fn default() -> Self {
-        Measures(Measures::of(Measure::Peak).0 | Measures::of(Measure::Signal).0)
-    }
-}
-
 impl Measures {
     /// Every measure there is, in drawing order -- back to front.
     pub const ALL: [Measure; 5] = [
@@ -447,13 +435,15 @@ pub struct Stack {
 }
 
 impl Default for Stack {
-    /// **The envelope, and the reconstruction over it**: at the zooms where
-    /// the samples are separate points the
-    /// reconstruction draws through them, and everywhere else it draws nothing
-    /// and the envelope is what every editor shows. A view that wants the bare
-    /// samples says so.
+    /// **The one picture of a signal every view draws unless it is told
+    /// otherwise**: what the signal reached, and the level it held inside
+    /// that -- the audio editor's waveform, and so a plot's, a clip's and a
+    /// scope's. Zoomed in to the samples it is the samples, in the channel's
+    /// ink, joined by straight segments. Any other picture is a stack an
+    /// application or a script declares: the band-limited reconstruction
+    /// (`signal`) over the samples is one such layer, never a default.
     fn default() -> Self {
-        Stack::of(&[Measure::Peak, Measure::Signal])
+        Stack::of(&[Measure::Peak, Measure::Rms])
     }
 }
 

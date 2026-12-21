@@ -1544,13 +1544,15 @@ mod tests {
         );
     }
 
-    /// The layer's wire name, and the default a view gets: the envelope with
-    /// the reconstruction over it.
+    /// The layer's wire name, and the default a view gets: the audio
+    /// editor's waveform, the envelope and the level inside it, with no
+    /// reconstruction unless a stack asks for one.
     #[test]
-    fn the_signal_measure_parses_and_is_on_by_default() {
+    fn the_signal_measure_parses_and_is_off_by_default() {
         assert_eq!(Measure::parse("signal"), Some(Measure::Signal));
         assert_eq!(Measure::Signal.name(), "signal");
-        assert_eq!(Measures::default().name(), "peak signal");
+        let default = super::super::layers::Stack::default().measures();
+        assert_eq!(default.name(), "peak rms");
         assert!(!Measures::parse("peak").unwrap().has(Measure::Signal));
     }
 
