@@ -2331,6 +2331,56 @@ fn a_popover_stands_where_it_was_asked_for() {
     );
 }
 
+/// **The keyboard brings the focus to a field with what it holds
+/// selected**, so the first key replaces it: a dialog's first field as it
+/// comes up, and the field a Tab lands on. A press places the caret where it
+/// lands instead, and a text area keeps its caret.
+#[test]
+fn a_field_the_keyboard_reaches_holds_what_it_has_selected() {
+    let ctx = ctx();
+    let def = r#"{"type":"window","margin":0,"flow":"col","status":false,"children":[
+        {"id":2,"type":"text","value":"behind","h":32},
+        {"id":3,"type":"text","value":"notes","multiline":1,"h":64},
+        {"id":10,"type":"layout","modal":1,"open":0,"w":300,"h":200,"children":[
+            {"id":11,"type":"text","value":"verse"},
+            {"id":12,"type":"text","value":"1.000"},
+            {"id":13,"type":"button","label":"OK","default":1}]}]}"#;
+    let text = |host: &Host, id: i32| match value_of(host, id) {
+        Some(OscType::String(s)) => s,
+        other => panic!("{other:?}"),
+    };
+    let mut host = host_from(def);
+    let mut g = Gestures::default();
+    // Tab onto a field, and onto a text area
+    press_key(&mut g, &mut host, &ctx, Key::Tab);
+    press_key(&mut g, &mut host, &ctx, Key::Char('x'));
+    assert_eq!(text(&host, 2), "x", "what Tab reached is replaced");
+    press_key(&mut g, &mut host, &ctx, Key::Tab);
+    press_key(&mut g, &mut host, &ctx, Key::Char('x'));
+    assert_ne!(text(&host, 3), "x", "a text area keeps its caret");
+    // a press places the caret: what is typed goes in, nothing is replaced
+    let field = rect_of(&host, &ctx, 2);
+    let at = (
+        f64::from(field.x + field.w - 4.0),
+        f64::from(field.y + field.h * 0.5),
+    );
+    click(&mut g, &mut host, &ctx, at);
+    press_key(&mut g, &mut host, &ctx, Key::Char('y'));
+    assert_eq!(text(&host, 2), "xy");
+    // a dialog's first field as it comes up, then Tab to the next
+    let mut effects = Vec::new();
+    host.set_props(
+        10,
+        vec![("open".into(), serde_json::json!(1))],
+        &mut effects,
+    );
+    press_key(&mut g, &mut host, &ctx, Key::Char('c'));
+    assert_eq!(text(&host, 11), "c");
+    press_key(&mut g, &mut host, &ctx, Key::Tab);
+    press_key(&mut g, &mut host, &ctx, Key::Char('2'));
+    assert_eq!(text(&host, 12), "2");
+}
+
 /// **A dialog takes the keys as it comes up and gives them back as it
 /// goes**: to its first field, else to its default button; back to what had
 /// them, which its `open` set shows as well as a definition.

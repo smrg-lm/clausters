@@ -2478,6 +2478,13 @@ pub trait Element: fmt::Debug {
         Events::none()
     }
 
+    /// **The keyboard brought the focus here**: a Tab, or a dialog coming
+    /// up with this as its first field. A single-line field selects what it
+    /// holds, so the first key replaces it, as every platform's field does;
+    /// a press places its caret instead, and a focus given back or set by a
+    /// script moves nothing. Nothing by default.
+    fn focused_by_keys(&mut self) {}
+
     /// **The name typed in place over this element**, while one is open
     /// ([`InPlace`]): a field over a label the element draws, which the
     /// element opens, draws where the label stands (and does not draw the

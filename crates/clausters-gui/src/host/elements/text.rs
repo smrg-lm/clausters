@@ -504,6 +504,14 @@ impl Element for Text {
         vec![("value".into(), Value::from(self.value.clone()))]
     }
 
+    /// A single-line field selects what it holds; a text area keeps its
+    /// caret, as a platform's does.
+    fn focused_by_keys(&mut self) {
+        if !self.multiline {
+            textedit::select_all(&self.value, &mut self.caret);
+        }
+    }
+
     fn accepts_focus(&self) -> bool {
         true
     }

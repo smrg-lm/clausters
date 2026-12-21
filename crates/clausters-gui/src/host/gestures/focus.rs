@@ -210,7 +210,10 @@ pub(super) fn step(host: &mut Host, ctx: &GestureCtx, back: bool) -> Vec<Gesture
         (Some(_), false) => None,
     };
     match next {
-        Some(i) => set(host, &mut out, ctx, Some(ring[i])),
+        Some(i) => {
+            set(host, &mut out, ctx, Some(ring[i]));
+            host.focused_by_keys(ctx.def_id, ring[i]);
+        }
         // Off the end of the ring: the focus leaves the tree, and the front is
         // told so the document around it can take over.
         None => {

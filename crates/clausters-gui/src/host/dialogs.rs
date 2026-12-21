@@ -76,6 +76,20 @@ impl Host {
         }
     }
 
+    /// **The keyboard brought the focus to `id` in window `def`**: its
+    /// element is told ([`Element::focused_by_keys`]).
+    ///
+    /// [`Element::focused_by_keys`]: super::widget::Element::focused_by_keys
+    pub(crate) fn focused_by_keys(&mut self, def: i32, id: i32) {
+        if let Some(el) = self
+            .window_def_mut(def)
+            .and_then(|t| t.find_mut(id))
+            .and_then(|w| w.kind.as_element_mut())
+        {
+            el.focused_by_keys();
+        }
+    }
+
     /// The keys back to `opener`, when it is still there to take them.
     fn give_back(&mut self, root: i32, opener: Option<i32>, effects: &mut Vec<HostEffect>) {
         let Some(opener) = opener.filter(|id| self.window_def(root).is_some_and(|t| shown(t, *id)))
@@ -120,6 +134,7 @@ impl Host {
                         if let Some(other) = self.focus(root, stop) {
                             effects.push(HostEffect::Redraw(other));
                         }
+                        self.focused_by_keys(root, stop);
                     }
                     None if opener.is_some() => {
                         self.clear_focus();

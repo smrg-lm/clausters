@@ -1371,6 +1371,14 @@ code that keeps it lives.
   dialogs sat on the pages of a `stack` in the flow, whose empty pages kept
   their margins, so every application had an empty band over its status bar
   and the code editor's bar lost the width at its end.)*
+- **The keyboard brings a field its text selected.** A Tab onto a
+  single-line field, or a dialog coming up with it as its first field,
+  selects what it holds, so the first key replaces it; a press places the
+  caret where it lands, a text area keeps its caret, and a field whose focus
+  is given back or set by a script keeps its caret too. Only the field that
+  has the keys shows a selection. *(Asked by the user 2026-12-21: a dialog's
+  first field opened with its caret at the start, and what was typed went
+  in front of what it held.)*
 - **A text field keeps its own history.** Ctrl+Z undoes its last change (a
   run of typing is one step), Ctrl+Shift+Z or Ctrl+Y redoes it, and the
   document behind it is not reached while it holds the focus.
