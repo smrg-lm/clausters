@@ -1550,3 +1550,44 @@ fn a_timecode_ruler_labels_whole_frames_at_its_rate() {
     // a second of the clock is 29.97 frames: still the 29th
     assert_eq!(readout_timecode(rate, rate, ntsc), "00:00:00;29");
 }
+
+/// **A label is written as finely as the ladder it is on**: two ticks never
+/// read the same, and a round one keeps its short form.
+#[test]
+fn a_hz_label_takes_the_decimals_its_step_needs() {
+    assert_eq!(fmt_hz(7000.0, 500.0), "7K");
+    assert_eq!(fmt_hz(7500.0, 500.0), "7.5K");
+    assert_eq!(fmt_hz(8720.0, 20.0), "8.72K");
+    assert_eq!(fmt_hz(8700.0, 20.0), "8.7K");
+    assert_eq!(fmt_hz(8725.0, 25.0), "8.725K");
+    assert_eq!(fmt_hz(440.5, 0.5), "440.5");
+    assert_eq!(fmt_hz(440.0, 10.0), "440");
+}
+
+/// **A zoomed frequency ruler names each tick differently**, on either axis
+/// and every scale: a window of 300 Hz above eight kilohertz once read
+/// `8.7K 8.7K 8.8K`. The narrowest windows here are four bins of the finest
+/// analysis, the deepest a spectrum zooms.
+#[test]
+fn a_zoomed_hz_ruler_never_repeats_a_label() {
+    let nyq = 24_000.0;
+    let f_lo = 20.0 / nyq;
+    let m = Metrics::default();
+    for scale in [FreqScale::Linear, FreqScale::Log, FreqScale::Mel] {
+        let at = |hz: f64| hz_to_display(hz, nyq, scale, f_lo);
+        for (lo, hi) in [(8700.0, 9000.0), (8720.0, 8767.0), (440.0, 487.0)] {
+            let (start, len) = (at(lo), at(hi) - at(lo));
+            for ticks in [
+                hz_ticks_h(nyq, scale, f_lo, 1150.0, start, len, &m),
+                hz_ticks(nyq, scale, f_lo, 600.0, start, len, &m),
+            ] {
+                let l = labels(&ticks);
+                assert!(l.len() >= 2, "{scale:?} {lo}..{hi}: {l:?}");
+                let mut unique = l.clone();
+                unique.sort_unstable();
+                unique.dedup();
+                assert_eq!(unique.len(), l.len(), "{scale:?} {lo}..{hi}: {l:?}");
+            }
+        }
+    }
+}

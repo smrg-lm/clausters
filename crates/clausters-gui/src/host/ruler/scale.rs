@@ -857,18 +857,40 @@ pub(super) fn note_ticks(
         .collect()
 }
 
-/// A frequency in Hz, compacted with K above the thousands.
-pub(super) fn fmt_hz(f: f64) -> String {
-    if f >= 1000.0 {
-        let k = f / 1000.0;
-        if (k - k.round()).abs() < 1e-9 {
-            format!("{}K", k.round() as i64)
-        } else {
-            format!("{k:.1}K")
-        }
+/// A frequency in Hz, compacted with K above the thousands, written with
+/// **as many decimals as the ruler's `step` needs** to tell two ticks apart:
+/// a ladder of 20 Hz above a kilohertz reads `8.72K` beside `8.74K`, and one
+/// of half a hertz `440.5` beside `441`. Fixed at one decimal of a kilohertz
+/// and none of a hertz, a zoomed ruler wrote the same label on several ticks.
+/// Trailing zeros go, so a round tick keeps its short form (`7K`, `7.5K`).
+pub(super) fn fmt_hz(f: f64, step: f64) -> String {
+    let (value, unit, step) = if f >= 1000.0 {
+        (f / 1000.0, "K", step / 1000.0)
     } else {
-        format!("{}", f.round() as i64)
+        (f, "", step)
+    };
+    let decimals = decimals_for(step);
+    let text = format!("{value:.decimals$}");
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        text
+    };
+    format!("{text}{unit}")
+}
+
+/// The fewest decimals that write every multiple of `step` exactly: none for
+/// a whole step, one for a tenth, three for 0.025. Six at most.
+fn decimals_for(step: f64) -> usize {
+    if !step.is_finite() || step <= 0.0 {
+        return 0;
     }
+    (0..=6)
+        .find(|&d| {
+            let scaled = step * 10f64.powi(d as i32);
+            (scaled - scaled.round()).abs() < 1e-6 * scaled.max(1.0)
+        })
+        .unwrap_or(6)
 }
 
 /// The cursor-readout form of a sample position in clock time -- millisecond
@@ -1306,7 +1328,7 @@ pub(super) fn hz_ticks(
                 if major && p - last_label >= gap_l && p - last_any >= g.tick {
                     out.push(Tick {
                         frac: d.clamp(0.0, 1.0),
-                        label: Some(fmt_hz(f)),
+                        label: Some(fmt_hz(f, decade)),
                     });
                     last_label = p;
                     last_any = p;
@@ -1368,7 +1390,7 @@ pub(super) fn hz_ticks(
             prev_any = p;
             out.push(Tick {
                 frac: d.clamp(0.0, 1.0),
-                label: major.then(|| fmt_hz(f)),
+                label: major.then(|| fmt_hz(f, step)),
             });
         }
     }
@@ -1417,13 +1439,14 @@ pub(super) fn hz_ticks_h(
     let mut out = Vec::new();
     let mut prev_end = f64::NEG_INFINITY;
     let mut last_any = f64::NEG_INFINITY;
-    let mut push = |f: f64, want_label: bool, out: &mut Vec<Tick>| {
+    // `step` is what tells this label from its neighbours (`fmt_hz`).
+    let mut push = |f: f64, want_label: bool, step: f64, out: &mut Vec<Tick>| {
         let p = to_px(f);
         if !(-1e-9..=width_px + 1e-9).contains(&p) {
             return;
         }
         let label = if want_label {
-            let text = fmt_hz(f);
+            let text = fmt_hz(f, step);
             let (lx, rx) = span_of(&text, p);
             (lx >= prev_end + g.label).then(|| {
                 prev_end = rx;
@@ -1444,7 +1467,7 @@ pub(super) fn hz_ticks_h(
     if scale != FreqScale::Linear && f_hi_vis / f_lo_vis.max(1.0) >= 10.0 {
         // Decade scheme: 1/2/5 multiples labeled (as they fit), the rest minors.
         if scale != FreqScale::Log {
-            push(0.0, true, &mut out); // the perceptual scales reach a true 0
+            push(0.0, true, 1.0, &mut out); // the perceptual scales reach a true 0
         }
         let axis_floor = if scale == FreqScale::Log {
             (f_lo_norm.clamp(1e-5, 0.5) * nyquist).max(1.0)
@@ -1459,7 +1482,7 @@ pub(super) fn hz_ticks_h(
                 if f < floor || f > f_hi_vis {
                     continue;
                 }
-                push(f, matches!(mult, 1 | 2 | 5), &mut out);
+                push(f, matches!(mult, 1 | 2 | 5), decade, &mut out);
             }
             decade *= 10.0;
         }
@@ -1477,7 +1500,7 @@ pub(super) fn hz_ticks_h(
                 if f > f_hi_vis + step * 1e-9 {
                     return true;
                 }
-                let (lx, rx) = span_of(&fmt_hz(f), to_px(f));
+                let (lx, rx) = span_of(&fmt_hz(f, step), to_px(f));
                 if lx < prev_end + g.label {
                     return false;
                 }
@@ -1498,7 +1521,7 @@ pub(super) fn hz_ticks_h(
                 break;
             }
             let major = (f / step - (f / step).round()).abs() < 1e-6;
-            push(f, major, &mut out);
+            push(f, major, step, &mut out);
             k += 1;
         }
     }
