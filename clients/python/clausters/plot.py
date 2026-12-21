@@ -65,6 +65,7 @@ plot(melody, view="score")                  # the same notes on a page
 """
 
 import itertools
+from collections.abc import Sized
 from typing import TYPE_CHECKING, overload
 
 from .defs.buffer import Buffer
@@ -408,16 +409,25 @@ def _fetch_buffer(bufnum, fallback_rate):
 
 
 def _sequence(obj, n):
-    """Takes up to ``n`` values from an iterable of numbers (or of per-channel
-    number lists, interleaved). The rate is 0: the
-    x axis reads in index counts and the value range auto-fits."""
+    """Reads an iterable of numbers (or of per-channel number lists,
+    interleaved): **whole** when it has a length, which a list, a tuple or an
+    ``array`` has, and up to ``n`` values when it may not end (a pattern, a
+    stream). The rate is 0: the x axis reads in index counts and the value
+    range auto-fits."""
     if isinstance(obj, (list, tuple)) and obj and _is_sequence(obj[0]):
-        chans = [[float(x) for x in itertools.islice(iter(ch), n)] for ch in obj]
+        chans = [_read(ch, n) for ch in obj]
         frames = min(len(c) for c in chans)
         interleaved = [c[f] for f in range(frames) for c in chans]
         return interleaved, len(chans), 0.0, "sequence"
-    values = [float(x) for x in itertools.islice(iter(obj), n)]
-    return values, 1, 0.0, "sequence"
+    return _read(obj, n), 1, 0.0, "sequence"
+
+
+def _read(obj, n) -> list:
+    """The values of ``obj``: all of them when it has a length, else the first
+    ``n``, since only something that may not end needs a bound."""
+    if isinstance(obj, Sized):
+        return [float(x) for x in obj]
+    return [float(x) for x in itertools.islice(iter(obj), n)]
 
 
 def _is_sequence(x) -> bool:

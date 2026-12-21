@@ -89,6 +89,9 @@ def test_sequence_reads_lists_patterns_and_channels():
     inter, channels, _, _ = _sequence([[1.0, 2.0, 3.0], [10.0, 20.0]], n=100)
     assert channels == 2
     assert inter == [1.0, 10.0, 2.0, 20.0]
+    # Something with a length is read whole: `n` bounds only what may not end.
+    whole, _, _, _ = _sequence([0.5] * 3000, n=1024)
+    assert len(whole) == 3000
 
 
 def test_plot_opens_one_window_with_inline_data():

@@ -524,9 +524,10 @@ async function fetchBuffer(
 }
 
 /**
- * Takes up to `n` values from an iterable of numbers (or of per-channel rows,
- * interleaved). The rate is 0: the x axis reads in
- * index counts and the value range auto-fits.
+ * Reads an iterable of numbers (or of per-channel rows, interleaved):
+ * **whole** when it has a length, which an array or a typed array has, and up
+ * to `n` values when it may not end (a `Pattern`, a generator). The rate is 0:
+ * the x axis reads in index counts and the value range auto-fits.
  */
 function sequence(obj: Iterable<number>, n: number): Read {
     const first = take(obj, n);
@@ -552,8 +553,13 @@ function sequence(obj: Iterable<number>, n: number): Read {
     };
 }
 
-/** The first `n` items of anything iterable -- a `Pattern` included. */
+/**
+ * The items of anything iterable: all of them when it has a length, else the
+ * first `n` -- a `Pattern` included -- since only something that may not end
+ * needs a bound.
+ */
 function take(obj: Iterable<unknown>, n: number): unknown[] {
+    if (Array.isArray(obj) || ArrayBuffer.isView(obj)) return Array.from(obj);
     const out: unknown[] = [];
     for (const value of obj) {
         out.push(value);
