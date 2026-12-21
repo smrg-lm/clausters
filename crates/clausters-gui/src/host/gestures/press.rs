@@ -135,8 +135,12 @@ impl Gestures {
         // reaching an element.
         self.count_press(ctx, cx, cy);
         self.click = None;
-        // where a popover this press asks for stands
-        host.pressed(ctx.def_id, (cx, cy));
+        // where a popover this press asks for stands -- unless it lands on a
+        // list that is open, which picks or closes it: a popover a menu's
+        // entry asks for stands where the press that opened the menu was
+        if host.popup(ctx.def_id).is_none() {
+            host.pressed(ctx.def_id, (cx, cy));
+        }
         // **A name typed in place takes a press on it**, a caret and a drag
         // that selects; a press anywhere else gives the name, as a field
         // loses its edit to a click elsewhere, and then goes on -- unless it

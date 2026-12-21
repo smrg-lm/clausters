@@ -14,8 +14,9 @@
 //! **A popover stands where it was asked for**: as it comes up it is given
 //! the point of the last press in its window ([`Host::pressed`]), the
 //! gesture that asked for it whatever reported it -- a double click on what
-//! it edits, or the row of a menu opened over it -- so no owner names a
-//! place it cannot know.
+//! it edits, or the press that opened the menu whose entry asked for it (a
+//! press on an open list is not recorded) -- so no owner names a place it
+//! cannot know.
 
 use super::widget::Widget;
 use super::{Host, HostEffect};

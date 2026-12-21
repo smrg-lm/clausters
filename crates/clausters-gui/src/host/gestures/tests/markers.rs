@@ -347,7 +347,8 @@ fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
 }
 
 /// **The ruler's context menu is what it was opened over**, then the
-/// owner's lists. Over a marker: its card, its removal and the cursor taken
+/// owner's lists. Over a marker: its card (standing where the menu was
+/// opened), its removal and the cursor taken
 /// to it; over a span: its card, its time selected and the cursor at its
 /// start, then the owner's verbs over a span, reported with that span;
 /// anywhere else, a marker added and the cursor placed there. Each pick is
@@ -427,6 +428,24 @@ fn the_ruler_s_context_menu_is_its_marker_s_its_span_s_or_its_own() {
             "Samples"
         ]
     );
+    // its card stands where the menu was opened, not on the row picked
+    let opened_at = (x_of(12000.0), marker_y);
+    pick(&mut g, &mut host, 0);
+    let dialog = host.dialog(1).expect("its card");
+    assert!(matches!(
+        &dialog.kind,
+        WidgetKind::Panel { group, .. }
+            if group.anchor == Some((opened_at.0 as f32, opened_at.1 as f32))
+    ));
+    let (_, ids) = card_of(&host).expect("up");
+    say(
+        &mut host,
+        ids["marker"],
+        vec![OscType::String("cancel".into())],
+    );
+    assert!(host.dialog(1).is_none());
+    g.context(&mut host, &ctx, opened_at.0, opened_at.1)
+        .expect("a menu");
     let removed = pick(&mut g, &mut host, 1);
     assert!(has_emit_tag(&removed, 60, "markers"), "told as a hand's");
     assert!(markers_of(&host, 60).is_empty());

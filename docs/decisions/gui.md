@@ -4007,8 +4007,9 @@ to what is edited where that is wanted, in the host and general.
 **Decision.** A **popover** is the host's dialog (`modal`) with `popover`: the
 same card, keyboard, buttons and fields, placed **where the gesture that asked
 for it was** -- the last press in its window when it came up, which the host
-records (`Host::pressed`), the double click on what it edits or the row of the
-menu opened over it -- with its corner there as a context menu's, turned where
+records (`Host::pressed`), the double click on what it edits or the press that
+opened the menu whose entry asked for it, a press on an open list not being
+counted -- with its corner there as a context menu's, turned where
 it would leave the window (`popup::place_at`). Where it stands is the host's,
 like a view's zoom: no owner states it, since no owner knows a pixel, and the
 reconcile carries it across a def. It takes a popover's width (`popover_w`,
