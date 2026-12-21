@@ -3721,12 +3721,18 @@ export function spectrogram(
 }
 
 /**
- * A static `plot` of a signal -- measurement without navigation: it does not
- * zoom, pan or edit. `view` picks the presentation: `"signal"` (the default;
- * value against time, the whole sequence always drawn) or `"spectrum"` (the
- * averaged magnitude spectrum, analyzed host-side with the shared-core FFT).
- * Omit a side of `[min, max]` and the value axis auto-fits the data; the
- * string `"auto"` releases a side live.
+ * A `plot` of a signal: x/y rulers, multichannel lanes and a hover readout.
+ * Still by default, with no zoom, pan or edit; `navigable: true` makes it the
+ * {@link waveform}'s view, which zooms and pans its time axis with the audio
+ * editor's rulers and gestures (and a spectrum, its frequency axis). `view`
+ * picks the presentation: `"signal"` (the default; value against time, the
+ * whole sequence always drawn) or `"spectrum"` (the averaged magnitude
+ * spectrum, analyzed host-side with the shared-core FFT). Omit a side of
+ * `[min, max]` and the value axis auto-fits the data (navigable, it is full
+ * scale over audio and fitted on a value axis); the string `"auto"` releases
+ * a side live. `rulerY: "value"` says the samples are plain values rather
+ * than audio, such as a sequence or an envelope: no marks past full scale and
+ * no curve reconstructed between the samples, which belong to audio.
  */
 export function plot(
     options: SourceOptions & {
@@ -3746,6 +3752,8 @@ export function plot(
         /** The same prop under its older name. */
         measure?: string;
         label?: string;
+        /** Whether it zooms and pans as the {@link waveform} does. */
+        navigable?: boolean;
         /**
          * The axis pair written the long way, merged over the flat chrome
          * options per axis (what it names wins).
@@ -3756,14 +3764,14 @@ export function plot(
     const {
         cache, path, buffer, data, blob, channels, view, overlay, sampleRate,
         min, max, ruler, rulerY, fftSize, dbFloor, dbCeil, freqScale, layers, measure,
-        label: text, axes: pair, ...rest
+        label: text, navigable, axes: pair, ...rest
     } = options;
-    // A plot is the trace (or the spectrum) of a signal that does **not**
-    // navigate -- the capability, not a different element.
+    // A plot is the trace (or the spectrum) of a signal; whether it
+    // navigates is a capability, not a different element.
     return node("signal", {
         ...rest,
         view: PLOT_VIEW[view ?? "signal"] ?? view,
-        navigable: 0,
+        navigable: navigable ? 1 : 0,
         ...sourceProps({ cache, path, buffer, data, blob, channels }),
         ...axes(
             drop([["unit", ruler], ["sample_rate", sampleRate]]),

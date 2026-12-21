@@ -3354,11 +3354,14 @@ def plot(*, data=None, blob: int | None = None,
                  ruler_y: str | None = None, fft_size: int | None = None,
                  db_floor: float | None = None, db_ceil: float | None = None,
                  freq_scale: str | None = None, label: str | None = None, color: str | None = None,
+                 navigable: bool | None = None,
                  axes: dict | None = None, id: int | None = None, **props) -> View:
-    """A static ``plot`` of a signal -- measurement without navigation. Unlike
-    the heavy `waveform`, it does not zoom, pan or edit; it is the catalog's
-    "plot of an NRT-generated signal/file", grown x/y rulers, multichannel
-    lanes and a hover readout. Its samples come from:
+    """A ``plot`` of a signal: x/y rulers, multichannel lanes and a hover
+    readout over the catalog's "plot of an NRT-generated signal/file".
+    Still by default, with no zoom, pan or edit; ``navigable=True`` makes it the
+    `waveform`'s view, which zooms and pans its time axis with the audio
+    editor's rulers and gestures (and a spectrum, its frequency axis). Its
+    samples come from:
 
     - ``path`` -- a file of raw little-endian ``f32`` (see `samples_to_file`, or
       an NRT render written out) the host memory-maps; the **bulk path**, no
@@ -3384,7 +3387,9 @@ def plot(*, data=None, blob: int | None = None,
       pixel column when it does not -- no visual aliasing). The value axis is
       ``[min, max]``; **omit either side and it auto-fits to the data** (the
       arbitrary-range sequence case, e.g. the values of a ``pwhite``); set a
-      side back to auto live with ``GuiHost.set(id, min="auto")``.
+      side back to auto live with ``GuiHost.set(id, min="auto")``. Navigable,
+      an omitted side is full scale over audio and fitted to the data on a
+      value axis (``ruler_y="value"``).
     - ``"spectrum"`` -- the averaged magnitude spectrum of the (short) signal,
       one curve per channel: dB over ``[db_floor, db_ceil]`` (default
       ``-100``/``0``) against frequency on ``freq_scale`` -- ``"log"`` (the
@@ -3396,7 +3401,10 @@ def plot(*, data=None, blob: int | None = None,
     axis -- ``"samples"`` (index counts; what an unknown rate falls back to),
     ``"time"`` (the default; clock time when ``sample_rate`` is given) or
     ``"off"`` -- and ``ruler_y`` (``"off"`` to hide) labels the value axis (dB
-    on the spectrum view). ``sample_rate`` also places the spectral frequency
+    on the spectrum view). ``ruler_y="value"`` says the samples are plain
+    values rather than audio, such as a sequence or an envelope: no marks past
+    full scale and no curve reconstructed between the samples, which belong to
+    audio. ``sample_rate`` also places the spectral frequency
     axis. Hovering the body shows a hairline plus the exact value under the
     cursor: sample index/time and the **sample's value** on the signal view,
     the bin's frequency (per the scale) and level in dB on the spectrum view.
@@ -3410,10 +3418,10 @@ def plot(*, data=None, blob: int | None = None,
                        min=min, max=max))
     if overlay is not None:
         extra["overlay"] = 1 if overlay else 0
-    # A plot is the trace (or the spectrum) of a signal that does **not**
-    # navigate -- the capability, not a different element.
+    # A plot is the trace (or the spectrum) of a signal; whether it
+    # navigates is a capability, not a different element.
     return node("signal", id=id, view=_PLOT_VIEW.get(view or "signal", view),
-                navigable=0, **extra, **props)
+                navigable=1 if navigable else 0, **extra, **props)
 
 
 def score(*, display_list: dict | None = None, playhead: float | None = None,

@@ -71,8 +71,9 @@
           const win = await promise;
           const info = await win.host.query(win.widgetId);
           shapes[name] = info;
-          // A plot is the signal element that does not navigate.
-          check(info.type === "signal" && info.props.navigable === 0,
+          // A plot is the signal element that navigates: the audio
+          // editor's view.
+          check(info.type === "signal" && info.props.navigable === 1,
             `${name}: widget is ${info.type}`);
           log(`  plot(${name}): ${info.type}/${info.props.view}, `
             + `channels=${info.props.channels}, `

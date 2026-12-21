@@ -141,6 +141,17 @@ ranges):
 | a `Bpf` | the same curve in absolute coordinates, evaluated the same way, labelled with the curve's own name |
 | a `Buffer` (or buffer number) | its contents, fetched from the live server |
 | any iterable of numbers — a {{alt list || array, a `Float32Array`}}, a value pattern (`pseq`, `pwhite`, …), a stream | the sequence, index on the x axis (endless ones cap at `n`) |
+| an `EventSequence` or a `Timeline` | its notes on a roll nobody edits; with {{alt `view="score"` || `{ view: "score" }`}}, the page they are read into, in the continuous layout |
+| a symbolic score (`Score`) | its page, in the continuous layout |
+
+A signal is drawn in the audio editor's view: the wheel zooms and pans its time
+axis, the rulers follow, and the pointer reads out the sample under it. Audio
+(a def, an expression, a buffer) stands on full scale, and what leaves it is
+marked; an envelope, a curve or a sequence of numbers stands on a value
+axis fitted to it, with no marks past full scale and no curve drawn between its
+values, since neither means anything for values. Notes open in the notes and
+score editors, through `edit`, and {{alt `plot` returns || `plot` resolves with}}
+the editor.
 
 **Scope views** — {{alt `scope(bus, view=...)` || `await scope(bus, { view })`}}, one window each:
 

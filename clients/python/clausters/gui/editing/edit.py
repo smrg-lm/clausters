@@ -132,7 +132,8 @@ def edit(structure, *, sample_rate: float = 0.0,
             the ranges its values and its times are kept in
             (`clausters.gui.editing.PointsEditor`). A
             sequence (or a timeline, rendered into one) takes ``y_axis``, the
-            roll's vertical axis: ``"midi"`` or ``"hz"``. **``view`` chooses
+            roll's vertical axis: ``"midi"`` or ``"hz"``, and ``editable``,
+            ``False`` for a roll a hand may look at and not edit. **``view`` chooses
             the presentation of a structure that has several**: a sequence is
             edited as a ``"roll"``, its default, or as a ``"score"`` -- the
             page it is read into, in the score editor, where an edit changes

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quick looks with the free-standing ``plot`` -- defs, envelopes, sequences.
+"""Quick looks with the free-standing ``plot``: defs, envelopes, sequences, notes.
 
 `clausters.plot` is the visual sibling of `clausters.play`: one verb that opens
 **its own window** for whatever you hand it, booting the GUI host lazily on
@@ -13,7 +13,10 @@ axis side, frequency scale -- all through ``win.set``, no re-render), and
 closes before the next one opens. While a window is up, hover the trace: a
 hairline names the exact sample under the cursor (index or clock time, and the
 value; on a spectrum view, the bin's frequency in the chosen scale and its
-level in dB).
+level in dB). A signal's window is the audio editor's view, so the wheel zooms
+and pans it too. The def is audio and stands on full scale; the envelope and
+the sequences are values, on an axis fitted to them. The last step opens notes,
+on a roll that does not edit and then on their page.
 
 Run it as a script (``python plotting.py``) or cell by cell (``# %%``). Needs
 a display and a GPU adapter; the install bundles the GUI binary.
@@ -22,7 +25,7 @@ a display and a GPU adapter; the install bundles the GUI binary.
 # %% Setup.
 import time
 
-from clausters import plot
+from clausters import Event, EventSequence, plot
 from clausters.defs import (
     DoneAction,
     Env,
@@ -48,8 +51,8 @@ def ping(name: str = "ping") -> SynthDef:
     return SynthDef(name, out(0.0, sig), out(1.0, sig))
 
 
-# %% 1/5 -- a def's rendered output: eyeball what a SynthDef actually produces.
-print("1/5 ping (SynthDef, rendered offline): two channel lanes, time ruler")
+# %% 1/6 -- a def's rendered output: eyeball what a SynthDef actually produces.
+print("1/6 ping (SynthDef, rendered offline): two channel lanes, time ruler")
 win_def = plot(ping(), dur=0.6, channels=2)
 time.sleep(PAUSE)
 print("    view -> spectrum (the same render, analyzed)")
@@ -60,9 +63,9 @@ win_def.set(view="signal")
 time.sleep(PAUSE)
 win_def.close()
 
-# %% 2/5 -- an envelope, rendered through the engine's own EnvGen (the gate
+# %% 2/6 -- an envelope, rendered through the engine's own EnvGen (the gate
 # closes at the sustain point, so the release segments show too).
-print("2/5 env (adsr through the engine's EnvGen): the whole curve")
+print("2/6 env (adsr through the engine's EnvGen): the whole curve")
 win_env = plot(Env.adsr(attack=0.05, decay=0.2, sustain=0.6, release=0.4))
 time.sleep(PAUSE)
 print("    min -> -1.0 (pin the floor: the curve squashes into the top half)")
@@ -73,16 +76,16 @@ win_env.set(min="auto")
 time.sleep(PAUSE)
 win_env.close()
 
-# %% 3/5 -- a finite pattern: any iterable of numbers plots as a sequence,
+# %% 3/6 -- a finite pattern: any iterable of numbers plots as a sequence,
 # index counts on the x ruler.
-print("3/5 sequence (pseq): stepped values over an index axis")
+print("3/6 sequence (pseq): stepped values over an index axis")
 win_seq = plot(pseq([0, 2, 4, 7, 4, 2], repeats=4))
 time.sleep(PAUSE)
 win_seq.close()
 
-# %% 4/5 -- an arbitrary-range sequence: the value axis auto-fits, whatever
+# %% 4/6 -- an arbitrary-range sequence: the value axis auto-fits, whatever
 # the range; a pinned side is released live with "auto".
-print("4/5 sequence (pwhite 40..4700): the value axis auto-fits the range")
+print("4/6 sequence (pwhite 40..4700): the value axis auto-fits the range")
 win_rand = plot(pwhite(40.0, 4700.0), n=200)
 time.sleep(PAUSE)
 print("    min -> -4700 (pin far below the data: traces squash up)")
@@ -93,9 +96,9 @@ win_rand.set(min="auto")
 time.sleep(PAUSE)
 win_rand.close()
 
-# %% 5/5 -- the spectrum view of a GraphDef's output (member defs ride along
+# %% 5/6 -- the spectrum view of a GraphDef's output (member defs ride along
 # via `defs`), retuning the frequency scale live.
-print("5/5 ping_chain (GraphDef spectrum): the 880 Hz peak on a log axis")
+print("5/6 ping_chain (GraphDef spectrum): the 880 Hz peak on a log axis")
 g = GraphDef("ping_chain")
 g.add("ping", {"freq": 880.0})
 win_spec = plot(g, defs=[ping()], dur=0.6, channels=2,
@@ -109,4 +112,19 @@ win_spec.set(freq_scale="log")
 time.sleep(PAUSE)
 win_spec.close()
 
-print("done -- five windows appeared, retuned live and closed")
+# %% 6/6 -- notes: a sequence of events on a roll nobody edits, then on the page
+# it is read into, in the continuous layout.
+print("6/6 melody (EventSequence): a roll that does not edit, then its page")
+melody = EventSequence(
+    (i / 2, Event(midinote=note, dur=0.5))
+    for i, note in enumerate([72, 74, 76, 77, 79, 77, 76, 74, 72])
+)
+roll = plot(melody)
+time.sleep(PAUSE)
+roll.close()
+print("    view -> score (the same notes, engraved and centred)")
+page = plot(melody, view="score")
+time.sleep(PAUSE)
+page.close()
+
+print("done: every window appeared, retuned live and closed")

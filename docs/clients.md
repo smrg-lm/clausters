@@ -120,7 +120,7 @@ numbers, buttons, toggles, text, menus) through the live meters and scopes
 (`meter`, `scope`, `phasescope`, `spectrum`, `nodetree`) to the editor-grade
 views: the heavy `waveform` and `spectrogram` (multichannel lanes, adaptive
 rulers, a draggable selection, a playhead tracking the engine clock, linked
-navigation groups), the drawable `bpf` envelope editor, a static `plot`, a
+navigation groups), the drawable `bpf` envelope editor, a measuring `plot`, a
 shader `canvas`, an engraved `score` page — and the **editor** views below.
 Their reference is the Python builders' documentation, since that is how a
 script names them.

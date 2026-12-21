@@ -25,7 +25,7 @@
       Verdict beaconed as a fetch, read from the access log.
     -->
     <script type="module">
-      import { Event, EventSequence, Session, SoundFile, gui, notation } from "../dist/index.js";
+      import { Event, EventSequence, Session, SoundFile, gui, notation, plot } from "../dist/index.js";
       import { opfs } from "../dist/page.js";
       import { Content, Multitrack, Source } from "../dist/document.js";
       import { MultitrackFile } from "../dist/gui/editing/index.js";
@@ -306,7 +306,15 @@
         }
         await reading.close();
         await reel.close();
-        log("score: read and engraved by the worker, edited, saved to OPFS, and one history with a roll");
+        // **a plot of notes** is a roll nobody edits, and a page laid out
+        // continuous
+        const looked = await plot(shown, { title: "looked at" });
+        if (looked.editable !== false) throw new Error("a plotted roll edits");
+        await looked.close();
+        const plotted = await plot(shown, { view: "score", title: "plotted page" });
+        if ((await plotted.layout()) !== "continuous") throw new Error("a plotted page is not continuous");
+        await plotted.close();
+        log("score: read and engraved by the worker, edited, saved to OPFS, one history with a roll, and plotted");
 
         // **the audio window's file verbs**: a file opened beside another and
         // closed again, one written and read back from OPFS; and a file

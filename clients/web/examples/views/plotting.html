@@ -19,8 +19,8 @@
   </head>
   <body>
     <main>
-      <div id="note">Quick looks with the free-standing <code>plot</code> --
-defs, envelopes, sequences.
+      <div id="note">Quick looks with the free-standing <code>plot</code>:
+defs, envelopes, sequences, notes.
 
 <code>plot</code> is the visual sibling of <code>play</code>: one verb that
 opens <b>its own window</b> for whatever you hand it, resolving a GUI host
@@ -32,7 +32,11 @@ This is a <b>sequential visual tour</b>: each window appears alone, says so in
 the log, makes one live change <i>and comes back</i> (view, pinned axis side,
 frequency scale -- all through <code>win.set</code>, no re-render), and closes
 before the next one opens. While a window is up, hover the trace: a hairline
-names the exact sample under the cursor.</div>
+names the exact sample under the cursor. A signal's window is the audio
+editor's view, so the wheel zooms and pans it too. The def is audio and stands
+on full scale; the envelope and the sequences are values, on an axis fitted to
+them. The last step opens notes, on a roll that does not edit and then on their
+page.</div>
 
       <button id="run">run the tour</button>
       <pre id="log"></pre>
@@ -40,7 +44,7 @@ names the exact sample under the cursor.</div>
 
     <!--
       The web sibling of clients/python/examples/views/plotting.py, call for
-      call: the same five plots in the same order, each with the same live
+      call: the same plots in the same order, each with the same live
       `set` and the same round trip back.
 
       Two differences, both the platform's. Each window is a canvas this page
@@ -53,7 +57,7 @@ names the exact sample under the cursor.</div>
       /examples/views/plotting.html. Build it first: ./build.sh
     -->
     <script type="module">
-      import { plot, seq } from "../../dist/index.js";
+      import { Event, EventSequence, plot, seq } from "../../dist/index.js";
       import {
         DoneAction, Env, GraphDef, SynthDef, control, envGen, out, sine,
       } from "../../dist/defs/index.js";
@@ -78,7 +82,7 @@ names the exact sample under the cursor.</div>
       async function run() {
         $("run").disabled = true;
 
-        log("1/5 ping (SynthDef, rendered offline): two channel lanes, time ruler");
+        log("1/6 ping (SynthDef, rendered offline): two channel lanes, time ruler");
         const winDef = await plot(ping(), { dur: 0.6, channels: 2 });
         await wait(PAUSE);
         log("    view -> spectrum (the same render, analyzed)");
@@ -89,7 +93,7 @@ names the exact sample under the cursor.</div>
         await wait(PAUSE);
         winDef.close();
 
-        log("2/5 env (adsr through the engine's EnvGen): the whole curve");
+        log("2/6 env (adsr through the engine's EnvGen): the whole curve");
         const winEnv = await plot(Env.adsr(0.05, 0.2, 0.6, 0.4));
         await wait(PAUSE);
         log("    min -> -1.0 (pin the floor: the curve squashes into the top half)");
@@ -100,12 +104,12 @@ names the exact sample under the cursor.</div>
         await wait(PAUSE);
         winEnv.close();
 
-        log("3/5 sequence (pseq): stepped values over an index axis");
+        log("3/6 sequence (pseq): stepped values over an index axis");
         const winSeq = await plot(seq.pseq([0, 2, 4, 7, 4, 2], 4));
         await wait(PAUSE);
         winSeq.close();
 
-        log("4/5 sequence (pwhite 40..4700): the value axis auto-fits the range");
+        log("4/6 sequence (pwhite 40..4700): the value axis auto-fits the range");
         const winRand = await plot(seq.pwhite(40.0, 4700.0), { n: 200 });
         await wait(PAUSE);
         log("    min -> -4700 (pin far below the data: traces squash up)");
@@ -116,7 +120,7 @@ names the exact sample under the cursor.</div>
         await wait(PAUSE);
         winRand.close();
 
-        log("5/5 ping_chain (GraphDef spectrum): the 880 Hz peak on a log axis");
+        log("5/6 ping_chain (GraphDef spectrum): the 880 Hz peak on a log axis");
         const g = new GraphDef("ping_chain");
         g.add("ping", { freq: 880.0 });
         const winSpec = await plot(g, {
@@ -131,6 +135,19 @@ names the exact sample under the cursor.</div>
         winSpec.set({ freqScale: "log" });
         await wait(PAUSE);
         winSpec.close();
+
+        log("6/6 melody (EventSequence): a roll that does not edit, then its page");
+        const melody = new EventSequence(
+          [72, 74, 76, 77, 79, 77, 76, 74, 72]
+            .map((note, i) => [i / 2, new Event({ midinote: note, dur: 0.5 })]),
+        );
+        const roll = await plot(melody);
+        await wait(PAUSE);
+        await roll.close();
+        log("    view -> score (the same notes, engraved and centred)");
+        const page = await plot(melody, { view: "score" });
+        await wait(PAUSE);
+        await page.close();
         log("the tour is done");
         $("run").disabled = false;
       }

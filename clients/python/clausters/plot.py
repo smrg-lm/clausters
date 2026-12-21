@@ -31,12 +31,21 @@ involved unless the object itself needs one). It dispatches by kind:
   read (up to ``n`` values for the endless ones) and plotted as a
   sequence: index counts on the x axis and the value axis **auto-fitted** to
   the data, whatever its range. A list of per-channel lists plots multichannel.
+- **notes**, a `clausters.seq.EventSequence` or a `clausters.seq.Timeline`,
+  open on a roll nobody edits, or with ``view="score"`` on the page they are
+  read into, in the continuous layout; a `clausters.notation.Score` opens on
+  its page the same way. Those are the notes and the score editors, opened
+  through `clausters.gui.editing.edit`, which is what returns.
 
-``view="spectrum"`` plots the averaged magnitude spectrum instead (dB against
-frequency on ``freq_scale`` -- log/linear/mel/bark), analyzed host-side with the
-same shared-core FFT the spectrogram uses. Either way the window is static
-(no zoom, pan or editing) but measured: x/y rulers fit the data and hovering
-reads out the exact sample or bin under the cursor.
+A signal's window is the audio editor's view of it: the wheel zooms and pans
+its time axis and the rulers follow, and hovering reads out the exact sample
+under the cursor. Audio (a def, an expression, a buffer) is drawn on full
+scale, with what leaves it marked; an envelope or a sequence is drawn on a
+value axis fitted to it, with neither marks nor a curve reconstructed between
+its values, which are audio's. ``view="spectrum"`` plots the averaged
+magnitude spectrum instead: dB against frequency on ``freq_scale`` (log,
+linear, mel or bark), the frequency axis zoomed and panned, analyzed host-side
+with the same shared-core FFT the spectrogram uses.
 
 ```python
 from clausters import plot
@@ -46,13 +55,22 @@ plot(my_synthdef, dur=2.0)                  # a def's rendered output
 plot(Env.adsr(), label="adsr")              # an envelope, engine-evaluated
 plot(pwhite(40.0, 4700.0), n=200)           # a sequence, range auto-fitted
 plot(my_graphdef, view="spectrum")          # its averaged spectrum
+plot(melody)                                # an EventSequence on a roll
+plot(melody, view="score")                  # the same notes on a page
 ```
 """
 
 import itertools
+from typing import TYPE_CHECKING, overload
 
 from .defs.buffer import Buffer
 from .defs.node import Synth
+
+if TYPE_CHECKING:
+    from .gui.editing.events import NotesEditor
+    from .gui.editing.score import ScoreEditor
+    from .notation.engraver import Score
+    from .seq import EventSequence, Timeline
 
 __all__ = ["plot", "PlotWindow", "PatchWindow", "ViewWindow"]
 
@@ -119,6 +137,13 @@ class PlotWindow(ViewWindow):
         return f"PlotWindow(id={self.id})"
 
 
+@overload
+def plot(obj: "EventSequence | Timeline | Score", *, view: str | None = None,
+         label: str | None = None, title: str | None = None,
+         host=None) -> "NotesEditor | ScoreEditor": ...
+
+
+@overload
 def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
          sample_rate: float = 48_000.0, channels: int | None = None,
          view: str | None = None, overlay: bool = False,
@@ -127,7 +152,18 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
          db_floor: float | None = None, db_ceil: float | None = None,
          ruler: str | None = None, ruler_y: str | None = None,
          label: str | None = None, title: str | None = None,
-         w: int = 760, h: int | None = None, host=None) -> PlotWindow:
+         w: int = 760, h: int | None = None, host=None) -> PlotWindow: ...
+
+
+def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
+         sample_rate: float = 48_000.0, channels: int | None = None,
+         view: str | None = None, overlay: bool = False,
+         min: float | None = None, max: float | None = None,
+         freq_scale: str | None = None, fft_size: int | None = None,
+         db_floor: float | None = None, db_ceil: float | None = None,
+         ruler: str | None = None, ruler_y: str | None = None,
+         label: str | None = None, title: str | None = None,
+         w: int = 760, h: int | None = None, host=None):
     """Plot ``obj`` in its own window on the ambient GUI host.
 
     Args:
@@ -136,7 +172,8 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
             `Box`, coerced to an ephemeral def first), an `Env` or a `Bpf`
             (rendered through ``EnvGen``), a `Buffer` or buffer number (fetched from
             the ambient live server), or an iterable of numbers / of
-            per-channel number lists, read up to ``n`` values.
+            per-channel number lists, read up to ``n`` values; or notes, an
+            `EventSequence` or a `Timeline`, or a `clausters.notation.Score`.
         dur: seconds a def is held before it is freed -- the rendered length.
         controls: ``{name: value}`` controls (ports, for a `GraphDef`) the
             instance is started with.
@@ -151,7 +188,8 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
             expression is as wide as it writes (`clausters.defs.expr_channels`),
             an already-built def defaults to 2. Ignored for the other kinds (a
             buffer brings its own; sequences infer it).
-        view: ``"signal"`` (default) or ``"spectrum"``.
+        view: ``"signal"`` (default) or ``"spectrum"``; for notes, ``"roll"``
+            (default) or ``"score"``.
         overlay: draw channels as overlaid color traces instead of lanes.
         min: value-axis sides of the signal view; ``None`` auto-fits that side
             to the data.
@@ -166,7 +204,9 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
             (plain sample counts, the default for rate-less sequences) or
             ``"off"`` to hide the strip. Live-switchable later via
             ``win.set(ruler=...)``.
-        ruler_y: ``"off"`` hides the value-axis strip (shown by default).
+        ruler_y: ``"off"`` hides the value-axis strip (shown by default); a
+            unit of the audio editor's (``"norm"``, ``"db"``...) rules audio
+            in it.
         label: the plot's label strip (defaults to something sensible per
             kind -- the def's name, ``expr``, ``buffer <n>``, ``env``,
             ``sequence``).
@@ -179,9 +219,21 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
 
     Returns:
         A `PlotWindow` -- ``.set(...)`` retunes the display live (e.g.
-        ``view="spectrum"``), ``.close()`` closes it.
+        ``view="spectrum"``), ``.close()`` closes it. For notes, the editor
+        `clausters.gui.editing.edit` opened, which answers the same
+        ``close``, ``closed``, ``wait`` and ``on_closed``.
     """
-    samples, chans, rate, kind_label = _resolve(
+    from .gui.editing.edit import edit
+    from .gui.editing.events import is_events
+    from .gui.editing.score import is_score
+
+    if is_events(obj) and view != "score":
+        return edit(obj, editable=False, title=title or label or "plot", host=host)
+    if is_events(obj) or is_score(obj):
+        page = edit(obj, view="score", title=title or label or "plot", host=host)
+        page.layout = "continuous"
+        return page
+    samples, chans, rate, kind_label, values = _resolve(
         obj, dur=dur, controls=controls, defs=defs, n=n,
         sample_rate=sample_rate, channels=channels)
     label = label if label is not None else kind_label
@@ -193,11 +245,17 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
     # repeated id would be skipped at define time and /gui_set would hit
     # whichever widget registered it first.
     widget_id = host.alloc_id()
+    # **Values are not audio**: a value axis says so, and the strip it rules
+    # is what `ruler_y="off"` hides, not the unit.
+    axes = None
+    if values and ruler_y in (None, "off"):
+        axes = {"y": {"strip": 0}} if ruler_y == "off" else None
+        ruler_y = "value"
     props: dict = {"channels": chans, "view": view, "overlay": overlay or None,
                    "min": min, "max": max, "freq_scale": freq_scale,
                    "fft_size": fft_size, "db_floor": db_floor,
                    "db_ceil": db_ceil, "ruler": ruler, "ruler_y": ruler_y,
-                   "label": label}
+                   "label": label, "axes": axes}
     if rate > 0.0:
         props["sample_rate"] = float(rate)
     elif ruler is None:
@@ -205,11 +263,13 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
         props["ruler"] = "samples"
     props = {k: v for k, v in props.items() if v is not None}
     if len(samples) <= guidef.INLINE_MAX:
-        widget = guidef.plot(id=widget_id, data=[float(x) for x in samples], **props)
+        widget = guidef.plot(id=widget_id, data=[float(x) for x in samples],
+                             navigable=True, **props)
     else:
         # The bulk path's one implementation, shared with `guidef.Source`: the
         # samples spill to a temp raw-f32 file the host maps, removed at exit.
-        widget = guidef.plot(id=widget_id, path=guidef.spill(samples), **props)
+        widget = guidef.plot(id=widget_id, path=guidef.spill(samples),
+                             navigable=True, **props)
     if h is None:
         h = 260 if chans <= 1 else 160 + 140 * chans
     tree = guidef.window(widget, title=title or label or "plot", w=w, h=h)
@@ -259,8 +319,9 @@ def _open_patch_view(model, *, label=None, w: int = 1000, h: int = 700,
 # ---- dispatch: turning the object into interleaved samples ----
 
 def _resolve(obj, *, dur, controls, defs, n, sample_rate, channels):
-    """Resolves ``obj`` to ``(samples, channels, sample_rate, label)`` --
-    interleaved floats; ``sample_rate`` 0 marks an index (sequence) axis."""
+    """Resolves ``obj`` to ``(samples, channels, sample_rate, label,
+    values)``: interleaved floats; ``sample_rate`` 0 marks an index
+    (sequence) axis, and ``values`` samples that are not audio."""
     from .defs.asdef import as_def, expr_channels
     from .defs.buffer import Buffer
     from .defs.expr import Expr
@@ -270,9 +331,9 @@ def _resolve(obj, *, dur, controls, defs, n, sample_rate, channels):
     from .defs.ugens import Bpf, Env
 
     if isinstance(obj, Env):
-        return _render_env(obj, sample_rate)
+        return (*_render_env(obj, sample_rate), True)
     if isinstance(obj, Bpf):
-        return _render_env(obj.to_env(), sample_rate)
+        return (*_render_env(obj.to_env(), sample_rate), True)
     if isinstance(obj, Expr):
         # A bare expression: the same ephemeral-def coercion play uses. Plot
         # configures its render for what is being looked at, so the expression
@@ -284,14 +345,14 @@ def _resolve(obj, *, dur, controls, defs, n, sample_rate, channels):
             channels = expr_channels(obj) or 2
         samples = _render_def(as_def(obj), dur, controls, defs, sample_rate,
                               channels)
-        return samples, channels, sample_rate, "expr"
+        return samples, channels, sample_rate, "expr", False
     if isinstance(obj, (SynthDef, FaustDef, GraphDef)):
         chans = channels if channels is not None else 2
         samples = _render_def(obj, dur, controls, defs, sample_rate, chans)
-        return samples, chans, sample_rate, obj.name
+        return samples, chans, sample_rate, obj.name, False
     if isinstance(obj, Buffer):
-        return _fetch_buffer(obj.bufnum, sample_rate)
-    return _sequence(obj, n)
+        return (*_fetch_buffer(obj.bufnum, sample_rate), False)
+    return (*_sequence(obj, n), True)
 
 
 def _render_def(obj, dur, controls, defs, sample_rate, channels):

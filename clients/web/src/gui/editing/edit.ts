@@ -118,6 +118,11 @@ export interface EditOptions {
      */
     midiIn?: boolean;
     /**
+     * **A sequence's own**, as `yAxis` is: `false` for a roll a hand may look
+     * at and not edit (`NotesEditorOptions.editable`).
+     */
+    editable?: boolean;
+    /**
      * **The presentation of a structure that has several.** A sequence is
      * edited as a `"roll"`, its default, or as a `"score"` -- the page it is
      * read into, in the score editor, where an edit changes in the sequence

@@ -21,11 +21,20 @@
 // - any other **iterable of numbers** -- an array, a `Float32Array`, a
 //   `Pattern` -- is read (up to `n` values for the endless ones) and
 //   plotted as a sequence: index counts on the x axis, the value axis fitted
-//   to the data.
+//   to the data;
+// - **notes**, an `EventSequence` or a `Timeline`, open on a roll nobody
+//   edits, or with `view: "score"` on the page they are read into, in the
+//   continuous layout; a `Score` opens on its page the same way. Those are
+//   the notes and the score editors, opened through `edit`, which is what
+//   resolves.
 //
-// `view: "spectrum"` plots the averaged magnitude spectrum instead. Either way
-// the window is static -- no zoom, pan or editing -- but measured: the rulers
-// fit the data and hovering reads out the sample or bin under the cursor.
+// A signal's window is the audio editor's view of it: the wheel zooms and pans
+// its time axis and the rulers follow, and hovering reads out the sample under
+// the cursor. Audio (a def, an expression, a buffer) is drawn on full scale,
+// with what leaves it marked; an envelope or a sequence is drawn on a value
+// axis fitted to it, with neither marks nor a curve reconstructed between its
+// values, which are audio's. `view: "spectrum"` plots the averaged magnitude
+// spectrum instead, its frequency axis zoomed and panned.
 //
 // **Asynchronous, where the reference verb is not.** Opening a host, fetching
 // a buffer and running a render all wait, and a page may not block; so `plot`
@@ -36,6 +45,8 @@
 // await plot(sine(440.0).mul(0.2), { dur: 0.02 });
 // await plot(Env.adsr(), { label: "adsr" });
 // await plot(seq.pwhite(40.0, 4700.0), { n: 200 });
+// await plot(melody);                        // an EventSequence on a roll
+// await plot(melody, { view: "score" });     // the same notes on a page
 // ```
 
 import { main } from "./base/main.ts";
@@ -52,6 +63,11 @@ import type { Controls } from "./defs/node.ts";
 import { SynthDef } from "./defs/synthdef.ts";
 import { Bpf, Env, control, envGen, out } from "./defs/ugens/index.ts";
 import { GuiHost, NAMED_HOST_TIMEOUT, namedHost, newGuiHost, pageGuiConnection } from "./gui/host.ts";
+import type { NotesEditor } from "./gui/editing/events.ts";
+import type { ScoreEditor } from "./gui/editing/score.ts";
+import type { Score } from "./notation/index.ts";
+import type { EventSequence } from "./seq/sequence.ts";
+import type { Timeline } from "./seq/timeline.ts";
 import type { Stage } from "./gui/host.ts";
 import type { PropValue } from "./gui/host.ts";
 import { ambientHost } from "./gui/ambient.ts";
@@ -246,7 +262,7 @@ export interface PlotOptions {
      * other kinds (a buffer brings its own; a sequence infers it).
      */
     channels?: number;
-    /** `"signal"` (default) or `"spectrum"`. */
+    /** `"signal"` (default) or `"spectrum"`; for notes, `"roll"` (default) or `"score"`. */
     view?: string;
     /** Draw channels as overlaid traces instead of lanes. */
     overlay?: boolean;
@@ -262,7 +278,10 @@ export interface PlotOptions {
     dbCeil?: number;
     /** The signal view's time unit: `"time"`, `"samples"` or `"off"`. */
     ruler?: string;
-    /** `"off"` hides the value-axis strip. */
+    /**
+     * `"off"` hides the value-axis strip; a unit of the audio editor's
+     * (`"norm"`, `"db"`...) rules audio in it.
+     */
     rulerY?: string;
     /** The plot's label strip; defaults to something sensible per kind. */
     label?: string;
@@ -286,20 +305,47 @@ export interface PlotOptions {
 /**
  * Plots `obj` in its own window on the ambient GUI host, and resolves with the
  * `PlotWindow` -- `set(...)` retunes the display live, `close()` closes it.
+ * Notes resolve with the editor `edit` opened, which answers the same
+ * `close`, `closed`, `wait` and `onClosed`.
  */
+export async function plot(
+    obj: EventSequence | Timeline | Score,
+    options?: PlotOptions,
+): Promise<NotesEditor | ScoreEditor>;
+export async function plot(obj: Plottable, options?: PlotOptions): Promise<PlotWindow>;
 export async function plot(
     obj: Plottable,
     options: PlotOptions = {},
-): Promise<PlotWindow> {
+): Promise<PlotWindow | NotesEditor | ScoreEditor> {
     const {
         dur = 1.0, controls, defs = [], n = 1024, sampleRate = 48_000.0,
         channels, view, overlay, min, max, freqScale, fftSize, dbFloor, dbCeil,
-        ruler, rulerY, label, title, w = 760, h, host: explicitHost, element,
+        ruler, label, title, w = 760, h, host: explicitHost, element,
     } = options;
+    let { rulerY } = options;
 
+    const { edit } = await import("./gui/editing/edit.ts");
+    const { isEvents } = await import("./gui/editing/events.ts");
+    const { isScore } = await import("./gui/editing/score.ts");
+    const named = title ?? label ?? "plot";
+    if (isEvents(obj) && view !== "score") {
+        return edit(obj, { editable: false, title: named, host: explicitHost, stage: element });
+    }
+    if (isEvents(obj) || isScore(obj)) {
+        const page = await edit(obj, { view: "score", title: named, host: explicitHost, stage: element }) as ScoreEditor;
+        await page.setLayout("continuous");
+        return page;
+    }
     const drawn = await resolve(obj, {
         dur, controls, defs, n, sampleRate, channels,
     });
+    // **Values are not audio**: a value axis says so, and the strip it rules
+    // is what `rulerY: "off"` hides, not the unit.
+    let axes: guidef.AxisPair | undefined;
+    if (drawn.values && (rulerY === undefined || rulerY === "off")) {
+        if (rulerY === "off") axes = { y: { strip: 0 } };
+        rulerY = "value";
+    }
     const text = label ?? drawn.label;
     const host = explicitHost ?? await _resolveHost();
 
@@ -322,6 +368,8 @@ export async function plot(
         ruler,
         rulerY,
         label: text,
+        axes,
+        navigable: true,
     };
     if (drawn.sampleRate > 0) props.sampleRate = drawn.sampleRate;
     else if (ruler === undefined) props.ruler = "samples"; // no rate: read in counts
@@ -350,7 +398,12 @@ interface Drawn {
     /** 0 marks an index (sequence) axis rather than a time one. */
     sampleRate: number;
     label: string;
+    /** Whether the samples are plain values rather than audio. */
+    values: boolean;
 }
+
+/** What a reader of one kind answers: the samples, before saying what they are. */
+type Read = Omit<Drawn, "values">;
 
 async function resolve(
     obj: Plottable,
@@ -365,8 +418,8 @@ async function resolve(
         channels?: number;
     },
 ): Promise<Drawn> {
-    if (obj instanceof Env) return renderEnv(obj, sampleRate, "env");
-    if (obj instanceof Bpf) return renderEnv(obj.toEnv(), sampleRate, "env");
+    if (obj instanceof Env) return { ...await renderEnv(obj, sampleRate, "env"), values: true };
+    if (obj instanceof Bpf) return { ...await renderEnv(obj.toEnv(), sampleRate, "env"), values: true };
     if (isExpr(obj)) {
         // Plot configures its render for what is being looked at, so the
         // expression is as wide as it writes (`exprChannels` is the one place
@@ -377,19 +430,19 @@ async function resolve(
             dur, controls, defs, sampleRate, channels: width,
         });
         // No `path` was given, so the take is in memory.
-        return { samples: stats.samples!, channels: width, sampleRate, label: "expr" };
+        return { samples: stats.samples!, channels: width, sampleRate, label: "expr", values: false };
     }
     if (obj instanceof SynthDef || obj instanceof FaustDef || obj instanceof GraphDef) {
         const width = channels ?? 2;
         const stats = await bounceDef(obj, {
             dur, controls, defs, sampleRate, channels: width,
         });
-        return { samples: stats.samples!, channels: width, sampleRate, label: obj.name };
+        return { samples: stats.samples!, channels: width, sampleRate, label: obj.name, values: false };
     }
     if (obj instanceof Buffer || typeof obj === "number") {
-        return fetchBuffer(obj, sampleRate);
+        return { ...await fetchBuffer(obj, sampleRate), values: false };
     }
-    return sequence(obj as Iterable<number>, n);
+    return { ...sequence(obj as Iterable<number>, n), values: true };
 }
 
 /**
@@ -419,7 +472,7 @@ async function renderEnv(
     env: Env,
     sampleRate: number,
     label: string,
-): Promise<Drawn> {
+): Promise<Read> {
     const { Session } = await import("./session.ts");
     const total = env.times.reduce((a, b) => a + b, 0) || 1.0;
     const session = await Session.nrt();
@@ -448,7 +501,7 @@ async function renderEnv(
 async function fetchBuffer(
     target: Buffer | number,
     fallbackRate: number,
-): Promise<Drawn> {
+): Promise<Read> {
     const buffer = target instanceof Buffer
         ? target
         : new Buffer(target, 0, 1, 0.0, main.resolveServer());
@@ -468,7 +521,7 @@ async function fetchBuffer(
  * interleaved). The rate is 0: the x axis reads in
  * index counts and the value range auto-fits.
  */
-function sequence(obj: Iterable<number>, n: number): Drawn {
+function sequence(obj: Iterable<number>, n: number): Read {
     const first = take(obj, n);
     if (first.length > 0 && isRow(first[0])) {
         const rows = (first as unknown[]).map((row) => take(row as Iterable<number>, n));

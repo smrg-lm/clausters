@@ -48,11 +48,11 @@ class FakeHost:
 
 def _plot_widget(tree: dict) -> dict:
     """The window's one child: the `signal` element a plot is -- a trace (or a
-    spectrum) that does not navigate, which is the capability the wire names
-    rather than a widget of its own."""
+    spectrum) that navigates, the audio editor's view, which is the capability
+    the wire names rather than a widget of its own."""
     assert tree["type"] == "window"
     (widget,) = tree["children"]
-    assert widget["type"] == "signal" and widget["navigable"] == 0
+    assert widget["type"] == "signal" and widget["navigable"] == 1
     return widget
 
 
@@ -98,10 +98,12 @@ def test_plot_opens_one_window_with_inline_data():
     assert win.id == 1000 and len(host.opened) == 1
     widget = _plot_widget(host.opened[0])
     assert widget["data"] == [40.0, 47.0, 60.0]
-    # A sequence has no rate: the x ruler reads index counts, and the value
-    # range is auto-fitted (no min/max on the wire).
+    # A sequence has no rate: the x ruler reads index counts. Its values are
+    # not audio, which a value axis says, and its range is fitted to them by
+    # the host (no min/max on the wire).
     assert widget["axes"]["x"]["unit"] == "samples"
-    assert "sample_rate" not in widget["axes"]["x"] and "y" not in widget["axes"]
+    assert "sample_rate" not in widget["axes"]["x"]
+    assert widget["axes"]["y"] == {"unit": "value"}
     # The handle drives the display live and closes its own window.
     win.set(view="spectrum")
     assert host.sets == [(widget["id"], {"view": "spectrum"})]
@@ -111,11 +113,13 @@ def test_plot_opens_one_window_with_inline_data():
 
 def test_plot_passes_the_ruler_units_through():
     # An explicit ruler rides the wire and overrides the rate-less
-    # "samples" default; ruler_y hides the value strip.
+    # "samples" default; ruler_y hides the value strip, and a sequence keeps
+    # its value axis without one.
     host = FakeHost()
     plot([1.0, 2.0], ruler="off", ruler_y="off", host=host)
     widget = _plot_widget(host.opened[0])
-    assert (widget["axes"]["x"]["unit"], widget["axes"]["y"]["unit"]) == ("off", "off")
+    assert widget["axes"]["x"]["unit"] == "off"
+    assert widget["axes"]["y"] == {"unit": "value", "strip": 0}
 
 
 def test_each_plot_takes_a_fresh_widget_id():
@@ -161,8 +165,10 @@ def test_plot_renders_a_synthdef_offline():
     win = plot(sd, dur=0.25, sample_rate=SR, channels=1, host=host)
     assert isinstance(win, PlotWindow)
     widget = _plot_widget(host.opened[0])
-    # A def render is real audio: it rides the bulk file with its rate.
+    # A def render is real audio: it rides the bulk file with its rate, and
+    # is ruled in amplitude: full scale, with what leaves it marked.
     assert widget["axes"]["x"]["sample_rate"] == SR
+    assert "y" not in widget["axes"]
     assert widget["label"] == "plot_probe"
     frames = os.path.getsize(widget["path"]) // 4
     assert abs(frames - 0.25 * SR) <= 128, f"~0.25 s rendered, got {frames}"
@@ -177,6 +183,8 @@ def test_plot_renders_an_env_through_the_engine():
     plot(env, sample_rate=SR, host=host)
     widget = _plot_widget(host.opened[0])
     assert widget["label"] == "env"
+    # An envelope is values, not audio: no full scale to leave.
+    assert widget["axes"]["y"] == {"unit": "value"}
     frames = os.path.getsize(widget["path"]) // 4
     assert abs(frames - 0.4 * SR) <= 128, f"~0.4 s (the curve's span), got {frames}"
 
@@ -328,3 +336,32 @@ def test_an_owned_host_is_pointed_at_a_server_and_kept(monkeypatch):
     assert plot_module._ambient_host(server) is owned
     assert plot_module._ambient_host() is owned
     assert len(owned.pointed) == 1
+
+
+def test_notes_open_on_a_roll_nobody_edits_or_on_a_continuous_page(monkeypatch):
+    # Notes are no signal: plot opens them through `edit`, on a roll that
+    # does not edit, or on the page they are read into, laid out continuous.
+    import importlib
+
+    from clausters import Event, EventSequence
+
+    editing = importlib.import_module("clausters.gui.editing.edit")
+
+    opened = []
+    pages = []
+
+    class Page:
+        layout = "page"
+
+    def fake_edit(structure, **options):
+        opened.append(options)
+        pages.append(Page())
+        return pages[-1]
+
+    monkeypatch.setattr(editing, "edit", fake_edit)
+    melody = EventSequence([(0, Event(midinote=60, dur=1.0))])
+    plot(melody, title="melody")
+    assert opened[0]["editable"] is False and opened[0]["title"] == "melody"
+    assert pages[0].layout == "page", "a roll has no layout to set"
+    plot(melody, view="score")
+    assert opened[1]["view"] == "score" and pages[1].layout == "continuous"
