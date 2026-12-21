@@ -511,6 +511,19 @@ impl Stack {
             .fold(Measures::none(), |set, m| set.with(m))
     }
 
+    /// The same stack with every layer that paints `paint` left out: what a
+    /// view draws where one of its layers has nothing to be a picture of.
+    pub fn without(&self, paint: Paint) -> Stack {
+        Stack {
+            layers: self
+                .layers
+                .iter()
+                .filter(|l| l.paint != paint)
+                .cloned()
+                .collect(),
+        }
+    }
+
     /// Whether a drawn layer paints `paint`.
     pub fn has(&self, paint: Paint) -> bool {
         self.drawn().any(|l| l.paint == paint)

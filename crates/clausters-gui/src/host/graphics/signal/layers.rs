@@ -2,6 +2,20 @@
 
 pub use clausters_apps::view::layers::{Domain, Layer, Paint, Stack, Vertical};
 
+/// **The stack a trace draws over its samples**: the declared one, or, over
+/// plain values, the same less the reconstruction, since values have no
+/// band-limited signal between them, and a curve drawn there would invent
+/// one ([`crate::host::widget::EditorProps::measures_values`]).
+pub fn drawn_over(stack: &Stack, values: bool) -> std::borrow::Cow<'_, Stack> {
+    if values {
+        std::borrow::Cow::Owned(stack.without(Paint::Measure(
+            crate::host::graphics::signal::trace::Measure::Signal,
+        )))
+    } else {
+        std::borrow::Cow::Borrowed(stack)
+    }
+}
+
 /// The default stack for this presentation.
 pub fn of_presentation(p: Presentation) -> Stack {
     match p {

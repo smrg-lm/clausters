@@ -36,12 +36,8 @@ pub(crate) fn scroll_set_view(
     let WidgetKind::Scroll { view, .. } = &mut w.kind else {
         return None;
     };
-    let slack = view.axis.slack();
-    let next = (
-        super::super::scroll::clamp_pan(vx, area.w, zoom, content.0, slack),
-        super::super::scroll::clamp_pan(vy, area.h, zoom, content.1, slack),
-        zoom,
-    );
+    let (x, y) = view.settled((vx, vy), area, zoom, content);
+    let next = (x, y, zoom);
     if next == (view.view_x, view.view_y, view.zoom(&metrics)) {
         return None;
     }

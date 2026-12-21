@@ -3954,3 +3954,35 @@ the owner would have to answer with it, on every list of the wire.
 order a set has them in (`Element::leads`): they say which note is which. The
 patcher is outside the rule: its protocol names a box by its place, so the
 place is its identity.
+
+## A trace ruled in values is not audio (2026-12-21)
+
+**Context.** The free-standing `plot` drew every signal as audio. A sequence of
+numbers, an envelope or a curve of frequencies was marked red wherever it left
+`[-1, 1]`, with a dBTP caption, and the reconstruction between its samples drew
+a band-limited curve that overshot each step. Making the plot navigable (the
+audio editor's view) made it worse: that view pinned its range to full scale,
+so a curve from 200 to 4000 drew off the top.
+
+**Decision.** The vertical's unit says what the samples are. `ruler_y:
+"value"` (`RulerY::Value`) is already the one unit that is not a unit of full
+scale, so a view ruled in it holds plain values
+(`EditorProps::measures_values`), and three things follow wherever it draws,
+still or navigable: no overs are marked, the reconstruction layer is left out
+of the stack it draws (`layers::drawn_over`), and a side of its range nobody
+named is fitted to the samples' extent (measured at the element's mutation
+points, `SignalElement::extent`) instead of full scale. The `plot` verb rules
+an envelope, a curve and a sequence in values, and a def, an expression and a
+buffer in amplitude; `ruler_y: "off"` from a script then hides the strip
+(`ruler_y_strip`) and keeps the unit.
+
+**Rejected.** *Deciding by the sample rate*: an envelope rendered through
+`EnvGen` has a rate and is not audio. *A prop of its own* (`values`, `audio`):
+a second statement of what the unit already says, and the two could disagree.
+*The client sending a stack without the reconstruction and a fitted range*:
+two clients computing what the host draws, which is the divergence the
+rendering rules exist to prevent.
+
+**Consequence.** A trace's overs, its reconstruction and its default range are
+one question asked of its unit, so a view moved between a unit of amplitude
+and `value` by a live `/gui_set` changes all three together.

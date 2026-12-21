@@ -537,9 +537,9 @@ impl SignalElement {
     }
 
     /// Takes a resolved resource into the element, returning whether it fit
-    /// what this element draws from. Landing samples also refreshes the cached
-    /// spectral analysis, which is the element's one derived value and belongs
-    /// at its mutation points rather than in a frame.
+    /// what this element draws from. Landing samples also refreshes what the
+    /// element measures of them (its value extent, and a stored spectrum's
+    /// analysis), which belongs at its mutation points rather than in a frame.
     ///
     /// The **STFT lanes are not taken here**: an element that analyzes into a
     /// texture claimed a GPU slot, and a slot is fed by the frame that owns the
@@ -563,9 +563,9 @@ impl SignalElement {
                 } else {
                     source.channels = channels.max(1);
                     source.samples = samples.into();
-                    self.refresh_analysis();
                     self.slot_dirty = true;
                 }
+                self.refresh_analysis();
                 self.refresh_loudness();
                 true
             }
@@ -574,6 +574,7 @@ impl SignalElement {
             // and a read of the source (a copy) is answered out of it.
             Loaded::Peaks(peaks) => {
                 source.body = Some(peaks);
+                self.refresh_analysis();
                 self.refresh_loudness();
                 // A pyramid also *replaces* one, and a destructive edit is how:
                 // the samples are rewritten and a new pyramid arrives here, so
@@ -603,8 +604,8 @@ impl SignalElement {
                         .block(0, data.total_samples())
                         .unwrap_or_default()
                         .into();
-                    self.refresh_analysis();
                 }
+                self.refresh_analysis();
                 self.refresh_loudness();
                 self.slot_dirty = true;
                 true

@@ -39,7 +39,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::host::graphics::signal::{layers, trace};
+use crate::host::graphics::signal::{layers, plot, trace};
 use crate::spectrogram::FreqScale;
 use crate::waveform::WaveformData;
 
@@ -440,6 +440,12 @@ pub struct SignalElement {
     pub written: u64,
     pub caps: Caps,
     pub value: ValueRange,
+    /// **The lowest and highest value its samples reach**, over every
+    /// channel: what a vertical ruled in values fits its range to
+    /// ([`Self::domain`]). Measured at the element's mutation points with
+    /// the spectral analysis ([`Self::refresh_analysis`]), never per frame;
+    /// `None` while there are no samples.
+    pub extent: Option<(f32, f32)>,
     pub spectral: Spectral,
     pub display: Display,
     /// How far down its channel stack the view is scrolled, in pixels -- the
@@ -538,6 +544,7 @@ impl SignalElement {
             },
             caps: p.caps,
             value: p.value,
+            extent: None,
             spectral: p.spectral,
             display: Display::default(),
             lane_scroll: 0.0,
@@ -695,15 +702,27 @@ impl SignalElement {
     }
 
     /// The **value domain** the element's picture is drawn over: its declared
-    /// `min`/`max`, defaulting to full-scale amplitude
-    /// ([`crate::waveform::DEFAULT_DOMAIN`]).
+    /// `min`/`max`, and for a side it does not declare, full-scale amplitude
+    /// ([`crate::waveform::DEFAULT_DOMAIN`]), or, on a vertical ruled in
+    /// values, the samples' own [`extent`](Self::extent), with the margin a
+    /// still plot fits with ([`plot::fit`]).
     ///
     /// Every presentation reads it -- the take in a clip, the plot, the live
     /// scope and, since the divergence closed, the navigable GPU trace, which
     /// used to be pinned to +/-1 and drop a declared range on the floor.
     pub fn domain(&self) -> (f32, f32) {
+        if self.editor.measures_values() {
+            return plot::fit(self.extent, self.value.min, self.value.max);
+        }
         let (lo, hi) = crate::waveform::DEFAULT_DOMAIN;
         self.value.resolved(lo, hi)
+    }
+
+    /// **The stack it draws**: the declared one, less the reconstruction on a
+    /// vertical ruled in values, whose samples have no band-limited signal
+    /// between them to reconstruct.
+    pub fn drawn_layers(&self) -> std::borrow::Cow<'_, layers::Stack> {
+        layers::drawn_over(&self.layers, self.editor.measures_values())
     }
 
     /// The element's **value axis** inside the rect it was placed in -- the
@@ -974,14 +993,17 @@ impl SignalElement {
         (start.min(1.0 - len).max(0.0), len)
     }
 
-    /// Recomputes [`Self::analysis`] from the current samples and parameters. A
-    /// no-op unless this is a stored-signal spectrum with samples to analyze.
+    /// Recomputes what the element measures of its samples: the value
+    /// [`extent`](Self::extent), and [`Self::analysis`] for a stored-signal
+    /// spectrum with samples to analyze.
     pub fn refresh_analysis(&mut self) {
         let stored_spectrum = self.presentation == Presentation::Spectrum;
         let Some(data) = self.source.data() else {
             self.analysis = None;
+            self.extent = None;
             return;
         };
+        self.extent = trace::extent(&data.trace());
         self.analysis = (stored_spectrum && !data.samples.is_empty()).then(|| {
             Arc::new(crate::host::graphics::signal::plot::analyze(
                 &data.samples,
@@ -1107,9 +1129,12 @@ pub fn point(view: Presentation, live: bool, navigable: bool) -> Preset {
         // A live trace is the triggered window; a still one is the whole
         // sequence over an auto-fitted axis; a navigating one is the take.
         (Presentation::Signal, true) => base,
+        // Its sides are left to [`SignalElement::domain`], which fills them
+        // with full scale over audio and with the samples' extent over values.
         (Presentation::Signal, false) if navigable => Preset {
             caps: NAV,
             bulk: true,
+            value: ValueRange::auto(),
             ..base
         },
         (Presentation::Signal, false) => Preset {
@@ -1278,14 +1303,37 @@ mod tests {
     }
 
     /// A still trace is not a navigable one with a flag off: it holds the
-    /// sequence itself rather than a take, and auto-fits an axis nobody named.
+    /// sequence itself rather than a take. Neither names its sides: the still
+    /// one fits them to the data, the navigable one leaves them to `domain`.
     #[test]
     fn a_still_trace_is_a_construction_of_its_own() {
         let moving = point(Presentation::Signal, false, true);
         let still = point(Presentation::Signal, false, false);
         assert!(moving.bulk && !still.bulk);
         assert_eq!(still.value, ValueRange::auto());
-        assert_eq!(moving.value, ValueRange::new(-1.0, 1.0));
+        assert_eq!(moving.value, ValueRange::auto());
+    }
+
+    /// **A navigable trace is full scale over audio and fits its values.**
+    /// Ruled in amplitude its sides are +/-1 whatever the samples reach (what
+    /// leaves them is an over); ruled in values they are the samples' extent,
+    /// and a side the wire names is kept either way.
+    #[test]
+    fn a_trace_ruled_in_values_fits_its_samples() {
+        let mut el = SignalElement::from_preset(&point(Presentation::Signal, false, true));
+        if let Some(data) = el.source.data_mut() {
+            data.samples = Arc::from([200.0f32, 4000.0, 1000.0].as_slice());
+        }
+        el.refresh_analysis();
+        assert_eq!(el.domain(), (-1.0, 1.0), "amplitude is full scale");
+        el.editor.ruler_y = RulerY::Value;
+        let (lo, hi) = el.domain();
+        assert!(
+            lo < 200.0 && lo > 0.0 && hi > 4000.0 && hi < 4400.0,
+            "{lo} {hi}"
+        );
+        el.value.min = Some(0.0);
+        assert_eq!(el.domain().0, 0.0, "a named side is kept");
     }
 }
 

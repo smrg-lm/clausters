@@ -170,6 +170,25 @@ pub fn clamp_pan(start: f64, viewport_px: f32, zoom: f64, content: f32, slack: f
     start.clamp(-slack, far + slack)
 }
 
+/// **Where a plane is on one axis**: [`clamp_pan`], unless `center` asks
+/// for a content shorter than the window to stand in its middle: the pan
+/// is then the half of the leftover before it, whatever was asked, and the
+/// axis has nothing to pan until the content is longer than the window.
+pub fn settle_pan(
+    start: f64,
+    viewport_px: f32,
+    zoom: f64,
+    content: f32,
+    slack: f64,
+    center: bool,
+) -> f64 {
+    let visible = viewport_px.max(0.0) as f64 / clamp_zoom(zoom);
+    if center && (content as f64) < visible {
+        return -(visible - content as f64) / 2.0;
+    }
+    clamp_pan(start, viewport_px, zoom, content, slack)
+}
+
 /// Zooms by `factor` (>1 zooms in) keeping the content point under the cursor
 /// `(cx, cy)` (device pixels inside `area`) fixed. The pivot math of
 /// [`View::zoom`](crate::viewport::View::zoom) on the shared scale: the
@@ -286,5 +305,16 @@ mod tests {
         // Slack scales with the *visible* size, so it survives a zoom: at
         // zoom 2 only 200 units are visible and the slack is 100.
         assert_eq!(clamp_pan(-1e6, 400.0, 2.0, 1000.0, SLACK), -100.0);
+    }
+
+    /// A plane that centres stands a short content in the middle of its
+    /// window, whatever pan was asked, and pans as any other once the
+    /// content is longer than the window.
+    #[test]
+    fn a_centred_plane_holds_a_short_content_in_the_middle() {
+        assert_eq!(settle_pan(37.0, 400.0, 1.0, 100.0, 0.0, true), -150.0);
+        assert_eq!(settle_pan(37.0, 400.0, 2.0, 100.0, 0.0, true), -50.0);
+        assert_eq!(settle_pan(37.0, 400.0, 1.0, 1000.0, 0.0, true), 37.0);
+        assert_eq!(settle_pan(37.0, 400.0, 1.0, 100.0, 0.0, false), 0.0);
     }
 }

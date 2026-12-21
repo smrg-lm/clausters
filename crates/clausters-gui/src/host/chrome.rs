@@ -11,7 +11,6 @@
 
 use super::graphics::bar;
 use super::layout::{self, Placed};
-use super::scroll;
 use super::widget::{Axis, Flow, Group, Layout, WidgetKind};
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::{Metrics, snap_px};
@@ -338,9 +337,12 @@ pub fn bars(p: &Placed, metrics: &Metrics) -> Vec<Bar> {
     let area = p.rect;
     let zoom = view.zoom(metrics);
     let (content_w, content_h) = layout::scroll_content(p.widget, area, metrics);
-    let slack = view.axis.slack();
-    let vx = scroll::clamp_pan(view.view_x, area.w, zoom, content_w, slack);
-    let vy = scroll::clamp_pan(view.view_y, area.h, zoom, content_h, slack);
+    let (vx, vy) = view.settled(
+        (view.view_x, view.view_y),
+        area,
+        zoom,
+        (content_w, content_h),
+    );
     let thick = metrics.scrollbar_w.min(area.w).min(area.h);
     let (seen_w, seen_h) = (area.w as f64 / zoom, area.h as f64 / zoom);
     let wants_x = !matches!(view.axis, Axis::Y) && content_w as f64 > seen_w + 0.5;

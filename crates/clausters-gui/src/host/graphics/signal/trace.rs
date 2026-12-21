@@ -352,6 +352,38 @@ impl<'a> Trace<'a> {
 
 pub use clausters_apps::view::layers::{Measure, Measures};
 
+/// **The lowest and highest value a source reaches**, over every channel and
+/// its whole length, or `None` for one that holds no finite value. Raw samples
+/// are read one by one, skipping what is not finite; a summary answers from
+/// its columns, a walk as long as the logarithm of the take.
+pub fn extent(trace: &Trace) -> Option<(f32, f32)> {
+    let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
+    match trace {
+        Trace::Samples { samples, .. } => {
+            for &v in samples.iter().filter(|v| v.is_finite()) {
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+        }
+        _ => {
+            let frames = trace.frames();
+            for ch in 0..trace.channels() {
+                let (a, b) = trace.column(ch, frames as f64, 0.0, frames as f64);
+                lo = lo.min(a);
+                hi = hi.max(b);
+            }
+        }
+    }
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+}
+
+/// The ink a trace marks its overs in: the clip role over audio, and none
+/// over plain values, which have no full scale to leave
+/// ([`crate::host::widget::EditorProps::measures_values`]).
+pub fn over_ink(theme: &Theme, values: bool) -> Color {
+    if values { [0.0; 4] } else { theme.meter_clip }
+}
+
 /// The color a measure is drawn in: the channel's own series color for an
 /// envelope, the **body** role for a level.
 ///

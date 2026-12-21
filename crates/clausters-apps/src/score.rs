@@ -220,6 +220,9 @@ pub fn window(w: Window<'_>) -> Value {
         // the wheel turns the pages, and Ctrl with it zooms
         "zoom": "ctrl",
         "bars": true,
+        // **a drawing smaller than the window stands in its middle**: a
+        // continuous system shorter than the window, a page zoomed out
+        "center": true,
         "content_w": width,
         "content_h": height,
         "takes": crate::kinds::takes(crate::kinds::SCORES),

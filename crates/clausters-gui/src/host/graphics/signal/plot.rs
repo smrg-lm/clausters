@@ -166,6 +166,10 @@ pub struct PlotParams<'a> {
     /// **The layer stack**, back to front: one picture per layer into the one
     /// field.
     pub layers: &'a super::layers::Stack,
+    /// Whether the samples are plain values rather than audio
+    /// ([`crate::host::widget::EditorProps::measures_values`]): no overs, no
+    /// reconstruction.
+    pub values: bool,
     /// How much of the samples exists, for a take being written into as it is
     /// drawn; `None` when all of it does.
     pub written: Option<u64>,
@@ -239,19 +243,22 @@ fn frames_of(p: &PlotParams) -> usize {
 /// The signal view's value range: each side explicit when given, auto-fitted
 /// to the data otherwise (with a little headroom), and always non-degenerate.
 pub(crate) fn value_range(p: &PlotParams) -> (f32, f32) {
-    let (mut dlo, mut dhi) = (f32::INFINITY, f32::NEG_INFINITY);
-    for &v in p.samples {
-        if v.is_finite() {
-            dlo = dlo.min(v);
-            dhi = dhi.max(v);
-        }
-    }
-    if !dlo.is_finite() || !dhi.is_finite() {
-        (dlo, dhi) = (-1.0, 1.0);
-    }
+    fit(
+        trace::extent(&Trace::samples(p.samples, p.channels)),
+        p.min,
+        p.max,
+    )
+}
+
+/// **A value range fitted to what the samples reach**: each side `min`/`max`
+/// when given, else the `extent` widened by a little headroom; `[-1, 1]` for
+/// samples that reach nothing, and never empty. The one fit every trace over
+/// values reads, still or navigable.
+pub(crate) fn fit(extent: Option<(f32, f32)>, min: Option<f32>, max: Option<f32>) -> (f32, f32) {
+    let (dlo, dhi) = extent.unwrap_or((-1.0, 1.0));
     let margin = ((dhi - dlo) * AUTO_MARGIN).max(f32::MIN_POSITIVE);
-    let lo = p.min.unwrap_or(dlo - margin);
-    let hi = p.max.unwrap_or(dhi + margin);
+    let lo = min.unwrap_or(dlo - margin);
+    let hi = max.unwrap_or(dhi + margin);
     if hi > lo {
         (lo, hi)
     } else {
@@ -339,8 +346,9 @@ fn draw_signal(d: &mut Draw, g: &Geom, p: &PlotParams) {
         let span = (n - 1) as f64;
         // One picture per measure, into one field: the envelope first and the
         // level body inside it.
-        let measures = p.layers.measures();
-        for (measure, alpha) in p.layers.drawn_measures() {
+        let layers = super::layers::drawn_over(p.layers, p.values);
+        let measures = layers.measures();
+        for (measure, alpha) in layers.drawn_measures() {
             let peak = trace::draw_channel(
                 mesh,
                 row,
@@ -359,7 +367,7 @@ fn draw_signal(d: &mut Draw, g: &Geom, p: &PlotParams) {
                 .with_dots(m.point_radius)
                 .with_measure(measure)
                 .with_layers(measures)
-                .with_overs(theme.meter_clip)
+                .with_overs(trace::over_ink(theme, p.values))
                 .with_rate(p.sample_rate)
                 .with_written(p.written),
             );
@@ -647,6 +655,7 @@ mod tests {
             x_view: (0.0, 1.0),
             label: None,
             layers: plain(),
+            values: false,
             written: None,
         }
     }

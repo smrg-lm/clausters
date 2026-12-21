@@ -1065,6 +1065,17 @@ impl EditorProps {
         self.ruler_y != RulerY::Off && self.ruler_y_strip
     }
 
+    /// **Whether the vertical measures plain values rather than audio**: a
+    /// view ruled in [`RulerY::Value`], the one unit that is not a unit of full
+    /// scale. Its samples have no full scale to leave and no band-limited
+    /// signal between them, so a trace over them marks no overs, draws no
+    /// reconstruction and fits its range to the data
+    /// (`docs/decisions.md`, "A trace ruled in values is not audio").
+    #[must_use]
+    pub fn measures_values(&self) -> bool {
+        self.ruler_y == RulerY::Value
+    }
+
     pub fn x_view(&self) -> (f64, f64) {
         normalized_window(self.x_start, self.x_len, 1.0)
     }
@@ -1761,6 +1772,11 @@ pub struct ScrollView {
     /// The `bars` prop: scroll bars along the axes the plane pans, shown where
     /// the content is larger than the view ([`crate::host::chrome`]).
     pub bars: bool,
+    /// The `center` prop: a content shorter than the view on an axis stands
+    /// in its middle there, rather than at its start
+    /// ([`crate::host::scroll::settle_pan`]), which is what a page or a system of
+    /// music smaller than its window wants.
+    pub center: bool,
 }
 
 impl ScrollView {
@@ -1800,6 +1816,24 @@ impl ScrollView {
         super::super::scroll::clamp_zoom(self.view_zoom.unwrap_or(m.ui_scale as f64))
     }
 
+    /// **Where the plane stands**, from the pan `(x, y)` asked of it: held
+    /// inside its content ([`crate::host::scroll::settle_pan`]), and centred
+    /// on an axis where it centres and the content is shorter than `area`.
+    /// The one answer the layout, the scroll bars and every gesture's write
+    /// read, so what is drawn and what a drag starts from never disagree.
+    pub fn settled(
+        &self,
+        (x, y): (f64, f64),
+        area: clausters_gui_draw::rect::Rect,
+        zoom: f64,
+        content: (f32, f32),
+    ) -> (f64, f64) {
+        let slack = self.axis.slack();
+        let settle =
+            |at, px, len| super::super::scroll::settle_pan(at, px, zoom, len, slack, self.center);
+        (settle(x, area.w, content.0), settle(y, area.h, content.1))
+    }
+
     pub(crate) fn parse(props: &serde_json::Map<String, Value>) -> ScrollView {
         let f = |k: &str| props.get(k).and_then(Value::as_f64).map(|v| v as f32);
         ScrollView {
@@ -1818,6 +1852,7 @@ impl ScrollView {
                 .filter(|n| n.is_finite() && *n > 0.0)
                 .map(super::super::scroll::clamp_zoom),
             bars: props.get("bars").and_then(truthy).unwrap_or(false),
+            center: props.get("center").and_then(truthy).unwrap_or(false),
         }
     }
 
@@ -1833,6 +1868,7 @@ impl ScrollView {
                 .map(|(on, ctrl)| (self.zoom_enabled, self.zoom_ctrl) = (on, ctrl))
                 .is_some(),
             "bars" => truthy(v).map(|b| self.bars = b).is_some(),
+            "center" => truthy(v).map(|b| self.center = b).is_some(),
             "content_w" => {
                 self.content_w = v.as_f64().map(|n| n as f32);
                 true

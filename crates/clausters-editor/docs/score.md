@@ -10,7 +10,8 @@ Plaine & Easie.
   as fixed pages one under the other: resizing the window shows more or less
   of them and never moves the music. A drag on blank paper pans, and `Ctrl`
   with the wheel zooms. View → Continuous shows the score as one long system
-  with no pages, and View → Page goes back.
+  with no pages, and View → Page goes back. Music smaller than the window, a
+  short system or a page zoomed out, stands in the middle of it.
 - **The toolbar** holds what you reach for while writing: the note values, the
   dot, the rest, the accidentals, the common articulations, a tie, a triplet,
   the voice, note entry, and at the end the transport.

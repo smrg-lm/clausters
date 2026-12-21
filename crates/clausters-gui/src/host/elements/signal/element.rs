@@ -829,6 +829,7 @@ impl SignalElement {
             x_view: self.freq_window(sample_rate),
             label: self.display.label.as_deref(),
             layers: &self.layers,
+            values: self.editor.measures_values(),
             written: self.written_frames(),
         }
     }
@@ -854,7 +855,7 @@ impl SignalElement {
         match self.presentation {
             Presentation::Signal | Presentation::TimeFrequency => Some(SlotFrame::Signal {
                 body,
-                layers: self.layers.clone(),
+                layers: self.drawn_layers().into_owned(),
                 axis: self.axis_domain(),
                 domain: self.domain(),
                 y: self.editor.y_view(),

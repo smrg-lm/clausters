@@ -920,7 +920,10 @@ pub(super) fn draw_timeline_meshes(
                             .with_dots(m.point_radius)
                             .with_measure(measure)
                             .with_layers(measures)
-                            .with_overs(th.meter_clip)
+                            .with_overs(crate::host::graphics::signal::trace::over_ink(
+                                th,
+                                item.editor.measures_values(),
+                            ))
                             .with_rate(item.editor.sample_rate)
                             .with_written(item.written);
                             if let Some(peak) = crate::waveform::draw_channel(
