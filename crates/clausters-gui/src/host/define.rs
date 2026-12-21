@@ -104,6 +104,7 @@ impl Host {
         // The host's own dialog over this window stays up over it.
         self.keep_storage(id, &mut node);
         self.keep_preferences_up(id, &mut node);
+        self.keep_ruler_cards_up(id, &mut node);
         // A file dialog stands in the tree as its presenter draws it.
         self.present_file_dialogs(&mut node);
         // Keep the verbatim JSON: the source of truth for persistence and reload.
@@ -482,6 +483,7 @@ impl Host {
         self.panels_forget_gone();
         self.file_dialogs_forget_gone();
         self.preferences_forget_gone();
+        self.ruler_cards_forget_gone();
     }
 
     /// Registers a [`Binding`] for every widget that declares an inline `bind`

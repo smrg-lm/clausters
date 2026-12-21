@@ -25,6 +25,7 @@
 //! carry a verb and the host reports it.
 
 use super::graphics::controls::ScrollBar;
+use super::layout::{hold_x, hold_y, place_at};
 use super::menu::Entry;
 use super::menubar::{self, Title};
 use super::widget::Widget;
@@ -1445,24 +1446,6 @@ pub fn place_beside(row: Rect, size: (f32, f32), work: Rect) -> Rect {
     Rect::new(x, hold_y(row.y, h, work), w, h)
 }
 
-/// The same for a list opening **at a point** -- a context menu: its corner on
-/// the pointer, turned to the other side of it where it would leave the area.
-pub fn place_at(at: (f32, f32), size: (f32, f32), work: Rect) -> Rect {
-    let w = size.0.min(work.w);
-    let h = size.1.min(work.h);
-    let x = if at.0 + w <= work.x + work.w {
-        at.0
-    } else {
-        at.0 - w
-    };
-    let y = if at.1 + h <= work.y + work.h {
-        at.1
-    } else {
-        at.1 - h
-    };
-    Rect::new(hold_x(x, w, work), hold_y(y, h, work), w, h)
-}
-
 /// How much of the area's height a list standing in the middle of it may
 /// take: a sheet taller than that scrolls, and the window shows around it.
 pub const CENTRE_FILL: f32 = 0.8;
@@ -1479,14 +1462,6 @@ pub fn place_centre(size: (f32, f32), work: Rect) -> Rect {
         w,
         h,
     )
-}
-
-fn hold_x(x: f32, w: f32, work: Rect) -> f32 {
-    x.min(work.x + work.w - w).max(work.x)
-}
-
-fn hold_y(y: f32, h: f32, work: Rect) -> f32 {
-    y.min(work.y + work.h - h).max(work.y)
 }
 
 /// **Places every list of a stack**, first to last.
@@ -1630,8 +1605,7 @@ pub struct TipPlace {
 /// **Where a card of `size` that is the tip of `anchor` goes**: centered
 /// over it, a little off it, and under it where the work area has no room
 /// over it, held inside the area across, its arrow pointing at the middle of
-/// the anchor: a tooltip's place ([`place_tip`]), and a marker's name typed
-/// on its tab.
+/// the anchor: a tooltip's place ([`place_tip`]).
 pub fn place_card(anchor: Rect, size: (f32, f32), work: Rect, m: &Metrics) -> TipPlace {
     let (w, h) = (size.0.min(work.w), size.1.min(work.h));
     let a = anchor;

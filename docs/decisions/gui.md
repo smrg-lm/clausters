@@ -3992,3 +3992,41 @@ rendering rules exist to prevent.
 **Consequence.** A trace's overs, its reconstruction and its default range are
 one question asked of its unit, so a view moved between a unit of amplitude
 and `value` by a live `/gui_set` changes all three together.
+
+## A popover is a dialog that stands where it was asked for (2026-12-21)
+
+**Context.** A marker's and a section's card were a dialog of their own,
+written inside the host out of a tooltip's parts: placed and drawn as a tip,
+with its arrow, in the marker's colour, its fields laid out by hand as names
+typed in place, each opened selected whole, so every field of the card showed
+selected at once and the one the keys went to was told apart only by a faint
+wash. It answered to no dialog rule: no title, no buttons, its own Tab. The
+reader asked for the host's standard element instead, and for a placement next
+to what is edited where that is wanted, in the host and general.
+
+**Decision.** A **popover** is the host's dialog (`modal`) with `popover`: the
+same card, keyboard, buttons and fields, placed **where the gesture that asked
+for it was** -- the last press in its window when it came up, which the host
+records (`Host::pressed`), the double click on what it edits or the row of the
+menu opened over it -- with its corner there as a context menu's, turned where
+it would leave the window (`popup::place_at`). Where it stands is the host's,
+like a view's zoom: no owner states it, since no owner knows a pixel, and the
+reconcile carries it across a def. It takes a popover's width (`popover_w`,
+narrower than a dialog's), has no close button and dims nothing; a press off it asks it to go and reaches nothing
+behind it, as off any dialog, so nothing changes until `OK` and nothing else is
+live while it is up. A form says it is one (`forms::Spec::popover`). The cards
+are such a form, `clausters_apps::ruler::card`, put up by the host over the
+ruler's window as it puts up the preferences (`host::ruler_card`), and given
+back through the ruler's one report. A time whose field was not changed is
+kept exactly rather than read back from the milliseconds it was shown in, and
+a colour a script gave that is not among the card's eight is kept unless
+another is chosen.
+
+*The alternative, an element of its own beside the dialog*: a second card,
+keyboard and set of fields, which is what the tooltip-built card was.
+
+**Consequence.** The old card is gone whole: `Naming` and the ruler's
+bookkeeping of it, its drawing, the field drawn on its owner's ground
+(`FieldLook::on`) and the in-place driver's marker branch. Any client can ask
+for a popover with `dialog(..., popover=True)`, and any application's form
+can be one.

@@ -2608,7 +2608,8 @@ def toolbar(*children, id: int | None = None, **props) -> View:
 
 def dialog(*children, title: str | None = None, description: str | None = None,
            alert: bool | None = None, wide: bool | None = None,
-           large: bool | None = None, open: bool | None = None,
+           large: bool | None = None, popover: bool | None = None,
+           open: bool | None = None,
            flow: str | None = None, id: int | None = None, **props) -> View:
     """A **dialog**: a `layout` that stands over the window and takes every
     press while it exists.
@@ -2637,7 +2638,11 @@ def dialog(*children, title: str | None = None, description: str | None = None,
     answer it. ``large`` makes it a dialog that holds a browser (a file
     dialog's): as large as the window lets it, a margin round it, up to its
     most, and what in it has a ``weight`` shares the height it gets, so a
-    smaller window shortens that part rather than cutting the dialog."""
+    smaller window shortens that part rather than cutting the dialog.
+    ``popover`` makes it a **popover**: it stands where the press that
+    brought it up was, its corner there as a context menu's is, narrower
+    than a dialog, with no close button and nothing dimmed behind it; a
+    press beside it asks it to go, as beside any dialog."""
     extra = _drop_none(description=description)
     if alert is not None:
         extra["alert"] = 1 if alert else 0
@@ -2645,6 +2650,8 @@ def dialog(*children, title: str | None = None, description: str | None = None,
         extra["wide"] = 1 if wide else 0
     if large is not None:
         extra["large"] = 1 if large else 0
+    if popover is not None:
+        extra["popover"] = 1 if popover else 0
     if open is not None:
         extra["open"] = 1 if open else 0
     return layout(*children, title=title, flow=flow, modal=True, hug=not large,

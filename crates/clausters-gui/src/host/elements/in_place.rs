@@ -33,7 +33,6 @@ use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::Color;
 
 use super::text::Text;
 use crate::host::clipboard::Clip;
@@ -132,27 +131,18 @@ impl InPlace {
         std::mem::replace(&mut self.field.invalid, invalid)
     }
 
-    /// **Drawn in `rect`**, cut to `clip`: on the view's ground, so nothing
-    /// under it shows through, or on `on`, a ground its owner drew.
-    fn draw_cut(
-        &self,
-        d: &mut Draw,
-        rect: Rect,
-        clip: Option<Rect>,
-        scale: f32,
-        on: Option<Color>,
-    ) {
+    /// **Drawn in `rect`**, cut to `clip`, on the view's ground, so nothing
+    /// under it shows through.
+    fn draw_cut(&self, d: &mut Draw, rect: Rect, clip: Option<Rect>, scale: f32) {
         let outer = d.mesh.clip();
         let cut = match (outer, clip) {
             (Some(o), Some(c)) => Some(o.intersect(c)),
             (o, c) => o.or(c),
         };
         d.mesh.set_clip(cut);
-        if on.is_none() {
-            let ground = d.theme.background;
-            d.mesh.rect(rect, ground);
-        }
-        self.field.draw_in(d, rect, scale, true, on);
+        let ground = d.theme.background;
+        d.mesh.rect(rect, ground);
+        self.field.draw_in(d, rect, scale, true);
         d.mesh.set_clip(outer);
         let seen = cut.map_or(rect, |c| rect.intersect(c));
         self.drawn.set(Some(Drawn {
@@ -196,12 +186,7 @@ impl InPlaceField for InPlace {
     /// On the ground of the view, so nothing under it shows through, with
     /// its caret and its selection.
     fn draw(&self, d: &mut Draw, rect: Rect, clip: Option<Rect>, scale: f32) {
-        self.draw_cut(d, rect, clip, scale, None);
-    }
-
-    /// With no ground of its own: its owner's shows.
-    fn draw_on(&self, d: &mut Draw, rect: Rect, scale: f32, ground: Color) {
-        self.draw_cut(d, rect, None, scale, Some(ground));
+        self.draw_cut(d, rect, clip, scale);
     }
 
     fn contains(&self, at: (f64, f64)) -> bool {
@@ -280,10 +265,6 @@ impl InPlaceField for InPlace {
             Landing::Byte(pos) => self.field.paste_into(pos, text),
             Landing::On(on) => self.field.paste_at(at, &on, text)?,
         })))
-    }
-
-    fn clone_box(&self) -> Box<dyn InPlaceField> {
-        Box::new(self.clone())
     }
 }
 

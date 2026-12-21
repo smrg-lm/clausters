@@ -142,10 +142,29 @@ impl Host {
         if self.question_event(def_id, message)
             || self.file_dialog_event(message)
             || self.preferences_event(message)
+            || self.ruler_card_event(message)
         {
             return true;
         }
         self.deliver_to_owner(def_id, message)
+    }
+
+    /// **Reports `args` as an event of widget `id` of window `def_id`** from
+    /// the host itself rather than from a gesture -- what one of its own
+    /// dialogs answered for the widget it was opened over: delivered to what
+    /// this host owns, or sent to the client whose window it is.
+    pub(super) fn report(
+        &mut self,
+        def_id: i32,
+        id: i32,
+        args: Vec<OscType>,
+        effects: &mut Vec<HostEffect>,
+    ) {
+        let seq = self.stamp(def_id, id);
+        let message = self.event_message(id, seq, args);
+        if !self.deliver_to_owner(def_id, &message) {
+            effects.push(HostEffect::Emit { def_id, message });
+        }
     }
 
     /// **[`Host::deliver`] past the host's own dialogs**: what one of them

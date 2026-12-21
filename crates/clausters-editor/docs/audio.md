@@ -75,7 +75,7 @@ line from it up the take, and its name, if it has one, after the tag. A
 name cut short by the next marker shows whole on a tab while the pointer is
 on it; zoomed out, the tags overlap and keep their size. Drag a marker's tag to move it. `Ctrl`+click on
 the ruler adds a marker there, with no text, or removes the one under the
-pointer, and a double click on one opens its card over the tag: type its text, `Tab` to its time (seconds, or minutes:seconds), pick a colour (the first is the one its place gives it), and `Enter` keeps it or `Escape` leaves it: each is one step of
+pointer, and a double click on one opens its card where it was clicked: its name, its time (seconds, or minutes:seconds) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were: each is one step of
 the file's history, and can be done while the file plays. A cut takes the
 markers inside it and pulls the later ones in; a paste pushes the ones after
 the cursor out by what it put in.

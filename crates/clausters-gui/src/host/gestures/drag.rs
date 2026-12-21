@@ -479,22 +479,24 @@ impl Gestures {
                 editor.marks().get(i).map(|m| (i, m.time))
             });
             match marker {
-                // **A double click on a marker opens its card**, where its
-                // text, its time and its colour are edited; the first click
-                // already went to its moment.
+                // **A double click on a marker opens its card** where it was
+                // clicked, a popover in which its text, its time and its
+                // colour are edited; the first click already went to its
+                // moment.
                 Some((i, _)) if self.clicks() >= 2 => {
-                    super::in_place::open_marker(host, ctx.def_id, c.id, i);
+                    host.open_ruler_card(ctx.def_id, c.id, false, i);
                     out.push(GestureEffect::Redraw(ctx.def_id));
                 }
                 Some((_, time)) => super::nav::locate_at(host, &mut out, ctx, c.id, time),
-                // **A double click on a span opens its card**, where its name,
-                // its start and its end are edited
+                // **A double click on a span opens its card** where it was
+                // clicked, a popover in which its name, its start and its end
+                // are edited
                 None if self.clicks() >= 2
                     && let Some((i, _)) = c.ruler.and_then(|strip| {
                         super::nav::span_under(host, ctx.def_id, c.id, strip, (cx, cy))
                     }) =>
                 {
-                    super::in_place::open_span(host, ctx.def_id, c.id, i);
+                    host.open_ruler_card(ctx.def_id, c.id, true, i);
                     out.push(GestureEffect::Redraw(ctx.def_id));
                 }
                 None => locate_timeline(host, &mut out, ctx, c.id, c.body, cx),

@@ -44,13 +44,13 @@ pub fn strip_bar(group: &Group, title: &str) -> bar::Bar {
 
 /// The **close mark** of a dialog: its close button at the top right corner
 /// of its card, or the square ending a titled group's strip. `None` for
-/// anything that is not a dialog, and for an alert dialog, which is answered
-/// by its buttons alone.
+/// anything that is not a dialog, for an alert dialog, which is answered by
+/// its buttons alone, and for a popover, which a press off it closes.
 pub fn close_mark(p: &Placed) -> Option<Rect> {
     let WidgetKind::Panel { group, .. } = &p.widget.kind else {
         return None;
     };
-    if !group.modal || group.alert {
+    if !group.modal || group.alert || group.popover {
         return None;
     }
     Some(close_button(p.rect, &p.metrics))
@@ -106,7 +106,7 @@ pub fn head_of(group: &Group, card: Rect, inset: f32, m: &Metrics) -> Head {
     };
     let title_scale = font::em_scale(Family::UiMedium, title_px);
     let line_scale = font::em_scale(Family::Ui, m.type_sm);
-    let close = (group.modal && !group.alert).then(|| close_button(card, m));
+    let close = (group.modal && !group.alert && !group.popover).then(|| close_button(card, m));
     let inner = Rect::new(
         card.x + inset,
         card.y + inset,

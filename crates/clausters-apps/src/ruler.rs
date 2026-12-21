@@ -27,6 +27,8 @@
 //! on the right of its take, beside the meter. The view under it keeps no
 //! strip of its own, as the views under a time ruler keep none.
 
+pub mod card;
+
 use clausters_core::timing::timecode::FrameRate;
 use serde_json::{Map, Value, json};
 

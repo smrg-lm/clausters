@@ -430,9 +430,6 @@ pub(super) fn marker_tab(
     let i = marker_under(host, ctx.def_id, id, strip, (x, y))?;
     let (lane, editor) = marker_lane(host, ctx.def_id, id, strip)?;
     let m = host.metrics_for(ctx.def_id);
-    if editor.naming.as_ref().is_some_and(|n| n.index == i) {
-        return None;
-    }
     let (start, len, _) = group_view(host, id)?;
     let nav = crate::viewport::View { start, len };
     let (text, hue, anchor) =
@@ -654,16 +651,7 @@ pub(super) fn set_spans(
     id: i32,
     spans: Vec<crate::host::widget::Span>,
 ) {
-    let args = std::iter::once(OscType::String("spans".into()))
-        .chain(spans.iter().flat_map(|s| {
-            [
-                OscType::Double(s.start),
-                OscType::Double(s.end),
-                OscType::String(s.label.clone()),
-                OscType::String(s.color.clone().unwrap_or_default()),
-            ]
-        }))
-        .collect();
+    let args = crate::host::markers::spans_report(&spans);
     if let Some(editor) = host
         .window_def_mut(def_id)
         .and_then(|t| t.find_mut(id))
@@ -694,21 +682,7 @@ pub(super) fn set_markers(
         return;
     };
     editor.markers = Some(markers);
-    let args = std::iter::once(OscType::String("markers".into()))
-        .chain(
-            host.widget_kind(def_id, id)
-                .and_then(|k| k.editor().map(|e| e.marks().to_vec()))
-                .unwrap_or_default()
-                .iter()
-                .flat_map(|m| {
-                    [
-                        OscType::Double(m.time),
-                        OscType::String(m.label.clone()),
-                        OscType::String(m.color.clone().unwrap_or_default()),
-                    ]
-                }),
-        )
-        .collect();
+    let args = crate::host::markers::report(editor.marks());
     emit(host, out, def_id, id, args);
     out.push(GestureEffect::Redraw(def_id));
 }

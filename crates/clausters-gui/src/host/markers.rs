@@ -34,8 +34,9 @@ use clausters_gui_draw::theme::{Color, Theme};
 
 use crate::host::ruler::lanes;
 use crate::host::values::RulerDir;
-use crate::host::widget::{Marker, Naming};
+use crate::host::widget::{Marker, Span};
 use crate::viewport::View;
+use clausters_core::wire::osc::OscType;
 
 /// **How wide a tag is at least**: a character cell and a half of the
 /// ruler's caption, so a tag of one digit is still a thing to see and to
@@ -174,12 +175,6 @@ impl Hue {
     }
 }
 
-/// **The colours a marker's card offers**, after the one its place on the
-/// axis gives it: what a marker chosen in one keeps as its own.
-pub const COLORS: [&str; 8] = [
-    "#e5484d", "#f76b15", "#ffc53d", "#30a46c", "#12a594", "#0090ff", "#8e4ec6", "#d6409f",
-];
-
 /// **The colour marker `i` of `markers` draws in**: its own, or the series
 /// palette's by its place on the axis, so a marker and the next one differ.
 pub fn hue(markers: &[Marker], i: usize) -> Hue {
@@ -228,9 +223,7 @@ fn fill_tag(d: &mut Draw, tag: &Tag, grow: f32, color: Color) {
 /// **The markers in their `lane`**, on the axis `nav` shows, each a tag in
 /// its colour with its number on it and its text after it, edged in the
 /// lane's `ground` so overlapping tags read apart; and each one's line from
-/// its point across `ticks`, the row it points into. Where one is named,
-/// where its tag stands is kept on the name ([`Naming::tab`]), for the popup
-/// layer to type it on its tab.
+/// its point across `ticks`, the row it points into.
 pub fn draw(
     d: &mut Draw,
     (lane, ground): (Rect, Color),
@@ -238,13 +231,7 @@ pub fn draw(
     nav: &View,
     markers: &[Marker],
     dir: RulerDir,
-    naming: Option<&Naming>,
 ) {
-    // a span's card stands where its spans' lane put it
-    let naming = naming.filter(|n| !n.span);
-    if let Some(naming) = naming {
-        naming.set_tab(None);
-    }
     if lane.h <= 2.0 {
         return;
     }
@@ -260,15 +247,41 @@ pub fn draw(
         let w = font::width(&number, scale);
         let x = tag.body.x + ((tag.body.w - w) * 0.5).max(0.0);
         font::text(d.mesh, &number, x, y, scale, d.theme.text_on(fill));
-        if let Some(naming) = naming.filter(|n| n.index == tag.index) {
-            naming.set_tab(Some((tag.rect(), fill)));
-            continue;
-        }
         if let Some(room) = tag.text {
             let label = &markers[tag.index].label;
             font::text_ellipsis(d.mesh, label, room.x, y, room.w, scale, d.theme.text);
         }
     }
+}
+
+/// **A ruler's markers as its owner is told them**: the flat `time label
+/// color` list, the same shape a `/gui_set markers` takes and a `/gui_query`
+/// gives back, after its tag -- what every hand on the ruler reports.
+pub fn report(markers: &[Marker]) -> Vec<OscType> {
+    std::iter::once(OscType::String("markers".into()))
+        .chain(markers.iter().flat_map(|m| {
+            [
+                OscType::Double(m.time),
+                OscType::String(m.label.clone()),
+                OscType::String(m.color.clone().unwrap_or_default()),
+            ]
+        }))
+        .collect()
+}
+
+/// **A ruler's spans as its owner is told them**: `start end label color`
+/// per span, after its tag.
+pub fn spans_report(spans: &[Span]) -> Vec<OscType> {
+    std::iter::once(OscType::String("spans".into()))
+        .chain(spans.iter().flat_map(|s| {
+            [
+                OscType::Double(s.start),
+                OscType::Double(s.end),
+                OscType::String(s.label.clone()),
+                OscType::String(s.color.clone().unwrap_or_default()),
+            ]
+        }))
+        .collect()
 }
 
 /// **A marker's line at `x` over `body`**: as wide as the position cursor's

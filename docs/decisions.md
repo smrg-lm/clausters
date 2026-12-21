@@ -270,6 +270,7 @@ quoted title lands here, on the link to the entry.
 - [A binding names one value, and no client declares it (2026-12-19)](decisions/gui.md#a-binding-names-one-value-and-no-client-declares-it-2026-12-19)
 - [A hand holds a thing by what it is, and an owner's list is always adopted (2026-12-19)](decisions/gui.md#a-hand-holds-a-thing-by-what-it-is-and-an-owners-list-is-always-adopted-2026-12-19)
 - [A trace ruled in values is not audio (2026-12-21)](decisions/gui.md#a-trace-ruled-in-values-is-not-audio-2026-12-21)
+- [A popover is a dialog that stands where it was asked for (2026-12-21)](decisions/gui.md#a-popover-is-a-dialog-that-stands-where-it-was-asked-for-2026-12-21)
 
 ## [The document and the applications](decisions/apps.md)
 

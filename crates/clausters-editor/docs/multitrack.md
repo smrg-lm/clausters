@@ -20,11 +20,10 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   by the next marker shows whole on a tab while the pointer is on it;
   zoomed out, the tags overlap and keep their size), and its **sections**, each a named box in a lane along its top:
   `Ctrl`+click on the ruler adds a marker there, with no text, or removes
-  the one under the pointer, a drag of its tag moves it, and a double click on one opens its card over the tag: type its text, `Tab` to its time (seconds, or minutes:seconds), pick a colour (the first is the one its place gives it), and `Enter` keeps it or `Escape` leaves it.
+  the one under the pointer, a drag of its tag moves it, and a double click on one opens its card where it was clicked: its name, its time (seconds, or minutes:seconds) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were.
   A drag of a section's edge in its lane moves that edge, and a double click
-  on a section opens its card: its name, then with `Tab` its start and its
-  end (seconds, or minutes:seconds), `Enter` to keep them. Each is one edit
-  of the multitrack.
+  on a section opens its card: its name, its start and its end (seconds, or
+  minutes:seconds), which `OK` keeps. Each is one edit of the multitrack.
 - **The header** has the track's name, its **mute** and **solo** switches,
   three dials for its **volume**, **pan** and **width**, and an **A** that
   shows or hides the track's automation rows under it. On a track with no

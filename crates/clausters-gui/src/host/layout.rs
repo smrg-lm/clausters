@@ -263,7 +263,12 @@ fn place_all<'a>(
     // placed last so that it is the last thing drawn and the first thing hit.
     // Its size is the one it declares, else what its content wants up to the
     // widest a dialog grows ([`Widget::card_h`]), else half the area; a
-    // `large` one takes the window less a margin, up to its most.
+    // `large` one takes the window less a margin, up to its most. **A
+    // popover stands where it was asked for** ([`Group::anchor`]), its
+    // corner there as a context menu's is, turned to the other side where
+    // it would leave the area ([`place_at`]).
+    //
+    // [`Group::anchor`]: super::widget::Group::anchor
     let over = over.unwrap_or(area);
     let mut next = 0;
     while next < modals.len() {
@@ -284,12 +289,22 @@ fn place_all<'a>(
         } else {
             modal_size(widget, over, space, want_w, (floor_w, floor_h))
         };
-        let rect = Rect::new(
-            (over.x + (over.w - w) * 0.5).round(),
-            (over.y + (over.h - h) * 0.5).round(),
-            w.round(),
-            h.round(),
-        );
+        let anchor = match &widget.kind {
+            WidgetKind::Panel { group, .. } if group.popover => group.anchor,
+            _ => None,
+        };
+        let rect = match anchor {
+            Some(at) => {
+                let r = place_at(at, (w, h), over);
+                Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round())
+            }
+            None => Rect::new(
+                (over.x + (over.w - w) * 0.5).round(),
+                (over.y + (over.h - h) * 0.5).round(),
+                w.round(),
+                h.round(),
+            ),
+        };
         place(
             rect,
             widget,
@@ -303,6 +318,36 @@ fn place_all<'a>(
         );
     }
     out
+}
+
+/// **A card of `size` opening at the point `at`**, inside `work`: its corner
+/// on the point, turned to the other side of it where it would leave the
+/// area -- a context menu's place, and a popover's. The popup layer places
+/// its lists by it too.
+pub fn place_at(at: (f32, f32), size: (f32, f32), work: Rect) -> Rect {
+    let w = size.0.min(work.w);
+    let h = size.1.min(work.h);
+    let x = if at.0 + w <= work.x + work.w {
+        at.0
+    } else {
+        at.0 - w
+    };
+    let y = if at.1 + h <= work.y + work.h {
+        at.1
+    } else {
+        at.1 - h
+    };
+    Rect::new(hold_x(x, w, work), hold_y(y, h, work), w, h)
+}
+
+/// `x`, moved so a card `w` wide starting there stays inside `work`.
+pub(crate) fn hold_x(x: f32, w: f32, work: Rect) -> f32 {
+    x.min(work.x + work.w - w).max(work.x)
+}
+
+/// `y`, moved so a card `h` tall starting there stays inside `work`.
+pub(crate) fn hold_y(y: f32, h: f32, work: Rect) -> f32 {
+    y.min(work.y + work.h - h).max(work.y)
 }
 
 /// **How large a dialog is** over `over`: the size it declares, else what

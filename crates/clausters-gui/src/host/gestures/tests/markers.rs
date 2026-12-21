@@ -1,30 +1,45 @@
 //! A marker, put down and edited on its card.
 
 use super::*;
+use std::collections::BTreeMap;
 
-/// The marker card open on widget `id` of window 1: its text, its time and
-/// whether the keys go to the time.
-fn card_of(host: &Host, id: i32) -> Option<(String, String, bool)> {
-    let naming = host
-        .window_def(1)?
-        .find(id)?
-        .kind
-        .editor()?
-        .naming
-        .as_ref()?;
-    Some((
-        naming.field.value().to_string(),
-        naming.time.value().to_string(),
-        naming.focus == 1,
-    ))
+/// The card up over window 1: what its fields hold, and its widgets' ids
+/// by name.
+fn card_of(host: &Host) -> Option<(BTreeMap<String, String>, BTreeMap<String, i32>)> {
+    crate::host::ruler_card::card_of(host, 1)
+}
+
+/// **What widget `id` of a card says**, as the front delivers it.
+fn say(host: &mut Host, id: i32, args: Vec<OscType>) {
+    let message = host.event_message(id, 0, args);
+    assert!(host.deliver(1, &message), "the card's own");
+}
+
+/// Field `name` of the card typed to `text`.
+fn type_on(host: &mut Host, ids: &BTreeMap<String, i32>, name: &str, text: &str) {
+    say(host, ids[name], vec![OscType::String(text.into())]);
+}
+
+/// The reports the host sent its owner itself, by tag.
+fn told(host: &mut Host) -> Vec<Vec<OscType>> {
+    host.take_effects()
+        .into_iter()
+        .filter_map(|e| match e {
+            crate::host::HostEffect::Emit { message, .. } => {
+                message.args.get(3..).map(<[_]>::to_vec)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// **A marker is told at once, and edited on its card.** A Ctrl+click on
 /// the ruler puts one down with no text, which the ruler numbers, and the
-/// markers are reported then. A double click on a marker opens its card
-/// over its tag: its text selected whole, so the first key replaces it,
-/// Tab to its time in seconds, and Enter gives both, reported as the one
-/// list a Ctrl+click reports. Escape leaves it as it was, unreported.
+/// markers are reported then. A double click on a marker opens its card, a
+/// popover standing where it was clicked, its first field taking the keys:
+/// its text, its time in seconds and its color. `OK` gives them, reported
+/// as the one list a Ctrl+click reports; a cancel leaves it as it was,
+/// unreported.
 #[test]
 fn a_marker_is_put_down_told_and_edited_on_its_card() {
     let mut host = host_from(
@@ -47,11 +62,6 @@ fn a_marker_is_put_down_told_and_edited_on_its_card() {
     effects.extend(g.release(&mut host, &ctrl, at.0, at.1));
     assert_eq!(markers_of(&host, 60), vec![String::new()], "with no text");
     assert!(has_emit_tag(&effects, 60, "markers"), "and told at once");
-    let type_in = |g: &Gestures, host: &mut Host, text: &str| {
-        text.chars()
-            .flat_map(|c| key(g, host, &ctx, Key::Char(c)).unwrap())
-            .collect::<Vec<_>>()
-    };
     let double = |g: &mut Gestures, host: &mut Host, t0: f64| {
         let mut out = Vec::new();
         for now in [t0, t0 + 100.0] {
@@ -65,34 +75,51 @@ fn a_marker_is_put_down_told_and_edited_on_its_card() {
 
     let asked = double(&mut g, &mut host, 1000.0);
     assert!(!has_emit_tag(&asked, 60, "markers"), "nothing edited yet");
-    let (text, time, on_time) = card_of(&host, 60).expect("its card");
-    assert!(text.is_empty() && !on_time);
-    let held = time.parse::<f64>().unwrap();
-    let typed = type_in(&g, &mut host, "verse");
-    assert!(!has_emit_tag(&typed, 60, "markers"));
-    key(&g, &mut host, &ctx, Key::Tab);
-    assert_eq!(
-        card_of(&host, 60).map(|c| c.2),
-        Some(true),
-        "Tab to its time"
-    );
-    type_in(&g, &mut host, "0:01.5");
-    let given = key(&g, &mut host, &ctx, Key::Enter).unwrap();
-    assert!(has_emit_tag(&given, 60, "markers"), "Enter tells the owner");
-    assert!(card_of(&host, 60).is_none(), "and closes it");
-    let told = emitted(&given, 60)
-        .into_iter()
-        .find(|a| matches!(a.first(), Some(OscType::String(t)) if t == "markers"))
-        .unwrap();
-    assert_eq!(told.len(), 4, "{told:?}");
-    assert!(
-        matches!(told[1], OscType::Double(t) if t == 1.5 * 48000.0),
-        "{told:?}"
-    );
-    assert_eq!(told[2], OscType::String("verse".into()));
+    let (values, ids) = card_of(&host).expect("its card");
+    assert_eq!(values["name"], "");
+    let held: f64 = values["time"].parse().unwrap();
     assert!(held > 0.0, "it opened on its time");
+    // a popover, standing where it was asked for, the keys on its name
+    let dialog = host.dialog(1).expect("up");
+    let card = dialog.id.unwrap();
+    assert!(matches!(
+        &dialog.kind,
+        WidgetKind::Panel { group, .. } if group.popover
+            && group.anchor == Some((at.0 as f32, at.1 as f32))
+    ));
+    let placed = placed_rect(&host, &ctx, card);
+    assert_eq!(
+        (placed.x, placed.y),
+        ((at.0 as f32).round(), (at.1 as f32).round())
+    );
+    assert_eq!(host.focused(), Some((1, ids["marker:name"])));
+    let _ = host.take_effects();
 
-    // Escape leaves it as it was, and nobody hears of it
+    type_on(&mut host, &ids, "marker:name", "verse");
+    type_on(&mut host, &ids, "marker:time", "0:01.5");
+    assert!(told(&mut host).is_empty(), "nothing told while it is typed");
+    say(
+        &mut host,
+        ids["marker:ok"],
+        vec![OscType::String("click".into())],
+    );
+    assert!(
+        host.dialog(1).is_none() && card_of(&host).is_none(),
+        "OK closes it"
+    );
+    let reports = told(&mut host);
+    let report = reports
+        .iter()
+        .find(|a| matches!(a.first(), Some(OscType::String(t)) if t == "markers"))
+        .expect("the owner is told");
+    assert_eq!(report.len(), 4, "{report:?}");
+    assert!(
+        matches!(report[1], OscType::Double(t) if t == 1.5 * 48000.0),
+        "{report:?}"
+    );
+    assert_eq!(report[2], OscType::String("verse".into()));
+
+    // a cancel leaves it as it was, and nobody hears of it
     let editor_time = |host: &Host| {
         host.window_def(1)
             .and_then(|t| t.find(60))
@@ -100,13 +127,36 @@ fn a_marker_is_put_down_told_and_edited_on_its_card() {
             .map(|e| e.marks()[0].time)
     };
     let before = editor_time(&host);
-    crate::host::gestures::in_place::open_marker(&mut host, 1, 60, 0);
-    type_in(&g, &mut host, "gone");
-    let left = key(&g, &mut host, &ctx, Key::Escape).unwrap();
-    assert!(!has_emit_tag(&left, 60, "markers"));
-    assert!(card_of(&host, 60).is_none());
+    host.open_ruler_card(1, 60, false, 0);
+    let (_, ids) = card_of(&host).expect("open again");
+    type_on(&mut host, &ids, "marker:name", "gone");
+    say(
+        &mut host,
+        ids["marker"],
+        vec![OscType::String("cancel".into())],
+    );
+    assert!(card_of(&host).is_none() && host.dialog(1).is_none());
+    assert!(told(&mut host).is_empty());
     assert_eq!(markers_of(&host, 60), vec!["verse".to_string()]);
     assert_eq!(editor_time(&host), before);
+
+    // a color chosen by its index, the time left as it was kept exactly
+    host.open_ruler_card(1, 60, false, 0);
+    let (_, ids) = card_of(&host).expect("open again");
+    say(&mut host, ids["marker:color"], vec![OscType::Int(1)]);
+    say(
+        &mut host,
+        ids["marker:ok"],
+        vec![OscType::String("click".into())],
+    );
+    let marker = host
+        .window_def(1)
+        .and_then(|t| t.find(60))
+        .and_then(|w| w.kind.editor())
+        .map(|e| e.marks()[0].clone())
+        .unwrap();
+    assert_eq!(marker.color.as_deref(), Some("#e5484d"));
+    assert_eq!(Some(marker.time), before);
 }
 
 /// **A marker reads `|name` in a lane of its own**: the strip grows by the
@@ -194,8 +244,9 @@ fn a_ruler_with_no_markers_takes_none() {
 /// from a marker's tag moves it, and a drag from a span's edge moves that
 /// edge, each reported once as the ruler's list when the hand lets go;
 /// a press that goes no further than the hit slop is a click. A double
-/// click on a span opens its card, where its name, its start and its end
-/// are typed (Tab from one to the next), reported on Enter.
+/// click on a span opens its card, a popover where its name, its start and
+/// its end are typed, reported on `OK`; a start not changed is kept
+/// exactly.
 #[test]
 fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
     let mut host = host_from(
@@ -272,20 +323,24 @@ fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
         g.press(&mut host, &clock, inside.0, inside.1);
         g.release(&mut host, &clock, inside.0, inside.1);
     }
-    let naming = editor(&host).naming.expect("its card");
-    assert!(naming.span && naming.fields() == 3);
-    assert_eq!(naming.field.value(), "intro");
-    assert_eq!(naming.time.value(), "0.500");
-    for c in "verse".chars() {
-        key(&g, &mut host, &ctx, Key::Char(c));
-    }
-    key(&g, &mut host, &ctx, Key::Tab);
-    key(&g, &mut host, &ctx, Key::Tab);
-    for c in "1.5".chars() {
-        key(&g, &mut host, &ctx, Key::Char(c));
-    }
-    let given = key(&g, &mut host, &ctx, Key::Enter).unwrap();
-    assert!(has_emit_tag(&given, 60, "spans"));
+    let (values, ids) = card_of(&host).expect("its card");
+    assert_eq!(
+        (values["name"].as_str(), values["start"].as_str()),
+        ("intro", "0.500")
+    );
+    let _ = host.take_effects();
+    type_on(&mut host, &ids, "section:name", "verse");
+    type_on(&mut host, &ids, "section:end", "1.5");
+    say(
+        &mut host,
+        ids["section:ok"],
+        vec![OscType::String("click".into())],
+    );
+    assert!(
+        told(&mut host)
+            .iter()
+            .any(|a| matches!(a.first(), Some(OscType::String(t)) if t == "spans"))
+    );
     let span = editor(&host).spans.unwrap()[0].clone();
     assert_eq!(span.label, "verse");
     assert_eq!((span.start, span.end), (24000.0, 72000.0));

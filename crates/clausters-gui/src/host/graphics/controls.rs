@@ -1254,18 +1254,13 @@ pub fn field(
 }
 
 /// **What a field's owner adds to its look**: room kept free at its right
-/// (a select's chevron), its edge in the destructive role (`invalid`), the
-/// words it shows quieter while it holds none (`placeholder`), and the
-/// ground it is typed on where that is not its own box (`on`).
+/// (a select's chevron), its edge in the destructive role (`invalid`), and
+/// the words it shows quieter while it holds none (`placeholder`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FieldLook<'a> {
     pub end: f32,
     pub invalid: bool,
     pub placeholder: Option<&'a str>,
-    /// **Typed on a ground of this colour**, which its owner drew (a
-    /// marker's tab): no box, no shadow and no edge of its own, and its
-    /// text, its caret and its selection in the ink that reads on it.
-    pub on: Option<Color>,
 }
 
 /// **A field's own box**: its ground, its shadow and its edge, the edge in
@@ -1306,23 +1301,7 @@ pub fn field_with(
     label_strip_at(d, label, rect, size, 0.0);
     let m = d.m;
     let body = field_box(rect, label.is_some(), size, m);
-    // **on a ground of its owner's**, its ink is the one that reads there
-    let inked;
-    let d = &mut match look.on {
-        Some(ground) => {
-            let ink = d.theme.text_on(ground);
-            let mut theme = d.theme.clone();
-            theme.text = ink;
-            theme.text_dim = with_alpha(ink, 0.7);
-            theme.selection = with_alpha(ink, 0.3);
-            inked = theme;
-            Draw::new(d.mesh, m, &inked)
-        }
-        None => Draw::new(d.mesh, m, d.theme),
-    };
-    if look.on.is_none() {
-        field_box_look(d, body, invalid, caret.is_some());
-    }
+    field_box_look(d, body, invalid, caret.is_some());
     let (text_x, text_w) = field_text(body, m, end);
     // The scroll window is counted in clusters -- a caret moves by clusters,
     // so what has to stay visible is one -- while every *position* inside the

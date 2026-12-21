@@ -366,6 +366,8 @@ metrics_roles! {
     dialog_margin: grid,
     /// The width an alert dialog takes.
     alert_w: grid,
+    /// The width a popover takes, a dialog standing where it was asked for.
+    popover_w: grid,
     /// Between a dialog's title and its description.
     dialog_title_gap: grid,
     /// Between an alert dialog's title and its description.
@@ -564,6 +566,7 @@ impl Metrics {
             dialog_large_h: spec(640.0),
             dialog_margin: spec(24.0),
             alert_w: spec(512.0),
+            popover_w: spec(288.0),
             dialog_title_gap: spec(8.0),
             alert_title_gap: spec(6.0),
             dialog_close: spec(16.0),

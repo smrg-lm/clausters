@@ -867,6 +867,8 @@ impl Gestures {
         if self.dragging() {
             return None;
         }
+        // where a popover the menu's entries ask for stands
+        host.pressed(def_id, (cx, cy));
         // A list already open is dismissed by any press, this one included.
         let closed = host.close_popup(def_id);
         let mut out = Vec::new();

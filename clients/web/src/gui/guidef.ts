@@ -3476,6 +3476,12 @@ export interface DialogOptions extends GroupOptions {
      */
     large?: boolean;
     /**
+     * A **popover**: it stands where the press that brought it up was,
+     * narrower than a dialog, with no close button and nothing dimmed behind
+     * it.
+     */
+    popover?: boolean;
+    /**
      * Whether it is up: `false` defines it closed, in the window and
      * numbered but taking no room and not drawn until its `open` is set.
      */
@@ -3508,15 +3514,19 @@ export interface DialogOptions extends GroupOptions {
  * a browser (a file dialog's): as large as the window lets it, a margin round
  * it, up to its most, and what in it has a `weight` shares the height it
  * gets, so a smaller window shortens that part rather than cutting the
- * dialog.
+ * dialog. `popover` makes it a **popover**: it stands where the press that
+ * brought it up was, its corner there as a context menu's is, narrower than
+ * a dialog, with no close button and nothing dimmed behind it; a press
+ * beside it asks it to go, as beside any dialog.
  */
 export function dialog(options: DialogOptions = {}, ...children: GuiNode[]): View {
-    const { description, alert, wide, large, open, ...rest } = options;
+    const { description, alert, wide, large, popover, open, ...rest } = options;
     const own = drop([
         ["description", description],
         ["alert", flag(alert)],
         ["wide", flag(wide)],
         ["large", flag(large)],
+        ["popover", flag(popover)],
         ["open", flag(open)],
     ]);
     return layout({ ...rest, ...own, modal: true, hug: !large }, ...children);

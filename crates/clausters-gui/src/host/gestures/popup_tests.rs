@@ -2281,6 +2281,56 @@ fn a_press_on_the_scrim_asks_a_dialog_to_go_and_an_alert_stays() {
     }
 }
 
+/// **A popover stands where it was asked for**: a dialog with `popover`,
+/// brought up after a press, has its corner at that press, is as wide as a
+/// popover rather than as a dialog, has no close mark, and is asked
+/// to go by a press off it, which nothing behind it hears. One brought up
+/// before any press stands where a dialog does.
+#[test]
+fn a_popover_stands_where_it_was_asked_for() {
+    let ctx = ctx();
+    let def = r#"{"type":"window","margin":0,"flow":"col","status":false,"children":[
+        {"id":2,"type":"button","label":"behind","h":32},
+        {"id":5,"type":"layout","modal":1,"popover":1,"open":0,"title":"Name","children":[
+            {"id":6,"type":"text","value":""}]}]}"#;
+    let open = |host: &mut Host| {
+        let mut effects = Vec::new();
+        host.set_props(5, vec![("open".into(), serde_json::json!(1))], &mut effects);
+    };
+    let mut host = host_from(def);
+    let mut g = Gestures::default();
+    let at = (120.0, 60.0);
+    click(&mut g, &mut host, &ctx, at);
+    open(&mut host);
+    let card = rect_of(&host, &ctx, 5);
+    assert_eq!((card.x, card.y), (120.0, 60.0), "its corner at the press");
+    let m = host.metrics_for(1);
+    assert_eq!(card.w, m.popover_w, "a popover's width, not a dialog's");
+    let placed = host.layout_window(1, ctx.fb_w, ctx.fb_h).unwrap();
+    let dialog = placed.iter().find(|p| p.widget.id == Some(5)).unwrap();
+    assert!(
+        crate::host::chrome::close_mark(dialog).is_none(),
+        "no close mark"
+    );
+    assert_eq!(host.focused(), Some((1, 6)), "the keys on its field");
+    let e = click(&mut g, &mut host, &ctx, (5.0, 380.0));
+    assert_eq!(emitted(&e, 5), vec![vec![OscType::String("cancel".into())]]);
+    assert!(emitted(&e, 2).is_empty(), "nothing behind it is reached");
+
+    // up before any press, it stands where a dialog does
+    let mut host = host_from(def);
+    open(&mut host);
+    let card = rect_of(&host, &ctx, 5);
+    let area = host.content_area(1, ctx.fb_w, ctx.fb_h);
+    assert_eq!(
+        (card.x, card.y),
+        (
+            (area.x + (area.w - card.w) * 0.5).round(),
+            (area.y + (area.h - card.h) * 0.5).round()
+        )
+    );
+}
+
 /// **A dialog takes the keys as it comes up and gives them back as it
 /// goes**: to its first field, else to its default button; back to what had
 /// them, which its `open` set shows as well as a definition.

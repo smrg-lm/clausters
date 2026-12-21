@@ -86,6 +86,13 @@ pub trait Spec: Copy + PartialEq {
     fn options(self, _name: &str) -> Option<&'static [&'static str]> {
         None
     }
+    /// **Whether its dialog is a popover**: the host's dialog standing where
+    /// the gesture that asked for it was, with nothing dimmed behind it,
+    /// rather than centred over the window. `false` (the default) for a
+    /// dialog.
+    fn popover(self) -> bool {
+        false
+    }
 }
 
 /// Where `text` is among `options`: the first when it is none of them.
@@ -426,7 +433,7 @@ fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
         "gap": BODY_GAP,
         "children": rows,
     });
-    json!({
+    let mut dialog = json!({
         "type": "layout",
         "id": ids.get(prefix),
         "modal": true,
@@ -435,7 +442,11 @@ fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
         "title": form.title(),
         "flow": "col",
         "children": [body, buttons],
-    })
+    });
+    if form.popover() {
+        dialog["popover"] = json!(true);
+    }
+    dialog
 }
 
 /// **The dialogs, as the window holds them** -- or `None` when the caller

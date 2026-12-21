@@ -179,11 +179,11 @@ pub(super) fn picked(
     let time = subject.parse::<f64>().ok();
     match (word, index, time) {
         (MARKER_EDIT, Some(i), _) => {
-            super::in_place::open_marker(host, def_id, id, i);
+            host.open_ruler_card(def_id, id, false, i);
             out.push(GestureEffect::Redraw(def_id));
         }
         (SPAN_EDIT, Some(i), _) => {
-            super::in_place::open_span(host, def_id, id, i);
+            host.open_ruler_card(def_id, id, true, i);
             out.push(GestureEffect::Redraw(def_id));
         }
         (MARKER_REMOVE, Some(i), _) => {

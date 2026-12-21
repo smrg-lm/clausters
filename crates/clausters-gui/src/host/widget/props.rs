@@ -17,7 +17,7 @@
 //! `apply`/`parse` where it has one, so a new prop on a bundle is one edit.
 
 use crate::host::diag;
-use crate::host::held::{self, Hold, Thing};
+use crate::host::held::{Hold, Thing};
 use std::sync::Arc;
 
 use clausters_core::math::warp;
@@ -347,23 +347,6 @@ pub struct Span {
     pub color: Option<String>,
 }
 
-/// The list of an axis a `T` is in.
-trait Listed<T> {
-    fn listed(&self) -> &[T];
-}
-
-impl Listed<Marker> for EditorProps {
-    fn listed(&self) -> &[Marker] {
-        self.markers.as_deref().unwrap_or_default()
-    }
-}
-
-impl Listed<Span> for EditorProps {
-    fn listed(&self) -> &[Span] {
-        self.spans.as_deref().unwrap_or_default()
-    }
-}
-
 /// A span is the one between its two ends that says what it says.
 impl Thing for Span {
     type Name<'a> = ();
@@ -622,11 +605,6 @@ pub struct EditorProps {
     /// states none: a ruler given them, even an empty list, keeps a lane for
     /// them, so a span added or taken away moves nothing else on the strip.
     pub spans: Option<Vec<Span>>,
-    /// **The marker being edited on its card**, while it is: view state,
-    /// never parsed from or sent over the wire, like a text field's caret. A
-    /// double click on a marker opens it, and the owner hears of the markers
-    /// once it is given ([`Naming`]).
-    pub naming: Option<Naming>,
     /// **The marker a hand carries along the ruler**, and the one it left there
     /// until it is answered.
     pub held_marker: Hold<Marker>,
@@ -641,162 +619,7 @@ pub struct EditorProps {
     pub span_menu: Vec<crate::host::menu::Entry>,
 }
 
-/// **A marker or a span as it is being edited** on its card, over its tag
-/// or its box: which one, its text and its time in seconds (a span's start,
-/// and its end), each typed in place
-/// ([`InPlaceField`](super::in_place::InPlaceField)), which of them the keys
-/// go to, and a marker's colour as chosen.
-#[derive(Debug, Clone)]
-pub struct Naming {
-    /// The marker, as an index into [`EditorProps::markers`], or the span,
-    /// into [`EditorProps::spans`].
-    pub index: usize,
-    /// Whether it is a span's card rather than a marker's.
-    pub span: bool,
-    /// Its text, typed in place.
-    pub field: Box<dyn super::in_place::InPlaceField>,
-    /// Its time in seconds (or minutes:seconds), typed in place: a span's
-    /// start.
-    pub time: Box<dyn super::in_place::InPlaceField>,
-    /// A span's end, typed as its start is; `None` on a marker's card.
-    pub end: Option<Box<dyn super::in_place::InPlaceField>>,
-    /// Which field the keys go to: 0 the text, 1 the time, 2 the end.
-    pub focus: usize,
-    /// Its colour as chosen (`"#rrggbb"`), `None` for the one its place on
-    /// the axis gives it.
-    pub color: Option<String>,
-    /// **Where the card was drawn, and each colour on it**, the colours in
-    /// the order of `host::markers::COLORS` after the one its place gives
-    /// it: what a press on the card is tested against. Shared by the
-    /// copies, as `drawn` is.
-    pub swatches: std::sync::Arc<std::sync::Mutex<CardDrawn>>,
-    /// **Where its tab stands**, as the ruler last drew the marker, and in
-    /// the colour it was drawn in: what the popup layer types the name on,
-    /// over everything, as the marker's tab is drawn while the pointer is on
-    /// it. `None` while the marker is off the axis. Shared by the copies of
-    /// the name, since the frame draws a ruler from a copy of its props
-    /// ([`Naming::tab`], [`Naming::set_tab`]).
-    pub drawn: std::sync::Arc<std::sync::Mutex<Option<NamingTab>>>,
-}
-
-/// Where a marker's card was drawn, and each colour on it
-/// ([`Naming::swatches`]).
-pub type CardDrawn = (
-    Option<clausters_gui_draw::rect::Rect>,
-    Vec<clausters_gui_draw::rect::Rect>,
-);
-
-/// Where a marker's tab stands, and its colour ([`Naming::drawn`]).
-pub type NamingTab = (
-    clausters_gui_draw::rect::Rect,
-    clausters_gui_draw::theme::Color,
-);
-
-impl Naming {
-    /// The field the keys go to.
-    #[must_use]
-    pub fn focused(&self) -> &dyn super::in_place::InPlaceField {
-        match (self.focus, &self.end) {
-            (1, _) => &*self.time,
-            (2, Some(end)) => &**end,
-            _ => &*self.field,
-        }
-    }
-
-    /// The field the keys go to, to edit.
-    pub fn focused_mut(&mut self) -> &mut dyn super::in_place::InPlaceField {
-        match (self.focus, &mut self.end) {
-            (1, _) => &mut *self.time,
-            (2, Some(end)) => &mut **end,
-            _ => &mut *self.field,
-        }
-    }
-
-    /// How many fields the card has: the text and the time, and a span's
-    /// end.
-    #[must_use]
-    pub fn fields(&self) -> usize {
-        if self.end.is_some() { 3 } else { 2 }
-    }
-
-    /// Field `k` of the card (0 the text, 1 the time, 2 the end).
-    #[must_use]
-    pub fn field_at(&self, k: usize) -> Option<&dyn super::in_place::InPlaceField> {
-        match k {
-            0 => Some(&*self.field),
-            1 => Some(&*self.time),
-            2 => self.end.as_deref(),
-            _ => None,
-        }
-    }
-
-    /// Where the card was drawn, as a whole ([`Naming::swatches`]).
-    #[must_use]
-    pub fn card(&self) -> Option<clausters_gui_draw::rect::Rect> {
-        self.swatches
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .0
-    }
-
-    /// Where the card drew each colour ([`Naming::swatches`]).
-    #[must_use]
-    pub fn swatches(&self) -> Vec<clausters_gui_draw::rect::Rect> {
-        self.swatches
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .1
-            .clone()
-    }
-
-    /// Keeps where the card was drawn, and each colour on it.
-    pub fn set_card(&self, drawn: CardDrawn) {
-        *self
-            .swatches
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = drawn;
-    }
-
-    /// Where its tab stands, as the ruler last drew the marker.
-    #[must_use]
-    pub fn tab(&self) -> Option<NamingTab> {
-        *self
-            .drawn
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
-
-    /// Keeps where its tab stands, as the ruler draws the marker.
-    pub fn set_tab(&self, tab: Option<NamingTab>) {
-        *self
-            .drawn
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = tab;
-    }
-}
-
 impl EditorProps {
-    /// **The card open over a marker, or over a span**, found again among the ones
-    /// stated over `was`: what is typed in it is kept, and it closes where
-    /// what it names is gone.
-    fn card_kept<T: Thing>(&mut self, span: bool, was: &[T])
-    where
-        Self: Listed<T>,
-    {
-        let Some(index) = self
-            .naming
-            .as_ref()
-            .filter(|n| n.span == span)
-            .map(|n| n.index)
-        else {
-            return;
-        };
-        match held::carried(was, &[index], self.listed())[0] {
-            Some(at) => self.naming.iter_mut().for_each(|n| n.index = at),
-            None => self.naming = None,
-        }
-    }
-
     /// What a hand left on the ruler is answered ([`Hold::answered`]).
     pub(crate) fn answered(&mut self) {
         self.held_marker.answered();
@@ -901,7 +724,6 @@ impl EditorProps {
             autofit: props.get("autofit").and_then(truthy).unwrap_or(true),
             markers: props.get("markers").and_then(parse_markers),
             spans: props.get("spans").and_then(parse_spans),
-            naming: None,
             held_marker: Hold::default(),
             held_span: Hold::default(),
             ruler_menu: props
@@ -1128,8 +950,7 @@ impl EditorProps {
             "markers" => match parse_markers(v) {
                 Some(mut markers) => {
                     self.held_marker.adopt(&mut markers);
-                    let was = self.markers.replace(markers);
-                    self.card_kept(false, &was.unwrap_or_default());
+                    self.markers = Some(markers);
                     true
                 }
                 None => false,
@@ -1137,8 +958,7 @@ impl EditorProps {
             "spans" => match parse_spans(v) {
                 Some(mut spans) => {
                     self.held_span.adopt(&mut spans);
-                    let was = self.spans.replace(spans);
-                    self.card_kept(true, &was.unwrap_or_default());
+                    self.spans = Some(spans);
                     true
                 }
                 None => false,
@@ -1219,6 +1039,16 @@ pub struct Group {
     /// A dialog's `large` prop: one that holds a browser (a file dialog),
     /// as large as the window lets it, its content sharing what it gets.
     pub large: bool,
+    /// A dialog's `popover` prop: it stands **where the gesture that asked
+    /// for it was** ([`Group::anchor`]) rather than centred, as wide as its
+    /// content, with no close button and nothing dimmed behind it. A press
+    /// off it asks it to go, as off any dialog.
+    pub popover: bool,
+    /// **Where a popover stands**: the point of the last press in its window
+    /// when it came up, in the window's pixels. The host's, set as it comes
+    /// up (`Host::settle_dialog`) and carried across a def; `None` until
+    /// then, and a popover with none is placed as a dialog is.
+    pub anchor: Option<(f32, f32)>,
     /// **A dialog that is not up**: its `open` prop false. It stays in the
     /// tree, numbered and corrected like any widget, and is not placed --
     /// nothing draws it, nothing hits it, a reader does not see it -- until
@@ -1251,6 +1081,8 @@ impl Group {
             alert: props.get("alert").and_then(truthy).unwrap_or(false),
             wide: props.get("wide").and_then(truthy).unwrap_or(false),
             large: props.get("large").and_then(truthy).unwrap_or(false),
+            popover: props.get("popover").and_then(truthy).unwrap_or(false),
+            anchor: None,
             closed: !props.get("open").and_then(truthy).unwrap_or(true),
             docked: false,
             work: false,
@@ -1277,6 +1109,7 @@ impl Group {
             "alert" => truthy(v).map(|b| self.alert = b).is_some(),
             "wide" => truthy(v).map(|b| self.wide = b).is_some(),
             "large" => truthy(v).map(|b| self.large = b).is_some(),
+            "popover" => truthy(v).map(|b| self.popover = b).is_some(),
             "open" => truthy(v).map(|b| self.closed = !b).is_some(),
             _ => false,
         }

@@ -10,6 +10,12 @@
 //! a stack's page turned, freed, its `modal` set -- so the host looks after
 //! each change that can do it ([`Host::settle_dialog`]) rather than in any
 //! one of them.
+//!
+//! **A popover stands where it was asked for**: as it comes up it is given
+//! the point of the last press in its window ([`Host::pressed`]), the
+//! gesture that asked for it whatever reported it -- a double click on what
+//! it edits, or the row of a menu opened over it -- so no owner names a
+//! place it cannot know.
 
 use super::widget::Widget;
 use super::{Host, HostEffect};
@@ -50,6 +56,26 @@ fn shown(tree: &Widget, id: i32) -> bool {
 }
 
 impl Host {
+    /// **A press in window `def` at `at`**, in its pixels: where a popover
+    /// that comes up in it next stands.
+    pub(crate) fn pressed(&mut self, def: i32, at: (f64, f64)) {
+        self.pressed_at.insert(def, (at.0 as f32, at.1 as f32));
+    }
+
+    /// **A popover that came up in window `root`** stands where the last
+    /// press in it was; a dialog that is no popover is placed as it was.
+    fn anchor_popover(&mut self, root: i32, dialog: i32) {
+        let at = self.pressed_at.get(&root).copied();
+        if let Some(super::widget::WidgetKind::Panel { group, .. }) = self
+            .window_def_mut(root)
+            .and_then(|t| t.find_mut(dialog))
+            .map(|w| &mut w.kind)
+            && group.popover
+        {
+            group.anchor = at;
+        }
+    }
+
     /// The keys back to `opener`, when it is still there to take them.
     fn give_back(&mut self, root: i32, opener: Option<i32>, effects: &mut Vec<HostEffect>) {
         let Some(opener) = opener.filter(|id| self.window_def(root).is_some_and(|t| shown(t, *id)))
@@ -86,6 +112,7 @@ impl Host {
                     return;
                 };
                 self.dialogs_up.insert(root, Up { dialog, opener });
+                self.anchor_popover(root, dialog);
                 // with nowhere to start in it, the keys reach nothing: what
                 // had them is behind it
                 match stop {

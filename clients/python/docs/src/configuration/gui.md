@@ -338,6 +338,7 @@ The 114 roles, with the value each takes at `scale = 1.0`:
 | `dialog_w` | 448 | The width a dialog takes. |
 | `dialog_wide_w` | 576 | The width a dialog of settings takes. |
 | `alert_w` | 512 | The width an alert dialog takes. |
+| `popover_w` | 288 | The width a popover takes, a dialog standing where it was asked for. |
 | `dialog_title_gap` | 8 | Between a dialog's title and its description. |
 | `alert_title_gap` | 6 | Between an alert dialog's title and its description. |
 | `dialog_close` | 16 | How far a dialog's close button stands from its top right corner. |

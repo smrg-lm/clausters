@@ -242,18 +242,10 @@ impl Text {
         Events::value(OscType::String(self.value.clone()))
     }
 
-    /// **Draws the field in `rect`** at `scale`: the caret and the selection
-    /// only while it is `focused`, since unfocused the value is text like any
-    /// other; on a ground its owner drew where `on` names one
-    /// ([`controls::FieldLook::on`]), else in its own box.
-    pub(super) fn draw_in(
-        &self,
-        d: &mut Draw,
-        rect: Rect,
-        scale: f32,
-        focused: bool,
-        on: Option<clausters_gui_draw::theme::Color>,
-    ) {
+    /// **Draws the field in `rect`** at `scale`, in its own box: the caret
+    /// and the selection only while it is `focused`, since unfocused the
+    /// value is text like any other.
+    pub(super) fn draw_in(&self, d: &mut Draw, rect: Rect, scale: f32, focused: bool) {
         controls::field_with(
             d,
             &self.value,
@@ -265,7 +257,6 @@ impl Text {
             controls::FieldLook {
                 invalid: self.invalid,
                 placeholder: self.placeholder.as_deref(),
-                on,
                 ..controls::FieldLook::default()
             },
         );
@@ -471,7 +462,7 @@ impl Element for Text {
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        self.draw_in(d, ctx.rect, ctx.scale, ctx.focused, None);
+        self.draw_in(d, ctx.rect, ctx.scale, ctx.focused);
     }
 
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {

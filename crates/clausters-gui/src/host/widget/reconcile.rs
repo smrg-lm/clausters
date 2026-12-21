@@ -41,6 +41,8 @@
 //!   contents the hand is on, and which of them are drawn.
 //! - **Where a window's bar shows its menu from** -- its own, the dock's bar,
 //!   or another window's -- which the dock decides and no def can say.
+//! - **Where a popover stands** -- the press that asked for it decided, and
+//!   no def can say.
 //!
 //! # The bulk is kept by being asked for
 //!
@@ -286,6 +288,14 @@ fn carry<'a>(
     // Nothing on the wire sets the mark a marquee left, so there is no "the def
     // said so" case for it: it is the host's, always.
     fresh.selected = held.selected;
+    // Nor where a popover stands, which the press that asked for it decided:
+    // a popover defined again while it is up stays there.
+    if let (WidgetKind::Panel { group: was, .. }, WidgetKind::Panel { group: now, .. }) =
+        (&held.kind, &mut fresh.kind)
+        && now.popover
+    {
+        now.anchor = was.anchor;
+    }
     // Nor where a window's bar shows its menu from, which the dock decided: a
     // window rebuilt showing its own drew a second bar under the dock's for
     // the frame before the dock decided again.

@@ -524,7 +524,9 @@ impl Widget {
 /// dialog's own, or a wide one's -- as the specification's card fills it
 /// whatever it holds, or what its content wants (`content`, its inset
 /// included) or its title with room for the close button, where either is
-/// wider. The window it stands over narrows it still ([`layout`]).
+/// wider. A popover takes its own width (`popover_w`), narrower than a
+/// dialog's, and has no close button. The window it stands over narrows it
+/// still ([`layout`]).
 ///
 /// [`layout`]: crate::host::layout
 pub(crate) fn card_w(
@@ -536,13 +538,15 @@ pub(crate) fn card_w(
 ) -> f32 {
     let widest = if group.alert {
         m.alert_w
+    } else if group.popover {
+        m.popover_w
     } else if group.wide {
         m.dialog_wide_w
     } else {
         m.dialog_w
     };
     let inset = crate::host::chrome::card_inset(flow, m, scale);
-    let close = if group.alert {
+    let close = if group.alert || group.popover {
         inset
     } else {
         m.dialog_close + m.button_sm_h

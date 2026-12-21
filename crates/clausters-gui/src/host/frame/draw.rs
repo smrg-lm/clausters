@@ -61,7 +61,7 @@ pub(crate) fn draw_time_ruler(
         d.mesh.rect(over, ruler::lanes::ground(k, d.theme));
     }
     if let (Some(lane), Some(spans)) = (split.lane(ruler::lanes::Lane::Spans), &editor.spans) {
-        draw_spans(d, lane, nav, spans, editor.naming.as_ref());
+        draw_spans(d, lane, nav, spans);
     }
     ruler::Ruler::new(time_scale(editor, rate, empty), editor.dir).draw(
         d,
@@ -83,7 +83,6 @@ pub(crate) fn draw_time_ruler(
             nav,
             editor.marks(),
             editor.dir,
-            editor.naming.as_ref(),
         );
     }
 }
@@ -106,29 +105,17 @@ pub(crate) fn draw_spans(
     lane: Rect,
     nav: &View,
     spans: &[crate::host::widget::Span],
-    naming: Option<&crate::host::widget::Naming>,
 ) {
-    // a span's card stands over its box as the lane draws it
-    let naming = naming.filter(|n| n.span);
-    if let Some(naming) = naming {
-        naming.set_tab(None);
-    }
     let (mesh, metrics, theme) = d.parts();
     let scale = metrics.caption_scale;
     let edge = metrics.divider_w;
     let x_of = |t: f64| lane.x + lane.w * ((t - nav.start) / nav.len.max(1e-9)) as f32;
-    for (i, span) in spans.iter().enumerate() {
+    for span in spans {
         let (x0, x1) = (x_of(span.start), x_of(span.end));
         if x1 <= lane.x || x0 >= lane.x + lane.w {
             continue;
         }
         let (l, r) = (x0.max(lane.x), x1.min(lane.x + lane.w));
-        if let Some(naming) = naming.filter(|n| n.index == i) {
-            naming.set_tab(Some((
-                Rect::new(l, lane.y, r - l, lane.h),
-                theme.object_edge,
-            )));
-        }
         let ink = span
             .color
             .as_deref()
@@ -1714,157 +1701,6 @@ fn tip_card(over: &mut Mesh, place: &popup::TipPlace, fill: [f32; 4], m: &Metric
     };
     let half = m.tip_arrow + m.divider_w;
     over.tri([ax - half, base], [ax + half, base], [ax, ay], fill);
-}
-
-/// **A marker's card, over its tag**: the card a marker's tab is while the
-/// pointer is on it ([`draw_tip`]), in the colour chosen on it, where the
-/// ruler last drew the tag (`Naming::tab`) and placed by the same rule inside
-/// `work`. Its text and its time are typed on it in the ink that reads there,
-/// the one the keys go to on a lighter ground, and under them a row of the
-/// colours it offers (`markers::COLORS`, after the one its place gives it),
-/// the one chosen ringed. Where each part stands is kept on the card, for a
-/// press to find.
-pub(super) fn draw_marker_names(
-    over: &mut Mesh,
-    placed: &[layout::Placed],
-    work: Rect,
-    theme: &Theme,
-) {
-    use crate::host::markers;
-    for p in placed {
-        let Some(editor) = p.widget.kind.editor() else {
-            continue;
-        };
-        let Some(naming) = editor.naming.as_ref() else {
-            continue;
-        };
-        let Some((anchor, _)) = naming.tab() else {
-            continue;
-        };
-        // a flag scrolled out of what shows the ruler has no card
-        let shown = p.clip.map_or(p.rect, |c| c.intersect(p.rect));
-        let held = if naming.span {
-            editor.spans.as_ref().map_or(0, Vec::len)
-        } else {
-            editor.marks().len()
-        };
-        if anchor.intersect(shown).w <= 0.0 || naming.index >= held {
-            continue;
-        }
-        let m = &p.metrics;
-        let th = p.widget.theme.as_deref().unwrap_or(theme);
-        let size = popup::tip_size(m);
-        // a marker's card in the colour chosen on it, a span's in its edge's
-        let auto = if naming.span {
-            th.object_edge
-        } else {
-            markers::placed(editor.marks(), naming.index).on(th)
-        };
-        let fill = naming
-            .color
-            .as_deref()
-            .and_then(clausters_gui_draw::theme::parse_hex)
-            .unwrap_or(auto);
-        let ink = th.text_on(fill);
-        let row = m.line_xs + 2.0 * m.tip_y;
-        let side = m.line_xs;
-        let gap = m.tip_y.max(m.divider_w * 2.0);
-        let text_w =
-            font::width(naming.field.value(), size).max(font::width("/address", size)) + size;
-        let time_w = font::width("00:00.000", size) + size;
-        let units = font::width(" s", size);
-        // a marker's colours under its fields; a span has none to choose
-        let colours_w = if naming.span {
-            0.0
-        } else {
-            (markers::COLORS.len() + 1) as f32 * (side + gap) - gap
-        };
-        let fields = naming.fields() as f32;
-        let colours_h = if naming.span {
-            0.0
-        } else {
-            side + 2.0 * m.tip_y
-        };
-        let w = 2.0 * m.tip_x + text_w.max(time_w + units).max(colours_w);
-        let h = fields * row + colours_h;
-        let place = popup::place_card(anchor, (w, h), work, m);
-        let card = place.rect;
-        over.set_ink(Ink::default());
-        tip_card(over, &place, fill, m);
-        let text = Rect::new(
-            card.x + m.tip_x * 0.5,
-            card.y,
-            (card.w - m.tip_x).max(0.0),
-            row,
-        );
-        // the times, each a row under the text: a marker's, a span's start
-        // and its end
-        let times: Vec<Rect> = (1..naming.fields())
-            .map(|k| {
-                Rect::new(
-                    card.x + m.tip_x * 0.5,
-                    card.y + k as f32 * row,
-                    time_w + m.tip_x,
-                    row,
-                )
-            })
-            .collect();
-        let focused = match naming.focus {
-            0 => text,
-            k => times.get(k - 1).copied().unwrap_or(text),
-        };
-        over.round_rect(focused, m.radius_sm, with_alpha(ink, 0.15));
-        let mut d = Draw::new(over, m, th);
-        naming.field.draw_on(&mut d, text, 1.0, fill);
-        for (k, r) in times.iter().enumerate() {
-            if let Some(field) = naming.field_at(k + 1) {
-                field.draw_on(&mut d, *r, 1.0, fill);
-            }
-        }
-        let glyph = font::height(size);
-        for r in &times {
-            font::text_ellipsis(
-                over,
-                " s",
-                r.x + r.w,
-                r.y + (row - glyph) * 0.5,
-                units + size,
-                size,
-                ink,
-            );
-        }
-        if naming.span {
-            naming.set_card((Some(card), Vec::new()));
-            continue;
-        }
-        let y = card.y + fields * row + m.tip_y * 0.5;
-        let chosen = naming.color.as_deref().map_or(Some(0), |c| {
-            markers::COLORS
-                .iter()
-                .position(|k| k.eq_ignore_ascii_case(c))
-                .map(|k| k + 1)
-        });
-        let mut swatches = Vec::with_capacity(markers::COLORS.len() + 1);
-        for k in 0..=markers::COLORS.len() {
-            let r = Rect::new(card.x + m.tip_x + k as f32 * (side + gap), y, side, side);
-            let colour = k
-                .checked_sub(1)
-                .and_then(|k| clausters_gui_draw::theme::parse_hex(markers::COLORS[k]))
-                .unwrap_or(auto);
-            if chosen == Some(k) {
-                let ring = m.divider_w * 2.0;
-                over.round_rect(
-                    Rect::new(r.x - ring, r.y - ring, r.w + 2.0 * ring, r.h + 2.0 * ring),
-                    m.radius_sm + ring,
-                    ink,
-                );
-            }
-            over.round_rect(r, m.radius_sm, colour);
-            swatches.push(r);
-        }
-        naming.set_card((Some(card), swatches));
-    }
-    over.set_clip(None);
 }
 
 /// Draws **what elements show in the popup layer of their own accord**

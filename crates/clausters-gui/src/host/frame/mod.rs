@@ -2071,7 +2071,6 @@ fn picture_of(
         None => (&mut top, area),
     };
     if within.is_none() {
-        draw_marker_names(popups_into, &placed, popup_area, theme);
         draw_own_popups(popups_into, &placed, popup_area, inputs, theme);
     }
     if let Some(popups) = inputs.popups.filter(|_| within.is_none()) {
@@ -2148,7 +2147,7 @@ fn draw_question(
 
 /// **A dialog comes in** from its middle, and the scrim under it fades in
 /// with it ([`super::motion`]): how the dialog `card` is moved now, and the
-/// scrim's color.
+/// scrim's color -- none under a popover, which dims nothing behind it.
 fn dialog_comes(
     card: &layout::Placed<'_>,
     inputs: &FrameInputs,
@@ -2158,7 +2157,12 @@ fn dialog_comes(
         e.progress(&super::motion::Part::Dialog(card.widget.id.unwrap_or(-1)))
     });
     let came = super::motion::motion(t, card.rect, None, inputs.metrics.motion_slide);
-    (came, with_alpha(theme.scrim, theme.scrim[3] * t))
+    let popover = matches!(
+        &card.widget.kind,
+        super::widget::WidgetKind::Panel { group, .. } if group.popover
+    );
+    let dims = if popover { 0.0 } else { theme.scrim[3] * t };
+    (came, with_alpha(theme.scrim, dims))
 }
 
 /// **Where heavy views are drawn**: a framebuffer of `fb` whose top-left

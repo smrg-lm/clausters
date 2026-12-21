@@ -95,6 +95,7 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
                     | "alert"
                     | "wide"
                     | "large"
+                    | "popover"
                     | "open"
             ) =>
         {

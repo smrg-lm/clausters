@@ -283,7 +283,6 @@ fn editor(ruler: Ruler, ruler_y: RulerY) -> EditorProps {
         offset: 0.0,
         markers: None,
         spans: None,
-        naming: None,
         held_marker: Default::default(),
         held_span: Default::default(),
         ruler_menu: Vec::new(),

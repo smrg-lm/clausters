@@ -209,6 +209,7 @@ mod dialogs;
 mod monitor_tests;
 pub mod preferences;
 pub mod remember;
+mod ruler_card;
 mod scripted;
 mod set;
 mod takes;
@@ -739,6 +740,12 @@ pub struct Host {
     /// **The dialog up in each window** and what had the keyboard before it
     /// came up, so it is given back as the dialog goes ([`dialogs`]).
     dialogs_up: HashMap<i32, dialogs::Up>,
+    /// **Where the last press in each window was**, in its pixels: where a
+    /// popover that comes up in it stands ([`dialogs`]).
+    pressed_at: HashMap<i32, (f32, f32)>,
+    /// **The markers' and sections' cards up**, each over its ruler's window
+    /// ([`ruler_card`]).
+    ruler_cards: Vec<ruler_card::Up>,
     /// **Each pane's header band**, as the front that docks it measures it
     /// ([`Dock::band`](dock::Dock::band)): under its panel's bar, with the
     /// room the bar keeps at each end. A window with none and a header has
@@ -1034,6 +1041,8 @@ impl Host {
             popups: HashMap::new(),
             popup_areas: HashMap::new(),
             dialogs_up: HashMap::new(),
+            pressed_at: HashMap::new(),
+            ruler_cards: Vec::new(),
             header_bands: HashMap::new(),
             close_asked: Default::default(),
             #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]

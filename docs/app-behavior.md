@@ -974,7 +974,9 @@ code that keeps it lives.
   more of them or fewer (`host::held`). It is drawn where the hand has it and
   everything else as stated; what the hand left stands until the answer; and
   where what it holds is gone the gesture ends and the status bar says so. A
-  selection, and the card open over a marker, are found again the same way.
+  selection is found again the same way, and the card open over a marker or
+  a section gives what it says to the one it was opened over, found by what
+  it was, or to none where it is gone.
   *(Found 2026-12-19: a key held while a roll recorded lost its note at the
   first answer, and kept the length of one step; a name being typed over a
   marker closed at any edit.)*
@@ -1374,8 +1376,8 @@ code that keeps it lives.
   document behind it is not reached while it holds the focus.
 - **A name typed in place is a text field, whole.** Where a view opens a
   field over a label (a track's name on its header, an entry of the file
-  list, a marker's text and time on its card over its tag, a text of an
-  engraved page, which the page draws as its own text),
+  list, a text of an engraved page, which the page draws as its own
+  text),
   the label under it is not drawn, the name
   opens selected so the
   first key replaces it, the window's undo, cut, copy, paste and select all

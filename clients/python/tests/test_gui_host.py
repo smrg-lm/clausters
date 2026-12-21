@@ -739,6 +739,8 @@ def test_the_container_chrome_rides_as_flags_and_a_dialog_is_a_modal_layout():
     assert ask["children"][0]["default"] == 1
     browse = guidef.dialog(guidef.label("x"), title="Open", large=True)
     assert (browse["large"], browse.get("hug")) == (1, 0)
+    asked = guidef.dialog(guidef.text(value=""), title="Name", popover=True)
+    assert (asked["popover"], asked["modal"]) == (1, 1)
     kit = guidef.button(label="Delete", variant="destructive", size="sm")
     assert (kit["variant"], kit["size"]) == ("destructive", "sm")
     assert guidef.label("Name", variant="caption")["variant"] == "caption"
