@@ -686,3 +686,35 @@ core's, so both clients predict the same sample from the same anchors.
 What it does not change is the offset's own bias: an anchor is always
 behind, never ahead, so the line sits up to half a callback late, which the
 latency absorbs.
+
+## A timetag's era is its top bit, and "now" is two tags (2026-12-21)
+
+**Context.** An OSC timetag is NTP's 64-bit format: 32 bits of seconds since
+1900 and 32 of fraction. The seconds wrap on 2036-02-07 06:28:16 UTC, and
+nothing on the wire says which 136-year era a tag is in; OSC 1.0 only names the
+format. The core packed a Unix time with a saturating cast, so every tag after
+that instant would have stuck at the largest second, and read every tag as era
+0, so a tag after it would have read as 1900 and a live server would have run
+every bundle at once.
+
+**Decision.** `clausters_core::wire::osc` packs seconds modulo 2^32 and reads
+the era from the seconds' top bit, the rule RFC 4330 (section 3) gives: set is
+era 0, clear is era 1. That reads 1968-01-20 03:14:08 to 2104-02-26 09:42:24
+UTC right **with no local clock**, which a page's engine, a responder and an
+offline reader do not have; the alternative, the era nearest the local clock
+(RFC 5905), needs one at every reader. Below 2^32 the packing is what it was:
+a negative time still packs to seconds 0 and a time that is not finite still
+saturates, so an OSC score's seconds from its start, which never reach an era,
+pack and read as before (a score reads its own tags as seconds, not dates).
+
+**"Now" is `{0, 1}` and `{0, 0}`, tested in one place** (`is_immediate`,
+and `timetag_unix` over it): the server took both as immediate, a score took
+both as time 0, and a client's responders took only `{0, 1}`, reading
+`{0, 0}` as 1900 -- which under the era rule would have become 2036. Both are
+"now" for every reader now. `{0, 1}` is the OSC immediate tag, `{0, 0}` is
+NTP's unknown time and what packing `0.0` gives (the web client's immediate
+bundle). The cost is the first 2^-32 s of era 1, whose tags these are.
+
+**Consequence.** A tag a client means as a date before 1968 now reads in era 1.
+No client sends one: live bundles are stamped from the wall clock, and scores
+never reach the live server's reading.

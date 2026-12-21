@@ -9,7 +9,9 @@
 
 use std::cmp::Ordering;
 
-use super::{OscMessage, OscPacket, OscTime, bundle, decode_packet, encode, pack_timetag};
+use super::{
+    OscMessage, OscPacket, OscTime, bundle, decode_packet, encode, is_immediate, pack_timetag,
+};
 
 /// One entry of a score: the messages of a bundle, run together at `time`
 /// seconds from the start of the render.
@@ -31,7 +33,7 @@ pub fn by_time(a: f64, b: f64) -> Ordering {
 /// The time a score's timetag stands for: seconds from the start of the
 /// render, the immediate tag (seconds 0, fractional at most 1) being 0.
 pub fn time(t: OscTime) -> f64 {
-    if t.seconds == 0 && t.fractional <= 1 {
+    if is_immediate(t) {
         0.0
     } else {
         t.seconds as f64 + t.fractional as f64 / 4_294_967_296.0

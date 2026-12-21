@@ -32,7 +32,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use clausters_core::wire::osc::{ntp_to_unix, unix_to_ntp};
+use clausters_core::wire::osc::{timetag_unix, unix_to_ntp};
 use rosc::{OscBundle, OscMessage, OscPacket, OscTime, OscType, encoder};
 use tracing::{error, info, warn};
 
@@ -1088,15 +1088,6 @@ impl OscServer {
         let secs = (unix - epoch).max(0.0);
         Some(secs * self.handle.sample_rate as f64)
     }
-}
-
-/// A timetag as Unix seconds; `None` is the OSC "immediately" tag (seconds 0,
-/// fractional 1 -- rosc keeps it verbatim).
-fn timetag_unix(t: OscTime) -> Option<f64> {
-    if t.seconds == 0 && t.fractional <= 1 {
-        return None;
-    }
-    Some(ntp_to_unix(t))
 }
 
 /// How much work one pulled serving turn may do -- the ceiling

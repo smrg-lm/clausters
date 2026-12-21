@@ -39,8 +39,13 @@ pub const DEFAULT_MAX_STREAM_BUSES: usize = 4096;
 /// Seconds between the NTP epoch (1900-01-01) and the Unix epoch (1970-01-01).
 const NTP_UNIX_OFFSET: f64 = 2_208_988_800.0;
 
+/// Seconds in one NTP era: the 32-bit seconds field wraps every 2^32 s, about
+/// 136 years. Era 0 began in 1900 and ends on 2036-02-07 06:28:16 UTC.
+const NTP_ERA_SECS: f64 = 4_294_967_296.0;
+
 /// The "now / as soon as possible" timetag (`{0, 1}`), which scsynth and
-/// Clausters treat as immediate.
+/// Clausters treat as immediate. [`is_immediate`] is the test every reader
+/// applies, and it takes `{0, 0}` as well.
 pub const IMMEDIATE: OscTime = OscTime {
     seconds: 0,
     fractional: 1,
@@ -50,12 +55,47 @@ pub const IMMEDIATE: OscTime = OscTime {
 /// a wire timetag, seconds-from-start for an NRT score) into an [`OscTime`].
 /// The fractional part **rounds** to the nearest 1/2^32 -- the one packing rule
 /// every client shares, so identical instants produce identical timetag bits.
+///
+/// Seconds of 2^32 or more are taken **modulo 2^32**: a timetag names an
+/// instant within its era and carries no era, so an instant past 2036-02-07
+/// 06:28:16 UTC starts again from 0, as RFC 4330 has it, rather than sticking
+/// at the largest value; [`ntp_to_unix`] reads the era back. Below that
+/// nothing changes: a negative time (before 1900, or before a score's start)
+/// still packs to seconds 0, and a time that is not finite saturates as it
+/// always has.
 pub fn pack_timetag(ntp_secs: f64) -> OscTime {
     let seconds = ntp_secs.floor();
     let fractional = ((ntp_secs - seconds) * 4_294_967_296.0).round(); // * 2^32
+    let in_era = if seconds.is_finite() && seconds >= NTP_ERA_SECS {
+        seconds % NTP_ERA_SECS
+    } else {
+        seconds
+    };
     OscTime {
-        seconds: seconds as u32,
+        seconds: in_era as u32,
         fractional: fractional.min(4_294_967_295.0) as u32,
+    }
+}
+
+/// **Whether a timetag means "now"** rather than an instant: the OSC 1.0
+/// immediate tag `{0, 1}`, and `{0, 0}`, which NTP reserves for a time that
+/// is not known and which packing `0.0` gives. The one rule every reader of a
+/// timetag applies -- a live server, a client's responders, an OSC score --
+/// before it reads one as an instant.
+///
+/// The cost is the first 2^-32 s of NTP era 1 (2036-02-07 06:28:16 UTC),
+/// whose tags are these two; no wall clock ever lands on it on purpose.
+pub fn is_immediate(t: OscTime) -> bool {
+    t.seconds == 0 && t.fractional <= 1
+}
+
+/// A timetag as Unix seconds ([`ntp_to_unix`]), or `None` for one that means
+/// "now" ([`is_immediate`]).
+pub fn timetag_unix(t: OscTime) -> Option<f64> {
+    if is_immediate(t) {
+        None
+    } else {
+        Some(ntp_to_unix(t))
     }
 }
 
@@ -72,11 +112,23 @@ pub fn unix_to_ntp(unix_secs: f64) -> OscTime {
 
 /// NTP [`OscTime`] -> Unix timestamp (seconds since 1970).
 ///
-/// The epoch comes off the whole seconds first, which is exact, so the one
-/// rounding is the fraction's: the result is the `f64` nearest the instant
-/// the timetag names.
+/// **The era is read from the seconds' top bit**, as RFC 4330 (section 3)
+/// says: set, the instant is in era 0 (1968-01-20 03:14:08 to 2036-02-07
+/// 06:28:16 UTC); clear, it is in era 1 (2036 to 2104-02-26 09:42:24 UTC).
+/// The wire carries no era, and this window reads every timetag of those 136
+/// years right with no local clock to compare against, which a page's engine
+/// and an offline render do not have.
+///
+/// The epoch comes off the whole seconds first, which is exact (both are
+/// integers below 2^53), so the one rounding is the fraction's: the result is
+/// the `f64` nearest the instant the timetag names.
 pub fn ntp_to_unix(t: OscTime) -> f64 {
-    (t.seconds as f64 - NTP_UNIX_OFFSET) + t.fractional as f64 / 4_294_967_296.0
+    let era = if t.seconds & 0x8000_0000 == 0 {
+        NTP_ERA_SECS
+    } else {
+        0.0
+    };
+    (t.seconds as f64 + era - NTP_UNIX_OFFSET) + t.fractional as f64 / 4_294_967_296.0
 }
 
 /// The server's sample counter at Unix instant `unix_secs`, given an anchor
@@ -127,12 +179,8 @@ pub fn timed_messages(bytes: &[u8]) -> Result<Vec<(OscMessage, Option<f64>)>, St
         match packet {
             OscPacket::Message(m) => out.push((m, time)),
             OscPacket::Bundle(b) => {
-                // The immediate timetag {0, 1} is "now", not an instant.
-                let inner = if b.timetag == IMMEDIATE {
-                    None
-                } else {
-                    Some(ntp_to_unix(b.timetag))
-                };
+                // The immediate timetag is "now", not an instant.
+                let inner = timetag_unix(b.timetag);
                 for packet in b.content {
                     walk(packet, inner, out);
                 }
@@ -235,6 +283,102 @@ mod tests {
             ntp_to_unix(t),
             1_700_000_000.0 + fractional as f64 / 4_294_967_296.0
         );
+    }
+
+    /// The first second of NTP era 1, 2036-02-07 06:28:16 UTC, as Unix seconds.
+    const ERA_1: f64 = 4_294_967_296.0 - 2_208_988_800.0;
+
+    /// **A timetag crosses 2036**: the seconds wrap to 0 rather than sticking
+    /// at the top, and read back as the instant they name on both sides.
+    #[test]
+    fn a_timetag_crosses_the_end_of_the_ntp_era() {
+        let before = unix_to_ntp(ERA_1 - 1.0);
+        let after = unix_to_ntp(ERA_1 + 1.0);
+        assert_eq!(before.seconds, u32::MAX);
+        assert_eq!(after.seconds, 1);
+        assert_eq!(ntp_to_unix(before), ERA_1 - 1.0);
+        assert_eq!(ntp_to_unix(after), ERA_1 + 1.0);
+        let start = unix_to_ntp(ERA_1 + 0.5);
+        assert_eq!((start.seconds, start.fractional), (0, 1 << 31));
+        assert_eq!(ntp_to_unix(start), ERA_1 + 0.5);
+    }
+
+    /// **"Now" is not an instant**, whichever of the two tags says it, for a
+    /// live reader and a score alike; the tag next to them is one.
+    #[test]
+    fn the_immediate_tags_read_as_now() {
+        for t in [IMMEDIATE, pack_timetag(0.0)] {
+            assert!(is_immediate(t), "{t:?}");
+            assert_eq!(timetag_unix(t), None);
+        }
+        let next = OscTime {
+            seconds: 0,
+            fractional: 2,
+        };
+        assert!(!is_immediate(next));
+        assert_eq!(timetag_unix(next), Some(ERA_1 + 2.0 / 4_294_967_296.0));
+        let packet = encode(&OscPacket::Bundle(bundle(
+            pack_timetag(0.0),
+            vec![OscMessage {
+                addr: "/a".into(),
+                args: vec![],
+            }],
+        )))
+        .unwrap();
+        assert_eq!(timed_messages(&packet).unwrap()[0].1, None);
+    }
+
+    /// **What packs below an era is packed as it was**: a negative time is
+    /// seconds 0 and a time that is not finite saturates. At the end of an
+    /// era an `f64` resolves 2^-21 s, so the last instant before it keeps its
+    /// era and the era's own first instant is `{0, 0}`, which reads as "now"
+    /// ([`is_immediate`]).
+    #[test]
+    fn packing_keeps_its_edges() {
+        let early = pack_timetag(-0.5);
+        assert_eq!((early.seconds, early.fractional), (0, 1 << 31));
+        assert_eq!(pack_timetag(f64::INFINITY).seconds, u32::MAX);
+        assert_eq!(pack_timetag(f64::NEG_INFINITY).seconds, 0);
+        assert_eq!(pack_timetag(f64::NAN).seconds, 0);
+        let last = pack_timetag(4_294_967_296.0 - 1.0 / 2_097_152.0);
+        assert_eq!((last.seconds, last.fractional), (u32::MAX, u32::MAX - 2047));
+        assert_eq!(
+            unix_to_ntp(ERA_1),
+            OscTime {
+                seconds: 0,
+                fractional: 0
+            }
+        );
+        let wrapped = pack_timetag(2.0 * 4_294_967_296.0 + 7.25);
+        assert_eq!((wrapped.seconds, wrapped.fractional), (7, 1 << 30));
+    }
+
+    /// The top bit is the era, at both of its edges: `0x80000000` is the
+    /// first second of the window (1968), `0x7FFFFFFF` its last (2104).
+    #[test]
+    fn the_top_bit_is_the_era() {
+        let at = |seconds| {
+            ntp_to_unix(OscTime {
+                seconds,
+                fractional: 0,
+            })
+        };
+        assert_eq!(at(0x8000_0000), 2_147_483_648.0 - 2_208_988_800.0);
+        assert_eq!(at(0xFFFF_FFFF), ERA_1 - 1.0);
+        assert_eq!(at(0x7FFF_FFFF), ERA_1 + 2_147_483_647.0);
+        // 1970-01-01, the Unix epoch, is in era 0.
+        assert_eq!(at(2_208_988_800), 0.0);
+    }
+
+    /// The window the top bit gives: from 1968-01-20 03:14:08 UTC, where era
+    /// 0's top bit is first set, to the last second of era 1's lower half.
+    #[test]
+    fn a_timetag_reads_inside_the_rfc_4330_window() {
+        let first = 2_147_483_648.0 - 2_208_988_800.0;
+        let last = ERA_1 + 2_147_483_647.0;
+        for unix in [first, 0.0, 1_700_000_000.25, ERA_1, last] {
+            assert_eq!(ntp_to_unix(unix_to_ntp(unix)), unix, "{unix}");
+        }
     }
 
     #[test]
