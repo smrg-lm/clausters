@@ -83,7 +83,7 @@ mod serverleg;
 mod store;
 mod threads;
 
-use crate::host::front::window::{Framed as _, WindowRender, tick_live};
+use crate::host::front::window::{Framed as _, WindowRender, tick_window};
 pub use bridge::{GuiBridge, bundle_boot_packets, start};
 use canvas::CanvasSlot;
 pub use serverleg::{PageServerLink, WsServerLink};
@@ -1017,28 +1017,24 @@ impl WebApp {
             let Some(slot) = self.canvases.get_mut(&def) else {
                 continue;
             };
-            // **A window reads its own source** where it has one -- an
-            // application's, whose engine is the application's -- and the
-            // server's streams otherwise, as the desktop reads its segment.
-            let own = self.host.source_of(def);
-            let Some((tree, parameters)) = self.host.tree_ticked(def) else {
-                continue;
-            };
+            // The server's streams are what a window reads where it has no
+            // source of its own, as the desktop reads its segment.
             let streamed = live::StreamedSource {
                 buses: self.buses.clone(),
                 taps: self.taps.clone(),
             };
-            let source: (&dyn BusSource, f64) = match own.as_deref() {
-                Some(own) => (own, own.sample_rate()),
-                None => (&streamed, self.server_rate),
-            };
-            let moved = tick_live(
-                (&mut *tree, parameters),
+            let Some(moved) = tick_window(
+                &mut self.host,
+                def,
                 &mut slot.histories,
-                Some(source),
+                Some((&streamed, self.server_rate)),
                 dt,
-            );
-            if let Some(render) = slot.render.as_mut() {
+            ) else {
+                continue;
+            };
+            if let Some(render) = slot.render.as_mut()
+                && let Some(tree) = self.host.tree_unmarked(def)
+            {
                 extents.extend(render.fill_slots(tree));
             }
             ticked.push((def, moved, needs));

@@ -201,7 +201,7 @@ third column is empty is a concept with one implementation.
 | A scrolled view | `host::scroll` (an axis is a `Span`: its clamp, a notch, a reveal; `notch` reads the modifiers), the bar `controls::ScrollBar` | |
 | A render pipeline built | `view::Target::pipeline` | |
 | A sheet packed by shelves (glyphs, pictures) | `clausters_gui_draw::sheet` | |
-| A windowed front over winit | `host::front`: a window's hand, the host's effects read once, the input handed to the gesture machine; `host::front::dock`: a shell's routing to its panes and chrome, what a pane is told as the layout moves, `/gui_dock`; `host::front::leg`: what a front sends the audio server and the replies' questions answered over a window's slots; `host::front::window`: what a window draws with (`WindowRender`), one frame of it and its live tick; each shell implements its platform's part (`gui::front`, `gui::dock`, `gui::serverleg`, `web::front`, `web::dock`, `web::serverleg`) | each shell's event loop and what it schedules on it |
+| A windowed front over winit | `host::front`: a window's hand, the host's effects read once, the input handed to the gesture machine; `host::front::dock`: a shell's routing to its panes and chrome, what a pane is told as the layout moves, `/gui_dock`; `host::front::leg`: what a front sends the audio server and the replies' questions answered over a window's slots; `host::front::window`: what a window draws with (`WindowRender`), one frame of it and its live tick (`tick_window`), both over what it reads (`window_source`: its own source, an application's engine, or the front's bus); each shell implements its platform's part (`gui::front`, `gui::dock`, `gui::serverleg`, `web::front`, `web::dock`, `web::serverleg`) | each shell's event loop and what it schedules on it |
 | A dock: its layout of splits and groups of tabs, its measures, the hand on its dividers, bars and tabs, the fold, a panel's menu | `host::dock` (`tree`, `Dock`), over whole windows at the host's root (`--dock`, each drawn into a texture and composed by `Composer`) or over the subtrees of one window (`dock` in a GuiDef, `dock::within`, held by the tree through `widget::docked::Docked` and handed the hand by `gestures::dock`) | |
 | A server's reply parsed (a node tree, a def, a buffer) | `clausters_core::wire::replies` (the host calls it typed, both clients through `clausters_core_reply_read` / `reply_read`) | |
 | A transport's arithmetic (anchor, latency, pause, loop) | `clausters_core::timing::timeline` for both clients' `Timeline` (its items' order by beat, a pass's next onset, its loop's wrap) and `PlayheadSync` (the line's anchor, its tail, a pass's end); `clausters_apps::transport` and `clausters_editing::pass` for an application, which plays on a server transport | |
@@ -1325,10 +1325,12 @@ threads of their own, which in a page serve their file streams through
 `clausters_core::platform::files` (`server::render`). The window's meters and
 play cursor read the engine the application holds, not a server's segment:
 a window may have a bus source of its own (`Host::source_of`, an
-`EngineReading` the engine's handle hands out), which both fronts tick it
-from, its frame draws from (`Framed::draw_frame` reads it, once for both
-fronts, so what an element reads only while it draws, as a track header's
-meter does, reads the same engine) and `Host::head_clocks` reads, with each
+`EngineReading` the engine's handle hands out), which its tick and its
+frame both read, by one rule written once for both fronts
+(`host::front::window`, `window_source`: the window's own source at its
+rate, the front's bus otherwise; so what an element reads only while it
+draws, as a track header's meter does, reads the same engine as what it
+reads on the tick), and which `Host::head_clocks` reads, with each
 source's counters glided apart; a page subscribes no stream and polls no counter of the server for
 such a window. `clausters-gui --audio [file]` opens it with nobody behind it.
 

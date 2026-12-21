@@ -421,11 +421,12 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
         let parts = self.frame_parts(def)?;
         let host = parts.host;
         let tree = host.window_def(def)?;
-        // **A window reads its own source where it has one** (an
-        // application's engine), at that source's rate, and the front's bus
-        // otherwise: decided here, once for both fronts.
         let own = host.source_of(def);
-        let bus = own.as_deref().or(parts.bus);
+        let front = parts
+            .bus
+            .map(|bus| (bus, parts.rate.unwrap_or_else(|| bus.sample_rate())));
+        let read = window_source(own.as_deref(), front);
+        let bus = read.map(|(bus, _)| bus);
         let clocks = host.head_clocks(def, parts.clock);
         let head = clocks.window;
         // Held for the length of the frame it feeds: the log is the host's,
@@ -439,12 +440,7 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
                 bus,
                 node_trees: host.node_trees(),
                 server_attached: host.server().is_some(),
-                sample_rate: match own.as_deref() {
-                    Some(own) => own.sample_rate(),
-                    None => parts
-                        .rate
-                        .unwrap_or_else(|| bus.map_or(0.0, |s| s.sample_rate())),
-                },
+                sample_rate: read.map_or(parts.rate.unwrap_or(0.0), |(_, rate)| rate),
                 clocks,
                 cursor: parts.hand.cursor,
                 timelines: host.timelines(),
@@ -539,12 +535,45 @@ pub(crate) trait Framed: super::leg::ServerLeg + Sized {
     }
 }
 
+/// **What window `def` reads, and at what rate**: its own source where it
+/// has one (an application's engine, [`Host::source_of`]), at that
+/// source's rate, and the front's bus otherwise, at the front's. The one
+/// rule a window's frame and its tick read by, on both fronts.
+fn window_source<'a>(
+    own: Option<&'a dyn BusSource>,
+    front: Option<(&'a dyn BusSource, f64)>,
+) -> Option<(&'a dyn BusSource, f64)> {
+    match own {
+        Some(own) => Some((own, own.sample_rate())),
+        None => front,
+    }
+}
+
+/// **Window `def`'s live tick**, over what it reads ([`window_source`]):
+/// `front` is the front's bus and the rate it says. `None` where the host
+/// holds no tree for it.
+pub(crate) fn tick_window(
+    host: &mut Host,
+    def: i32,
+    histories: &mut HashMap<i32, BusHistory>,
+    front: Option<(&dyn BusSource, f64)>,
+    dt: f64,
+) -> Option<live::Moved> {
+    let own = host.source_of(def);
+    let ticked = host.tree_ticked(def)?;
+    Some(tick_live(
+        ticked,
+        histories,
+        window_source(own.as_deref(), front),
+        dt,
+    ))
+}
+
 /// **One window's live tick**: what its retained buses keep, read off
-/// `source` at `rate` (its own rate, or the one a page's leg says), then what
-/// moves in its tree. With no source nothing is read, and what moves on its
-/// own -- an indeterminate progress bar -- still moves. Answers what moved,
-/// by the layer it is drawn on.
-pub(crate) fn tick_live(
+/// `source` at `rate`, then what moves in its tree. With no source nothing
+/// is read, and what moves on its own -- an indeterminate progress bar --
+/// still moves. Answers what moved, by the layer it is drawn on.
+fn tick_live(
     (tree, parameters): (&mut Widget, &mut Parameters),
     histories: &mut HashMap<i32, BusHistory>,
     source: Option<(&dyn BusSource, f64)>,

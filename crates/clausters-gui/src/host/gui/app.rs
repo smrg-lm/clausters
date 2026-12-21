@@ -21,7 +21,7 @@ use winit::window::WindowId;
 use crate::host::activity::{Count, Reason};
 use crate::host::fetch::BufferFetches;
 use crate::host::frame;
-use crate::host::front::window::{Framed, WindowRender, tick_live};
+use crate::host::front::window::{Framed, WindowRender, tick_window};
 use crate::host::front::{Asked, Front, Hand};
 use crate::host::live::{self, TickFrame};
 use crate::host::pointer::pointer_px;
@@ -403,19 +403,17 @@ impl App {
             if !shown.contains(def_id) {
                 continue;
             }
-            // **A window reads its own source** where it has one -- an
-            // application's, whose engine is the application's -- and the
-            // segment otherwise.
-            let source = self.host.source_of(*def_id).or_else(|| self.shm.clone());
-            let Some(ticked) = self.host.tree_ticked(*def_id) else {
-                continue;
-            };
-            // **No source still ticks what moves on its own**: an element
-            // that animates by itself -- an indeterminate progress bar --
-            // asked for the tick and has to get it, with no server behind
-            // the window.
-            let source = source.as_deref().map(|s| (s, s.sample_rate()));
-            moved.push((*def_id, tick_live(ticked, &mut ws.histories, source, dt)));
+            // The segment is what a window reads where it has no source of
+            // its own. **No source still ticks what moves on its own**: an
+            // element that animates by itself -- an indeterminate progress
+            // bar -- asked for the tick and has to get it, with no server
+            // behind the window.
+            let segment = self.shm.as_deref().map(|s| (s, s.sample_rate()));
+            if let Some(ticked) =
+                tick_window(&mut self.host, *def_id, &mut ws.histories, segment, dt)
+            {
+                moved.push((*def_id, ticked));
+            }
         }
         self.refresh_slots();
         moved
