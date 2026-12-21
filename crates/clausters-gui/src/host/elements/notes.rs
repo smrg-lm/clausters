@@ -1485,10 +1485,7 @@ impl Element for Notes {
         // it does not work* rather than *not here*.
         if !self.editable && h.region == Region::Grid {
             return Claim::Take(Take {
-                events: Events::refused(
-                    "notes",
-                    "these notes are a rendering of an algorithm: render it to a track to edit them",
-                ),
+                events: Events::refused("notes", clausters_apps::notes::READ_ONLY),
                 ..Take::default()
             });
         }

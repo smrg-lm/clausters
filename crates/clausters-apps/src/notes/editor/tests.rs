@@ -158,7 +158,7 @@ fn a_roll_that_cannot_be_edited_refuses_and_says_why() {
     let Some(Answer::Push { reason, .. }) = out.answer else {
         panic!("an acknowledgement with corrections");
     };
-    assert!(reason.unwrap().contains("rendering"));
+    assert_eq!(reason.as_deref(), Some(crate::notes::READ_ONLY));
 }
 
 /// **The window's loop tool reads the switch**, which the host keeps and tells

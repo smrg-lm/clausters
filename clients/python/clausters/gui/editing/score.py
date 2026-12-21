@@ -55,6 +55,11 @@ class ScoreEditor(SequenceHandler):
         title: the window's title.
         value: the written value a note entered on the page takes, as
             ``(numerator, denominator)`` of a whole note; a quarter by default.
+        editable: ``False`` for a page a hand may look at and not edit: every
+            verb that would change the score is refused and says why, note
+            entry stays off and a note does not drag. Selecting, the layout
+            and playing work as ever, and a page over a sequence still follows
+            its edits.
         chrome: ``False`` opens the page alone, in its scroll, over the
             status line: no menu bar, no toolbar, no palettes and no dialogs,
             none of them composed -- the window a script wants when it edits
@@ -73,8 +78,11 @@ class ScoreEditor(SequenceHandler):
     def __init__(self, score=None, *, title: str = "Score", value=None,
                  width: "int | None" = None, height: "int | None" = None,
                  chrome: bool = True, over: "EventSequence | None" = None,
-                 how: "dict | None" = None, interp: "dict | None" = None):
+                 how: "dict | None" = None, interp: "dict | None" = None,
+                 editable: bool = True):
         super().__init__(title=title, width=width, height=height, chrome=chrome)
+        #: Whether a hand may change the score.
+        self.editable = bool(editable)
         self._score = score
         self._refused: "str | None" = None
         self._value = value
@@ -100,7 +108,7 @@ class ScoreEditor(SequenceHandler):
     def _options(self, beside) -> dict:
         if self._score is None:
             return {}
-        options: dict = {"mei": self._score.mei()}
+        options: dict = {"mei": self._score.mei(), "editable": self.editable}
         path = getattr(self._score, "path", None)
         if path is not None and self.sequence is None:
             options["path"] = str(path)

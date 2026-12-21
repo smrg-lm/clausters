@@ -141,8 +141,8 @@ ranges):
 | a `Bpf` | the same curve in absolute coordinates, evaluated the same way, labelled with the curve's own name |
 | a `Buffer` (or buffer number) | its contents, fetched from the live server |
 | any iterable of numbers — a {{alt list || array, a `Float32Array`}}, a value pattern (`pseq`, `pwhite`, …), a stream | the sequence, index on the x axis (endless ones cap at `n`) |
-| an `EventSequence` or a `Timeline` | its notes on a roll nobody edits; with {{alt `view="score"` || `{ view: "score" }`}}, the page they are read into, in the continuous layout |
-| a symbolic score (`Score`) | its page, in the continuous layout |
+| an `EventSequence` or a `Timeline` | its notes on a roll nobody edits; with {{alt `view="score"` || `{ view: "score" }`}}, the page they are read into, in the continuous layout, which nobody edits either |
+| a symbolic score (`Score`) | its page, in the continuous layout, which nobody edits |
 
 A signal is drawn in the audio editor's view: the wheel zooms and pans its time
 axis, the rulers follow, and the pointer reads out the sample under it. Audio

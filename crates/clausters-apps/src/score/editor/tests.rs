@@ -2748,3 +2748,27 @@ fn a_palette_is_shown_and_hidden_by_its_name() {
     let told = serde_json::to_string(&out.answer).unwrap();
     assert!(told.contains("no panel named mixer"), "{told}");
 }
+
+/// **A score opened to be looked at changes nowhere**: the page takes no
+/// drag, and a verb, a key, a drag reported anyway and note entry are each
+/// refused with why. A press still selects, and the score is as it was.
+#[test]
+fn a_score_opened_to_be_looked_at_refuses_every_change() {
+    let mut editor = new_json(shared(), r#"{"editable": false}"#);
+    let window = editor.window(IDS, Chrome::default());
+    assert_eq!(window["children"][0]["children"][0]["editable"], false);
+    call_json(&mut editor, r#"{"verb": "sync", "window": 1}"#);
+    let before = editor.held().mei();
+    editor.event(&gesture("element", &[json!("n1")]), 1);
+    assert_eq!(editor.items(), vec![1], "a press still selects");
+    let out = editor.act(&json!({"action": "articulation", "name": "stacc"}), 1);
+    assert_eq!(out.refused.as_deref(), Some(READ_ONLY));
+    let out = editor.event(&key("step_up"), 1);
+    assert!(!out.changed && out.record.is_none());
+    let out = editor.event(&gesture("transpose", &[json!("n1"), json!(3)]), 1);
+    assert!(!out.changed && out.record.is_none());
+    let out = editor.event(&key("entry"), 1);
+    assert!(!out.changed);
+    assert_eq!(editor.held().mei(), before, "the score is as it was");
+    assert!(!editor.entry, "note entry stays off");
+}

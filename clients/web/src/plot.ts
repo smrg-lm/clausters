@@ -24,7 +24,8 @@
 //   to the data;
 // - **notes**, an `EventSequence` or a `Timeline`, open on a roll nobody
 //   edits, or with `view: "score"` on the page they are read into, in the
-//   continuous layout; a `Score` opens on its page the same way. Those are
+//   continuous layout and not edited either; a `Score` opens on its page the
+//   same way. Those are
 //   the notes and the score editors, opened through `edit`, which is what
 //   resolves.
 //
@@ -332,7 +333,9 @@ export async function plot(
         return edit(obj, { editable: false, title: named, host: explicitHost, stage: element });
     }
     if (isEvents(obj) || isScore(obj)) {
-        const page = await edit(obj, { view: "score", title: named, host: explicitHost, stage: element }) as ScoreEditor;
+        const page = await edit(obj, {
+            view: "score", editable: false, title: named, host: explicitHost, stage: element,
+        }) as ScoreEditor;
         await page.setLayout("continuous");
         return page;
     }

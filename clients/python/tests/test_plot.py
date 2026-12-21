@@ -364,4 +364,5 @@ def test_notes_open_on_a_roll_nobody_edits_or_on_a_continuous_page(monkeypatch):
     assert opened[0]["editable"] is False and opened[0]["title"] == "melody"
     assert pages[0].layout == "page", "a roll has no layout to set"
     plot(melody, view="score")
-    assert opened[1]["view"] == "score" and pages[1].layout == "continuous"
+    assert opened[1]["view"] == "score" and opened[1]["editable"] is False
+    assert pages[1].layout == "continuous"

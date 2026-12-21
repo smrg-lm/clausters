@@ -33,8 +33,8 @@ involved unless the object itself needs one). It dispatches by kind:
   the data, whatever its range. A list of per-channel lists plots multichannel.
 - **notes**, a `clausters.seq.EventSequence` or a `clausters.seq.Timeline`,
   open on a roll nobody edits, or with ``view="score"`` on the page they are
-  read into, in the continuous layout; a `clausters.notation.Score` opens on
-  its page the same way. Those are the notes and the score editors, opened
+  read into, in the continuous layout and not edited either; a
+  `clausters.notation.Score` opens on its page the same way. Those are the notes and the score editors, opened
   through `clausters.gui.editing.edit`, which is what returns.
 
 A signal's window is the audio editor's view of it: the wheel zooms and pans
@@ -230,7 +230,8 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
     if is_events(obj) and view != "score":
         return edit(obj, editable=False, title=title or label or "plot", host=host)
     if is_events(obj) or is_score(obj):
-        page = edit(obj, view="score", title=title or label or "plot", host=host)
+        page = edit(obj, view="score", editable=False, title=title or label or "plot",
+                    host=host)
         page.layout = "continuous"
         return page
     samples, chans, rate, kind_label, values = _resolve(

@@ -126,6 +126,10 @@ turn::turned!(Outcome);
 /// the default interpretation's.
 const RENDER_BEAT_UNIT: i64 = 4;
 
+/// **What a score opened to be looked at answers** a change: the window
+/// shows it, and the editor that changes it is opened over it with
+/// `editable` left on.
+pub const READ_ONLY: &str = "this score is open to be looked at, not edited";
 /// **A score editor**: a shared score, what is selected on its page, the value
 /// a note is written with, and its end of the conversation.
 #[derive(Clone)]
@@ -214,6 +218,12 @@ pub struct ScoreEditor {
     /// outside it, a press on a staff selects the measure it fell in. The
     /// window opens outside it.
     entry: bool,
+    /// **Whether a hand may change the score** (the `editable` it was opened
+    /// with). Off, every door that would change the document refuses with
+    /// [`READ_ONLY`], note entry stays off and the page takes no drag; what
+    /// shows the score (the layout, the selection, the transport) works as
+    /// ever, and the page still follows a sequence edited elsewhere.
+    editable: bool,
     /// The edit cursor, while in note entry.
     place: Option<Place>,
     /// Where the edit cursor was when the mode was last left: where it comes
@@ -302,6 +312,8 @@ struct Opened {
     asks_to_close: bool,
     /// No document, the window offering to make or open one.
     empty: bool,
+    /// Whether a hand may change the score ([`ScoreEditor::editable`]).
+    editable: bool,
 }
 
 impl Default for Opened {
@@ -315,6 +327,7 @@ impl Default for Opened {
             chrome: true,
             asks_to_close: false,
             empty: false,
+            editable: true,
         }
     }
 }
@@ -370,6 +383,7 @@ impl ScoreEditor {
             rest: false,
             accidental: None,
             entry: false,
+            editable: true,
             place: None,
             left: None,
             entered: None,
@@ -613,6 +627,7 @@ impl ScoreEditor {
             title: &self.title,
             size: self.size,
             status: Some(self.describe()),
+            editable: self.editable,
             entry: self.entry,
             edit_cursor: self.edit_cursor(),
             keys: self.keys(),
@@ -806,7 +821,7 @@ impl ScoreEditor {
     /// selected, where it was last left, or the start of the score. Out, it
     /// goes and its place is kept.
     fn set_entry(&mut self, on: bool) {
-        if on == self.entry {
+        if on == self.entry || (on && !self.editable) {
             return;
         }
         self.entry = on;
@@ -1534,6 +1549,9 @@ impl ScoreEditor {
     /// file stays: a file opened from the window is another document
     /// ([`crate::closing::FileChange`]).
     fn open_document(&mut self, data: &str, out: &mut Outcome) -> Option<String> {
+        if let Some(why) = self.refusal() {
+            return Some(why);
+        }
         let before = self.held().mei();
         if !self.held().load(data) {
             self.held().load(&before);
@@ -1884,7 +1902,10 @@ impl ScoreEditor {
             menu::Pick::ToEnd => shown = Some(self.go_to_end(out)),
             menu::Pick::Loop(on) => shown = Some(self.set_looping(on, true, out)),
             menu::Pick::Layout(view) => self.view = view,
-            menu::Pick::Entry(on) => self.set_entry(on),
+            menu::Pick::Entry(on) => {
+                reason = on.then(|| self.refusal()).flatten();
+                self.set_entry(on);
+            }
             menu::Pick::Value(value) => self.value = value,
             // the path came with the pick, which opened it (`pick`)
             menu::Pick::Recent => {
@@ -1902,10 +1923,19 @@ impl ScoreEditor {
         ));
     }
 
+    /// **Why a change is refused**, or `None` where a hand may change the
+    /// score: the one answer every door that would change the document asks.
+    fn refusal(&self) -> Option<String> {
+        (!self.editable).then(|| READ_ONLY.to_string())
+    }
+
     /// Apply `ops` as one entry called `label`: the MEI before them is its
     /// inverse, and the one after is what redoes it. Nothing is recorded when
     /// nothing changed; a refusal leaves the score as it was.
     fn edit(&mut self, ops: &[Op], label: &str, out: &mut Outcome) -> Result<(), String> {
+        if let Some(why) = self.refusal() {
+            return Err(why);
+        }
         let before = self.held().mei();
         {
             let mut held = self.held();
@@ -1928,6 +1958,9 @@ impl ScoreEditor {
         note: bool,
         out: &mut Outcome,
     ) -> Result<Option<u64>, String> {
+        if let Some(why) = self.refusal() {
+            return Err(why);
+        }
         let before = self.held().mei();
         let known = self.known_items();
         let applied = self.held().try_apply(&op);
@@ -2046,6 +2079,9 @@ impl ScoreEditor {
                 else {
                     return (None, Vec::new());
                 };
+                if let Some(why) = self.refusal() {
+                    return (Some(why), self.corrections());
+                }
                 let before = self.held().mei();
                 if !self
                     .held()
@@ -2176,10 +2212,11 @@ impl ScoreEditor {
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
         if verb == "entry" {
+            let refused = (!self.entry).then(|| self.refusal()).flatten();
             self.set_entry(!self.entry);
             let mut shown = self.cursor_shown();
             shown.extend(self.chrome());
-            return Some((None, shown));
+            return Some((refused, shown));
         }
         if verb == "entry_off" {
             self.set_entry(false);
@@ -2467,10 +2504,11 @@ impl ScoreEditor {
                 return (None, self.corrections());
             }
             tools::Tool::Entry(on) => {
+                let refused = on.then(|| self.refusal()).flatten();
                 self.set_entry(on);
                 let mut out = self.cursor_shown();
                 out.extend(self.chrome());
-                return (None, out);
+                return (refused, out);
             }
             tools::Tool::Act(action) => {
                 let reason = self.perform(&action, out);
@@ -2743,6 +2781,7 @@ fn dressed(mut editor: ScoreEditor, opened: Opened) -> ScoreEditor {
     editor.size = (opened.w, opened.h);
     editor.bare = !opened.chrome;
     editor.asks = opened.asks_to_close;
+    editor.editable = opened.editable;
     if let Some(value) = opened.value.filter(Ratio::is_positive) {
         editor.value = value;
     }

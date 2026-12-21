@@ -118,8 +118,8 @@ export interface EditOptions {
      */
     midiIn?: boolean;
     /**
-     * **A sequence's own**, as `yAxis` is: `false` for a roll a hand may look
-     * at and not edit (`NotesEditorOptions.editable`).
+     * `false` for a roll or a page a hand may look at and not edit
+     * (`NotesEditorOptions.editable`, {@link ScoreEditorOptions.editable}).
      */
     editable?: boolean;
     /**
@@ -208,7 +208,7 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
         const window = { title, width, height, chrome };
         if (viewOf(view, ["roll", "score"] as const) === "score") {
             return ScoreEditor.over(structure, {
-                ...window, value,
+                ...window, value, editable,
                 meter, key, clef, beatUnit, division, tuplets, voices, dynamics, interp,
             });
         }
@@ -216,8 +216,8 @@ async function editorFor(structure: unknown, options: EditOptions): Promise<Edit
     }
     if (isScore(structure)) {
         viewOf(view, ["score"] as const);
-        const { title, width, height, chrome, value } = rest as Record<string, any>;
-        return new ScoreEditor(structure, { title, width, height, chrome, value });
+        const { title, width, height, chrome, value, editable } = rest as Record<string, any>;
+        return new ScoreEditor(structure, { title, width, height, chrome, value, editable });
     }
     throw new TypeError(
         `nothing edits a ${(structure as object)?.constructor?.name ?? typeof structure}: ` +

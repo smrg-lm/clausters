@@ -44,6 +44,13 @@ export interface ScoreEditorOptions extends HostedEditorOptions {
     /** The reading: what a mark sounds as, and what a level is named. */
     interp?: Interpretation;
     /**
+     * `false` for a page a hand may look at and not edit: every verb that
+     * would change the score is refused and says why, note entry stays off
+     * and a note does not drag. Selecting, the layout and playing work as
+     * ever, and a page over a sequence still follows its edits.
+     */
+    editable?: boolean;
+    /**
      * `false` opens the page alone, in its scroll, over the status line: no
      * menu bar, no toolbar, no palettes and no dialogs, none of them composed
      * -- the window a page wants when it edits through this handle and reads
@@ -131,6 +138,8 @@ export class ScoreEditor extends SequenceHandler {
     readonly #value: readonly [number, number] | undefined;
     readonly #how: Record<string, unknown> | undefined;
     readonly #interp: Interpretation | undefined;
+    /** Whether a hand may change the score ({@link ScoreEditorOptions.editable}). */
+    readonly editable: boolean;
     #refused: string | undefined = undefined;
 
     /** Over `score`, which is the edited one; left out, the window opens with no document, its File menu making or opening one ({@link newFile}, {@link openFile}). */
@@ -143,6 +152,7 @@ export class ScoreEditor extends SequenceHandler {
         this.#value = options.value;
         this.#how = options.how;
         this.#interp = options.interp;
+        this.editable = options.editable ?? true;
     }
 
     /**
@@ -206,7 +216,7 @@ export class ScoreEditor extends SequenceHandler {
 
     protected override openingOptions(beside: HostedEditor | null): Record<string, unknown> {
         if (this.#score === null) return {};
-        const options: Record<string, unknown> = { mei: this.#score.mei() };
+        const options: Record<string, unknown> = { mei: this.#score.mei(), editable: this.editable };
         if (this.#score.path !== null && this.sequence === null) options.path = this.#score.path;
         if (this.#value !== undefined) options.value = [Math.trunc(this.#value[0]), Math.trunc(this.#value[1])];
         if (this.sequence !== null) {

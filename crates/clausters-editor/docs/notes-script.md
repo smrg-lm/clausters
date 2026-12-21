@@ -46,7 +46,10 @@ const page = await openApp(notes, { view: "score" });                 // the sam
 ```
 
 `y_axis="hz"` (`yAxis: "hz"`) draws the pitch in hertz, on a log scale,
-instead of on keys. `roll.sequence` is the sequence the window edits.
+instead of on keys. `editable=False` (`editable: false`) opens a roll to be
+looked at: a press on a note, a key or a verb that would change the notes is
+refused and says so on the status line; `plot(notes)` opens one. `roll.sequence`
+is the sequence the window edits.
 
 ## Reading what it holds
 

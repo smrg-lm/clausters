@@ -128,6 +128,8 @@ pub struct Window<'a> {
     pub size: (i64, i64),
     /// What the status line says, or `None` for a window with none.
     pub status: Option<String>,
+    /// Whether a hand may change the score: the page's `editable`.
+    pub editable: bool,
     /// Whether the page is in note entry.
     pub entry: bool,
     /// Where note entry writes next, as the page's `edit_cursor` prop, or
@@ -175,6 +177,7 @@ pub fn window(w: Window<'_>) -> Value {
         title,
         size,
         status,
+        editable,
         entry,
         edit_cursor,
         keys,
@@ -191,7 +194,7 @@ pub fn window(w: Window<'_>) -> Value {
     let mut picture = drawing(page);
     picture.insert("type".into(), json!("score"));
     picture.insert("id".into(), json!(ids.page));
-    picture.insert("editable".into(), json!(true));
+    picture.insert("editable".into(), json!(editable));
     // the files a score editor reads, each opened in a window of its own;
     // the scroll takes them too, around a page smaller than the window
     picture.insert("takes".into(), crate::kinds::takes(crate::kinds::SCORES));

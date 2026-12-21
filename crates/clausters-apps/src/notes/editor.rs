@@ -1811,7 +1811,7 @@ impl NotesEditor {
     ) -> (Option<String>, Vec<Correction>) {
         if !self.editable {
             return (
-                Some("these notes are a rendering of an algorithm: render it to a track to edit them".into()),
+                Some(crate::notes::READ_ONLY.into()),
                 self.resync_widget(widget),
             );
         }

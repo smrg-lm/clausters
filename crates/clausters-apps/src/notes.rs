@@ -157,6 +157,10 @@ fn text_of(_: &str) -> Option<&'static str> {
     None
 }
 
+/// **What a roll opened to be looked at answers** a change: the press the
+/// host refuses on its grid and the report the editor refuses alike.
+pub const READ_ONLY: &str = "these notes are open to be looked at, not edited";
+
 /// **The props the roll is drawn with**: the notes, their ids and the markers
 /// as `drawn` has them, on the sequence's beats through `axis`; read-only when
 /// `editable` is `false`.

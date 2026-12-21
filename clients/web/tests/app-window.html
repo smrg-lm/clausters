@@ -313,6 +313,9 @@
         await looked.close();
         const plotted = await plot(shown, { view: "score", title: "plotted page" });
         if ((await plotted.layout()) !== "continuous") throw new Error("a plotted page is not continuous");
+        if (plotted.editable !== false || (await plotted.articulation("stacc")) !== false) {
+          throw new Error("a plotted page edits");
+        }
         await plotted.close();
         log("score: read and engraved by the worker, edited, saved to OPFS, one history with a roll, and plotted");
 

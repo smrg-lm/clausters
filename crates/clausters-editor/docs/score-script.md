@@ -33,7 +33,11 @@ const blank = await openApp(null, { app: "score" });   // no score yet
 
 `open_app(sequence, view="score")` (`{ view: "score" }`) opens a sequence of
 notes on a page: the score editor over the sequence, which an edit on the page
-changes only where it changed the page. `editor.score` is the score the window
+changes only where it changed the page. `editable=False` (`editable: false`)
+opens a page to be looked at: every verb that would change the score is
+refused and says why, note entry stays off and a note does not drag, while
+selecting, the layout and playing work as ever; `plot(notes, view="score")`
+opens one, in the continuous layout. `editor.score` is the score the window
 edits.
 
 ## Reading what it holds
