@@ -3391,8 +3391,9 @@ def plot(*, data=None, blob: int | None = None,
       an omitted side is full scale over audio and fitted to the data on a
       value axis (``ruler_y="value"``).
     - ``"spectrum"`` -- the averaged magnitude spectrum of the (short) signal,
-      one curve per channel: dB over ``[db_floor, db_ceil]`` (default
-      ``-100``/``0``) against frequency on ``freq_scale`` -- ``"log"`` (the
+      one curve per channel: dB over ``[db_floor, db_ceil]`` (an omitted side
+      fits the levels the analysis reached, and ``"auto"`` releases one live)
+      against frequency on ``freq_scale`` -- ``"log"`` (the
       default), ``"linear"``, ``"mel"`` or ``"bark"`` -- analyzed host-side at
       ``fft_size`` (a power of two, default 2048) with the same shared-core
       FFT the spectrogram uses, so the two agree bin for bin.

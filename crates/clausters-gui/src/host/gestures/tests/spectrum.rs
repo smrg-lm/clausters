@@ -108,3 +108,59 @@ fn a_drag_pans_the_frequency_axis_and_r_resets_it() {
     assert!(has_emit_tag(&effects, 80, "view_x"));
     assert_eq!(x_window(&host, 80), (0.0, 1.0), "R restores the whole axis");
 }
+
+fn y_window(host: &Host, id: i32) -> (f64, f64) {
+    host.window_def(1)
+        .unwrap()
+        .find(id)
+        .unwrap()
+        .kind
+        .editor()
+        .unwrap()
+        .y_view()
+}
+
+/// **The decibel strip is the spectrum's vertical axis**: the wheel over it
+/// zooms the decibels, holding the level under the cursor, reported as the
+/// element's `"view_y"`; the frequency stays where it was.
+#[test]
+fn the_wheel_over_the_decibel_strip_zooms_the_decibels() {
+    let mut host = spectrum_host();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 300);
+    // Near the top of the strip, at the body's left.
+    let effects = g.wheel(&mut host, &ctx, 4.0, 20.0, 4.0);
+    assert!(has_emit_tag(&effects, 80, "view_y"), "{effects:?}");
+    let (start, len) = y_window(&host, 80);
+    assert!(len < 1.0, "wheel-in shrinks the decibel window");
+    assert!(start + len > 0.9, "the top stays in view: ({start}, {len})");
+    assert_eq!(
+        x_window(&host, 80),
+        (0.0, 1.0),
+        "the frequency is untouched"
+    );
+}
+
+/// A drag on the strip pans the decibels, and `R` puts both axes back.
+#[test]
+fn a_drag_on_the_decibel_strip_pans_and_r_resets_it() {
+    let mut host = spectrum_host();
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 300);
+    g.wheel(&mut host, &ctx, 4.0, 150.0, 6.0);
+    let (start, len) = y_window(&host, 80);
+    assert!(len < 1.0 && start > 0.0);
+    g.press(&mut host, &ctx, 4.0, 150.0);
+    assert!(g.dragging(), "the strip was grabbed");
+    let effects = g.drag_to(&mut host, &ctx, 4.0, 200.0);
+    assert!(has_emit_tag(&effects, 80, "view_y"));
+    let (panned, panned_len) = y_window(&host, 80);
+    assert!(
+        panned > start && (panned_len - len).abs() < 1e-9,
+        "dragging down shows louder levels at a fixed zoom: ({panned}, {panned_len})"
+    );
+    g.release(&mut host, &ctx, 4.0, 200.0);
+    let effects = g.reset_timelines(&mut host, &ctx);
+    assert!(has_emit_tag(&effects, 80, "view_y"));
+    assert_eq!(y_window(&host, 80), (0.0, 1.0), "R restores the decibels");
+}

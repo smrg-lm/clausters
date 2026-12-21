@@ -49,12 +49,26 @@ impl SignalElement {
         // What the axis is showing, not what was asked of it: a gesture anchors
         // in the picture the reader is pointing at.
         let (start, len) = self.freq_window(sample_rate);
+        let db_strip = r
+            .strip_y_x
+            .map(|x| Rect::new(x, r.body.y, r.body.x - x, r.body.h));
+        // A stored spectrum stacks its channels as the plot does; a live one
+        // overlays them.
+        let rows = match self.source {
+            super::Source::Data(_) => {
+                crate::host::graphics::signal::plot::rows(&self.plot_params(sample_rate))
+            }
+            super::Source::Bus(_) => 1,
+        };
         Some(FreqAxis {
             body: r.body,
             surface,
             start,
             len,
             sample_rate,
+            db_strip,
+            rows,
+            db_view: self.editor.y_view(),
         })
     }
 

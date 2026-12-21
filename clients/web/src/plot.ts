@@ -35,7 +35,11 @@
 // with what leaves it marked; an envelope or a sequence is drawn on a value
 // axis fitted to it, with neither marks nor a curve reconstructed between its
 // values, which are audio's. `view: "spectrum"` plots the averaged magnitude
-// spectrum instead, its frequency axis zoomed and panned.
+// spectrum instead. Every bin it measured is drawn, as a waveform draws its
+// samples: the decibels fit the levels the analysis reached, the wheel zooms
+// and a drag pans the frequency axis, the same over the dB ruler zooms and
+// pans the decibels, `R` shows both whole again, and hovering reads out the
+// bin under the cursor.
 //
 // **Asynchronous, where the reference verb is not.** Opening a host, fetching
 // a buffer and running a render all wait, and a page may not block; so `plot`
@@ -157,8 +161,8 @@ export class ViewWindow {
 export class PlotWindow extends ViewWindow {
     /**
      * Live-sets plot props (`view`, `min`/`max` -- a number, or `"auto"` to
-     * refit -- `freqScale`, `dbFloor`/`dbCeil`, `ruler`/`rulerY`, `label`...)
-     * through `/gui_set`.
+     * refit, and so are `dbFloor`/`dbCeil` -- `freqScale`, `ruler`/`rulerY`,
+     * `label`...) through `/gui_set`.
      */
     set(props: Record<string, PropValue>): this {
         this.host.set(this.widgetId, props);
@@ -274,7 +278,7 @@ export interface PlotOptions {
     freqScale?: string;
     /** Spectrum analysis size (a power of two). */
     fftSize?: number;
-    /** Spectrum dB window. */
+    /** The spectrum's decibel axis; absent, that side fits the levels the analysis reached. */
     dbFloor?: number;
     dbCeil?: number;
     /** The signal view's time unit: `"time"`, `"samples"` or `"off"`. */

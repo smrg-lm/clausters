@@ -83,6 +83,10 @@ pub struct PlotSpectrum {
     pub fft_size: usize,
     /// Top of the frequency axis, Hz.
     pub nyquist: f64,
+    /// The lowest and the highest level any curve reaches, in dB: what a
+    /// decibel axis nobody named fits itself to ([`db_axis`]), read once
+    /// with the analysis rather than at every frame.
+    pub extent: Option<(f32, f32)>,
 }
 
 /// Averages the magnitude spectrum of interleaved `samples` (`channels`-way),
@@ -126,10 +130,18 @@ pub fn analyze(
         }
         curves.push(curve);
     }
+    let extent = curves
+        .iter()
+        .flatten()
+        .filter(|v| v.is_finite())
+        .fold(None, |acc: Option<(f32, f32)>, &v| {
+            Some(acc.map_or((v, v), |(lo, hi)| (lo.min(v), hi.max(v))))
+        });
     PlotSpectrum {
         curves,
         fft_size,
         nyquist: sr * 0.5,
+        extent,
     }
 }
 
@@ -153,8 +165,10 @@ pub struct PlotParams<'a> {
     pub ruler_y: bool,
     /// The cached spectral analysis (spectrum view only).
     pub spectrum: Option<&'a PlotSpectrum>,
-    pub db_floor: f32,
-    pub db_ceil: f32,
+    /// The decibel axis' sides, where they were named; a side nobody named
+    /// fits the analysis ([`db_axis`]).
+    pub db_floor: Option<f32>,
+    pub db_ceil: Option<f32>,
     pub freq_scale: FreqScale,
     /// The reference tuning a note axis is laid out at.
     pub tuning: f32,
@@ -162,6 +176,9 @@ pub struct PlotParams<'a> {
     /// the whole axis) -- a navigable stored spectrum's own x window, read the
     /// same way the live one reads it.
     pub x_view: (f64, f64),
+    /// The visible slice of the decibel axis ([`db_axis`]), normalized from
+    /// its floor: the element's vertical window.
+    pub y_view: (f64, f64),
     pub label: Option<&'a str>,
     /// **The layer stack**, back to front: one picture per layer into the one
     /// field.
@@ -186,19 +203,39 @@ struct Geom {
     channels: usize,
 }
 
-fn geometry(rect: Rect, p: &PlotParams, m: &Metrics) -> Geom {
-    let mut body = body_rect(rect, p.label.is_some(), m);
-    let channels = if p.overlay {
+/// **The rows the plot stacks**: one per channel, or one for overlaid
+/// traces -- what a gesture on the value strip finds its row among.
+pub(crate) fn rows(p: &PlotParams) -> usize {
+    if p.overlay {
         1
     } else {
         p.channels.max(1).min(frames_of(p).max(1))
-    };
+    }
+}
+
+/// **The decibel axis of a stored spectrum**: each side where it was named,
+/// and otherwise fitted to the levels the analysis reached, as a value axis
+/// nobody named fits its samples ([`fit`]) -- so no bin it measured is drawn
+/// pinned at an edge it does not reach.
+pub(crate) fn db_axis(p: &PlotParams) -> (f32, f32) {
+    match p.spectrum.and_then(|s| s.extent) {
+        Some(extent) => fit(Some(extent), p.db_floor, p.db_ceil),
+        None => {
+            let lo = p.db_floor.unwrap_or(-100.0);
+            (lo, p.db_ceil.unwrap_or(0.0).max(lo + 1.0))
+        }
+    }
+}
+
+fn geometry(rect: Rect, p: &PlotParams, m: &Metrics) -> Geom {
+    let mut body = body_rect(rect, p.label.is_some(), m);
+    let channels = rows(p);
     // The x strip only takes height and the y strip only takes width, so the
     // two reservations are independent; both are the roles' sizes.
     let takes_x = p.ruler != Ruler::Off && body.h > m.ruler_h * 2.0;
     let (lo, hi) = match p.view {
         PlotView::Signal => value_range(p),
-        PlotView::Spectrum => (p.db_floor, p.db_ceil.max(p.db_floor + 1.0)),
+        PlotView::Spectrum => db_axis(p),
     };
     let want_w = value_ruler(lo, hi).thickness(m);
     let strip_x = (p.ruler_y && body.w > want_w * 2.0).then(|| {
@@ -411,7 +448,8 @@ fn draw_spectrum(d: &mut Draw, g: &Geom, p: &PlotParams) {
             ruler::Shared::default(),
         );
     }
-    let (dlo, dhi) = (p.db_floor, p.db_ceil.max(p.db_floor + 1.0));
+    let (alo, ahi) = db_axis(p);
+    let (dlo, dhi) = super::spectrum::db_shown((alo, ahi), p.y_view);
     for (ch, curve) in spec.curves.iter().enumerate() {
         if curve.is_empty() {
             continue;
@@ -430,26 +468,36 @@ fn draw_spectrum(d: &mut Draw, g: &Geom, p: &PlotParams) {
             } else {
                 (ch % g.channels, g.channels)
             };
-            value_ruler(dlo, dhi).draw(
+            value_ruler(alo, ahi).draw(
                 &mut Draw::new(mesh, m, theme),
                 value_strip(strip_x, g.body, row),
                 row,
-                (0.0, 1.0),
+                p.y_view,
                 ruler::Shared::of(index, stacked),
             );
         }
         let color = theme.series(ch);
         let columns = row.w.max(1.0) as usize;
-        let bin_at = |c: usize| bin_at_column(c, columns, spec, p.freq_scale, f_lo, p.x_view);
+        let bin_at = |c: f64| bin_at_column(c, columns, spec, p.freq_scale, f_lo, p.x_view);
         let y_at = |db: f32| row.y + row.h * (1.0 - fraction(db, dlo, dhi));
-        super::spectrum::polyline(mesh, &row, columns, &bin_at, &y_at, curve, color, m.trace_w);
+        super::spectrum::polyline(
+            mesh,
+            &row,
+            columns,
+            &bin_at,
+            &y_at,
+            curve,
+            color,
+            m.trace_w,
+            m.point_radius,
+        );
     }
 }
 
 /// The (fractional) bin a spectrum-view pixel column maps to, through the
 /// display->Hz geometry shared with the spectrogram and its rulers.
 fn bin_at_column(
-    c: usize,
+    c: f64,
     columns: usize,
     spec: &PlotSpectrum,
     scale: FreqScale,
@@ -459,7 +507,7 @@ fn bin_at_column(
     let frac = if columns <= 1 {
         0.0
     } else {
-        c as f64 / (columns - 1) as f64
+        c / (columns - 1) as f64
     };
     let hz = ruler::display_to_hz(x_view.0 + frac * x_view.1, spec.nyquist, scale, f_lo);
     let n_bins = spec.fft_size / 2;
@@ -539,17 +587,22 @@ pub fn readout(rect: Rect, p: &PlotParams, m: &Metrics, cursor: (f64, f64)) -> O
             let bin = ((hz * spec.fft_size as f64 / (nyquist * 2.0)).round() as usize)
                 .min(curve.len() - 1);
             let db = curve[bin];
-            let (dlo, dhi) = (p.db_floor, p.db_ceil.max(p.db_floor + 1.0));
+            let (dlo, dhi) = super::spectrum::db_shown(db_axis(p), p.y_view);
             let y = row.y + row.h * (1.0 - fraction(db, dlo, dhi));
+            // the mark stands on the bin read, at its own frequency
+            let bin_hz = bin as f64 * nyquist * 2.0 / spec.fft_size as f64;
+            let shown = (ruler::hz_to_display(bin_hz, nyquist, p.freq_scale, f_lo) - p.x_view.0)
+                / p.x_view.1.max(f64::MIN_POSITIVE);
+            let x = row.x + row.w * shown.clamp(0.0, 1.0) as f32;
             let tag = if spec.curves.len() > 1 {
                 format!("CH{ch} ")
             } else {
                 String::new()
             };
             Readout {
-                text: format!("{} HZ  {tag}{db:.1} DB", hz.round() as i64),
+                text: format!("{} HZ  {tag}{db:.1} DB", bin_hz.round() as i64),
                 row,
-                at: (cx as f32, y),
+                at: (x, y),
             }
         }
     })
@@ -648,11 +701,12 @@ mod tests {
             ruler: Ruler::Samples,
             ruler_y: true,
             spectrum: None,
-            db_floor: -100.0,
-            db_ceil: 0.0,
+            db_floor: None,
+            db_ceil: None,
             freq_scale: FreqScale::Log,
             tuning: 440.0,
             x_view: (0.0, 1.0),
+            y_view: (0.0, 1.0),
             label: None,
             layers: plain(),
             values: false,
@@ -831,6 +885,27 @@ mod tests {
         let none: [f32; 0] = [];
         let (elo, ehi) = value_range(&params(&none, 1));
         assert!(elo < 0.0 && ehi > 0.0);
+    }
+
+    /// **A stored spectrum's decibels fit what it measured**: a side nobody
+    /// named reaches the analysis' lowest and highest levels, so nothing is
+    /// pinned at an edge; a named side is kept.
+    #[test]
+    fn a_stored_spectrum_fits_its_decibels_to_the_analysis() {
+        let spec = PlotSpectrum {
+            curves: vec![vec![-120.0, -40.0, -75.0]],
+            fft_size: 6,
+            nyquist: 24_000.0,
+            extent: Some((-120.0, -40.0)),
+        };
+        let mut p = params(&[], 1);
+        p.view = PlotView::Spectrum;
+        p.spectrum = Some(&spec);
+        let (lo, hi) = db_axis(&p);
+        assert!(lo < -120.0 && hi > -40.0, "({lo}, {hi})");
+        p.db_ceil = Some(0.0);
+        let (lo2, hi2) = db_axis(&p);
+        assert_eq!((lo2, hi2), (lo, 0.0));
     }
 
     #[test]

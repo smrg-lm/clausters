@@ -44,8 +44,12 @@ scale, with what leaves it marked; an envelope or a sequence is drawn on a
 value axis fitted to it, with neither marks nor a curve reconstructed between
 its values, which are audio's. ``view="spectrum"`` plots the averaged
 magnitude spectrum instead: dB against frequency on ``freq_scale`` (log,
-linear, mel or bark), the frequency axis zoomed and panned, analyzed host-side
-with the same shared-core FFT the spectrogram uses.
+linear, mel or bark), analyzed host-side with the same shared-core FFT the
+spectrogram uses. Every bin it measured is drawn, as a waveform draws its
+samples: the decibels fit the levels the analysis reached, the wheel zooms
+and a drag pans the frequency axis, the same over the dB ruler zooms and pans
+the decibels, ``R`` shows both whole again, and hovering reads out the bin
+under the cursor.
 
 ```python
 from clausters import plot
@@ -128,7 +132,8 @@ class PlotWindow(ViewWindow):
 
     def set(self, **props):
         """Live-set plot props (``view``, ``min``/``max`` -- a number, or
-        ``"auto"`` to refit -- ``freq_scale``, ``db_floor``/``db_ceil``,
+        ``"auto"`` to refit, and so are ``db_floor``/``db_ceil`` --
+        ``freq_scale``,
         ``ruler``/``ruler_y``, ``label``...) via ``/gui_set``."""
         self.host.set(self.widget_id, **props)
         return self
@@ -197,7 +202,8 @@ def plot(obj, *, dur: float = 1.0, controls=None, defs=(), n: int = 1024,
         freq_scale: spectrum frequency axis -- ``"log"`` (default),
             ``"linear"``, ``"mel"``, ``"bark"``.
         fft_size: spectrum analysis size (a power of two, default 2048).
-        db_floor: spectrum dB window (default ``-100`` / ``0``).
+        db_floor: the spectrum's decibel axis; ``None`` fits that side to
+            the levels the analysis reached.
         db_ceil: see ``db_floor``.
         ruler: the signal view's time (x) unit -- ``"time"`` (clock seconds,
             the default when the data has a sample rate), ``"samples"``

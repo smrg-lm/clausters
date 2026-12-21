@@ -260,6 +260,16 @@ pub struct FreqAxis {
     /// The rate the axis is placed by, so a hertz the gesture resolves is the
     /// hertz the frame drew -- and so a zoom knows the analysis' resolution.
     pub sample_rate: f64,
+    /// **The decibel strip beside the body**, where the vertical is grabbed
+    /// and zoomed (the element's `y_view`, the same window a trace's value
+    /// strip moves); `None` when the strip is off or does not fit.
+    pub db_strip: Option<Rect>,
+    /// The rows the body stacks (a stored spectrum's channels), each ruled
+    /// on its own, so a gesture on the strip anchors in the row under it.
+    pub rows: usize,
+    /// The vertical window shown, as a normalized `(start, len)` from the
+    /// floor of the decibel axis.
+    pub db_view: (f64, f64),
 }
 
 /// A block of samples an element handed over: interleaved samples, how many

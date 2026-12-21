@@ -1066,6 +1066,25 @@ pub(super) fn zoom_freq(
     set_x_view(host, out, def_id, id, start, len, sample_rate);
 }
 
+/// **Where a spectrum's decibel axis is held under `cy`**: the height across
+/// the row under it, `0` at its bottom and `1` at its top -- the anchor
+/// [`zoom_timeline_y`] keeps still, so the level under the cursor stays there.
+pub(super) fn db_anchor(axis: &FreqAxis, cy: f64) -> f64 {
+    let row = db_row(axis, cy);
+    1.0 - ((cy - row.y as f64) / row.h.max(1.0) as f64).clamp(0.0, 1.0)
+}
+
+/// The row of a spectrum's body under `cy`: its channel's, where a stored
+/// spectrum stacks them.
+pub(super) fn db_row(axis: &FreqAxis, cy: f64) -> Rect {
+    let rows = axis.rows.max(1);
+    crate::host::bands::channel_rect(
+        axis.body,
+        rows,
+        crate::host::bands::channel_at(axis.body, rows, cy),
+    )
+}
+
 /// Anchor-preserving vertical zoom of timeline view `id`: `anchor` in display
 /// coordinates (0 = lane bottom, 1 = lane top).
 pub(super) fn zoom_timeline_y(

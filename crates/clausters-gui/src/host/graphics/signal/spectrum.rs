@@ -14,8 +14,11 @@
 //! (raw per-frame FFTs flicker) and an optional decaying peak-hold -- because
 //! both are stateful and cheap to carry between ticks. The drawing maps them to
 //! the screen through a linear/log/mel/bark frequency axis (the [`FreqScale`]
-//! geometry the spectrogram and its rulers share) with one curve point per
-//! pixel column (never finer than the screen).
+//! geometry the spectrogram and its rulers share) the way a waveform maps its
+//! samples ([`polyline`]): every bin is drawn, a column that holds several as
+//! the span from the lowest to the highest of them, and bins wider apart than a
+//! pixel at their own frequency, dotted once they are far enough apart to be
+//! told apart -- never finer than the screen, and nothing measured left out.
 
 use clausters_core::analysis::spectrum as analysis;
 use clausters_core::dsp::window::Window;
@@ -144,7 +147,22 @@ pub(crate) struct SpectrumParams<'a> {
     /// the whole axis): a navigable spectrum's own x window
     /// ([`EditorProps::x_view`](crate::host::widget::EditorProps::x_view)).
     pub x_view: (f64, f64),
+    /// The visible slice of the decibel axis `[db_floor, db_ceil]`,
+    /// normalized from its floor: the element's vertical window
+    /// ([`EditorProps::y_view`](crate::host::widget::EditorProps::y_view)).
+    pub y_view: (f64, f64),
     pub label: Option<&'a str>,
+}
+
+/// **The decibels a spectrum shows**: the vertical window `y_view`, normalized
+/// from the floor of the axis `[lo, hi]`, in decibels. One function, because
+/// the curve, the ruler and the reading under the pointer must not disagree
+/// about where a decibel sits.
+pub(crate) fn db_shown((lo, hi): (f32, f32), (start, len): (f64, f64)) -> (f32, f32) {
+    let hi = hi.max(lo + 1.0);
+    let span = f64::from(hi - lo);
+    let from = f64::from(lo) + start * span;
+    (from as f32, (from + len * span) as f32)
 }
 
 /// The three regions of a spectrum's rectangle: the field the curve is drawn
@@ -332,17 +350,17 @@ pub(crate) fn draw_spectrum(
         );
     }
     if let Some(strip_x) = strip_x {
-        db_ruler(p.db_floor, p.db_ceil).draw(
+        db_ruler(p.db_floor, p.db_ceil.max(p.db_floor + 1.0)).draw(
             &mut Draw::new(mesh, m, theme),
             Rect::new(strip_x, body.y, body.x - strip_x, body.h),
             body,
-            (0.0, 1.0),
+            p.y_view,
             ruler::Shared::default(),
         );
     }
     let columns = body.w.max(1.0) as usize;
-    let db_ceil = p.db_ceil.max(p.db_floor + 1.0);
-    let y_at = |db: f32| body.y + body.h * (1.0 - fraction(db, p.db_floor, db_ceil));
+    let (dlo, dhi) = db_shown((p.db_floor, p.db_ceil), p.y_view);
+    let y_at = |db: f32| body.y + body.h * (1.0 - fraction(db, dlo, dhi));
     for (ch, state) in states.iter().enumerate() {
         let n_bins = state.avg_db.len();
         if n_bins == 0 {
@@ -352,11 +370,11 @@ pub(crate) fn draw_spectrum(
         // geometry shared with the spectrogram and its rulers -- the column's
         // position across the *visible window* of the axis, which is the one
         // remapping a navigable frequency axis costs the drawing.
-        let bin_at = |c: usize| -> f32 {
+        let bin_at = |c: f64| -> f32 {
             let frac = if columns <= 1 {
                 0.0
             } else {
-                c as f64 / (columns - 1) as f64
+                c / (columns - 1) as f64
             };
             let d = x0 + frac * x_len;
             let hz = ruler::display_to_hz(d, nyquist as f64, p.freq_scale, f_lo_norm) as f32;
@@ -378,6 +396,7 @@ pub(crate) fn draw_spectrum(
                 &state.peak_db,
                 faint,
                 m.divider_w,
+                0.0,
             );
         }
         polyline(
@@ -389,38 +408,115 @@ pub(crate) fn draw_spectrum(
             &state.avg_db,
             color,
             m.trace_w,
+            m.point_radius,
         );
     }
 }
 
-/// One curve of a per-bin dB array, sampled at each pixel column and drawn as a
-/// polyline. Factored so the live curve, the peak-hold trace and the static
-/// `plot`'s spectrum view share it.
+/// **One curve of a per-bin dB array, drawn the way a waveform draws its
+/// samples**: every bin reaches the screen, and none is drawn finer than it.
+///
+/// `bin_at` maps a column position (fractional, `0` = the body's left edge) to
+/// the fractional bin under it, through the axis the caller is drawn on. Each
+/// column holds the bins between its two half-column edges, so:
+///
+/// - a column that holds **several** bins is drawn as the span from the lowest
+///   to the highest of them, a waveform's peaks over the samples a pixel
+///   holds: a narrow peak between two columns is still drawn, where sampling
+///   one value per column steps over it;
+/// - a column that holds **one** is a vertex at that bin's own frequency, and
+///   the line between two of them is the straight line a reader expects
+///   between two measurements;
+/// - and where the bins stand far enough apart to be told apart, each is
+///   **dotted** (`radius`, 0 for none), by the rule a trace dots its samples
+///   with ([`super::trace::dots_fit`]).
+///
+/// The curve starts and ends at the body's edges, read between the two bins
+/// either side of each edge.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn polyline(
     mesh: &mut Mesh,
     body: &Rect,
     columns: usize,
-    bin_at: &impl Fn(usize) -> f32,
+    bin_at: &impl Fn(f64) -> f32,
     y_at: &impl Fn(f32) -> f32,
     db: &[f32],
     color: Color,
     width: f32,
+    radius: f32,
 ) {
-    let sample = |c: usize| -> [f32; 2] {
-        let bf = bin_at(c);
-        let b0 = bf.floor() as usize;
-        let b1 = (b0 + 1).min(db.len() - 1);
-        let t = bf - b0 as f32;
-        let v = db[b0] * (1.0 - t) + db[b1] * t;
-        [body.x + c as f32, y_at(v)]
-    };
-    let mut prev = sample(0);
-    for c in 1..columns {
-        let p = sample(c);
-        mesh.line(prev, p, width, color);
-        prev = p;
+    let n = db.len();
+    if n == 0 || columns == 0 {
+        return;
     }
+    let last = (columns - 1) as f64;
+    let read = |bf: f32| -> f32 {
+        let bf = bf.clamp(0.0, (n - 1) as f32);
+        let b0 = bf.floor() as usize;
+        let b1 = (b0 + 1).min(n - 1);
+        let t = bf - b0 as f32;
+        db[b0] * (1.0 - t) + db[b1] * t
+    };
+    let point = |x: f64, v: f32| [body.x + x as f32, y_at(v)];
+    let mut prev = point(0.0, read(bin_at(0.0)));
+    let to = |mesh: &mut Mesh, prev: &mut [f32; 2], p: [f32; 2]| {
+        mesh.line(*prev, p, width, color);
+        *prev = p;
+    };
+    for c in 0..columns {
+        // The column's edges, clipped to the body: the first and the last
+        // column hold only the half of themselves that is inside it.
+        let x_lo = (c as f64 - 0.5).clamp(0.0, last);
+        let x_hi = (c as f64 + 0.5).clamp(0.0, last);
+        let (lo, hi) = (bin_at(x_lo), bin_at(x_hi));
+        let first = lo.ceil().max(0.0) as usize;
+        // The last column keeps the bin on its right edge, which no column
+        // after it would.
+        let end = if c + 1 == columns {
+            (hi.floor() as usize + 1).min(n)
+        } else {
+            (hi.ceil().max(0.0) as usize).min(n)
+        };
+        match end.saturating_sub(first) {
+            0 => {}
+            1 => {
+                let span = f64::from(hi - lo);
+                let x = if span > 0.0 {
+                    x_lo + f64::from(first as f32 - lo) / span * (x_hi - x_lo)
+                } else {
+                    c as f64
+                };
+                let p = point(x, db[first]);
+                to(mesh, &mut prev, p);
+                let spacing = if span > 0.0 {
+                    ((x_hi - x_lo) / span) as f32
+                } else {
+                    0.0
+                };
+                if super::trace::dots_fit(spacing, radius) {
+                    mesh.disc(p[0], p[1], radius, color);
+                }
+            }
+            _ => {
+                let (low, high) = db[first..end]
+                    .iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+                        (a.min(v), b.max(v))
+                    });
+                let (p_low, p_high) = (point(c as f64, low), point(c as f64, high));
+                // the end nearer to where the line comes from first, so the
+                // span is one stroke and not a zigzag
+                let (a, b) = if (prev[1] - p_high[1]).abs() <= (prev[1] - p_low[1]).abs() {
+                    (p_high, p_low)
+                } else {
+                    (p_low, p_high)
+                };
+                to(mesh, &mut prev, a);
+                to(mesh, &mut prev, b);
+            }
+        }
+    }
+    to(mesh, &mut prev, point(last, read(bin_at(last))));
 }
 
 #[cfg(test)]
@@ -451,6 +547,77 @@ mod tests {
         assert_eq!(zoomed.strip_x.unwrap().x, zoomed.body.x);
     }
     use super::*;
+
+    /// The curve of `db` over a 100-column body 100 px tall ruled -100..0 dB,
+    /// its columns spread evenly over `bins` of it from bin 0.
+    fn drawn(db: &[f32], bins: f32, radius: f32) -> Mesh {
+        let mut mesh = Mesh::new();
+        let body = Rect::new(0.0, 0.0, 100.0, 100.0);
+        let bin_at = |c: f64| (c / 99.0 * f64::from(bins)) as f32;
+        let y_at = |v: f32| 100.0 * (1.0 - fraction(v, -100.0, 0.0));
+        polyline(
+            &mut mesh, &body, 100, &bin_at, &y_at, db, [1.0; 4], 1.0, radius,
+        );
+        mesh
+    }
+
+    fn top(mesh: &Mesh) -> f32 {
+        mesh.positions()
+            .map(|(_, y)| y)
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    /// **More bins than columns, and none is lost**: a narrow peak falls
+    /// between the columns a per-column sample reads, and the span of the
+    /// column holding it still reaches it -- a waveform's peaks.
+    #[test]
+    fn a_peak_between_two_columns_is_drawn() {
+        let mut db = vec![-100.0f32; 4096];
+        // bin 1003 is no column's sample: 99 columns over 4000 bins land on
+        // multiples of 40.4
+        db[1003] = -10.0;
+        let mesh = drawn(&db, 4000.0, 0.0);
+        assert!(
+            top(&mesh) < 12.0,
+            "the peak's level is drawn: {}",
+            top(&mesh)
+        );
+    }
+
+    /// **Fewer bins than columns**: each bin a vertex at its own frequency,
+    /// the line between two of them straight, and a dot on each once they
+    /// stand far enough apart -- the rule a trace dots its samples by.
+    #[test]
+    fn bins_wider_than_a_pixel_are_vertices_and_dots() {
+        let db: Vec<f32> = (0..16)
+            .map(|b| if b == 5 { -20.0 } else { -80.0 })
+            .collect();
+        let plain = drawn(&db, 10.0, 0.0);
+        assert!(
+            (top(&plain) - 20.0).abs() < 0.6,
+            "the bin's level, exactly: {}",
+            top(&plain)
+        );
+        let dotted = drawn(&db, 10.0, 2.0);
+        assert!(
+            dotted.vertex_count() > plain.vertex_count(),
+            "ten pixels apart, each bin is dotted"
+        );
+        let dense = drawn(&vec![-50.0; 4096], 4000.0, 2.0);
+        let line = drawn(&vec![-50.0; 4096], 4000.0, 0.0);
+        assert_eq!(
+            dense.vertex_count(),
+            line.vertex_count(),
+            "bins closer than a pixel are not dotted"
+        );
+    }
+
+    /// The decibels shown are the vertical window over the axis.
+    #[test]
+    fn the_db_window_is_a_slice_of_the_axis() {
+        assert_eq!(db_shown((-100.0, 0.0), (0.0, 1.0)), (-100.0, 0.0));
+        assert_eq!(db_shown((-100.0, 0.0), (0.5, 0.25)), (-50.0, -25.0));
+    }
 
     /// The bin whose smoothed magnitude is largest -- where a pure tone peaks.
     fn peak_bin(state: &SpectrumState) -> usize {

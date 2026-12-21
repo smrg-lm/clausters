@@ -293,6 +293,11 @@ pub struct Spectral {
     pub hop: usize,
     pub db_floor: f32,
     pub db_ceil: f32,
+    /// **Which of the two decibel sides were named** (`db_floor`, `db_ceil`):
+    /// a stored curve fits a side nobody named to the levels it reached, as a
+    /// value axis fits its samples, and `"auto"` releases one again. A live
+    /// curve and a texture read the two numbers as they stand.
+    pub db_named: (bool, bool),
     pub freq_scale: FreqScale,
     /// Exponential per-bin smoothing of a live curve, in `[0, 0.99]`.
     pub averaging: f32,
@@ -339,6 +344,7 @@ impl Default for Spectral {
             hop: 1024,
             db_floor: -100.0,
             db_ceil: 0.0,
+            db_named: (false, false),
             freq_scale: FreqScale::Log,
             averaging: 0.5,
             peak_hold: false,

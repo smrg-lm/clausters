@@ -3727,10 +3727,11 @@ export function spectrogram(
  * editor's rulers and gestures (and a spectrum, its frequency axis). `view`
  * picks the presentation: `"signal"` (the default; value against time, the
  * whole sequence always drawn) or `"spectrum"` (the averaged magnitude
- * spectrum, analyzed host-side with the shared-core FFT). Omit a side of
- * `[min, max]` and the value axis auto-fits the data (navigable, it is full
- * scale over audio and fitted on a value axis); the string `"auto"` releases
- * a side live. `rulerY: "value"` says the samples are plain values rather
+ * spectrum, analyzed host-side with the shared-core FFT, its decibels fitted
+ * to the levels it reached where `dbFloor`/`dbCeil` do not name them). Omit
+ * a side of `[min, max]` and the value axis auto-fits the data (navigable,
+ * it is full scale over audio and fitted on a value axis); the string
+ * `"auto"` releases a side live. `rulerY: "value"` says the samples are plain values rather
  * than audio, such as a sequence or an envelope: no marks past full scale and
  * no curve reconstructed between the samples, which belong to audio.
  */

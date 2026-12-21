@@ -103,7 +103,19 @@ pub(super) fn strip_at(host: &Host, ctx: &GestureCtx, hit: &Hit, x: f64, y: f64)
             row_h: row.map_or(v.row_h, |r| f64::from(bands.band(r).1).max(1.0)),
         });
     }
-    let axis = freq_axis(host, ctx, hit).filter(|a| a.surface.contains(x, y))?;
+    let axis = freq_axis(host, ctx, hit)?;
+    // A spectrum's decibel strip is a vertical axis like a trace's value
+    // strip, and grabbed the same way.
+    if axis.db_strip.is_some_and(|s| s.contains(x, y)) {
+        return Some(Strip::Vertical {
+            id: hit.id,
+            start: axis.db_view.0,
+            row_h: f64::from(super::nav::db_row(&axis, y).h).max(1.0),
+        });
+    }
+    if !axis.surface.contains(x, y) {
+        return None;
+    }
     Some(Strip::Frequency {
         start: axis.start,
         body_w: axis.body.w.max(1.0) as f64,

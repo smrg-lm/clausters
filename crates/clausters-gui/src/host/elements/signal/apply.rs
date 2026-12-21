@@ -98,8 +98,13 @@ impl SignalElement {
                 .filter(|n| clausters_core::dsp::fft::supports_analysis(*n as usize))
                 .map(|n| self.spectral.fft_size = n as usize)
                 .is_some(),
-            "db_floor" => set_f(&mut self.spectral.db_floor, v),
-            "db_ceil" => set_f(&mut self.spectral.db_ceil, v),
+            // A side named, or released to the fit with `"auto"`.
+            "db_floor" => named_db(
+                &mut self.spectral.db_floor,
+                &mut self.spectral.db_named.0,
+                v,
+            ),
+            "db_ceil" => named_db(&mut self.spectral.db_ceil, &mut self.spectral.db_named.1, v),
             "freq_scale" => v
                 .as_str()
                 .and_then(freq_scale_from_str)
@@ -368,6 +373,21 @@ impl SignalElement {
         }
         handled
     }
+}
+
+/// **One decibel side, named or released**: a number names it, `"auto"`
+/// leaves it to the fit of a stored curve (and its number as it stood, for a
+/// live curve and a texture, which read the number).
+fn named_db(slot: &mut f32, named: &mut bool, v: &Value) -> bool {
+    if v.as_str() == Some("auto") {
+        *named = false;
+        return true;
+    }
+    let set = set_f(slot, v);
+    if set {
+        *named = true;
+    }
+    set
 }
 
 #[cfg(test)]

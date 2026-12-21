@@ -129,6 +129,7 @@ impl SignalElement {
                     // The window the axis can show, not the one that was asked
                     // for: the floor of the analysis is part of the drawing.
                     x_view: self.freq_window(ctx.world.sample_rate),
+                    y_view: self.editor.y_view(),
                     label: self.display.label.as_deref(),
                 },
             ),
@@ -787,10 +788,12 @@ impl SignalElement {
     }
 
     /// The [`plot::Readout`] of a stored view under the pointer; `None` for
-    /// a navigable or live one, which the time views' pass reads instead.
-    /// Whether it marks the point under the pointer: a stored plot does.
+    /// one on a time axis that navigates, which the time views' pass reads
+    /// instead, and for a live one.
+    /// Whether it marks the point under the pointer: a stored plot does, and
+    /// so does a stored spectrum that navigates, whose axis is its own.
     fn marks_pointer(&self) -> bool {
-        !self.caps.navigable && matches!(self.source, Source::Data(_))
+        !self.navigates_time() && matches!(self.source, Source::Data(_))
     }
 
     fn plot_readout(&self, ctx: &Ctx) -> Option<plot::Readout> {
@@ -801,7 +804,7 @@ impl SignalElement {
         plot::readout(ctx.rect, &params, ctx.metrics, ctx.world.cursor?)
     }
 
-    fn plot_params(&self, sample_rate: f64) -> plot::PlotParams<'_> {
+    pub(super) fn plot_params(&self, sample_rate: f64) -> plot::PlotParams<'_> {
         let (samples, channels): (&[f32], usize) = match &self.source {
             Source::Data(data) => (&data.samples, data.channels),
             Source::Bus(_) => (&[], 1),
@@ -821,12 +824,13 @@ impl SignalElement {
             ruler: self.editor.ruler,
             ruler_y: self.editor.y_strip(),
             spectrum: self.analysis.as_deref(),
-            db_floor: self.spectral.db_floor,
-            db_ceil: self.spectral.db_ceil,
+            db_floor: self.spectral.db_named.0.then_some(self.spectral.db_floor),
+            db_ceil: self.spectral.db_named.1.then_some(self.spectral.db_ceil),
             freq_scale: self.spectral.freq_scale,
             tuning: self.spectral.tuning,
             // What the axis can show, not what was asked of it.
             x_view: self.freq_window(sample_rate),
+            y_view: self.editor.y_view(),
             label: self.display.label.as_deref(),
             layers: &self.layers,
             values: self.editor.measures_values(),

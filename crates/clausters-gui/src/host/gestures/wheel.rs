@@ -170,12 +170,19 @@ impl Gestures {
         // A spectrum zooms its **frequency** axis, anchored at the cursor: the
         // one navigable axis in the host that is not the window's time, and the
         // one that needs no history behind it -- every bin is there every frame.
-        if let Some(axis) = freq_axis(host, ctx, &found)
-            && axis.surface.contains(cx, cy)
-        {
+        // Over its decibel strip the wheel zooms the decibels instead, as over
+        // a trace's value strip, holding the level under the cursor.
+        if let Some(axis) = freq_axis(host, ctx, &found) {
             let factor = 0.85f64.powf(steps);
-            zoom_freq(host, &mut out, def_id, found.id, axis, cx, factor);
-            return out;
+            if axis.db_strip.is_some_and(|s| s.contains(cx, cy)) {
+                let anchor = db_anchor(&axis, cy);
+                zoom_timeline_y(host, &mut out, def_id, found.id, factor, anchor);
+                return out;
+            }
+            if axis.surface.contains(cx, cy) {
+                zoom_freq(host, &mut out, def_id, found.id, axis, cx, factor);
+                return out;
+            }
         }
         let Hit {
             id,

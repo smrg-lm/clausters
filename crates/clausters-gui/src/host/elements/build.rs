@@ -209,6 +209,10 @@ fn spectral_props(
             .unwrap_or(size / 2),
         db_floor: number(props, "db_floor", base.db_floor),
         db_ceil: number(props, "db_ceil", base.db_ceil),
+        db_named: (
+            props.get("db_floor").is_some_and(Value::is_number),
+            props.get("db_ceil").is_some_and(Value::is_number),
+        ),
         freq_scale: parse_freq_scale(props),
         averaging: number(props, "averaging", base.averaging).clamp(0.0, 0.99),
         peak_hold: props.get("peak_hold").and_then(truthy).unwrap_or(false),
