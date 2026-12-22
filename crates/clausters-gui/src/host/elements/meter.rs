@@ -119,6 +119,16 @@ struct ChannelState {
     latch: ClipLatch,
 }
 
+impl ChannelState {
+    /// A channel nothing has been read on yet.
+    fn at_rest(axis: MeterAxis) -> Self {
+        ChannelState {
+            level: axis.rest(),
+            ..ChannelState::default()
+        }
+    }
+}
+
 /// **What a meter's level is a measurement of.**
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Peak {
@@ -218,7 +228,7 @@ fn from_props(props: &Map<String, Value>) -> Meter {
             .and_then(Zones::parse)
             .unwrap_or_default(),
         label: parse::label(props),
-        state: vec![ChannelState::default(); channels],
+        state: vec![ChannelState::at_rest(axis); channels],
         shown: Vec::new(),
         quiet: true,
     };
@@ -257,7 +267,8 @@ impl Meter {
     /// Keeps one state per channel, so a `/gui_set channels` neither drops a
     /// column's mark nor reads past the end of the table.
     fn resize(&mut self) {
-        self.state.resize(self.channels, ChannelState::default());
+        self.state
+            .resize(self.channels, ChannelState::at_rest(self.axis));
     }
 
     /// Where this meter's top is, in the units it reads: full scale on a
@@ -366,7 +377,7 @@ impl Element for Meter {
                     if self.bus != bus {
                         self.bus = bus;
                         // Levels, held peaks and clip lamps belong to this source.
-                        self.state.fill(ChannelState::default());
+                        self.state.fill(ChannelState::at_rest(self.axis));
                         self.quiet = true;
                     }
                     true
@@ -456,23 +467,34 @@ impl Element for Meter {
     /// belong to the tick and not to the repaint -- a window that redraws twice
     /// must not let a peak fall twice.
     ///
-    /// A meter that reads no bus (a negative `bus`) reads silence, so what
-    /// it showed falls to the floor and stays there.
+    /// A meter that reads no bus (a negative `bus`) reads its axis at rest
+    /// ([`MeterAxis::rest`]), so what it showed falls there and stays.
     fn tick(&mut self, live: &Live) -> bool {
         let ceiling = self.ceiling();
         let (decay, hold) = (self.decay, self.hold);
-        let reading = self.bus >= 0;
+        let lamps = matches!(self.axis, MeterAxis::Decibels { .. });
+        let reading = self.bus >= 0 && live.bus.is_some();
+        let rest = self.axis.rest();
         for (i, ch) in self.state.iter_mut().enumerate() {
             let bus = if reading { self.bus + i as i32 } else { -1 };
-            ch.level = live.level(bus, self.rate);
+            ch.level = if reading {
+                live.level(bus, self.rate)
+            } else {
+                rest
+            };
             ch.peak
                 .tick(ch.level, live.dt as f32, decay, hold.max(f32::EPSILON));
-            let overs = self.clip.map(|first| live.control(first + i as i32));
-            ch.latch.tick(ch.level, overs, ceiling);
+            // only a level clips: a plain range draws no lamp
+            if lamps {
+                let overs = self.clip.map(|first| live.control(first + i as i32));
+                ch.latch.tick(ch.level, overs, ceiling);
+            }
         }
         let shown = self.shown();
-        let floor = self.step(0.0);
-        self.quiet = shown.iter().all(|s| s[0] == floor && s[1] == floor);
+        let floor = self.step(rest);
+        self.quiet = shown
+            .iter()
+            .all(|s| s[0] == floor && (s[1] == floor || !self.axis.peaks()));
         let moved = shown != self.shown;
         self.shown = shown;
         moved
@@ -630,6 +652,29 @@ mod tests {
         fn level(&self, bus: i32) -> f32 {
             bus as f32 / 100.0
         }
+    }
+
+    /// **A scale wholly below zero rests at its bottom**, not on the number
+    /// zero, which is its top: before the first read, and with no bus. It has
+    /// no held mark, which is an amplitude's.
+    #[test]
+    fn a_scale_below_zero_rests_at_its_floor() {
+        let mut m = from_props(&props(
+            r#"{"bus":3,"rate":"control","scale":"linear","min":-60,"max":0,"hold":0}"#,
+        ));
+        assert_eq!(m.shown()[0][0], 0, "empty before the first read");
+        assert!(!m.axis.peaks());
+        tick(&mut m, &Fixed(0.0, -23.0), 1.0 / 30.0);
+        assert_eq!(
+            m.shown()[0],
+            [(37.0f32 / 60.0 * 1024.0).round() as i32, 1024, -1]
+        );
+        m.set("bus", &Value::from(-1));
+        tick(&mut m, &Fixed(0.0, -23.0), 1.0 / 30.0);
+        assert_eq!(m.shown()[0][0], 0, "empty with no bus");
+        assert!(!m.needs().animated, "and at rest");
+        assert_eq!(m.axis.readout(-23.47), "-23.5");
+        assert!(m.axis.widest_readouts().contains(&"-59.9".to_string()));
     }
 
     /// A source answering one fixed level on every bus and one fixed count.

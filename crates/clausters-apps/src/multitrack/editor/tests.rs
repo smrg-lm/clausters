@@ -119,6 +119,42 @@ fn editor() -> MultitrackEditor {
     editor
 }
 
+/// **The master's two loudness readings are two meters**, each captioned with
+/// its window and on its own bus: side by side in one meter they read as the
+/// left and the right of a pair.
+#[test]
+fn the_masters_loudness_readings_are_meters_of_their_own() {
+    let mut ed = editor();
+    ed.dialogs.ids = super::mixer_panel::mixer_names()
+        .into_iter()
+        .enumerate()
+        .map(|(n, name)| (name, 100 + n as i32))
+        .collect();
+    ed.mixer_panel = true;
+    let meters = |ed: &MultitrackEditor| -> Vec<Value> {
+        fn walk(node: &Value, out: &mut Vec<Value>) {
+            if node["type"] == "meter" && node.get("label").is_some() {
+                out.push(json!([node["label"], node["bus"], node.get("channels")]));
+            }
+            for child in node["children"].as_array().into_iter().flatten() {
+                walk(child, out);
+            }
+        }
+        let [strips, ..] = ed.mixer_contents();
+        let mut out = Vec::new();
+        for strip in strips.expect("the mixer") {
+            walk(&strip, &mut out);
+        }
+        out
+    };
+    assert!(meters(&ed).is_empty(), "a master with no reading has none");
+    ed.set_loudness(Some(70));
+    assert_eq!(
+        meters(&ed),
+        [json!(["M", 70, null]), json!(["S", 71, null])]
+    );
+}
+
 /// **What an edit reaches is all the window has to be told**: each value set
 /// on a multitrack that draws a bit of everything, and what the answer says
 /// of the multitrack's widget laid over the picture before it is the

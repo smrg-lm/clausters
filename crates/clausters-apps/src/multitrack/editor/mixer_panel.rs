@@ -106,6 +106,14 @@ pub const DESTINATIONS: usize = 9;
 
 /// The bottom of the loudness meter's scale, in LUFS.
 const LUFS_FLOOR: f64 = -60.0;
+/// **The master's loudness meters**, in the order of their buses: the
+/// widget's part of the name, its caption and what it reads. Two readings of
+/// one signal over two windows, so each is a meter of its own, named as EBU
+/// Tech 3341 names them, and never the two columns of a stereo pair.
+const LOUDNESS: [(&str, &str, &str); 2] = [
+    ("momentary", "M", "Momentary loudness, the last 400 ms"),
+    ("short_term", "S", "Short-term loudness, the last 3 s"),
+];
 /// **How the loudness meter is coloured**, in LUFS: under EBU R 128's
 /// programme loudness (-23) low, from it to 5 LU over it the middle, louder
 /// the top.
@@ -180,7 +188,10 @@ fn cell_name(n: usize, c: usize) -> String {
 pub fn mixer_names() -> Vec<String> {
     let mut names = vec![PAGE.to_string()];
     names.extend(super::links_panel::names());
-    for part in ["fx", "width", "pan", "level", "meter", "lufs"] {
+    for part in ["fx", "width", "pan", "level", "meter"]
+        .into_iter()
+        .chain(LOUDNESS.map(|(part, ..)| part))
+    {
         names.push(format!("{MASTER}:{part}"));
     }
     for n in 0..STRIPS {
@@ -515,15 +526,17 @@ impl MultitrackEditor {
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
         // **the loudness of what it plays**, momentary and short-term in
         // LUFS, graded around EBU R 128's -23
-        if let Some(bus) = self.loudness {
+        for (n, (part, caption, tip)) in LOUDNESS.into_iter().enumerate() {
+            let Some(bus) = self.loudness else { break };
             out.push((
-                format!("{MASTER}:lufs"),
+                format!("{MASTER}:{part}"),
                 "meter",
                 props(&[
-                    ("bus", json!(bus)),
+                    ("label", json!(caption)),
+                    ("tip", json!(tip)),
+                    ("bus", json!(bus + n as i32)),
                     ("rate", json!("control")),
                     ("scale", json!("linear")),
-                    ("channels", json!(2)),
                     ("min", json!(LUFS_FLOOR)),
                     ("max", json!(0.0)),
                     ("hold", json!(0.0)),
@@ -793,10 +806,16 @@ impl MultitrackEditor {
         };
         // **the master first**, on the left, where the strips begin
         let master = |part: &str| widget(&format!("{MASTER}:{part}"));
-        let lufs = master("lufs").map(|meter| {
+        let readings: Vec<Value> = LOUDNESS
+            .iter()
+            .filter_map(|(part, ..)| master(part))
+            .collect();
+        let lufs = (!readings.is_empty()).then(|| {
             json!({"type": "layout", "flow": "col", "margin": 0, "gap": 0, "hug": true,
                 "h": FADER_HEIGHT, "children": [
-                    {"type": "label", "text": "LUFS", "muted": 1}, meter]})
+                    {"type": "label", "text": "LUFS", "muted": 1},
+                    {"type": "layout", "flow": "row", "margin": 0, "gap": 2,
+                        "hug": true, "pack": true, "children": readings}]})
         });
         let mut strips: Vec<Value> = vec![strip(
             json!({"type": "label", "text": "Master"}),

@@ -383,10 +383,14 @@ pan or a send's level puts it back at its default: unity, or the centre.
   speakers; the render still writes all of its channels. One edit, which
   Ctrl+Z takes back.
 - **LUFS**, beside the master's fader: the **loudness** of what it plays,
-  as ITU-R BS.1770 and EBU R 128 measure it, the momentary reading (the
-  last 400 ms) and the short-term one (the last 3 s) side by side, low
-  under -23 LUFS, the programme loudness EBU R 128 aims at, and high from
-  5 LU over it. A master past stereo has none.
+  as ITU-R BS.1770 and EBU R 128 measure it, in two meters, each with its
+  number under it: **M**, the momentary reading (the last 400 ms), and
+  **S**, the short-term one (the last 3 s). They are not the left and the
+  right: each measures both channels together, and M follows every hit
+  while S moves slowly, or stands still over a steady rhythm. The colour is
+  low under -23 LUFS, the programme loudness EBU R 128 aims at, and high
+  from 5 LU over it. Silence reads -70, the least the measure counts. A
+  master past stereo has none.
 
 **A parameter is one value wherever it is shown.** A track's volume is
 its header's dial, its strip's fader and the curve in its lane, and all

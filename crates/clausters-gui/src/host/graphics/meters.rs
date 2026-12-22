@@ -1575,6 +1575,22 @@ impl MeterAxis {
         matches!(self, MeterAxis::Linear { min, max } if min < 0.0 && max > 0.0)
     }
 
+    /// **What a bus with nothing on it reads**: silence on a decibel axis, the
+    /// zero where the axis has one inside it, else the bottom of the range. On
+    /// a scale wholly below zero (a loudness) the number zero is its top.
+    pub fn rest(self) -> f32 {
+        match self {
+            MeterAxis::Linear { min, .. } if !self.centred() => min,
+            _ => 0.0,
+        }
+    }
+
+    /// **Whether a held peak means anything here**: a peak is the largest
+    /// amplitude seen, so an axis that reaches below zero has none.
+    pub fn peaks(self) -> bool {
+        !matches!(self, MeterAxis::Linear { min, .. } if min < 0.0)
+    }
+
     /// Where a value **in the axis' own units** falls: decibels on a decibel
     /// axis (what a zone is written in), the value itself on a plain one.
     /// [`fraction`](Self::fraction) takes a level, which on a decibel axis is
@@ -1616,6 +1632,10 @@ impl MeterAxis {
                     format!("{db:.1}")
                 }
             }
+            // a range of tens of units is read to a tenth, as decibels are
+            MeterAxis::Linear { min, max } if max - min >= WIDE_RANGE && value.fract() != 0.0 => {
+                format!("{value:.1}")
+            }
             MeterAxis::Linear { .. } => fmt(value),
         }
     }
@@ -1628,10 +1648,17 @@ impl MeterAxis {
             MeterAxis::Decibels { floor_db } => {
                 vec!["-INF".to_string(), format!("{floor_db:.1}")]
             }
-            MeterAxis::Linear { min, max } => vec![fmt(min), fmt(max)],
+            // the ends a hair inside, so each is written with its decimals
+            MeterAxis::Linear { min, max } => {
+                let hair = (max - min) * 1e-3;
+                vec![self.readout(min + hair), self.readout(max - hair)]
+            }
         }
     }
 }
+
+/// The span from which a plain range is read to one decimal.
+const WIDE_RANGE: f32 = 10.0;
 
 /// An amplitude in decibels below full scale; `-INF` reads as a very negative
 /// number rather than as one nothing can compare.
@@ -1777,10 +1804,10 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         let x = body.x + i as f32 * (column + m.divider_w);
         let cell = Rect::new(x, body.y, column, body.h);
         let (mesh, m, theme) = d.parts();
-        let mark = if view.axis.centred() {
-            0.0
-        } else {
+        let mark = if view.axis.peaks() {
             view.axis.fraction(ch.mark)
+        } else {
+            0.0
         };
         draw_column_from(
             mesh,
@@ -1813,7 +1840,7 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         } else {
             view.channels
                 .iter()
-                .fold(0.0f32, |acc, ch| acc.max(ch.level))
+                .fold(f32::NEG_INFINITY, |acc, ch| acc.max(ch.level))
         };
         let text = view.axis.readout(loudest);
         let (mesh, m, theme) = d.parts();
