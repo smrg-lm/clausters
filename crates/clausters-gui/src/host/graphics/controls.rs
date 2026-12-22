@@ -735,13 +735,20 @@ pub fn as_lone_symbol(caption: String, size: f32) -> Option<(String, f32)> {
 
 /// **The narrowest a button's caption is given**: a lone symbol at its
 /// smallest size ([`symbol_floor_size`]), any other caption cut to an
-/// ellipsis (`metrics::caption_floor`). No padding: a squeezed control gives
-/// that up first.
+/// ellipsis, in the medium face a button is written in ([`cut_w`]). No
+/// padding: a squeezed control gives that up first.
 pub fn caption_floor(caption: &str, size: f32, m: &Metrics) -> f32 {
     match lone_symbol(caption) {
         Some(_) => font::width(caption, symbol_floor_size(size, m)),
-        None => metrics::caption_floor(caption, size),
+        None => cut_w(caption, size).ceil(),
     }
+}
+
+/// **The narrowest a button's label is written in**: the label itself, or the
+/// ellipsis where that is narrower.
+fn cut_w(label: &str, size: f32) -> f32 {
+    let w = |text: &str| font::width_in(Family::UiMedium, text, size);
+    w(label).min(w("\u{2026}"))
 }
 
 /// **A button**, as the design system draws one: its box with the medium
@@ -845,7 +852,12 @@ fn button_face(
         0.0
     };
     let label_w = label.map_or(0.0, |l| font::width_in(Family::UiMedium, l, size));
-    let room = (face.w - 2.0 * m.pad.min(m.button_x)).max(0.0);
+    // the padding is given up before what the button says is: its icon and
+    // its label cut to an ellipsis are what its floor promises
+    let least = icon_w + gap + label.map_or(0.0, |l| cut_w(l, size));
+    let room = (face.w - 2.0 * m.pad.min(m.button_x))
+        .max(least.min(face.w))
+        .max(0.0);
     let full = icon_w + gap + label_w;
     // **An icon alone is centred whole**, as any lone symbol is, even where
     // it is wider than the room inside the box: cut to the room it stood
@@ -1701,6 +1713,26 @@ mod tests {
 
         let shorter = body_rect_at(cell(text - 2.0), false, m.text_scale, &m);
         assert_eq!((shorter.y, shorter.h), (10.0, text - 2.0));
+    }
+
+    /// **A button at its floor draws what it says**: a word cut to an
+    /// ellipsis, a symbol whole, an icon beside either. The padding is what
+    /// goes, not the face.
+    #[test]
+    fn a_button_at_its_floor_draws_its_face() {
+        let m = Metrics::default();
+        let theme = Theme::default();
+        let size = m.text_scale;
+        let drawn = |label: &str, w: f32| {
+            let mut mesh = Mesh::new();
+            let face = Rect::new(0.0, 0.0, w, m.control_h);
+            button_face(&mut mesh, Some(label), None, face, size, &m, theme.text);
+            !mesh.is_empty()
+        };
+        for label in ["Voice 1", "Entry", "S", "#", "II"] {
+            let floor = caption_floor(label, size, &m);
+            assert!(drawn(label, floor), "{label} at {floor}");
+        }
     }
 
     #[test]

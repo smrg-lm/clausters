@@ -116,11 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **Toolbar buttons are left blank in a narrow page**. At a width of 969 the
-  score editor's toolbar draws buttons with no face: the padding is taken
-  twice, in `caption_floor` and in `button_face`. **Test:** a button given its
-  floor draws its face.
-
 - ⬜ **The status line names a nested menu's entry by its verb**. An entry
   inside a submenu says `Toggle panel:mixer`, or an action's JSON, in place of
   its label: `of_event` (`clausters-gui/src/host/status.rs`) searches the top
