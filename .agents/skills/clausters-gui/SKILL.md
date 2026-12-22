@@ -148,6 +148,8 @@ The host is seen and driven by a script: `/gui_capture` writes a window's pictur
 5. **The page.** The same Rust drawn in a tab: the acceptance pages in `clients/web/tests` run headless under `./test.sh` (only when the web package changed), and `host.pointer`, `pressKey`, `typeText` and `capture` (into the page's storage) drive a canvas there as they drive a window.
 6. **The eye.** What is left after the rungs above, through the example that shows it; the user does it afterwards.
 
+These check a change whose effect is known. Looking for faults nobody has named, as a user would come upon them, is [[app-exploration]].
+
 What keeps it cheap and right:
 
 - **Declare a small window holding only what is under test.** Headless, a window is drawn at its declared `w`/`h` at a scale of one, so its device pixels are its logical ones: a point is computed from the layout, or found in a first capture and pointed at in the next.
