@@ -178,7 +178,7 @@ pub(crate) struct FrameInputs<'a> {
     pub(crate) clipboard: Option<&'a super::clipboard::Clip>,
     /// Whether the view this window's actions address holds a selection
     /// ([`super::Host::window_selected`]), for the tools that need one.
-    pub(crate) selected: Option<super::actions::Holding>,
+    pub(crate) selected: Option<super::widget::element::Holding>,
     /// **Where this window's popups float**, in its own pixels, when it is a
     /// pane of a dock ([`super::Host::floating_area`]): they are placed
     /// there and drawn into a batch of their own ([`Batches::float`]), which

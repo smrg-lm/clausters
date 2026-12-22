@@ -18,8 +18,10 @@ of thing* an entry is and *what it is related to*; the content, the decisions
 and the acceptance are read in the plan that owns it, and if the two disagree
 the plan wins and this file is stale, which is the normal way for it to be
 wrong. When what it holds is exhausted the file goes away; nothing is ever
-written here first, but for the faults found on 2026-12-22, which the user had
-written here whole ("Fixes", and the first entries of "Waiting on a decision").
+written here first, but for what was found on 2026-12-22 by driving the
+applications from a script, which the user had written here whole and in no
+plan: the first entries of "Waiting on a decision". One of them leaves with the
+commit that settles it. Their paths are under `crates/`.
 
 **The destination this order serves**, restated 2026-09-06 when the arrangement
 stopped being a projection: **the three classic applications over one document**
@@ -102,20 +104,6 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
-## Fixes
-
-Faults found on 2026-12-22 by driving the applications from a script, each
-confirmed in a fresh session. **These are the exception to this file's rule:
-they are written here whole and in no plan**, by the user's decision, with the
-cause and the test of each. A fixed one leaves this list, and its story goes in
-the commit that fixes it. Paths are under `crates/`.
-
-### They lose work or write something else
-
-### They keep something from being used
-
-### They mislead
-
 ## Tests and reviews pending
 
 - ⬜ **What the exploration of 2026-12-22 did not settle or reach**. Random
@@ -135,7 +123,7 @@ its plan; the plan is where its acceptance is read.
 
 ### Waiting on a decision
 
-Found with the faults above, and written here whole as they are:
+Found on 2026-12-22, and written here whole as they are:
 
 - ⬜ **One note written on a page makes its sequence notation**. With a roll and
   a page over one sequence, a note entered on the page gives that note a

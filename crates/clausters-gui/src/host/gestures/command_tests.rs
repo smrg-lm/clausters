@@ -1034,7 +1034,7 @@ fn a_menu_over_a_box_not_held_offers_its_verbs() {
         .expect("a box under the pointer");
     Gestures::default().context(&mut host, &ctx, at.0, at.1);
     assert!(enabled(&host, "split") && enabled(&host, "reverse"));
-    let track = crate::host::actions::Holding {
+    let track = crate::host::widget::element::Holding {
         track: true,
         ..Default::default()
     };

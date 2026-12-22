@@ -4,11 +4,12 @@
 use clausters_editing::verbs::{self, ActionKind, ActionState};
 
 use crate::host::Host;
-use crate::host::actions::{Holding, dialog_of, resolve};
+use crate::host::actions::{dialog_of, resolve};
 use crate::host::clipboard::Clip;
 use crate::host::keymap::Verb;
 use crate::host::menu::{Entry, EntryKind};
 use crate::host::widget::Widget;
+use crate::host::widget::element::Holding;
 
 impl Host {
     /// **Action `name` in window `def`, as it reads now**, or `None` when

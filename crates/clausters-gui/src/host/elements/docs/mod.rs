@@ -1729,8 +1729,8 @@ impl Element for DocsView {
         self.selected()
     }
 
-    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
-        Some(crate::host::actions::Holding::things(
+    fn holds_selection(&self) -> Option<crate::host::widget::element::Holding> {
+        Some(crate::host::widget::element::Holding::things(
             self.selected().is_some(),
         ))
     }

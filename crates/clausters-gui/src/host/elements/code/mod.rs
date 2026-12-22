@@ -1477,8 +1477,8 @@ impl Element for CodeView {
         self.code.selected().map(str::to_string)
     }
 
-    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
-        Some(crate::host::actions::Holding::things(
+    fn holds_selection(&self) -> Option<crate::host::widget::element::Holding> {
+        Some(crate::host::widget::element::Holding::things(
             self.code.selected().is_some(),
         ))
     }

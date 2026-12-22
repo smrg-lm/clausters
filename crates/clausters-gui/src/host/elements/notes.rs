@@ -1973,8 +1973,8 @@ impl Element for Notes {
     }
 
     /// What is held: an action over the selection reads it here first.
-    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
-        Some(crate::host::actions::Holding::things(
+    fn holds_selection(&self) -> Option<crate::host::widget::element::Holding> {
+        Some(crate::host::widget::element::Holding::things(
             !self.selected.is_empty(),
         ))
     }

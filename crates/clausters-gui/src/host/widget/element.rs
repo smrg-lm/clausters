@@ -1841,6 +1841,35 @@ impl Claim {
     }
 }
 
+/// **What a view holds that an action can act on**, as the hand left it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holding {
+    /// What it holds one by one: notes, boxes, a span of samples.
+    pub things: bool,
+    /// The area a sweep left over its rows: what a copy, a cut and a delete
+    /// act on with nothing held one by one.
+    pub area: bool,
+    /// A track in hand, which a delete removes.
+    pub track: bool,
+}
+
+impl Holding {
+    /// A view that holds things and nothing else, or none.
+    pub fn things(things: bool) -> Self {
+        Self {
+            things,
+            ..Self::default()
+        }
+    }
+
+    /// Whether there is something in it for action `name`.
+    pub fn serves(self, name: &str) -> bool {
+        self.things
+            || (self.area && matches!(name, "copy" | "cut" | "delete"))
+            || (self.track && name == "delete")
+    }
+}
+
 /// **What a control holds**, which the status bar says with its name
 /// while the pointer is over it: nothing (a button), a switch, a number or
 /// the option chosen ([`Element::held`]).
@@ -2618,7 +2647,7 @@ pub trait Element: fmt::Debug {
     /// the notes of a roll, the clips of a multitrack -- as the hand left it,
     /// before its owner hears of it. `None` for an element whose selection,
     /// if any, is a span of its navigation group, which is read there.
-    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
+    fn holds_selection(&self) -> Option<Holding> {
         None
     }
 
