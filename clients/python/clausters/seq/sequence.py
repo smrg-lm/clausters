@@ -142,7 +142,7 @@ class EventSequence:
         `clausters.seq.Timeline` iterates -- `events` is the events
         themselves."""
         for written in self.data().get("events", []):
-            yield float(written["at"]), Event(written.get("data") or {})
+            yield float(written["at"]), _event_of(written.get("data") or {})
 
     def duration(self) -> float:
         """Where the last event stops sounding, in beats."""
@@ -744,7 +744,7 @@ class SeqEvent:
     def event(self) -> Event:
         """The event's keys as a free `clausters.seq.Event` -- a copy, to play
         or to add elsewhere; changing it changes nothing here."""
-        return Event(self._written().get("data") or {})
+        return _event_of(self._written().get("data") or {})
 
     @property
     def automation(self) -> "SeqAutomation":
@@ -797,7 +797,8 @@ class SeqEvents:
         """**Add an event at** ``beat`` -- an `Event`, a dict of its keys, or
         another `SeqEvent`, whose keys are copied -- and answer the `SeqEvent`
         that is it. It goes after every event already at that beat."""
-        keys = event.event if isinstance(event, SeqEvent) else event
+        keys = (dict(event._written().get("data") or {})
+                if isinstance(event, SeqEvent) else event)
         answer = self._sequence._edit(
             {"intent": "add", "event": {"at": float(beat), "data": _keys(keys)}},
             "add an event")
@@ -1089,7 +1090,23 @@ def render_pattern(pattern, until=None) -> EventSequence:
 
 
 def _keys(event) -> dict:
-    """An event's keys as the document stores them."""
+    """An event's keys as the document stores them. A dict that says how long
+    it sounds (``sustain``) and no ``dur`` keeps none: the written length is
+    the caller's to state, and the default of an `Event` is a pattern's beat to
+    the next one."""
     if isinstance(event, Event):
         return event.keys_data()
-    return Event(event).keys_data() if isinstance(event, dict) else dict(event)
+    if not isinstance(event, dict):
+        return dict(event)
+    keys = Event(event).keys_data()
+    if "dur" not in event and event.get("sustain") is not None:
+        keys.pop("dur", None)
+    return keys
+
+
+def _event_of(data: dict) -> Event:
+    """A stored event as a free `Event`. One that states no written length is
+    written as long as it sounds, which its ``dur`` says here."""
+    if "dur" not in data and data.get("sustain") is not None:
+        data = {**data, "dur": data["sustain"]}
+    return Event(data)

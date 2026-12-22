@@ -466,12 +466,14 @@ const SPELLED: Record<string, string> = {
 /**
  * An event read back from keys the document stored, in the reference client's
  * spelling: each key this client spells otherwise ({@link SPELLED}) takes this
- * client's name.
+ * client's name. One that states no written length is written as long as it
+ * sounds, which its `dur` says here.
  *
  * @internal
  */
 export function eventOfKeys(data: Record<string, unknown>): Event {
     const props: EventProps = {};
+    if (data.dur === undefined && data.sustain != null) props.dur = data.sustain as number;
     const own = Object.fromEntries(Object.entries(SPELLED).map(([mine, theirs]) => [theirs, mine]));
     for (const [key, value] of Object.entries(data)) props[own[key] ?? key] = value;
     return new Event(props);

@@ -805,6 +805,35 @@ articulation verbatim — and not what the interpreter computed from it. The
 interpreter's note carries both for that reason: `sustain`, which is the
 performance, and `marks`, which is the page.
 
+## In MIDI mode a hand changes what a note sounds, and a written length is somebody's
+
+*Decided with the user, 2026-12-22.* What is written may differ from what
+sounds. The difference comes from the event patterns: `dur` is the time between
+attacks, which a pattern states and a page reads as the written length, and
+`sustain` is what sounds. In MIDI there is only the second, from the note on to
+the note off, and an edit made for a file format follows that format's rules.
+
+So **an edge dragged on a roll in MIDI mode changes `sustain` and nothing
+else**, and so does a cut there by monophonic editing. A pattern's quarter
+shortened to half a beat is a short quarter. What is written is changed in
+notation mode. This replaces the rule of 2026-11-09 by which a new length in
+MIDI mode dropped the written `value`. One case still moves `dur`: a note that
+monophonic editing makes start later, with its end kept, is nearer to the next
+attack by as much.
+
+**And a note holds a `dur` only where somebody wrote one.** A note drawn in
+MIDI mode, and one read from a MIDI file, hold `sustain` alone, and every
+reader of a written length takes what it sounds where none is stated
+(`events::reading::written_length`). They used to be given a `dur` that copied
+their `sustain`, which nothing told from a pattern's, so a last note drawn and
+then shortened was written as long as it had been. Moving `dur` along where the
+two were equal mended that and broke the pattern with a legato of 1, whose two
+lengths are equal because it was written so: the same gesture wrote an eighth
+and a rest there, and a quarter with a legato of 0.8.
+
+What it leaves: a sequence saved before this with the copy in it cannot be told
+from such a pattern, and its last note, shortened, is written as it was.
+
 ## Note entry is a mode, and an entry replaces
 
 The score editor's first way of writing was a press on blank paper that

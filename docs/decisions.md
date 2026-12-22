@@ -377,6 +377,7 @@ quoted title lands here, on the link to the entry.
 - [Note entry: the host names a place, and nothing more](decisions/notation.md#note-entry-the-host-names-a-place-and-nothing-more)
 - [What an event says about a page: three classes, and only one of them fits on a note](decisions/notation.md#what-an-event-says-about-a-page-three-classes-and-only-one-of-them-fits-on-a-note)
 - [A sustain reaches the page only where no symbol already says it](decisions/notation.md#a-sustain-reaches-the-page-only-where-no-symbol-already-says-it)
+- [In MIDI mode a hand changes what a note sounds, and a written length is somebody's](decisions/notation.md#in-midi-mode-a-hand-changes-what-a-note-sounds-and-a-written-length-is-somebodys)
 - [Note entry is a mode, and an entry replaces](decisions/notation.md#note-entry-is-a-mode-and-an-entry-replaces)
 - [A page break is honoured by laying the score out twice](decisions/notation.md#a-page-break-is-honoured-by-laying-the-score-out-twice)
 - [What a page writes is what it plays, and the cursor follows the reading](decisions/notation.md#what-a-page-writes-is-what-it-plays-and-the-cursor-follows-the-reading)

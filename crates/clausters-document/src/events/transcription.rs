@@ -394,12 +394,7 @@ pub fn read(
             let midi = render::pitch_of(&keys)
                 .midinote(&render::scale_of(&keys))
                 .round() as i32;
-            // its written length: its `dur`, else how long it is held, else
-            // the beat an event that says neither lasts
-            let len = ["dur", "sustain"]
-                .iter()
-                .find_map(|key| keys.get(*key).and_then(Value::as_f64))
-                .unwrap_or(1.0);
+            let len = super::reading::written_length(&keys);
             Some(Heard {
                 event: event.id,
                 at: event.at.0 / beat_unit as f64,

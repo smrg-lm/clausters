@@ -1008,9 +1008,11 @@ export class SeqEvents {
      * beat.
      */
     add(beat: number, event: Event | EventProps | SeqEvent): SeqEvent {
-        const keys = event instanceof SeqEvent ? event.event : event;
+        const copied = event instanceof SeqEvent;
+        const keys = keysOf(copied ? event.event : event);
+        if (copied && !event.has("dur") && event.has("sustain")) delete keys.dur;
         const answer = this.#sequence.edit(
-            { intent: "add", event: { at: Number(beat), data: keysOf(keys) } },
+            { intent: "add", event: { at: Number(beat), data: keys } },
             "add an event",
         );
         return this.#sequence.eventOf(Number(answer.id));
@@ -1358,9 +1360,17 @@ export function renderPattern(
     );
 }
 
-/** An event's keys as the document stores them. */
+/**
+ * An event's keys as the document stores them. An object that says how long it
+ * sounds (`sustain`) and no `dur` keeps none: the written length is the
+ * caller's to state, and the default of an `Event` is a pattern's beat to the
+ * next one.
+ */
 function keysOf(event: Event | EventProps): Record<string, unknown> {
-    return (event instanceof Event ? event : new Event(event)).keysData();
+    if (event instanceof Event) return event.keysData();
+    const keys = new Event(event).keysData();
+    if (event.dur === undefined && event.sustain != null) delete keys.dur;
+    return keys;
 }
 
 /**

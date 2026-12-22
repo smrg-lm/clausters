@@ -697,8 +697,7 @@ pub fn from_midi(bytes: &[u8]) -> Map<String, Value> {
 
 /// MIDI messages in beats as the events they play: a note-on and the note-off
 /// that closes it (the earliest one open on that channel and key) become one
-/// note -- `midinote`, `velocity`, `sustain` and `dur` (its length, both), and
-/// `channel` when it is not 0;
+/// note -- `midinote`, `velocity`, `sustain`, and `channel` when it is not 0;
 /// every other message becomes the `midi` event [`from_midi`] reads. A note
 /// still open when the messages end sounds to the last of them, and a note-off
 /// with nothing open is dropped. The answer is in the order of the events'
@@ -710,12 +709,11 @@ pub fn from_midi_messages(messages: &[(f64, Vec<u8>)]) -> Vec<(f64, Map<String, 
     let mut open: std::collections::HashMap<(u8, u8), std::collections::VecDeque<(usize, f64)>> =
         std::collections::HashMap::new();
     let mut out: Vec<(f64, Map<String, Value>)> = Vec::new();
-    // A note read off the wire is written for as long as it sounds: `dur` is
-    // what a page engraves it as, `sustain` what plays.
+    // MIDI says how long a note sounds and nothing of how it is written, so it
+    // holds no `dur`: a page writes it from what sounds.
     let close = |out: &mut Vec<(f64, Map<String, Value>)>, index: usize, from: f64, to: f64| {
         let length: Value = (to - from).max(0.0).into();
-        out[index].1.insert("sustain".into(), length.clone());
-        out[index].1.insert("dur".into(), length);
+        out[index].1.insert("sustain".into(), length);
     };
     for (at, bytes) in messages {
         let note = if bytes.len() == 3 {

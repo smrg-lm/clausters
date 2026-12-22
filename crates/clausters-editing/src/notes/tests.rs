@@ -544,46 +544,70 @@ fn a_monophonic_gesture_shortens_what_it_covers_in_its_line() {
     assert_eq!(covered.events.len(), 3);
 }
 
-/// **A note shortened by the hand is written as long as it sounds**: the last
-/// one of a line has no next note to cut it on the page, so a `dur` left
-/// behind draws it as long as it was. A `dur` that never was the length it
-/// sounded stays.
+/// **A hand on the roll in MIDI mode changes what a note sounds and not what
+/// is written**, whatever the two lengths were: a `dur` a pattern stated stays
+/// where the note held it all, less of it or more. A note drawn there holds no
+/// `dur`, since nobody wrote one, and shortened it still holds none, so a page
+/// writes it from what it sounds.
 #[test]
-fn the_written_length_follows_the_one_a_hand_gives() {
-    let s = EventSequence::new(vec![
+fn a_hand_in_midi_mode_changes_the_sounding_length_alone() {
+    let mut s = EventSequence::new(vec![
         Event::new(0.0, json!({"midinote": 60, "sustain": 1.0, "dur": 1.0})),
-        Event::new(1.0, json!({"midinote": 62, "sustain": 2.0, "dur": 2.0})),
-        Event::new(4.0, json!({"midinote": 64, "sustain": 0.5, "dur": 1.0})),
+        Event::new(1.0, json!({"midinote": 62, "sustain": 0.8, "dur": 1.0})),
+        Event::new(2.0, json!({"midinote": 64, "sustain": 1.1, "dur": 1.0})),
     ]);
-    let p = project(
-        &s,
-        &YDomain::midi(),
-        &Axis::constant(1.0),
-        &Editing::default(),
+    // a note drawn, two beats long
+    let drawn = |s: &EventSequence| {
+        let p = project(
+            s,
+            &YDomain::midi(),
+            &Axis::constant(1.0),
+            &Editing::default(),
+        );
+        p.note_ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (*id, p.notes[i * 5..i * 5 + 5].to_vec()))
+            .collect::<Vec<_>>()
+    };
+    let report = |notes: &[(u64, Vec<f64>)], length: Option<f64>| {
+        let mut values = Vec::new();
+        for (id, q) in notes {
+            values.extend([
+                json!(id),
+                json!(q[0]),
+                json!(length.unwrap_or(q[1])),
+                json!(q[2]),
+                json!(q[3]),
+                json!(q[4]),
+            ]);
+        }
+        values
+    };
+    let mut values = report(&drawn(&s), None);
+    values.extend([0.0, 3.0, 2.0, 67.0, 100.0, 0.0].map(|v| json!(v)));
+    values[18] = json!(0);
+    s = reported(&s, &values, &Editing::default());
+    let lengths = |s: &EventSequence| -> Vec<(f64, Option<f64>)> {
+        s.events
+            .iter()
+            .map(|e| {
+                let keys = e.keys();
+                (
+                    render::sustain_of(keys),
+                    keys.get("dur").and_then(Value::as_f64),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(lengths(&s)[3], (2.0, None), "nobody wrote its length");
+
+    let after = reported(&s, &report(&drawn(&s), Some(0.5)), &Editing::default());
+    let written = Some(1.0);
+    assert_eq!(
+        lengths(&after),
+        [(0.5, written), (0.5, written), (0.5, written), (0.5, None)]
     );
-    let mut values = Vec::new();
-    for (i, id) in p.note_ids.iter().enumerate() {
-        let q = &p.notes[i * 5..i * 5 + 5];
-        let dur = [1.0, 1.0, 0.25][i];
-        values.extend([
-            json!(id),
-            json!(q[0]),
-            json!(dur),
-            json!(q[2]),
-            json!(q[3]),
-            json!(q[4]),
-        ]);
-    }
-    let after = reported(&s, &values, &Editing::default());
-    let lengths: Vec<(f64, f64)> = after
-        .events
-        .iter()
-        .map(|e| {
-            let keys = e.keys();
-            (render::sustain_of(keys), keys["dur"].as_f64().unwrap())
-        })
-        .collect();
-    assert_eq!(lengths, [(1.0, 1.0), (1.0, 1.0), (0.25, 1.0)]);
 }
 
 /// **A join is drawn as a link**, and `join` and `unjoin` are the sequence's

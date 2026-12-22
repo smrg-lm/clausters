@@ -41,6 +41,7 @@ use serde_json::{Map, Value, json};
 
 use clausters_core::events::event::render::{self, Type};
 
+use super::reading::written_length;
 use super::{CurveKind, Event, EventSequence, MidiSpec};
 
 /// How near two beats are to be the same onset.
@@ -68,7 +69,7 @@ pub fn read(event: &Event, key: &str) -> Value {
     match key {
         "at" => return json!(event.at.0),
         "id" => return json!(event.id),
-        "dur" => return json!(length_of(keys).0),
+        "dur" => return json!(written_length(keys)),
         _ => {}
     }
     if Type::of(keys) != Type::Note {
@@ -82,13 +83,6 @@ pub fn read(event: &Event, key: &str) -> Value {
         "sustain" => json!(render::sustain_of(keys)),
         _ => held(),
     }
-}
-
-/// An event's written length in beats -- its `dur`, a beat where it states
-/// none -- and how long it sounds.
-fn length_of(keys: &Map<String, Value>) -> (f64, f64) {
-    let dur = keys.get("dur").and_then(Value::as_f64).unwrap_or(1.0);
-    (dur, render::sustain_of(keys))
 }
 
 /// **The sequence as rows**: one per event, in the events' order, each the
@@ -141,7 +135,7 @@ pub fn line(sequence: &EventSequence, keys: &[String]) -> Vec<Vec<Value>> {
         // than the next row starts.
         let own = group
             .iter()
-            .map(|event| length_of(event.keys()).0)
+            .map(|event| written_length(event.keys()))
             .fold(0.0, f64::max);
         let next = groups.get(i + 1).map(|g| g[0].at.0);
         let dur = next.map_or(own, |next| own.min(next - at));
@@ -527,6 +521,21 @@ mod tests {
 
     fn sequence(events: Value) -> EventSequence {
         serde_json::from_value(json!({ "events": events })).expect("a sequence")
+    }
+
+    /// A note that states no written length is as long as it sounds, not a
+    /// beat.
+    #[test]
+    fn a_note_with_no_written_length_is_a_row_as_long_as_it_sounds() {
+        let seq = sequence(json!([
+            {"at": 0.0, "data": {"midinote": 60, "sustain": 2.0}},
+            {"at": 2.0, "data": {"midinote": 62, "sustain": 0.5, "dur": 1.0}},
+            {"at": 3.0, "data": {"midinote": 64}},
+        ]));
+        assert_eq!(
+            rows(&seq, &keys(&["dur"])),
+            [[json!(2.0)], [json!(1.0)], [json!(1.0)]]
+        );
     }
 
     #[test]

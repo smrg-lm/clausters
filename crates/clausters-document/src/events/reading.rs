@@ -92,6 +92,17 @@ impl Transcription {
     }
 }
 
+/// **How long a note is written, in beats**: its `dur`, which a pattern or a
+/// page stated. A note that states none was drawn or played and is written
+/// from what it sounds, its `sustain`; one that states neither lasts a beat.
+#[must_use]
+pub fn written_length(keys: &Map<String, Value>) -> f64 {
+    ["dur", "sustain"]
+        .iter()
+        .find_map(|key| keys.get(*key).and_then(Value::as_f64))
+        .unwrap_or(1.0)
+}
+
 /// **The written value of `beats`**, in whole notes, as `[n, d]`, counted in
 /// `beat_unit` beats a whole note -- `None` where no written value is that
 /// long (a plain or dotted value, or a tuplet's of 3, 5, 6 or 7).

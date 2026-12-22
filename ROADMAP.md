@@ -105,41 +105,10 @@ number, so one coming or going moves none of the others.
 ## Fixes
 
 Faults found on 2026-12-22 by driving the applications from a script, each
-confirmed in a fresh session, and the change of rule the user decided that day,
-which is taken first. **These are the exception to this file's rule: they are
-written here whole and in no plan**, by the user's decision, with the cause and
-the test of each. A fixed one leaves this list, and its story goes in the
-commit that fixes it. Paths are under `crates/`.
-
-### Taken first, the two in one change
-
-- ⬜ **In MIDI mode a hand changes what a note sounds, and only that**
-  *(2026-12-22, decided by the user)*. What is written may differ from what
-  sounds: `dur` is the written length, the time between attacks that a pattern
-  states, and `sustain` is what sounds, which in MIDI ends at the note off. An
-  edge dragged on a roll in MIDI mode, and a note cut there by monophonic
-  editing, change `sustain` alone; what is written is changed in notation mode,
-  and an edit made for a file format follows that format's rules. Today
-  `set_sounding` (`clausters-editing/src/notes.rs`) moves `dur` too where the
-  two were equal, so shortening a quarter of a pattern writes an eighth and a
-  rest with a legato of 1 and stays a quarter with 0.8 or 1.1. **What it
-  takes:** the rule in `set_sounding` and in its test, the roll's table in
-  `docs/app-behavior.md`, and the decision in `docs/decisions/notation.md`. It
-  lands with the entry after this one, without which a last note drawn and then
-  shortened is written as long as it was.
-
-- ⬜ **A note holds a written length only where one was written** *(2026-12-22,
-  decided by the user)*. A note drawn on the roll in MIDI mode and a note read
-  from a MIDI clip (`clausters-document/src/events/midi.rs`) are given a `dur`
-  that copies their `sustain`, and nothing tells it from one a pattern stated.
-  They hold `sustain` alone, and the page, which already reads `sustain` where
-  there is no `dur`, writes them from what sounds. **What it takes:** every
-  reader that takes a missing `dur` for a beat: the list of events
-  (`length_of`, `clausters-document/src/events/rows.rs`) and the `Event` of
-  both clients, whose default of 1 reaches a page written from pairs of a beat
-  and an event. **What it leaves:** a sequence saved before with the two equal
-  still holds the copy, and its last note, shortened, is written as long as it
-  was; no reading tells those from a pattern with a legato of 1.
+confirmed in a fresh session. **These are the exception to this file's rule:
+they are written here whole and in no plan**, by the user's decision, with the
+cause and the test of each. A fixed one leaves this list, and its story goes in
+the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 

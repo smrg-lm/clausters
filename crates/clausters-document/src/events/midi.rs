@@ -793,8 +793,7 @@ pub(super) fn read_ump(packets: &[(f64, Vec<u32>)]) -> (Vec<Event>, Vec<Automati
                     spans[note].3 = *at;
                     let length = json!((*at - spans[note].2).max(0.0));
                     if let Some(keys) = events[note].data.0.as_object_mut() {
-                        keys.insert("sustain".into(), length.clone());
-                        keys.insert("dur".into(), length);
+                        keys.insert("sustain".into(), length);
                     }
                 }
             }
@@ -814,8 +813,7 @@ pub(super) fn read_ump(packets: &[(f64, Vec<u32>)]) -> (Vec<Event>, Vec<Automati
         for note in queue {
             let length = json!((end - spans[note].2).max(0.0));
             if let Some(keys) = events[note].data.0.as_object_mut() {
-                keys.insert("sustain".into(), length.clone());
-                keys.insert("dur".into(), length);
+                keys.insert("sustain".into(), length);
             }
         }
     }

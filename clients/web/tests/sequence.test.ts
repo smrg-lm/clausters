@@ -166,6 +166,29 @@ test("a refused edit says why", () => {
     assert.throws(() => seq.events.item(0).automation.add({ bend: true }, { points: [[0.0, 0.0]] }), /MIDI 1\.0/);
 });
 
+test("a note holds a written length only where one was written", () => {
+    const seq = new EventSequence([
+        [0.0, { midinote: 60, sustain: 0.5 }],
+        [1.0, { midinote: 62, sustain: 0.5, dur: 1.0 }],
+        [2.0, { midinote: 64 }],
+    ]);
+    assert.deepEqual(
+        [...seq.events].map((e) => e.get("dur")),
+        [undefined, 1.0, 1.0],
+    );
+    // read as a free event it is written as long as it sounds
+    assert.deepEqual(
+        [...seq].map(([, e]) => e.get("dur")),
+        [0.5, 1.0, 1.0],
+    );
+    assert.deepEqual(seq.toRows(["dur"]), [[0.5], [1.0], [1.0]]);
+    // and a copy of it states no more than it did
+    assert.equal(seq.events.add(3.0, seq.events.item(0)).has("dur"), false);
+    // a MIDI file says how long a note sounds, and no written length
+    const back = EventSequence.fromSmf(seq.toSmf(96));
+    assert.ok([...back.events].every((e) => !e.has("dur")));
+});
+
 test("a sequence goes to a MIDI file and back", () => {
     const seq = new EventSequence([
         [0.0, new Event({ midinote: 60, velocity: 100, sustain: 1.0 })],
@@ -377,7 +400,7 @@ test("a sequence's curves go to a MIDI file and back", () => {
 const OWN_FILE =
     '{"format":5,"metadata":{"application":"notes"},"sequence":{"automation":[{"i' +
     'd":2,"points":[{"at":0,"value":0.5},{"at":2,"value":1}],"target":{"control":' +
-    '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"dur":1,"has_' +
+    '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"has_' +
     'gate":false,"instrument":"pluck","legato":0.8,"midinote":60,"octave":5,"pan"' +
     ':-0.25,"root":0,"scale":[0,2,4,5,7,9,11],"stretch":1,"sustain":1,"target":0,' +
     '"type":"note"},"id":1}],"next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}';

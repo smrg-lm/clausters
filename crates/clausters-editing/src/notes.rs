@@ -1372,7 +1372,9 @@ fn notes(
                     render::set_key(&mut keys, &domain.key, json!(y));
                 }
                 if !same(render::sustain_of(&keys), length) {
-                    set_sounding(&mut keys, length);
+                    // what it sounds, and not what is written: a `dur` is a
+                    // pattern's or a page's to state
+                    render::set_key(&mut keys, "sustain", json!(length));
                 }
                 if render::level_of(&keys).velocity() != velocity {
                     // The velocity joins the keys the event holds, so the
@@ -1404,7 +1406,7 @@ fn notes(
             None => {
                 let mut keys = Map::new();
                 keys.insert(domain.key.clone(), json!(y));
-                keys.insert("dur".into(), json!(length));
+                // nobody wrote a length: it holds what it sounds
                 keys.insert("sustain".into(), json!(length));
                 keys.insert("velocity".into(), json!(velocity));
                 keys.insert("amp".into(), json!(amp_of_velocity(velocity)));
@@ -1501,24 +1503,6 @@ fn pitch_lines(
         .collect()
 }
 
-/// **A note made to sound `length` beats**, by a hand on the roll. Its written
-/// length (`dur`) goes with it where it was the length it sounded, or where a
-/// written `value` said it, since the page reads the note it plays: left
-/// behind, a last note, which no other one cuts, is written as long as it was.
-/// A `dur` that was another length is the line's -- a note held short of the
-/// next -- and stays.
-fn set_sounding(keys: &mut Map<String, Value>, length: f64) {
-    let valued = keys.remove("value").is_some();
-    let sounded = keys
-        .get("dur")
-        .and_then(Value::as_f64)
-        .is_some_and(|dur| same(dur, render::sustain_of(keys)));
-    render::set_key(keys, "sustain", json!(length));
-    if valued || sounded {
-        keys.insert("dur".into(), json!(length));
-    }
-}
-
 /// **One note at a time in each line**, after a gesture: every note the
 /// gesture changed or made wins over the notes of its line it covers. One it
 /// starts inside is shortened to end where it starts; one that starts inside
@@ -1553,7 +1537,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
                 keys.insert("value".into(), value);
             }
         } else {
-            set_sounding(keys, to);
+            render::set_key(keys, "sustain", json!(to));
         }
     };
     let held: HashMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
@@ -1588,7 +1572,9 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
                 }
                 // it starts inside the edited one: it starts where that ends
                 if !written && let Some(dur) = keys.get("dur").and_then(Value::as_f64) {
+                    // starting later it is written shorter, as no value it stated
                     keys.insert("dur".into(), json!((dur - (end - os)).max(oe - end)));
+                    keys.remove("value");
                 }
                 shorten(&mut keys, oe - end);
                 events[o].at = Beat(end);

@@ -146,6 +146,21 @@ def test_a_refused_edit_says_why():
         seq.events[0].automation.add({"bend": True}, [(0.0, 0.0)])
 
 
+def test_a_note_holds_a_written_length_only_where_one_was_written():
+    seq = EventSequence([(0.0, {"midinote": 60, "sustain": 0.5}),
+                         (1.0, {"midinote": 62, "sustain": 0.5, "dur": 1.0}),
+                         (2.0, {"midinote": 64})])
+    assert [e.get("dur") for e in seq.events] == [None, 1.0, 1.0]
+    # read as a free event it is written as long as it sounds
+    assert [e["dur"] for _, e in seq] == [0.5, 1.0, 1.0]
+    assert seq.to_rows("dur") == [(0.5,), (1.0,), (1.0,)]
+    # and a copy of it states no more than it did
+    assert "dur" not in seq.events.add(3.0, seq.events[0])
+    # a MIDI file says how long a note sounds, and no written length
+    back = EventSequence.from_smf(seq.to_smf(ppq=96))
+    assert all("dur" not in e for e in back.events)
+
+
 def test_a_sequence_goes_to_a_midi_file_and_back():
     seq = EventSequence([(0.0, Event(midinote=60, velocity=100, sustain=1.0)),
                          (1.5, Event(midinote=64, velocity=80, sustain=0.5, channel=2))],
@@ -344,7 +359,7 @@ def test_a_sequences_curves_go_to_a_midi_file_and_back():
 OWN_FILE = (
     '{"format":5,"metadata":{"application":"notes"},"sequence":{"automation":[{"i'
     'd":2,"points":[{"at":0,"value":0.5},{"at":2,"value":1}],"target":{"control":'
-    '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"dur":1,"has_'
+    '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"has_'
     'gate":false,"instrument":"pluck","legato":0.8,"midinote":60,"octave":5,"pan"'
     ':-0.25,"root":0,"scale":[0,2,4,5,7,9,11],"stretch":1,"sustain":1,"target":0,'
     '"type":"note"},"id":1}],"next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}'
