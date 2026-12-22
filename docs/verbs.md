@@ -309,6 +309,7 @@ The verdict is one of three:
 | `notes` | `convert_midi1` | `NotesEditor.to_midi` | `NotesEditor.toMidi` | **api** — `to_midi("1.0")` answers the copy |
 | `notes` | `convert_mpe` | `NotesEditor.to_midi` | `NotesEditor.toMidi` | **api** — `to_midi("mpe")` |
 | `notes` | `convert_midi2` | `NotesEditor.to_midi` | `NotesEditor.toMidi` | **api** — `to_midi("2.0")` |
+| `notes` | `convert_events` | `NotesEditor.to_events` | `NotesEditor.toEvents` | **api** — answers the copy |
 | `notes` | `show_system` | `NotesEditor.scope` | `NotesEditor.scope` | **api** — `scope = "system"`; on the web `setScope("system")` |
 | `notes` | `show_part` | `NotesEditor.scope` | `NotesEditor.scope` | **api** — `scope = ("part", n)` |
 | `notes` | `show_staff` | `NotesEditor.scope` | `NotesEditor.scope` | **api** — `scope = ("staff", n)` |

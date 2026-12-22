@@ -403,4 +403,7 @@ test("a roll's conversions are copies, and the sequence it edits stays", () => {
     assert.equal(midi.format, "2.0");
     assert.equal(page.format, "notation", "the page is as it was");
     assert.equal(editor.toMidi("mpe").format, "mpe");
+    assert.equal(midi.asEvents().format, "events");
+    assert.equal(page.asEvents().format, "events");
+    assert.equal(editor.toEvents().format, "events");
 });

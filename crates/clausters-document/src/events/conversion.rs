@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn a_take_converted_is_its_page_and_keeps_what_plays_it() {
         let mut seq = take();
-        assert!(!seq.written_as_notation());
+        assert!(!seq.page);
         let before = seq.clone();
         seq.edit(EventsIntent::ToNotation {
             reading: Some(json!({"meter": "3/4", "division": 8})),
@@ -298,7 +298,7 @@ mod tests {
             interpretation: None,
         })
         .unwrap();
-        assert!(seq.written_as_notation());
+        assert!(seq.page);
         let at: Vec<f64> = seq.events.iter().map(|e| e.at.0).collect();
         assert_eq!(at, vec![0.0, 1.0, 2.0], "where they are written");
         let first = seq.events[0].keys();

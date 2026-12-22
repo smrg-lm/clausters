@@ -651,6 +651,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
                 "convert_midi1",
                 "convert_mpe",
                 "convert_midi2",
+                "convert_events",
             ]
             .map(|v| entry(app, v))
             .to_vec(),

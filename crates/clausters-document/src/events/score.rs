@@ -348,6 +348,7 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     let mut sequence = EventSequence {
         next_id: events.len() as u64,
         events,
+        page: true,
         automation: lanes,
         midi: None,
         notation: Some(Value::Object(notation)),

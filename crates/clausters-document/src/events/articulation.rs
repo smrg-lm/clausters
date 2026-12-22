@@ -487,11 +487,11 @@ fn holds_one_pitch(sequence: &EventSequence, from: u64, into: u64) -> bool {
     b.at.0 > a.at.0 && (x - y).abs() < SAME_PITCH
 }
 
-/// How far a note reaches: its written length where it is written, else
-/// what it sounds.
-fn reach(keys: &Map<String, Value>) -> f64 {
+/// How far a note reaches: its written length on a page, else what it
+/// sounds.
+fn reach(page: bool, keys: &Map<String, Value>) -> f64 {
     let sounds = render::sustain_of(keys).max(0.0);
-    if keys.contains_key("value") {
+    if page {
         keys.get("dur").and_then(Value::as_f64).unwrap_or(sounds)
     } else {
         sounds
@@ -503,7 +503,7 @@ fn touches(sequence: &EventSequence, from: u64, into: u64) -> bool {
     let (Some(a), Some(b)) = (sequence.get(from), sequence.get(into)) else {
         return false;
     };
-    b.at.0 <= a.at.0 + reach(a.keys()) + SAME_PITCH
+    b.at.0 <= a.at.0 + reach(sequence.page, a.keys()) + SAME_PITCH
 }
 
 /// **`into` made part of `from`**, the note before it at its own pitch (the
@@ -528,17 +528,15 @@ fn hold_on(sequence: &mut EventSequence, from: u64, into: u64, beat_unit: i64) {
     let sounds = render::sustain_of(theirs).max(0.0);
     let mut keys = sequence.events[a].keys().clone();
     let ends = render::sustain_of(&keys).max(0.0);
+    let valued = keys.remove("value").is_some();
     if keys.contains_key("dur") {
         let dur = theirs.get("dur").and_then(Value::as_f64).unwrap_or(sounds);
         keys.insert("dur".into(), json!(offset + dur));
-        if keys.contains_key("value") {
-            match super::reading::written_value(offset + dur, beat_unit) {
-                Some(value) => keys.insert("value".into(), value),
-                None => keys.remove("value"),
-            };
+        if valued && let Some(value) = super::reading::written_value(offset + dur, beat_unit) {
+            keys.insert("value".into(), value);
         }
     }
-    render::set_key(&mut keys, "sustain", json!(offset + sounds));
+    sequence.sound_for(&mut keys, offset + sounds);
     sequence.events[a].data = crate::Opaque(Value::Object(keys));
     let mut second = gone.automation;
     let mine = std::mem::take(&mut sequence.events[a].automation);
@@ -750,6 +748,7 @@ mod tests {
     /// The same line written as notation: a staff, a voice, written values.
     fn written_line() -> EventSequence {
         let mut sequence = played();
+        sequence.page = true;
         for event in &mut sequence.events {
             let mut keys = event.keys().clone();
             keys.insert("staff".into(), json!(0));

@@ -137,6 +137,7 @@ mod editing_a_structure_the_crate_can_hold {
             edited.state,
             Opaque(serde_json::json!({
                 "events": [{"id": 1, "at": 0.0}, {"id": 2, "at": 2.0}],
+                "format": "events",
                 "next_id": 2,
             }))
         );

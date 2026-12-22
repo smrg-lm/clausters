@@ -291,10 +291,10 @@ export class EventSequence {
     /**
      * Writes the sequence for `spec` -- `"1.0"`, `"mpe"`, `"2.0"` or `null` --
      * an edit. An MPE zone is the lower one (master channel 1) unless
-     * `upper`, with `members` member channels. MIDI has no join, so a sequence
-     * not written as a page holds its joins as MIDI does: a join into the same
-     * pitch is one note and any other an attack. Throws when a curve the
-     * sequence holds has no spelling in that spec.
+     * `upper`, with `members` member channels. A sequence for the server is
+     * then written in MIDI, which holds a note's `sustain` and no `dur`, and no
+     * join: a join into the same pitch is one note and any other an attack.
+     * Throws when a curve the sequence holds has no spelling in that spec.
      */
     setMidi(spec: string | null, { upper = false, members = 15 }: { upper?: boolean; members?: number } = {}): void {
         const written = spec === "mpe" ? { mpe: { upper, members: Math.trunc(members) } } : spec;
@@ -443,13 +443,17 @@ export class EventSequence {
     }
 
     /**
-     * **What the sequence is written as**: `"notation"` when it is written as
-     * a page (its notes say their written values, or its `notation` section
-     * its grid), else the MIDI spec it is written for -- `"1.0"`, `"mpe"` or
-     * `"2.0"` -- or `"events"` for a sequence for the server, which states
-     * none. A roll edits a sequence in the mode its format allows; going to
-     * another format is a conversion into a copy ({@link EventSequence.notated},
-     * {@link EventSequence.asMidi}).
+     * **The format the sequence states**: `"notation"` for a page, the MIDI
+     * spec it is written for -- `"1.0"`, `"mpe"` or `"2.0"` -- or `"events"`
+     * for a sequence of events for the server, which is what a pattern renders.
+     * It is written in its data and no edit changes it; data that states none
+     * is a page where its notes say their written `value`. **A format says
+     * which of a note's two lengths it holds**: `dur`, the written one, the
+     * time from an attack to the next, and `sustain`, what sounds. A page and a
+     * sequence for the server hold both, and MIDI `sustain` alone. A roll edits
+     * a sequence in the mode its format allows; going to another format is a
+     * conversion into a copy ({@link EventSequence.notated},
+     * {@link EventSequence.asMidi}, {@link EventSequence.asEvents}).
      */
     get format(): string {
         return String(this.call("format").format);
@@ -459,7 +463,8 @@ export class EventSequence {
      * **A copy of the sequence as its performance, written for `spec`** --
      * `"1.0"`, `"mpe"` or `"2.0"`, an MPE zone the lower one unless `upper`,
      * with `members` member channels: every notation key of its events and
-     * its `notation` section left out, and what sounds kept. MIDI has no join:
+     * its `notation` section left out, and what sounds kept: a note's length is
+     * its `sustain`, stated where its `dur` said it. MIDI has no join:
      * a join into the same pitch is one note and any other an attack. This
      * sequence is not changed. Throws when a curve it holds has no spelling in
      * that spec.
@@ -467,6 +472,17 @@ export class EventSequence {
     asMidi(spec = "1.0", { upper = false, members = 15 }: { upper?: boolean; members?: number } = {}): EventSequence {
         const written = spec === "mpe" ? { mpe: { upper, members: Math.trunc(members) } } : spec;
         return EventSequence.fromData(this.call("asmidi", { midi: written }).sequence);
+    }
+
+    /**
+     * **A copy of the sequence as its performance for the server**: a page's
+     * notation left out as {@link EventSequence.asMidi} leaves it, no MIDI spec
+     * stated, and both lengths of each note kept, `dur` and `sustain`, with its
+     * joins and its curves. A note from MIDI states no `dur`, and gets none.
+     * This sequence is not changed.
+     */
+    asEvents(): EventSequence {
+        return EventSequence.fromData(this.call("asevents").sequence);
     }
 
     /**

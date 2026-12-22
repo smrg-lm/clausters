@@ -194,9 +194,10 @@ class EventSequence:
     def set_midi(self, spec: "str | None", *, upper: bool = False, members: int = 15) -> None:
         """Write the sequence for ``spec`` -- ``"1.0"``, ``"mpe"``, ``"2.0"`` or
         ``None`` -- an edit. An MPE zone is the lower one (master channel 1)
-        unless ``upper``, with ``members`` member channels. MIDI has no join,
-        so a sequence not written as a page holds its joins as MIDI does: a
-        join into the same pitch is one note and any other an attack.
+        unless ``upper``, with ``members`` member channels. A sequence for
+        the server is then written in MIDI, which holds a note's ``sustain``
+        and no ``dur``, and no join: a join into the same pitch is one note
+        and any other an attack.
         `ValueError` when a curve the sequence holds has no spelling in that
         spec."""
         if spec == "mpe":
@@ -331,13 +332,17 @@ class EventSequence:
 
     @property
     def format(self) -> str:
-        """**What the sequence is written as**: ``"notation"`` when it is
-        written as a page (its notes say their written values, or its
-        ``notation`` section its grid), else the MIDI spec it is written for
-        -- ``"1.0"``, ``"mpe"`` or ``"2.0"`` -- or ``"events"`` for a sequence
-        for the server, which states none. A roll edits a sequence in the mode
+        """**The format the sequence states**: ``"notation"`` for a page, the
+        MIDI spec it is written for -- ``"1.0"``, ``"mpe"`` or ``"2.0"`` -- or
+        ``"events"`` for a sequence of events for the server, which is what a
+        pattern renders. It is written in its `data` and no edit changes it;
+        data that states none is a page where its notes say their written
+        ``value``. **A format says which of a note's two lengths it holds**:
+        ``dur``, the written one, the time from an attack to the next, and
+        ``sustain``, what sounds. A page and a sequence for the server hold
+        both, and MIDI ``sustain`` alone. A roll edits a sequence in the mode
         its format allows; going to another format is a conversion into a
-        copy (`notated`, `as_midi`)."""
+        copy (`notated`, `as_midi`, `as_events`)."""
         return str(self._seq.call("format")["format"])
 
     def as_midi(self, spec: str = "1.0", *, upper: bool = False,
@@ -346,11 +351,20 @@ class EventSequence:
         ``spec``** -- ``"1.0"``, ``"mpe"`` or ``"2.0"``, an MPE zone the lower
         one unless ``upper``, with ``members`` member channels: every notation
         key of its events and its ``notation`` section left out, and what
-        sounds kept. MIDI has no join: a join into the same pitch is one note
+        sounds kept: a note's length is its ``sustain``, stated where its
+        ``dur`` said it. MIDI has no join: a join into the same pitch is one note
         and any other an attack. This sequence is not changed. `ValueError`
         when a curve it holds has no spelling in that spec."""
         written = {"mpe": {"upper": bool(upper), "members": int(members)}} if spec == "mpe" else spec
         return type(self).from_data(self._seq.call("asmidi", midi=written)["sequence"])
+
+    def as_events(self) -> "EventSequence":
+        """**A copy of the sequence as its performance for the server**: a
+        page's notation left out as `as_midi` leaves it, no MIDI spec stated,
+        and both lengths of each note kept, ``dur`` and ``sustain``, with its
+        joins and its curves. A note from MIDI states no ``dur``, and gets
+        none. This sequence is not changed."""
+        return type(self).from_data(self._seq.call("asevents")["sequence"])
 
     def realize(self, interpretation: "dict | None" = None) -> None:
         """**Derive the performance from what is written**: each note's held

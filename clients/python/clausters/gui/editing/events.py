@@ -507,7 +507,7 @@ class NotesEditor(Marking, SequenceHandler):
         the server (MIDI has none). It is the sequence's
         format's (`clausters.seq.EventSequence.format`), and nothing the roll
         does changes it: going to another format is a conversion into a copy
-        (`to_notation`, `to_midi`)."""
+        (`to_notation`, `to_midi`, `to_events`)."""
         return str(self._call("editing").get("mode", "midi"))
 
     def to_notation(self, *, meter: "str | None" = None, division: "int | None" = None,
@@ -533,6 +533,13 @@ class NotesEditor(Marking, SequenceHandler):
     @property
     def scope(self):
         """**What the roll shows in notation mode**: ``"system"``, every
+    def to_events(self):
+        """**A copy of the sequence as its performance for the server**
+        (`clausters.seq.EventSequence.as_events`). The sequence the roll edits
+        is not changed. The window's *Convert to event sequence* is the same
+        conversion, and opens the copy itself."""
+        return self.structure.as_events()
+
         staff; ``("part", n)``, the staves of part ``n``; or ``("staff",
         n)``. The window's, like its zoom: setting it is no edit. The View's
         Notation menu has it as Show system, Show part or Show staff."""

@@ -362,7 +362,7 @@ OWN_FILE = (
     '"cutoff"}}],"events":[{"at":0,"data":{"add_action":1,"amp":0.1,"has_'
     'gate":false,"instrument":"pluck","legato":0.8,"midinote":60,"octave":5,"pan"'
     ':-0.25,"root":0,"scale":[0,2,4,5,7,9,11],"stretch":1,"sustain":1,"target":0,'
-    '"type":"note"},"id":1}],"next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}'
+    '"type":"note"},"id":1}],"format":"events","next_id":2,"tempo_map":[{"beats":0,"tempo":1.5}]}}'
 )
 
 

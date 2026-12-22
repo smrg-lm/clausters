@@ -1,16 +1,25 @@
 //! **The format a sequence is written in**, and the conversions between
 //! formats, each a copy.
 //!
-//! A sequence is edited as a file of one format: MIDI 1.0, MPE, MIDI 2.0 or
-//! notation. Each holds what the others do not -- a page's written values and
-//! voices, a performance's joins, a note's own curves in the specs that say
-//! them -- so a view never switches a sequence from one to another: the
-//! format is read from what the sequence holds ([`EventSequence::format`]),
-//! and going to another is a conversion into a new sequence, the one it was
-//! made from left as it was ([`EventSequence::as_midi`], and
+//! A sequence is edited as a file of one format: MIDI 1.0, MPE, MIDI 2.0,
+//! notation, or a sequence for the server, which is what a pattern renders.
+//! Each holds what the others do not -- a page's written values and voices, a
+//! performance's joins, a note's own curves in the specs that say them -- so a
+//! view never switches a sequence from one to another: the sequence states its
+//! format ([`EventSequence::format`]), and going to another is a conversion
+//! into a new sequence, the one it was made from left as it was
+//! ([`EventSequence::as_midi`], [`EventSequence::as_events`], and
 //! [`EventSequence::notated`] for the page).
+//!
+//! **A note has two lengths, and a format says which it holds.** `dur` is what
+//! is written, the time from its attack to the next, and `sustain` is what
+//! sounds, in beats. A page is written with the first and derives the second;
+//! a sequence for the server holds both; MIDI holds the second alone, from the
+//! note on to the note off. A conversion keeps every length the format it goes
+//! to can hold, and an edit writes the lengths of the format it is made in.
 
-use serde_json::Value;
+use clausters_core::events::event::render::{self, Type};
+use serde_json::{Map, Value};
 
 use super::{EventSequence, MidiSpec};
 
@@ -22,8 +31,9 @@ pub enum Format {
     Notation,
     /// A performance written for one MIDI spec.
     Midi(MidiSpec),
-    /// A performance for the server, which states no MIDI spec, and where
-    /// every curve is legal.
+    /// A sequence of events for the server: what a pattern renders, each note
+    /// with its written length and what it sounds, no MIDI spec stated and
+    /// every curve legal.
     Events,
 }
 
@@ -46,13 +56,19 @@ impl Format {
 /// written pitches are left out.
 const SOUNDING_PITCH: &[&str] = &["midinote", "freq", "degree", "note"];
 
+/// The keys that say how long a note is written.
+const WRITTEN_LENGTH: [&str; 2] = ["dur", "value"];
+
+/// The keys a note's `sustain` is derived from where it states none.
+const DERIVING_LENGTH: [&str; 3] = ["dur", "legato", "stretch"];
+
 impl EventSequence {
-    /// **The format the sequence is written in**: notation when it is written
-    /// as a page ([`EventSequence::written_as_notation`]), else the MIDI spec
-    /// it states, else [`Format::Events`].
+    /// **The format the sequence states**: notation when it is written as a
+    /// page, else the MIDI spec it is written for, else [`Format::Events`].
+    /// What its events hold does not decide it.
     #[must_use]
     pub fn format(&self) -> Format {
-        if self.written_as_notation() {
+        if self.page {
             return Format::Notation;
         }
         self.midi.map_or(Format::Events, Format::Midi)
@@ -61,7 +77,8 @@ impl EventSequence {
     /// **A copy of the sequence as its performance, written for `spec`**:
     /// every notation key of its events (`clausters_core::events::event::notation`)
     /// and its `notation` section left out, and what sounds kept -- a note
-    /// that sounded its written pitch states it as a `midinote`. MIDI has no
+    /// that sounded its written pitch states it as a `midinote`, and its
+    /// length is its `sustain` alone, stated where its `dur` said it. MIDI has no
     /// join, so a join into the same pitch is one note and every other join
     /// is an attack (`super::articulation::said_in_midi`). This sequence is
     /// not changed.
@@ -70,8 +87,62 @@ impl EventSequence {
     /// When a curve the sequence holds has no spelling in `spec`, as
     /// [`super::EventsIntent::Midi`] refuses one.
     pub fn as_midi(&self, spec: MidiSpec) -> Result<Self, String> {
+        let mut copy = self.performed();
+        copy.lengths_in_midi();
+        super::articulation::said_in_midi(&mut copy);
+        if let Some(why) = copy.unsayable(spec) {
+            return Err(why);
+        }
+        copy.midi = Some(spec);
+        Ok(copy)
+    }
+
+    /// **A copy of the sequence as its performance for the server**: a page's
+    /// notation left out as [`EventSequence::as_midi`] leaves it, no MIDI spec
+    /// stated, and both lengths of each note kept -- the written one as its
+    /// `dur`, which a note from MIDI does not have -- with its joins and its
+    /// curves. This sequence is not changed.
+    #[must_use]
+    pub fn as_events(&self) -> Self {
+        let mut copy = self.performed();
+        copy.midi = None;
+        copy
+    }
+
+    /// **`beats` written as what a note sounds**, in the sequence's format: its
+    /// `sustain`, and in MIDI no other length, so one written beside it goes.
+    pub fn sound_for(&self, keys: &mut Map<String, Value>, beats: f64) {
+        render::set_key(keys, "sustain", beats.into());
+        if matches!(self.format(), Format::Midi(_)) {
+            for key in WRITTEN_LENGTH {
+                keys.remove(key);
+            }
+        }
+    }
+
+    /// **Each note's length as MIDI says it**: what it sounds, stated, and the
+    /// `dur` it was derived from left out.
+    pub(super) fn lengths_in_midi(&mut self) {
+        for event in &mut self.events {
+            if Type::of(event.keys()) != Type::Note {
+                continue;
+            }
+            let sounds = render::sustain_of(event.keys()).max(0.0);
+            if let Value::Object(keys) = &mut event.data.0 {
+                render::set_key(keys, "sustain", sounds.into());
+                for key in DERIVING_LENGTH {
+                    keys.remove(key);
+                }
+            }
+        }
+    }
+
+    /// A copy with every notation key and the `notation` section left out, a
+    /// note that sounded its written pitch stating it as a `midinote`.
+    fn performed(&self) -> Self {
         let notation = clausters_core::events::event::notation::names();
         let mut copy = self.clone();
+        copy.page = false;
         for event in &mut copy.events {
             let Value::Object(keys) = &mut event.data.0 else {
                 continue;
@@ -86,12 +157,7 @@ impl EventSequence {
             keys.retain(|key, _| !notation.contains(&key.as_str()));
         }
         copy.notation = None;
-        super::articulation::said_in_midi(&mut copy);
-        if let Some(why) = copy.unsayable(spec) {
-            return Err(why);
-        }
-        copy.midi = Some(spec);
-        Ok(copy)
+        copy
     }
 }
 
@@ -111,13 +177,13 @@ mod tests {
                 ),
                 Event::new(1.0, json!({"dur": 1.0, "midinote": 67, "value": [1, 4]})),
             ],
+            page: true,
             notation: Some(json!({"grid": {"meters": []}})),
             ..EventSequence::default()
         }
     }
 
-    /// **The format is read from what the sequence holds**: a page, a spec,
-    /// or none.
+    /// **The format is what the sequence states**: a page, a spec, or none.
     #[test]
     fn a_sequence_says_its_format() {
         let page = written();
@@ -126,6 +192,55 @@ mod tests {
         assert_eq!(performance.format().name(), "events");
         performance.midi = Some(MidiSpec::Midi2);
         assert_eq!(performance.format().name(), "2.0");
+    }
+
+    /// **What a sequence holds does not change the format it states**, and one
+    /// that states none, as one written before it was stated, is a page where
+    /// its notes say their written values.
+    #[test]
+    fn a_stated_format_stands_whatever_the_notes_hold() {
+        let notes = json!([{"at": 0.0, "data": {"midinote": 60, "value": [1, 4]}}]);
+        let read = |said: Value| serde_json::from_value::<EventSequence>(said).unwrap();
+        assert_eq!(read(notes.clone()).format(), Format::Notation);
+        assert_eq!(read(json!({"events": notes})).format(), Format::Notation);
+        for (format, midi) in [("events", Value::Null), ("1.0", json!("1.0"))] {
+            let sequence = read(json!({"events": notes, "format": format, "midi": midi}));
+            assert_eq!(sequence.format().name(), format);
+            let again = read(serde_json::to_value(&sequence).unwrap());
+            assert_eq!(again, sequence);
+        }
+    }
+
+    /// **Each format holds its lengths, and a conversion keeps them**: a
+    /// pattern's quarter with a legato of a half is a quarter in every format
+    /// that writes lengths, and in MIDI the half beat it sounds.
+    #[test]
+    fn a_conversion_keeps_the_lengths_its_format_holds() {
+        let pattern = EventSequence::new(vec![Event::new(
+            0.0,
+            json!({"midinote": 60, "dur": 1.0, "legato": 0.5}),
+        )]);
+        assert_eq!(pattern.format(), Format::Events);
+        let midi = pattern.as_midi(MidiSpec::Midi1).unwrap();
+        assert_eq!(
+            midi.events[0].keys(),
+            json!({"midinote": 60, "sustain": 0.5}).as_object().unwrap()
+        );
+        // stating a spec in place says the same
+        let mut stated = pattern.clone();
+        stated
+            .edit(crate::events::EventsIntent::Midi {
+                midi: Some(MidiSpec::Midi1),
+            })
+            .unwrap();
+        assert_eq!(stated.events, midi.events);
+        // a page's performance keeps both, and is no page
+        let events = written().as_events();
+        assert_eq!(events.format(), Format::Events);
+        assert_eq!(events.notation, None);
+        assert_eq!(events.events[0].keys()["dur"], json!(1.0));
+        assert!(!events.events[0].keys().contains_key("value"));
+        assert_eq!(events.events[0].keys()["midinote"], json!(64.0));
     }
 
     /// **A page as MIDI is a copy that sounds what the page sounded**: no

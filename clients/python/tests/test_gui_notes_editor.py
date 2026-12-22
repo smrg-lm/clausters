@@ -231,6 +231,9 @@ def test_the_roll_edits_in_its_format_s_mode_and_converts_into_copies(gui_host):
     assert written.writing == "ties" and page.parts[0]["writing"]["polyphony"] == "ties"
     midi = written.to_midi("2.0")
     assert midi.format == "2.0" and midi.events[0].get("value") is None
+    events = written.to_events()
+    assert events.format == "events" and events.events[0].get("value") is None
+    assert events.events[0]["dur"] == 1.0, "the written length is kept"
     assert page.format == "notation" and page.events[0]["value"] == [1, 4], "the page stays"
     written.close()
 

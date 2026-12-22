@@ -1415,8 +1415,8 @@ fn an_edit_of_a_note_names_that_note() {
 }
 
 #[test]
-fn a_sequence_saved_before_parts_and_readings_writes_itself_unchanged() {
-    let written = json!({
+fn a_sequence_saved_before_parts_and_readings_writes_what_it_said_and_its_format() {
+    let mut written = json!({
         "events": [
             {"id": 1, "at": 0.0, "data": {"midinote": 60, "channel": 1}},
             {"id": 2, "at": 1.0, "data": {"midinote": 64}},
@@ -1428,6 +1428,7 @@ fn a_sequence_saved_before_parts_and_readings_writes_itself_unchanged() {
     let sequence: EventSequence = serde_json::from_value(written.clone()).unwrap();
     assert!(sequence.parts.is_empty());
     assert_eq!(sequence.reading(), None);
+    written["format"] = json!("1.0");
     assert_eq!(serde_json::to_value(&sequence).unwrap(), written);
     // and what it writes reads back to the same bytes
     let text = serde_json::to_string(&sequence).unwrap();

@@ -834,6 +834,43 @@ and a rest there, and a quarter with a legato of 0.8.
 What it leaves: a sequence saved before this with the copy in it cannot be told
 from such a pattern, and its last note, shortened, is written as it was.
 
+## A sequence states its format, and each format says which length it holds
+
+*Decided with the user, 2026-12-22.* The format of a sequence was read from what
+its notes held: one note with a written `value` made all of it notation. A page
+over a sequence writes that `value`, so one note entered there turned the roll
+beside it to notation mode, and the next click on the roll wrote every note's
+length and level again.
+
+**The format is a statement of the sequence**, written in its data as `format`:
+`"notation"`, a MIDI spec, or `"events"`, a sequence of events for the server,
+which is what a pattern renders. No key of a note changes it, no edit does, and
+going to another is a conversion into a copy, which each of them has. Data that
+states none, from before it was written or a bare list of events, is read as it
+was before: a page where a note says its written value.
+
+**The rule every conversion and every edit follows is the patterns'**: `dur` is
+the time between attacks and is what is written, and `sustain` is an absolute
+length and is what sounds. A page is written with the first and derives the
+second, a sequence of events holds both, and MIDI holds the second alone, from
+the note on to the note off. So a conversion to MIDI states each note's
+`sustain` and leaves its `dur` out, a conversion to a page writes the `dur`
+where there is one and reads it from what sounds where there is none, and one to
+a sequence of events keeps the two. A `dur` is not invented for a note from
+MIDI: nobody wrote it.
+
+**A page writes in the format of the sequence it is over.** What that format
+has no word for, an articulation or a spelling, stays in the sequence as
+notation keys, because the page has to read back what it wrote; it is not
+refused, and it is not in a MIDI file. A curve the MIDI spec has no spelling for
+is left out, where the spec used to be widened to one that had it, which changed
+the format.
+
+What it leaves: a pattern written for MIDI reads as a page from what it sounds,
+so a quarter with a legato of 0.8 is no longer read as a quarter there. That is
+what its file says too. A page that keeps the pattern's values is a conversion
+of the sequence of events.
+
 ## Note entry is a mode, and an entry replaces
 
 The score editor's first way of writing was a press on blank paper that

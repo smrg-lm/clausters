@@ -123,13 +123,14 @@ const WRITES_NO_FILE: &str = "this window writes no file";
 const NO_FILE: &str = "this roll is a view of another window's sequence: it has no file of its own";
 
 /// **The conversions**, each into a copy in another format, which opens in a
-/// roll of its own: the page (asked how in a window with the dialog) and the
-/// three MIDI specs.
+/// roll of its own: the page (asked how in a window with the dialog), the
+/// three MIDI specs and the sequence for the server.
 pub const CONVERSIONS: &[&str] = &[
     "convert_notation",
     "convert_midi1",
     "convert_mpe",
     "convert_midi2",
+    "convert_events",
 ];
 
 /// **The verbs of the roll's view and its writing**: the conversions, then
@@ -140,6 +141,7 @@ pub const MODE_VERBS: &[&str] = &[
     "convert_midi1",
     "convert_mpe",
     "convert_midi2",
+    "convert_events",
     "show_system",
     "show_part",
     "show_staff",
@@ -914,6 +916,10 @@ impl NotesEditor {
             }
             let copy = self.held().notated(None, None, None);
             return self.converted(copy, "notation", out);
+        }
+        if verb == "convert_events" {
+            let copy = self.held().as_events();
+            return self.converted(Ok(copy), "event sequence", out);
         }
         let (spec, name) = spec_of(verb)?;
         let copy = self.held().as_midi(spec);
@@ -2533,7 +2539,7 @@ impl crate::file::FileWindow for NotesEditor {
 }
 
 /// **What a conversion `verb` writes**, the MIDI spec and its name; `None`
-/// for the conversion into notation, or a verb that is no conversion.
+/// for the conversions into notation and into a sequence for the server, or a verb that is no conversion.
 fn spec_of(verb: &str) -> Option<(events::MidiSpec, &'static str)> {
     Some(match verb {
         "convert_midi1" => (events::MidiSpec::Midi1, "MIDI 1.0"),
@@ -2560,6 +2566,7 @@ fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
                 (format, spec),
                 (
                     events::Format::Midi(events::MidiSpec::Midi1),
+        "convert_events" => format == events::Format::Events,
                     events::MidiSpec::Midi1
                 ) | (
                     events::Format::Midi(events::MidiSpec::Mpe { .. }),
@@ -2572,7 +2579,10 @@ fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
         }),
     };
     same.then(|| {
-        let name = spec_of(verb).map_or("notation", |(_, name)| name);
+        let name = match verb {
+            "convert_events" => "an event sequence",
+            _ => spec_of(verb).map_or("notation", |(_, name)| name),
+        };
         format!("the sequence is written as {name} already")
     })
 }

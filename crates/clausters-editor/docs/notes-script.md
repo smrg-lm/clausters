@@ -205,7 +205,8 @@ await roll.setVoice([0, 1]);            // staff 0, voice 1: where a drawn note 
 `tie()`, `slur_join()`, `tenuto()`, `accent()`, `marcato()`, `breath()` and
 `pedal()` are its other entries; `writing` says whether the parts write their
 polyphony in `"voices"` or with `"ties"`; `to_midi(spec)` is a copy as a
-performance for MIDI 1.0, MPE or 2.0.
+performance for MIDI 1.0, MPE or 2.0, and `to_events()` a copy as an event
+sequence.
 
 ## Playing
 
@@ -301,7 +302,7 @@ Beside the members every application shares
 | `add_curve(kind)`, `add_note_curve(kind)`, `remove_curve()`, `lane` | the curves and the lane shown |
 | `voice`, `scope`, `color_by`, `writing` | notation mode's view and writing |
 | `slur()`, `slur_join()`, `tie()`, `staccato()`, `tenuto()`, `accent()`, `marcato()`, `breath()`, `pedal()`, `dynamic(name)` | the Notation menu |
-| `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)` | the conversions, as copies |
+| `to_notation(meter=..., division=..., writing=...)`, `to_midi(spec)`, `to_events()` | the conversions, as copies |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | the panels, by name: `events`, `display` |
 | `display`, `set_display(...)` | the display settings |
 | `new_file()`, `open_file(path)`, `close_file()`, `save(path)` | the File menu |

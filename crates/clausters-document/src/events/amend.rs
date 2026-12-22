@@ -209,6 +209,9 @@ pub struct Amendment {
     /// The sequence's curves.
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub automation: Listed<Automation<Beat>>,
+    /// Whether it is written as a page ([`EventSequence::page`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<bool>,
     /// The tempo map, `null` for none.
     #[serde(
         default,
@@ -255,7 +258,8 @@ impl Amendment {
 
     /// Whether it says nothing but of the events and the curves.
     fn is_of_lists(&self) -> bool {
-        self.tempo_map.is_none()
+        self.page.is_none()
+            && self.tempo_map.is_none()
             && self.midi.is_none()
             && self.parts.is_none()
             && self.markers.is_none()
@@ -281,6 +285,7 @@ impl Amendment {
         let (automation, automation_back) = Listed::between(&before.automation, &after.automation)?;
         let half = |automation, from: &EventSequence, to: &EventSequence| Self {
             automation,
+            page: (from.page != to.page).then_some(to.page),
             tempo_map: (from.tempo_map != to.tempo_map).then(|| to.tempo_map.clone()),
             midi: (from.midi != to.midi).then_some(to.midi),
             parts: (from.parts != to.parts).then(|| to.parts.clone()),
@@ -399,6 +404,9 @@ impl EventSequence {
             automation: amendment.automation.onto(&mut self.automation),
             ..Amendment::default()
         };
+        if let Some(page) = amendment.page {
+            back.page = Some(std::mem::replace(&mut self.page, page));
+        }
         if let Some(map) = amendment.tempo_map {
             back.tempo_map = Some(std::mem::replace(&mut self.tempo_map, map));
         }
@@ -524,6 +532,7 @@ pub(super) fn touched(amendment: &Amendment) -> String {
         named.join(",")
     };
     let sections = [
+        ("page", amendment.page.is_some()),
         ("tempo_map", amendment.tempo_map.is_some()),
         ("midi", amendment.midi.is_some()),
         ("parts", amendment.parts.is_some()),

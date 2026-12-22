@@ -2,12 +2,12 @@
 //! the first half keeps the event and its id, and the second is a new event
 //! with the first's keys, from the cut to where the note ended.
 //!
-//! - **Its length.** A note written as notation (it carries a `value`) is cut
-//!   on its written length, `dur`, and each half's `value` is written again
-//!   from its own -- taken away where no written value is that long, so the
-//!   page reads the one played; a `sustain` it states is shared out in
-//!   proportion. Any other note is cut on what it sounds: each half sounds to
-//!   its end, and its `dur` follows.
+//! - **Its length.** A note of a page is cut on its written length, `dur`, and
+//!   each half's `value` is written again from its own -- taken away where no
+//!   written value is that long, so the page reads the one played; a `sustain`
+//!   it states is shared out in proportion. A note of any other sequence is
+//!   cut on what it sounds: each half sounds to its end, and a `dur` it states
+//!   is cut at the same beat, its `value` with it.
 //! - **Its curves.** Each curve of the note is cut at the point
 //!   (`multitrack::nodes::cut_points`, the cut a region's split makes too):
 //!   the first half keeps the points before it, the second the points after
@@ -48,7 +48,7 @@ pub fn split(sequence: &mut EventSequence, ids: &[u64], at: f64) -> Result<Vec<u
         if Type::of(keys) != Type::Note {
             continue;
         }
-        let written = keys.contains_key("value");
+        let written = sequence.page;
         let sounding = render::sustain_of(keys).max(0.0);
         let length = if written {
             keys.get("dur").and_then(Value::as_f64).unwrap_or(sounding)
@@ -75,11 +75,21 @@ pub fn split(sequence: &mut EventSequence, ids: &[u64], at: f64) -> Result<Vec<u
             }
         } else {
             let dur = a.get("dur").and_then(Value::as_f64);
-            render::set_key(&mut a, "sustain", json!(first));
-            render::set_key(&mut b, "sustain", json!(second));
-            if let Some(dur) = dur {
-                a.insert("dur".into(), json!(first));
-                b.insert("dur".into(), json!((dur - first).max(second)));
+            sequence.sound_for(&mut a, first);
+            sequence.sound_for(&mut b, second);
+            let halves = dur.map(|dur| [first, (dur - first).max(second)]);
+            for (k, half) in [&mut a, &mut b].into_iter().enumerate() {
+                half.remove("value");
+                if let Some(beats) = halves.map(|halves| halves[k])
+                    && half.contains_key("dur")
+                {
+                    half.insert("dur".into(), json!(beats));
+                    if keys.contains_key("value")
+                        && let Some(value) = written_value(beats, beat_unit)
+                    {
+                        half.insert("value".into(), value);
+                    }
+                }
             }
         }
         b.remove("joins");

@@ -354,6 +354,7 @@ pub fn separate(sequence: &EventSequence, by: By) -> Vec<EventSequence> {
                 .collect();
             let mut part = EventSequence {
                 events,
+                page: sequence.page,
                 automation,
                 tempo_map: sequence.tempo_map.clone(),
                 notation: sequence

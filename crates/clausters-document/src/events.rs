@@ -110,30 +110,33 @@ impl Event {
 
 /// A sequence of events in beats, with the tempo map that times them and the
 /// curves beside them.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+///
+/// **It states the format it is written in** ([`EventSequence::format`]): the
+/// object it writes says `format`, the name of one ([`Format::name`]), and no
+/// edit changes it but a conversion.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(from = "Written")]
 pub struct EventSequence {
     /// The events, in the order of their `at` (stable among equals).
     pub events: Vec<Event>,
+    /// **Whether it is written as a page**, what its `format` says when it is
+    /// `"notation"`. A performance may hold notation keys -- what an edit on a
+    /// page over it wrote -- and is a performance still.
+    pub page: bool,
     /// The beat-to-second map, when the sequence states one; without it a beat
     /// is whatever the player's clock makes it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tempo_map: Option<TempoMap>,
     /// Curves over the whole sequence -- CC, bend, pressure -- on its beats.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automation: Vec<Automation<Beat>>,
     /// **Which MIDI specification it is written for**, or none: a sequence
     /// for the server, where every curve is legal. See [`MidiSpec`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub midi: Option<MidiSpec>,
     /// **Its parts**: what is written on which staves and played on which
     /// channels (see [`Part`]). None stated, it reads as one part per staff
     /// ([`EventSequence::parts_read`]).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<Part>,
     /// **The instants it names**, on its beats: a MIDI file's markers, the
     /// roll's ruler's. Edited whole ([`EventsIntent::Markers`]).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub markers: Vec<crate::marker::Marker<Beat>>,
     /// **What a score says that is not any note's**, when the sequence was
     /// rendered from one: the meter and its changes, the key, the clefs, the
@@ -149,15 +152,52 @@ pub struct EventSequence {
     /// event, drawing a roll -- depends on it. Its `reading` is how the
     /// sequence is read into a page ([`EventSequence::reading`]), so every
     /// view that opens it as one reads it alike.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notation: Option<Value>,
     /// The last id minted. Kept, so an id is never handed out twice, not even
     /// to an event that comes back after its first holder was removed.
-    #[serde(default, skip_serializing_if = "is_zero")]
     pub next_id: u64,
     /// Fields a newer writer wrote. See [`Extra`].
-    #[serde(flatten, default, skip_serializing_if = "Map::is_empty")]
     pub extra: Extra,
+}
+
+impl Serialize for EventSequence {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        /// What a sequence writes, borrowed: its fields and its format's name.
+        #[derive(Serialize)]
+        struct Said<'a> {
+            events: &'a [Event],
+            format: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            tempo_map: &'a Option<TempoMap>,
+            #[serde(skip_serializing_if = "<[_]>::is_empty")]
+            automation: &'a [Automation<Beat>],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            midi: &'a Option<MidiSpec>,
+            #[serde(skip_serializing_if = "<[_]>::is_empty")]
+            parts: &'a [Part],
+            #[serde(skip_serializing_if = "<[_]>::is_empty")]
+            markers: &'a [crate::marker::Marker<Beat>],
+            #[serde(skip_serializing_if = "Option::is_none")]
+            notation: &'a Option<Value>,
+            #[serde(skip_serializing_if = "is_zero")]
+            next_id: u64,
+            #[serde(flatten)]
+            extra: &'a Extra,
+        }
+        Said {
+            events: &self.events,
+            format: self.format().name(),
+            tempo_map: &self.tempo_map,
+            automation: &self.automation,
+            midi: &self.midi,
+            parts: &self.parts,
+            markers: &self.markers,
+            notation: &self.notation,
+            next_id: self.next_id,
+            extra: &self.extra,
+        }
+        .serialize(serializer)
+    }
 }
 
 /// What a sequence is read from: the object it writes, or a bare list of
@@ -170,6 +210,10 @@ enum Written {
     Whole {
         #[serde(default)]
         events: Vec<Event>,
+        /// The name of the format it states. The spec of a MIDI one is
+        /// `midi`'s, so what is read here is whether it is a page.
+        #[serde(default)]
+        format: Option<String>,
         #[serde(default)]
         tempo_map: Option<TempoMap>,
         /// Read under `lanes` too, its name before it was the multitrack's.
@@ -193,12 +237,10 @@ enum Written {
 impl From<Written> for EventSequence {
     fn from(written: Written) -> Self {
         let mut sequence = match written {
-            Written::List(events) => Self {
-                events,
-                ..Self::default()
-            },
+            Written::List(events) => return Self::new(events),
             Written::Whole {
                 events,
+                format,
                 tempo_map,
                 automation,
                 midi,
@@ -208,6 +250,10 @@ impl From<Written> for EventSequence {
                 next_id,
                 extra,
             } => Self {
+                page: match format {
+                    Some(name) => name == Format::Notation.name(),
+                    None => reads_as_a_page(&events, notation.as_ref()),
+                },
                 events,
                 tempo_map,
                 automation,
@@ -222,6 +268,16 @@ impl From<Written> for EventSequence {
         sequence.hold();
         sequence
     }
+}
+
+/// **Whether a sequence that states no format is a page**: its notes say their
+/// written values (`value`), or its `notation` section its grid. It decides
+/// nothing of a sequence that states one.
+fn reads_as_a_page(events: &[Event], notation: Option<&Value>) -> bool {
+    notation.is_some_and(|section| section.get("grid").is_some())
+        || events
+            .iter()
+            .any(|event| event.keys().contains_key("value"))
 }
 
 /// An edit to a sequence, naming its event by id.
@@ -433,9 +489,11 @@ pub enum EventsIntent {
 }
 
 impl EventSequence {
-    /// A sequence over these events, each given an id.
+    /// A sequence over these events, each given an id. A bare list states no
+    /// format, so it is a page where its notes say their written values.
     pub fn new(events: Vec<Event>) -> Self {
         let mut sequence = Self {
+            page: reads_as_a_page(&events, None),
             events,
             ..Self::default()
         };
@@ -774,21 +832,6 @@ impl EventSequence {
         Err("writing a sequence as notation needs the notation layer, \
              which this build leaves out"
             .into())
-    }
-
-    /// **Whether the sequence is written as notation**: its notes say their
-    /// written values (`value`) or its `notation` section says its grid. A
-    /// take, a MIDI file or a voice rendered from a pattern is not, until it
-    /// is converted ([`EventsIntent::ToNotation`]).
-    #[must_use]
-    pub fn written_as_notation(&self) -> bool {
-        self.notation
-            .as_ref()
-            .is_some_and(|section| section.get("grid").is_some())
-            || self
-                .events
-                .iter()
-                .any(|event| event.keys().get("value").is_some())
     }
 
     /// The edit that makes any sequence this one.
@@ -1161,10 +1204,14 @@ impl EventSequence {
                 {
                     return Err(why);
                 }
+                let was = self.format();
                 self.midi = midi;
-                // MIDI has no join: a sequence that is now written in it
-                // says its joins as MIDI does
+                // a sequence that is now written in MIDI says its lengths
+                // and its joins as MIDI does
                 if matches!(self.format(), Format::Midi(_)) {
+                    if !matches!(was, Format::Midi(_)) {
+                        self.lengths_in_midi();
+                    }
                     articulation::said_in_midi(self);
                 }
             }
@@ -1660,6 +1707,8 @@ pub fn coalesce_key(payload: &Opaque) -> Option<String> {
 ///   `"2.0"`, `{"mpe": {...}}`): `{"sequence"}`, a copy of the sequence as its
 ///   performance written for that spec ([`EventSequence::as_midi`]), changing
 ///   nothing -- or `{"error"}`.
+/// - `"asevents"`: `{"sequence"}`, a copy of the sequence as its performance
+///   for the server ([`EventSequence::as_events`]), changing nothing.
 /// - `"apply"` with `intent`: the edit applied, answering `{"applied",
 ///   "forward", "current"}` -- `forward` the edit as it landed, with the ids it
 ///   minted, which a redo applies, and `current` the one that puts it back
@@ -1846,6 +1895,7 @@ pub fn call_json(sequence: &mut EventSequence, request: &str) -> String {
             }
         }
         Some("format") => json!({"format": sequence.format().name()}),
+        Some("asevents") => json!({ "sequence": sequence.as_events() }),
         Some("asmidi") => {
             match serde_json::from_value::<MidiSpec>(
                 request.get("midi").cloned().unwrap_or(Value::Null),

@@ -121,15 +121,6 @@ its plan; the plan is where its acceptance is read.
 
 Found on 2026-12-22, and written here whole as they are:
 
-- ⬜ **One note written on a page makes its sequence notation**. With a roll and
-  a page over one sequence, a note entered on the page gives that note a
-  `value`, and `written_as_notation` (`clausters-document/src/events.rs`) then
-  answers yes for all of it. The roll changes mode, and a click on it writes
-  the lengths and levels of every note again, in one undo step. It breaks the
-  rule of `docs/app-behavior.md` that nothing changes a sequence's format but a
-  conversion into a copy. **The decision:** what an edit on a page writes into
-  a sequence that is not notation.
-
 - ⬜ **A tuplet cannot be filled from the window**. The first note becomes a
   triplet with two rests, and every way of writing over those rests is refused:
   entry has no notion of a tuplet, so it writes the plain value over a slot

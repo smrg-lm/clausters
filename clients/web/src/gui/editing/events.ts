@@ -628,7 +628,7 @@ export class NotesEditor extends SequenceHandler {
      * the sequence's format's ({@link EventSequence.format}),
      * and nothing the roll does changes it: going to another format is a
      * conversion into a copy ({@link NotesEditor.toNotation},
-     * {@link NotesEditor.toMidi}).
+     * {@link NotesEditor.toMidi}, {@link NotesEditor.toEvents}).
      */
     async mode(): Promise<"midi" | "notation"> {
         return ((await this.coreCall("editing")).mode ?? "midi") as "midi" | "notation";
@@ -667,6 +667,16 @@ export class NotesEditor extends SequenceHandler {
     /**
      * **What the roll shows in notation mode**: `"system"`, every staff;
      * `["part", n]`, the staves of part `n`; or `["staff", n]`. The window's,
+    /**
+     * **A copy of the sequence as its performance for the server**
+     * ({@link EventSequence.asEvents}). The sequence the roll edits is not
+     * changed. The window's *Convert to event sequence* is the same conversion,
+     * and opens the copy itself.
+     */
+    toEvents(): EventSequence {
+        return this.structure.asEvents();
+    }
+
      * like its zoom: no edit.
      */
     async scope(): Promise<"system" | ["part" | "staff", number]> {

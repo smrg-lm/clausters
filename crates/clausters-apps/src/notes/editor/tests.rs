@@ -920,7 +920,7 @@ fn converting_a_take_to_notation_opens_a_copy_and_leaves_the_take() {
     let converted = out.converted.expect("the copy");
     assert_eq!(converted["title"], json!("Notes (notation)"));
     let copy: EventSequence = serde_json::from_value(converted["sequence"].clone()).unwrap();
-    assert!(copy.written_as_notation());
+    assert!(copy.page);
     assert_eq!(copy.events[0].at.0, 0.0, "where it is written");
     assert_eq!(copy.events[0].data.0["instrument"], json!("bell"));
     let mut page = editor(Arc::new(Mutex::new(copy)));
@@ -961,6 +961,34 @@ fn converting_a_page_to_midi_opens_a_copy_and_leaves_the_page() {
             .iter()
             .all(|ev| ev.data.0.get("value").is_none())
     );
+}
+
+/// **A page converted to an event sequence is its performance for the
+/// server**: both lengths of each note, and none of the page's notation. A
+/// sequence written so already refuses it.
+#[cfg(feature = "notation")]
+#[test]
+fn converting_a_page_to_an_event_sequence_keeps_both_lengths() {
+    let sequence = page();
+    let mut e = editor(sequence.clone());
+    let out = e.event(&window_verb("convert_events"), 1);
+    let converted = out.converted.expect("the copy");
+    let copy: EventSequence = serde_json::from_value(converted["sequence"].clone()).unwrap();
+    assert_eq!(copy.format().name(), "events");
+    let lengths = |s: &EventSequence| -> Vec<(Option<Value>, Option<Value>)> {
+        s.events
+            .iter()
+            .map(|ev| {
+                let key = |k: &str| ev.data.0.get(k).cloned();
+                (key("dur"), key("sustain"))
+            })
+            .collect()
+    };
+    assert_eq!(lengths(&copy), lengths(&sequence.lock().unwrap()));
+    let mut again = editor(Arc::new(Mutex::new(copy)));
+    assert!(!again.actions(false, false)["convert_events"].enabled);
+    let out = again.event(&window_verb("convert_events"), 2);
+    assert!(out.converted.is_none());
 }
 
 /// **A window with the dialog asks how before it converts**: the
@@ -1013,11 +1041,11 @@ fn entering_notation_in_a_window_with_the_dialog_asks_how_first() {
     said(&mut e, "notation:writing", "2");
     let out = said(&mut e, "notation:ok", "click");
     assert!(out.record.is_none(), "a copy is no edit");
-    assert!(!sequence.lock().unwrap().written_as_notation());
+    assert!(!sequence.lock().unwrap().page);
     assert_eq!(e.editing().mode, Mode::Midi);
     let copy: EventSequence =
         serde_json::from_value(out.converted.expect("the copy")["sequence"].clone()).unwrap();
-    assert!(copy.written_as_notation());
+    assert!(copy.page);
     assert_eq!(
         copy.parts_read()[0].writing.polyphony,
         clausters_document::events::Polyphony::Ties

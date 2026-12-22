@@ -1373,8 +1373,8 @@ fn notes(
                 }
                 if !same(render::sustain_of(&keys), length) {
                     // what it sounds, and not what is written: a `dur` is a
-                    // pattern's or a page's to state
-                    render::set_key(&mut keys, "sustain", json!(length));
+                    // pattern's or a page's to state, and MIDI holds none
+                    sequence.sound_for(&mut keys, length);
                 }
                 if render::level_of(&keys).velocity() != velocity {
                     // The velocity joins the keys the event holds, so the
@@ -1537,7 +1537,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
                 keys.insert("value".into(), value);
             }
         } else {
-            render::set_key(keys, "sustain", json!(to));
+            sequence.sound_for(keys, to);
         }
     };
     let held: HashMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();

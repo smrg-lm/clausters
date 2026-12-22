@@ -1771,8 +1771,9 @@ code that keeps it lives.
   attack; to notation, a join into the same pitch is one note, tied where
   the metre cuts it, and one between different notes a slur that joins.
 - **A roll's mode is its sequence's format's, and nothing the roll does
-  changes the format.** A sequence is written as a page (notation) or as a
-  performance (MIDI 1.0, MPE, MIDI 2.0, or none stated, for the server), and
+  changes the format.** A sequence states the format it is written in: a page
+  (notation) or a performance (MIDI 1.0, MPE, MIDI 2.0, or a sequence of
+  events for the server, which is what a pattern renders), and
   the roll edits a page in notation mode and every other in MIDI mode, so
   two rolls over one sequence are always in one mode. Going to another
   format is a **conversion into a copy**, opened in a roll of its own and
@@ -1784,9 +1785,17 @@ code that keeps it lives.
   made until OK, and Cancel makes nothing; a script's `to_notation` says
   how itself. *Convert to MIDI 1.0*, *to MPE* and *to MIDI 2.0* leave a
   page's notation out and keep what sounds, refused with why where a curve
-  has no spelling in the spec. A conversion to the format the sequence has
+  has no spelling in the spec, and *Convert to event sequence* leaves it out
+  and keeps both lengths, the joins and every curve. A conversion to the
+  format the sequence has
   is refused. What the notation mode shows (the system, a part, a staff) and
   the voice it edits are the window's.
+- **An edit on a page over a sequence is written in the sequence's format, and
+  does not change it either.** A note written there takes both its lengths in a
+  sequence of events and what it sounds alone in MIDI, and a curve MIDI has no
+  spelling for is left out. What the format has no word for (a spelling, an
+  articulation, a slur) is kept beside it in the sequence, so the page after
+  the edit is the page read again; a MIDI file says none of it.
 - **A roll has a file of its own unless it is a view of another window's
   sequence.** Its File menu takes the multitrack's shape: New, Open... and
   Close File whoever holds the sequence, and Save, Save as... where the

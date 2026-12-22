@@ -8,7 +8,8 @@ script hands it any sequence it builds.
 ## Two modes
 
 A sequence is written either as a **performance** (MIDI 1.0, MPE, MIDI 2.0, or
-no MIDI format, for the engine alone) or as **notation** (a page). The roll
+an event sequence for the engine, which is what a pattern makes) or as
+**notation** (a page). The sequence says which, whatever its notes hold. The roll
 edits the first in **MIDI mode** and the second in **notation mode**; the mode
 is the sequence's, so two rolls over one sequence are always in the same mode.
 
@@ -25,8 +26,24 @@ is the sequence's, so two rolls over one sequence are always in the same mode.
 
 **Nothing the roll does changes the format.** File → Convert to notation...
 (which asks the meter, the shortest value and the writing first), Convert to
-MIDI 1.0, to MPE and to MIDI 2.0 make a **copy** in the new format, opened in a
-roll of its own; the sequence you were editing is left as it was.
+MIDI 1.0, to MPE, to MIDI 2.0 and to event sequence make a **copy** in the new
+format, opened in a roll of its own; the sequence you were editing is left as it
+was. Neither does the page of the score editor opened over the same sequence: a
+note written there is written in the sequence's format.
+
+**A note has two lengths**, and they may differ: the **written** one, `dur`, is
+the time from its attack to the next, and the **sounding** one, `sustain`, is
+how long it is heard. A staccato quarter is written as a quarter and sounds
+half of it.
+
+| Format | Holds |
+|---|---|
+| Notation | the written length; what sounds follows from the page |
+| Event sequence | both, so a pattern's legato is kept |
+| MIDI 1.0, MPE, MIDI 2.0 | what sounds, from the note on to the note off |
+
+A conversion keeps every length the new format holds. A page read from MIDI
+takes the written lengths from what sounds.
 
 ## Tools and gestures
 

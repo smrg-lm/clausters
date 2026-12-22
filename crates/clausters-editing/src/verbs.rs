@@ -696,6 +696,7 @@ pub const NOTES: &[Verb] = &[
     verb("convert_midi1", &[], "Convert to MIDI 1.0"),
     verb("convert_mpe", &[], "Convert to MPE"),
     verb("convert_midi2", &[], "Convert to MIDI 2.0"),
+    verb("convert_events", &[], "Convert to event sequence"),
     // what the notation mode shows, and the voice it edits
     choice("show", "show_system", &[], "Show system"),
     choice("show", "show_part", &[], "Show part"),

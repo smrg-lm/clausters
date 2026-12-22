@@ -22,6 +22,14 @@
 //! write differently is the render's; what the page says of itself (its
 //! meter, its key, its staves, what has two ends) is written into the
 //! sequence's `notation` section, part by part, where the edit changed it.
+//!
+//! **It is written in the sequence's format, which no edit changes.** On a page
+//! and in a sequence for the server a note takes both its lengths, `dur` as it
+//! is written and `sustain` as it sounds. In MIDI it takes the second alone,
+//! and a curve its specification has no spelling for is left out. What the
+//! format has no word for -- a spelling, an articulation, a slur -- is kept
+//! beside it in the notation keys and the `notation` section, for the page to
+//! read back.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +39,7 @@ use clausters_core::events::event::render as keys_of;
 use clausters_notation::{Interpretation, Sheet};
 
 use super::score::render;
-use super::{CurveKind, Event, EventSequence, MidiSpec};
+use super::{CurveKind, Event, EventSequence, Format, MidiSpec};
 use crate::Opaque;
 use crate::multitrack::Automation;
 use crate::timebase::Beat;
@@ -164,8 +172,12 @@ pub fn write_back(
     let mut now: Vec<(u64, u64)> = Vec::new();
     let mut gone: BTreeSet<u64> = BTreeSet::new();
     let mut added: Vec<(u64, Event)> = Vec::new();
+    let midi = matches!(sequence.format(), Format::Midi(_));
     let fresh = |event: &Event, instrument: &Option<Value>| {
         let mut keys = event.keys().clone();
+        if midi {
+            keys.remove("dur");
+        }
         // a render's joins name the render's events: the sequence's are
         // derived from its slurs below
         keys.remove("joins");
@@ -220,7 +232,14 @@ pub fn write_back(
                 .position(|i| midi_of(before[*i]) == sounds)
                 .unwrap_or(0);
             let i = free.remove(pick);
+            let had_dur = out.events[at].keys().contains_key("dur");
             change(&mut out.events[at], before[i], sounded[i]);
+            if midi
+                && !had_dur
+                && let Value::Object(keys) = &mut out.events[at].data.0
+            {
+                keys.remove("dur");
+            }
             now.push((*id, *item));
         }
     }
@@ -364,8 +383,17 @@ pub fn write_back(
     super::articulation::joins_from_page(&mut out, &slurs_before, &slurs_after);
     super::articulation::prune(&mut out);
     // a note's curve the page wrote may be more than the sequence's
-    // specification says
-    if out.midi.is_some() {
+    // specification says: a page takes the one that says it, and a sequence
+    // written for one keeps to it
+    if let Format::Midi(spec) = out.format() {
+        out.automation
+            .retain(|curve| spec.says_channel(&curve.target.0));
+        for event in &mut out.events {
+            event
+                .automation
+                .retain(|curve| spec.says_note(&curve.target.0));
+        }
+    } else if out.midi.is_some() {
         let fit = out.midi_fit();
         if rank(fit) > rank(out.midi) {
             out.midi = fit;
@@ -435,6 +463,14 @@ fn change(event: &mut Event, before: &Event, after: &Event) {
         .filter(ours)
         .filter(|key| was.get(*key) != is.get(*key))
         .collect();
+    // The two lengths are said together: a value and a mark changed at once can
+    // leave what the page sounds as it was, and the event, which sounds its own,
+    // would go on deriving another from its new `dur`.
+    const LENGTHS: [&str; 2] = ["dur", "sustain"];
+    if differing.iter().any(|key| LENGTHS.contains(&key.as_str())) {
+        differing.retain(|key| !LENGTHS.contains(&key.as_str()));
+        differing.extend(is.keys().filter(|key| LENGTHS.contains(&key.as_str())));
+    }
     differing.sort_by_key(|key| key.as_str() == "pitches");
     for key in differing {
         keys_of::set_key(&mut keys, key, is[key].clone());
@@ -528,6 +564,43 @@ mod tests {
             again.staves[0].voices[0].items[2].pitches()[0],
             pitch(Step::F, 1)
         );
+    }
+
+    /// **An edit on the page is written in the sequence's format**, which it
+    /// does not change: both lengths in a sequence for the server, what sounds
+    /// alone in MIDI; and the page reads back what it wrote.
+    #[test]
+    fn an_edit_is_written_in_the_format_the_sequence_states() {
+        for (midi, lengths) in [(None, 2), (Some(MidiSpec::Midi1), 1)] {
+            let mut seq = take();
+            seq.events[1].automation.clear();
+            for event in &mut seq.events {
+                // held whole, so what MIDI keeps reads as the same quarters
+                let mut keys = event.keys().clone();
+                keys.insert("legato".into(), json!(1.0));
+                event.data = Opaque(Value::Object(keys));
+            }
+            seq.edit(crate::events::EventsIntent::Midi { midi })
+                .unwrap();
+            let format = seq.format();
+            let (before, items) = page(&seq);
+            let mut after = before.clone();
+            let Item::Note { dur, marks, .. } = &mut after.staves[0].voices[0].items[3] else {
+                panic!("a note")
+            };
+            *dur = Ratio::new(1, 2);
+            marks.articulations.push("stacc".into());
+            let got =
+                write_back(&seq, &items, &before, &after, &Interpretation::default()).unwrap();
+            assert_eq!(got.sequence.format(), format);
+            let last = got.sequence.events.last().unwrap().keys();
+            let held = ["dur", "sustain"].iter().filter(|k| last.contains_key(**k));
+            assert_eq!(held.count(), lengths, "{last:?}");
+            assert!(keys_of::sustain_of(last) < 2.0, "a staccato sounds short");
+            let (again, _) = page(&got.sequence);
+            let read = &again.staves[0].voices[0].items[3];
+            assert_eq!(read.dur(), Ratio::new(1, 2), "and is written whole");
+        }
     }
 
     #[test]
