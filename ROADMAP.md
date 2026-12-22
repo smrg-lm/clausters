@@ -18,7 +18,8 @@ of thing* an entry is and *what it is related to*; the content, the decisions
 and the acceptance are read in the plan that owns it, and if the two disagree
 the plan wins and this file is stale, which is the normal way for it to be
 wrong. When what it holds is exhausted the file goes away; nothing is ever
-written here first.
+written here first, but for the faults found on 2026-12-22, which the user had
+written here whole ("Fixes", and the first entries of "Waiting on a decision").
 
 **The destination this order serves**, restated 2026-09-06 when the arrangement
 stopped being a projection: **the three classic applications over one document**
@@ -101,12 +102,342 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
+## Fixes
+
+Faults found on 2026-12-22 by driving the applications from a script, each
+confirmed in a fresh session, and the change of rule the user decided that day,
+which is taken first. **These are the exception to this file's rule: they are
+written here whole and in no plan**, by the user's decision, with the cause and
+the test of each. A fixed one leaves this list, and its story goes in the
+commit that fixes it. Paths are under `crates/`.
+
+### Taken first, the two in one change
+
+- ⬜ **In MIDI mode a hand changes what a note sounds, and only that**
+  *(2026-12-22, decided by the user)*. What is written may differ from what
+  sounds: `dur` is the written length, the time between attacks that a pattern
+  states, and `sustain` is what sounds, which in MIDI ends at the note off. An
+  edge dragged on a roll in MIDI mode, and a note cut there by monophonic
+  editing, change `sustain` alone; what is written is changed in notation mode,
+  and an edit made for a file format follows that format's rules. Today
+  `set_sounding` (`clausters-editing/src/notes.rs`) moves `dur` too where the
+  two were equal, so shortening a quarter of a pattern writes an eighth and a
+  rest with a legato of 1 and stays a quarter with 0.8 or 1.1. **What it
+  takes:** the rule in `set_sounding` and in its test, the roll's table in
+  `docs/app-behavior.md`, and the decision in `docs/decisions/notation.md`. It
+  lands with the entry after this one, without which a last note drawn and then
+  shortened is written as long as it was.
+
+- ⬜ **A note holds a written length only where one was written** *(2026-12-22,
+  decided by the user)*. A note drawn on the roll in MIDI mode and a note read
+  from a MIDI clip (`clausters-document/src/events/midi.rs`) are given a `dur`
+  that copies their `sustain`, and nothing tells it from one a pattern stated.
+  They hold `sustain` alone, and the page, which already reads `sustain` where
+  there is no `dur`, writes them from what sounds. **What it takes:** every
+  reader that takes a missing `dur` for a beat: the list of events
+  (`length_of`, `clausters-document/src/events/rows.rs`) and the `Event` of
+  both clients, whose default of 1 reaches a page written from pairs of a beat
+  and an event. **What it leaves:** a sequence saved before with the two equal
+  still holds the copy, and its last note, shortened, is written as long as it
+  was; no reading tells those from a pattern with a legato of 1.
+
+### They lose work or write something else
+
+- ⬜ **A group dragged without being held first is put back by the next edit**.
+  Dragging a box of a group that is not selected moves the whole group in the
+  document and that one box in the window; the next edit of any box writes the
+  window's old places back, and a file saved after it has lost the move. The
+  group follows in `clausters-document/src/multitrack/picture.rs`, and the
+  answer to the hand leaves the followers out: `clips` is not among the props
+  of `DERIVED` (`clausters-apps/src/multitrack/editor/landing.rs`). **Test:** a
+  `clips` report that moves one member is answered with the others' places.
+
+- ⬜ **Inserting a measure beside a change of meter moves the music across the
+  barlines**. Insert Before on the first bar of a score in 3/4, or on a bar
+  that carries a change, and Insert After on the bar before one.
+  `insert_measures` (`clausters-notation/src/operators.rs`) measures the new
+  rest with the meter of the bar it pushes, and `shift_grid` then moves that
+  meter along with the bar. **Test:** the rest is as long as the new bar and
+  every later note keeps its beat.
+
+- ⬜ **Insert Before and then Remove takes the bar of notes as well**. A measure
+  selection names its bar by number and its items by id; after the insert the
+  number is the new bar's and the ids the old one's, and `ops_over`
+  (`clausters-apps/src/score/verbs.rs`) acts on both. A design error: one
+  selection with two identities. The precedent is in `docs/app-behavior.md`, a
+  cut or a paste that moves the frames clears the selection. **Test:** select a
+  measure, insert before, remove, and the notes remain.
+
+- ⬜ **A field of the inspector gives its keys to the document behind it**.
+  While a number is typed in the multitrack's inspector, Ctrl+A selects every
+  box and Enter writes the number to all of them, Delete removes the box held
+  and Ctrl+Z undoes the document. The number element
+  (`clausters-gui/src/host/elements/number.rs`) answers copy and paste alone,
+  and the rest falls through to the window's work; the text element answers
+  them all. **Test:** with a number being typed, select all, delete, cut and
+  undo leave the boxes alone.
+
+- ⬜ **A click on a box leaves the track held**. A header clicked, then a box,
+  then Delete twice: the second removes the track. The track in hand is kept in
+  two fields, and the click clears `held_tracks` and not `track`
+  (`clausters-gui/src/host/elements/multitrack/hand.rs`), which drawing, Delete
+  and paste read. **Test:** after the two clicks, no track is held and Delete
+  with no box held removes none.
+
+- ⬜ **A point added to a curve is added twice**. Ctrl and a click on a curve of
+  the multitrack leaves two points on one spot once the curve is edited again.
+  Read from the code and not traced: the owner answers with the point on a
+  whole frame, `stands_with` (`clausters-gui/src/host/structures/points.rs`)
+  allows a millionth of one, and `adopt` (`clausters-gui/src/host/held.rs`)
+  puts the hand's own back beside it. A regression of `5ef5951a5`; the roll's
+  lanes share the path and need checking. **Test:** press, state the list with
+  that point on its frame, release, and one point was added.
+
+- ⬜ **An undo writes a dynamic nobody wrote**. After an undo the page is read
+  again from the sequence, and a note comes with an mf: the accent its place in
+  the bar gives is stored in `amp`, and `levels_read`
+  (`clausters-document/src/events/transcription.rs`) reads it back as a
+  dynamic. **Test:** over a sequence, the page after an edit and the page read
+  again from the sequence are one page.
+
+- ⬜ **A tie is lost by undo and redo**. Two tied notes are stored as one event
+  of the whole length, by the rule of `clausters-document/src/events/score.rs`,
+  while the page that made the tie goes on showing its own two; an undo and a
+  redo read the page again and it shows one longer note. The sound is the same.
+  **Test:** the one of "An undo writes a dynamic nobody wrote".
+
+### They keep something from being used
+
+- ⬜ **A take drawn in no window holds back every waveform after it**. A
+  multitrack opened for the first time can show no waveforms, and neither does
+  any window opened after it until the host starts again. When a list of takes
+  is replaced, `forget` (`clausters-gui/src/host/fetch.rs`) drops their
+  requests and not their entries in `owed`, and those hold the places of
+  `PEAKS_IN_FLIGHT` for good. The page shares the code and was not tried.
+  **Test:** more takes owed than places, a new list, and only the new ones are
+  asked for.
+
+- ⬜ **Play over a range loops with the key and plays once with the button**.
+  With the loop on, Space repeats and the Play button stops after one pass. The
+  button's `Toggle` (`clausters-apps/src/editing/multitrack_runs.rs`) reads the
+  loop of the last pass, and `set_pass` ignores the switch while stopped.
+  **Test:** the loop turned on while stopped, then `Toggle`, is a pass that
+  loops.
+
+- ⬜ **Freeze is refused in a track's menu while no box is held**. The header's
+  Freeze and Unfreeze are grey with nothing held, and with a box held they read
+  that box's track rather than the one under the pointer. `freeze:<track>`
+  borrows the state of the Process menu's `freeze`
+  (`clausters-gui/src/host/actions.rs`), which needs a box (`actions`,
+  `clausters-apps/src/multitrack/editor/picture.rs`). **Test:** with nothing
+  held, a track's Freeze is enabled.
+
+- ⬜ **Open Recent is refused with no file open**. In the multitrack and in the
+  score editor. Each `allows_empty`
+  (`clausters-apps/src/editing/multitrack_action.rs`, `score/editor.rs`) keeps
+  its own list of what needs no file, without it, beside the shared
+  `NEEDS_NO_FILE` (`chrome.rs`), which has it. The two lists go and the shared
+  one is read. **Test:** every verb of the shared list passes each
+  application's gate with no document.
+
+- ⬜ **Every effect with a control takes the scroll from its panel**. Once a
+  chain holds an effect the panel no longer scrolls and what is past the pane
+  cannot be reached. Each control's row (`clausters-apps/src/effects.rs`) is a
+  layout with no height and no `hug`, which leaves the whole column without a
+  natural height. **Test:** with one effect, the panel's content is taller than
+  its pane.
+
+- ⬜ **The note just written is taken for the rest written before it**. A note
+  entered after empty time, or as the first of a voice in a later bar, comes
+  with rests that fill the gap, and `write`
+  (`clausters-apps/src/score/editor.rs`) takes the first new item for the note.
+  The accidental chosen is given to the rest and lost, the rest is left
+  selected, and the octave and chord keys are refused. **Test:** enter after a
+  gap with an accidental chosen: the note has it and is what is selected.
+
+- ⬜ **A dialog taller than its window, and a panel shorter than its bar**. The
+  score editor's Page Text dialog does not fit the size the editor opens at:
+  its title and its buttons are cut and nothing scrolls (`modal_size`,
+  `clausters-gui/src/host/layout.rs`). And a palette opened beside others can
+  be left a sliver with its bar cut (`measure`,
+  `clausters-gui/src/host/dock.rs`). Both lack what gives way when the height
+  runs out. **Tests:** a dialog keeps its buttons inside its window, and no
+  open panel is shorter than its bar.
+
+- ⬜ **Reset of the view on the roll hides its notes**. `R` sets the vertical
+  back to its whole range and the notes leave the window. `reset_timelines`
+  (`clausters-gui/src/host/gestures/keys.rs`) fits the rows of the multitrack
+  alone. **Test:** after `R` on a roll its notes are in view.
+
+- ⬜ **A press on a toolbar's choice keeps the arrow keys**. After an accidental
+  or a note value is pressed in the score editor's toolbar, the arrows change
+  the choice and not the page. `press_takes_focus`
+  (`clausters-gui/src/host/elements/choice.rs`) exempts the combobox alone,
+  against the rule that a tool takes no focus. **Test:** press a segment, and
+  an arrow reaches the page.
+
+### They mislead
+
+- ⬜ **A meter stays on the old bus after an edit changes its track's width**. A
+  mono box moved to a track of another width leaves that track's meter still
+  until its panel is shown again.
+  `clausters-apps/src/editing/multitrack_runs.rs` stores the new meters and
+  only a change of the curves' buses has the window composed again. **Test:**
+  the outcome of such a move states `meters`.
+
+- ⬜ **Closing a file leaves its cursor and what was held in the window**. After
+  Close File and Open, the position cursor stands where it was and the play
+  cursor at the start, and the box held is held still.
+  `clausters-apps/src/multitrack/editor/document.rs` resets the editor's cursor
+  and range without telling the window. **Test:** close and open, and the
+  window's cursor is at the start with nothing held.
+
+- ⬜ **A verb with nothing to act on says it was done**. Split, Join, Delete and
+  Copy in the multitrack with no box held change nothing and name themselves on
+  the status line, and the Edit menu offers them. `docs/app-behavior.md` asks
+  for a reason. The conditions are `actions`
+  (`clausters-apps/src/multitrack/editor/picture.rs`). **Test:** with nothing
+  held and no range, each is refused with why.
+
+- ⬜ **A folder is offered as the owner of an effects chain**. A folder has no
+  strip, so its chain has nothing to work on;
+  `clausters-apps/src/multitrack/editor/effects_panel.rs` lists every track.
+  **Test:** the owners offered leave out a folder that does not sum.
+
+- ⬜ **Undo leaves the entry cursor ahead, and a long rest shows it still**. In
+  note entry an undo takes the note away and not the cursor's step, so the next
+  note lands late: `recorded` stores the page alone and `apply_step` loads it
+  without moving `place` (`clausters-apps/src/score/editor.rs`). Apart from
+  that, inside the rest that fills a bar the cursor is drawn after the last
+  note whatever its time (`shown_by`, `score/entry.rs`). **Tests:** write,
+  undo, write, and the second note starts where the first did; two times inside
+  the filling rest are drawn apart.
+
+- ⬜ **A score's play ends at its last note, and never where it has none**. The
+  rests after the last note are not played, and a score of rests rolls without
+  end. `end_of` (`clausters-editing/src/notes_playback.rs`) looks at the notes
+  alone. **Test:** a score's pass ends at its last barline, with notes and
+  without.
+
+- ⬜ **Smaller faults of the score editor**. A change of meter over empty bars
+  leaves whole rests split across the new barlines, where a full bar is an
+  `mRest`. A flat chosen right after a rest goes to the rest, which is
+  selected, and is refused (`tool`, `clausters-apps/src/score/editor.rs`). The
+  status line shows an edit's marks as JSON and an item by its number
+  (`describe`). The Dynamic menu writes its marks with a capital.
+
+- ⬜ **The roll's ruler is wider than its grid while a panel is shown**. The
+  notes editor docks its panels around the roll alone, so the ruler keeps the
+  whole width and its labels stand off the notes; the multitrack hands
+  `dock_work` both (`clausters-apps/src/notes/editor.rs`). By the code the
+  Display panel does the same. **Test:** with a panel shown, the ruler and the
+  roll have one x and one width.
+
+- ⬜ **A dialog put over a window sends its cursor to the start**. Opening a
+  marker's card or the Preferences leaves the position cursor at the start and
+  the play cursor where it was, and a split is then refused. `put_over`
+  (`clausters-gui/src/host/define.rs`) has `sync_timeline_groups` seed the time
+  axis again from the def, keeping the zoom and the selection and not the
+  cursor. **Test:** place the cursor, put a dialog over, and it stands.
+
+- ⬜ **A group dropped by its header is drawn under its own tracks**. The
+  document has the right order and the window does not until the next
+  statement. `place_carried`
+  (`clausters-gui/src/host/elements/multitrack/props.rs`) moves the carried row
+  again after the owner's answer, to a place counted without the group's
+  children. **Test:** release a carried group, state the owner's order, and
+  that is the order drawn.
+
+- ⬜ **The first context menu over a box not held is grey**. Its Region entries
+  read as refused, and are right the second time. `context`
+  (`clausters-gui/src/host/gestures/popups.rs`) reads what the verbs answer in
+  the same step that tells the owner what is held. **Test:** with an owner
+  attached, a context press on a box not held offers its verbs.
+
+- ⬜ **A panel hidden and shown again comes back at another width**. The
+  multitrack's inspector dragged to a width returns at half its window, against
+  `docs/app-behavior.md`. `show_leaf` (`clausters-gui/src/host/dock/within.rs`)
+  discards the place kept for a panel beside the work. A regression of
+  `74d04c006`. **Test:** resize, hide, show, and the share is the same.
+
+- ⬜ **Toolbar buttons are left blank in a narrow page**. At a width of 969 the
+  score editor's toolbar draws buttons with no face: the padding is taken
+  twice, in `caption_floor` and in `button_face`. **Test:** a button given its
+  floor draws its face.
+
+- ⬜ **The status line names a nested menu's entry by its verb**. An entry
+  inside a submenu says `Toggle panel:mixer`, or an action's JSON, in place of
+  its label: `of_event` (`clausters-gui/src/host/status.rs`) searches the top
+  of the menu alone. **Test:** the entry of a nested menu says its label.
+
+- ⬜ **The pointer's help reads what is under an open menu**. With a menu open
+  the help names the button behind it, and over a header's controls it says
+  nothing (`clausters-gui/src/host/frame/draw.rs`; `reading`,
+  `clausters-gui/src/host/elements/multitrack/mod.rs`). **Tests:** a menu over
+  a button reads nothing of the button, and each control of a header has its
+  reading.
+
+## Tests and reviews pending
+
+- ⬜ **What the exploration of 2026-12-22 did not settle or reach**. Random
+  walks over the multitrack that compare the window with its document, opened
+  again from a copy, end in small differences in boxes and their crossfades
+  that nobody has explained (seeds 405, 408, 412, 413 and 414 of
+  `target/explore/walk.py`, which git does not hold). Not reached: the audio
+  editor, the server, the clients' own surface, the pages in a browser, what is
+  heard, the wheel, which `/gui_pointer` does not send, and what a partial
+  redraw leaves behind, which a capture cannot show since it draws the window
+  whole.
+
 ## Milestones left hanging
 
 Numbered milestones whose track is otherwise closed. Each is owned and written in
 its plan; the plan is where its acceptance is read.
 
 ### Waiting on a decision
+
+Found with the faults above, and written here whole as they are:
+
+- ⬜ **One note written on a page makes its sequence notation**. With a roll and
+  a page over one sequence, a note entered on the page gives that note a
+  `value`, and `written_as_notation` (`clausters-document/src/events.rs`) then
+  answers yes for all of it. The roll changes mode, and a click on it writes
+  the lengths and levels of every note again, in one undo step. It breaks the
+  rule of `docs/app-behavior.md` that nothing changes a sequence's format but a
+  conversion into a copy. **The decision:** what an edit on a page writes into
+  a sequence that is not notation.
+
+- ⬜ **A tuplet cannot be filled from the window**. The first note becomes a
+  triplet with two rests, and every way of writing over those rests is refused:
+  entry has no notion of a tuplet, so it writes the plain value over a slot
+  that is shorter (`written`, `clausters-apps/src/score/editor.rs`). **The
+  decision:** whether entry takes the slot's own value inside a tuplet or is
+  told of one.
+
+- ⬜ **The score editor has no copy and paste, and its manual lists the
+  clipboard**. Its Edit menu has none, the keys do nothing without saying so,
+  and `clausters-editor/docs/score.md` names the clipboard. **The
+  decision:** what a paste of notes does to the measure it lands in; until then
+  the manual and the readings of the verbs say what there is. Nor is there a
+  verb that adds a staff, which the manual does not promise.
+
+- ⬜ **What a click on a box does to the position cursor is written two ways**.
+  The manual and `docs/gui-protocol.md` say a click places the cursor whatever
+  is under the pointer; in the multitrack a click on a box selects it and
+  leaves the cursor, on purpose by the code and its tests. **The decision:**
+  which of the two holds. The manual has two more sentences to settle with it:
+  that `Ctrl` and a click adds a point anywhere in a curve's row, where only
+  the line takes it, and that Delete Time carries the curves along only with
+  Ripple All Tracks, where a range always holds them. It also names two
+  different keys for a range selected on the ruler.
+
+- ⬜ **A header in a group loses controls without saying so**. One level of
+  nesting drops the automation button and two the width dial as well:
+  `header_parts` (`clausters-gui/src/host/graphics/track.rs`) leaves out what
+  does not fit. **The decision:** what gives way as the nesting takes the
+  header's width.
+
+The rest are owned by their plans:
 
 - ⬜ **`S24` — a buffer's summary is read like its samples** *(`crates/clausters-server/PLAN.md`, S track)*. A stateless `/buffer_summary` read beside
   `/buffer_getRange`, for a host that cannot map the engine's memory (a page,
