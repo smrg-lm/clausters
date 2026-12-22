@@ -10,7 +10,7 @@ distinct:
 
 - **The package SemVer** — `version` in `Cargo.toml` (and the Python wheel). The
   *source/package* contract: what `cargo`/`pip` resolves and installs.
-- **The embed / IPC ABI** — `ABI_VERSION` in `crates/clausters-server/src/server/ipc.rs`, exposed by
+- **The embed / IPC ABI** — `ABI_VERSION` in `crates/clausters-core/src/wire/shm.rs`, exposed by
   `clausters_abi_version()`. The shm segment layout + the embed C ABI.
 - **The core FFI ABI** — `CORE_ABI_VERSION` in `crates/clausters-ffi`, exposed by
   `clausters_core_abi_version()`. The language-agnostic C surface (ctypes/N-API/
@@ -45,7 +45,7 @@ package, never the wire.
 
    - **The ABI counters bump whenever their boundary changes — per commit is
      correct, and gaps are free.** Both are compared by **equality and nothing
-     else** (`header.abi_version != ABI_VERSION` in `clausters-core/src/wire/shm.rs`,
+     else** (`header.abi_version != ABI_VERSION` in `crates/clausters-core/src/wire/shm.rs`,
      `got != CORE_ABI_VERSION` in `clients/python/clausters/_native.py`).
      Nothing subtracts them, orders them or counts them, so "distance" was a
      quantity with no consumer. What per-commit bumping *does* buy is real: in
@@ -93,8 +93,7 @@ its own commit first, then release.
    which also regenerates both lockfiles; run with no argument it prints what
    every file says. Nothing here is on trust any more:
    `crates/clausters-checks/tests/versions.rs` fails when any of them disagrees, and when a Cargo crate
-   writes its own number instead of inheriting. (Before that: `crates/clausters-gui` had
-   drifted, and `package-lock.json` was found two minors behind.)
+   writes its own number instead of inheriting.
 2. **Both ABI counters and the SemVer tier against the last tag** —
    `.agents/skills/release-versioning/versions.sh`, which prints all three and
    exits non-zero if it cannot find one. Read all three by rule 5: what is
@@ -104,21 +103,19 @@ its own commit first, then release.
    that moved and a breaking tier that did not is the state to fix before
    tagging.
 
-   The script **searches** for each constant instead of naming its path, and
-   that is the point rather than tidiness: `ABI_VERSION` has already moved file
-   once (`crates/clausters-server/src/server/ipc.rs` → `crates/clausters-core/src/wire/shm.rs`), and the
-   hardcoded `git show <tag>:crates/clausters-server/src/server/ipc.rs | grep ABI_VERSION` this step
-   used to be went on returning an empty string afterwards — which reads
-   exactly like "did not move". A check whose failure mode is silence is not a
-   check, which is the defect rule 5's first wording had in prose.
+   The script **searches** for each constant instead of naming its path,
+   because a constant can move file between tags: a hardcoded path then returns
+   an empty string, which reads exactly like "did not move". A check whose
+   failure mode is silence is not a check.
 3. **Rehearse the gate before the tag exists.** `gh workflow run release.yml
    --ref main` runs `release.yml`'s `verify` job — the full fmt/clippy/rustdoc
    feature matrix plus `cargo test` on the default set and on `+embed` — and
-   both builds, `build` (the wheel and the server binary) and `build-web` (the
+   the builds, `build` (the wheel and the server binary), `build-editor` (the
+   `clausters-editor` wheel) and `build-web` (the
    npm tarball, vendored wasm included), with the publish jobs and the release
    page skipped by `if: github.event_name == 'push'`.
    Watch it green (`gh run watch <id> --exit-status`) on the exact commit about
-   to be tagged; the two packages it built are the run's artifacts. On a tag, `verify` runs *after* the tag exists, so
+   to be tagged; the packages it built are the run's artifacts. On a tag, `verify` runs *after* the tag exists, so
    a red one leaves a tag to delete and re-cut; the rehearsal moves that
    discovery earlier and costs nothing but runner time.
 
@@ -130,7 +127,8 @@ its own commit first, then release.
    Nothing in CI runs a second browser, so this is the one place it happens.
    A browser added to the suite (Safari, later) joins this line.
 4. **Tag and push.** `git tag vX.Y.Z && git push origin vX.Y.Z`. From here it is
-   one-way: `publish-npm` and `publish-pypi` cannot be taken back, and a version
+   one-way: `publish-npm`, `publish-pypi` and `publish-pypi-editor` cannot be
+   taken back, and a version
    is never re-published. If something is wrong after the tag, the fix is the
    next version, not a retag. **npm waits for you**: `publish-npm` only
    stages the version, and `npm-approved` holds PyPI and the release page

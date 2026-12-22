@@ -169,7 +169,7 @@ convert. Driving:
 
 ## Build & run
 
-- Live server with Faust: `cargo run --release --features faust`.
+- Live server (Faust is a default feature): `cargo run --release`.
 - NRT render / embed needs the cdylib **with features**:
   `cargo build --release --features embed,realtime,faust`. A plain `cargo build`
   overwrites `libclausters.so` without the FFI symbols → `LibraryFeatureError`

@@ -75,7 +75,8 @@ Reference".
   also clears the mapping. In Clausters controls are block scalars (UGen
   controls and Faust zones alike), so `/n_mapa` samples one frame per block
   (control rate) — there are no audio-rate controls; feed audio through `In`.
-  (scsynth also has the multi forms `/n_mapn`/`/n_mapan`; not implemented.)
+  (scsynth's multi forms `/n_mapn`/`/n_mapan` are `/node_mapRange` and
+  `/node_mapAudioRange`.)
 - `/n_before i i`, `/n_after i i` → reorder: node A before/after node B.
 - `/g_new i i i...` → ID, add action, target (like s_new without controls).
 - `/g_freeAll i` → frees all children of the group. `/g_deepFree i` → frees all

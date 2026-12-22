@@ -20,9 +20,8 @@ Which directory it lives in decides its form. This is not taste.
 | `clients/python/examples/` | the **Python client** + the GUI | a **`# %%` notebook** |
 | `clients/web/examples/` | the **web client** | a **page** (`.html`), or a **node script** (`.mjs`) for what a page cannot do |
 
-The corpus says it plainly: of the 31 Python files in the server's `examples/`, 30
-end in an `if __name__ == "__main__":` guard and one has cells; on the client
-side, 31 of 57 are cell-organized.
+The corpus says it plainly: the server's Python examples are guarded scripts,
+and the client's are cell-organized.
 
 ### The server's examples are closed scripts
 
@@ -167,8 +166,8 @@ the clients do. So the second one is **ported, not re-invented**:
 - **Same API calls, in the same order.** Both clients have the same surface, so
   the port is a transliteration: `Sequence(pbind(...), name="bassline")`
   becomes `new form.Sequence(seq.pbind(...), null, null, { name: "bassline" })`
-  and nothing else changes. Where the two genuinely differ — a page has no
-  filesystem, a script has no `<canvas>`, one awaits what the other calls — the
+  and nothing else changes. Where the two genuinely differ (a script has no
+  `<canvas>`, one awaits what the other calls), the
   difference is **named in the prose**, and it is the only difference there is.
 - **Same prose, same order.** The docstring and the page's note explain the
   same things in the same sequence, because they are explaining the same
@@ -338,9 +337,9 @@ family; a topic page may point at *one* example that shows what it explains.
   `scripts/audit-example-pairs.py <pair>`. Nothing in CI does that either, and a
   port that drifted stops testing what its other half tests.
 - **Refresh the binaries first** for anything launched through Python
-  (`scripts/refresh-bin.sh`) — the package is installed editable, so the copy
-  bundled in `clients/python/clausters/_bin` wins over `target/` and goes stale
-  the moment a crate is rebuilt. A manual test against pre-change binaries
+  (`scripts/refresh-bin.sh` with an editable client; for a full install see
+  [[clausters-python]], "Testing through the launcher"): the copy inside the
+  package wins over `target/` and goes stale the moment a crate is rebuilt. A manual test against pre-change binaries
   proves nothing.
 - **Check by ear or by eye** what the example claims is audible or visible. The
   printed output is not the test; it is the narration.

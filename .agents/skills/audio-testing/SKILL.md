@@ -81,7 +81,9 @@ for f32); never exact equality except for structural zeros.
 ## Measuring instead of pinning (the shared harness)
 
 `crates/clausters-server/tests/common/signal.rs` holds the measurements — include it with
-`#[path = "common/signal.rs"] mod signal;`. Its own tests live in
+`use crate::signal;` in a file of `tests/offline/`, or with
+`#[path = "common/signal.rs"] mod signal;` in a test binary of its own. Its own
+tests live in
 `crates/clausters-server/tests/offline/signal_asserts.rs`, each driving a helper with a signal whose answer is known in
 closed form.
 
@@ -168,7 +170,7 @@ For complete scenes (synth + filter + envelope via OSC commands):
 1. The test renders N seconds offline into a `Vec<f32>`.
 2. It compares against a reference WAV in `crates/clausters-server/tests/golden/` (loaded with `hound`)
    with per-sample tolerance.
-3. Regenerate goldens with an explicit binary/flag (`cargo run --bin
+3. Regenerate goldens with the explicit example (`cargo run --example
    render_golden`), never automatically — a self-regenerating golden detects
    nothing.
 4. Review new goldens by *listening* to them once before committing.

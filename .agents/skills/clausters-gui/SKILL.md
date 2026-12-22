@@ -152,7 +152,7 @@ What keeps it cheap and right:
 
 - **Declare a small window holding only what is under test.** Headless, a window is drawn at its declared `w`/`h` at a scale of one, so its device pixels are its logical ones: a point is computed from the layout, or found in a first capture and pointed at in the next.
 - **A capture needs no sleep before it.** It waits until the owner has answered every turn the client has outstanding, and a window nobody sees asks for what its picture owes before it writes. Sleep only for what moves on its own, such as a transport or a meter, and say how long in the script.
-- **One host, one script, several windows**, all in one Bash invocation, stopped at the end. Never check by opening a window on the user's screen: the headless host is the one that runs while somebody works.
+- **One host, one script, several windows**, all in one Bash invocation, stopped at the end. On a developer's machine the host may open its real window for the check, driven by the same script and closed when it is done; `--headless` is for CI and for a machine with no display.
 - **A scripted hand and keyboard are the real ones.** A drag goes through the gesture machine and snaps as a mouse's does; a key goes through the popup layer, the focus ring, the focused element and the key table. Two differences are deliberate: a scripted modifier holds for its one event, and Escape with nothing open does not close the window (it is a desktop window's own key, not the dispatch's, and a page has none).
 
 ## Layout: a GuiDef is an app shell, not a pile of widgets

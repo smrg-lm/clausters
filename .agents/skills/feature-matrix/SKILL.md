@@ -6,7 +6,7 @@ description: Run the fmt + clippy + rustdoc checks CI does not cover — the def
 # The feature matrix CI does not run
 
 CI (`.github/workflows/ci.yml`) lints `cargo clippy --workspace --all-targets`
-and the GUI host — the **default** build set, plus the GUI. It never builds the
+and the GUI host — the **default** build set, plus the GUI. It never lints the
 def-family matrix. So a warning (or an error) that appears only under
 `--no-default-features`, or only with `synth` alone, or only with `faust` alone,
 **passes CI and lands on `main`**.
@@ -15,7 +15,7 @@ That matters because `synth` and `faust` are peers, either can ship alone, and
 the code is full of `#[cfg(feature = ...)]` seams where an import, a helper or a
 match arm goes unused as soon as one family is switched off.
 
-CI never builds the **docs** either, in any configuration. `cargo doc` is its
+CI never builds the **rustdoc** either, in any configuration. `cargo doc` is its
 own lint pass — clippy says nothing about a `[`link`]` to an item that was
 renamed, moved or made private — so those warnings accumulated unwatched until
 the doc build was added here.
@@ -119,13 +119,12 @@ Every other row type-checks; 7b is the only one that *links*, and a development
 machine has libfaust installed anyway, so that promise (BUILD.md's, and
 AGENTS.md's) was the one claim this script could not make.
 
-It is also the claim that broke. `crates/clausters-web` and
+A workspace-wide run cannot check it. `crates/clausters-web` and
 `crates/clausters-nrt-web` depend on `clausters` with `features = ["faust"]`,
 meaning the def *family* — their compiler is libfaust-wasm, no native library
-involved — and cargo unifies features across the workspace, so CI's
-`cargo test --workspace --no-default-features` built them for the host, the
-family turned back into `-lfaust`, and two jobs went red for three days while
-everything here stayed green. CI now excludes those two crates from that run,
+involved — and cargo unifies features across the workspace, so a plain
+`cargo test --workspace --no-default-features` builds them for the host and
+turns the family back into `-lfaust`. CI excludes those two crates from that run,
 since wasm32 is where they are proved (`scripts/check-wasm.sh`), and 7b checks
 what the promise actually says: the server crate, no features, `FAUST_PREFIX`
 aimed at nothing. It links into a target directory of its own, so the script
@@ -193,7 +192,7 @@ design. What notices is **everything else that launches that binary**, and it
 notices as a timeout rather than as an error:
 
 - `clients/web/tests/*.test.ts` — several spawn `../../../target/debug/clausters`
-  with `--ws` and wait for the endpoint. Sixteen of the 138 fail with
+  with `--ws` and wait for the endpoint. Those fail with
   `server WS endpoint never came up`, five seconds each.
 - Any E2E in one Bash invocation (`./target/debug/clausters & …`), and the server's
   `crates/clausters-server/examples/` that expect a live server.

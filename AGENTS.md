@@ -183,7 +183,7 @@ is here because of that:
   material, same names, **the same imports from the same modules** and **the
   same calls to the same API in the same order** — not merely the same
   result on screen. Where one client's spelling differs the call is still
-  the same call (`Session.page` is the page's
+  the same call (`Session.embed` is the page's
   `Session.live`); where a *platform* makes one line impossible, that line is
   named in the example's own prose and the gap is written into a plan. Two
   programs that produce a similar picture by different calls are a divergence,
@@ -244,10 +244,7 @@ is here because of that:
   milestone that builds the new one is not done while the old one still
   has a caller: two implementations of one thing, even for a day, means
   each application shows whichever it happened to call, and the newer
-  one is the one nobody sees. *(Written 2026-11-26: the host's
-  `file_dialog` element landed beside the applications' file forms, its
-  callers left for a later milestone, and every application went on
-  drawing the old dialog.)*
+  one is the one nobody sees.
 - **Before writing, find the owner.** `docs/architecture.md`, "One
   implementation of each thing", holds these rules in working form and a
   table of each concept and the one module that implements it. Read it
@@ -346,7 +343,8 @@ on trust, so that is where drift accumulates:
   and is run by hand on a display (`cargo test ... -- --ignored`) when the
   code it covers changes.
 - **CI does not lint everything.** It skips the def-family feature matrix and
-  never builds the docs, so between a push and a tag rustdoc's lints are watched
+  never builds the rustdoc (its `docs` job builds only the mdBooks), so between
+  a push and a tag rustdoc's lints are watched
   by nothing: `.agents/skills/feature-matrix/check.sh`. A release runs the whole
   matrix before it publishes, which catches these — but only once they are
   already on `main`.
@@ -389,8 +387,7 @@ on trust, so that is where drift accumulates:
     `PLAN.md` set are read rendered, where the typography is the point, and
     they keep the em dash. A docstring is *not* a book even though it is
     published into one -- it is read in the editor first.
-- The `PLAN.md` roadmaps (`crates/clausters-server/PLAN.md`, `clients/python/PLAN.md`,
-  `crates/clausters-gui/PLAN.md`, `clients/web/PLAN.md`), `docs/decisions.md` and the frozen
+- Every `PLAN.md` roadmap, `docs/decisions.md` and the frozen
   `docs/history/build-log.md` are in English. The conversation with the user is
   in Spanish.
 - **Prose uses the API's own verbs for API actions.** When the protocol or
@@ -477,11 +474,10 @@ on trust, so that is where drift accumulates:
   In prose the layer is *"the multitrack"* / "el multipista" — the type is
   `clausters_document::multitrack::Multitrack` and it holds tracks, take lanes,
   regions and the timeline they sit on, which are the multitrack editor's
-  elements and nobody else's *(renamed 2026-09-08; it was `Arrangement`, which
-  was `FormEditor`'s word for a layer that no longer exists, and "arrangement"
-  is retired as a term of art)*. **The work has no name of its own**: there is
+  elements and nobody else's; "arrangement" is retired as a term of art.
+  **The work has no name of its own**: there is
   no structure that is *the piece*, so "the piece" and "the composition" are
-  both retired as terms of art *(decided 2026-09-17)* and the prose names the
+  both retired as terms of art and the prose names the
   structure it means — a `Multitrack`, a `Timeline`, a document, a session, a
   take. A sentence that resists the substitution is a sentence that did not
   know which one it meant. Never the bare "the model" either (it reads as the
@@ -499,11 +495,9 @@ on trust, so that is where drift accumulates:
 - **`clausters.form` is a frozen, secondary module and is not that model.** It is
   a small client-side algebra for placing elements in time (`FormElement`, the five
   primitives, `Aggregate` with its **concrete**/**logical** kinds) with **no
-  view** — `FormEditor` was removed on 2026-09-06 along with its examples, its
-  tests and the book chapter built on it. It takes no new work and nothing is
+  view**. It takes no new work and nothing is
   designed around it; `clients/python/docs/src/form.md` is its whole
-  documentation and says why — the step-by-step tutorial that taught it as *the*
-  way to compose was deleted with it (2026-09-08), and
+  documentation and says why;
   `clients/python/docs/src/document.md` is the document's chapter, not
   `form`'s. Do not extend it, do not project a view out of it,
   and do not treat its shape as the arrangement's.
@@ -575,7 +569,7 @@ separate from the feature, so the feature's diff stays readable.
 Note CI lints `--workspace --all-targets` and the GUI crate, but **not** the
 def-family feature matrix — a warning that only appears under
 `--no-default-features` (or under one family alone) will not be caught there —
-and it never builds the **docs** at all, so rustdoc's own lints (a `[`link`]`
+and it never builds the **rustdoc** at all, so rustdoc's own lints (a `[`link`]`
 to an item that was renamed, moved or made private) are caught nowhere but
 here. Run the matrix locally when the change touches feature-gated code or doc
 comments: `.agents/skills/feature-matrix/check.sh` runs all of it in one go, and

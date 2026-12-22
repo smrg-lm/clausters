@@ -1,6 +1,6 @@
 ---
 name: faust-embedding
-description: How to embed libfaust in the server for JIT-compiling synthesis nodes at runtime — the C API (box/signal/LLVM factory), factory/instance lifecycle and its RT-safety boundaries, parameter zones via UIGlue, JSON→Box API mapping guidance, build/link and licensing. Consult for anything in the F milestones (Faust fork of the plan).
+description: How to embed libfaust in the server for JIT-compiling synthesis nodes at runtime — the C API (box/signal/LLVM factory), factory/instance lifecycle and its RT-safety boundaries, parameter zones via UIGlue, JSON→Box API mapping guidance, build/link and licensing. Consult before touching `crates/clausters-server/src/faust` or any code that calls libfaust.
 ---
 
 # Embedding libfaust (Box/Signal API + LLVM JIT)
@@ -9,7 +9,7 @@ The model, as used by FaustLive/faustgen: build a **box expression** through API
 calls (no .dsp source needed), compile it to a **factory** (LLVM JIT → native
 code), create **instances** from the factory, call `compute()` per block.
 
-## The C API surface (bind these with bindgen)
+## The C API surface (bound by hand in `crates/clausters-server/src/faust/ffi.rs`)
 
 Headers shipped with libfaust:
 
@@ -54,7 +54,7 @@ Hard rules:
 - **`compute()` is the only call allowed on the audio thread.** Everything else
   allocates or locks.
 - **Destroying a factory while its instances live is UB.** Refcount factories
-  (e.g. `Arc`/`basedrop::Shared` wrapper that holds the factory until the last
+  (an `Arc` wrapper that holds the factory until the last
   instance's garbage is collected).
 - `initCDSPInstance` freezes the sample rate. Device SR change → re-instantiate.
 - The error buffer (`char err[4096]`) must be passed in; on failure the factory
@@ -125,8 +125,9 @@ per-bus layout, no conversion needed.
   stable box C API) or build from source with `-DINCLUDE_LLVM=ON`.
 - Keep everything behind the `faust` cargo feature: optional dependency, the
   core server must build and test without libfaust installed.
-- Factory caching: `writeCDSPFactoryToMachine*` / `readCDSPFactoryFromMachine*`
-  serialize JIT-ed code — useful later to skip recompiles of known defs.
+- Factory caching: `crates/clausters-server/src/faust/cache.rs` keeps a
+  factory's bitcode (`writeCDSPFactoryToBitcodeFile`), so a restart skips
+  Faust's front end. Any cache failure falls back to a full compile.
 
 ## JSON → Box mapping guidance
 
@@ -154,6 +155,6 @@ Faust carries no license restriction either.)
   within tolerance (see [[audio-testing]]).
 - The compiler thread is async: tests drive it with explicit completion waits
   (reply or condvar), never sleeps.
-- RT guardian: `assert_no_alloc` covers `compute()` too once FaustSynth is in
-  the tree — the existing rt_safety test should grow a Faust scene (behind the
-  feature flag).
+- RT guardian: `crates/clausters-server/tests/rt_safety.rs` runs a Faust scene
+  under `assert_no_alloc` (`faust_synths_do_not_allocate_on_the_audio_thread`,
+  behind the feature flag).

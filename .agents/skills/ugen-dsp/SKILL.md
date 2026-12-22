@@ -6,15 +6,15 @@ description: DSP algorithms for implementing the server's UGens — oscillators 
 # UGen DSP
 
 Conventions: `sr` = sample rate, `w = 2π·freq/sr` (normalized angular frequency),
-block processing of 64 samples, everything `f32` except phase accumulators (`f64`).
+block processing of 64 samples, signals in `f32`, phase accumulators and filter state in `f64`.
 
 ## The trait
 
 ```rust
-pub struct ProcessCtx { pub sample_rate: f32, pub block_size: usize, /* … */ }
+pub struct ProcessCtx<'a> { pub sample_rate: f32, pub full_sample_rate: f32, pub buses: &'a Buses, /* … */ }
 
 pub trait UGen: Send {
-    fn process(&mut self, ctx: &ProcessCtx, inputs: &[&[f32]], outputs: &mut [&mut [f32]]);
+    fn process(&mut self, ctx: &mut ProcessCtx, inputs: &[&[f32]], output: &mut [f32]);
     fn done(&self) -> DoneAction { DoneAction::None } // checked after process()
 }
 ```
@@ -79,7 +79,9 @@ click.
 
 ### Biquad (RBJ-cookbook-style LPF/HPF)
 
-Transposed direct form II — the most numerically stable in f32:
+Transposed direct form II, with `f64` state (the engine's own `Biquad`, in
+`crates/clausters-server/src/dsp/filter.rs`, is the direct form II scsynth
+writes, also in `f64`):
 
 ```rust
 let y = b0 * x + s1;
@@ -123,7 +125,7 @@ linear and exponential. State: current segment, samples remaining, current value
   upgrade. Handle the end boundary (loop wrap or zeros + done flag).
 - The UGen stores the buffer index and resolves the contents per block from the
   pool — the buffer may be replaced by `/buffer_read` between blocks (via
-  `basedrop::Shared`, see [[realtime-audio]]).
+  an `Arc` swap, see [[realtime-audio]]).
 
 ## Operators and Out/In
 

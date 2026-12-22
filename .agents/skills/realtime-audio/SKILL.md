@@ -1,6 +1,6 @@
 ---
 name: realtime-audio
-description: Rules and patterns for writing real-time audio code in Rust with cpal — what is forbidden on the audio thread, lock-free communication with rtrb/basedrop, and callback handling. Read before touching any code that runs inside the audio callback.
+description: Rules and patterns for writing real-time audio code in Rust with cpal — what is forbidden on the audio thread, lock-free communication with rtrb and the garbage FIFO, and callback handling. Read before touching any code that runs inside the audio callback.
 ---
 
 # Real-time audio in Rust
@@ -69,12 +69,12 @@ reader that polls every 2 ms costs a core's percent per thread for nothing
 at rest, and an editor has several. An offline render, which waits for
 frames instead of starving, wakes the reader before it waits.
 
-### Shared data: `basedrop`
+### Shared data: `Arc` and the garbage FIFO
 
-For data the audio thread reads and the network thread replaces (e.g. the SynthDef
-table, a reloaded buffer): `basedrop::Shared` + `Collector`. The audio thread can
-drop a `Shared` safely — the actual deallocation happens when the non-RT thread
-calls `collector.collect()`.
+For data the audio thread reads and another thread replaces (a reloaded
+buffer): the new `Arc` is built off the audio thread and sent as a command. The
+audio thread swaps it into the pool and pushes the old one onto the garbage
+FIFO, so the last drop never happens on the audio thread.
 
 ### Pre-allocated state
 
