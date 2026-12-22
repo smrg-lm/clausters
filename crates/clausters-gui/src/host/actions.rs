@@ -40,6 +40,35 @@ use clausters_editing::verbs::{self, ActionState, ActionTarget, PasteTarget};
 use super::clipboard::Clip;
 use super::widget::Widget;
 
+/// **What a view holds that an action can act on**, as the hand left it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Holding {
+    /// What it holds one by one: notes, boxes, a span of samples.
+    pub things: bool,
+    /// The area a sweep left over its rows: what a copy, a cut and a delete
+    /// act on with nothing held one by one.
+    pub area: bool,
+    /// A track in hand, which a delete removes.
+    pub track: bool,
+}
+
+impl Holding {
+    /// A view that holds things and nothing else, or none.
+    pub fn things(things: bool) -> Self {
+        Self {
+            things,
+            ..Self::default()
+        }
+    }
+
+    /// Whether there is something in it for action `name`.
+    pub fn serves(self, name: &str) -> bool {
+        self.things
+            || (self.area && matches!(name, "copy" | "cut" | "delete"))
+            || (self.track && name == "delete")
+    }
+}
+
 /// **Action `name` over window `tree`**, with `focused` the widget holding its
 /// keyboard focus: the focused element's own reading first, then the one the
 /// window's owner published, checked against what the clipboard holds.
@@ -50,7 +79,7 @@ use super::widget::Widget;
 pub(crate) fn resolve(
     tree: &Widget,
     focused: Option<i32>,
-    selected: Option<bool>,
+    selected: Option<Holding>,
     name: &str,
     clip: &Clip,
 ) -> Option<ActionState> {
@@ -85,7 +114,7 @@ pub(crate) fn resolve(
         state.refuse("a dialog is open");
         return Some(state);
     }
-    if state.unselected && selected == Some(true) {
+    if state.unselected && selected.is_some_and(|held| held.serves(name)) {
         state.enabled = true;
         state.unselected = false;
         state.reason = None;

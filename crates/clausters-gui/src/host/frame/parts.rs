@@ -147,7 +147,7 @@ type Open = (
 #[derive(Clone, Debug, PartialEq)]
 struct Rest {
     open: Open,
-    selected: Option<bool>,
+    selected: Option<crate::host::actions::Holding>,
     header: Option<crate::host::header::Place>,
     float: Option<Rect>,
     status_away: bool,

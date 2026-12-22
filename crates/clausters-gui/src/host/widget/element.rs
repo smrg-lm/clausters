@@ -2618,7 +2618,7 @@ pub trait Element: fmt::Debug {
     /// the notes of a roll, the clips of a multitrack -- as the hand left it,
     /// before its owner hears of it. `None` for an element whose selection,
     /// if any, is a span of its navigation group, which is read there.
-    fn holds_selection(&self) -> Option<bool> {
+    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
         None
     }
 

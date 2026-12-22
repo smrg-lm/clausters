@@ -818,9 +818,15 @@ impl Element for Multitrack {
         Some((self.context_held(at, input), Events::none()))
     }
 
-    /// What is held: an action over the selection reads it here first.
-    fn holds_selection(&self) -> Option<bool> {
-        Some(!self.selected.is_empty())
+    /// What is held: an action over the selection reads it here first. A
+    /// copy, a cut and a delete act on the area of a sweep too, and a delete
+    /// on the tracks held.
+    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
+        Some(crate::host::actions::Holding {
+            things: !self.selected.is_empty(),
+            area: self.editor.value_range().is_some(),
+            track: !self.held_tracks.is_empty(),
+        })
     }
 
     fn clone_box(&self) -> Box<dyn Element> {

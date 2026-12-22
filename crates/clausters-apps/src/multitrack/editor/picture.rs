@@ -74,7 +74,7 @@ impl MultitrackEditor {
                 continue;
             };
             if self.held.is_empty() {
-                state.refuse("no box is held");
+                state.refuse_unheld("no box is held");
             } else if verb == "freeze" && frozen == Some(true) {
                 state.refuse("the track is frozen");
             } else if verb == "unfreeze" && frozen != Some(true) {
@@ -133,18 +133,31 @@ impl MultitrackEditor {
                 if self.ungrouped.is_empty() {
                     state.refuse("no group was undone to make again");
                 }
-            } else if self.held.is_empty() {
-                state.refuse("no box is held");
             } else if matches!(*verb, "fill" | "trim_to_range") && self.range.is_none() {
                 state.refuse("no time range is selected");
+            } else if self.held.is_empty() {
+                state.refuse_unheld("no box is held");
             }
         }
         // **A quantize needs a box held and a grid**
         if let Some(state) = actions.get_mut("quantize") {
-            if self.held.is_empty() {
-                state.refuse("no box is held");
-            } else if self.grid <= 0.0 {
+            if self.grid <= 0.0 {
                 state.refuse(region_verbs::NO_GRID);
+            } else if self.held.is_empty() {
+                state.refuse_unheld("no box is held");
+            }
+        }
+        // **A split and a join need a box held**; a copy, a cut and a delete
+        // that or the area of a time range, and a delete a track held too
+        for verb in ["split", "join", "copy", "cut", "delete"] {
+            let area = matches!(verb, "copy" | "cut" | "delete") && self.range.is_some();
+            let track = verb == "delete" && !self.held_by_header.is_empty();
+            if let Some(state) = actions.get_mut(verb)
+                && self.held.is_empty()
+                && !area
+                && !track
+            {
+                state.refuse_unheld("no box is held");
             }
         }
         // **The area's verbs need a time range**

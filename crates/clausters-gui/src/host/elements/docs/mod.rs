@@ -1729,8 +1729,10 @@ impl Element for DocsView {
         self.selected()
     }
 
-    fn holds_selection(&self) -> Option<bool> {
-        Some(self.selected().is_some())
+    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
+        Some(crate::host::actions::Holding::things(
+            self.selected().is_some(),
+        ))
     }
 
     fn wheel(&mut self, at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {

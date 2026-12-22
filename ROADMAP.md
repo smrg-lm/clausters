@@ -116,13 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **A verb with nothing to act on says it was done**. Split, Join, Delete and
-  Copy in the multitrack with no box held change nothing and name themselves on
-  the status line, and the Edit menu offers them. `docs/app-behavior.md` asks
-  for a reason. The conditions are `actions`
-  (`clausters-apps/src/multitrack/editor/picture.rs`). **Test:** with nothing
-  held and no range, each is refused with why.
-
 - ⬜ **Undo leaves the entry cursor ahead, and a long rest shows it still**. In
   note entry an undo takes the note away and not the cursor's step, so the next
   note lands late: `recorded` stores the page alone and `apply_step` loads it
@@ -166,12 +159,6 @@ the commit that fixes it. Paths are under `crates/`.
   again after the owner's answer, to a place counted without the group's
   children. **Test:** release a carried group, state the owner's order, and
   that is the order drawn.
-
-- ⬜ **The first context menu over a box not held is grey**. Its Region entries
-  read as refused, and are right the second time. `context`
-  (`clausters-gui/src/host/gestures/popups.rs`) reads what the verbs answer in
-  the same step that tells the owner what is held. **Test:** with an owner
-  attached, a context press on a box not held offers its verbs.
 
 - ⬜ **A panel hidden and shown again comes back at another width**. The
   multitrack's inspector dragged to a width returns at half its window, against

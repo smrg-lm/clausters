@@ -4,7 +4,7 @@
 use clausters_editing::verbs::{self, ActionKind, ActionState};
 
 use crate::host::Host;
-use crate::host::actions::{dialog_of, resolve};
+use crate::host::actions::{Holding, dialog_of, resolve};
 use crate::host::clipboard::Clip;
 use crate::host::keymap::Verb;
 use crate::host::menu::{Entry, EntryKind};
@@ -31,7 +31,7 @@ impl Host {
     /// selection**: its `main` element, else its one take -- what the element
     /// says it holds (notes, clips), else the span of its navigation group.
     /// `None` when the window names neither, and the owner's reading stands.
-    pub(crate) fn window_selected(&self, def: i32) -> Option<bool> {
+    pub(crate) fn window_selected(&self, def: i32) -> Option<Holding> {
         let view = self
             .window_main(def)
             .or_else(|| crate::host::gestures::sole_take(self, def))?;
@@ -42,7 +42,7 @@ impl Host {
             .and_then(|el| el.holds_selection());
         held.or_else(|| {
             let group = self.timelines().state(self.timeline_key(view)?)?;
-            Some(group.selection().is_some())
+            Some(Holding::things(group.selection().is_some()))
         })
     }
 

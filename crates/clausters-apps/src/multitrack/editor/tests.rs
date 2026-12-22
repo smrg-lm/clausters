@@ -1633,6 +1633,35 @@ fn a_track_s_freeze_asks_for_no_box() {
     }
 }
 
+/// **A verb with nothing to act on is refused with why**, and the host may
+/// offer it over what its own hand holds: Split, Join, Copy, Cut and Delete
+/// with no box held. An area is something to copy and to delete, and a track
+/// something to delete.
+#[test]
+fn a_verb_with_nothing_held_is_refused() {
+    let mut ed = editor();
+    let refused = |ed: &MultitrackEditor| -> Vec<&'static str> {
+        let actions = ed.actions(false, false, None);
+        ["split", "join", "copy", "cut", "delete"]
+            .into_iter()
+            .filter(|verb| {
+                let state = &actions[verb];
+                assert_eq!(state.unselected, !state.enabled, "{verb}");
+                assert_eq!(state.reason.is_some(), !state.enabled, "{verb}");
+                !state.enabled
+            })
+            .collect()
+    };
+    assert_eq!(refused(&ed), ["split", "join", "copy", "cut", "delete"]);
+    ed.held_by_header = vec![NodeId(10)];
+    assert_eq!(refused(&ed), ["split", "join", "copy", "cut"]);
+    ed.held_by_header.clear();
+    ed.range = Some((1.0, 2.0));
+    assert_eq!(refused(&ed), ["split", "join"]);
+    ed.held = vec![NodeId(12)];
+    assert!(refused(&ed).is_empty());
+}
+
 /// **A file closed takes with it what the window showed of its own**: the
 /// cursor at the start, no range and nothing held, and the window told.
 #[test]

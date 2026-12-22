@@ -773,8 +773,10 @@ impl Element for PostView {
         self.selected()
     }
 
-    fn holds_selection(&self) -> Option<bool> {
-        Some(self.selected().is_some())
+    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
+        Some(crate::host::actions::Holding::things(
+            self.selected().is_some(),
+        ))
     }
 
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {

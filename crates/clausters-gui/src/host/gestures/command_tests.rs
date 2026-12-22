@@ -977,7 +977,7 @@ fn an_element_s_own_selection_is_read_for_its_actions() {
         &mut host,
         serde_json::json!({"copy": unselected, "select_all": reading("command")}),
     );
-    assert_eq!(host.window_selected(1), Some(false));
+    assert_eq!(host.window_selected(1).map(|h| h.things), Some(false));
     assert!(
         !host
             .action_state(1, "copy", &host.clipboard)
@@ -986,7 +986,7 @@ fn an_element_s_own_selection_is_read_for_its_actions() {
     );
     Gestures::default().command(&mut host, &ctx(), "select_all");
     assert_eq!(
-        host.window_selected(1),
+        host.window_selected(1).map(|h| h.things),
         Some(true),
         "the roll holds its notes"
     );
@@ -995,6 +995,50 @@ fn an_element_s_own_selection_is_read_for_its_actions() {
             .unwrap()
             .enabled
     );
+}
+
+/// **The first menu over a box offers what acts on it**: the press holds the
+/// box and opens the menu in one step, before the owner, whose readings say
+/// nothing is held, hears of it. And a track in hand is something to delete
+/// and nothing to split.
+#[test]
+fn a_menu_over_a_box_not_held_offers_its_verbs() {
+    let made = || {
+        let mut host = host_from(&STACK.replacen('{', r#"{"main":70,"#, 1));
+        host.sync_track_totals();
+        host
+    };
+    let mut host = made();
+    let mut unselected = reading("command");
+    unselected["enabled"] = false.into();
+    unselected["unselected"] = true.into();
+    publish_actions(
+        &mut host,
+        serde_json::json!({"split": unselected, "reverse": unselected, "delete": unselected}),
+    );
+    let enabled = |host: &Host, verb: &str| {
+        let state = host.action_state(1, verb, &host.clipboard);
+        state.unwrap().enabled
+    };
+    assert!(!enabled(&host, "split"));
+    let ctx = ctx();
+    let rect = rect_of(&host, &ctx, 70);
+    // over the first box, just past the headers
+    let at = (0..400)
+        .map(|x| (f64::from(rect.x) + f64::from(x), f64::from(rect.y) + 30.0))
+        .find(|at| {
+            let mut fresh = made();
+            Gestures::default().context(&mut fresh, &ctx, at.0, at.1);
+            fresh.window_selected(1).is_some_and(|h| h.things)
+        })
+        .expect("a box under the pointer");
+    Gestures::default().context(&mut host, &ctx, at.0, at.1);
+    assert!(enabled(&host, "split") && enabled(&host, "reverse"));
+    let track = crate::host::actions::Holding {
+        track: true,
+        ..Default::default()
+    };
+    assert!(track.serves("delete") && !track.serves("split"));
 }
 
 /// **A delete takes the span out and copies nothing**: the key asks the owner

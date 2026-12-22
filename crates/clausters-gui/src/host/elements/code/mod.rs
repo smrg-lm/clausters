@@ -1477,8 +1477,10 @@ impl Element for CodeView {
         self.code.selected().map(str::to_string)
     }
 
-    fn holds_selection(&self) -> Option<bool> {
-        Some(self.code.selected().is_some())
+    fn holds_selection(&self) -> Option<crate::host::actions::Holding> {
+        Some(crate::host::actions::Holding::things(
+            self.code.selected().is_some(),
+        ))
     }
 
     /// **Files carried over it**: the place a path would go is drawn as a

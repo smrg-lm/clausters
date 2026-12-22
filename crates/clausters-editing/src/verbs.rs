@@ -182,10 +182,16 @@ impl ActionState {
     /// Marks it unavailable because nothing is selected, unless it is
     /// unavailable already ([`ActionState::unselected`]).
     pub fn refuse_unselected(&mut self) {
+        self.refuse_unheld("nothing is selected");
+    }
+
+    /// [`refuse_unselected`](Self::refuse_unselected), for `reason`: what a
+    /// view that holds things of several kinds says was not held.
+    pub fn refuse_unheld(&mut self, reason: &str) {
         if self.enabled {
             self.enabled = false;
             self.unselected = true;
-            self.reason = Some("nothing is selected".into());
+            self.reason = Some(reason.into());
         }
     }
 }
