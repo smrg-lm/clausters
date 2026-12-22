@@ -2160,6 +2160,15 @@
  },
  {
   "builder": "plane",
+  "option": "hug",
+  "value": true,
+  "tree": {
+   "type": "plane",
+   "hug": 1
+  }
+ },
+ {
+  "builder": "plane",
   "option": "boxes",
   "value": [
    {
@@ -2492,6 +2501,16 @@
    "view": "trace",
    "navigable": 0,
    "color": "q"
+  }
+ },
+ {
+  "builder": "plot",
+  "option": "navigable",
+  "value": true,
+  "tree": {
+   "type": "signal",
+   "view": "trace",
+   "navigable": 1
   }
  },
  {
@@ -3026,6 +3045,15 @@
   "tree": {
    "type": "plane",
    "bars": 1
+  }
+ },
+ {
+  "builder": "scroll",
+  "option": "hug",
+  "value": true,
+  "tree": {
+   "type": "plane",
+   "hug": 1
   }
  },
  {
