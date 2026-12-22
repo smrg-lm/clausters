@@ -544,6 +544,48 @@ fn a_monophonic_gesture_shortens_what_it_covers_in_its_line() {
     assert_eq!(covered.events.len(), 3);
 }
 
+/// **A note shortened by the hand is written as long as it sounds**: the last
+/// one of a line has no next note to cut it on the page, so a `dur` left
+/// behind draws it as long as it was. A `dur` that never was the length it
+/// sounded stays.
+#[test]
+fn the_written_length_follows_the_one_a_hand_gives() {
+    let s = EventSequence::new(vec![
+        Event::new(0.0, json!({"midinote": 60, "sustain": 1.0, "dur": 1.0})),
+        Event::new(1.0, json!({"midinote": 62, "sustain": 2.0, "dur": 2.0})),
+        Event::new(4.0, json!({"midinote": 64, "sustain": 0.5, "dur": 1.0})),
+    ]);
+    let p = project(
+        &s,
+        &YDomain::midi(),
+        &Axis::constant(1.0),
+        &Editing::default(),
+    );
+    let mut values = Vec::new();
+    for (i, id) in p.note_ids.iter().enumerate() {
+        let q = &p.notes[i * 5..i * 5 + 5];
+        let dur = [1.0, 1.0, 0.25][i];
+        values.extend([
+            json!(id),
+            json!(q[0]),
+            json!(dur),
+            json!(q[2]),
+            json!(q[3]),
+            json!(q[4]),
+        ]);
+    }
+    let after = reported(&s, &values, &Editing::default());
+    let lengths: Vec<(f64, f64)> = after
+        .events
+        .iter()
+        .map(|e| {
+            let keys = e.keys();
+            (render::sustain_of(keys), keys["dur"].as_f64().unwrap())
+        })
+        .collect();
+    assert_eq!(lengths, [(1.0, 1.0), (1.0, 1.0), (0.25, 1.0)]);
+}
+
 /// **A join is drawn as a link**, and `join` and `unjoin` are the sequence's
 /// own two edits over the notes named.
 #[test]

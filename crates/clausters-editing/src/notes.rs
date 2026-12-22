@@ -1372,12 +1372,7 @@ fn notes(
                     render::set_key(&mut keys, &domain.key, json!(y));
                 }
                 if !same(render::sustain_of(&keys), length) {
-                    render::set_key(&mut keys, "sustain", json!(length));
-                    // the written value says another length: the page reads
-                    // the one played
-                    if keys.remove("value").is_some() {
-                        keys.insert("dur".into(), json!(length));
-                    }
+                    set_sounding(&mut keys, length);
                 }
                 if render::level_of(&keys).velocity() != velocity {
                     // The velocity joins the keys the event holds, so the
@@ -1506,6 +1501,24 @@ fn pitch_lines(
         .collect()
 }
 
+/// **A note made to sound `length` beats**, by a hand on the roll. Its written
+/// length (`dur`) goes with it where it was the length it sounded, or where a
+/// written `value` said it, since the page reads the note it plays: left
+/// behind, a last note, which no other one cuts, is written as long as it was.
+/// A `dur` that was another length is the line's -- a note held short of the
+/// next -- and stays.
+fn set_sounding(keys: &mut Map<String, Value>, length: f64) {
+    let valued = keys.remove("value").is_some();
+    let sounded = keys
+        .get("dur")
+        .and_then(Value::as_f64)
+        .is_some_and(|dur| same(dur, render::sustain_of(keys)));
+    render::set_key(keys, "sustain", json!(length));
+    if valued || sounded {
+        keys.insert("dur".into(), json!(length));
+    }
+}
+
 /// **One note at a time in each line**, after a gesture: every note the
 /// gesture changed or made wins over the notes of its line it covers. One it
 /// starts inside is shortened to end where it starts; one that starts inside
@@ -1540,8 +1553,7 @@ pub fn monophonic(sequence: &EventSequence, events: &mut Vec<Event>, written: bo
                 keys.insert("value".into(), value);
             }
         } else {
-            render::set_key(keys, "sustain", json!(to));
-            keys.remove("value");
+            set_sounding(keys, to);
         }
     };
     let held: HashMap<u64, &Event> = sequence.events.iter().map(|e| (e.id, e)).collect();
