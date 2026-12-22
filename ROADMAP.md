@@ -125,12 +125,6 @@ the commit that fixes it. Paths are under `crates/`.
   undo, write, and the second note starts where the first did; two times inside
   the filling rest are drawn apart.
 
-- ⬜ **A score's play ends at its last note, and never where it has none**. The
-  rests after the last note are not played, and a score of rests rolls without
-  end. `end_of` (`clausters-editing/src/notes_playback.rs`) looks at the notes
-  alone. **Test:** a score's pass ends at its last barline, with notes and
-  without.
-
 - ⬜ **The roll's ruler is wider than its grid while a panel is shown**. The
   notes editor docks its panels around the roll alone, so the ruler keeps the
   whole width and its labels stand off the notes; the multitrack hands

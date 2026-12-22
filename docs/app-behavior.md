@@ -1193,7 +1193,8 @@ code that keeps it lives.
   only its unit (the multitrack the transport's samples, the roll its
   beats, crossed by the tempo) and its end: a pass with no selection stops
   where the end switch says, or runs on, and a loop with no selection
-  repeats the contents (every note, in a roll).
+  repeats the contents: every note, in a roll, and the page to its last
+  barline, in a score, whatever rests stand before it.
 - **Every application has one transport.** Its toolbar holds the same five
   tools and its Transport menu the same entries (`clausters_apps::transport`):
   back to the start, play or pause (`pause`), stop, on to the end, the loop

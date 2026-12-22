@@ -1004,6 +1004,20 @@ impl ScoreEditor {
         out
     }
 
+    /// Where the page ends as it plays, in beats: its last barline, on the
+    /// beat of the sequence it is over or of its own render. `None` for a
+    /// document with no model.
+    pub(crate) fn heard_end(&self) -> Option<f64> {
+        let beat_unit = match &self.over {
+            Some(over) => Transcription::over(&over.seen, &over.how)
+                .map_or(Transcription::default().beat_unit, |how| how.beat_unit),
+            None => default_interpretation().beat_unit,
+        };
+        let held = self.held();
+        let sheet = held.sheet()?;
+        Some(clausters_notation::heard_end(sheet, beat_unit.max(1)))
+    }
+
     /// **What a press on `element` selects**: the measure and its items, when
     /// it fell on a staff (on its lines or between them); the item the
     /// element is part of; or the element itself, where it is no item's (a

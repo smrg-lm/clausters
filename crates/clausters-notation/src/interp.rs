@@ -83,6 +83,18 @@ pub fn heard_beats(sheet: &Sheet, beat_unit: i64, beat: f64) -> Vec<f64> {
     }
 }
 
+/// **Where the score is heard to end**: the last barline of its last pass,
+/// in beats of `beat_unit`ths of a whole note from its start, the rests after
+/// the last note included. A score with nothing written in it is a measure
+/// long, as it is drawn.
+pub fn heard_end(sheet: &Sheet, beat_unit: i64) -> f64 {
+    let played = unroll(&sheet.grid, measures_of(sheet));
+    let end = played
+        .last()
+        .map_or(Ratio::ZERO, |p| p.at + sheet.grid.bar_len(p.measure));
+    end.to_f64() * beat_unit as f64
+}
+
 /// How long the score is, in measures, as [`unroll`] counts them.
 pub fn measure_count(sheet: &Sheet) -> usize {
     measures_of(sheet)

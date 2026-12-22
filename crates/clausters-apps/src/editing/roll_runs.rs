@@ -295,6 +295,7 @@ impl Editing {
         ran: &mut Ran,
     ) -> Option<Result<Value, String>> {
         let rate = roll.rate;
+        roll.playback.set_length(self.roll_length(member));
         Some(match verb {
             "playing" => {
                 self.roll_rolling(roll);
@@ -556,6 +557,7 @@ impl Editing {
             relooped,
             transport,
         } = asked;
+        roll.playback.set_length(self.roll_length(member));
         // **the end switch** ([`crate::transport`]): a pass stops where the
         // notes end, or rolls on past them -- the playback's own end, which
         // the window's reading shows; nothing plays or stops for it
@@ -732,9 +734,20 @@ impl Editing {
         roll.playback.set_rolling(rolling);
     }
 
+    /// How far member `member`'s contents last, for its playback: a page's to
+    /// its last barline, a roll's as far as its notes.
+    fn roll_length(&self, member: MemberId) -> Option<f64> {
+        match self.member(member) {
+            #[cfg(feature = "notation")]
+            Some(Member::Score(editor)) => editor.heard_end(),
+            _ => None,
+        }
+    }
+
     /// The roll's lane takes its sequence again, as it now is.
     pub(super) fn roll_update(&self, member: MemberId, roll: &mut Roll, ids: &mut IdSpaces) {
         let rate = roll.rate;
+        roll.playback.set_length(self.roll_length(member));
         self.roll_with(member, |sequence| roll.playback.update(sequence, rate, ids));
     }
 

@@ -411,6 +411,9 @@ pub struct NotesPlayback<M: Medium = Applier> {
     pass: Option<Pass>,
     /// Where a pass ends ([`End`]): open unless asked.
     end: End,
+    /// How far the view's contents last, in beats, where they are more than
+    /// the notes ([`Self::set_length`]).
+    length: Option<f64>,
     /// The graphs, readers and tables the sequence's curves play through.
     curves: NoteCurves,
 }
@@ -444,6 +447,7 @@ impl<M: Medium> NotesPlayback<M> {
             view: View::default(),
             pass: None,
             end: End::Open,
+            length: None,
             curves: NoteCurves::new(CURVES),
         }
     }
@@ -477,6 +481,14 @@ impl<M: Medium> NotesPlayback<M> {
     pub fn set_end(&mut self, end: End, sequence: &EventSequence, rate: f64) -> Vec<Step> {
         self.end = end;
         self.remark(sequence, rate)
+    }
+
+    /// **How far the view's contents last**, in beats of the sequence, for a
+    /// view whose contents are more than the notes: a page lasts to its last
+    /// barline, whatever rests stand before it. `None`, as a roll is, for
+    /// contents that are the notes. Read by the next pass or update.
+    pub fn set_length(&mut self, length: Option<f64>) {
+        self.length = length;
     }
 
     /// The transport it plays on, or `None` before it has taken one.
@@ -582,14 +594,16 @@ impl<M: Medium> NotesPlayback<M> {
     /// a loop over no range every note. The notes end where the last does --
     /// its onset and its length, the latest of them -- and a note's release
     /// rings out past it, since a stop releases the notes and does not freeze
-    /// them.
+    /// them. Contents that last longer than their notes
+    /// ([`Self::set_length`]) end where they do.
     fn end_of(&self, sequence: &EventSequence, rate: f64, looping: bool) -> Option<u64> {
         let contents = || {
             let map = map(sequence);
             let notes = sequence.events.iter();
             let notes = notes.filter(|e| render::Type::of(e.keys()) == Type::Note);
             let ends = notes.map(|e| map.secs_at(e.at.0 + render::sustain_of(e.keys()).max(0.0)));
-            Some(ends.fold(0.0, f64::max)).filter(|end| *end > 0.0)
+            let written = self.length.map_or(0.0, |beat| map.secs_at(beat));
+            Some(ends.fold(written, f64::max)).filter(|end| *end > 0.0)
         };
         let secs = match (looping, self.end) {
             (true, _) | (false, End::Contents) => contents(),

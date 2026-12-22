@@ -60,8 +60,8 @@ pub use edit::{
 };
 pub use interp::{
     Accent, Articulation, DynamicsAs, Interpretation, LevelPoint, Note, Performance, Played,
-    StaffLevel, default_interpretation, heard_beats, levels, measure_count, perform, performance,
-    unroll,
+    StaffLevel, default_interpretation, heard_beats, heard_end, levels, measure_count, perform,
+    performance, unroll,
 };
 pub use layout::{PAPERS, PageSetup, Paper, View, options as layout_options, paper};
 pub use mei::{

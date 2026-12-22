@@ -225,6 +225,30 @@ fn a_pass_ends_where_it_is_asked_to() {
     );
 }
 
+/// **Contents that last longer than their notes end where they do**: a
+/// page's pass ends at its last barline, with notes and with none.
+#[test]
+fn a_pass_over_a_page_ends_with_its_page() {
+    let end_mark = |steps: &[Step]| {
+        // what the pass was before is cleared first
+        steps.iter().rev().find_map(|step| match step {
+            Step::Send(m) if m.addr == "/transport_end" => Some(m.args[1..].to_vec()),
+            _ => None,
+        })
+    };
+    let silent = EventSequence::default();
+    for (sequence, beats) in [(sequence(), 4.0), (silent, 2.0)] {
+        let secs = map(&sequence).secs_at(beats);
+        let mut playback = NotesPlayback::new().ending(End::Contents);
+        playback.set_length(Some(beats));
+        let steps = playback.play(&sequence, 0.0, SR, &mut ids()).unwrap();
+        assert_eq!(
+            end_mark(&steps),
+            Some(vec![OscType::Long((secs * SR) as i64), OscType::Long(0)])
+        );
+    }
+}
+
 /// **A stop goes back, and a close frees the lane and the groups.**
 #[test]
 fn a_stop_goes_back_and_a_close_frees_the_lane() {

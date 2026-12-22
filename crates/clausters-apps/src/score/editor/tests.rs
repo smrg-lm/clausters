@@ -1418,6 +1418,19 @@ fn a_note_s_marks_are_said_in_words() {
     assert!(!line.contains('{') && !line.contains("item"), "{line}");
 }
 
+/// **A page lasts to its last barline**, whatever rests stand before it.
+#[test]
+fn a_page_is_heard_to_its_last_barline() {
+    let mut editor = opened();
+    assert_eq!(editor.heard_end(), Some(4.0));
+    for note in ["n1", "n2", "n3", "n4"] {
+        editor.event(&gesture("element", &[json!(note)]), 1);
+        editor.act(&json!({"action": "delete"}), 1);
+    }
+    assert!(shape(&editor).iter().all(|(_, sounds)| !sounds));
+    assert_eq!(editor.heard_end(), Some(4.0));
+}
+
 #[test]
 fn a_tool_that_acts_is_a_verb_over_the_selection() {
     let mut editor = with_tools();
