@@ -715,6 +715,12 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     // the plane's own and never the zoom it is at; and never under the
     // viewport, so a short list still fills its pane.
     let (flow_w, flow_h) = widget.flowed_content(metrics, natural);
+    // a column's text wraps at the pane's width, and is as tall as its lines
+    let flow_h = flow_h.map(|h| {
+        widget
+            .column_h(area.w, metrics, natural)
+            .map_or(h, |wrapped| wrapped.max(h))
+    });
     let (flow_w, flow_h) = (flow_w.map(|w| w / natural), flow_h.map(|h| h / natural));
     let along = |wanted: Option<f32>, visible: f32, flows: bool| {
         wanted.filter(|_| flows).map(|w| w.max(visible))
@@ -1324,6 +1330,46 @@ mod tests {
             .find(|p| p.widget.id == ids.get("fx:ctl:0").copied())
             .unwrap();
         assert!(control.rect.w > 60.0, "{:?}", control.rect);
+    }
+
+    /// **A dialog taller than its window keeps its title and its buttons**:
+    /// its fields scroll between them, and with room it is as tall as what
+    /// it holds.
+    #[test]
+    fn a_dialog_s_fields_scroll_where_the_window_is_short() {
+        let fields: Vec<String> = (0..8)
+            .map(|n| format!(r#"{{"id":{},"type":"text","value":"x"}}"#, 20 + n))
+            .collect();
+        let w = tree(&format!(
+            r#"{{"type":"window","children":[
+            {{"id":3,"type":"layout","modal":true,"open":true,"hug":true,"title":"Page text",
+              "flow":"col","children":[
+                {{"id":4,"type":"plane","flow":"col","axis":"y","zoom":false,"bars":true,
+                  "hug":true,"margin":0,"children":[{}]}},
+                {{"id":5,"type":"button","label":"OK"}}]}}]}}"#,
+            fields.join(",")
+        ));
+        let m = Metrics::default();
+        let rects = |h: f32| {
+            let placed = layout(Rect::new(0.0, 0.0, 700.0, h), &w, &m);
+            [3, 4, 5, 27].map(|id| {
+                placed
+                    .iter()
+                    .find(|p| p.widget.id == Some(id))
+                    .unwrap()
+                    .rect
+            })
+        };
+        let bottom = |r: Rect| r.y + r.h;
+        let [card, body, ok, last] = rects(1000.0);
+        assert!(card.h < 900.0, "no taller than what it holds: {card:?}");
+        assert!(bottom(last) <= bottom(body) + 0.5, "{last:?} {body:?}");
+        let [card, body, ok_short, last] = rects(260.0);
+        assert!(card.y >= 0.0 && bottom(card) <= 260.0, "{card:?}");
+        assert!(bottom(ok_short) <= bottom(card), "{ok_short:?} {card:?}");
+        assert_eq!(ok_short.h, ok.h, "the button keeps its height");
+        assert!(body.h > m.control_h, "{body:?}");
+        assert!(bottom(last) > bottom(body), "the rest is scrolled to");
     }
 
     /// **A chooser's caption is as wide as its text**, and the chooser

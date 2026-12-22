@@ -248,6 +248,9 @@ code that keeps it lives.
   the score editor opens its first palette and the others folded, and a
   hand opens the one it needs. With `dock_fold_last` (the palettes') the
   last open one folds too, and the room under the bars stays empty.
+- **An open panel is never under its bar and as much again.** It is the least
+  a divider leaves one, and what a column short of room gives each, the
+  others sharing the rest (`held_open`).
 - **A panel's button acts once for a press.** The host reports a button
   five times for one press: its value up and down, `press`, `release`
   and `click`; a panel's command reads the click alone
@@ -1368,6 +1371,9 @@ code that keeps it lives.
   application may ask in is a child of its window from the start, held
   closed, and comes up by its `open`: nothing of it is laid out in the
   window's flow, so the contents, the toolbar and a bar's tools keep every
+- **A dialog keeps its title and its buttons in a window too short for it.**
+  Its fields scroll between them (a `plane` that hugs, `forms::dialog`), and
+  Tab brings the field it reaches into view.
   pixel. Check it with an application open and no dialog up: nothing stands
   between its contents and the window's status bar. *(Found 2026-11-27: the
   dialogs sat on the pages of a `stack` in the flow, whose empty pages kept

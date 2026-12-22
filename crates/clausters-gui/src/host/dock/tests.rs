@@ -1378,3 +1378,45 @@ fn a_pane_taken_out_has_a_page_of_its_own_and_comes_back() {
         "a panel that stays is not taken out"
     );
 }
+
+/// **An open panel is never under its bar and as much again**, however small
+/// the share it was given and whatever stands beside it; and where there is
+/// room for every share, the shares are what they were.
+#[test]
+fn an_open_panel_keeps_a_least_height() {
+    let bar = 30;
+    let open = |id| {
+        Node::Tabs(Group {
+            panes: vec![id],
+            ..Group::default()
+        })
+    };
+    let heights = |h: u32, shares: [f32; 3]| {
+        let parts = shares.into_iter().zip(1..).map(|(s, id)| (s, open(id)));
+        let tree = Node::Split {
+            row: false,
+            parts: parts.collect(),
+        };
+        let area = PaneRect {
+            x: 0,
+            y: 0,
+            w: 200,
+            h,
+        };
+        let (mut groups, mut dividers) = (Vec::new(), Vec::new());
+        measure(
+            &tree,
+            area,
+            1,
+            &|_| bar,
+            &mut Vec::new(),
+            &mut groups,
+            &mut dividers,
+        );
+        groups.iter().map(|g| g.whole.h).collect::<Vec<_>>()
+    };
+    assert_eq!(heights(602, [0.5, 0.25, 0.25]), [300, 150, 150]);
+    assert_eq!(heights(602, [0.5, 0.48, 0.02]), [276, 264, 60]);
+    // short of room for every least, what there is is shared evenly
+    assert_eq!(heights(92, [0.9, 0.05, 0.05]), [30, 30, 30]);
+}

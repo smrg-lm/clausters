@@ -1610,6 +1610,10 @@ pub struct ScrollView {
     /// ([`crate::host::scroll::settle_pan`]), which is what a page or a system of
     /// music smaller than its window wants.
     pub center: bool,
+    /// The `hug` prop, of a plane that pans along one axis and flows its
+    /// children: it wants to be as long as they are and gives all of it
+    /// back, so it scrolls only where its container has no room for them.
+    pub hug: bool,
 }
 
 impl ScrollView {
@@ -1686,6 +1690,7 @@ impl ScrollView {
                 .map(super::super::scroll::clamp_zoom),
             bars: props.get("bars").and_then(truthy).unwrap_or(false),
             center: props.get("center").and_then(truthy).unwrap_or(false),
+            hug: props.get("hug").and_then(truthy).unwrap_or(false),
         }
     }
 
@@ -1702,6 +1707,7 @@ impl ScrollView {
                 .is_some(),
             "bars" => truthy(v).map(|b| self.bars = b).is_some(),
             "center" => truthy(v).map(|b| self.center = b).is_some(),
+            "hug" => truthy(v).map(|b| self.hug = b).is_some(),
             "content_w" => {
                 self.content_w = v.as_f64().map(|n| n as f32);
                 true

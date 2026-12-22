@@ -50,6 +50,55 @@ fn report(host: &Host, out: &mut Vec<GestureEffect>, def_id: i32, widget_id: i32
     );
 }
 
+/// **Widget `id` brought into view** in every plane that pans it out of its
+/// pane, moving each the least: the keyboard reaches what is past an edge.
+fn reveal(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, id: i32) {
+    use crate::host::widget::Axis;
+
+    let mut moves = Vec::new();
+    if let Some(placed) = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h) {
+        let Some(at) = placed.iter().position(|p| p.widget.id == Some(id)) else {
+            return;
+        };
+        let mut rect = placed[at].rect;
+        let mut up = placed[at].parent;
+        while let Some(parent) = up.map(|i| &placed[i]) {
+            up = parent.parent;
+            let (WidgetKind::Scroll { view, .. }, Some(plane)) =
+                (&parent.widget.kind, parent.widget.id)
+            else {
+                continue;
+            };
+            let zoom = view.zoom(host.metrics_for(ctx.def_id));
+            // how far what is past an edge has to come, in pixels
+            let past = |start: f32, len: f32, from: f32, seen: f32| {
+                if start < from {
+                    start - from
+                } else {
+                    (start + len - from - seen).clamp(0.0, start - from)
+                }
+            };
+            let area = parent.rect;
+            let dx =
+                past(rect.x, rect.w, area.x, area.w) * f32::from(u8::from(view.axis != Axis::Y));
+            let dy =
+                past(rect.y, rect.h, area.y, area.h) * f32::from(u8::from(view.axis != Axis::X));
+            if dx != 0.0 || dy != 0.0 {
+                let to = (
+                    view.view_x + f64::from(dx) / zoom,
+                    view.view_y + f64::from(dy) / zoom,
+                    zoom,
+                );
+                moves.push((plane, area, to));
+                (rect.x, rect.y) = (rect.x - dx, rect.y - dy);
+            }
+        }
+    }
+    for (plane, area, to) in moves {
+        super::nav::set_scroll_view(host, out, ctx.def_id, plane, area, to);
+    }
+}
+
 /// The window's **tab ring**: every widget that takes the focus, in the order
 /// the layout placed it -- which is the order a reader's eye takes them in, and
 /// the only order the host has that means anything.
@@ -213,6 +262,7 @@ pub(super) fn step(host: &mut Host, ctx: &GestureCtx, back: bool) -> Vec<Gesture
         Some(i) => {
             set(host, &mut out, ctx, Some(ring[i]));
             host.focused_by_keys(ctx.def_id, ring[i]);
+            reveal(host, &mut out, ctx, ring[i]);
         }
         // Off the end of the ring: the focus leaves the tree, and the front is
         // told so the document around it can take over.

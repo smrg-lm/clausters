@@ -995,7 +995,7 @@ def plane(*children, flow: str | None = None, axis: str | None = None,
           zoom: bool | None = None, content_w: float | None = None,
           content_h: float | None = None, view_x: float | None = None,
           view_y: float | None = None, view_zoom: float | None = None,
-          bars: bool | None = None,
+          bars: bool | None = None, hug: bool | None = None,
           boxes=None, cords=None, margin: float | None = None, gap: float | None = None,
           cols: int | None = None, theme: dict | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
@@ -1010,7 +1010,9 @@ def plane(*children, flow: str | None = None, axis: str | None = None,
 
     A plane that **flows** its children (``flow="col"`` or ``"row"``) is as
     long as they are along the flow, so a list scrolls with no ``content_h``
-    named -- which a column of folding sections could not name anyway.
+    named -- which a column of folding sections could not name anyway. With
+    ``hug`` it also asks for that length, as a container that hugs does, and
+    scrolls only where there is no room for all of it (see `scroll`).
 
     With ``boxes`` and ``cords`` the plane is a **patcher**: the boxes are what
     it places and the cords are the wires between them, which is all `patch`
@@ -1025,6 +1027,8 @@ def plane(*children, flow: str | None = None, axis: str | None = None,
         extra["zoom"] = 1 if zoom else 0
     if bars is not None:
         extra["bars"] = 1 if bars else 0
+    if hug is not None:
+        extra["hug"] = 1 if hug else 0
     return node("plane", id=id, children=children, **extra, **props)
 
 def _folded(folded):
@@ -1536,6 +1540,7 @@ def scroll(*children, axis: str | None = None, zoom: "bool | str | None" = None,
            content_w: float | None = None, content_h: float | None = None,
            view_x: float | None = None, view_y: float | None = None,
            view_zoom: float | None = None, bars: bool | None = None,
+           hug: bool | None = None,
            flow: str | None = None, layout: str | None = None,
            margin: float | None = None, gap: float | None = None, cols: int | None = None,
            theme: dict | None = None, color: str | None = None, id: int | None = None,
@@ -1572,6 +1577,11 @@ def scroll(*children, axis: str | None = None, zoom: "bool | str | None" = None,
     ``bars`` draws **scroll bars** along the axes the plane pans, each shown
     only where the content is larger than the view: a thumb a drag moves, and a
     groove a press on brings the thumb to.
+
+    ``hug``, on a view that pans along one axis and flows its children, asks
+    for as much room as they take and gives all of it back: it scrolls only
+    where its container is short of it, as the fields of a dialog do in a
+    small window.
     """
     extra = _drop_none(axis=axis, content_w=content_w, content_h=content_h,
                        view_x=view_x, view_y=view_y, view_zoom=view_zoom,
@@ -1581,6 +1591,8 @@ def scroll(*children, axis: str | None = None, zoom: "bool | str | None" = None,
         extra["zoom"] = 1 if zoom else 0
     if bars is not None:
         extra["bars"] = 1 if bars else 0
+    if hug is not None:
+        extra["hug"] = 1 if hug else 0
     return node("plane", id=id, children=children, **extra, **props)
 
 

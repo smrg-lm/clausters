@@ -1372,7 +1372,9 @@ export function dock(options: DockOptions = {}, ...children: GuiNode[]): View {
  *
  * A plane that **flows** its children (`flow: "col"` or `"row"`) is as long
  * as they are along the flow, so a list scrolls with no `contentH` named --
- * which a column of folding sections could not name anyway.
+ * which a column of folding sections could not name anyway. With `hug` it also
+ * asks for that length, as a container that hugs does, and scrolls only where
+ * there is no room for all of it (see {@link scroll}).
  */
 export function plane(
     options: ContainerOptions & {
@@ -1385,6 +1387,8 @@ export function plane(
         viewZoom?: number;
         /** Scroll bars along the axes the plane pans (see {@link scroll}). */
         bars?: boolean;
+        /** As long as its children, scrolling only where there is no room (see {@link scroll}). */
+        hug?: boolean;
         flow?: string;
         boxes?: readonly unknown[] | Source;
         cords?: readonly number[] | Source;
@@ -1392,7 +1396,7 @@ export function plane(
     ...children: GuiNode[]
 ): View {
     const {
-        axis, zoom, contentW, contentH, viewX, viewY, viewZoom, bars, boxes, cords,
+        axis, zoom, contentW, contentH, viewX, viewY, viewZoom, bars, hug, boxes, cords,
         flow, layout: arrangement, margin, gap, cols, theme, ...rest
     } = options;
     return node("plane", {
@@ -1413,6 +1417,7 @@ export function plane(
             ["cols", cols],
             ["theme", theme],
             ["bars", flag(bars)],
+            ["hug", flag(hug)],
         ]),
         children: [...(options.children ?? []), ...children],
     });
@@ -2091,11 +2096,18 @@ export function scroll(
          * groove a press on brings the thumb to.
          */
         bars?: boolean;
+        /**
+         * On a view that pans along one axis and flows its children: it asks
+         * for as much room as they take and gives all of it back, so it
+         * scrolls only where its container is short of it, as the fields of a
+         * dialog do in a small window.
+         */
+        hug?: boolean;
     } = {},
     ...children: GuiNode[]
 ): View {
     const {
-        axis, zoom, contentW, contentH, viewX, viewY, viewZoom, bars,
+        axis, zoom, contentW, contentH, viewX, viewY, viewZoom, bars, hug,
         flow, layout, margin, gap, cols, theme, ...rest
     } = options;
     return node("plane", {
@@ -2114,6 +2126,7 @@ export function scroll(
             ["cols", cols],
             ["theme", theme],
             ["bars", flag(bars)],
+            ["hug", flag(hug)],
         ]),
         children: [...(options.children ?? []), ...children],
     });

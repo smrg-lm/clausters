@@ -354,6 +354,10 @@ impl Widget {
             WidgetKind::Window { hug: true, .. }
                 | WidgetKind::Panel { hug: true, .. }
                 | WidgetKind::Stack { hug: true, .. }
+                | WidgetKind::Scroll {
+                    view: super::ScrollView { hug: true, .. },
+                    ..
+                }
         )
     }
 
@@ -403,6 +407,17 @@ impl Widget {
                 )
             }
             _ => (None, None),
+        }
+    }
+
+    /// How tall the column a `scroll` flows is at width `w`, its texts
+    /// wrapped to it; `None` for any other.
+    pub(crate) fn column_h(&self, w: f32, m: &Metrics, scale: f32) -> Option<f32> {
+        match &self.kind {
+            WidgetKind::Scroll { layout, flow, .. } if *layout == Layout::Col => {
+                column_for(&self.flow_children(), *layout, flow, w, 0.0, m, scale)
+            }
+            _ => None,
         }
     }
 
@@ -499,9 +514,15 @@ impl Widget {
             // axis it scrolls it stays the caller's.
             WidgetKind::Scroll { view, .. } if view.axis != super::Axis::Both => {
                 let (w, h) = self.flowed_content(m, scale);
+                // hugging, it wants all of it there too, and keeps none
+                let along = |content: Option<f32>| match want {
+                    _ if !view.hug => None,
+                    Want::Content => content,
+                    Want::Floor => content.map(|_| 0.0),
+                };
                 match view.axis {
-                    super::Axis::X => (None, h),
-                    _ => (w, None),
+                    super::Axis::X => (along(w), h),
+                    _ => (w, along(h)),
                 }
             }
             // Everything else wants what it always wanted: a `scroll` is a
@@ -602,6 +623,7 @@ impl Widget {
                 };
                 column_for(&self.flow_children(), *layout, flow, w, head, m, scale)
             }
+            WidgetKind::Scroll { view, .. } if view.hug => self.column_h(w, m, scale),
             WidgetKind::Custom(el) => el
                 .height_for(w, m, scale)
                 .or_else(|| self.hug_size(m, scale).1),
@@ -623,6 +645,14 @@ impl Widget {
             WidgetKind::Custom(el) => el.height_for(1000.0, m, scale).is_some(),
             WidgetKind::Window { layout, .. } | WidgetKind::Panel { layout, .. } => {
                 *layout == Layout::Col
+                    && self
+                        .flow_children()
+                        .iter()
+                        .any(|c| c.follows_width(m, scale))
+            }
+            WidgetKind::Scroll { layout, view, .. } => {
+                view.hug
+                    && *layout == Layout::Col
                     && self
                         .flow_children()
                         .iter()

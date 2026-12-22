@@ -424,10 +424,13 @@ fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
         .collect();
     let buttons = footer(id("cancel"), id("ok"), form.accept());
     // the fields are the dialog's body, closer to each other than the
-    // dialog's parts are
+    // dialog's parts are, and what scrolls in a window too short for them
     let body = json!({
-        "type": "layout",
+        "type": "plane",
         "flow": "col",
+        "axis": "y",
+        "zoom": false,
+        "bars": true,
         "hug": true,
         "margin": 0,
         "gap": BODY_GAP,

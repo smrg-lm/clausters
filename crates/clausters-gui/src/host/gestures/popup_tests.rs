@@ -1271,6 +1271,29 @@ fn view_y(host: &Host) -> f64 {
     }
 }
 
+/// **Tab brings what it reaches into view**: a field past the edge of the
+/// plane that holds it is scrolled to, and back to the first one.
+#[test]
+fn tab_scrolls_a_plane_to_the_field_it_reaches() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"status":false,"children":[
+        {"id":2,"type":"plane","zoom":false,"axis":"y","margin":0,"content_h":2000,"children":[
+            {"id":3,"type":"text","value":"a","x":0,"y":0,"w":100,"h":30},
+            {"id":4,"type":"text","value":"b","x":0,"y":1500,"w":100,"h":30}]}]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    press_key(&mut g, &mut host, &ctx, Key::Tab);
+    assert_eq!(view_y(&host), 0.0, "the first is seen already");
+    press_key(&mut g, &mut host, &ctx, Key::Tab);
+    let seen = view_y(&host);
+    assert!((1130.0..=1500.0).contains(&seen), "{seen}");
+    let mut back = ctx;
+    back.shift = true;
+    press_key(&mut g, &mut host, &back, Key::Tab);
+    assert_eq!(view_y(&host), 0.0);
+}
+
 #[test]
 fn dragging_a_scroll_bars_thumb_pans_the_plane() {
     let mut host = host_from(SCROLLED);

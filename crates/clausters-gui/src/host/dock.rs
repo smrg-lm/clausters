@@ -1657,7 +1657,7 @@ impl Dock {
         }
         let i = place.before;
         let (a, b) = (place.lengths[i], place.lengths[i + 1]);
-        let least = 2.0 * self.strip_h() as f32;
+        let least = least_open(self.strip_h()) as f32;
         let (a, b) = crate::host::chrome::split(a, b, travel as f32, least);
         // the two parts trade their shares and no other's moves, so a
         // folded part beside them keeps the share it opens to
@@ -1859,6 +1859,74 @@ impl Dock {
 /// The name of the page a dock opens with.
 pub const FIRST_PAGE: &str = "Main";
 
+/// **The least an open panel is tall**, for a bar `strip` tall: the bar and as
+/// much again under it. What a divider leaves the panels beside it, and what
+/// a layout short of room gives each.
+fn least_open(strip: u32) -> u32 {
+    2 * strip
+}
+
+/// The least height `node` stands in: its open panels', one under the other,
+/// and its folded ones' bars.
+fn least_h(node: &Node, divider: u32, bar_of: &dyn Fn(&Group) -> u32) -> u32 {
+    match node {
+        Node::Tabs(g) if g.folded => bar_of(g),
+        Node::Tabs(g) => least_open(bar_of(g)),
+        Node::Split { row, parts } => {
+            let leasts = parts.iter().map(|(_, p)| least_h(p, divider, bar_of));
+            if *row {
+                leasts.max().unwrap_or(0)
+            } else {
+                leasts.sum::<u32>() + divider * (parts.len() as u32).saturating_sub(1)
+            }
+        }
+    }
+}
+
+/// **`shares` of `room`, none under its least**: those that would be take
+/// theirs and the rest share what is left by their own. In a room short of
+/// every least they share it by those.
+fn held_open(shares: Vec<f32>, leasts: &[u32], room: u32) -> Vec<f32> {
+    let wanted: u32 = leasts.iter().sum();
+    if wanted >= room {
+        return if wanted == 0 {
+            shares
+        } else {
+            leasts.iter().map(|&l| l as f32).collect()
+        };
+    }
+    let mut held = vec![false; shares.len()];
+    loop {
+        let left = |held: &[bool]| {
+            let mut left = (room as f32, 0.0f32);
+            for (i, share) in shares.iter().enumerate() {
+                if held[i] {
+                    left.0 -= leasts[i] as f32;
+                } else {
+                    left.1 += share;
+                }
+            }
+            left
+        };
+        let (free, open) = left(&held);
+        let given = |i: usize| free * shares[i] / open.max(f32::EPSILON);
+        let short: Vec<usize> = (0..shares.len())
+            .filter(|&i| !held[i] && given(i) < leasts[i] as f32)
+            .collect();
+        if short.is_empty() {
+            if !held.contains(&true) {
+                return shares;
+            }
+            return (0..shares.len())
+                .map(|i| if held[i] { leasts[i] as f32 } else { given(i) })
+                .collect();
+        }
+        for i in short {
+            held[i] = true;
+        }
+    }
+}
+
 /// Measures `node` into `rect`: a group's strip and body, a split's parts
 /// along its axis with a divider between each two, the last part taking what
 /// rounding left.
@@ -1918,25 +1986,35 @@ fn measure(
                 .filter(|(_, p)| folded(p))
                 .map(|(_, p)| bar_h(p))
                 .sum();
-            let open: f32 = parts
+            let free = room.saturating_sub(bars);
+            // a panel under the least a divider leaves one is given that,
+            // and the others share what is left
+            let leasts: Vec<u32> = parts
+                .iter()
+                .filter(|(_, p)| !folded(p))
+                .map(|(_, p)| if *row { 0 } else { least_h(p, divider, bar_of) })
+                .collect();
+            let shares: Vec<f32> = parts
                 .iter()
                 .filter(|(_, p)| !folded(p))
                 .map(|(s, _)| *s)
-                .sum();
-            let free = room.saturating_sub(bars);
+                .collect();
+            let shares = held_open(shares, &leasts, free);
+            let open: f32 = shares.iter().sum();
+            let mut shares = shares.into_iter();
             // each part starts after the bars folded before it and its
             // open neighbours' shares of the rest, rounded where it starts,
             // so the rounding spreads as it always did
             let mut starts = Vec::with_capacity(parts.len() + 1);
             let (mut bars_before, mut open_before) = (0u32, 0.0f32);
-            for (share, p) in parts {
+            for (_, p) in parts {
                 let at = bars_before
                     + (free as f32 * open_before / open.max(f32::EPSILON)).round() as u32;
                 starts.push(at.min(room));
                 if folded(p) {
                     bars_before += bar_h(p);
                 } else {
-                    open_before += share;
+                    open_before += shares.next().unwrap_or(0.0);
                 }
             }
             starts.push(room);

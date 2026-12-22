@@ -114,15 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **A dialog taller than its window, and a panel shorter than its bar**. The
-  score editor's Page Text dialog does not fit the size the editor opens at:
-  its title and its buttons are cut and nothing scrolls (`modal_size`,
-  `clausters-gui/src/host/layout.rs`). And a palette opened beside others can
-  be left a sliver with its bar cut (`measure`,
-  `clausters-gui/src/host/dock.rs`). Both lack what gives way when the height
-  runs out. **Tests:** a dialog keeps its buttons inside its window, and no
-  open panel is shorter than its bar.
-
 - ⬜ **Reset of the view on the roll hides its notes**. `R` sets the vertical
   back to its whole range and the notes leave the window. `reset_timelines`
   (`clausters-gui/src/host/gestures/keys.rs`) fits the rows of the multitrack
