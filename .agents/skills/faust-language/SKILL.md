@@ -91,7 +91,7 @@ phase  = sig.rec(lambda s: (s + freq / sig.sr()) % 1.0)
 **Not exposed in the JSON trees** (use a source def instead): mutual/N-channel
 recursion (`CsigRecursionN` — like box `~`, only *single* recursion is the
 surface; restructure into nested single loops or write source), `lrsh`
-(crashes Faust 2.81.10's typing), `soundfile`, and of course the macro layer
+(Faust's signal typing does not handle it), `soundfile`, and of course the macro layer
 (`with`, pattern matching, `par/seq/sum/prod` — in Python, *loops build the
 tree*, which is the whole point of the signal API).
 

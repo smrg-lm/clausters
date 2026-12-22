@@ -47,13 +47,11 @@ package, never the wire.
      correct, and gaps are free.** Both are compared by **equality and nothing
      else** (`header.abi_version != ABI_VERSION` in `crates/clausters-core/src/wire/shm.rs`,
      `got != CORE_ABI_VERSION` in `clients/python/clausters/_native.py`).
-     Nothing subtracts them, orders them or counts them, so "distance" was a
-     quantity with no consumer. What per-commit bumping *does* buy is real: in
-     this source checkout the staged `_bin`/`_libs` copy wins over `target/`,
-     and a counter that moved makes a stale staging fail with *"speaks ABI v21,
-     this binding v22"* instead of an `AttributeError` at some later call site.
-     Under the amend rule both sides would read the same number all cycle and
-     that failure would surface as a missing symbol.
+     Nothing subtracts them, orders them or counts them, so the
+     distance between two of them means nothing. Bumping per commit gives a
+     clear failure: in this source checkout the staged `_bin`/`_libs` copy wins
+     over `target/`, and a counter that moved makes a stale staging fail naming
+     both versions instead of as a missing symbol at some later call site.
    - **The SemVer tier may move more than once per unreleased cycle, and gaps
      are free here too.** Moving it twice in a cycle invents no release: an
      invented release would be two *tags*, and the number in the tree is the
@@ -91,7 +89,7 @@ its own commit first, then release.
    that cannot inherit it — `clients/python/pyproject.toml`, `clients/web/package.json` and its
    `package-lock.json` — are written by **`scripts/set-version.sh <x.y.z>`**,
    which also regenerates both lockfiles; run with no argument it prints what
-   every file says. Nothing here is on trust any more:
+   every file says.
    `crates/clausters-checks/tests/versions.rs` fails when any of them disagrees, and when a Cargo crate
    writes its own number instead of inheriting.
 2. **Both ABI counters and the SemVer tier against the last tag** —

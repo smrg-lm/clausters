@@ -29,13 +29,10 @@ How to apply it, before writing any picture:
    loop's runs), a rectangle it is placed in, a key that tells two of them
    apart. The extension is written once, in the view, and the old caller
    keeps working.
-3. **A path drawn beside it is the defect, even a short one.** The
-   multitrack once drew its takes through the signal body into the mesh,
-   its joins span by span, and its spectral boxes through textures of its
-   own: three pictures of a take, none of which owed a finer read, so a
-   zoom never reached the samples the audio editor reaches -- and a fourth
-   presentation would have been a fourth copy. The record is `crates/clausters-apps/PLAN.md`, "A box of
-   samples is not the audio editor's view of its take".
+3. **A path drawn beside it is the defect, even a short one.** A
+   picture of a take drawn outside the audio editor's view owes no finer
+   read, so its zoom never reaches the samples, and each new presentation is
+   one more copy.
 4. **The same rule for a behavior** (a transport, a cursor, a pass that
    ends, a dialog, a close) is an application's component, written once and
    composed by every application: [[gui-apps]], "An application is a
@@ -86,9 +83,9 @@ The crate-level model — metrics roles, the main-axis resolution order, the log
 | Mapped file `path` / peaks `cache` | zero-copy bulk path, no OSC | mmap (`src/host/native/bulk.rs`) | fetched as a URL (`ArrayBuffer`) |
 | Server buffer `buffer` | `/buffer_query` → chunked `/buffer_getRange` (`src/host/fetch.rs`, shared state machine) | yes | yes (WS leg) |
 | Control bus, per frame | shm segment (`src/host/native/shm.rs`: `control(i)`, `sample_clock()`, `sample_rate()`) | yes | `/bus_stream` → `StreamedBuses` (`src/host/live.rs`) |
-| Audio tap `tap`, per frame | segment tap rings (ABI v3): `/bus_tap tapIndex bus` routes a bus in; `SharedSegment::tap_read_latest` reads the newest window lock-free | yes | `/bus_tapStream` → `/bus_tapStream.reply` windows → `StreamedTaps` (`src/host/live.rs`) |
+| Audio tap `tap`, per frame | segment tap rings: `/bus_tap tapIndex bus` routes a bus in; `SharedSegment::tap_read_latest` reads the newest window lock-free | yes | `/bus_tapStream` → `/bus_tapStream.reply` windows → `StreamedTaps` (`src/host/live.rs`) |
 
-The audio tap is the prerequisite the scopes share, and it exists: a trailing region of the versioned shm segment (ABI v3; `--taps` single-channel rings of `--tap-frames` samples, each a cache-line-aligned cursor + ring). `/bus_tap tapIndex bus` routes any audio bus into a ring — a command flipping engine routing state, not a UGen (where SuperCollider reaches for `ScopeOut2`); the audio thread appends a block per tap per block, RT-safe. The browser sibling is `/bus_tapStream periodMs frames tapIndex...` → `/bus_tapStream.reply tap endPosition blob` (newest-window snapshots with a stream position; the `/bus_stream` posture). Python: `Server.tap` / `Server.stream_taps` (headless capture, no mmap needed).
+The audio tap is the prerequisite the scopes share, and it exists: a trailing region of the versioned shm segment (`--taps` single-channel rings of `--tap-frames` samples, each a cache-line-aligned cursor + ring). `/bus_tap tapIndex bus` routes any audio bus into a ring — a command flipping engine routing state, not a UGen (where SuperCollider reaches for `ScopeOut2`); the audio thread appends a block per tap per block, RT-safe. The browser sibling is `/bus_tapStream periodMs frames tapIndex...` → `/bus_tapStream.reply tap endPosition blob` (newest-window snapshots with a stream position; the `/bus_stream` posture). Python: `Server.tap` / `Server.stream_taps` (headless capture, no mmap needed).
 
 One principle bounds all host-side analysis: **the host computes only what plotting needs** (peaks, a display FFT). Audio *processing* happens once, in the server — which already owns a spectral chain (`FFT`/`PV_*`/`IFFT`, `crates/clausters-server/src/dsp/spectral.rs`); a client wanting processed audio runs it there (live or NRT) and hands the host the result resource.
 

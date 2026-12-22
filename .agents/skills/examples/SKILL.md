@@ -309,9 +309,7 @@ These are what a generated example gets wrong, every time.
    Everything drawn is drawn by the GUI host; a client names what to look at.
    The temptation lives here more than anywhere else — a page has a `<canvas>`
    in reach and a notebook has matplotlib — and it is how a scaffold becomes a
-   norm: the web client once grew a whole pixel-column surface because one
-   example needed it (`clients/web/PLAN.md` keeps the record). If the view you want cannot
-   be named, that is a missing widget, decided on its own merits and in both
+   norm. If the view you want cannot be named, that is a missing widget, decided on its own merits and in both
    clients — not something an example invents.
 
 ## The docstring is the documentation
