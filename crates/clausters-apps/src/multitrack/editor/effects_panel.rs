@@ -154,11 +154,17 @@ impl MultitrackEditor {
     }
 
     /// **Whose chain the panel shows**, and what it is called: the master,
-    /// each track, and the box held first.
-    fn chain_owners(&self) -> Vec<(String, ChainOwner)> {
+    /// each track with a strip for it to work on (a folder that does not sum
+    /// and a VCA have none), and the box held first.
+    pub(super) fn chain_owners(&self) -> Vec<(String, ChainOwner)> {
         let multitrack = self.multitrack();
         let mut owners = vec![("Master".to_string(), ChainOwner::Master)];
         for (i, track) in multitrack.tracks.iter().enumerate() {
+            if !track.has_strip()
+                || clausters_document::multitrack::links::is_vca(&multitrack, track.id)
+            {
+                continue;
+            }
             let name = track
                 .name
                 .clone()

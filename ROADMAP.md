@@ -123,11 +123,6 @@ the commit that fixes it. Paths are under `crates/`.
   (`clausters-apps/src/multitrack/editor/picture.rs`). **Test:** with nothing
   held and no range, each is refused with why.
 
-- ⬜ **A folder is offered as the owner of an effects chain**. A folder has no
-  strip, so its chain has nothing to work on;
-  `clausters-apps/src/multitrack/editor/effects_panel.rs` lists every track.
-  **Test:** the owners offered leave out a folder that does not sum.
-
 - ⬜ **Undo leaves the entry cursor ahead, and a long rest shows it still**. In
   note entry an undo takes the note away and not the cursor's step, so the next
   note lands late: `recorded` stores the page alone and `apply_step` loads it

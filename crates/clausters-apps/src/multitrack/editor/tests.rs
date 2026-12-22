@@ -1671,6 +1671,33 @@ fn meters_on_other_buses_are_told() {
     assert_eq!(ed.picture(40)["meters"][1], 28);
 }
 
+/// **A folder that does not sum owns no chain**: it has no strip for one to
+/// work on.
+#[test]
+fn a_folder_with_no_strip_is_offered_no_chain() {
+    use clausters_document::multitrack::ChainOwner;
+    let mut ed = editor();
+    let owners = |ed: &MultitrackEditor| -> Vec<ChainOwner> {
+        ed.chain_owners().into_iter().map(|(_, o)| o).collect()
+    };
+    let tracks = [10, 20].map(|id| ChainOwner::Track(NodeId(id)));
+    assert_eq!(owners(&ed), [ChainOwner::Master, tracks[0], tracks[1]]);
+    ed.held_by_header = vec![NodeId(20)];
+    ed.event(
+        &event(39, 1, 1, super::mixer_panel::MAKE_FOLDER_VERB, vec![]),
+        1,
+    );
+    let folder = ed
+        .multitrack()
+        .tracks
+        .iter()
+        .find(|t| t.is_folder())
+        .map(|t| t.id)
+        .expect("a folder");
+    assert!(!owners(&ed).contains(&ChainOwner::Track(folder)));
+    assert_eq!(owners(&ed).len(), 3);
+}
+
 /// **The Play button plays the pass the space bar does**: with the loop
 /// turned on while stopped, one that loops.
 #[test]
