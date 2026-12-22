@@ -131,6 +131,45 @@ fn a_panel_shown_beside_a_multitrack_keeps_its_rows() {
     assert_eq!(heights(&host), compact, "the reader's rows stand");
 }
 
+/// **A dialog put over a window moves none of its cursors**, nor the one
+/// freed: it builds no view, so each axis stands as it was.
+#[test]
+fn a_dialog_put_over_a_window_keeps_its_cursor() {
+    let mut host = Host::new();
+    define(&mut host, &window(""));
+    let set = |host: &mut Host, key: &str, value: f32| {
+        host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: crate::host::protocol::GUI_SET.into(),
+                args: vec![
+                    OscType::Int(10),
+                    OscType::String(key.into()),
+                    OscType::Float(value),
+                ],
+            }),
+            from(),
+        );
+    };
+    set(&mut host, "cursor", 3000.0);
+    set(&mut host, "playhead", 2000.0);
+    let stands = |host: &Host| {
+        let key = host.timeline_key(10).unwrap();
+        let state = host.timelines().state(key).unwrap();
+        (state.cursor, state.playhead)
+    };
+    assert_eq!(stands(&host), (3000.0, 2000.0));
+    let card = crate::host::GuiNode::parse(
+        br#"{"id":90,"type":"layout","modal":true,"children":[{"id":91,"type":"button"}]}"#,
+    )
+    .unwrap();
+    let mut effects = Vec::new();
+    assert!(host.put_over(1, &card, &mut effects));
+    assert_eq!(stands(&host), (3000.0, 2000.0));
+    host.free_own(90, &mut effects);
+    assert!(host.window_def(1).unwrap().find(90).is_none());
+    assert_eq!(stands(&host), (3000.0, 2000.0));
+}
+
 #[test]
 fn a_def_that_states_a_window_moves_it() {
     // The other half of the rule, and the one that keeps a script able to drive

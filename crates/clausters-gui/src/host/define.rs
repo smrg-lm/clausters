@@ -160,7 +160,7 @@ impl Host {
                     self.damage_whole(id);
                     // A list that was open hung off the tree that just went.
                     self.popups.remove(&id);
-                    self.tree_changed(id, effects);
+                    self.tree_changed(id, true, effects);
                     // **a window defined the first time finds what its
                     // widgets were left as**; a redefinition keeps what
                     // they are now
@@ -231,7 +231,7 @@ impl Host {
                         // **The window is brought up to the tree, not merely
                         // repainted** ([`Self::tree_changed`]): a subtree that
                         // changed shape has not been measured at all.
-                        self.tree_changed(root, effects);
+                        self.tree_changed(root, true, effects);
                     } else {
                         diag::warn!(
                             "{from}: {GUI_DEF} {id}: no widget by that id in the \
@@ -322,10 +322,19 @@ impl Host {
     /// the cursor, the gestures) and rebuilds the def's state over the tree as
     /// it now is, which holds every widget outside a spliced subtree
     /// unchanged, with the zoom and the scroll it had.
-    pub(super) fn tree_changed(&mut self, window: i32, effects: &mut Vec<HostEffect>) {
+    ///
+    /// `redefined` says whether a def built its views, which then state their
+    /// time axis again. A widget put in beside them, or freed, builds none of
+    /// them: each axis stands as it was, its cursor and its play line too.
+    pub(super) fn tree_changed(
+        &mut self,
+        window: i32,
+        redefined: bool,
+        effects: &mut Vec<HostEffect>,
+    ) {
         self.sync_lists();
         self.sync_subscriptions();
-        self.sync_timeline_groups(Some(window));
+        self.sync_timeline_groups(redefined.then_some(window));
         self.settle_dialog(window, effects);
         // a window whose menu the dock's bar shows: the bar shows it as the
         // tree now has it
@@ -365,7 +374,7 @@ impl Host {
                     tree.children.push(dialog);
                     widget::resolve_style(tree, &theme);
                 }
-                self.tree_changed(window, effects);
+                self.tree_changed(window, false, effects);
                 return true;
             }
             Ok(_) => diag::warn!("a dialog over {window}: widget id {id} is taken"),
@@ -416,7 +425,7 @@ impl Host {
         {
             // A list that was open may have hung off what just went.
             self.popups.remove(&root);
-            self.tree_changed(root, effects);
+            self.tree_changed(root, false, effects);
         }
         self.drawn_clocks.remove(&id);
         self.forget_activity(id);

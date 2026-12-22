@@ -116,13 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **A dialog put over a window sends its cursor to the start**. Opening a
-  marker's card or the Preferences leaves the position cursor at the start and
-  the play cursor where it was, and a split is then refused. `put_over`
-  (`clausters-gui/src/host/define.rs`) has `sync_timeline_groups` seed the time
-  axis again from the def, keeping the zoom and the selection and not the
-  cursor. **Test:** place the cursor, put a dialog over, and it stands.
-
 - ⬜ **A group dropped by its header is drawn under its own tracks**. The
   document has the right order and the window does not until the next
   statement. `place_carried`
