@@ -116,12 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **A panel hidden and shown again comes back at another width**. The
-  multitrack's inspector dragged to a width returns at half its window, against
-  `docs/app-behavior.md`. `show_leaf` (`clausters-gui/src/host/dock/within.rs`)
-  discards the place kept for a panel beside the work. A regression of
-  `74d04c006`. **Test:** resize, hide, show, and the share is the same.
-
 - ⬜ **Toolbar buttons are left blank in a narrow page**. At a width of 969 the
   score editor's toolbar draws buttons with no face: the padding is taken
   twice, in `caption_floor` and in `button_face`. **Test:** a button given its

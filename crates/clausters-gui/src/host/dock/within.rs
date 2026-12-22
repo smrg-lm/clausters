@@ -364,11 +364,17 @@ impl Dock {
             .filter(|w| self.within.hidden.contains(w));
         // a panel that stood beside the work, on its own side, stands on
         // that side again after the panels standing there now, as it would
-        // have been put had they been there when it was hidden
+        // have been put had they been there when it was hidden; with none
+        // there it stands where it stood, as wide as it was
+        let side = self.within.sides.get(&key).copied();
+        let accompanied = here
+            .iter()
+            .any(|p| Some(*p) != self.work() && self.within.sides.get(p).copied() == side);
         let stood = stood.filter(|s| {
-            !matches!(s.beside, Some((of, side)) if Some(of) == self.work()
+            !matches!(s.beside, Some((of, at)) if Some(of) == self.work()
                 && s.with.is_none_or(|w| !here.contains(&w))
-                && self.within.sides.get(&key) == Some(&side))
+                && accompanied
+                && side == Some(at))
         });
         self.tree.add(key);
         let placed = match stood {

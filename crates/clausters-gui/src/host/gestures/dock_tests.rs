@@ -217,6 +217,27 @@ fn a_closed_panel_comes_back_where_it_stood() {
     assert_eq!(rect(&host, 12), Some(processes), "where it stood");
 }
 
+/// **A panel alone beside the work comes back as wide as a hand left it**.
+#[test]
+fn a_panel_hidden_and_shown_again_keeps_its_width() {
+    let mut host = window();
+    let mut g = Gestures::default();
+    let files = rect(&host, 13).unwrap();
+    let line = f64::from(files.x + files.w) + 0.5;
+    drag(&mut g, &mut host, (line, 200.0), (line + 100.0, 200.0));
+    let wide = rect(&host, 13).unwrap();
+    assert!(wide.w > files.w + 50.0);
+    for on in [0, 1] {
+        let args = vec![
+            OscType::Int(13),
+            OscType::String("shown".into()),
+            OscType::Int(on),
+        ];
+        send(&mut host, GUI_SET, args);
+    }
+    assert_eq!(rect(&host, 13), Some(wide));
+}
+
 /// **Panels of one side hidden and shown again one by one stand in one
 /// column**: the second shown stands under the first, as when both were
 /// there, rather than between the first and the work.
