@@ -114,13 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **A press on a toolbar's choice keeps the arrow keys**. After an accidental
-  or a note value is pressed in the score editor's toolbar, the arrows change
-  the choice and not the page. `press_takes_focus`
-  (`clausters-gui/src/host/elements/choice.rs`) exempts the combobox alone,
-  against the rule that a tool takes no focus. **Test:** press a segment, and
-  an arrow reaches the page.
-
 ### They mislead
 
 - ⬜ **A meter stays on the old bus after an edit changes its track's width**. A

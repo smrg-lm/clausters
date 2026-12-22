@@ -1358,8 +1358,10 @@ code that keeps it lives.
   one) leaves the keys where they were, so the space bar after Rewind plays
   rather than pressing Rewind again. Tab reaches the controls of a form, whose
   Space presses them.
-  A combobox keeps the keys off a press the same way: after a hand picks from
-  its list the space bar plays. Tab reaches it, and then Space opens its list.
+  A combobox, a segmented control and a toggle drawn as a button keep the
+  keys off a press the same way: after a hand picks one the space bar plays
+  and the arrows are the page's. Tab reaches them, and then their own keys
+  work them.
 - **A dialog is modal for verbs as for the pointer.** While one is up, a key,
   a menu entry or a tool reaches only the element focused inside it -- a
   field's undo is the field's -- and never the object behind it.
@@ -1369,13 +1371,13 @@ code that keeps it lives.
   beside it ask it to go; an alert dialog (the close form) is answered only
   by Escape and its buttons. In a dock a dialog stands over the whole dock,
   whichever pane it belongs to.
+- **A dialog keeps its title and its buttons in a window too short for it.**
+  Its fields scroll between them (a `plane` that hugs, `forms::dialog`), and
+  Tab brings the field it reaches into view.
 - **A dialog takes no room in the window, up or not.** Every dialog an
   application may ask in is a child of its window from the start, held
   closed, and comes up by its `open`: nothing of it is laid out in the
   window's flow, so the contents, the toolbar and a bar's tools keep every
-- **A dialog keeps its title and its buttons in a window too short for it.**
-  Its fields scroll between them (a `plane` that hugs, `forms::dialog`), and
-  Tab brings the field it reaches into view.
   pixel. Check it with an application open and no dialog up: nothing stands
   between its contents and the window's status bar. *(Found 2026-11-27: the
   dialogs sat on the pages of a `stack` in the flow, whose empty pages kept
