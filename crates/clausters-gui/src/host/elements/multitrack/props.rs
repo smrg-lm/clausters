@@ -666,7 +666,10 @@ pub(super) fn curve_bodies(
             if let Some(flat) = points.get(&c.name) {
                 props.insert("points".into(), Value::from(flat.clone()));
             }
-            (c.name.clone(), crate::host::elements::curve::body(&props))
+            (
+                c.name.clone(),
+                crate::host::elements::curve::body(&props).in_frames(),
+            )
         })
         .collect()
 }

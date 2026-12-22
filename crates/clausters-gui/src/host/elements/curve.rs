@@ -82,6 +82,8 @@ pub struct Curve {
     /// its clip drew and rules nothing; a view draws its own field, its label
     /// and its strips, and shares only the *axis* with the group it is on.
     body: bool,
+    /// Whether its times are frames ([`Self::in_frames`]).
+    frames: bool,
     /// **A trapezoid**: four points, silence at both ends and full level
     /// between -- a box's fade envelope. The same element and the same
     /// gestures, with a trapezoid's rules: the two ends cannot be taken, the
@@ -165,6 +167,7 @@ fn from_props(props: &Map<String, Value>) -> Curve {
         editable: props.get("editable").and_then(truthy).unwrap_or(true),
         editor: standalone_chrome(props),
         body: false,
+        frames: false,
         trapezoid: props.get("trapezoid").and_then(truthy).unwrap_or(false),
         steps: props.get("steps").and_then(truthy).unwrap_or(false),
     }
@@ -199,6 +202,16 @@ impl Curve {
                 point.shape = clausters_core::math::envshape::SHAPE_HOLD;
             }
             point.curve = 0.0;
+        }
+    }
+
+    /// **The curve counted in frames**, whose owner keeps each point on a whole
+    /// one: a hand places its points there, so what the owner states back is
+    /// what the hand has.
+    pub(crate) fn in_frames(self) -> Self {
+        Self {
+            frames: true,
+            ..self
         }
     }
 
@@ -340,6 +353,7 @@ impl Curve {
                 hi: self.max,
                 exp: self.exp,
                 pad: 0.0,
+                frames: false,
             },
             None => Axes::spanning(
                 field,
@@ -353,6 +367,7 @@ impl Curve {
         // laid a point's radius in from the field's top and bottom, and the
         // ruler with it.
         axes.pad = m.point_radius;
+        axes.frames = self.frames;
         axes
     }
 
@@ -941,7 +956,7 @@ impl Element for Curve {
             return Events::none();
         };
         match grab {
-            Grab::Point if self.trapezoid => self.move_corner(index, ax.t(at.0)),
+            Grab::Point if self.trapezoid => self.move_corner(index, ax.placed(at.0)),
             Grab::Point => {
                 ax.move_point(&mut self.points, index, at.0, at.1);
                 self.stepped();
@@ -1533,5 +1548,39 @@ mod tests {
         c.set("points", &serde_json::json!([0, 0, 1, 0, 1000, 1, 1, 0]));
         let said = c.drag(on(&c, 650.0, 0.5), &i);
         assert!(said.is_refusal(), "{said:?}");
+    }
+
+    /// **A point added is one point**, over an owner that states it back while
+    /// the hand is on it: where the curve is counted in frames the hand puts
+    /// it on one, as the owner keeps it.
+    #[test]
+    fn a_point_added_and_stated_back_is_one_point() {
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 400.0, 100.0);
+        let json = props(r#"{"duration":100000,"points":[0,0,1,0,100000,1,1,0]}"#);
+        let mut c = body(&json).in_frames();
+        let mut ctrl = input(&m, rect, None);
+        ctrl.mods.ctrl = true;
+        let at = (123.4, 40.0);
+        c.press(at, &ctrl);
+        assert_eq!(c.points.len(), 3);
+        let stated: Vec<BpfPoint> = c
+            .points
+            .iter()
+            .map(|p| BpfPoint {
+                time: p.time.round(),
+                ..*p
+            })
+            .collect();
+        let answer = points::points_json(&stated);
+        assert!(c.set("points", &answer));
+        assert_eq!(c.points, stated);
+        // and moved further, before and after what it was told is stated
+        c.drag((201.7, 40.0), &ctrl);
+        assert!(c.set("points", &answer));
+        assert_eq!(c.points.len(), 3);
+        assert_eq!(c.points[1].time.fract(), 0.0);
+        c.release((201.7, 40.0), true, &ctrl);
+        assert_eq!(c.points.len(), 3);
     }
 }

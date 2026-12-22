@@ -112,15 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **A point added to a curve is added twice**. Ctrl and a click on a curve of
-  the multitrack leaves two points on one spot once the curve is edited again.
-  Read from the code and not traced: the owner answers with the point on a
-  whole frame, `stands_with` (`clausters-gui/src/host/structures/points.rs`)
-  allows a millionth of one, and `adopt` (`clausters-gui/src/host/held.rs`)
-  puts the hand's own back beside it. A regression of `5ef5951a5`; the roll's
-  lanes share the path and need checking. **Test:** press, state the list with
-  that point on its frame, release, and one point was added.
-
 - ⬜ **An undo writes a dynamic nobody wrote**. After an undo the page is read
   again from the sequence, and a note comes with an mf: the accent its place in
   the bar gives is stored in `amp`, and `levels_read`

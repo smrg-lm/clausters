@@ -63,6 +63,9 @@ pub struct Axes {
     /// drawn whole rather than cut in half by the field's edge. A fresh gain
     /// envelope is unity at both ends, in the field's two top corners.
     pub pad: f32,
+    /// Whether the domain is counted in frames: a point a hand places stands
+    /// on a whole one.
+    pub frames: bool,
 }
 
 impl Axes {
@@ -79,7 +82,14 @@ impl Axes {
             hi,
             exp,
             pad: 0.0,
+            frames: false,
         }
+    }
+
+    /// The time a point placed at pixel `x` takes.
+    pub fn placed(&self, x: f64) -> f64 {
+        let t = self.t(x);
+        if self.frames { t.round_ties_even() } else { t }
     }
 
     /// **The band the value range is laid over**: the field, inset by
@@ -172,13 +182,13 @@ impl Axes {
         if i >= points.len() {
             return;
         }
-        place_point(points, i, self.t(cx), self.value(cy), self.dom);
+        place_point(points, i, self.placed(cx), self.value(cy), self.dom);
     }
 
     /// Inserts a breakpoint at the cursor, returning its index (see
     /// [`insert_point`]).
     pub fn add_point(&self, points: &mut Vec<BpfPoint>, cx: f64, cy: f64) -> usize {
-        insert_point(points, self.t(cx).clamp(0.0, self.dom), self.value(cy))
+        insert_point(points, self.placed(cx).clamp(0.0, self.dom), self.value(cy))
     }
 }
 
@@ -421,6 +431,7 @@ mod tests {
             hi: 1.0,
             exp: false,
             pad: 0.0,
+            frames: false,
         };
         assert_eq!(ax.x(2.0), 100.0);
         assert_eq!(
