@@ -865,10 +865,12 @@ impl Element for Multitrack {
         ))
     }
 
-    /// **The curve under the pointer, said**: its label and its value.
+    /// **What is under the pointer, said**: a control of a header and what it
+    /// holds, or a curve, its label and its value.
     fn reading(&self, ctx: &Ctx) -> Option<String> {
         let at = ctx.world.cursor?;
-        self.curve_readout(at, ctx.rect, ctx.indent, ctx.metrics, ctx.time)
+        self.header_readout(at, ctx.rect, ctx.indent, ctx.metrics)
+            .or_else(|| self.curve_readout(at, ctx.rect, ctx.indent, ctx.metrics, ctx.time))
     }
 
     /// **The takes its clips are windows onto**, by server buffer number, and

@@ -134,8 +134,13 @@ impl Multitrack {
 
     /// **The column under `at`**: its track, and whether the press is on its
     /// fold toggle.
-    pub(super) fn column_at(&self, input: &Input, at: (f64, f64)) -> Option<(usize, bool)> {
-        self.columns(input.rect, input.metrics)
+    pub(super) fn column_at(
+        &self,
+        rect: Rect,
+        m: &Metrics,
+        at: (f64, f64),
+    ) -> Option<(usize, bool)> {
+        self.columns(rect, m)
             .into_iter()
             .find(|c| c.rect.contains(at.0, at.1))
             .map(|c| (c.track, c.fold.is_some_and(|r| r.contains(at.0, at.1))))

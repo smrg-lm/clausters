@@ -271,12 +271,24 @@ impl Multitrack {
         input: &Input,
         at: (f64, f64),
     ) -> Option<(usize, track::HeaderPart)> {
+        self.header_under(at, input.rect, input.indent, input.metrics)
+    }
+
+    /// [`Self::header_at`], over the placement `rect` and its header column
+    /// of `indent`.
+    fn header_under(
+        &self,
+        at: (f64, f64),
+        rect: Rect,
+        indent: f32,
+        m: &Metrics,
+    ) -> Option<(usize, track::HeaderPart)> {
         // **the nesting band first**: a column is its track's, down every
         // row it holds
-        if let Some((i, fold)) = self.column_at(input, at) {
+        if let Some((i, fold)) = self.column_at(rect, m, at) {
             // a track's own column at the bottom of its row resizes it, as
             // the rest of the band's bottom edge does
-            let own = self.track_rects(input.rect, input.metrics)[i];
+            let own = self.track_rects(rect, m)[i];
             let edge = f64::from(own.y + own.h);
             let part = if fold {
                 track::HeaderPart::Fold
@@ -287,12 +299,45 @@ impl Multitrack {
             };
             return Some((i, part));
         }
-        let i = self.track_at(input.rect, input.metrics, at.1)?;
-        let rect = self.track_rects(input.rect, input.metrics)[i];
-        let band = crate::host::timeline::gutter_band(rect, input.indent);
-        let header = self.header(&self.tracks[i], input.indent);
-        let part = track::header_hit(band, &header, input.metrics, at.0, at.1)?;
+        let i = self.track_at(rect, m, at.1)?;
+        let row = self.track_rects(rect, m)[i];
+        let band = crate::host::timeline::gutter_band(row, indent);
+        let header = self.header(&self.tracks[i], indent);
+        let part = track::header_hit(band, &header, m, at.0, at.1)?;
         Some((i, part))
+    }
+
+    /// **The control of a header at `at`, said**: its name and what it holds,
+    /// as a control of a window is ([`crate::host::status::control_said`]).
+    /// `None` off every one of them.
+    pub(super) fn header_readout(
+        &self,
+        at: (f64, f64),
+        rect: Rect,
+        indent: f32,
+        m: &Metrics,
+    ) -> Option<String> {
+        use crate::host::widget::element::Held;
+        let (i, part) = self.header_under(at, rect, indent, m)?;
+        let track = &self.tracks[i];
+        let header = self.header(track, indent);
+        let (name, held) = match part {
+            track::HeaderPart::Mute => ("Mute", Held::Switch(header.mute?)),
+            track::HeaderPart::Solo => ("Solo", Held::Switch(header.solo?)),
+            track::HeaderPart::Dial(dial) => {
+                let port = header.dials.get(dial)?.port;
+                let value = track.port(port)?.shown();
+                (context::port_label(port), Held::Number(f64::from(value)))
+            }
+            track::HeaderPart::Curves => ("Automation", Held::Switch(header.curves?)),
+            track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
+            track::HeaderPart::Fold => {
+                let folded = self.folded.as_ref()?.contains(&track.name);
+                (if folded { "Unfold" } else { "Fold" }, Held::Nothing)
+            }
+            track::HeaderPart::Edge | track::HeaderPart::Body => return None,
+        };
+        crate::host::status::control_said(Some(name), held)
     }
 
     /// **Lays the hand's own row heights back over what a payload says.**

@@ -116,18 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **The status line names a nested menu's entry by its verb**. An entry
-  inside a submenu says `Toggle panel:mixer`, or an action's JSON, in place of
-  its label: `of_event` (`clausters-gui/src/host/status.rs`) searches the top
-  of the menu alone. **Test:** the entry of a nested menu says its label.
-
-- ⬜ **The pointer's help reads what is under an open menu**. With a menu open
-  the help names the button behind it, and over a header's controls it says
-  nothing (`clausters-gui/src/host/frame/draw.rs`; `reading`,
-  `clausters-gui/src/host/elements/multitrack/mod.rs`). **Tests:** a menu over
-  a button reads nothing of the button, and each control of a header has its
-  reading.
-
 ## Tests and reviews pending
 
 - ⬜ **What the exploration of 2026-12-22 did not settle or reach**. Random

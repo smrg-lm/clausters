@@ -166,6 +166,21 @@ pub(crate) fn drawn(
     prepare(&laid, tree, inputs, theme, &none.0, &none.1, rects, 16_384).map(|p| p.base)
 }
 
+/// **What the element under the pointer says** in a whole picture of `tree`
+/// laid out in a framebuffer of `fb`: what a test outside the frame reads of
+/// the status bar's reading.
+#[cfg(test)]
+pub(crate) fn reading(
+    tree: &Widget,
+    inputs: &FrameInputs,
+    theme: &Theme,
+    fb: (u32, u32),
+) -> Option<String> {
+    let laid = super::lay_out(tree, inputs, fb);
+    let none = (HashMap::new(), HashMap::new());
+    picture_of(&laid, None, tree, inputs, theme, &none.0, &none.1, None).reading
+}
+
 /// Whether `collected` draws a view on the card: a spectrogram's texture or
 /// a canvas' shader, each framed by a uniform of its own.
 fn has_heavy(collected: &Collected) -> bool {

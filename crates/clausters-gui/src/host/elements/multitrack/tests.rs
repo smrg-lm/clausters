@@ -1571,6 +1571,37 @@ fn a_click_on_a_mute_is_the_other_state_of_what_it_shows() {
     assert!(!mt.tracks[0].is_on("mute"), "its own value is not set");
 }
 
+/// **Each control of a header is said under the pointer**: what it is and
+/// what it holds, and nothing off them.
+#[test]
+fn each_control_of_a_header_has_its_reading() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let mt = from_props(&props(
+        r#"{"tracks": ["noise", "", 160, 1], "clips": ["a", "noise", 0, 500, 0, "", 0]}"#,
+    ));
+    let indent = 320.0;
+    let band = crate::host::timeline::gutter_band(mt.track_rects(rect, &m)[0], indent);
+    let header = mt.header(&mt.tracks[0], indent);
+    let parts = track::header_parts(band, &header, &m);
+    let read = |cell: Rect| {
+        let at = (
+            f64::from(cell.x + cell.w * 0.5),
+            f64::from(cell.y + cell.h * 0.5),
+        );
+        mt.header_readout(at, rect, indent, &m)
+    };
+    assert_eq!(read(parts.mute.unwrap()).as_deref(), Some("Mute off"));
+    assert_eq!(read(parts.solo.unwrap()).as_deref(), Some("Solo off"));
+    assert_eq!(
+        read(parts.curves.unwrap()).as_deref(),
+        Some("Automation on")
+    );
+    let volume = read(parts.dials[0].unwrap()).expect("a reading");
+    assert!(volume.starts_with("Volume "), "{volume}");
+    assert_eq!(read(Rect::new(400.0, 40.0, 2.0, 2.0)), None, "the lane");
+}
+
 /// **A header has the controls `params` gives it**: a folder that does not sum
 /// has its mute and its solo and no dial.
 #[test]
@@ -5059,6 +5090,19 @@ fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
     assert_eq!(names(&mt), ["three", "new", "one", "two"]);
     assert_eq!(mt.track, Some(2), "the one carried is the one selected");
 
+    // **let go, the owner's order is the one drawn**: a group's place counts
+    // the tracks it holds, which the row alone does not
+    let mut mt = from_props(&props(three));
+    mt.carrying = Some(Carrying {
+        track: "one".into(),
+        to: Some(1),
+        held: false,
+    });
+    mt.set("tracks", &stated["tracks"]);
+    assert_eq!(names(&mt), ["three", "new", "one", "two"]);
+    mt.set("tracks", &props(three)["tracks"]);
+    assert_eq!(names(&mt), ["one", "two", "three"], "and the carry is over");
+
     let mut mt = from_props(&props(three));
     mt.track = Some(1);
     mt.sizing = Some(Sizing {
@@ -5090,19 +5134,6 @@ fn a_curve_s_points_stated_under_a_drag_keep_the_one_in_the_hand() {
             "points": ["g", 0, 0.5, 1, 0, "g", 400, 0.5, 1, 0, "g", 1000, 0.5, 1, 0]}"#,
     );
     let mut mt = from_props(&curved);
-    // **let go, the owner's order is the one drawn**: a group's place counts
-    // the tracks it holds, which the row alone does not
-    let mut mt = from_props(&props(three));
-    mt.carrying = Some(Carrying {
-        track: "one".into(),
-        to: Some(1),
-        held: false,
-    });
-    mt.set("tracks", &stated["tracks"]);
-    assert_eq!(names(&mt), ["three", "new", "one", "two"]);
-    mt.set("tracks", &props(three)["tracks"]);
-    assert_eq!(names(&mt), ["one", "two", "three"], "and the carry is over");
-
     let time = |mt: &Multitrack, i: usize| mt.bodies["g"].points()[i].time;
     let (place, space) = mt
         .curve_place("g", &input(&m, rect, len))

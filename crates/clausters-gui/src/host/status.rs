@@ -206,9 +206,7 @@ impl Line {
                 let verb = string_arg(args, 1)?;
                 props
                     .get("menu")
-                    .and_then(serde_json::Value::as_array)
-                    .and_then(|entries| entries.iter().find(|e| e["verb"] == verb))
-                    .and_then(|e| e["label"].as_str())
+                    .and_then(|menu| entry_label(menu, verb))
                     .map_or_else(|| crate::host::keymap::describe(verb), str::to_string)
             }
             ("button", "click") => held(Held::Nothing)?,
@@ -279,6 +277,17 @@ impl Line {
             text,
         }
     }
+}
+
+/// The label of the entry of `menu` that names `verb`, in it or in a menu
+/// inside it.
+fn entry_label<'a>(menu: &'a serde_json::Value, verb: &str) -> Option<&'a str> {
+    menu.as_array()?.iter().find_map(|entry| {
+        if entry["verb"] == verb {
+            return entry["label"].as_str();
+        }
+        entry_label(entry.get("menu")?, verb)
+    })
 }
 
 /// **A control, said**: its name and what it holds -- `Mute on`, `Level
@@ -960,6 +969,11 @@ mod tests {
             OscType::String("view_all".into()),
         ];
         assert_eq!(said("window", "{}", &verb), Some("Zoom to fit".into()));
+        // an entry of a menu inside a menu says its label too
+        let nested = r#"{"menu":[{"label":"File","menu":[
+            {"label":"Page","menu":[{"label":"Page Text...","verb":"dialog:text"}]}]}]}"#;
+        let pick = ["menu", "dialog:text"].map(|s| OscType::String(s.into()));
+        assert_eq!(said("window", nested, &pick), Some("Page Text...".into()));
         let click = [OscType::String("click".into())];
         assert_eq!(
             said("button", r#"{"label":"Group"}"#, &click),

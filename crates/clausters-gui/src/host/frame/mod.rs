@@ -35,7 +35,7 @@ mod rects;
 #[cfg(test)]
 pub(crate) use items::elements_asked;
 #[cfg(test)]
-pub(crate) use rects::{drawn as rects_drawn, heavy_rects_drawn};
+pub(crate) use rects::{drawn as rects_drawn, heavy_rects_drawn, reading as reading_under};
 mod scroll;
 mod slots;
 mod underlay;
@@ -1922,6 +1922,9 @@ fn picture_of(
     );
     // an element's reading, else the time view's under the pointer
     let reading = draw_element_overlays(&mut over, base, inputs, theme).or(timeline_reading);
+    // **an open list is what the pointer is on**: nothing under it is read
+    let listed = inputs.popups.is_some_and(|open| open.stack.is_some());
+    let reading = reading.filter(|_| !listed);
     draw_bars(&mut over, base, inputs, theme);
     draw_docks(&mut over, base, theme);
 

@@ -113,7 +113,9 @@ impl Multitrack {
             return Item::Box(clip);
         }
         // a nesting column is its track's, down every row it holds
-        let column = self.column_at(input, at).map(|(i, _)| i);
+        let column = self
+            .column_at(input.rect, input.metrics, at)
+            .map(|(i, _)| i);
         let row = column.map_or_else(|| self.row_kind(input, at.1), |_| None);
         // **a curve's own row is that curve's first**: whether it drives
         // what it targets, and its removal, then its track's menu

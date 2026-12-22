@@ -1041,6 +1041,40 @@ fn a_menu_over_a_box_not_held_offers_its_verbs() {
     assert!(track.serves("delete") && !track.serves("split"));
 }
 
+/// **With a list open nothing under it is read**: the pointer over an entry
+/// is not over the button behind it.
+#[test]
+fn an_open_menu_s_pointer_reads_nothing_under_it() {
+    use crate::host::frame::{FrameInputs, reading_under};
+    use crate::host::world::World;
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":9,"type":"button","label":"Group",
+             "context":[{"label":"One","verb":"one"},{"label":"Two","verb":"two"}]}]}"#,
+    );
+    let ctx = ctx();
+    let rect = rect_of(&host, &ctx, 9);
+    let at = (f64::from(rect.x + 10.0), f64::from(rect.y + 10.0));
+    let read = |host: &Host| {
+        let inputs = FrameInputs {
+            metrics: host.metrics_for(1),
+            popups: host.popups(1),
+            world: World {
+                cursor: Some(at),
+                ..World::default()
+            },
+            ..FrameInputs::default()
+        };
+        let tree = host.window_def(1).unwrap();
+        reading_under(tree, &inputs, &host.theme, (ctx.fb_w, ctx.fb_h))
+    };
+    assert_eq!(read(&host).as_deref(), Some("Group"));
+    Gestures::default()
+        .context(&mut host, &ctx, at.0, at.1)
+        .expect("a menu");
+    assert_eq!(read(&host), None);
+}
+
 /// **A delete takes the span out and copies nothing**: the key asks the owner
 /// to remove the selection, as a cut does, but the clipboard keeps what it
 /// held -- a cut is a copy and a delete, and a delete is only the second.
