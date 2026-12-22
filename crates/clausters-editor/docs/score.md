@@ -77,8 +77,9 @@ bar goes on into the next one, tied.
 | `Ctrl+Alt+1` to `4` | writes in that voice from here on |
 
 A press on a staff writes at the time it fell at; on a note of the cursor's
-voice, it adds the pitch pressed to that chord. An accidental chosen with
-nothing selected applies to the next note written.
+voice, it adds the pitch pressed to that chord. An accidental chosen with no
+note selected, as after a rest, applies to the next note written. An undo takes
+the note away and puts the cursor back where it was written.
 
 ## Menus
 

@@ -646,6 +646,7 @@ fn the_edit_cursor_stands_on_its_column_over_its_staff() {
         at: "n1".into(),
         staff: 0,
         end: false,
+        into: 0.0,
     });
     let on = data.edit_cursor_box().expect("a box");
     assert!(
@@ -657,6 +658,16 @@ fn the_edit_cursor_stands_on_its_column_over_its_staff() {
     let wired = Value::String(r#"{"at": "n1", "staff": 0, "end": true}"#.into());
     assert_eq!(edit_cursor(&wired).map(|c| c.end), Some(true));
     assert_eq!(edit_cursor(&Value::String(String::new())), None);
+    // inside what the element lasts, each time has a place of its own, and
+    // none reaches the end of the lines
+    let mut at = |into: f32| {
+        data.edit_cursor.as_mut().unwrap().into = into;
+        data.edit_cursor_box().expect("a box")
+    };
+    let (some, more) = (at(0.25), at(0.75));
+    assert!(on.x0 < some.x0 && some.x0 < more.x0, "{some:?} {more:?}");
+    assert!(more.x1 < 10400.0, "{more:?}");
+    at(0.0);
     data.edit_cursor.as_mut().unwrap().end = true;
     let past = data.edit_cursor_box().expect("a box");
     assert!(past.x0 > on.x1 - 90.0, "past the note: {past:?}");

@@ -2,7 +2,7 @@
 //! verb a client calls does to the score, the entry it leaves, and what the
 //! window is corrected with.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -227,6 +227,11 @@ pub struct ScoreEditor {
     editable: bool,
     /// The edit cursor, while in note entry.
     place: Option<Place>,
+    /// **Where the cursor stood with each page written this time in note
+    /// entry**, by what the page has in its voices ([`Self::contents`]): a
+    /// step of the history that puts one of them back puts the cursor back
+    /// with it.
+    stood: HashMap<u64, Place>,
     /// Where the edit cursor was when the mode was last left: where it comes
     /// back with nothing selected.
     left: Option<Place>,
@@ -386,6 +391,7 @@ impl ScoreEditor {
             entry: false,
             editable: true,
             place: None,
+            stood: HashMap::new(),
             left: None,
             entered: None,
             drawn: Vec::new(),
@@ -809,12 +815,25 @@ impl ScoreEditor {
             let held = self.held();
             held.sheet().and_then(|sheet| entry::shown_by(sheet, place))
         };
-        let Some((item, end)) = shown else {
-            return none();
-        };
-        let parts = self.elements_of(&[item]);
-        let element = if end { parts.last() } else { parts.first() };
-        json!({"at": element, "staff": place.staff, "end": end})
+        let staff = place.staff;
+        match shown {
+            None => none(),
+            Some(entry::Shown::On(item)) => {
+                json!({"at": self.elements_of(&[item]).first(), "staff": staff, "end": false})
+            }
+            Some(entry::Shown::Past(item)) => {
+                json!({"at": self.elements_of(&[item]).last(), "staff": staff, "end": true})
+            }
+            Some(entry::Shown::Into(item, part, into)) => {
+                let parts = self.elements_of(&[item]);
+                // the part's own element, a chord's its first pitch's
+                let own = format!("n{item}-{part}");
+                let pitch = format!("{own}-p");
+                let named = |id: &&String| **id == own || id.starts_with(&pitch);
+                let element = parts.iter().find(named).or_else(|| parts.first());
+                json!({"at": element, "staff": staff, "end": false, "into": into})
+            }
+        }
     }
 
     /// **Into note entry, or out of it.** In, the cursor goes on what is
@@ -829,6 +848,7 @@ impl ScoreEditor {
         self.entered = None;
         if !on {
             self.left = self.place.take();
+            self.stood.clear();
             return;
         }
         let selected = {
@@ -984,6 +1004,20 @@ impl ScoreEditor {
         }
     }
 
+    /// Where the page ends as it plays, in beats: its last barline, on the
+    /// beat of the sequence it is over or of its own render. `None` for a
+    /// document with no model.
+    pub(crate) fn heard_end(&self) -> Option<f64> {
+        let beat_unit = match &self.over {
+            Some(over) => Transcription::over(&over.seen, &over.how)
+                .map_or(Transcription::default().beat_unit, |how| how.beat_unit),
+            None => default_interpretation().beat_unit,
+        };
+        let held = self.held();
+        let sheet = held.sheet()?;
+        Some(clausters_notation::heard_end(sheet, beat_unit.max(1)))
+    }
+
     /// **The elements an item is drawn as**: every id of the page that is the
     /// item's -- itself, the parts a barline split it into, a chord's pitches
     /// -- or its own id where the page has not been drawn.
@@ -1002,20 +1036,6 @@ impl ScoreEditor {
             }
         }
         out
-    }
-
-    /// Where the page ends as it plays, in beats: its last barline, on the
-    /// beat of the sequence it is over or of its own render. `None` for a
-    /// document with no model.
-    pub(crate) fn heard_end(&self) -> Option<f64> {
-        let beat_unit = match &self.over {
-            Some(over) => Transcription::over(&over.seen, &over.how)
-                .map_or(Transcription::default().beat_unit, |how| how.beat_unit),
-            None => default_interpretation().beat_unit,
-        };
-        let held = self.held();
-        let sheet = held.sheet()?;
-        Some(clausters_notation::heard_end(sheet, beat_unit.max(1)))
     }
 
     /// **What a press on `element` selects**: the measure and its items, when
@@ -1438,10 +1458,13 @@ impl ScoreEditor {
                 let mut sequence = over.sequence.lock().unwrap_or_else(|e| e.into_inner());
                 crate::notes::editor::step_of(&mut sequence, payloads)
             };
+            self.stand();
             self.follow();
+            self.stand_again();
             return (applied, Kept::Over(done));
         }
         let before = Kept::Page(self.held().mei());
+        self.stand();
         let measures = self.measures_written();
         let mut applied = false;
         for payload in payloads {
@@ -1450,7 +1473,19 @@ impl ScoreEditor {
         if self.measures_written() != measures {
             self.let_go_measures();
         }
+        self.stand_again();
         (applied, before)
+    }
+
+    /// Whether a note is selected, or a chord.
+    fn notes_selected(&self) -> bool {
+        let items = self.items();
+        let held = self.held();
+        held.sheet().is_some_and(|sheet| {
+            items
+                .iter()
+                .any(|id| verbs::locate(sheet, *id).is_some_and(|at| at.item.sounds()))
+        })
     }
 
     /// How many measures the score is written in.
@@ -1475,6 +1510,48 @@ impl ScoreEditor {
             }
             _ => {}
         }
+        self.stand_again();
+    }
+
+    /// **What the page has in its voices**, as one number: each item's value
+    /// and pitches, and no id, which a page read again gives anew.
+    fn contents(&self) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        let held = self.held();
+        let mut hash = std::hash::DefaultHasher::new();
+        for staff in &held.sheet()?.staves {
+            for voice in &staff.voices {
+                for item in &voice.items {
+                    let dur = item.dur();
+                    (dur.numer(), dur.denom()).hash(&mut hash);
+                    for pitch in item.pitches() {
+                        pitch.midi().hash(&mut hash);
+                    }
+                    item.pitches().len().hash(&mut hash);
+                }
+                voice.items.len().hash(&mut hash);
+            }
+        }
+        Some(hash.finish())
+    }
+
+    /// The cursor stands where it does with the page as it is now.
+    fn stand(&mut self) {
+        if let Some(place) = self.place.filter(|_| self.entry)
+            && let Some(contents) = self.contents()
+        {
+            self.stood.insert(contents, place);
+        }
+    }
+
+    /// The cursor back where it stood with the page as it is now, when it
+    /// was this one.
+    fn stand_again(&mut self) {
+        if self.entry
+            && let Some(place) = self.contents().and_then(|now| self.stood.get(&now))
+        {
+            self.place = Some(*place);
+        }
     }
 
     /// **The page a payload names** (`{"edit": {"mei"}}`, or `{"mei"}`), loaded:
@@ -1489,17 +1566,6 @@ impl ScoreEditor {
             return false;
         }
         held.load(mei)
-    }
-
-    /// Whether a note is selected, or a chord.
-    fn notes_selected(&self) -> bool {
-        let items = self.items();
-        let held = self.held();
-        held.sheet().is_some_and(|sheet| {
-            items
-                .iter()
-                .any(|id| verbs::locate(sheet, *id).is_some_and(|at| at.item.sounds()))
-        })
     }
 
     /// **One verb a client calls** -- `{"action", ...}`, as [`verbs::Action`]
@@ -1971,6 +2037,7 @@ impl ScoreEditor {
         if let Some(why) = self.refusal() {
             return Err(why);
         }
+        self.stand();
         let before = self.held().mei();
         {
             let mut held = self.held();
@@ -2003,6 +2070,7 @@ impl ScoreEditor {
         if let Some(why) = self.refusal() {
             return Err(why);
         }
+        self.stand();
         let before = self.held().mei();
         let known = self.known_items();
         let applied = self.held().try_apply(&op);
@@ -2148,6 +2216,7 @@ impl ScoreEditor {
                 if let Some(why) = self.refusal() {
                     return (Some(why), self.corrections());
                 }
+                self.stand();
                 let before = self.held().mei();
                 if !self
                     .held()

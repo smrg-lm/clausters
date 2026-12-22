@@ -116,15 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **Undo leaves the entry cursor ahead, and a long rest shows it still**. In
-  note entry an undo takes the note away and not the cursor's step, so the next
-  note lands late: `recorded` stores the page alone and `apply_step` loads it
-  without moving `place` (`clausters-apps/src/score/editor.rs`). Apart from
-  that, inside the rest that fills a bar the cursor is drawn after the last
-  note whatever its time (`shown_by`, `score/entry.rs`). **Tests:** write,
-  undo, write, and the second note starts where the first did; two times inside
-  the filling rest are drawn apart.
-
 - ⬜ **The roll's ruler is wider than its grid while a panel is shown**. The
   notes editor docks its panels around the roll alone, so the ruler keeps the
   whole width and its labels stand off the notes; the multitrack hands

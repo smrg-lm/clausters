@@ -1418,6 +1418,57 @@ fn a_note_s_marks_are_said_in_words() {
     assert!(!line.contains('{') && !line.contains("item"), "{line}");
 }
 
+/// **An undo in note entry puts the cursor back with the note**, so the next
+/// one starts where the one undone did, and a redo puts it past it again. An
+/// edit that moved no cursor moves none when it is undone.
+#[test]
+fn an_undo_in_note_entry_puts_the_cursor_back() {
+    let mut editor = with_tools();
+    editor.event(&key("entry"), 1);
+    let start = editor.place;
+    let wrote = editor.event(&key("pitch_g"), 1).record.expect("an entry");
+    let past = editor.place;
+    assert_ne!(start, past);
+    let step = |editor: &mut ScoreEditor, payload: &Value| {
+        assert!(editor.apply_step(&[Opaque(payload.clone())]).0);
+    };
+    step(&mut editor, &wrote.legs[0].backward);
+    assert_eq!(editor.place, start);
+    step(&mut editor, &wrote.legs[0].forward);
+    assert_eq!(editor.place, past);
+    let moved = editor
+        .event(&stamped(key("step_up"), 2), 2)
+        .record
+        .expect("an entry");
+    step(&mut editor, &moved.legs[0].backward);
+    assert_eq!(editor.place, past, "the note moved and the cursor did not");
+}
+
+/// **The cursor inside a long rest is drawn where its time is**, not on the
+/// rest whatever the time.
+#[test]
+fn two_times_inside_a_rest_are_drawn_apart() {
+    let mut editor = opened();
+    let shown = |editor: &mut ScoreEditor, count: i64| {
+        editor.entry = true;
+        editor.place = Some(Place {
+            staff: 0,
+            voice: 0,
+            at: Ratio::new(count, 16),
+        });
+        editor.edit_cursor()
+    };
+    let items = shape(&editor);
+    assert_eq!(items[0].0, Ratio::new(1, 4), "a quarter first");
+    let (some, more) = (shown(&mut editor, 1), shown(&mut editor, 3));
+    assert_eq!(some["at"], more["at"]);
+    assert_eq!(
+        (some["into"].as_f64(), more["into"].as_f64()),
+        (Some(0.25), Some(0.75))
+    );
+    assert!(shown(&mut editor, 0).get("into").is_none());
+}
+
 /// **A page lasts to its last barline**, whatever rests stand before it.
 #[test]
 fn a_page_is_heard_to_its_last_barline() {

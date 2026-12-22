@@ -237,8 +237,8 @@ fn parse_prim(v: &Value) -> Option<Prim> {
     }
 }
 
-/// The `edit_cursor` prop: `{"at": <id>, "staff": <n>, "end": <bool>}` -- as
-/// an object, or as the JSON string a scalar wire carries it in -- or anything
+/// The `edit_cursor` prop: `{"at": <id>, "staff": <n>, "end": <bool>,
+/// "into": <0..1>}` -- as an object, or as the JSON string a scalar wire carries it in -- or anything
 /// else, the empty string first, for none.
 pub fn edit_cursor(v: &Value) -> Option<super::EditCursor> {
     if let Value::String(text) = v {
@@ -251,5 +251,10 @@ pub fn edit_cursor(v: &Value) -> Option<super::EditCursor> {
         at: v.get("at")?.as_str()?.to_string(),
         staff: v.get("staff").and_then(Value::as_u64).unwrap_or(0) as usize,
         end: v.get("end").and_then(Value::as_bool).unwrap_or(false),
+        into: v
+            .get("into")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0) as f32,
     })
 }

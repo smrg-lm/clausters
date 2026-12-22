@@ -1793,6 +1793,23 @@ fn written_parts(grid: &Grid, onset: Ratio, item: &Item) -> Vec<(usize, Ratio)> 
     if out.is_empty() { whole } else { out }
 }
 
+/// **Which part of `item` is written at the time `at`**, and how far into
+/// that part it is: the part counted from one, as its `xml:id` counts it, and
+/// a share of the part's length, from 0 up to 1. `onset` is where the item
+/// starts; `None` for a time the item does not last to.
+pub fn part_at(grid: &Grid, onset: Ratio, item: &Item, at: Ratio) -> Option<(usize, f64)> {
+    let end = onset + item.dur();
+    if at < onset || at >= end {
+        return None;
+    }
+    let parts = written_parts(grid, onset, item);
+    let index = parts.iter().rposition(|(_, start)| *start <= at)?;
+    let start = parts[index].1;
+    let next = parts.get(index + 1).map_or(end, |(_, next)| *next);
+    let len = (next - start).to_f64();
+    Some((index + 1, (at - start).to_f64() / len))
+}
+
 /// The last written part of an item that starts at `onset`: the measure it
 /// is in, which part of the item it is (from one), and where it starts.
 fn last_part(grid: &Grid, onset: Ratio, item: &Item) -> (usize, usize, Ratio) {

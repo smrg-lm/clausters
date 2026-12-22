@@ -309,10 +309,36 @@ impl ScoreData {
         best.map(|(_, i)| &self.hits[i as usize])
     }
 
+    /// **Where what is drawn after `x` starts, on the staff at height `y`**:
+    /// the next element that sounds, or the end of the measure's staff lines,
+    /// whichever is first. The lines are drawn a measure at a time, so the one
+    /// that holds `x` ends at its barline.
+    fn after(&self, y: f32, x: f32) -> Option<f32> {
+        let row = self.rows.get(self.staff_index_at(y)?)?;
+        let hit = |i: u32| &self.hits[i as usize];
+        let sounding = row
+            .iter()
+            .map(|(_, i)| hit(*i))
+            .filter(|h| h.bounds.x0 > x && self.elements.contains(&h.id))
+            .map(|h| h.bounds.x0)
+            .min_by(f32::total_cmp);
+        let barline = row
+            .iter()
+            .map(|(_, i)| hit(*i))
+            .filter(|h| h.bounds.x0 <= x && h.bounds.x1 > x && !self.elements.contains(&h.id))
+            .filter(|h| h.bounds.x1 - h.bounds.x0 > 4.0 * self.step)
+            .map(|h| h.bounds.x1)
+            .min_by(f32::total_cmp);
+        [sounding, barline]
+            .into_iter()
+            .flatten()
+            .min_by(f32::total_cmp)
+    }
+
     /// **The rectangle the edit cursor covers**, in page units: the column of
-    /// its element (or a notehead's width past it, at the end of a voice),
-    /// over the staff it names in that element's system, a step beyond its
-    /// lines.
+    /// its element (or a notehead's width past it, at the end of a voice, or
+    /// part of the way to what is drawn next, inside a long rest), over the
+    /// staff it names in that element's system, a step beyond its lines.
     pub fn edit_cursor_box(&self) -> Option<super::Bounds> {
         let cursor = self.edit_cursor.as_ref()?;
         let column = self.boxes_of(&cursor.at).next()?.bounds;
@@ -340,7 +366,9 @@ impl ScoreData {
         let x0 = if cursor.end {
             column.x1 + self.step
         } else {
-            column.x0 - 0.25 * self.step
+            let from = column.x0 - 0.25 * self.step;
+            let to = self.after(mid, column.x1).unwrap_or(from + width) - width;
+            from + cursor.into * (to - from).max(0.0)
         };
         Some(super::Bounds {
             x0,

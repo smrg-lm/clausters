@@ -407,13 +407,16 @@ pub struct Entry {
 
 /// **Where note entry writes next**, as its owner names it: the column of the
 /// element `at`, on the `staff`-th staff of the system that element is in --
-/// or, with `end`, just past it, where a voice that has run out goes on. The
-/// host draws it and knows nothing else about it.
+/// or, with `end`, just past it, where a voice that has run out goes on; or,
+/// with `into`, that share of the way from the element to what is drawn after
+/// it, for a time inside a long rest. The host draws it and knows nothing else
+/// about it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditCursor {
     pub at: String,
     pub staff: usize,
     pub end: bool,
+    pub into: f32,
 }
 
 /// The default page units per diatonic step: verovio's default `unit` (9) times

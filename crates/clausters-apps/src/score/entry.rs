@@ -170,16 +170,28 @@ pub fn value_of(name: &str) -> Option<Ratio> {
     })
 }
 
-/// **Which item shows the cursor, and whether it stands past it**: the item
-/// of its voice that starts at its time; else any item of its staff, then of
-/// any staff, that starts there -- the column is a time, and every voice and
-/// staff draws the same one; else the item of its voice it stands inside;
-/// else, past what is written, the last item that has ended by then -- of its
-/// own voice first, of its staff's others after -- the cursor standing just
-/// after that.
-pub fn shown_by(sheet: &Sheet, place: Place) -> Option<(u64, bool)> {
+/// **What of the page shows the cursor** ([`shown_by`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shown {
+    /// The item that starts where the cursor stands.
+    On(u64),
+    /// The item the cursor stands inside, which of its written parts (from
+    /// one) and how far into it, as a share of its length.
+    Into(u64, usize, f64),
+    /// The last item that has ended by then: the cursor is just after it.
+    Past(u64),
+}
+
+/// **Which item shows the cursor, and where on it**: the item of its voice
+/// that starts at its time; else any item of its staff, then of any staff,
+/// that starts there -- the column is a time, and every voice and staff draws
+/// the same one; else the item of its voice it stands inside, as far into it
+/// as the time is; else, past what is written, the last item that has ended
+/// by then -- of its own voice first, of its staff's others after -- the
+/// cursor standing just after that.
+pub fn shown_by(sheet: &Sheet, place: Place) -> Option<Shown> {
     if let Some(item) = item_at(sheet, place) {
-        return Some((item.id(), false));
+        return Some(Shown::On(item.id()));
     }
     let staves: Vec<usize> = std::iter::once(place.staff)
         .chain((0..sheet.staves.len()).filter(|s| *s != place.staff))
@@ -191,16 +203,19 @@ pub fn shown_by(sheet: &Sheet, place: Place) -> Option<(u64, bool)> {
                 .into_iter()
                 .find(|(at, _)| *at == place.at)
             {
-                return Some((item.id(), false));
+                return Some(Shown::On(item.id()));
             }
         }
     }
-    // inside an item of its own voice: that item's column
-    if let Some((_, item)) = onsets(sheet, place.staff, place.voice)
+    // inside an item of its own voice: as far into it as the time is
+    if let Some(shown) = onsets(sheet, place.staff, place.voice)
         .into_iter()
-        .find(|(at, item)| *at < place.at && place.at < *at + item.dur())
+        .find_map(|(at, item)| {
+            let (part, into) = clausters_notation::part_at(&sheet.grid, at, item, place.at)?;
+            Some(Shown::Into(item.id(), part, into))
+        })
     {
-        return Some((item.id(), false));
+        return Some(shown);
     }
     let ended = |voice: usize| {
         onsets(sheet, place.staff, voice)
@@ -216,7 +231,7 @@ pub fn shown_by(sheet: &Sheet, place: Place) -> Option<(u64, bool)> {
                 .filter_map(ended)
                 .max_by_key(|(at, item)| *at + item.dur())
         })
-        .map(|(_, item)| (item.id(), true))
+        .map(|(_, item)| Shown::Past(item.id()))
 }
 
 #[cfg(test)]
@@ -279,17 +294,17 @@ mod tests {
     #[test]
     fn the_cursor_is_shown_by_what_starts_where_it_stands() {
         let sheet = tune();
-        assert_eq!(shown_by(&sheet, at(1, 4)), Some((2, false)));
+        assert_eq!(shown_by(&sheet, at(1, 4)), Some(Shown::On(2)));
         // a second voice with nothing in it shows the first voice's column
         let second = Place {
             voice: 1,
             ..at(1, 2)
         };
-        assert_eq!(shown_by(&sheet, second), Some((3, false)));
+        assert_eq!(shown_by(&sheet, second), Some(Shown::On(3)));
         // past the end, just after the last item
-        assert_eq!(shown_by(&sheet, at(3, 2)), Some((5, true)));
+        assert_eq!(shown_by(&sheet, at(3, 2)), Some(Shown::Past(5)));
         // inside an item no column starts: that item
-        assert_eq!(shown_by(&sheet, at(5, 4)), Some((5, false)));
+        assert_eq!(shown_by(&sheet, at(5, 4)), Some(Shown::Into(5, 1, 0.5)));
         // and past the end of a second voice, its own last item, though the
         // first voice's is still sounding
         let mut two = sheet.clone();
@@ -303,7 +318,7 @@ mod tests {
             voice: 1,
             ..at(23, 16)
         };
-        assert_eq!(shown_by(&two, second), Some((9, true)));
+        assert_eq!(shown_by(&two, second), Some(Shown::Past(9)));
     }
 
     #[test]

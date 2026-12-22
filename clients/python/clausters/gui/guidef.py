@@ -3511,7 +3511,9 @@ def score(*, display_list: dict | None = None, playhead: float | None = None,
     ``edit_cursor`` draws where note entry writes next, as the driver keeps
     it: ``{"at": xml_id, "staff": n}`` covers that element's column on staff
     ``n`` of its system, ``"end": True`` stands just past it -- where a voice
-    that has run out goes on -- and ``""`` draws none.
+    that has run out goes on --, ``"into": share`` stands that share (0 to 1)
+    of the way from it to what is drawn next -- a time inside a long rest --
+    and ``""`` draws none.
 
     The **playback cursor** rides the display list's ``cursors`` track (the
     engraved timemap: musical time in ms to the placed x of the event sounding

@@ -4468,13 +4468,15 @@ export function score(
 
 /**
  * Where a `score`'s note entry writes next: `at` names an element whose column
- * it covers on staff `staff` of its system, and `end` stands just past it --
- * where a voice that has run out goes on.
+ * it covers on staff `staff` of its system, `end` stands just past it --
+ * where a voice that has run out goes on --, and `into` stands that share (0
+ * to 1) of the way from it to what is drawn next, a time inside a long rest.
  */
 export interface EditCursor {
     at: string;
     staff?: number;
     end?: boolean;
+    into?: number;
 }
 
 /**
