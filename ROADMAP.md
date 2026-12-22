@@ -112,15 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **A field of the inspector gives its keys to the document behind it**.
-  While a number is typed in the multitrack's inspector, Ctrl+A selects every
-  box and Enter writes the number to all of them, Delete removes the box held
-  and Ctrl+Z undoes the document. The number element
-  (`clausters-gui/src/host/elements/number.rs`) answers copy and paste alone,
-  and the rest falls through to the window's work; the text element answers
-  them all. **Test:** with a number being typed, select all, delete, cut and
-  undo leave the boxes alone.
-
 - ⬜ **A click on a box leaves the track held**. A header clicked, then a box,
   then Delete twice: the second removes the track. The track in hand is kept in
   two fields, and the click clears `held_tracks` and not `track`

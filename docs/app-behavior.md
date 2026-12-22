@@ -1320,7 +1320,7 @@ code that keeps it lives.
   entry, a tool that does not light, and a key or a `/gui_verb` that does
   nothing. A text field holding the focus answers its own editing first
   (`host::actions`): its copy and paste are the field's, and an undo while
-  typing addresses the field, which keeps no history, never the document.
+  typing addresses the field, never the document.
   A paste is offered only where the clipboard fits the destination: as many
   channels, the same rate for a mix, a server copy on the same connection --
   read against the platform's clipboard as it is at the paste, so text
@@ -1384,6 +1384,10 @@ code that keeps it lives.
 - **A text field keeps its own history.** Ctrl+Z undoes its last change (a
   run of typing is one step), Ctrl+Shift+Z or Ctrl+Y redoes it, and the
   document behind it is not reached while it holds the focus.
+- **A number being typed keeps the editing verbs.** From the first figure
+  until Enter, Escape or the focus going elsewhere, Ctrl+Z gives the figure
+  up, and a select all, a cut and a delete reach nothing behind the field.
+  With no figure typed they are the document's.
 - **A name typed in place is a text field, whole.** Where a view opens a
   field over a label (a track's name on its header, an entry of the file
   list, a text of an engraved page, which the page draws as its own

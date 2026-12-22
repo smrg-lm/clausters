@@ -8,7 +8,9 @@
 //! a point or a minus starts a figure in place of the value shown, Backspace
 //! takes its last character back, and Enter, or the focus going elsewhere,
 //! sets the value to it, within the range and on the step. An arrow drops
-//! what was typed and steps the value. The field draws the figure alone, with
+//! what was typed and steps the value. While a figure is being typed the
+//! editing verbs are the field's, as they are a text field's: an undo gives
+//! it up, and none of them reaches the document behind. The field draws the figure alone, with
 //! no level behind it: it is read, not watched.
 
 use serde_json::{Map, Value};
@@ -29,6 +31,7 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
 
 use super::control::{self, Scrub};
+use super::text::{Has, text_state};
 
 /// A continuous value over `min`..`max`, shown as a number and dragged
 /// vertically.
@@ -285,8 +288,11 @@ impl Element for Number {
                 Some(Events::none())
             }
             _ => {
-                self.typed = None;
-                control::key(&mut self.range, key, input.mods)
+                let stepped = control::key(&mut self.range, key, input.mods);
+                if stepped.is_some() {
+                    self.typed = None;
+                }
+                stepped
             }
         }
     }
@@ -301,14 +307,24 @@ impl Element for Number {
     }
 
     /// Copy and paste of the value (`control::clip_verb`); a paste drops
-    /// what was being typed.
+    /// what was being typed. **While a figure is being typed the other
+    /// editing verbs are the field's too**: there is no caret in it and
+    /// nothing of it is selected, so a cut and a delete say so.
     fn action_state(
         &self,
         verb: &ActionVerb,
         target: ActionTarget,
         clipboard: &Clip,
     ) -> Option<ActionState> {
-        control::clip_state(verb, target, clipboard)
+        control::clip_state(verb, target.clone(), clipboard).or_else(|| {
+            self.typed.as_ref()?;
+            let has = Has {
+                undo: true,
+                redo: false,
+                selection: false,
+            };
+            text_state(verb, target, clipboard, has, Some("the field"))
+        })
     }
 
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
@@ -316,7 +332,20 @@ impl Element for Number {
         if done.is_some() && verb == Verb::Paste {
             self.typed = None;
         }
-        done
+        let typing =
+            self.typed.is_some() && matches!(verb, Verb::Cut | Verb::Delete | Verb::SelectAll);
+        done.or_else(|| typing.then(Events::none))
+    }
+
+    /// An undo gives up the figure being typed.
+    fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
+        self.typed.as_ref()?;
+        match name {
+            "undo" => self.typed = None,
+            "redo" => {}
+            _ => return None,
+        }
+        Some(Events::none())
     }
 
     fn clone_box(&self) -> Box<dyn Element> {
@@ -357,6 +386,43 @@ mod tests {
         n.drag((40.0, -8.0), &input);
         assert!(n.range.value > 5.0, "up is more: {}", n.range.value);
         assert_eq!(n.value(), Some(OscType::Float(n.range.value)));
+    }
+
+    /// **The editing verbs are the field's while a figure is being typed**: a
+    /// select all, a delete, a cut and an undo reach nothing behind it, and
+    /// with nothing typed they are the document's.
+    #[test]
+    fn a_figure_being_typed_keeps_the_editing_verbs() {
+        let mut n = from_props(&props(r#"{"min":0,"max":10,"value":5}"#));
+        let mut clipboard = Clip::default();
+        let state = |n: &Number, name: &str| {
+            let verb = clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, name)
+                .expect("a verb of the window");
+            n.action_state(&verb, ActionTarget::Window, &Clip::default())
+        };
+        let taken = ["undo", "select_all", "delete", "cut"];
+        for name in taken {
+            assert!(state(&n, name).is_none(), "{name}: nothing is typed");
+        }
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clipboard,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        n.key(&Key::Char('7'), &mut input);
+        assert!(n.key(&Key::Delete, &mut input).is_none(), "the table's");
+        for name in taken {
+            let refused = matches!(name, "delete" | "cut");
+            assert_eq!(state(&n, name).map(|s| !s.enabled), Some(refused), "{name}");
+        }
+        for verb in [Verb::SelectAll, Verb::Delete, Verb::Cut] {
+            assert!(n.verb(verb, &mut input).is_some(), "{verb:?}");
+        }
+        assert_eq!(n.typed.as_deref(), Some("7"), "and it is still typed");
+        assert!(n.command("undo", &mut input).is_some());
+        assert_eq!((n.typed.as_deref(), n.range.value), (None, 5.0));
+        assert!(n.command("undo", &mut input).is_none(), "the document's");
     }
 
     /// **A field drags a step a pixel**: ten pixels up take a tuning a
