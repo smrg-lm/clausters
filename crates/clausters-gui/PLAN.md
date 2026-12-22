@@ -1495,10 +1495,3 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
-
-- ⬜ **A capture of the multitrack with its mixer shown waits its whole limit**
-  *(2026-12-22, looking at the loudness meters)*. With the mixer's panel over
-  `multitrack_mixer.py`, `/gui_capture` answers after `CAPTURE_WAIT` (10 s),
-  playing or stopped, with a picture that is right: something its picture
-  owes is never read, or never stops being owed. `scripts/look.py` gives up
-  at 5 s, so it takes no picture of that example.

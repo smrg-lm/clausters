@@ -14072,3 +14072,15 @@ module of its own.
   runs a dock with no screen, states a prop of a pane and holds the pane's
   place in the capture against the window's own picture; it fails with the
   fault that left the code editor blank put back.
+
+- ✅ **A capture of the multitrack with its mixer shown waits its whole limit**
+  *(2026-12-22, looking at the loudness meters)*. With the mixer's panel over
+  `multitrack_mixer.py`, `/gui_capture` answers after `CAPTURE_WAIT` (10 s),
+  playing or stopped, with a picture that is right: something its picture
+  owes is never read, or never stops being owed. `scripts/look.py` gives up
+  at 5 s, so it takes no picture of that example.
+  **Fixed 2026-12-22:** the mixer filled the window, so the multitrack was
+  drawn at no width and the summaries of its takes were never asked, and the
+  capture counted them as owed all the same. What a draw had no room for is
+  no longer waited on (`Front::awaits_picture`, the native front's and the
+  page's): it stays owed for the draw that shows it.

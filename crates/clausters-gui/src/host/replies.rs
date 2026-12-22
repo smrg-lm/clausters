@@ -980,15 +980,36 @@ pub(crate) trait Front {
     /// in flight. What a capture waits on before it is written, since a
     /// window nobody looks at is drawn only by a capture: the first draw is
     /// what asks, and the picture is whole once nothing more is owed.
+    ///
+    /// **Asked after a draw, it counts what the draw had room for.** A view
+    /// a panel covers whole is drawn at no width, so its summary is not
+    /// asked and nothing of it is in the picture: it stays owed for the draw
+    /// that shows it, and no capture waits on it.
     fn awaits_picture(&mut self, def_id: i32) -> bool {
         let mut owed = false;
         if let Some(tree) = self.host_mut().window_def_mut(def_id) {
             crate::host::takes::samples_views(tree, &mut |el| {
-                owed |= el.owed_summary().is_some();
+                owed |= el
+                    .owed_summary()
+                    .is_some_and(|o| o.asked.is_some() || el.drawn_px() >= 1.0);
                 false
             });
         }
-        owed || !self.fetches().owed_widgets(def_id).is_empty() || self.fetches().pending()
+        let askers = self.fetches().owed_widgets(def_id);
+        owed || askers
+            .into_iter()
+            .any(|id| self.asker_width(def_id, id) >= 1.0)
+            || self.fetches().pending()
+    }
+
+    /// How wide plural asker `widget_id` of window `def_id` was last drawn,
+    /// `0` for one never drawn.
+    fn asker_width(&self, def_id: i32, widget_id: i32) -> f32 {
+        self.host()
+            .window_def(def_id)
+            .and_then(|t| t.find(widget_id))
+            .and_then(|w| w.bulk_target().kind.as_element())
+            .map_or(0.0, |e| e.drawn_width())
     }
 
     /// **Whether window `def_id` draws a picture of a take it no longer
@@ -1057,15 +1078,7 @@ pub(crate) trait Front {
                 .fetches()
                 .owed_widgets(def_id)
                 .into_iter()
-                .map(|widget_id| {
-                    let width = self
-                        .host()
-                        .window_def(def_id)
-                        .and_then(|t| t.find(widget_id))
-                        .and_then(|w| w.bulk_target().kind.as_element())
-                        .map_or(0.0, |e| e.drawn_width());
-                    (widget_id, width)
-                })
+                .map(|widget_id| (widget_id, self.asker_width(def_id, widget_id)))
                 .collect();
             let width_of = |widget_id: i32| {
                 widths

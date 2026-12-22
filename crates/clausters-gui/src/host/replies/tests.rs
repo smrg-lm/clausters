@@ -204,7 +204,8 @@ fn a_picture_is_awaited_until_its_samples_are_whole() {
 /// plural asker (the multitrack, for its boxes) is asked its summaries at
 /// the width it was drawn, so a capture of a window nobody draws draws it
 /// rather than waiting for a read nothing asked -- which is how a
-/// multitrack's capture never answered.
+/// multitrack's capture never answered. One the draw had no room for is not
+/// in the picture, and no capture waits on it either.
 #[test]
 fn a_summary_owed_before_a_draw_does_not_hold_a_capture() {
     use crate::host::widget::element::OwedSummary;
@@ -217,11 +218,15 @@ fn a_summary_owed_before_a_draw_does_not_hold_a_capture() {
         asked: None,
     };
     probe.fetches().owe(1, 40, -3, shape);
+    assert!(!probe.awaits_reads(1), "nothing has been asked of a read");
+    // a panel over the whole window: the draw gave it no width
+    probe.ask_owed_spans(&[1]);
+    assert_eq!(probe.fetches().owed_widgets(1), [40], "still owed");
+    assert!(!probe.awaits_picture(1), "and no part of this picture");
+    // shown, the picture waits for it
+    let shown = probe.host.window_def(1).and_then(|t| t.find(40)).unwrap();
+    shown.kind.as_element().unwrap().note_width(800.0);
     assert!(probe.awaits_picture(1), "the picture owes the summary");
-    assert!(
-        !probe.awaits_reads(1),
-        "and nothing has been asked of a read"
-    );
 }
 
 /// **A server buffer is read back and summarized here**: the server keeps

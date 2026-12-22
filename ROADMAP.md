@@ -173,10 +173,6 @@ its plan; the plan is where its acceptance is read.
   *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
   one a reader of the page meets.
 
-- ⬜ **A capture of the multitrack with its mixer shown waits its whole
-  limit** *(`crates/clausters-gui/PLAN.md`, Found by use)*. Ten seconds a
-  picture, and `scripts/look.py` gives up before it.
-
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
   engine is booted again with another configuration")*. Two questions
