@@ -114,14 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **Open Recent is refused with no file open**. In the multitrack and in the
-  score editor. Each `allows_empty`
-  (`clausters-apps/src/editing/multitrack_action.rs`, `score/editor.rs`) keeps
-  its own list of what needs no file, without it, beside the shared
-  `NEEDS_NO_FILE` (`chrome.rs`), which has it. The two lists go and the shared
-  one is read. **Test:** every verb of the shared list passes each
-  application's gate with no document.
-
 - ⬜ **Every effect with a control takes the scroll from its panel**. Once a
   chain holds an effect the panel no longer scrolls and what is past the pane
   cannot be reached. Each control's row (`clausters-apps/src/effects.rs`) is a

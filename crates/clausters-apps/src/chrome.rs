@@ -242,6 +242,18 @@ pub const NEEDS_NO_FILE: &[&str] = &[
     "close",
 ];
 
+/// **Whether what a window reported is one of [`NEEDS_NO_FILE`]**: `args` as
+/// `/gui_event` carries them, `<id> <seq> <version> ["menu"] <verb>`.
+#[must_use]
+pub fn needs_no_file(args: &[Value]) -> bool {
+    let word = |at: usize| args.get(at).and_then(Value::as_str);
+    let verb = match word(3) {
+        Some(crate::turn::MENU) => word(4),
+        verb => verb,
+    };
+    verb.is_some_and(|verb| NEEDS_NO_FILE.contains(&verb))
+}
+
 /// What a pick of a file of Open Recent reports, with the file's path.
 pub use clausters_editing::verbs::OPEN_RECENT;
 

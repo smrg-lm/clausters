@@ -2463,6 +2463,10 @@ fn close_file_asks_first_and_leaves_the_window() {
         corrections_of(&out)
             .last()
             .map(|c| (c.widget, c.props.clone())),
+    for verb in crate::chrome::NEEDS_NO_FILE {
+        assert!(editor.allows_empty(&pick(verb, None)), "{verb}");
+        assert!(crate::chrome::needs_no_file(&key(verb).args), "{verb}");
+    }
         Some((i64::from(ids["close"]), json!({"open": 1})))
     );
     let out = editor.event(&stamped(said("close:discard", "click"), 2), 2);

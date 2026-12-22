@@ -1688,18 +1688,12 @@ impl ScoreEditor {
         if event.addr != "/gui_event" {
             return true;
         }
-        let word = |at: usize| event.args.get(at).and_then(Value::as_str);
         let form = event
             .args
             .first()
             .and_then(Value::as_i64)
             .is_some_and(|widget| self.dialogs.name(widget).is_some());
-        form || match word(3) {
-            Some(crate::closing::VERB) => true,
-            Some(turn::MENU) => matches!(word(4), Some("new_file" | "open_file" | "close")),
-            Some("new_file" | "open_file") => true,
-            _ => false,
-        }
+        form || crate::chrome::needs_no_file(&event.args)
     }
 
     /// **Whether the score has changes its file does not hold.**
