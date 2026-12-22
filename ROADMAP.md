@@ -131,13 +131,6 @@ the commit that fixes it. Paths are under `crates/`.
   alone. **Test:** a score's pass ends at its last barline, with notes and
   without.
 
-- ⬜ **Smaller faults of the score editor**. A change of meter over empty bars
-  leaves whole rests split across the new barlines, where a full bar is an
-  `mRest`. A flat chosen right after a rest goes to the rest, which is
-  selected, and is refused (`tool`, `clausters-apps/src/score/editor.rs`). The
-  status line shows an edit's marks as JSON and an item by its number
-  (`describe`). The Dynamic menu writes its marks with a capital.
-
 - ⬜ **The roll's ruler is wider than its grid while a panel is shown**. The
   notes editor docks its panels around the roll alone, so the ruler keeps the
   whole width and its labels stand off the notes; the multitrack hands

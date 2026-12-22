@@ -158,7 +158,12 @@ fn notation_verbs() -> Vec<Value> {
             "Dynamic",
             ["pp", "p", "mp", "mf", "f", "ff"]
                 .iter()
-                .map(|name| mark(name, "dynamic", name))
+                .map(|name| {
+                    // a mark is written as the page writes it
+                    let mut entry = mark(name, "dynamic", name);
+                    entry["as_written"] = json!(true);
+                    entry
+                })
                 .chain([act("None", json!({"action": "dynamic"}))])
                 .collect(),
         ),

@@ -1275,23 +1275,19 @@ impl ScoreEditor {
             ),
             [one] => match verbs::locate(sheet, *one) {
                 Some(at) => {
-                    let mut line = format!(
-                        "item {one}: {}, staff {} voice {}",
-                        at.item.dur(),
-                        at.staff + 1,
-                        at.voice + 1
-                    );
-                    if let Some(marks) = at.item.marks().filter(|m| !m.is_empty())
-                        && let Ok(marks) = serde_json::to_string(marks)
-                    {
-                        line.push_str(&format!(", {marks}"));
+                    let mut line = selection::item_named(sheet, *one);
+                    line.push_str(&format!(", voice {}", at.voice + 1));
+                    if let Some(marks) = at.item.marks() {
+                        for word in selection::marks_said(marks) {
+                            line.push_str(&format!(", {word}"));
+                        }
                     }
                     if matches!(at.item, clausters_notation::Item::Note { tie: true, .. }) {
                         line.push_str(", tied");
                     }
                     line
                 }
-                None => format!("item {one} is gone"),
+                None => "what was selected is gone".into(),
             },
             many => format!("{} items selected", many.len()),
         }
@@ -1479,6 +1475,17 @@ impl ScoreEditor {
             return false;
         }
         held.load(mei)
+    }
+
+    /// Whether a note is selected, or a chord.
+    fn notes_selected(&self) -> bool {
+        let items = self.items();
+        let held = self.held();
+        held.sheet().is_some_and(|sheet| {
+            items
+                .iter()
+                .any(|id| verbs::locate(sheet, *id).is_some_and(|at| at.item.sounds()))
+        })
     }
 
     /// **One verb a client calls** -- `{"action", ...}`, as [`verbs::Action`]
@@ -2537,8 +2544,9 @@ impl ScoreEditor {
             tools::Tool::Dot(on) => self.dotted = on,
             tools::Tool::Rest(on) => self.rest = on,
             tools::Tool::Accidental(alter) => {
-                // with notes selected it is theirs, and nothing stays armed
-                if let (Some(alter), false) = (alter, self.items().is_empty()) {
+                // with notes selected it is theirs, and nothing stays armed;
+                // a rest has no pitch to take it, so it is the next note's
+                if let (Some(alter), true) = (alter, self.notes_selected()) {
                     let reason =
                         self.perform(&json!({"action": "accidental", "alter": alter}), out);
                     self.accidental = None;

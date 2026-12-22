@@ -926,13 +926,16 @@ pub fn title_case(label: &str) -> String {
 }
 
 /// **A menu with every label in header capitalization** ([`title_case`]):
-/// its entries, its submenus' and theirs, as a window's `menu` holds them.
+/// its entries, its submenus' and theirs, as a window's `menu` holds them. An
+/// entry that says `as_written` keeps its label, which is a sign and no words
+/// (a dynamic's `mf`).
 #[must_use]
 pub fn titled(menu: Value) -> Value {
     match menu {
         Value::Array(entries) => Value::Array(entries.into_iter().map(titled).collect()),
         Value::Object(mut o) => {
-            if let Some(Value::String(label)) = o.get("label") {
+            let as_written = o.remove("as_written").is_some();
+            if let Some(Value::String(label)) = o.get("label").filter(|_| !as_written) {
                 let label = title_case(label);
                 o.insert("label".into(), Value::from(label));
             }

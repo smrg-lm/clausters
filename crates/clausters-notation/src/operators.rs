@@ -23,6 +23,7 @@
 use super::model::{Grid, Item, Meter, Pitch, Sheet, Staff, Step, Voice};
 use super::ops::Span;
 use clausters_core::math::ratio::Ratio;
+use std::collections::BTreeMap;
 
 /// Split a run of items at `t`, measured from the run's start.
 ///
@@ -455,6 +456,8 @@ pub fn stretch(mut sheet: Sheet, factor: Ratio, span: &Span) -> Result<Sheet, St
 /// The grid alone changes: the same notes fall in different measures
 /// afterwards, which is what changing the meter of a score means. Setting the
 /// meter a measure already carries replaces it rather than stacking a second.
+/// **Silence is no music that crosses a barline**, so a measure left with
+/// nothing but rests is one rest again ([`rebar_silence`]).
 pub fn set_meter(mut sheet: Sheet, measure: usize, count: i64, unit: i64) -> Result<Sheet, String> {
     if measure == 0 {
         return Err("measures are numbered from 1, so there is no measure 0".into());
@@ -470,7 +473,103 @@ pub fn set_meter(mut sheet: Sheet, measure: usize, count: i64, unit: i64) -> Res
         unit,
     });
     tidy(&mut sheet.grid);
+    rebar_silence(&mut sheet, at);
     Ok(sheet)
+}
+
+/// **The rests from measure `from` on (0-based), one to each measure they
+/// fill**: where a run of them covers whole measures of the grid, each of
+/// those is one rest, and what the run holds before and after them is cut at
+/// their barlines. A run that ends its voice is completed to the barline. A
+/// run that fills no measure is rests somebody wrote, and stays as it is.
+///
+/// A rest keeps the id of the first one that started in it, and what was
+/// written at any other of them is written at it.
+fn rebar_silence(sheet: &mut Sheet, from: usize) {
+    let grid = sheet.grid.clone();
+    let start = grid.measure_start(from);
+    let mut moved: BTreeMap<u64, u64> = BTreeMap::new();
+    for voice in sheet.staves.iter_mut().flat_map(|s| s.voices.iter_mut()) {
+        let mut out: Vec<Item> = Vec::with_capacity(voice.items.len());
+        let mut run: Vec<(Ratio, Item)> = Vec::new();
+        let mut at = Ratio::ZERO;
+        for item in std::mem::take(&mut voice.items) {
+            let onset = at;
+            at = at + item.dur();
+            if !item.sounds() && onset >= start {
+                run.push((onset, item));
+                continue;
+            }
+            out.extend(rebarred(&grid, std::mem::take(&mut run), onset, &mut moved));
+            out.push(item);
+        }
+        let (measure, into) = grid.position(at);
+        let end = if into.is_positive() {
+            grid.measure_start(measure + 1)
+        } else {
+            at
+        };
+        out.extend(rebarred(&grid, run, end, &mut moved));
+        voice.items = out;
+    }
+    let to = |id: u64| moved.get(&id).copied().unwrap_or(id);
+    for control in &mut sheet.controls {
+        control.on = to(control.on);
+    }
+    for spanner in &mut sheet.spanners {
+        (spanner.from, spanner.to) = (to(spanner.from), to(spanner.to));
+    }
+    sheet.assign_ids();
+}
+
+/// One run of rests that lasts to `end`, as [`rebar_silence`] writes it;
+/// `moved` is told the id each rest that is gone is now under.
+fn rebarred(
+    grid: &Grid,
+    run: Vec<(Ratio, Item)>,
+    end: Ratio,
+    moved: &mut BTreeMap<u64, u64>,
+) -> Vec<Item> {
+    let as_written = |run: Vec<(Ratio, Item)>| run.into_iter().map(|(_, item)| item).collect();
+    let Some(begin) = run.first().map(|(at, _)| *at) else {
+        return Vec::new();
+    };
+    // the barlines the run holds from, and to, whole measures
+    let (measure, into) = grid.position(begin);
+    let mut bar = measure + usize::from(into.is_positive());
+    let mut cuts = vec![grid.measure_start(bar)];
+    while grid.bar_len(bar).is_positive() && cuts[cuts.len() - 1] + grid.bar_len(bar) <= end {
+        cuts.push(cuts[cuts.len() - 1] + grid.bar_len(bar));
+        bar += 1;
+    }
+    let (Some(first), Some(last)) = (cuts.first().copied(), cuts.last().copied()) else {
+        return as_written(run);
+    };
+    if cuts.len() < 2 {
+        return as_written(run);
+    }
+    // where each rest starts: those before the first barline and after the
+    // last as they were, and one at each barline between
+    let mut starts: Vec<Ratio> = run.iter().map(|(at, _)| *at).collect();
+    starts.retain(|at| *at < first || *at > last);
+    starts.extend(cuts);
+    starts.sort();
+    starts.retain(|at| *at < end);
+    let mut out = Vec::with_capacity(starts.len());
+    for (i, at) in starts.iter().enumerate() {
+        let next = starts.get(i + 1).copied().unwrap_or(end);
+        let mut held = run
+            .iter()
+            .filter(|(onset, _)| onset >= at && *onset < next)
+            .map(|(_, item)| item.id());
+        let id = held.next().unwrap_or(0);
+        moved.extend(held.map(|gone| (gone, id)));
+        out.push(Item::Rest {
+            id,
+            dur: next - *at,
+        });
+    }
+    out
 }
 
 /// **Change the key from `measure` on** (counting from 1) to `key`, a tonic
@@ -1035,6 +1134,42 @@ mod tests {
             .collect();
         let unique: std::collections::HashSet<u64> = ids.iter().copied().collect();
         assert_eq!(ids.len(), unique.len());
+    }
+
+    /// **Empty measures stay empty measures under another meter**: one rest
+    /// each, with what was written at them, and the rests somebody wrote in a
+    /// measure of notes as they were.
+    #[test]
+    fn a_change_of_meter_writes_empty_measures_whole() {
+        let mut sheet = quarters(2);
+        let rest = |id: u64, count: i64, unit: i64| Item::Rest {
+            id,
+            dur: Ratio::new(count, unit),
+        };
+        let items = &mut sheet.staves[0].voices[0].items;
+        items.extend([rest(20, 1, 4), rest(21, 1, 4)]);
+        items.extend((30..33).map(|id| rest(id, 1, 1)));
+        sheet.controls.push(crate::Control {
+            on: 31,
+            kind: "tempo".into(),
+            text: "Lento".into(),
+            bpm: None,
+        });
+        let sheet = set_meter(sheet, 2, 3, 4).unwrap();
+        let bars: Vec<Ratio> = durs(&sheet);
+        let (quarter, three) = (Ratio::new(1, 4), Ratio::new(3, 4));
+        assert_eq!(bars[..4], [quarter; 4], "the first measure is as it was");
+        assert_eq!(bars[4..], [three; 4], "three wholes are four of 3/4");
+        let mei = sheet_to_mei(&sheet).unwrap();
+        assert_eq!(mei.matches("<mRest").count(), 4, "{mei}");
+        let ids: Vec<u64> = sheet
+            .voices()
+            .flat_map(|v| v.items.iter().map(Item::id))
+            .collect();
+        assert!(ids.contains(&sheet.controls[0].on), "{ids:?}");
+        // and back: the same measures of silence, none of them split
+        let back = set_meter(sheet, 2, 4, 4).unwrap();
+        assert!(durs(&back)[4..].iter().all(|d| *d == Ratio::ONE));
     }
 
     #[test]

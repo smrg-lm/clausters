@@ -18,7 +18,7 @@
 //! Everything here is pure, as the verbs are: a sheet and a selection in,
 //! operations or a sentence out.
 
-use clausters_notation::{Attachment, Item, Marks, Op, Sheet, attachment_id};
+use clausters_notation::{Attachment, Item, Marks, Op, Sheet, attachment_id, said};
 
 /// What of the selection is written beside the notes, each once, in the
 /// order it was picked. A part of a line in another run of pages, and the
@@ -132,12 +132,49 @@ pub fn beside(sheet: &Sheet, item: u64, forward: bool) -> Option<u64> {
     items.get(index).map(Item::id)
 }
 
+/// **Item `id` in a reader's words**: what it is, its value and its measure,
+/// as the pointer's reading says it.
+pub fn item_named(sheet: &Sheet, id: u64) -> String {
+    said(sheet, &format!("n{id}"), "").unwrap_or_else(|| "a note that is gone".into())
+}
+
+/// **What a note carries, in words**, a phrase each: the marks written on it
+/// and what is written over and under it.
+pub fn marks_said(marks: &Marks) -> Vec<String> {
+    let mut out: Vec<String> = marks
+        .articulations
+        .iter()
+        .map(|name| match name.as_str() {
+            "stacc" => "staccato".into(),
+            "acc" => "accent".into(),
+            "ten" => "tenuto".into(),
+            "marc" => "marcato".into(),
+            other => other.to_string(),
+        })
+        .collect();
+    out.extend(marks.dynamic.clone());
+    out.extend(marks.ornament.clone());
+    out.extend(marks.fermata.then(|| "fermata".to_string()));
+    out.extend(marks.grace.is_some().then(|| "grace note".to_string()));
+    out.extend(marks.tremolo.map(|strokes| format!("tremolo {strokes}")));
+    out.extend(marks.arpeggio.as_ref().map(|way| format!("arpeggio {way}")));
+    out.extend(marks.breath.clone());
+    out.extend(marks.ring.then(|| "let it ring".to_string()));
+    out.extend(marks.fingering.as_ref().map(|f| format!("fingering {f}")));
+    out.extend(marks.harmony.as_ref().map(|h| format!("chord symbol {h}")));
+    if !marks.lyrics.is_empty() {
+        out.push(format!("lyrics \"{}\"", marks.lyrics.join(" / ")));
+    }
+    out
+}
+
 /// **What the status line says of one of them**: what it is and where it is
 /// written, in the model's own words.
 pub fn describe(sheet: &Sheet, found: &Attachment) -> String {
     match found {
         Attachment::Spanner { kind, from, to } => {
-            format!("{kind} from item {from} to item {to} -- Delete takes it away")
+            let (from, to) = (item_named(sheet, *from), item_named(sheet, *to));
+            format!("{kind} from {from} to {to} -- Delete takes it away")
         }
         Attachment::Control { kind, on } => {
             let text = sheet
@@ -151,7 +188,10 @@ pub fn describe(sheet: &Sheet, found: &Attachment) -> String {
                 "reh" => "rehearsal mark",
                 _ => "direction",
             };
-            format!("{name} at item {on}: \"{text}\" -- Delete takes it away")
+            format!(
+                "{name} at {}: \"{text}\" -- Delete takes it away",
+                item_named(sheet, *on)
+            )
         }
         Attachment::Mark { mark, item } => {
             let marks = marks_of(sheet, *item).unwrap_or_default();
@@ -165,9 +205,10 @@ pub fn describe(sheet: &Sheet, found: &Attachment) -> String {
                 _ => None,
             };
             let name = if mark == "ring" { "let it ring" } else { mark };
+            let item = item_named(sheet, *item);
             match said {
-                Some(said) => format!("{name} of item {item}: {said} -- Delete takes it away"),
-                None => format!("{name} of item {item} -- Delete takes it away"),
+                Some(said) => format!("{name} of {item}: {said} -- Delete takes it away"),
+                None => format!("{name} of {item} -- Delete takes it away"),
             }
         }
     }
@@ -300,9 +341,12 @@ mod tests {
     fn each_is_described_in_the_models_words() {
         let sheet = sheet();
         let said = |id: &str| describe(&sheet, &attachment_id(id).unwrap());
-        assert!(said("a-slur-1-4").starts_with("slur from item 1 to item 4"));
-        assert!(said("a-dynamic-n2").starts_with("dynamic of item 2: mf"));
-        assert!(said("a-ring-n2").starts_with("let it ring of item 2"));
-        assert!(said("a-tempo-n1").starts_with("tempo mark at item 1: \"Allegro\""));
+        assert!(
+            said("a-slur-1-4")
+                .starts_with("slur from C4 quarter, measure 1 to C4 quarter, measure 1")
+        );
+        assert!(said("a-dynamic-n2").starts_with("dynamic of C4 quarter, measure 1: mf"));
+        assert!(said("a-ring-n2").starts_with("let it ring of C4 quarter, measure 1"));
+        assert!(said("a-tempo-n1").starts_with("tempo mark at C4 quarter, measure 1: \"Allegro\""));
     }
 }

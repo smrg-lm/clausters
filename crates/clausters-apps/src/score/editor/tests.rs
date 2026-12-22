@@ -223,7 +223,7 @@ fn a_press_selects_and_the_status_line_says_what() {
     assert!(!out.changed, "a selection is no edit");
     assert_eq!(editor.items(), vec![2]);
     assert!(
-        editor.describe().starts_with("item 2: 1/4"),
+        editor.describe().contains(" quarter, measure 1"),
         "{}",
         editor.describe()
     );
@@ -340,7 +340,7 @@ fn a_verb_acts_on_what_is_selected_by_what_it_is() {
     editor.event(&gesture("element", &[json!("a-slur-1-3")]), 1);
     assert!(editor.items().is_empty());
     assert!(
-        editor.describe().starts_with("slur from item 1 to item 3"),
+        editor.describe().starts_with("slur from ") && !editor.describe().contains("item"),
         "{}",
         editor.describe()
     );
@@ -363,7 +363,8 @@ fn a_verb_acts_on_what_is_selected_by_what_it_is() {
 
     // the dynamic, pressed: another one replaces it, and Delete removes it
     editor.event(&gesture("element", &[json!("a-dynamic-n2")]), 1);
-    assert!(editor.describe().starts_with("dynamic of item 2: p"));
+    assert!(editor.describe().starts_with("dynamic of "));
+    assert!(editor.describe().contains(", measure 1: p"));
     assert!(
         editor
             .act(&json!({"action": "dynamic", "name": "f"}), 1)
@@ -1386,6 +1387,35 @@ fn an_accidental_is_the_selections_or_armed_for_the_next_note() {
     assert_eq!(out.record.expect("an entry").label, "accidental");
     assert_eq!(alter_of(&editor, 4), -1);
     assert!(call_json(&mut editor, r#"{"verb": "input"}"#).contains(r#""accidental":null"#));
+}
+
+/// **An accidental chosen after a rest is the next note's**: the rest just
+/// written is what is selected, and it has no pitch to take one.
+#[test]
+fn an_accidental_after_a_rest_is_armed() {
+    let mut editor = with_tools();
+    editor.event(&key("entry"), 1);
+    editor.event(&key("enter_rest"), 1);
+    let out = editor.event(&tool("accidental", json!(2)), 1);
+    assert!(!out.changed);
+    let input = call_json(&mut editor, r#"{"verb": "input"}"#);
+    assert!(input.contains(r#""accidental":-1"#), "{input}");
+    editor.event(&key("pitch_b"), 1);
+    let held = editor.held();
+    let written = &held.sheet().unwrap().staves[0].voices[0].items[1];
+    assert_eq!(written.pitches()[0].alter, -1);
+}
+
+/// **The status line says a note's marks in words.**
+#[test]
+fn a_note_s_marks_are_said_in_words() {
+    let mut editor = opened();
+    editor.event(&gesture("element", &[json!("n2")]), 1);
+    editor.act(&json!({"action": "articulation", "name": "stacc"}), 1);
+    editor.act(&json!({"action": "dynamic", "name": "mf"}), 1);
+    let line = editor.describe();
+    assert!(line.ends_with(", staccato, mf"), "{line}");
+    assert!(!line.contains('{') && !line.contains("item"), "{line}");
 }
 
 #[test]
