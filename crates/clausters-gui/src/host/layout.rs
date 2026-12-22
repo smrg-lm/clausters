@@ -1286,6 +1286,46 @@ mod tests {
         assert_eq!(meter.rect.w, natural, "the meter is not cut");
     }
 
+    /// **The effects panel with a control in it is as tall as what it holds**,
+    /// so a pane too short for it scrolls: a row of it with no height would
+    /// leave the whole column without one.
+    #[test]
+    fn a_panel_of_an_effect_s_controls_has_a_height_to_scroll() {
+        use clausters_apps::effects::{Effects, View, names};
+        let controls: Vec<serde_json::Value> = (0..4)
+            .map(|n| {
+                serde_json::json!({"name": format!("c{n}"), "default": 0.5,
+                                   "min": 0.0, "max": 1.0})
+            })
+            .collect();
+        let fx = Effects {
+            catalog: vec![serde_json::json!({"name": "verb", "family": "synth",
+                "kind": "effect", "tags": [], "channels": "stereo",
+                "inputs": 2, "outputs": 2, "controls": controls})],
+            ..Effects::default()
+        };
+        let ids = names().into_iter().zip(100..).collect();
+        let effect = serde_json::from_value(serde_json::json!({"id": 1, "def": "verb"})).unwrap();
+        let shown = fx.sections(&ids, "Track 1", &[effect], &|_, _| View::default());
+        let rows = &shown[2].1;
+        assert_eq!(rows.len(), 4);
+        let w = tree(
+            &serde_json::json!({"type": "window", "children": [
+                {"id": 2, "type": "layout", "flow": "col", "children": rows}]})
+            .to_string(),
+        );
+        let m = Metrics::default();
+        let tall = w.children[0].hug_size(&m, 1.0).1.expect("a height");
+        assert!(tall > 4.0 * m.control_h, "{tall}");
+        // and a row is as wide as its panel, its control with it
+        let placed = layout(Rect::new(0.0, 0.0, 300.0, 400.0), &w, &m);
+        let control = placed
+            .iter()
+            .find(|p| p.widget.id == ids.get("fx:ctl:0").copied())
+            .unwrap();
+        assert!(control.rect.w > 60.0, "{:?}", control.rect);
+    }
+
     /// **A chooser's caption is as wide as its text**, and the chooser
     /// takes the rest of a row whose width is stated: the shape a form's
     /// file field has (`clausters_apps::forms`), in a dialog that hugs.

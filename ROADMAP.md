@@ -114,13 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **Every effect with a control takes the scroll from its panel**. Once a
-  chain holds an effect the panel no longer scrolls and what is past the pane
-  cannot be reached. Each control's row (`clausters-apps/src/effects.rs`) is a
-  layout with no height and no `hug`, which leaves the whole column without a
-  natural height. **Test:** with one effect, the panel's content is taller than
-  its pane.
-
 - ⬜ **The note just written is taken for the rest written before it**. A note
   entered after empty time, or as the first of a voice in a later bar, comes
   with rests that fill the gap, and `write`

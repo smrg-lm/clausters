@@ -417,12 +417,16 @@ impl Effects {
                 let value = value_of(effect, control);
                 let (mut widget, text) = drawn(control, value, &view(effect.id, &control.name));
                 widget["id"] = json!(id(&control_name(n)));
-                controls.push(json!({"type": "layout", "flow": "row", "children": [
-                    {"type": "label", "text": control.label(), "weight": 1},
-                    widget,
-                    {"type": "label", "id": id(&text_name(n)),
-                     "text": text, "weight": 1},
-                ]}));
+                // as tall as its control: a row that said no height would
+                // leave the panel with none, and nothing to scroll
+                controls.push(
+                    json!({"type": "layout", "flow": "row", "hug": true, "children": [
+                        {"type": "label", "text": control.label(), "weight": 1},
+                        widget,
+                        {"type": "label", "id": id(&text_name(n)),
+                         "text": text, "weight": 1},
+                    ]}),
+                );
             }
             if page.is_empty() {
                 controls.push(json!({"type": "label", "text": "No control to set."}));
