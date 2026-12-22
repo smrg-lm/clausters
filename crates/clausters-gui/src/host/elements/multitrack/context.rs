@@ -147,14 +147,14 @@ impl Multitrack {
     /// pick reaches it ([`Element::take_marks`]).
     pub(super) fn context_held(&mut self, at: (f64, f64), input: &Input) -> Vec<Entry> {
         let item = self.item_at(at, input);
-        let menu = |key: &str| self.item_menus.get(key).cloned().unwrap_or_default();
+        let menu = |of: &Self, key: &str| of.item_menus.get(key).cloned().unwrap_or_default();
         let kinds: Vec<Vec<Entry>> = match item {
             Item::Box(clip) => {
                 if !self.selected.contains(&clip) {
                     self.selected = vec![clip];
-                    self.held_tracks.clear();
+                    self.let_go_tracks();
                 }
-                vec![menu("box_menu")]
+                vec![menu(self, "box_menu")]
             }
             Item::Track(i, curve, lane) => {
                 let name = self.tracks[i].name.clone();
@@ -172,16 +172,16 @@ impl Multitrack {
                 // **a take lane's row and an automation row first offer
                 // what is theirs** of the Track menu, then the whole of it
                 let row = if lane {
-                    menu("lane_menu")
+                    menu(self, "lane_menu")
                 } else if curve.is_some() {
-                    menu("curve_menu")
+                    menu(self, "curve_menu")
                 } else {
                     Vec::new()
                 };
-                vec![row, menu("track_menu")]
+                vec![row, menu(self, "track_menu")]
             }
             // **the range stays as it is**, and so does what is held
-            Item::Area => vec![menu("area_menu")],
+            Item::Area => vec![menu(self, "area_menu")],
             Item::Stack => Vec::new(),
         };
         let mut out = self.under_hand(at, input);

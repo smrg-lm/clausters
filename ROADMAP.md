@@ -112,13 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **A click on a box leaves the track held**. A header clicked, then a box,
-  then Delete twice: the second removes the track. The track in hand is kept in
-  two fields, and the click clears `held_tracks` and not `track`
-  (`clausters-gui/src/host/elements/multitrack/hand.rs`), which drawing, Delete
-  and paste read. **Test:** after the two clicks, no track is held and Delete
-  with no box held removes none.
-
 - ⬜ **A point added to a curve is added twice**. Ctrl and a click on a curve of
   the multitrack leaves two points on one spot once the curve is edited again.
   Read from the code and not traced: the owner answers with the point on a

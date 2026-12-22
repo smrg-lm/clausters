@@ -1965,6 +1965,44 @@ fn a_click_on_a_box_selects_that_one_and_nothing_leaves() {
     assert!(!events.into_messages().is_empty(), "a move is an edit");
 }
 
+/// **A box taken lets go of the track in hand**, so a Delete after it is the
+/// box's and not the track's: by a click, a click adding to the hold, or a
+/// sweep.
+#[test]
+fn a_box_taken_lets_go_of_the_track_in_hand() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut takes: Vec<(&str, Multitrack)> = Vec::new();
+    for how in ["a click", "a click adding", "a sweep"] {
+        let mut mt = multitrack();
+        mt.track = Some(0);
+        mt.held_tracks = vec![mt.tracks[0].name.clone()];
+        let at = xy(&mt, &m, rect, 250.0, len, 0);
+        let mut held = input(&m, rect, len);
+        match how {
+            "a sweep" => {
+                mt.select_in((at.0 - 5.0, at.1 - 2.0), (at.0 + 5.0, at.1 + 2.0), &held);
+            }
+            "a click adding" => {
+                held.mods.ctrl = true;
+                mt.press(at, &held);
+                mt.release(at, true, &held);
+            }
+            _ => {
+                mt.press(at, &held);
+                mt.release(at, true, &held);
+            }
+        }
+        takes.push((how, mt));
+    }
+    for (how, mt) in &takes {
+        assert_eq!(mt.selected, vec![0], "{how}");
+        assert_eq!(mt.track, None, "{how}");
+        assert!(mt.held_tracks.is_empty(), "{how}");
+    }
+}
+
 /// **A block travels rigidly, and grabbing an unselected clip lets go of
 /// it** -- the hand that reached past its selection meant the box it reached
 /// for.

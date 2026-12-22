@@ -542,8 +542,7 @@ impl Multitrack {
             if input.clicks >= 2 {
                 return self.add_track(self.tracks.len());
             }
-            self.track = None;
-            self.held_tracks.clear();
+            self.let_go_tracks();
             return Claim::take();
         }
         // **A press selects the layer it lands on**, and what lands on a curve
@@ -657,6 +656,13 @@ impl Multitrack {
         } else {
             boxes::toggle_selected(&mut self.selected, clip);
         }
+        self.let_go_tracks();
+    }
+
+    /// **No track in hand**: neither the one a verb acts on nor those held by
+    /// their headers with it.
+    pub(super) fn let_go_tracks(&mut self) {
+        self.track = None;
         self.held_tracks.clear();
     }
 
@@ -679,7 +685,7 @@ impl Multitrack {
             }
             None => Vec::new(),
         };
-        self.held_tracks.clear();
+        self.let_go_tracks();
         Swept {
             changed: before != self.selected.len() || !self.selected.is_empty(),
             // a time range is over every lane, so a sweep names no rows
@@ -957,7 +963,7 @@ impl Multitrack {
             // time range goes, as any click lets go of it; the axis is the
             // machine's, so it is asked to.
             self.selected = vec![clip];
-            self.held_tracks.clear();
+            self.let_go_tracks();
             return Events::none().and_let_go_range();
         }
         // **a stretch is stated, not differenced**: a box whose edge moved
