@@ -1270,7 +1270,11 @@ impl NotesEditor {
         {
             roll["tell_marks"] = json!(1);
         }
-        crate::panels::dock_work(window, self.widget.as_slice(), &panels, ids, false);
+        // the ruler is over the roll and as wide, so the panels stand beside
+        // the two
+        let ruler = self.dialogs.ids.get(RULER).copied();
+        let work: Vec<i32> = ruler.into_iter().chain(self.widget).collect();
+        crate::panels::dock_work(window, &work, &panels, ids, false);
     }
 
     /// What the display panel's widgets are corrected with: none while it is

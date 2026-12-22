@@ -1648,15 +1648,12 @@ fn the_roll_s_ruler_is_the_window_s_and_counts_in_its_unit() {
     .unwrap();
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
     let children = window["children"].as_array().unwrap();
-    // the roll is the work of the window's dock
-    let at = |id: i64| {
-        children
-            .iter()
-            .position(|c| c["id"] == id || c["children"][0]["id"] == id)
-            .unwrap()
-    };
-    assert!(at(41) < at(40), "the ruler is over the roll");
-    let (ruler, roll) = (&children[at(41)], &children[at(40)]["children"][0]);
+    // the ruler and the roll are the work of the window's dock, one column
+    let dock = children.iter().find(|c| c["type"] == "dock").unwrap();
+    let work = dock["children"][0]["children"].as_array().unwrap();
+    let ids: Vec<&Value> = work.iter().map(|c| &c["id"]).collect();
+    assert_eq!(ids, [41, 40], "the ruler is over the roll");
+    let (ruler, roll) = (&work[0], &work[1]);
     assert_eq!(ruler["type"], "field");
     assert_eq!(ruler["axes"]["x"]["dir"], "down");
     assert_eq!(ruler["axes"]["x"]["link"], 40);
@@ -1839,6 +1836,34 @@ fn a_stale_press_on_the_ruler_puts_its_markers_back() {
         .find(|c| c.widget == 41)
         .expect("the ruler is corrected");
     assert_eq!(ruler.props["markers"], json!([]));
+}
+
+/// **A panel stands beside the ruler and the roll both**, which are one
+/// column: beside the roll alone, the ruler kept the whole width and its
+/// labels stood off the notes.
+#[test]
+fn a_panel_stands_beside_the_ruler_and_the_roll() {
+    let mut e = new_json(shared(), r#"{"rate": 100.0, "version": 1}"#);
+    let request = json!({"verb": "window", "widget": 40, "dialogs":
+        {"ruler": 41, "panel:events": 42, "panel:display": 43}});
+    call_json(&mut e, &request.to_string());
+    call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
+    e.event(&window_verb("show_panel:events"), 1);
+    let tree = e.window(40);
+    fn dock(node: &Value) -> Option<&Value> {
+        if node["type"] == "dock" {
+            return Some(node);
+        }
+        node["children"].as_array()?.iter().find_map(dock)
+    }
+    let work = &dock(&tree).expect("a dock")["children"][0];
+    let ids: Vec<&Value> = work["children"]
+        .as_array()
+        .expect("a column of the two")
+        .iter()
+        .map(|c| &c["id"])
+        .collect();
+    assert_eq!(ids, [41, 40], "one x and one width: {work}");
 }
 
 /// **The three verbs over the roll's panels**, by name: shown, hidden,

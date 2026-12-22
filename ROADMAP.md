@@ -116,13 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **The roll's ruler is wider than its grid while a panel is shown**. The
-  notes editor docks its panels around the roll alone, so the ruler keeps the
-  whole width and its labels stand off the notes; the multitrack hands
-  `dock_work` both (`clausters-apps/src/notes/editor.rs`). By the code the
-  Display panel does the same. **Test:** with a panel shown, the ruler and the
-  roll have one x and one width.
-
 - ⬜ **A dialog put over a window sends its cursor to the start**. Opening a
   marker's card or the Preferences leaves the position cursor at the start and
   the play cursor where it was, and a split is then refused. `put_over`
