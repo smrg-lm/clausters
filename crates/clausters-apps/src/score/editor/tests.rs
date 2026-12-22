@@ -647,6 +647,35 @@ fn a_press_in_note_entry_writes_over_a_rest_and_chords_a_note() {
     assert!(!editor.describe().starts_with("note entry"));
 }
 
+/// **A note written after a gap is the note, not the rests that fill it**: it
+/// takes the accidental in hand, it is what is selected, and the octave keys
+/// move it.
+#[test]
+fn a_note_written_after_a_gap_is_what_is_selected() {
+    let mut editor = with_tools();
+    call_json(&mut editor, r#"{"verb": "sync", "entry": true}"#);
+    editor.place = Some(Place {
+        staff: 0,
+        voice: 0,
+        at: Ratio::new(7, 4),
+    });
+    editor.accidental = Some(1);
+    let out = editor.event(&key("pitch_c"), 1);
+    assert!(out.changed, "{:?}", out.answer);
+    let written = |editor: &ScoreEditor| {
+        let held = editor.held();
+        let items = &held.sheet().unwrap().staves[0].voices[0].items;
+        items.last().cloned().expect("an item")
+    };
+    let note = written(&editor);
+    assert_eq!(note.pitches()[0].alter, 1);
+    assert_eq!(out.selected, Some(vec![format!("n{}", note.id())]));
+    let octave = note.pitches()[0].octave;
+    let out = editor.event(&stamped(key("octave_up"), 2), 2);
+    assert!(out.changed, "{:?}", out.answer);
+    assert_eq!(written(&editor).pitches()[0].octave, octave + 1);
+}
+
 /// The last rest of a page may be the page's own, completing a voice that
 /// ends before its bar does: a press on it writes there.
 #[test]
@@ -2434,6 +2463,10 @@ fn a_window_with_no_document_has_its_file_verbs_and_nothing_else() {
     assert_eq!(by("save")["enabled"], false);
     assert!(editor.allows_empty(&pick("new_file", None)));
     assert!(editor.allows_empty(&pick("open_file", None)));
+    for verb in crate::chrome::NEEDS_NO_FILE {
+        assert!(editor.allows_empty(&pick(verb, None)), "{verb}");
+        assert!(crate::chrome::needs_no_file(&key(verb).args), "{verb}");
+    }
     assert!(!editor.allows_empty(&pick("save", None)));
     assert!(!editor.allows_empty(&pick("undo", None)));
 }
@@ -2463,10 +2496,6 @@ fn close_file_asks_first_and_leaves_the_window() {
         corrections_of(&out)
             .last()
             .map(|c| (c.widget, c.props.clone())),
-    for verb in crate::chrome::NEEDS_NO_FILE {
-        assert!(editor.allows_empty(&pick(verb, None)), "{verb}");
-        assert!(crate::chrome::needs_no_file(&key(verb).args), "{verb}");
-    }
         Some((i64::from(ids["close"]), json!({"open": 1})))
     );
     let out = editor.event(&stamped(said("close:discard", "click"), 2), 2);
@@ -2581,39 +2610,6 @@ fn an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence() {
     assert!(articulations(&editor, 2).is_empty());
 }
 
-#[test]
-fn a_roll_and_a_page_over_one_sequence_are_one_order() {
-    use crate::editing::{Editing, Member};
-    use clausters_document::history::Direction;
-
-    let sequence = played();
-    let before = sequence.lock().unwrap().clone();
-    let mut editing = Editing::new();
-    let roll: Value =
-        serde_json::from_str(&editing.open_notes("take", Arc::clone(&sequence), "{}")).unwrap();
-    let page: Value = serde_json::from_str(&editing.open_score_over(
-        "take",
-        holding(Vec::new()),
-        Arc::clone(&sequence),
-        r#"{"how": {"division": 8}}"#,
-    ))
-    .unwrap();
-    assert_eq!(
-        roll["structure"], page["structure"],
-        "one structure: the sequence"
-    );
-    let member = page["member"].as_u64().unwrap() as u32;
-    // what plays is that sequence, curves and tempo with it, and not a render
-    // of the page: the play cursor is timed on it
-    assert_eq!(
-        editing.roll_with(member, Clone::clone).as_ref(),
-        Some(&before)
-    );
-    let third = match editing.member_mut(member) {
-        Some(Member::Score(editor)) => {
-            editor.window(IDS, Chrome::default());
-            nth(editor, 2)
-        }
 /// **The page after an edit is the page its sequence reads as**: what an undo
 /// and a redo show, since each reads the page again. The accent of a downbeat
 /// is no dynamic, and two notes tied are two notes.
@@ -2711,6 +2707,39 @@ fn the_page_after_an_edit_is_the_page_read_again() {
     same(&mut editor, "a dynamic beside the ones read");
 }
 
+#[test]
+fn a_roll_and_a_page_over_one_sequence_are_one_order() {
+    use crate::editing::{Editing, Member};
+    use clausters_document::history::Direction;
+
+    let sequence = played();
+    let before = sequence.lock().unwrap().clone();
+    let mut editing = Editing::new();
+    let roll: Value =
+        serde_json::from_str(&editing.open_notes("take", Arc::clone(&sequence), "{}")).unwrap();
+    let page: Value = serde_json::from_str(&editing.open_score_over(
+        "take",
+        holding(Vec::new()),
+        Arc::clone(&sequence),
+        r#"{"how": {"division": 8}}"#,
+    ))
+    .unwrap();
+    assert_eq!(
+        roll["structure"], page["structure"],
+        "one structure: the sequence"
+    );
+    let member = page["member"].as_u64().unwrap() as u32;
+    // what plays is that sequence, curves and tempo with it, and not a render
+    // of the page: the play cursor is timed on it
+    assert_eq!(
+        editing.roll_with(member, Clone::clone).as_ref(),
+        Some(&before)
+    );
+    let third = match editing.member_mut(member) {
+        Some(Member::Score(editor)) => {
+            editor.window(IDS, Chrome::default());
+            nth(editor, 2)
+        }
         _ => panic!("a score editor"),
     };
     editing.event(member, &gesture("element", &[json!(third)]));

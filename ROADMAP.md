@@ -114,14 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **The note just written is taken for the rest written before it**. A note
-  entered after empty time, or as the first of a voice in a later bar, comes
-  with rests that fill the gap, and `write`
-  (`clausters-apps/src/score/editor.rs`) takes the first new item for the note.
-  The accidental chosen is given to the rest and lost, the rest is left
-  selected, and the octave and chord keys are refused. **Test:** enter after a
-  gap with an accidental chosen: the note has it and is what is selected.
-
 - ⬜ **A dialog taller than its window, and a panel shorter than its bar**. The
   score editor's Page Text dialog does not fit the size the editor opens at:
   its title and its buttons are cut and nothing scrolls (`modal_size`,

@@ -1989,7 +1989,31 @@ impl ScoreEditor {
             self.held().load(&before);
             return Err(format!("{label}: {why}"));
         }
-        let new = self.known_items().into_iter().find(|i| !known.contains(i));
+        // the one at the time it was written: a gap before it is filled with
+        // rests, which are new too
+        let at_its_time = match &op {
+            Op::Enter {
+                at: Some(at),
+                staff,
+                voice,
+                ..
+            } => {
+                let place = Place {
+                    staff: *staff,
+                    voice: *voice,
+                    at: *at,
+                };
+                let held = self.held();
+                held.sheet()
+                    .and_then(|sheet| entry::item_at(sheet, place))
+                    .map(Item::id)
+            }
+            _ => None,
+        };
+        let new = at_its_time
+            .into_iter()
+            .chain(self.known_items())
+            .find(|i| !known.contains(i));
         if let (Some(id), Some(alter), true) = (new, self.accidental, note) {
             let planned = {
                 let held = self.held();
