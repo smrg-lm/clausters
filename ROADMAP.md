@@ -116,13 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **A meter stays on the old bus after an edit changes its track's width**. A
-  mono box moved to a track of another width leaves that track's meter still
-  until its panel is shown again.
-  `clausters-apps/src/editing/multitrack_runs.rs` stores the new meters and
-  only a change of the curves' buses has the window composed again. **Test:**
-  the outcome of such a move states `meters`.
-
 - ⬜ **Closing a file leaves its cursor and what was held in the window**. After
   Close File and Open, the position cursor stands where it was and the play
   cursor at the start, and the box held is held still.

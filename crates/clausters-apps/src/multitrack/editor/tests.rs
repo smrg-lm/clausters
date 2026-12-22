@@ -1633,6 +1633,23 @@ fn a_track_s_freeze_asks_for_no_box() {
     }
 }
 
+/// **Meters read from other buses are a change of the picture**, which is
+/// what has the window composed again: a strip as wide as a box moved onto
+/// its track is made again on buses of its own.
+#[test]
+fn meters_on_other_buses_are_told() {
+    let mut ed = editor();
+    let meter = |bus| crate::multitrack::Meter {
+        track: 10,
+        bus,
+        channels: 2,
+    };
+    assert!(ed.set_meters(vec![meter(20)]));
+    assert!(!ed.set_meters(vec![meter(20)]), "the same ones");
+    assert!(ed.set_meters(vec![meter(28)]));
+    assert_eq!(ed.picture(40)["meters"][1], 28);
+}
+
 /// **The Play button plays the pass the space bar does**: with the loop
 /// turned on while stopped, one that loops.
 #[test]

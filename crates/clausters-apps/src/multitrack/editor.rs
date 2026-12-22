@@ -913,15 +913,21 @@ impl MultitrackEditor {
         &self.meters
     }
 
-    /// Where each track's meters are read from.
-    pub fn set_meters(&mut self, meters: Vec<Meter>) {
+    /// Where each track's meters are read from. Whether it changed, which is
+    /// when the views that read them are composed again.
+    pub fn set_meters(&mut self, meters: Vec<Meter>) -> bool {
+        let changed = meters != self.meters;
         self.meters = meters;
+        changed
     }
 
     /// **Where the master's loudness is read from**: the momentary and the
     /// short-term readings, in LUFS; `None` for a master that has none.
-    pub fn set_loudness(&mut self, bus: Option<i32>) {
+    /// Whether it changed, as [`Self::set_meters`] answers.
+    pub fn set_loudness(&mut self, bus: Option<i32>) -> bool {
+        let changed = bus != self.loudness;
         self.loudness = bus;
+        changed
     }
 
     /// The grid a box lands on, in beats; `0` for none.

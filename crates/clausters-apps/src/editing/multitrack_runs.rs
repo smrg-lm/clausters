@@ -1064,10 +1064,10 @@ impl Editing {
             }
             Kind::Stale | Kind::Route => {}
         }
-        // **a curve made or gone changes what its parameter's views read**:
+        // **a bus made or gone changes what the views of it read**:
         // the window is composed again over the buses the engine made, after
         // the answer, whose corrections were read before they were made
-        let curves_moved = outcome.changed && self.sound(member, tracks, outcome.reach, ids);
+        let buses_moved = outcome.changed && self.sound(member, tracks, outcome.reach, ids);
         // **The rules every editor plays by** (`clausters_editing::pass`),
         // read off this window's selection and position cursor
         let (range, cursor) = self.multitrack_view(member);
@@ -1248,7 +1248,7 @@ impl Editing {
                 ran.effects.push(effect("echo", json!({"answer": settled})));
             }
         }
-        if curves_moved {
+        if buses_moved {
             ran.effects.push(effect("resync", json!({})));
         }
         // **The close form's Save** (or Ctrl+S): the multitrack written where it
@@ -1486,11 +1486,12 @@ impl Editing {
         let loudness = tracks.playback.loudness();
         let curve_buses = tracks.playback.curve_buses();
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
-            // **a curve made or gone changes what its views read**: they
-            // are composed again
-            let moved = editor.set_curve_buses(curve_buses);
-            editor.set_meters(meters);
-            editor.set_loudness(loudness);
+            // **a curve made or gone, or a strip made again on other buses**
+            // (a track as wide as another box) changes what the views read:
+            // they are composed again
+            let mut moved = editor.set_curve_buses(curve_buses);
+            moved |= editor.set_meters(meters);
+            moved |= editor.set_loudness(loudness);
             editor.set_unplayed(unplayed);
             return moved;
         }
