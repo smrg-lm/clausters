@@ -1300,14 +1300,31 @@ fn levels_read(
                 // the levels the notes state: a dynamic where the level
                 // changes, and stays changed -- so a line at one level is
                 // written with none, as an unmarked page is
-                let level = |note: &Heard| {
-                    let stress = items_of
+                let stress_of = |note: &Heard| {
+                    items_of
                         .get(&note.event)
                         .and_then(|id| stresses.get(id))
                         .copied()
                         .filter(|stress| *stress > 0.0)
-                        .unwrap_or(1.0);
-                    written_level(interp, render::level_of(&note.keys).amp(), stress)
+                        .unwrap_or(1.0)
+                };
+                // one level over notes the interpreter stresses differently
+                // is a level somebody played, with no stress in it
+                let mut heard: BTreeMap<u64, f64> = BTreeMap::new();
+                let mut played: BTreeSet<u64> = BTreeSet::new();
+                for note in &on {
+                    let amp = render::level_of(&note.keys).amp().to_bits();
+                    let stress = stress_of(note);
+                    if (*heard.entry(amp).or_insert(stress) - stress).abs() > 1e-9 {
+                        played.insert(amp);
+                    }
+                }
+                let level = |note: &Heard| {
+                    let amp = render::level_of(&note.keys).amp();
+                    if played.contains(&amp.to_bits()) {
+                        return amp;
+                    }
+                    written_level(interp, amp, stress_of(note))
                 };
                 let named: BTreeSet<&str> = on
                     .iter()
@@ -1593,6 +1610,34 @@ mod tests {
         // drawn by hand, it is no hairpin
         seq.automation[0].points[0].data = crate::Opaque(json!({"shape": 5, "curve": 3.0}));
         assert!(read_plain(&seq, json!({})).sheet.spanners.is_empty());
+    }
+
+    /// **A line played at one level is written with no dynamic**, whatever
+    /// the level: one the interpreter's stress of a downbeat would give is
+    /// not a dynamic of the note there.
+    #[test]
+    fn a_line_at_one_level_has_no_dynamic() {
+        let mut levels: Vec<Option<f64>> = (1..=127).map(|v| Some(f64::from(v) / 127.0)).collect();
+        // the level of an event that says none
+        levels.push(None);
+        for amp in levels {
+            let notes: Vec<Value> = [(0.0, 1.0), (2.0, 2.0), (4.0, 1.0), (5.0, 1.0)]
+                .iter()
+                .map(|(at, dur)| {
+                    let mut data = json!({"midinote": 60, "dur": dur});
+                    if let Some(amp) = amp {
+                        data["amp"] = json!(amp);
+                    }
+                    json!({"at": at, "data": data})
+                })
+                .collect();
+            let got = read_plain(&sequence(Value::Array(notes)), json!({}));
+            let said = got.sheet.staves[0].voices[0]
+                .items
+                .iter()
+                .find_map(|item| item.marks().and_then(|m| m.dynamic.clone()));
+            assert_eq!(said, None, "at {amp:?}");
+        }
     }
 
     #[test]
