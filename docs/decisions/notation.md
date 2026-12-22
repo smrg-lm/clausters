@@ -590,6 +590,16 @@ convention for a full measure in any meter — a half rest means half a measure 
 actual silence. The host has always listed `mRest` among the classes a click can
 name, which is the earlier half of this layer expecting them.
 
+**Every rest on the page says when it is**, the ones no item holds among them.
+A voice that ends before its bar does is completed with rests the model does not
+have, and reading them back must not add them to it. They were written with no
+id, which told the reader as much, but the engraver then minted one and a press
+on that rest in note entry named a time nobody could resolve. They are named by
+where they stand instead (`pad-<staff>-<voice>-<measure>-<ticks>`), each later
+part of a long rest carries its own suffix as a tied note's does, and
+`element_place` is the one reading of both. An element it cannot place is
+refused: a press never falls back to the start of the score.
+
 ## The interpretation is data, and the defaults claim as little as a player can
 
 Reading a score back into events is not a conversion, so it is a layer with a

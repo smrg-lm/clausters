@@ -647,6 +647,29 @@ fn a_press_in_note_entry_writes_over_a_rest_and_chords_a_note() {
     assert!(!editor.describe().starts_with("note entry"));
 }
 
+/// The last rest of a page may be the page's own, completing a voice that
+/// ends before its bar does: a press on it writes there.
+#[test]
+fn a_press_on_a_rest_the_page_made_up_writes_at_its_time() {
+    let mut editor = ScoreEditor::new(holding((1..=7).map(note).collect()), 1);
+    editor.window(IDS, Chrome::default());
+    call_json(&mut editor, r#"{"verb": "sync", "entry": true}"#);
+    let last = "pad-1-1-2-24";
+    assert!(editor.held().mei().contains(last), "the eighth beat's rest");
+    let out = editor.event(&pressed("enter", &[json!(last), json!(-3), json!(0)], 1), 1);
+    assert_eq!(out.record.expect("an entry").label, "write a note");
+    {
+        let held = editor.held();
+        let items = &held.sheet().unwrap().staves[0].voices[0].items;
+        assert_eq!(items.len(), 8, "written after the seven");
+        assert_eq!(items[0], note(1), "and the first is as it was");
+        assert!(items[7].sounds());
+    }
+    // a column nothing places is written nowhere
+    let out = editor.event(&pressed("enter", &[json!("x1"), json!(-3), json!(0)], 2), 2);
+    assert!(!out.changed);
+}
+
 #[test]
 fn a_spanner_runs_between_the_selected_notes() {
     let mut editor = opened();

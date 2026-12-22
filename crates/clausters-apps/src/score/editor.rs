@@ -15,8 +15,8 @@ use clausters_document::events::writeback::write_back;
 use clausters_document::events::{self, EventSequence};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_notation::{
-    AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, field_of,
-    item_id, layout_options, measure_id, pitch_index, pitch_near, sheet_to_mei,
+    AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, element_place,
+    field_of, item_id, layout_options, measure_id, pitch_index, pitch_near, sheet_to_mei,
 };
 use clausters_notation::{Interpretation, default_interpretation, performance};
 
@@ -833,13 +833,11 @@ impl ScoreEditor {
         let selected = {
             let held = self.held();
             held.sheet().and_then(|sheet| {
-                let first = *verbs::in_time(sheet, &self.items()).first()?;
-                let at = verbs::locate(sheet, first)?;
-                Some(Place {
-                    staff: at.staff,
-                    voice: at.voice,
-                    at: at.onset,
-                })
+                self.selection
+                    .iter()
+                    .filter_map(|id| element_place(sheet, id))
+                    .min_by_key(|&(staff, voice, at)| (at, staff, voice))
+                    .map(|(staff, voice, at)| Place { staff, voice, at })
             })
         };
         self.place = Some(selected.or(self.left).unwrap_or_default());
@@ -2146,9 +2144,15 @@ impl ScoreEditor {
             let Some(sheet) = held.sheet() else {
                 return Some("this document has no model to edit".into());
             };
-            let at = item_id(column)
-                .and_then(|id| verbs::locate(sheet, id))
-                .map_or(Ratio::ZERO, |located| located.onset);
+            // a staff with nothing on it is written from its start; a column
+            // the model cannot place is written nowhere
+            let at = match column {
+                "" => Ratio::ZERO,
+                column => match element_place(sheet, column) {
+                    Some((_, _, at)) => at,
+                    None => return Some("there is no time to write at there".into()),
+                },
+            };
             let place = Place { staff, voice, at };
             let chord = entry::item_at(sheet, place).filter(|item| item.sounds());
             (at, chord.map(|item| (item.id(), item.dur())))

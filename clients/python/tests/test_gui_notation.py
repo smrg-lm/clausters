@@ -574,7 +574,7 @@ def test_a_rest_that_fills_a_measure_is_written_as_one():
         notation.sheet_from_voice([{"midis": [60], "ticks": 32}]),
         notation.sheet_from_voice([{"midis": [60], "ticks": 32}] * 2))
     mei = notation.to_mei(duo)
-    assert "<mRest/>" in mei
+    assert "<mRest" in mei
     assert '<rest dur="1"' not in mei
 
 

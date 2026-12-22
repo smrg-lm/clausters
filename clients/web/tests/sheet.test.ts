@@ -302,7 +302,7 @@ test("a rest that fills a measure is written as one", () => {
         sheetFromVoice([{ midis: [60], ticks: 32 }, { midis: [60], ticks: 32 }]),
     );
     const mei = toMei(duo);
-    assert.match(mei, /<mRest\/>/);
+    assert.match(mei, /<mRest/);
     assert.ok(!mei.includes('<rest dur="1"'));
 });
 

@@ -415,7 +415,7 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
 
     // [staff][voice][measure] -> the rendered elements of that cell.
     let mut projected: Vec<Vec<Vec<Vec<String>>>> = Vec::new();
-    for staff in &staves {
+    for (si, staff) in staves.iter().enumerate() {
         let default_voice = Voice::default();
         let voices: Vec<&Voice> = if staff.voices.is_empty() {
             vec![&default_voice]
@@ -425,7 +425,7 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
         let mut per_voice = Vec::new();
         for (v, voice) in voices.into_iter().enumerate() {
             let clefs: &[(Ratio, String)] = if v == 0 { &staff.clefs } else { &[] };
-            let mut cells = project(voice, grid, count, &printed, v == 0, clefs, &ftrem, &words)?;
+            let mut cells = project(voice, grid, count, &printed, (si, v), clefs, &ftrem, &words)?;
             beam(&mut cells, voice, sheet)?;
             per_voice.push(cells);
         }
@@ -952,15 +952,15 @@ fn units(items: &[Item]) -> Vec<Unit<'_>> {
 }
 
 /// Lay one voice out over `count` measures, returning the rendered elements of
-/// each measure. `first` is whether it is its staff's first voice, which is
-/// the one that keeps a measure it does not reach with a rest.
+/// each measure. `place` is its staff and its place among the staff's voices:
+/// the first is the one that keeps a measure it does not reach with a rest.
 #[allow(clippy::too_many_arguments)]
 fn project(
     voice: &Voice,
     grid: &Grid,
     count: usize,
     printed: &std::collections::HashSet<(u64, usize)>,
-    first: bool,
+    place: (usize, usize),
     clefs: &[(Ratio, String)],
     ftrem: &std::collections::HashSet<u64>,
     words: &Words,
@@ -1088,7 +1088,9 @@ fn project(
             // way and only its ragged ends are decomposed.
             Unit::Plain(item) if !item.sounds() => {
                 let mut remaining = ticks(item.dur())?;
-                let mut first = true;
+                // which part of the item is being written, from one: the first
+                // is under the item's id and each later one under its own
+                let mut part = 0;
                 while remaining > 0 {
                     if pos == bar {
                         if measure + 1 >= measures.len() {
@@ -1100,29 +1102,23 @@ fn project(
                     }
                     let take = remaining.min(bar - pos);
                     if pos == 0 && take == bar {
-                        // the id goes on the first measure it covers, so the
-                        // rest a caller wrote is still one thing to name
-                        let id = if first {
-                            element_id(item.id(), None)
-                        } else {
-                            String::new()
-                        };
+                        part += 1;
+                        let id = element_id(item.id(), (part > 1).then_some(part));
                         measures[measure].push(format!("<mRest{id}/>"));
                     } else {
-                        let suffix = (!first).then_some(2);
                         for (value, dots) in parts(take) {
+                            part += 1;
                             measures[measure].push(element(
                                 item,
                                 value,
                                 dots,
                                 &[],
-                                suffix,
+                                (part > 1).then_some(part),
                                 printed,
                                 words,
                             )?);
                         }
                     }
-                    first = false;
                     pos += take;
                     remaining -= take;
                 }
@@ -1182,19 +1178,18 @@ fn project(
             bar = bar_ticks(grid, measure)?;
             continue;
         }
-        if pos == 0 && !first {
+        if pos == 0 && place.1 > 0 {
             measures[measure].push("<mSpace/>".to_string());
         } else if pos == 0 {
             // the same rule for the emitter's own filler: a whole measure of
             // silence is one centred `<mRest/>`
-            measures[measure].push("<mRest/>".to_string());
+            measures[measure].push(format!("<mRest{}/>", padding_id(place, measure, 0)));
         } else {
-            let rest = Item::Rest {
-                id: 0,
-                dur: Ratio::ZERO,
-            };
             for (value, dots) in parts(bar - pos) {
-                measures[measure].push(element(&rest, value, dots, &[], None, printed, words)?);
+                let id = padding_id(place, measure, pos);
+                let d = if dots != 0 { " dots=\"1\"" } else { "" };
+                measures[measure].push(format!("<rest{id} dur=\"{value}\"{d}/>"));
+                pos += part_ticks(value, dots);
             }
         }
         pos = bar;
@@ -1699,7 +1694,7 @@ fn ring_xml(
 ) -> Vec<(usize, String)> {
     let item = &voice.items[index];
     let pitches = item.pitches().len();
-    let (measure, part, from) = last_part(grid, onset, item.dur());
+    let (measure, part, from) = last_part(grid, onset, item);
     let (opens, closes) = grid.span(measure, measure);
     let unit = grid.meter_at(measure).unit;
     // where the next note of the voice sounds, if one does
@@ -1749,20 +1744,27 @@ fn ring_xml(
         .collect()
 }
 
-/// The last written part of an item that starts at `onset`: the measure it
-/// is in, which part of the item it is (from one), and where it starts. An
-/// item is one part unless a barline or its own value splits it, as
-/// [`project`] writes it.
-fn last_part(grid: &Grid, onset: Ratio, dur: Ratio) -> (usize, usize, Ratio) {
+/// The ticks a written value lasts: a dotted one is its value and half of it.
+fn part_ticks(value: i32, dots: i32) -> i32 {
+    let plain = TPW / value;
+    plain + if dots != 0 { plain / 2 } else { 0 }
+}
+
+/// **The written parts of `item`**, which starts at `onset`: the measure each
+/// is in and where it starts. An item is one part unless a barline or its own
+/// value splits it, as [`project`] writes it, which draws a whole measure of
+/// silence as one.
+fn written_parts(grid: &Grid, onset: Ratio, item: &Item) -> Vec<(usize, Ratio)> {
     let (mut measure, offset) = grid.position(onset);
-    let whole = (measure, 1, onset);
-    if tuplet_ratio(dur).is_some() {
+    let whole = vec![(measure, onset)];
+    if tuplet_ratio(item.dur()).is_some() {
         return whole;
     }
-    let (Ok(mut pos), Ok(mut remaining)) = (ticks(offset), ticks(dur)) else {
+    let (Ok(mut pos), Ok(mut remaining)) = (ticks(offset), ticks(item.dur())) else {
         return whole;
     };
-    let (mut count, mut last) = (0, 0);
+    let mut out = Vec::new();
+    let mut at = onset;
     while remaining > 0 {
         let Ok(bar) = bar_ticks(grid, measure) else {
             return whole;
@@ -1773,18 +1775,83 @@ fn last_part(grid: &Grid, onset: Ratio, dur: Ratio) -> (usize, usize, Ratio) {
             continue;
         }
         let take = remaining.min(bar - pos);
-        let written = parts(take);
-        count += written.len();
-        // a dotted value is its value and half of it
-        last = written.last().map_or(take, |&(value, dots)| {
-            let plain = TPW / value;
-            plain + if dots != 0 { plain / 2 } else { 0 }
-        });
+        let lengths = if !item.sounds() && pos == 0 && take == bar {
+            vec![take]
+        } else {
+            parts(take)
+                .into_iter()
+                .map(|(value, dots)| part_ticks(value, dots))
+                .collect()
+        };
+        for length in lengths {
+            out.push((measure, at));
+            at = at + Ratio::from_ticks(i64::from(length), i64::from(TPW));
+        }
         pos += take;
         remaining -= take;
     }
-    let start = grid.measure_start(measure) + Ratio::from_ticks((pos - last) as i64, TPW as i64);
-    (measure, count.max(1), start)
+    if out.is_empty() { whole } else { out }
+}
+
+/// The last written part of an item that starts at `onset`: the measure it
+/// is in, which part of the item it is (from one), and where it starts.
+fn last_part(grid: &Grid, onset: Ratio, item: &Item) -> (usize, usize, Ratio) {
+    let parts = written_parts(grid, onset, item);
+    let (measure, start) = parts[parts.len() - 1];
+    (measure, parts.len(), start)
+}
+
+/// What the `xml:id` of a rest the emitter made up begins with.
+const PADDING: &str = "pad-";
+
+/// **The `xml:id` of a rest the model does not have**, written to complete a
+/// voice: its staff, its voice and its measure, from one, and the ticks into
+/// the measure it starts at. It names no item, and says where it stands, so
+/// a press on it is a press on a time ([`element_place`]).
+fn padding_id((staff, voice): (usize, usize), measure: usize, pos: i32) -> String {
+    format!(
+        " xml:id=\"{PADDING}{}-{}-{}-{pos}\"",
+        staff + 1,
+        voice + 1,
+        measure + 1
+    )
+}
+
+/// **Where the engraved element `element_id` is written**: its staff, its
+/// voice and the time it starts at, in whole notes. `None` for an element
+/// that is neither an item's nor a rest completing a voice.
+///
+/// A part of a rest is where that part starts, since silence may be written
+/// over from any of its rests; a part of a note is where the note does, since
+/// its tied parts are one note.
+pub fn element_place(sheet: &Sheet, element_id: &str) -> Option<(usize, usize, Ratio)> {
+    if let Some(padding) = element_id.strip_prefix(PADDING) {
+        let mut said = padding.split('-').map(|n| n.parse::<usize>().ok());
+        let mut next = || said.next().flatten();
+        let (staff, voice, measure, pos) = (next()?, next()?, next()?, next()?);
+        let into = Ratio::from_ticks(pos as i64, i64::from(TPW));
+        return Some((
+            staff.checked_sub(1)?,
+            voice.checked_sub(1)?,
+            sheet.grid.measure_start(measure.checked_sub(1)?) + into,
+        ));
+    }
+    let id = super::score::item_id(element_id)?;
+    let (staff, voice, index) = sheet.locate(id)?;
+    let onset = super::edit::onset(sheet, id)?;
+    let item = &sheet.staves[staff].voices[voice].items[index];
+    let part = element_id
+        .split('-')
+        .nth(1)
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|_| !item.sounds());
+    let at = part
+        .and_then(|n| {
+            let parts = written_parts(&sheet.grid, onset, item);
+            parts.get(n.checked_sub(1)?).map(|(_, start)| *start)
+        })
+        .unwrap_or(onset);
+    Some((staff, voice, at))
 }
 
 /// Where an end of something written beside the notes is: at an item, or --
@@ -2094,9 +2161,9 @@ fn accid_of(alter: i32) -> Result<&'static str, i32> {
 /// `n7` is item 7; `n7-2` is the second part of an item split across a
 /// barline; `n7-p1` is the first pitch of a chord. Every one of them maps back
 /// to exactly one item, which is what a gesture on the page needs and what a
-/// re-engraving has to preserve. Item `0` is the emitter's own filler -- a rest
-/// written to keep a short voice in step -- and carries no id at all, since
-/// nothing in the model answers for it.
+/// re-engraving has to preserve. Item `0` has not been given an id and is
+/// written without one; the emitter's own filler is no item, and is named by
+/// where it stands ([`padding_id`]).
 fn element_id(id: u64, suffix: Option<usize>) -> String {
     match (id, suffix) {
         (0, _) => String::new(),
@@ -2455,7 +2522,7 @@ mod tests {
     fn an_empty_voice_still_draws_a_bar_of_rests() {
         let mei = voice_to_mei(&[], "4/4", "G2", "C");
         // a bar with nothing in it is one `<mRest/>`, drawn centred
-        assert!(mei.contains("<mRest/>"), "{mei}");
+        assert!(mei.contains("<mRest"), "{mei}");
         assert_eq!(mei.matches("<measure").count(), 1);
     }
 
@@ -2763,6 +2830,46 @@ mod emission {
     }
 
     #[test]
+    fn every_rest_of_a_page_says_when_it_is() {
+        // a quarter and a rest across the barline in one voice, a voice that
+        // ends in the first bar in the other staff: every rest drawn, the
+        // model's or the page's own, is at its time
+        let mine = sheet(vec![
+            Staff {
+                clef: "G2".into(),
+                voices: vec![voice(vec![
+                    note(Step::C, Ratio::new(1, 4), 1),
+                    Item::Rest {
+                        id: 2,
+                        dur: Ratio::new(3, 2),
+                    },
+                ])],
+                ..Staff::default()
+            },
+            Staff {
+                clef: "G2".into(),
+                voices: vec![voice(vec![note(Step::E, Ratio::new(3, 8), 3)])],
+                ..Staff::default()
+            },
+        ]);
+        let mei = sheet_to_mei(&mine).expect("writes it");
+        let at = |id: &str| {
+            assert!(mei.contains(&format!("xml:id=\"{id}\"")), "{id} in {mei}");
+            element_place(&mine, id).expect("a place")
+        };
+        assert_eq!(at("n2"), (0, 0, Ratio::new(1, 4)));
+        assert_eq!(at("n2-2"), (0, 0, Ratio::ONE));
+        assert_eq!(at("pad-1-1-2-24"), (0, 0, Ratio::new(7, 4)));
+        assert_eq!(at("pad-2-1-1-12"), (1, 0, Ratio::new(3, 8)));
+        assert_eq!(at("pad-2-1-2-0"), (1, 0, Ratio::ONE));
+        assert_eq!(element_place(&mine, "m1"), None);
+        // and what the page made up does not come back
+        let read = super::super::mei_to_sheet(&mei).expect("reads it");
+        assert_eq!(read.staves[0].voices[0].len(), Ratio::new(7, 4));
+        assert_eq!(read.staves[1].voices[0].len(), Ratio::new(3, 8));
+    }
+
+    #[test]
     fn a_rest_longer_than_a_measure_writes_each_one_as_one() {
         // The ordinary case, not the exception: an empty staff under a written
         // one is *one long rest*, and every full measure it covers has to be an
@@ -2798,7 +2905,7 @@ mod emission {
             ..Staff::default()
         }]);
         let mei = sheet_to_mei(&mine).expect("writes it");
-        assert!(mei.contains("<mRest/>"), "{mei}");
+        assert!(mei.contains("<mRest"), "{mei}");
         assert!(
             !mei.contains("<rest dur=\"1\""),
             "not a decomposed whole rest"

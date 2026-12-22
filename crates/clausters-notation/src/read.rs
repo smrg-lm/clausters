@@ -349,7 +349,7 @@ impl Reader {
         }
 
         // The order matters, and each step is where it is for a reason. The
-        // emitter's padding goes first, while "it has no id" still identifies
+        // emitter's padding goes first, while "it names no item" still identifies
         // it and before anything has renumbered; it is always trailing, so
         // dropping it moves no position anything else holds. Then ids, so a
         // beam read as a run of *positions* can name its ends before rejoining
@@ -1150,8 +1150,9 @@ fn apply_beams(sheet: &mut Sheet, beams: &[(usize, usize, usize, usize)]) {
 /// would grow the score by a rest on every trip through a document -- the score
 /// would gain a bar of silence for having been saved.
 ///
-/// They are known by having **no id**: every element this layer writes from an
-/// item carries the item's own, and only what the emitter made up has none. So
+/// They are known by naming **no item**: every element this layer writes from an
+/// item carries the item's own id, and what the emitter made up is named by
+/// where it stands, or by nothing in a document an older version wrote. So
 /// the rule holds only for a document this layer wrote, which is what `ours`
 /// tests -- a document from anywhere else has ids of its own shape, none of them
 /// ours, and every rest in it was written by somebody and stays.
@@ -2067,7 +2068,7 @@ mod tests {
     fn a_measure_rest_comes_back_as_long_as_its_measure() {
         let duo = stack(quarters(8), &quarters(4), true).unwrap();
         let mei = sheet_to_mei(&duo).unwrap();
-        assert!(mei.contains("<mRest/>"), "the short staff is padded: {mei}");
+        assert!(mei.contains("<mRest"), "the short staff is padded: {mei}");
         let back = mei_to_sheet(&mei).unwrap();
         // The padding is the emitter's and does not come back: the lower staff
         // was written with four quarters and has four quarters. A score that
