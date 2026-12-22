@@ -112,14 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **Inserting a measure beside a change of meter moves the music across the
-  barlines**. Insert Before on the first bar of a score in 3/4, or on a bar
-  that carries a change, and Insert After on the bar before one.
-  `insert_measures` (`clausters-notation/src/operators.rs`) measures the new
-  rest with the meter of the bar it pushes, and `shift_grid` then moves that
-  meter along with the bar. **Test:** the rest is as long as the new bar and
-  every later note keeps its beat.
-
 - ⬜ **Insert Before and then Remove takes the bar of notes as well**. A measure
   selection names its bar by number and its items by id; after the insert the
   number is the new bar's and the ids the old one's, and `ops_over`

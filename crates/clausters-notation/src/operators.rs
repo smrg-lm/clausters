@@ -618,6 +618,10 @@ pub fn set_multirests(mut sheet: Sheet, on: bool) -> Result<Sheet, String> {
 /// and a rest of the new measures' length is written in, and every meter and
 /// irregular bar after the cut slides along. What was in measure `at` is now in
 /// measure `at + count`, with nothing rewritten.
+///
+/// **The new measures are in the meter they follow**: a change written on
+/// measure `at` stays with the music it is over. Before the first there is
+/// none to follow, so they open in the meter the score does.
 pub fn insert_measures(mut sheet: Sheet, at: usize, count: usize) -> Result<Sheet, String> {
     if at == 0 {
         return Err("measures are numbered from 1, so there is no measure 0".into());
@@ -628,8 +632,7 @@ pub fn insert_measures(mut sheet: Sheet, at: usize, count: usize) -> Result<Shee
     sheet.assign_ids();
     let index = at - 1;
     let start = sheet.grid.measure_start(index);
-    // The new bars take the meter in force where they are opened.
-    let meter = sheet.grid.meter_at(index);
+    let meter = sheet.grid.meter_at(index.saturating_sub(1));
     let added = meter.bar() * Ratio::from(count as i64);
 
     let mut next = sheet.next_id;
@@ -652,6 +655,13 @@ pub fn insert_measures(mut sheet: Sheet, at: usize, count: usize) -> Result<Shee
         voice.items = out;
     }
     shift_grid(&mut sheet.grid, index, count as isize);
+    if index == 0 {
+        for m in &mut sheet.grid.meters {
+            if m.measure == count {
+                m.measure = 0;
+            }
+        }
+    }
     for staff in &mut sheet.staves {
         for (t, _) in &mut staff.clefs {
             if *t >= start {
@@ -1142,5 +1152,36 @@ mod tests {
         // what was measure 2 is measure 3, and the 3/4 went with it
         assert_eq!(opened.grid.meter_at(1).count, 4);
         assert_eq!(opened.grid.meter_at(2).count, 3);
+    }
+
+    /// **What is after the new measure keeps its beat**, beside a change of
+    /// meter as anywhere: the rest written in is as long as the measure
+    /// opened, which is in the meter it follows, or the score's own where it
+    /// is the first.
+    #[test]
+    fn a_measure_opened_beside_a_change_of_meter_is_as_long_as_its_rest() {
+        let beats = |sheet: &Sheet| -> Vec<(usize, Ratio)> {
+            let mut at = Ratio::ZERO;
+            let mut out = Vec::new();
+            for item in &sheet.staves[0].voices[0].items {
+                if item.sounds() {
+                    out.push(sheet.grid.position(at));
+                }
+                at = at + item.dur();
+            }
+            out
+        };
+        let changed = || set_meter(quarters(10), 2, 3, 4).unwrap();
+        let all = || set_meter(quarters(9), 1, 3, 4).unwrap();
+        for (sheet, at, count) in [(changed(), 2, 4), (changed(), 3, 3), (all(), 1, 3)] {
+            let before = beats(&sheet);
+            let opened = insert_measures(sheet, at, 1).unwrap();
+            assert_eq!(opened.grid.meter_at(at - 1).count, count, "before {at}");
+            let moved: Vec<_> = before
+                .into_iter()
+                .map(|(m, into)| (if m + 1 >= at { m + 1 } else { m }, into))
+                .collect();
+            assert_eq!(beats(&opened), moved, "before {at}");
+        }
     }
 }
