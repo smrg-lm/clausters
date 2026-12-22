@@ -532,7 +532,7 @@ impl MultitrackEditor {
         let (why, mut corrections) = self.landed(payloads, label, Drawn::Hand, out);
         // **The boxes the owner put elsewhere than the hand drew them**: the
         // others of a group moved by one of its members, a box cut away
-        // behind another. The window reports every box it draws, so one it
+        // behind another, one carried past another and over it. The window reports every box it draws, so one it
         // was not told of would go back with the next edit.
         if tag == "clips" && why.is_none() && !self.draws_as_reported(values) {
             self.restate_boxes(&mut corrections);
@@ -541,7 +541,8 @@ impl MultitrackEditor {
     }
 
     /// Whether the multitrack holds its boxes as a report of `clips` says:
-    /// the report read again changes nothing.
+    /// the report read again changes nothing, and they are in its order,
+    /// which is what puts one of two that overlap over the other.
     fn draws_as_reported(&self, values: &[Value]) -> bool {
         let table = self.sources_table();
         let look = Look {
@@ -549,9 +550,16 @@ impl MultitrackEditor {
             sources: &table,
             policies: Default::default(),
         };
-        projection::intake(&self.multitrack(), "clips", values, &look)
-            .payloads
-            .is_empty()
+        let said = self.boxes_said();
+        let held = said["clips"].as_array().map_or(&[][..], Vec::as_slice);
+        let names = |list: &[Value]| {
+            let rows = list.as_chunks::<{ projection::SEPTUPLE }>().0;
+            rows.iter().map(|row| row[0].clone()).collect::<Vec<_>>()
+        };
+        names(held) == names(values)
+            && projection::intake(&self.multitrack(), "clips", values, &look)
+                .payloads
+                .is_empty()
     }
 }
 

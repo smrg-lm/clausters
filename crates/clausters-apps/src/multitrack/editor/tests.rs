@@ -740,6 +740,26 @@ fn a_member_moved_by_a_hand_answers_where_its_group_went() {
     assert!(clips(&out).is_none(), "a box moved alone is not said again");
 }
 
+/// **A box carried past another is answered with their order**, which says
+/// which of the two is over the other where they meet: a window that kept its
+/// own drew them another way than the file opened again did.
+#[test]
+fn a_box_carried_past_another_answers_their_order() {
+    let mut ed = editor();
+    let moved = boxes(&[("12", "10", 5.0), ("13", "10", 4.0), ("22", "20", 0.0)]);
+    let out = ed.event(&event(40, 1, 1, "clips", moved), 1);
+    let Some(Answer::Push { corrections, .. }) = out.answer else {
+        panic!("the window is corrected: {:?}", out.answer);
+    };
+    let told = corrections
+        .iter()
+        .find_map(|c| c.props.get("clips"))
+        .and_then(Value::as_array)
+        .expect("the boxes restated");
+    let names: Vec<&Value> = told.chunks(7).map(|c| &c[0]).collect();
+    assert_eq!(names, ["13", "12", "22"]);
+}
+
 /// **A box moved while automation follows carries its track's curve
 /// under it**; without, the curve stays.
 #[test]

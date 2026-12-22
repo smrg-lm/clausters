@@ -382,9 +382,7 @@ impl MultitrackEditor {
         if self.told.as_ref().is_some_and(|told| *told != self.names()) {
             return;
         }
-        let boxes = self.over_sources(|multitrack, look, lanes| {
-            projection::said(multitrack, look, lanes, &["clips"])
-        });
+        let boxes = self.boxes_said();
         match corrections.iter_mut().find(|c| c.widget == id) {
             Some(Correction {
                 props: Value::Object(props),
@@ -395,6 +393,13 @@ impl MultitrackEditor {
                 props: Value::Object(boxes),
             }),
         }
+    }
+
+    /// Every box where the multitrack holds it, as the window is told them.
+    pub(super) fn boxes_said(&self) -> Map<String, Value> {
+        self.over_sources(|multitrack, look, lanes| {
+            projection::said(multitrack, look, lanes, &["clips"])
+        })
     }
 
     /// What the props `names` say of `tracks`.

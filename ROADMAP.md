@@ -106,11 +106,7 @@ number, so one coming or going moves none of the others.
 
 ## Tests and reviews pending
 
-- ⬜ **What the exploration of 2026-12-22 did not settle or reach**. Random
-  walks over the multitrack that compare the window with its document, opened
-  again from a copy, end in small differences in boxes and their crossfades
-  that nobody has explained (seeds 405, 408, 412, 413 and 414 of
-  `target/explore/walk.py`, which git does not hold). Not reached: the audio
+- ⬜ **What the exploration of 2026-12-22 did not reach**: the audio
   editor, the server, the clients' own surface, the pages in a browser, what is
   heard, the wheel, which `/gui_pointer` does not send, and what a partial
   redraw leaves behind, which a capture cannot show since it draws the window
