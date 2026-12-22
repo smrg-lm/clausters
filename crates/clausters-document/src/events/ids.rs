@@ -272,6 +272,7 @@ impl EventSequence {
         for (part, ends) in [
             ("items", &[][..]),
             ("marks", &[][..]),
+            ("ties", &[][..]),
             ("spanners", &["from", "to"][..]),
             ("controls", &["on"][..]),
         ] {

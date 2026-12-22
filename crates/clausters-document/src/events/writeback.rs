@@ -236,6 +236,43 @@ pub fn write_back(
         out.events.push(event);
     }
 
+    // **A staff one dynamic is written on states all of its own**: where a
+    // staff states none the page read them off its levels, and those would
+    // be read no more.
+    let staff_of = |event: &Event| event.keys().get("staff").and_then(Value::as_u64);
+    let states = |event: &Event| event.keys().contains_key("dynamic");
+    let mine = |out: &EventSequence, item: u64| -> Vec<usize> {
+        let ids: BTreeSet<u64> = now
+            .iter()
+            .filter(|(_, i)| *i == item)
+            .map(|(event, _)| *event)
+            .collect();
+        (0..out.events.len())
+            .filter(|i| ids.contains(&out.events[*i].id))
+            .collect()
+    };
+    let marked: Vec<(u64, &Event)> = is_items
+        .iter()
+        .filter_map(|(item, sounded)| Some((*item, *sounded.iter().find(|e| states(e))?)))
+        .collect();
+    let stated: BTreeSet<Option<u64>> = marked
+        .iter()
+        .filter(|(item, _)| mine(&out, *item).iter().any(|i| states(&out.events[*i])))
+        .map(|(_, event)| staff_of(event))
+        .collect();
+    for (item, event) in marked {
+        if !stated.contains(&staff_of(event)) {
+            continue;
+        }
+        for i in mine(&out, item) {
+            if !states(&out.events[i]) {
+                let mut keys = out.events[i].keys().clone();
+                keys.insert("dynamic".into(), event.keys()["dynamic"].clone());
+                out.events[i].data = Opaque(Value::Object(keys));
+            }
+        }
+    }
+
     // The curves: one the two renders write alike is the sequence's own.
     let lanes = |rendered: &EventSequence| -> BTreeMap<String, Automation<Beat>> {
         rendered
@@ -287,6 +324,7 @@ pub fn write_back(
         ("spanners", &["from", "to"][..]),
         ("controls", &["on"][..]),
         ("marks", &[][..]),
+        ("ties", &[][..]),
     ] {
         // by item, which is what the two pages share
         let named = |said: &Map<String, Value>, items: &BTreeMap<u64, u64>| {

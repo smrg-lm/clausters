@@ -2610,6 +2610,103 @@ fn a_roll_and_a_page_over_one_sequence_are_one_order() {
             editor.window(IDS, Chrome::default());
             nth(editor, 2)
         }
+/// **The page after an edit is the page its sequence reads as**: what an undo
+/// and a redo show, since each reads the page again. The accent of a downbeat
+/// is no dynamic, and two notes tied are two notes.
+#[test]
+fn the_page_after_an_edit_is_the_page_read_again() {
+    let sequence: crate::notes::Shared = Arc::new(Mutex::new(EventSequence::default()));
+    let mut editor = ScoreEditor::over(
+        holding(Vec::new()),
+        Arc::clone(&sequence),
+        json!({}),
+        default_interpretation(),
+        1,
+    )
+    .expect("reads");
+    editor.window(IDS, Chrome::default());
+    // the music alone: a page read again numbers its items anew
+    let page = |editor: &ScoreEditor| {
+        let held = editor.held();
+        let sheet = held.sheet().expect("a model");
+        sheet
+            .voices()
+            .flat_map(|voice| voice.items.iter())
+            .filter(|item| item.sounds())
+            .map(|item| {
+                let tied = matches!(item, Item::Note { tie: true, .. });
+                (
+                    item.pitches().to_vec(),
+                    item.dur(),
+                    tied,
+                    item.marks().cloned(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let same = |editor: &mut ScoreEditor, what: &str| {
+        let shown = page(editor);
+        editor.read_again().expect("reads");
+        assert_eq!(page(editor), shown, "{what}");
+    };
+    call_json(
+        &mut editor,
+        r#"{"verb": "sync", "window": 1, "entry": true}"#,
+    );
+    for _ in 0..8 {
+        let out = editor.event(&key("pitch_c"), 1);
+        assert!(out.changed, "{:?}", out.answer);
+    }
+    assert_eq!(page(&editor).len(), 8);
+    same(&mut editor, "notes written");
+    for (n, mark) in [(1, "acc"), (4, "acc")] {
+        let id = nth(&editor, n);
+        editor.event(&gesture("element", &[json!(id)]), 1);
+        editor.act(&json!({"action": "articulation", "name": mark}), 1);
+    }
+    same(&mut editor, "accents");
+    let id = nth(&editor, 2);
+    editor.event(&gesture("element", &[json!(id)]), 1);
+    let out = editor.act(&json!({"action": "tie"}), 1);
+    assert!(out.changed, "{:?}", out.refused);
+    assert_eq!(sequence.lock().unwrap().events.len(), 7, "one sound");
+    assert_eq!(page(&editor).iter().filter(|note| note.2).count(), 1);
+    same(&mut editor, "a tie");
+    let id = nth(&editor, 5);
+    editor.event(&gesture("element", &[json!(id)]), 1);
+    let out = editor.act(&json!({"action": "dynamic", "name": "ff"}), 1);
+    assert!(out.changed, "{:?}", out.refused);
+    same(&mut editor, "a dynamic");
+
+    // and over a take whose levels were read as dynamics
+    let take = serde_json::from_value(json!({"events": (0..8).map(|n| json!({
+        "at": n, "data": {"midinote": 60 + n, "dur": 1.0,
+                          "amp": if n < 4 { 0.05 } else { 0.25 }}
+    })).collect::<Vec<_>>()}))
+    .expect("a sequence");
+    let mut editor = ScoreEditor::over(
+        holding(Vec::new()),
+        Arc::new(Mutex::new(take)),
+        json!({}),
+        default_interpretation(),
+        1,
+    )
+    .expect("reads");
+    editor.window(IDS, Chrome::default());
+    let dynamics = |editor: &ScoreEditor| {
+        page(editor)
+            .iter()
+            .filter(|note| note.3.as_ref().is_some_and(|m| m.dynamic.is_some()))
+            .count()
+    };
+    assert_eq!(dynamics(&editor), 2);
+    let id = nth(&editor, 6);
+    editor.event(&gesture("element", &[json!(id)]), 1);
+    editor.act(&json!({"action": "dynamic", "name": "mf"}), 1);
+    assert_eq!(dynamics(&editor), 3);
+    same(&mut editor, "a dynamic beside the ones read");
+}
+
         _ => panic!("a score editor"),
     };
     editing.event(member, &gesture("element", &[json!(third)]));

@@ -43,7 +43,9 @@
 //!   controller, where it is made of steps and straight ramps -- a step a
 //!   dynamic, a ramp a hairpin -- and otherwise the levels of the notes, a
 //!   dynamic where the level changes: a line at one level is written with
-//!   none. A curve of any other shape was drawn by hand and is no hairpin: it
+//!   none. A level the interpreter gives a note by where it is in the bar or
+//!   by its articulations is no dynamic: it is the one it was stressed from. A
+//!   curve of any other shape was drawn by hand and is no hairpin: it
 //!   stays a curve of the sequence.
 //!
 //! **The sequence is never changed.** What was played keeps the times and the
@@ -63,7 +65,8 @@ use clausters_core::events::event::render::{self, Type};
 use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_LINEAR, SHAPE_STEP};
 use clausters_core::math::ratio::Ratio;
 use clausters_notation::{
-    Control, Grid, Interpretation, Item, Marks, Pitch, Sheet, Spanner, Staff, Step, Voice,
+    Control, DynamicsAs, Grid, Interpretation, Item, Marks, Pitch, Sheet, Spanner, Staff, Step,
+    Voice, performance,
 };
 
 use super::part::{Part, Polyphony, Writing};
@@ -99,6 +102,8 @@ struct Heard {
     end: Ratio,
     /// Where it stops sounding, on its beat's grid.
     until: Ratio,
+    /// The values the page wrote it in, tied, where it was more than one.
+    tied: Vec<Ratio>,
 }
 
 /// Notes written as one item: a note, or a chord.
@@ -115,6 +120,42 @@ struct Group {
 /// How far two levels are apart, as a factor.
 fn apart(a: f64, b: f64) -> f64 {
     (a.max(1e-9) / b.max(1e-9)).ln().abs()
+}
+
+/// Half a step of a MIDI velocity: two levels this near are one.
+const SAME_LEVEL: f64 = 0.5 / 127.0;
+
+/// **What the interpreter gives each item of `sheet` beyond its dynamic**, as
+/// a factor on its level: where it is in the bar, and its articulations.
+fn stresses(sheet: &Sheet, interp: &Interpretation) -> BTreeMap<u64, f64> {
+    let reading = Interpretation {
+        dynamics_as: DynamicsAs::Curve,
+        ..interp.clone()
+    };
+    let mut out = BTreeMap::new();
+    if let Ok(played) = performance(sheet.clone(), &reading) {
+        for note in played.notes {
+            out.entry(note.id).or_insert(note.amp / reading.amp);
+        }
+    }
+    out
+}
+
+/// **The level a note played at `amp` was written at**, with `stress` the
+/// interpreter's own: the one it was stressed from, where that is a level a
+/// page writes, and else `amp` as it is, which is a hand's.
+fn written_level(interp: &Interpretation, amp: f64, stress: f64) -> f64 {
+    let plain = amp / stress;
+    let named = |level: f64| {
+        std::iter::once(&interp.amp)
+            .chain(interp.dynamics.values())
+            .any(|known| (known - level).abs() <= SAME_LEVEL)
+    };
+    if !named(amp) && named(plain) {
+        plain
+    } else {
+        amp
+    }
 }
 
 /// The name of the dynamic nearest `amp`.
@@ -311,6 +352,8 @@ struct Section {
     spanners: Vec<Value>,
     controls: Vec<Value>,
     marks: Vec<Value>,
+    /// event id -> the values of the tied chain it was written in.
+    ties: BTreeMap<u64, Vec<Ratio>>,
     /// event id -> the item of the score it was rendered from.
     items: BTreeMap<u64, u64>,
     rest: Map<String, Value>,
@@ -336,6 +379,13 @@ impl Section {
             spanners: list("spanners"),
             controls: list("controls"),
             marks: list("marks"),
+            ties: list("ties")
+                .iter()
+                .filter_map(|pair| {
+                    let values = serde_json::from_value(pair.get(1)?.clone()).ok()?;
+                    Some((pair.get(0)?.as_u64()?, values))
+                })
+                .collect(),
             items: list("items")
                 .iter()
                 .filter_map(|pair| Some((pair.get(0)?.as_u64()?, pair.get(1)?.as_u64()?)))
@@ -407,6 +457,7 @@ pub fn read(
                 start: Ratio::ZERO,
                 end: Ratio::ZERO,
                 until: Ratio::ZERO,
+                tied: section.ties.get(&event.id).cloned().unwrap_or_default(),
                 keys,
             })
         })
@@ -627,7 +678,8 @@ pub fn read(
                         .iter()
                         .map(|i| pitch_of(&notes[*i], fifths))
                         .collect();
-                    let cuts = grids.cuts(group.start, group.end);
+                    let cuts = tied_at(group, &notes)
+                        .unwrap_or_else(|| grids.cuts(group.start, group.end));
                     let parts = cuts.len() - 1;
                     for (k, pair) in cuts.windows(2).enumerate() {
                         let id = mint();
@@ -1078,6 +1130,22 @@ fn marks_of(group: &Group, notes: &[Heard], grids: &Grids, whole: bool) -> Marks
     marks
 }
 
+/// **Where a page tied `group`**: the edges of the values its notes were
+/// written in, as long as they all say the same ones and last what those add
+/// up to. A note given another length since is written as any other is.
+fn tied_at(group: &Group, notes: &[Heard]) -> Option<Vec<Ratio>> {
+    let tied = &notes[group.notes[0]].tied;
+    if tied.is_empty() || group.notes.iter().any(|i| notes[*i].tied != *tied) {
+        return None;
+    }
+    let mut edges = vec![group.start];
+    for value in tied {
+        edges.push(edges[edges.len() - 1] + *value);
+    }
+    let rising = edges.windows(2).all(|pair| pair[1] > pair[0]);
+    (rising && edges.last() == Some(&group.end)).then_some(edges)
+}
+
 /// What `more` says that no notation key does, put on `marks`.
 fn carry(marks: &mut Marks, more: &Marks) {
     let kept = marks.clone();
@@ -1129,6 +1197,7 @@ fn levels_read(
     sheet: &mut Sheet,
 ) {
     let staves: BTreeSet<usize> = placed.iter().map(|(staff, ..)| *staff).collect();
+    let stresses = stresses(sheet, interp);
     for staff in staves {
         let on: Vec<&Heard> = notes.iter().filter(|note| note.staff == staff).collect();
         if on.iter().any(|note| note.keys.contains_key("dynamic")) {
@@ -1231,9 +1300,18 @@ fn levels_read(
                 // the levels the notes state: a dynamic where the level
                 // changes, and stays changed -- so a line at one level is
                 // written with none, as an unmarked page is
+                let level = |note: &Heard| {
+                    let stress = items_of
+                        .get(&note.event)
+                        .and_then(|id| stresses.get(id))
+                        .copied()
+                        .filter(|stress| *stress > 0.0)
+                        .unwrap_or(1.0);
+                    written_level(interp, render::level_of(&note.keys).amp(), stress)
+                };
                 let named: BTreeSet<&str> = on
                     .iter()
-                    .filter_map(|note| dynamic_near(interp, render::level_of(&note.keys).amp()))
+                    .filter_map(|note| dynamic_near(interp, level(note)))
                     .collect();
                 if named.len() < 2 {
                     continue;
@@ -1247,7 +1325,7 @@ fn levels_read(
                     if !said.insert(*id) {
                         continue;
                     }
-                    let amp = render::level_of(&note.keys).amp();
+                    let amp = level(note);
                     let Some(name) = dynamic_near(interp, amp) else {
                         continue;
                     };

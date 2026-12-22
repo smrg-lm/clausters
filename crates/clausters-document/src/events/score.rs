@@ -29,7 +29,8 @@
 //! - **What is no note's** goes whole into the sequence's `notation` section:
 //!   the grid, the key, the staves as they are written, the header, the page,
 //!   the spanners, whose two ends are named by event id, and what is written
-//!   at a point (`controls`), named the same way. `items` there says which
+//!   at a point (`controls`), named the same way. `ties` says the values a
+//!   tied chain is written in, `[event, [value...]]`. `items` says which
 //!   item of the sheet each event came from, since a chord's events share
 //!   one, and `marks` what a note carries that no notation key says. It is
 //!   what makes the way back exact (`super::transcription`).
@@ -54,8 +55,9 @@
 //!
 //! A tie is one sound, as the interpreter reads it: the chain is one event,
 //! whose `value` is the chain's whole written length -- two tied quarters
-//! render as a half, which is what they sound and what a page written back
-//! from the event shows. A tie holds the pitches two items share, so in a
+//! render as a half, which is what they sound. How the chain is written is the
+//! section's (`ties`), so a page read back from the event ties the two again;
+//! an event given another length is written as that one. A tie holds the pitches two items share, so in a
 //! chord the chain is each pitch's own: a note held under a moving one is one
 //! event however many items it is tied across.
 
@@ -98,18 +100,18 @@ fn item_of(sheet: &Sheet, id: u64) -> Option<(&[Item], usize)> {
         })
 }
 
-/// The written value of the sound `pitch` starts at `items[at]`: its own, and
+/// The written values of the sound `pitch` starts at `items[at]`: its own, and
 /// that of every item a tie holds it into -- the chain the interpreter reads
 /// as one, pitch by pitch. `held` is every `(item, pitch)` a chain already
 /// took, so of two notes of one pitch in a chord only one goes on, as the
 /// interpreter plays them.
-fn tied_value(
+fn tied_values(
     items: &[Item],
     at: usize,
     pitch: &Pitch,
     held: &mut std::collections::BTreeSet<(u64, usize)>,
-) -> Ratio {
-    let mut value = items[at].dur();
+) -> Vec<Ratio> {
+    let mut values = vec![items[at].dur()];
     let mut last = at;
     while let Some(next) = items.get(last + 1) {
         if !items[last].holds(next, pitch) {
@@ -124,10 +126,10 @@ fn tied_value(
             break;
         };
         held.insert((next.id(), j));
-        value = value + next.dur();
+        values.push(next.dur());
         last += 1;
     }
-    value
+    values
 }
 
 /// **The sequence `sheet` plays as**: [`render`] under the default
@@ -159,6 +161,7 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     let mut held = std::collections::BTreeSet::new();
     let mut first_event: BTreeMap<u64, u64> = BTreeMap::new();
     let mut items: Vec<Value> = Vec::new();
+    let mut ties: Vec<Value> = Vec::new();
     let mut events: Vec<Event> = Vec::new();
     for (index, note) in notes.iter().enumerate() {
         let id = index as u64 + 1;
@@ -185,18 +188,22 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
                 .enumerate()
                 .find(|(i, pitch)| !used[*i] && pitch.midi() == note.pitch);
             // the value of what it sounds: its pitch's chain, else the first
-            let value = match written {
+            let values = match written {
                 Some((i, pitch)) => {
                     used[i] = true;
                     keys.insert("pitches".into(), json!([pitch]));
-                    tied_value(voice, at, pitch, &mut held)
+                    tied_values(voice, at, pitch, &mut held)
                 }
-                None => item
-                    .pitches()
-                    .first()
-                    .map_or(item.dur(), |pitch| tied_value(voice, at, pitch, &mut held)),
+                None => item.pitches().first().map_or_else(
+                    || vec![item.dur()],
+                    |pitch| tied_values(voice, at, pitch, &mut held),
+                ),
             };
+            let value = values.iter().fold(Ratio::ZERO, |sum, value| sum + *value);
             keys.insert("value".into(), json!(value));
+            if values.len() > 1 {
+                ties.push(json!([id, values]));
+            }
         }
         let marks = &note.marks;
         if !marks.articulations.is_empty() {
@@ -319,6 +326,9 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
         .collect();
     if !marks.is_empty() {
         notation.insert("marks".into(), Value::Array(marks));
+    }
+    if !ties.is_empty() {
+        notation.insert("ties".into(), Value::Array(ties));
     }
     if !sheet.header.is_empty() {
         notation.insert("header".into(), json!(sheet.header));

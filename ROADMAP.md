@@ -112,19 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **An undo writes a dynamic nobody wrote**. After an undo the page is read
-  again from the sequence, and a note comes with an mf: the accent its place in
-  the bar gives is stored in `amp`, and `levels_read`
-  (`clausters-document/src/events/transcription.rs`) reads it back as a
-  dynamic. **Test:** over a sequence, the page after an edit and the page read
-  again from the sequence are one page.
-
-- ⬜ **A tie is lost by undo and redo**. Two tied notes are stored as one event
-  of the whole length, by the rule of `clausters-document/src/events/score.rs`,
-  while the page that made the tie goes on showing its own two; an undo and a
-  redo read the page again and it shows one longer note. The sound is the same.
-  **Test:** the one of "An undo writes a dynamic nobody wrote".
-
 ### They keep something from being used
 
 - ⬜ **A take drawn in no window holds back every waveform after it**. A
