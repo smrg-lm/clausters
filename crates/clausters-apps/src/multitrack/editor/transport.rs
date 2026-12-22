@@ -11,7 +11,11 @@ use super::*;
 #[serde(tag = "verb", rename_all = "camelCase")]
 pub enum TransportVerb {
     /// Play, or pause where it stands -- whichever the transport is not doing.
-    Toggle,
+    /// A play is the space bar's pass.
+    Toggle {
+        /// Whether the loop switch is on.
+        looping: bool,
+    },
     /// **The space bar**: play, or -- when it is rolling -- stop and go back
     /// to the mark, so the play cursor lands on the position cursor again. A
     /// play is the audio editor's pass: from the time range a sweep left to its
@@ -100,7 +104,9 @@ impl MultitrackEditor {
         Outcome {
             turn: Kind::Route,
             version,
-            transport: Some(TransportVerb::Toggle),
+            transport: Some(TransportVerb::Toggle {
+                looping: self.looping,
+            }),
             ..Outcome::default()
         }
     }

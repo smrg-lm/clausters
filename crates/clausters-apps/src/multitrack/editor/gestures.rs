@@ -65,7 +65,9 @@ impl MultitrackEditor {
         // **The menu's pause and stop**, the transport row's two buttons by
         // their verbs
         if self.window.map(i64::from) == Some(widget) && tag == PAUSE_VERB {
-            out.transport = Some(TransportVerb::Toggle);
+            out.transport = Some(TransportVerb::Toggle {
+                looping: self.looping,
+            });
             return (None, Vec::new());
         }
         if self.window.map(i64::from) == Some(widget) && tag == STOP_VERB {
@@ -273,7 +275,9 @@ impl MultitrackEditor {
                 return (None, self.rewound(out));
             }
             if id == controls.play {
-                out.transport = Some(TransportVerb::Toggle);
+                out.transport = Some(TransportVerb::Toggle {
+                    looping: self.looping,
+                });
                 return (None, Vec::new());
             }
             if id == controls.stop {

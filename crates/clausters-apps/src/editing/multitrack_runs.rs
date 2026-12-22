@@ -1134,7 +1134,9 @@ impl Editing {
         let stops = matches!(
             outcome.transport,
             Some(
-                TransportVerb::Toggle | TransportVerb::PlayStop { .. } | TransportVerb::Stop { .. }
+                TransportVerb::Toggle { .. }
+                    | TransportVerb::PlayStop { .. }
+                    | TransportVerb::Stop { .. }
             )
         );
         if stops {
@@ -1162,13 +1164,12 @@ impl Editing {
             tracks.playback.place(frame, view);
         }
         match outcome.transport {
-            Some(TransportVerb::Toggle) => {
+            Some(TransportVerb::Toggle { looping }) => {
                 if self.multitrack_rolling(tracks) {
                     tracks.playback.pause();
                 } else if tracks.playback.paused() {
                     tracks.playback.resume();
                 } else {
-                    let looping = tracks.playback.looping();
                     tracks.playback.play(looping, view);
                 }
             }

@@ -114,13 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **Play over a range loops with the key and plays once with the button**.
-  With the loop on, Space repeats and the Play button stops after one pass. The
-  button's `Toggle` (`clausters-apps/src/editing/multitrack_runs.rs`) reads the
-  loop of the last pass, and `set_pass` ignores the switch while stopped.
-  **Test:** the loop turned on while stopped, then `Toggle`, is a pass that
-  loops.
-
 - ⬜ **Freeze is refused in a track's menu while no box is held**. The header's
   Freeze and Unfreeze are grey with nothing held, and with a box held they read
   that box's track rather than the one under the pointer. `freeze:<track>`

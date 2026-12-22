@@ -1442,7 +1442,10 @@ fn the_buttons_are_the_transport_verbs() {
     let mut ed = with_controls();
     ed.set_cursor(3.0);
     let play = ed.event(&event(51, 7, 1, "click", vec![]), 1);
-    assert_eq!(play.transport, Some(TransportVerb::Toggle));
+    assert_eq!(
+        play.transport,
+        Some(TransportVerb::Toggle { looping: false })
+    );
     assert!(matches!(play.answer, Some(Answer::Ack { seq: 7, .. })));
     let stop = ed.event(&event(52, 8, 1, "click", vec![]), 1);
     assert_eq!(stop.transport, Some(TransportVerb::Stop { mark: 3.0 }));
@@ -1464,7 +1467,7 @@ fn the_menu_s_entries_are_the_window_s_verbs() {
     let menu = |verb: &str| event(39, 5, 1, crate::turn::MENU, vec![json!(verb)]);
     assert_eq!(
         ed.event(&menu("pause"), 1).transport,
-        Some(TransportVerb::Toggle)
+        Some(TransportVerb::Toggle { looping: false })
     );
     assert_eq!(
         ed.event(&menu("stop"), 1).transport,
@@ -1618,6 +1621,30 @@ fn rewind_puts_the_mark_at_the_top() {
 
 /// **The space bar is the window's play/stop**, whatever is under the
 /// pointer, and a stop goes back to the position cursor.
+/// **A track's own menu offers its freeze whatever is held**: the Process
+/// menu's needs a box, and the entry that names a track does not.
+#[test]
+fn a_track_s_freeze_asks_for_no_box() {
+    let ed = editor();
+    let actions = ed.actions(false, false, None);
+    assert!(!actions["freeze"].enabled, "nothing is held");
+    for verb in ["freeze:", "unfreeze:"] {
+        assert!(actions[verb].enabled, "{verb}");
+    }
+}
+
+/// **The Play button plays the pass the space bar does**: with the loop
+/// turned on while stopped, one that loops.
+#[test]
+fn the_play_button_reads_the_loop_switch() {
+    let mut ed = editor();
+    ed.event(&event(39, 1, 1, LOOP_KEY, vec![json!(1)]), 1);
+    let looped = Some(TransportVerb::Toggle { looping: true });
+    assert_eq!(ed.toggle(1).transport, looped);
+    let picked = ed.event(&event(39, 2, 1, PAUSE_VERB, vec![]), 1);
+    assert_eq!(picked.transport, looped);
+}
+
 #[test]
 fn the_space_bar_plays_and_stops() {
     let mut ed = editor();
