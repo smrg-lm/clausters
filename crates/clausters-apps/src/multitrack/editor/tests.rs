@@ -705,6 +705,41 @@ fn the_region_verbs_act_on_the_boxes_held() {
     assert!(!lane[0].reverse, "box 12 is linked to nothing");
 }
 
+/// **A member moved by a hand is answered with where the others went**: the
+/// hand drew one box, the group moved whole, and a window that kept the
+/// others where they were would put them back with its next report.
+#[test]
+fn a_member_moved_by_a_hand_answers_where_its_group_went() {
+    let mut ed = editor();
+    ed.event(
+        &event(40, 1, 1, "marked", vec![json!("12"), json!("22")]),
+        1,
+    );
+    menu(&mut ed, "group", 2);
+    let moved = boxes(&[("12", "10", 1.0), ("13", "10", 4.0), ("22", "20", 0.0)]);
+    let out = ed.event(&event(40, 3, 1, "clips", moved), 1);
+    let clips = |out: &Outcome| match &out.answer {
+        Some(Answer::Push { corrections, .. }) => corrections
+            .iter()
+            .find(|c| c.widget == 40)
+            .and_then(|c| c.props.get("clips").cloned()),
+        _ => None,
+    };
+    let told = clips(&out).expect("the boxes restated");
+    let told: Vec<Value> = told.as_array().expect("a flat list").clone();
+    // the next edit, reported from what the window was told
+    let at = |ed: &MultitrackEditor, track: usize| {
+        ed.multitrack().tracks[track].take_lanes[0].regions[0].position
+    };
+    assert_eq!((at(&ed, 0), at(&ed, 1)), (Second(1.0), Second(1.0)));
+    let mut next = told;
+    let row = next.iter().position(|v| *v == json!("13")).unwrap();
+    next[row + 2] = json!(6.0 * SR);
+    let out = ed.event(&event(40, 4, 1, "clips", next), 2);
+    assert_eq!((at(&ed, 0), at(&ed, 1)), (Second(1.0), Second(1.0)));
+    assert!(clips(&out).is_none(), "a box moved alone is not said again");
+}
+
 /// **A box moved while automation follows carries its track's curve
 /// under it**; without, the curve stays.
 #[test]

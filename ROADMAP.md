@@ -112,15 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **A group dragged without being held first is put back by the next edit**.
-  Dragging a box of a group that is not selected moves the whole group in the
-  document and that one box in the window; the next edit of any box writes the
-  window's old places back, and a file saved after it has lost the move. The
-  group follows in `clausters-document/src/multitrack/picture.rs`, and the
-  answer to the hand leaves the followers out: `clips` is not among the props
-  of `DERIVED` (`clausters-apps/src/multitrack/editor/landing.rs`). **Test:** a
-  `clips` report that moves one member is answered with the others' places.
-
 - ⬜ **Inserting a measure beside a change of meter moves the music across the
   barlines**. Insert Before on the first bar of a score in 3/4, or on a bar
   that carries a change, and Insert After on the bar before one.

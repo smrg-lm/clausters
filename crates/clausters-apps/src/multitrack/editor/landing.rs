@@ -372,6 +372,31 @@ impl MultitrackEditor {
         }
     }
 
+    /// `corrections` with every box where the multitrack holds it, unless the
+    /// whole picture is said after this turn (see
+    /// [`moved_since`](Self::moved_since)).
+    pub(super) fn restate_boxes(&self, corrections: &mut Vec<Correction>) {
+        let Some(id) = self.widget.map(i64::from) else {
+            return;
+        };
+        if self.told.as_ref().is_some_and(|told| *told != self.names()) {
+            return;
+        }
+        let boxes = self.over_sources(|multitrack, look, lanes| {
+            projection::said(multitrack, look, lanes, &["clips"])
+        });
+        match corrections.iter_mut().find(|c| c.widget == id) {
+            Some(Correction {
+                props: Value::Object(props),
+                ..
+            }) => props.extend(boxes),
+            _ => corrections.push(Correction {
+                widget: id,
+                props: Value::Object(boxes),
+            }),
+        }
+    }
+
     /// What the props `names` say of `tracks`.
     fn traces(
         &self,

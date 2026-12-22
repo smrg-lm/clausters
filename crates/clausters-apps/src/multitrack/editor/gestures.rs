@@ -525,7 +525,29 @@ impl MultitrackEditor {
         self.exclusive_solo(&mut payloads);
         // and the quick link's mix
         self.quick_mix(&mut payloads);
-        self.landed(payloads, label, Drawn::Hand, out)
+        let (why, mut corrections) = self.landed(payloads, label, Drawn::Hand, out);
+        // **The boxes the owner put elsewhere than the hand drew them**: the
+        // others of a group moved by one of its members, a box cut away
+        // behind another. The window reports every box it draws, so one it
+        // was not told of would go back with the next edit.
+        if tag == "clips" && why.is_none() && !self.draws_as_reported(values) {
+            self.restate_boxes(&mut corrections);
+        }
+        (why, corrections)
+    }
+
+    /// Whether the multitrack holds its boxes as a report of `clips` says:
+    /// the report read again changes nothing.
+    fn draws_as_reported(&self, values: &[Value]) -> bool {
+        let table = self.sources_table();
+        let look = Look {
+            rate: self.rate,
+            sources: &table,
+            policies: Default::default(),
+        };
+        projection::intake(&self.multitrack(), "clips", values, &look)
+            .payloads
+            .is_empty()
     }
 }
 
