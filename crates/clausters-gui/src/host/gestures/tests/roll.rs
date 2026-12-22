@@ -51,6 +51,28 @@ fn a_roll_s_notes_sweep_no_range_and_a_ctrl_click_toggles_a_note() {
     );
 }
 
+/// **Zoom to Fit shows the notes**: over the whole range of keys, the
+/// vertical goes to where they are, and not to every key there is.
+#[test]
+fn fitting_a_roll_s_view_shows_its_notes() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":90,"type":"notes","min":0.0,"max":127.0,
+             "notes":[0.0,400.0,60.0,100,0, 6000.0,400.0,72.0,100,0]}]}"#,
+    );
+    host.set_timeline_total(90, 10000);
+    let mut g = Gestures::default();
+    g.reset_timelines(&mut host, &GestureCtx::new(1, 800, 400));
+    let editor = host
+        .widget_kind(1, 90)
+        .and_then(WidgetKind::editor)
+        .unwrap();
+    let (low, len) = editor.y_view();
+    let (low, high) = (low * 127.0, (low + len) * 127.0);
+    assert!(low < 60.0 && high > 72.0, "{low} {high}");
+    assert!(high - low < 36.0, "{low} {high}");
+}
+
 /// **Ctrl+V pastes at the cursor**, which is the one the click placed -- not at
 /// a step position of the roll's own, which only step entry ever moved.
 #[test]

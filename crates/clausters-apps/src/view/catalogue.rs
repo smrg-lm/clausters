@@ -281,16 +281,32 @@ pub fn pianoroll(roll: &Roll) -> Map<String, Value> {
 /// fallback is the whole answer.
 #[must_use]
 pub fn pitch_window(notes: &[f64]) -> (f64, f64) {
-    let pitches: Vec<f64> = notes
-        .as_chunks::<5>()
-        .0
-        .iter()
-        .map(|note| note[2])
-        .collect();
-    let Some(low) = pitches.iter().copied().reduce(f64::min) else {
+    pitches_window(notes.as_chunks::<5>().0.iter().map(|note| note[2]))
+}
+
+/// **The slice of the range `floor..ceiling` that shows `pitches`**, as the
+/// start and the length of an axis' window: [`pitch_window`] over a range the
+/// view goes on scrolling through. What a roll opens on, and what fitting its
+/// view goes back to.
+#[must_use]
+pub fn pitch_span(
+    pitches: impl IntoIterator<Item = f64>,
+    (floor, ceiling): (f64, f64),
+) -> (f64, f64) {
+    let span = (ceiling - floor).max(1.0);
+    let (low, high) = pitches_window(pitches);
+    let (low, high) = (low.clamp(floor, ceiling), high.clamp(floor, ceiling));
+    ((low - floor) / span, ((high - low) / span).max(1.0 / span))
+}
+
+fn pitches_window(pitches: impl IntoIterator<Item = f64>) -> (f64, f64) {
+    let ends = pitches.into_iter().fold(None, |ends, pitch| {
+        let (low, high) = ends.unwrap_or((pitch, pitch));
+        Some((pitch.min(low), pitch.max(high)))
+    });
+    let Some((low, high)) = ends else {
         return (PITCH_FLOOR, PITCH_CEIL);
     };
-    let high = pitches.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     (
         (low - PITCH_PAD).min(PITCH_CEIL),
         (high + PITCH_PAD).max(PITCH_FLOOR),

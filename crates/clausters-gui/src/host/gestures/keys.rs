@@ -1065,8 +1065,14 @@ impl Gestures {
             let roots = host.reset_timeline(id);
             redraw_all(&mut out, &roots);
             emit_view(host, &mut out, def_id, id);
-            // The reset also restores the full vertical axis (and reports it).
-            set_y_view(host, &mut out, def_id, id, 0.0, 1.0);
+            // The reset also restores the vertical (and reports it): all of
+            // it, or what shows the contents where the element says which.
+            let (start, len) = host
+                .widget_kind(def_id, id)
+                .and_then(crate::host::widget::WidgetKind::as_element)
+                .and_then(|element| element.fitted_y())
+                .unwrap_or((0.0, 1.0));
+            set_y_view(host, &mut out, def_id, id, start, len);
         }
         // **and a view's stacked rows fit the height it is drawn in**: the
         // vertical of a multitrack is its tracks, not an amplitude

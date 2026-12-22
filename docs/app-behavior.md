@@ -645,7 +645,9 @@ code that keeps it lives.
   what it shows inside: a multitrack spans its boxes, and a box's take,
   whole, does not lengthen it (`Host::set_take_total` keeps the extent an
   element states). A view whose vertical is its rows fits them to the
-  height it is drawn in (`Element::fit_rows`). *(Found 2026-12-10: each
+  height it is drawn in (`Element::fit_rows`), and one whose range is far
+  wider than what it holds (a roll's keys) goes to what shows it, as it
+  opens (`Element::fitted_y`). *(Found 2026-12-10: each
   box's source registered as the multitrack's extent, and Zoom to Fit
   showed three times the boxes' length and left the tracks as tall as
   they were.)*

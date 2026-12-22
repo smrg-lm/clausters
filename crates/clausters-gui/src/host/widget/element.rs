@@ -2644,6 +2644,14 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **The window of its vertical that shows what it holds**, as a start
+    /// and a length of the whole range: what Zoom to Fit goes to on a view
+    /// whose range is far wider than its contents (a roll's keys). `None`
+    /// for one whose whole range is what there is to see.
+    fn fitted_y(&self) -> Option<(f64, f64)> {
+        None
+    }
+
     /// **What the point under the pointer is, said**: a short line the
     /// status band shows beside its history while the pointer is over the
     /// element (a roll's note, its pitch, velocity and channel), or `None`.

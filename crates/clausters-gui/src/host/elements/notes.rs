@@ -1829,6 +1829,14 @@ impl Element for Notes {
         self.reading_at(ctx)
     }
 
+    /// The pitches of its notes with some air, as an application opens it.
+    fn fitted_y(&self) -> Option<(f64, f64)> {
+        Some(clausters_apps::view::catalogue::pitch_span(
+            self.notes.iter().map(|note| f64::from(note.pitch)),
+            (f64::from(self.min), f64::from(self.max)),
+        ))
+    }
+
     fn take_marks(&mut self) -> Vec<Vec<OscType>> {
         if !self.tell_marks || !self.ids {
             return Vec::new();

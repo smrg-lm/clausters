@@ -114,11 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **Reset of the view on the roll hides its notes**. `R` sets the vertical
-  back to its whole range and the notes leave the window. `reset_timelines`
-  (`clausters-gui/src/host/gestures/keys.rs`) fits the rows of the multitrack
-  alone. **Test:** after `R` on a roll its notes are in view.
-
 - ⬜ **A press on a toolbar's choice keeps the arrow keys**. After an accidental
   or a note value is pressed in the score editor's toolbar, the arrows change
   the choice and not the page. `press_takes_focus`

@@ -222,24 +222,18 @@ fn y_axis(props: &mut Map<String, Value>, notes: &[f64], domain: &YDomain) {
             value
         }
     };
-    let (floor, ceiling) = (row(domain.min), row(domain.max));
-    let span = (ceiling - floor).max(1.0);
-    let pitches: Vec<f64> = notes
-        .as_chunks::<5>()
-        .0
-        .iter()
-        .flat_map(|n| [n[0], n[1], row(n[2]), n[3], n[4]])
-        .collect();
-    let (low, high) = catalogue::pitch_window(&pitches);
-    let (low, high) = (low.clamp(floor, ceiling), high.clamp(floor, ceiling));
+    let (start, len) = catalogue::pitch_span(
+        notes.as_chunks::<5>().0.iter().map(|n| row(n[2])),
+        (row(domain.min), row(domain.max)),
+    );
     let mut y = Map::new();
     if hz {
         y.insert("unit".into(), json!("hz"));
     }
     y.insert("min".into(), json!(domain.min));
     y.insert("max".into(), json!(domain.max));
-    y.insert("start".into(), json!((low - floor) / span));
-    y.insert("len".into(), json!(((high - low) / span).max(1.0 / span)));
+    y.insert("start".into(), json!(start));
+    y.insert("len".into(), json!(len));
     if let Some(axes) = props
         .entry("axes")
         .or_insert_with(|| json!({}))
