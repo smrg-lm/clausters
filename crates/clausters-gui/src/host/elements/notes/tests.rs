@@ -268,7 +268,7 @@ fn a_velocity_bar_is_dragged_and_a_ramp_drawn_across_the_lane() {
     assert!(r.shown_rows().is_empty(), "the lane is the velocities");
     let xs = [0.0, 250.0, 650.0].map(|t| x_of(&r, &m, t, 1000.0));
     let x = |t: f64| xs[[0.0, 250.0, 650.0].iter().position(|w| *w == t).unwrap()];
-    let y_of_velocity = |v: f64| f64::from(body.y) + (1.0 - v / 127.0) * f64::from(body.h);
+    let y_of_velocity = |v: f64| velocity_y(body, &m, v);
     // a bar: pressed where it is and dragged to the top
     let press = (x(0.0), y_of_velocity(64.0));
     assert!(matches!(r.press(press, &input), Claim::Take(_)));
@@ -312,6 +312,95 @@ fn a_velocity_bar_is_dragged_and_a_ramp_drawn_across_the_lane() {
         .unwrap()
         .into_messages();
     assert_eq!(named[0][1], OscType::String("9".into()));
+}
+
+/// The height velocity `v` is drawn at in the lane `body`: its range laid a
+/// point's radius in from its edges, as every curve's is.
+fn velocity_y(body: Rect, m: &Metrics, v: f64) -> f64 {
+    let pad = f64::from(m.point_radius);
+    f64::from(body.y) + pad + (1.0 - v / 127.0) * (f64::from(body.h) - 2.0 * pad)
+}
+
+/// **The velocities are a curve, and a point of it is every note that starts
+/// there at that velocity**: a chord struck at one velocity is dragged as one
+/// point, a louder note of it alone, and a press off every point is a ramp,
+/// close to a note's start or not. Drawn as bars, a press up a note's column
+/// takes it.
+#[test]
+fn a_point_of_the_velocity_curve_is_a_chord_s() {
+    let m = Metrics::default();
+    let json = r#"{"notes":[0.0,100.0,60.0,64,0, 300.0,100.0,60.0,50,0, 300.0,100.0,64.0,50,0,
+                300.0,100.0,67.0,100,0],
+                "min":48,"max":72,"lane":"velocity","note_ids":[1,2,3,4],"joins":[]}"#;
+    let mut r = roll(json);
+    let input = input(&m, rect(), axis(1000.0));
+    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let x = x_of(&r, &m, 300.0, 1000.0);
+    let at = |v: f64| (x, velocity_y(body, &m, v));
+    let velocities = |r: &Notes| r.notes.iter().map(|n| n.velocity).collect::<Vec<_>>();
+    r.press(at(50.0), &input);
+    r.drag(at(80.0), &input);
+    assert_eq!(velocities(&r), [64, 80, 80, 100], "the chord's point");
+    assert_eq!(r.release(at(80.0), true, &input).into_messages().len(), 1);
+    r.press(at(100.0), &input);
+    r.drag(at(110.0), &input);
+    assert_eq!(velocities(&r), [64, 80, 80, 110], "the louder note alone");
+    r.release(at(110.0), true, &input);
+    assert!(matches!(r.press(at(20.0), &input), Claim::Take(_)));
+    assert!(matches!(r.drag, Some(Drag::Ramp { .. })), "off every point");
+    r.release(at(20.0), true, &input);
+    let mut bars = roll(json);
+    assert!(bars.set("velocities", &Value::from("bars")));
+    bars.press(at(20.0), &input);
+    assert!(
+        matches!(bars.drag, Some(Drag::Bars { .. })),
+        "up its column"
+    );
+}
+
+/// **The divider over the lane sizes it**, as a panel's does: the lane takes
+/// what the plane gives, neither goes under a least height, the height is the
+/// hand's whatever the roll's is, and it is said once, at the release, as the
+/// view's and not an edit of the notes.
+#[test]
+fn the_divider_over_the_lane_sizes_it() {
+    let m = Metrics::default();
+    let mut r = roll(
+        r#"{"notes":[0.0,100.0,60.0,64,0],"min":48,"max":72,"lane":"velocity",
+            "lane_tabs":["velocity","velocity"],"note_ids":[1],"joins":[]}"#,
+    );
+    let kw = pianoroll::KEYBOARD_W;
+    let input = input(&m, rect(), axis(1000.0));
+    let lane = |r: &Notes| r.velocity_rects(rect(), kw, &m).unwrap().1.h;
+    let plane = |r: &Notes| r.regions(rect(), kw, &m).grid.h;
+    let (was, over) = (lane(&r), plane(&r));
+    let divider = r.divider_rect(rect(), kw, &m).unwrap();
+    let from = (200.0, f64::from(divider.y));
+    assert_eq!(r.pointer(from, &input), Some(Pointer::RowResize));
+    assert!(matches!(r.press(from, &input), Claim::Take(_)));
+    r.drag((200.0, from.1 - 40.0), &input);
+    assert!((lane(&r) - was - 40.0).abs() < 0.5, "taller by the travel");
+    assert!((over - plane(&r) - 40.0).abs() < 0.5, "from the plane");
+    let said = r
+        .release((200.0, from.1 - 40.0), true, &input)
+        .into_messages();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0][0], OscType::String("lane_height".into()));
+    // a taller roll gives its room to the plane
+    let taller = Rect::new(0.0, 0.0, 500.0, 600.0);
+    let kept = r.velocity_rects(taller, kw, &m).unwrap().1.h;
+    assert!((kept - lane(&r)).abs() < 0.5);
+    // to either end, both are left
+    for to in [-1000.0, 1000.0] {
+        let from = (200.0, f64::from(r.divider_rect(rect(), kw, &m).unwrap().y));
+        r.press(from, &input);
+        r.drag((200.0, to), &input);
+        r.release((200.0, to), true, &input);
+        assert!(lane(&r) >= 2.0 * m.control_h - 0.5, "{}", lane(&r));
+        assert!(plane(&r) >= 2.0 * m.control_h - 0.5, "{}", plane(&r));
+    }
+    assert!(r.set("lane_height", &Value::from(0)));
+    assert!((lane(&r) - was).abs() < 0.5, "its share again");
 }
 
 /// **The lane's tabs sit right over the lane**: the plane gives up their
@@ -383,7 +472,7 @@ fn the_pencil_draws_velocities_where_it_crosses_them() {
     let input = input(&m, rect(), axis(1000.0));
     let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
     let x = |t: f64| x_of(&probe, &m, t, 1000.0);
-    let y = |v: f64| f64::from(body.y) + (1.0 - v / 127.0) * f64::from(body.h);
+    let y = |v: f64| velocity_y(body, &m, v);
     let (start, end) = (x(-0.0) - 2.0, x(700.0));
     assert!(matches!(
         r.press((start.max(f64::from(body.x)), y(20.0)), &input),

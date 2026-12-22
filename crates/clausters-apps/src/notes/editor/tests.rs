@@ -1319,6 +1319,16 @@ fn the_display_panel_sets_how_the_roll_draws_and_records_nothing() {
     let out = e.event(&report(ids("display:slurs"), json!(4)), 1);
     let told = serde_json::to_string(&out.answer).unwrap();
     assert!(told.contains("\"slur_style\":\"band\""), "{told}");
+    // the lane under the roll: its velocities as bars, and the height its
+    // divider was left at, which the panel shows
+    assert!(told.contains("\"velocities\":\"curve\""), "{told}");
+    let out = e.event(&report(ids("display:velocities"), json!(1)), 1);
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("\"velocities\":\"bars\""), "{told}");
+    let out = e.event(&gesture("lane_height", vec![json!(180.4)]), 1);
+    assert!(out.record.is_none(), "the view's, no entry");
+    let told = serde_json::to_string(&out.answer).unwrap();
+    assert!(told.contains("\"lane_height\":180.0"), "{told}");
     // the velocity taken off the tabs leaves no lane drawn
     e.event(&gesture("curve_cc1", vec![]), 1);
     let out = e.event(&report(ids("display:lane:0"), json!(0)), 2);

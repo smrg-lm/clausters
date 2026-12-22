@@ -122,6 +122,11 @@ pub struct Notes {
     /// label` pairs): drawn as a row of tabs right over the lane, a press on
     /// one asking the owner to show it. Empty for none.
     lane_tabs: Vec<(String, String)>,
+    /// **How tall the lane is**, in logical pixels, where a hand or the owner
+    /// said (`lane_height`); without it, its share of the roll.
+    lane_height: Option<f32>,
+    /// How the velocities' lane is drawn (`velocities`).
+    velocities: curves::Velocities,
     /// **What a plain press on the grid does** (`tool`).
     tool: Tool,
     /// The notes' own curves, each over the note it names.
@@ -330,6 +335,9 @@ enum Drag {
     ///
     /// The bar went to where it was pressed, and the rest with it by `jump`.
     Bars { press_y: f64, jump: i32 },
+    /// **The divider over the lane**, dragged from where the lane was `height`
+    /// tall. It holds no note.
+    Lane { press_y: f64, height: f32 },
     /// **The pencil over the velocity lane**: drawn freehand, every note
     /// shown whose bar the pointer crosses between where it last was and
     /// where it is takes the height the pointer is at there; the rest keep
@@ -387,6 +395,11 @@ enum Region {
     Axis,
 }
 
+/// The `lane_height` prop: logical pixels, and 0 or less for the lane's share.
+fn lane_height(v: &Value) -> Option<f32> {
+    v.as_f64().filter(|h| *h > 0.0).map(|h| h as f32)
+}
+
 pub(super) fn build(
     props: &Map<String, Value>,
     _blobs: &[Vec<u8>],
@@ -439,6 +452,12 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
             .get("lane")
             .and_then(Value::as_str)
             .map(str::to_string),
+        lane_height: props.get("lane_height").and_then(lane_height),
+        velocities: props
+            .get("velocities")
+            .and_then(Value::as_str)
+            .map(curves::Velocities::named)
+            .unwrap_or_default(),
         lane_tabs: props
             .get("lane_tabs")
             .map(curves::parse_lane_tabs)
@@ -975,6 +994,14 @@ impl Element for Notes {
                 self.lane_tabs = curves::parse_lane_tabs(v);
                 true
             }
+            "lane_height" => {
+                self.lane_height = lane_height(v);
+                true
+            }
+            "velocities" => {
+                self.velocities = curves::Velocities::named(v.as_str().unwrap_or_default());
+                true
+            }
             "tool" => {
                 self.tool = Tool::named(v.as_str().unwrap_or_default());
                 true
@@ -1166,6 +1193,13 @@ impl Element for Notes {
         let mut out: Vec<Rect> = Vec::new();
         if was.pointer != ctx.world.cursor {
             out.extend(self.tabs_rect(ctx.rect, ctx.indent, ctx.metrics));
+            // and the divider over them, lit as the pointer comes and goes
+            let over = |at: Option<(f64, f64)>| {
+                at.is_some_and(|at| self.on_divider(at, ctx.rect, ctx.indent, ctx.metrics))
+            };
+            if over(was.pointer) != over(ctx.world.cursor) {
+                out.extend(self.divider_rect(ctx.rect, ctx.indent, ctx.metrics));
+            }
         }
         let now = Read::marks_of(ctx.time.as_ref());
         if now != was.marks() {
@@ -1388,6 +1422,9 @@ impl Element for Notes {
     /// down. The order is the press's ([`press`](Self::press)), and nothing
     /// is pressed.
     fn pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
+        if self.on_divider(at, input.rect, input.indent, input.metrics) {
+            return Some(Pointer::RowResize);
+        }
         if self
             .tabs_rect(input.rect, input.indent, input.metrics)
             .is_some_and(|r| r.contains(at.0, at.1))
@@ -1446,6 +1483,7 @@ impl Element for Notes {
                 ..
             })
             | Some(Drag::Block { .. }) => Some(Pointer::Grabbing),
+            Some(Drag::Lane { .. }) => Some(Pointer::RowResize),
             _ => None,
         }
     }
@@ -1468,6 +1506,9 @@ impl Element for Notes {
     }
 
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
+        if let Some(claim) = self.press_divider(at, input) {
+            return claim;
+        }
         if let Some(claim) = self.press_lane_tabs(at, input) {
             return claim;
         }
@@ -1534,6 +1575,10 @@ impl Element for Notes {
             Drag::Paint { last } => {
                 self.paint_velocities(last, at, input);
                 self.drag = Some(Drag::Paint { last: at });
+                return Events::none();
+            }
+            Drag::Lane { press_y, height } => {
+                self.drag_divider(press_y, height, at.1, input);
                 return Events::none();
             }
             _ => {}
@@ -1651,7 +1696,7 @@ impl Element for Notes {
                 self.drag_bars(press_y, &bars, at, input);
             }
             Drag::Ramp { from } => self.drag_ramp(from, &velocities(), at, input),
-            Drag::Erase | Drag::Paint { .. } => {}
+            Drag::Erase | Drag::Paint { .. } | Drag::Lane { .. } => {}
         }
         let places: Vec<usize> = held.iter().map(|(i, _)| *i).collect();
         self.hold.follow(&self.notes, &places);
@@ -1668,6 +1713,14 @@ impl Element for Notes {
         let Some(drag) = self.drag.take() else {
             return self.note_lost();
         };
+        // **the lane's height is the view's**: said to the owner, which keeps
+        // it for the window, and no edit of the notes
+        if let Drag::Lane { .. } = drag {
+            return Events::message(vec![
+                OscType::String("lane_height".into()),
+                OscType::Float(self.lane_height.unwrap_or(0.0)),
+            ]);
+        }
         let level = match (drag, self.hold.at(&self.notes)) {
             (Drag::Erase | Drag::Paint { .. }, _) => None,
             (_, None) => return self.note_lost(),

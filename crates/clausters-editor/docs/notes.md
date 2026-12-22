@@ -118,9 +118,17 @@ refused.
 ## The lanes and the panels
 
 Under the roll, a lane shows one thing at a time, chosen by its tabs: the
-velocities, a bar per note, or one of the sequence's curves. A bar is dragged
-to change its note (the selection's together, when it is selected), and a drag
-across the lane draws a ramp; with the pencil it draws freehand.
+velocities or one of the sequence's curves. All of them are drawn as curves.
+The velocities' passes through a point at each note's start, and each note
+takes the curve's value there; where several notes start together it passes
+through the loudest, and the others hang from it. A point is dragged to change
+the notes that start there at that velocity (the selection's together, when it
+is selected), and a drag across the lane draws a ramp; with the pencil it
+draws freehand. **View → Display settings** draws the velocities as a bar for
+each note instead.
+
+The divider over the lane is dragged to make it taller or shorter, as a
+panel's is, and the lane keeps that height as the window is resized.
 
 **View → Events and inspector** shows a [panel](applications.md#panels) beside the roll: the inspector
 of the selected notes (each value, or that it varies among them), where a
@@ -129,7 +137,8 @@ of the history), and the list of every event, its time as bar and beat. A row ch
 
 **View → Display settings** shows a panel that chooses how the roll draws what is beyond its
 boxes: the slurs, a note's marks, the line of the pitch it sounds, the notes'
-curves, and which lanes are offered. Its **Use as default** makes them what
+curves, the velocities as a curve or as bars, the lane's height (0 for its
+share of the roll), and which lanes are offered. Its **Use as default** makes them what
 new rolls start with ([Preferences](applications.md#preferences)).
 
 ## Files and playing

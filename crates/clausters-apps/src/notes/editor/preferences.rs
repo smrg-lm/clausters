@@ -23,6 +23,7 @@ pub fn sections() -> Vec<Section> {
                 "slurs" => "Slurs".to_string(),
                 "marks" => "Articulations".to_string(),
                 "marks_place" => "Articulations, where".to_string(),
+                "lane_height" => "Lane height (0: its share)".to_string(),
                 _ => row.label.clone(),
             };
             let key = format!("{DISPLAY}{}", row.key);

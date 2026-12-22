@@ -481,8 +481,11 @@ class NotesEditor(Marking, SequenceHandler):
         ``"none"``, ``"stacked"`` at its start or in a ``"row"`` along it) and
         ``marks_place`` (``"above"`` the box or ``"inside"`` it) -- the two a
         page's, drawn in notation mode alone -- ``pitch_line`` (the line
-        between the boxes), ``note_curves`` (the notes' own curves) and
-        ``hidden_lanes`` (the lanes not offered as tabs, by name)."""
+        between the boxes), ``note_curves`` (the notes' own curves),
+        ``velocities`` (their lane drawn as a ``"curve"``, as every other lane
+        is, or as ``"bars"``, one a note), ``lane_height`` (the lane's, in
+        pixels, which the divider over it sets; ``0`` for its share of the
+        roll) and ``hidden_lanes`` (the lanes not offered as tabs, by name)."""
         return dict(self._call("editing").get("display") or {})
 
     def set_display(self, **settings) -> None:
@@ -530,9 +533,6 @@ class NotesEditor(Marking, SequenceHandler):
         conversions, and open the copy themselves."""
         return self.structure.as_midi(spec, upper=upper, members=members)
 
-    @property
-    def scope(self):
-        """**What the roll shows in notation mode**: ``"system"``, every
     def to_events(self):
         """**A copy of the sequence as its performance for the server**
         (`clausters.seq.EventSequence.as_events`). The sequence the roll edits
@@ -540,6 +540,9 @@ class NotesEditor(Marking, SequenceHandler):
         conversion, and opens the copy itself."""
         return self.structure.as_events()
 
+    @property
+    def scope(self):
+        """**What the roll shows in notation mode**: ``"system"``, every
         staff; ``("part", n)``, the staves of part ``n``; or ``("staff",
         n)``. The window's, like its zoom: setting it is no edit. The View's
         Notation menu has it as Show system, Show part or Show staff."""

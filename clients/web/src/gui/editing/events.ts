@@ -597,7 +597,10 @@ export class NotesEditor extends SequenceHandler {
      * in a `"row"` along it) and `marks_place` (`"above"` the box or
      * `"inside"` it) -- the two a page's, drawn in notation mode alone --
      * `pitch_line` (the line between the boxes), `note_curves` (the notes'
-     * own curves) and `hidden_lanes` (the lanes not offered as tabs, by name).
+     * own curves), `velocities` (their lane drawn as a `"curve"`, as every other
+     * lane is, or as `"bars"`, one a note), `lane_height` (the lane's, in
+     * pixels, which the divider over it sets; `0` for its share of the roll)
+     * and `hidden_lanes` (the lanes not offered as tabs, by name).
      */
     async display(): Promise<Record<string, unknown>> {
         return { ...(((await this.coreCall("editing")).display ?? {}) as Record<string, unknown>) };
@@ -665,9 +668,6 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
-     * **What the roll shows in notation mode**: `"system"`, every staff;
-     * `["part", n]`, the staves of part `n`; or `["staff", n]`. The window's,
-    /**
      * **A copy of the sequence as its performance for the server**
      * ({@link EventSequence.asEvents}). The sequence the roll edits is not
      * changed. The window's *Convert to event sequence* is the same conversion,
@@ -677,6 +677,9 @@ export class NotesEditor extends SequenceHandler {
         return this.structure.asEvents();
     }
 
+    /**
+     * **What the roll shows in notation mode**: `"system"`, every staff;
+     * `["part", n]`, the staves of part `n`; or `["staff", n]`. The window's,
      * like its zoom: no edit.
      */
     async scope(): Promise<"system" | ["part" | "staff", number]> {

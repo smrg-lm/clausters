@@ -2,15 +2,16 @@
 //! the notes editor for its window and shown in a panel beside the roll
 //! (`crate::panels`), as the audio editor's spectrogram settings are.
 //!
-//! Five sections: the **slurs** (not drawn, or one of four drawings), the
+//! Its sections: the **slurs** (not drawn, or one of four drawings), the
 //! **articulation glyphs** (not drawn, or stacked at a note's start or in a
 //! row along it, inside its box or just above), the **pitch line** between
-//! the boxes, the **notes' own curves** and the **lanes** offered as tabs
-//! under the roll. The first two are a page's marks and draw in notation mode
+//! the boxes, the **notes' own curves**, the **lane** under the roll (its
+//! velocities drawn as a curve or as bars, its height) and the **lanes**
+//! offered as tabs over it. The first two are a page's marks and draw in notation mode
 //! alone, so in MIDI mode their widgets are disabled. All of it is view
 //! state, outside the history, and it reaches the roll as what the roll is
-//! sent: its `slur_style` and `mark_layout`, and the lines, curves and lanes
-//! it is sent or not.
+//! sent: its `slur_style`, `mark_layout`, `velocities` and `lane_height`, and
+//! the lines, curves and lanes it is sent or not.
 //!
 //! The panel's widgets are named here ([`names`]) and numbered by the caller
 //! with the dialogs', so a window composed without them has no panel, and a
@@ -56,6 +57,13 @@ pub const MARK_LAYOUTS: &[(&str, &str)] = &[
 pub const MARK_PLACES: &[(&str, &str)] =
     &[("above", "Above the note"), ("inside", "Inside the note")];
 
+/// **How the velocities are drawn in their lane**: a curve through each
+/// note's at its start, as every other lane is one, or a bar for each note.
+pub const VELOCITIES: &[(&str, &str)] = &[("curve", "Curve"), ("bars", "A bar for each note")];
+
+/// The heights a lane takes, in logical pixels, 0 for its share of the roll.
+pub const LANE_HEIGHT: (f64, f64) = (0.0, 2000.0);
+
 /// How many lanes the panel offers a switch for: the sequence's first ones.
 pub const LANE_SLOTS: usize = 16;
 
@@ -73,6 +81,11 @@ pub struct Display {
     pub pitch_line: bool,
     /// Whether the notes' own curves are drawn against their boxes.
     pub note_curves: bool,
+    /// How the velocities are drawn in their lane, by name ([`VELOCITIES`]).
+    pub velocities: String,
+    /// **How tall the lane is**, in logical pixels, which the divider over it
+    /// sets; 0 for its share of the roll.
+    pub lane_height: f64,
     /// **The lanes not offered as tabs**, by name (`velocity`, or a curve's
     /// id): a lane taken off the tabs is not drawn.
     pub hidden_lanes: Vec<String>,
@@ -86,6 +99,8 @@ impl Default for Display {
             marks_place: "above".into(),
             pitch_line: true,
             note_curves: true,
+            velocities: "curve".into(),
+            lane_height: 0.0,
             hidden_lanes: Vec::new(),
         }
     }
@@ -114,6 +129,19 @@ pub fn groups() -> Vec<Group> {
             vec![
                 Row::switch("pitch_line", "Pitch line between notes", d.pitch_line),
                 Row::switch("note_curves", "Notes' own curves", d.note_curves),
+            ],
+        ),
+        Group::new(
+            "Lane",
+            vec![
+                Row::choice("velocities", "Velocities", VELOCITIES, d.velocities),
+                Row::number(
+                    "lane_height",
+                    "Height (0: its share)",
+                    LANE_HEIGHT,
+                    10.0,
+                    d.lane_height,
+                ),
             ],
         ),
     ]
@@ -177,6 +205,16 @@ impl Display {
         }
         if let Some(on) = request.get("note_curves") {
             next.note_curves = switch(on, "the notes' curves")?;
+        }
+        if let Some(velocities) = request.get("velocities") {
+            next.velocities = named(velocities, VELOCITIES, "velocities drawing")?;
+        }
+        if let Some(height) = request.get("lane_height") {
+            let height = height
+                .as_f64()
+                .filter(|h| h.is_finite())
+                .ok_or("a lane's height is in pixels, 0 for its share")?;
+            next.lane_height = height.clamp(LANE_HEIGHT.0, LANE_HEIGHT.1).round();
         }
         if let Some(lanes) = request.get("lanes") {
             let lanes = lanes
@@ -264,7 +302,7 @@ impl Display {
     /// **The roll's props, drawn as these settings say**: what is not drawn
     /// is sent empty (the slurs, the marks, the pitch lines, the notes'
     /// curves), and how the rest is drawn rides beside it (`slur_style`,
-    /// `mark_layout`, `mark_place`).
+    /// `mark_layout`, `mark_place`, `velocities`, `lane_height`).
     pub fn apply(&self, props: &mut serde_json::Map<String, Value>) {
         let empty = |props: &mut serde_json::Map<String, Value>, key: &str| {
             if props.contains_key(key) {
@@ -290,6 +328,8 @@ impl Display {
         props.insert("slur_style".into(), json!(self.slurs));
         props.insert("mark_layout".into(), json!(self.marks));
         props.insert("mark_place".into(), json!(self.marks_place));
+        props.insert("velocities".into(), json!(self.velocities));
+        props.insert("lane_height".into(), json!(self.lane_height));
     }
 
     /// The panel's sections, each its title and its widgets.
@@ -371,6 +411,8 @@ mod tests {
         let before = d.clone();
         assert!(d.set(&json!({"slurs": "arc", "marks": "spiral"})).is_err());
         assert!(d.set(&json!({"lanes": {"9": "maybe"}})).is_err());
+        assert!(d.set(&json!({"velocities": "dots"})).is_err());
+        assert!(d.set(&json!({"lane_height": "tall"})).is_err());
         assert_eq!(d, before);
         d.set(&json!({"lanes": {"9": true}})).unwrap();
         assert!(d.shows_lane("9"));
@@ -386,12 +428,19 @@ mod tests {
         let headings: Vec<&str> = parts.iter().map(|(h, _)| h.as_str()).collect();
         assert_eq!(
             headings,
-            ["Slurs", "Articulations", "Lines and curves", "Lanes"]
+            [
+                "Slurs",
+                "Articulations",
+                "Lines and curves",
+                "Lane",
+                "Lanes"
+            ]
         );
         assert_eq!(parts[0].1[0]["index"], 1, "an arc");
         assert_eq!(parts[0].1[0]["enabled"], 0, "a page's, in MIDI mode");
-        assert_eq!(parts[3].1.len(), 2);
-        assert_eq!(parts[3].1[1]["label"], "CC 1");
+        assert_eq!(parts[3].1[0]["index"], 0, "the velocities as a curve");
+        assert_eq!(parts[4].1.len(), 2);
+        assert_eq!(parts[4].1[1]["label"], "CC 1");
         let notation = d.panel(&ids(), &lanes(), true).unwrap();
         assert_eq!(crate::panels::parts_of(&notation)[0].1[0]["enabled"], 1);
         assert_eq!(

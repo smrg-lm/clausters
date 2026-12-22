@@ -27,9 +27,11 @@ use std::collections::HashMap;
 
 use super::*;
 use crate::host::elements::curve;
+use crate::host::graphics::bpf;
 use crate::host::graphics::choice::{self, View as ChoiceView};
 use crate::host::graphics::track;
 use crate::host::pointer::Pointer;
+use crate::host::structures::points::BpfPoint;
 
 /// A curve of the sequence, as a row under the plane.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,11 +76,37 @@ pub(super) const VELOCITY: &str = "velocity";
 /// How wide a velocity bar is drawn, in pixels.
 const BAR_W: f32 = 3.0;
 
-/// The velocity the height `y` is in the lane `body`: its bottom 1, its top
-/// 127.
-fn velocity_at(y: f64, body: Rect) -> i32 {
-    let frac = 1.0 - (y - f64::from(body.y)) / f64::from(body.h.max(1.0));
-    (frac * 127.0).round().clamp(1.0, 127.0) as i32
+/// **How the velocities' lane is drawn** (`velocities`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Velocities {
+    /// **A curve, as every other lane is**: a break-point at each note's
+    /// start and the line between them. The notes hold the values, so the
+    /// curve is read only where one starts.
+    #[default]
+    Curve,
+    /// A bar at each note's start, as tall as its velocity.
+    Bars,
+}
+
+impl Velocities {
+    /// The drawing a word names, the curve for any other.
+    pub(super) fn named(name: &str) -> Self {
+        match name {
+            "bars" => Self::Bars,
+            _ => Self::Curve,
+        }
+    }
+}
+
+/// The velocity the height `y` is in a lane drawn on `ax`: 1 at least, since
+/// a note-on of 0 is a note-off.
+fn velocity_at(y: f64, ax: &bpf::Axes) -> i32 {
+    ax.value(y).round().clamp(1.0, 127.0) as i32
+}
+
+/// The least a hand leaves of the lane, and of the plane over it.
+fn least_h(m: &Metrics) -> f32 {
+    2.0 * m.control_h
 }
 
 /// The lanes offered as tabs (`lane_tabs`): flat `name label` pairs.
@@ -216,14 +244,24 @@ impl Notes {
     /// **A roll whose owner shows one lane at a time** (`lane`) gives the lane
     /// shown a share of its height, a row's or the velocities', and none
     /// when nothing is shown.
+    ///
+    /// **A height the hand gave it is the one it has** (`lane_height`, by the
+    /// divider over it), whatever the roll's own is, as a panel's: only a
+    /// roll too short for it and a plane takes it down.
     pub(super) fn rows_h(&self, height: f32, m: &Metrics) -> f32 {
-        if let Some(lane) = &self.lane {
-            let shown = lane == VELOCITY || self.rows.iter().any(|r| &r.name == lane);
-            return if shown {
-                (height * LANE_SHARE).max(0.0)
-            } else {
-                0.0
-            };
+        let shown = match &self.lane {
+            Some(lane) => lane == VELOCITY || self.rows.iter().any(|r| &r.name == lane),
+            None => !self.rows.is_empty(),
+        };
+        if !shown {
+            return 0.0;
+        }
+        if let Some(given) = self.lane_height {
+            let room = height - self.tabs_h(m) - least_h(m);
+            return (given * m.ui_scale).max(least_h(m)).min(room).max(0.0);
+        }
+        if self.lane.is_some() {
+            return (height * LANE_SHARE).max(0.0);
         }
         let want: f32 = self.rows.iter().map(|r| r.height).sum::<f32>() * m.ui_scale;
         want.min(height * MAX_ROWS_SHARE).max(0.0)
@@ -237,6 +275,87 @@ impl Notes {
             return 0.0;
         }
         choice::body_h(ChoiceView::Tabs, self.lane_tabs.len(), tab_size(m), m)
+    }
+
+    /// **The divider between the plane and what stands under it**, dragged up
+    /// and down to size the lane as a dock's sizes a panel; `None` where
+    /// nothing stands there.
+    pub(super) fn divider_rect(&self, rect: Rect, indent: f32, m: &Metrics) -> Option<Rect> {
+        let full = pianoroll::regions(rect, self.editor.strip_h(m), self.osc_markers, indent);
+        let room = self.rows_h(full.grid.h, m);
+        if room <= 0.0 {
+            return None;
+        }
+        let y = full.grid.y + full.grid.h - room - self.tabs_h(m);
+        Some(Rect::new(
+            full.keyboard.x,
+            y,
+            full.keyboard.w + full.grid.w,
+            m.divider_w,
+        ))
+    }
+
+    /// Whether `at` is on the divider, within a hand's reach of it.
+    pub(super) fn on_divider(&self, at: (f64, f64), rect: Rect, indent: f32, m: &Metrics) -> bool {
+        self.divider_rect(rect, indent, m)
+            .is_some_and(|d| divider_reach(d, m).contains(at.0, at.1))
+    }
+
+    /// The divider, lit under the pointer and in the hand as a dock's is.
+    pub(super) fn draw_divider(&self, d: &mut Draw, ctx: &Ctx) {
+        let Some(divider) = self.divider_rect(ctx.rect, ctx.indent, ctx.metrics) else {
+            return;
+        };
+        let held = matches!(self.drag, Some(Drag::Lane { .. }));
+        let over = self.drag.is_none()
+            && ctx.hovered
+            && ctx
+                .world
+                .cursor
+                .is_some_and(|at| self.on_divider(at, ctx.rect, ctx.indent, ctx.metrics));
+        let (mesh, _, theme) = d.parts();
+        let ink = if held || over {
+            theme.focus
+        } else {
+            theme.separator
+        };
+        mesh.rect(divider, ink);
+    }
+
+    /// **A press on the divider** takes it.
+    pub(super) fn press_divider(&mut self, at: (f64, f64), input: &Input) -> Option<Claim> {
+        if !self.on_divider(at, input.rect, input.indent, input.metrics) {
+            return None;
+        }
+        let height = pianoroll::regions(
+            input.rect,
+            self.editor.strip_h(input.metrics),
+            self.osc_markers,
+            input.indent,
+        )
+        .grid
+        .h;
+        self.drag = Some(Drag::Lane {
+            press_y: at.1,
+            height: self.rows_h(height, input.metrics),
+        });
+        Some(Claim::take())
+    }
+
+    /// The lane as tall as the pointer has made it, from the `height` it had
+    /// where the divider was pressed.
+    pub(super) fn drag_divider(&mut self, press_y: f64, height: f32, y: f64, input: &Input) {
+        let m = input.metrics;
+        let full = pianoroll::regions(
+            input.rect,
+            self.editor.strip_h(m),
+            self.osc_markers,
+            input.indent,
+        );
+        let wanted = (height + (press_y - y) as f32).max(least_h(m));
+        self.lane_height = Some(wanted / m.ui_scale);
+        // what it is held at, where the roll has no more room to give
+        self.lane_height = Some(self.rows_h(full.grid.h, m) / m.ui_scale);
     }
 
     /// **The tabs that choose the lane, right over it**, across the plane's
@@ -473,6 +592,7 @@ impl Notes {
         }
         self.draw_velocities(d, ctx);
         self.draw_lane_tabs(d, ctx);
+        self.draw_divider(d, ctx);
         for (name, rect, space) in
             self.curves_on_screen(ctx.rect, ctx.indent, ctx.metrics, ctx.time)
         {
@@ -551,20 +671,53 @@ impl Notes {
             .collect()
     }
 
-    /// Where note `i`'s bar stands in the lane `body`, and how tall it is.
-    fn bar_of(&self, i: usize, body: Rect, nav: &View) -> Option<Rect> {
-        let note = self.notes.get(i)?;
-        let x = pianoroll::to_x(note.start, nav, body) as f32;
-        if x < body.x - 1.0 || x > body.x + body.w + 1.0 {
-            return None;
+    /// **The axes the velocities are drawn and taken on**, whichever way they
+    /// are drawn: the lane's time, and the range of a velocity laid over it as
+    /// every curve's range is.
+    fn velocity_axes(&self, body: Rect, nav: &View, m: &Metrics) -> bpf::Axes {
+        bpf::Axes {
+            body,
+            view: *nav,
+            dom: self.span().max(nav.start + nav.len),
+            lo: 0.0,
+            hi: 127.0,
+            exp: false,
+            pad: m.point_radius,
+            frames: false,
         }
-        let h = body.h * (note.velocity.clamp(0, 127) as f32 / 127.0);
-        Some(Rect::new(x - BAR_W * 0.5, body.y + body.h - h, BAR_W, h))
     }
 
-    /// **The velocity lane**: a bar at each note's start, as tall as its
-    /// velocity, the selected ones in the selection's ink, and its value
-    /// ruler in the cell beside it.
+    /// Where note `i`'s velocity stands in the lane, when it is in view.
+    fn velocity_point(&self, i: usize, ax: &bpf::Axes) -> Option<(f32, f32)> {
+        let note = self.notes.get(i)?;
+        let x = ax.x(note.start);
+        (x >= ax.body.x - 1.0 && x <= ax.body.x + ax.body.w + 1.0)
+            .then(|| (x, ax.y(note.velocity.clamp(0, 127) as f32)))
+    }
+
+    /// **The curve the velocities make**: a point where notes start, at the
+    /// loudest of those that start together, and a straight line between.
+    fn velocity_curve(&self) -> Vec<BpfPoint> {
+        let mut points: Vec<BpfPoint> = self
+            .velocity_shown()
+            .into_iter()
+            .map(|i| BpfPoint {
+                time: self.notes[i].start,
+                value: self.notes[i].velocity as f32,
+                shape: clausters_core::math::envshape::SHAPE_LINEAR,
+                curve: 0.0,
+            })
+            .collect();
+        points.sort_by(|a, b| a.time.total_cmp(&b.time).then(b.value.total_cmp(&a.value)));
+        points.dedup_by(|later, first| later.time == first.time);
+        points
+    }
+
+    /// **The velocity lane**: the curve through each note's velocity at its
+    /// start, or a bar for each (`velocities`), the selected ones in the
+    /// selection's ink, and its value ruler in the cell beside it. Of notes
+    /// that start together the curve passes through the loudest, and the
+    /// others hang from it.
     pub(super) fn draw_velocities(&self, d: &mut Draw, ctx: &Ctx) {
         let Some((cell, body)) = self.velocity_rects(ctx.rect, ctx.indent, ctx.metrics) else {
             return;
@@ -574,17 +727,48 @@ impl Notes {
         mesh.rect(body, theme.osc_markers);
         mesh.rect(Rect::new(body.x, body.y, body.w, 1.0), theme.frame);
         value_ruler(mesh, m, theme, cell, 0.0, 127.0);
-        for i in self.velocity_shown() {
-            let Some(bar) = self.bar_of(i, body, &nav) else {
-                continue;
-            };
-            let ink = if self.selected.contains(&i) {
-                theme.cursor
-            } else {
-                theme.note_edge
-            };
-            mesh.rect(bar, ink);
-            mesh.rect(Rect::new(bar.x - 1.0, bar.y, BAR_W + 2.0, 1.0), ink);
+        let ax = self.velocity_axes(body, &nav, m);
+        let shown = self.velocity_shown();
+        let marked: std::collections::HashSet<usize> = self.selected.iter().copied().collect();
+        if self.velocities == Velocities::Bars {
+            let floor = ax.span().y + ax.span().h;
+            for i in shown {
+                let Some((x, y)) = self.velocity_point(i, &ax) else {
+                    continue;
+                };
+                let ink = if marked.contains(&i) {
+                    theme.cursor
+                } else {
+                    theme.note_edge
+                };
+                mesh.rect(Rect::new(x - BAR_W * 0.5, y, BAR_W, floor - y), ink);
+                mesh.rect(Rect::new(x - BAR_W * 0.5 - 1.0, y, BAR_W + 2.0, 1.0), ink);
+            }
+            return;
+        }
+        let points = self.velocity_curve();
+        // the points are the notes', drawn after the line with their marks
+        bpf::draw_marked(d, &ax, &points, None, None, &|_| false);
+        let (mesh, m, theme) = d.parts();
+        for on_top in [false, true] {
+            for &i in &shown {
+                if marked.contains(&i) != on_top {
+                    continue;
+                }
+                let Some((x, y)) = self.velocity_point(i, &ax) else {
+                    continue;
+                };
+                let top = ax.y(crate::host::structures::points::value_at(
+                    &points,
+                    self.notes[i].start,
+                ));
+                if y - top > 1.0 {
+                    let w = m.trace_w;
+                    mesh.rect(Rect::new(x - w * 0.5, top, w, y - top), theme.trace);
+                }
+                let ink = if on_top { theme.cursor } else { theme.point };
+                mesh.disc(x, y, m.point_radius, ink);
+            }
         }
     }
 
@@ -602,28 +786,49 @@ impl Notes {
         if !body.contains(at.0, at.1) {
             return None;
         }
-        let nav = self.view(time);
-        if let Some(i) = self.bar_under(at, body, &nav, m) {
+        let ax = self.velocity_axes(body, &self.view(time), m);
+        if let Some(i) = self.velocity_under(at, &ax, m) {
             return Some(format!("velocity  {}", self.notes[i].velocity));
         }
-        Some(format!("velocity  {}", velocity_at(at.1, body)))
+        Some(format!("velocity  {}", velocity_at(at.1, &ax)))
     }
 
-    /// The note whose bar is under `at`, the nearest one.
-    fn bar_under(&self, at: (f64, f64), body: Rect, nav: &View, m: &Metrics) -> Option<usize> {
-        let reach = f64::from(BAR_W * 0.5 + m.hit_slop);
+    /// **The note whose velocity a press at `at` takes**, the nearest one: a
+    /// bar anywhere up its column, a point of the curve where it is drawn.
+    fn velocity_under(&self, at: (f64, f64), ax: &bpf::Axes, m: &Metrics) -> Option<usize> {
+        let bars = self.velocities == Velocities::Bars;
+        let size = if bars { BAR_W * 0.5 } else { m.point_radius };
+        let reach = f64::from(size + m.hit_slop);
+        self.nearest_velocity(ax, reach, |x, y| {
+            let across = at.0 - f64::from(x);
+            if bars {
+                across.abs()
+            } else {
+                across.hypot(at.1 - f64::from(y))
+            }
+        })
+    }
+
+    /// The note shown whose velocity is the least `off` from the hand, no
+    /// farther than `reach`.
+    fn nearest_velocity(
+        &self,
+        ax: &bpf::Axes,
+        reach: f64,
+        off: impl Fn(f32, f32) -> f64,
+    ) -> Option<usize> {
         self.velocity_shown()
             .into_iter()
             .filter_map(|i| {
-                let x = pianoroll::to_x(self.notes[i].start, nav, body);
-                let off = (x - at.0).abs();
+                let (x, y) = self.velocity_point(i, ax)?;
+                let off = off(x, y);
                 (off <= reach).then_some((i, off))
             })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
     }
 
-    /// The pointer over the velocity lane: a bar is drawn up and down, and
+    /// The pointer over the velocity lane: a velocity is drawn up and down, and
     /// the pencil or a ramp is placed precisely ([`Self::press_velocity`]).
     pub(super) fn velocity_pointer(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
         let (_, body) = self.velocity_rects(input.rect, input.indent, input.metrics)?;
@@ -633,9 +838,9 @@ impl Notes {
         if !self.editable {
             return Some(Pointer::Default);
         }
-        let nav = self.view(input.time);
+        let ax = self.velocity_axes(body, &self.view(input.time), input.metrics);
         Some(
-            if self.tool != Tool::Draw && self.bar_under(at, body, &nav, input.metrics).is_some() {
+            if self.tool != Tool::Draw && self.velocity_under(at, &ax, input.metrics).is_some() {
                 Pointer::NsResize
             } else {
                 Pointer::Crosshair
@@ -688,9 +893,10 @@ impl Notes {
         self.bodies.get(&name)?.pointer(at, &sub)
     }
 
-    /// **A press in the velocity lane**: on a bar it takes that note's
-    /// velocity, or the selection's when the note is selected; anywhere else
-    /// it starts a ramp.
+    /// **A press in the velocity lane**: on a note's bar or point it takes
+    /// that velocity, or the selection's when the note is selected -- a point
+    /// being every note that starts there at that velocity, a chord's --;
+    /// anywhere else it starts a ramp.
     pub(super) fn press_velocity(&mut self, at: (f64, f64), input: &Input) -> Option<Claim> {
         let (_, body) = self.velocity_rects(input.rect, input.indent, input.metrics)?;
         if !body.contains(at.0, at.1) {
@@ -706,16 +912,29 @@ impl Notes {
             self.drag = Some(Drag::Paint { last: at });
             return Some(Claim::take());
         }
-        let nav = self.view(input.time);
-        self.drag = Some(match self.bar_under(at, body, &nav, input.metrics) {
+        let ax = self.velocity_axes(body, &self.view(input.time), input.metrics);
+        self.drag = Some(match self.velocity_under(at, &ax, input.metrics) {
             Some(i) => {
+                let bars = self.velocities == Velocities::Bars;
                 let which = if self.selected.contains(&i) {
                     self.selected.clone()
-                } else {
+                } else if bars {
                     vec![i]
+                } else {
+                    let (start, velocity) = (self.notes[i].start, self.notes[i].velocity);
+                    let mut one = self.velocity_shown();
+                    one.retain(|j| {
+                        self.notes[*j].start == start && self.notes[*j].velocity == velocity
+                    });
+                    one
                 };
-                // the bar goes to where it was pressed, and the rest with it
-                let jump = velocity_at(at.1, body) - self.notes[i].velocity;
+                // a bar goes to where it was pressed, and the rest with it; a
+                // point is pressed where it is
+                let jump = if bars {
+                    velocity_at(at.1, &ax) - self.notes[i].velocity
+                } else {
+                    0
+                };
                 self.hold.take(&self.notes, &which);
                 for &j in &which {
                     self.notes[j].velocity = (self.notes[j].velocity + jump).clamp(1, 127);
@@ -745,7 +964,8 @@ impl Notes {
         let Some((_, body)) = self.velocity_rects(input.rect, input.indent, input.metrics) else {
             return;
         };
-        let dv = ((press_y - at.1) / f64::from(body.h.max(1.0)) * 127.0).round() as i32;
+        let ax = self.velocity_axes(body, &self.view(input.time), input.metrics);
+        let dv = ((press_y - at.1) / f64::from(ax.span().h.max(1.0)) * 127.0).round() as i32;
         for (i, v) in orig {
             if let Some(n) = self.notes.get_mut(*i) {
                 n.velocity = (v + dv).clamp(1, 127);
@@ -766,8 +986,9 @@ impl Notes {
             return;
         };
         let nav = self.view(input.time);
+        let ax = self.velocity_axes(body, &nav, input.metrics);
         let (x0, x1) = (from.0.min(at.0), from.0.max(at.0));
-        let (v0, v1) = (velocity_at(from.1, body), velocity_at(at.1, body));
+        let (v0, v1) = (velocity_at(from.1, &ax), velocity_at(at.1, &ax));
         for (i, v) in orig {
             let x = pianoroll::to_x(self.notes[*i].start, &nav, body);
             let along = if (at.0 - from.0).abs() < 1e-9 {
@@ -786,16 +1007,19 @@ impl Notes {
     }
 
     /// **The pencil's stroke from `from` to `to` over the velocity lane**:
-    /// every note shown whose bar stands between the two takes the height the
-    /// stroke is at over it; a press alone takes the bar under it.
+    /// every note shown that starts between the two takes the height the
+    /// stroke is at there; a press alone takes the note that starts under it.
     pub(super) fn paint_velocities(&mut self, from: (f64, f64), to: (f64, f64), input: &Input) {
         let Some((_, body)) = self.velocity_rects(input.rect, input.indent, input.metrics) else {
             return;
         };
         let nav = self.view(input.time);
+        let ax = self.velocity_axes(body, &nav, input.metrics);
         if (to.0 - from.0).abs() < 1e-9 {
-            if let Some(i) = self.bar_under(to, body, &nav, input.metrics) {
-                self.paint(&[(i, velocity_at(to.1, body))]);
+            let reach = f64::from(BAR_W * 0.5 + input.metrics.hit_slop);
+            let under = self.nearest_velocity(&ax, reach, |x, _| (to.0 - f64::from(x)).abs());
+            if let Some(i) = under {
+                self.paint(&[(i, velocity_at(to.1, &ax))]);
             }
             return;
         }
@@ -807,7 +1031,7 @@ impl Notes {
                 let x = pianoroll::to_x(self.notes[i].start, &nav, body);
                 let along = (x - from.0) / (to.0 - from.0);
                 let y = from.1 + (to.1 - from.1) * along;
-                (x >= x0 && x <= x1).then(|| (i, velocity_at(y, body)))
+                (x >= x0 && x <= x1).then(|| (i, velocity_at(y, &ax)))
             })
             .collect();
         self.paint(&crossed);
@@ -946,6 +1170,12 @@ impl Notes {
         }
         args
     }
+}
+
+/// Where a hand reaches the divider `d`: as far on either side of it as a
+/// dock's.
+pub(super) fn divider_reach(d: Rect, m: &Metrics) -> Rect {
+    Rect::new(d.x, d.y - m.hit_slop, d.w, d.h + 2.0 * m.hit_slop)
 }
 
 /// **A lane's value ruler**, in its label cell: the top of its range at the

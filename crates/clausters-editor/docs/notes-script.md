@@ -255,7 +255,9 @@ await roll.showPanel("events");   // the inspector and the list of events
 ```
 
 The `display` panel and `set_display(...)` say how the roll draws what the
-sequence holds beyond its boxes (slurs, marks, the lanes under it).
+sequence holds beyond its boxes (slurs, marks, the lanes under it):
+`velocities` is `"curve"` or `"bars"`, and `lane_height` the lane's height in
+pixels, 0 for its share of the roll.
 
 ## Files and history
 

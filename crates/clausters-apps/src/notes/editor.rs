@@ -1718,6 +1718,11 @@ impl NotesEditor {
         if tag == "lane" {
             return self.lane_said(values);
         }
+        // the divider over the lane, let go of
+        if tag == "lane_height" {
+            let height = values.first().cloned().unwrap_or_default();
+            return self.set_display(&json!({ "lane_height": height }));
+        }
         if tag == "selection" {
             // A sweep's time range, on the axis's samples, kept in beats: the
             // span the space bar plays. A range of no length is none.
@@ -2561,12 +2566,12 @@ fn spec_of(verb: &str) -> Option<(events::MidiSpec, &'static str)> {
 fn conversion_refused(verb: &str, format: events::Format) -> Option<String> {
     let same = match verb {
         "convert_notation" => format == events::Format::Notation,
+        "convert_events" => format == events::Format::Events,
         _ => spec_of(verb).is_some_and(|(spec, _)| {
             matches!(
                 (format, spec),
                 (
                     events::Format::Midi(events::MidiSpec::Midi1),
-        "convert_events" => format == events::Format::Events,
                     events::MidiSpec::Midi1
                 ) | (
                     events::Format::Midi(events::MidiSpec::Mpe { .. }),
