@@ -1048,21 +1048,24 @@ impl BufferFetches {
         self.want_span(bufnum, start, frames, channels, SpanUse::Patch)
     }
 
-    /// Forgets every want of a closed (or rebuilt) window, so a finished fetch
-    /// does not try to fill it. An orphaned download still completes (and is
-    /// discarded with an empty `wants`), which keeps the chunk conversation
-    /// stateless for the server.
     /// **Everything on its way about `bufnum`, dropped**: the samples it
     /// changed under, which a view asks for again once it is told to read
     /// them again. The views waiting for its shape keep waiting, for the
-    /// shape it has now.
+    /// shape it has now, and are owed its summary once they have it: one owed
+    /// of a list that is gone would be asked of nobody, and hold a place of
+    /// [`PEAKS_IN_FLIGHT`] for good.
     pub(crate) fn forget(&mut self, bufnum: i32) {
         self.fetches.remove(&bufnum);
         self.queued.remove(&bufnum);
         self.peaks.retain(|a| a.bufnum != bufnum);
+        self.owed.retain(|o| o.2 != bufnum);
         self.columns.forget(bufnum);
     }
 
+    /// Forgets every want of a closed (or rebuilt) window, so a finished fetch
+    /// does not try to fill it. An orphaned download still completes (and is
+    /// discarded with an empty `wants`), which keeps the chunk conversation
+    /// stateless for the server.
     pub(crate) fn drop_def(&mut self, def_id: i32) {
         for wants in self.wants.values_mut() {
             wants.retain(|w| w.def_id != def_id);
@@ -1945,6 +1948,39 @@ mod tests {
         assert_eq!(fetches.peaks[0].end, 150_000);
         fetches.forget(-2);
         assert!(fetches.peaks.is_empty(), "a list that changed drops it");
+    }
+
+    /// **A list replaced is owed nothing**: more takes than there are places,
+    /// none drawn yet, and a new list over them. Only the new ones are asked
+    /// for, and they have the places.
+    #[test]
+    fn a_list_replaced_before_it_is_drawn_leaves_the_places_free() {
+        let shape = crate::host::widget::element::OwedSummary {
+            frames: 100_000,
+            channels: 1,
+            sample_rate: 48_000.0,
+            asked: None,
+        };
+        let mut fetches = BufferFetches::default();
+        let old = -5..-1;
+        for bufnum in old.clone() {
+            fetches.owe(1, 40, bufnum, shape);
+        }
+        for bufnum in old {
+            fetches.forget(bufnum);
+        }
+        fetches.owe(1, 40, -9, shape);
+        let asked: Vec<i32> = fetches
+            .take_owed_summaries(1, |_| 800.0)
+            .into_iter()
+            .map(|(bufnum, ..)| bufnum)
+            .collect();
+        assert_eq!(asked, [-9]);
+        assert!(
+            fetches
+                .want_summary(-9, 1024, 1, 100_000, 48_000.0)
+                .is_some()
+        );
     }
 
     /// **A take of hours is asked for by frames past an `int32`**: the

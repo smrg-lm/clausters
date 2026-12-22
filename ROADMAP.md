@@ -114,15 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **A take drawn in no window holds back every waveform after it**. A
-  multitrack opened for the first time can show no waveforms, and neither does
-  any window opened after it until the host starts again. When a list of takes
-  is replaced, `forget` (`clausters-gui/src/host/fetch.rs`) drops their
-  requests and not their entries in `owed`, and those hold the places of
-  `PEAKS_IN_FLIGHT` for good. The page shares the code and was not tried.
-  **Test:** more takes owed than places, a new list, and only the new ones are
-  asked for.
-
 - ⬜ **Play over a range loops with the key and plays once with the button**.
   With the loop on, Space repeats and the Play button stops after one pass. The
   button's `Toggle` (`clausters-apps/src/editing/multitrack_runs.rs`) reads the
