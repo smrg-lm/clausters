@@ -116,13 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **Closing a file leaves its cursor and what was held in the window**. After
-  Close File and Open, the position cursor stands where it was and the play
-  cursor at the start, and the box held is held still.
-  `clausters-apps/src/multitrack/editor/document.rs` resets the editor's cursor
-  and range without telling the window. **Test:** close and open, and the
-  window's cursor is at the start with nothing held.
-
 - ⬜ **A verb with nothing to act on says it was done**. Split, Join, Delete and
   Copy in the multitrack with no box held change nothing and name themselves on
   the status line, and the Edit menu offers them. `docs/app-behavior.md` asks

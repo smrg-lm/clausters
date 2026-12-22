@@ -402,8 +402,13 @@ impl Editing {
         ran.effects.push(effect("publish", json!({})));
         ran.effects.push(effect("resync", json!({})));
         // a gesture made against the multitrack it let go of is refused, and one
-        // made after is not
-        ran.effects.push(self.told_version());
+        // made after is not; and the window lets go of what was its
+        let version = self.version;
+        let told = match self.member_mut(member) {
+            Some(Member::Multitrack(editor)) => editor.let_go_presentation(version),
+            _ => self.at_version(),
+        };
+        ran.effects.push(effect("echo", json!({"answer": told})));
         Ok(answer)
     }
 

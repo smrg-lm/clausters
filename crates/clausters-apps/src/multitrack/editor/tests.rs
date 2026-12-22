@@ -1633,6 +1633,27 @@ fn a_track_s_freeze_asks_for_no_box() {
     }
 }
 
+/// **A file closed takes with it what the window showed of its own**: the
+/// cursor at the start, no range and nothing held, and the window told.
+#[test]
+fn a_file_closed_leaves_no_cursor_and_nothing_held() {
+    let mut ed = editor();
+    ed.event(&event(41, 2, 1, "locate", vec![json!(4.0 * SR)]), 1);
+    ed.held = vec![NodeId(12)];
+    ed.held_by_header = vec![NodeId(10)];
+    ed.range = Some((1.0, 2.0));
+    let Answer::Push { corrections, .. } = ed.let_go_presentation(2) else {
+        panic!("the window is told");
+    };
+    assert_eq!(corrections[0].widget, 40);
+    assert_eq!(
+        corrections[0].props,
+        json!({"cursor": 0.0, "selected": [], "held_tracks": [], "sel_start": 0, "sel_len": 0})
+    );
+    assert_eq!((ed.cursor(), ed.range()), (0.0, None));
+    assert!(ed.held.is_empty() && ed.held_tracks().is_empty());
+}
+
 /// **Meters read from other buses are a change of the picture**, which is
 /// what has the window composed again: a strip as wide as a box moved onto
 /// its track is made again on buses of its own.

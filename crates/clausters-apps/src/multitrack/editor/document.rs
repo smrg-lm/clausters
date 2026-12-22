@@ -384,6 +384,26 @@ impl MultitrackEditor {
         released
     }
 
+    /// **What the window shows of its own lets go of the multitrack it
+    /// showed**: the position cursor at the start, no time range and nothing
+    /// held. The host keeps each over a window composed again, since an edit
+    /// moves none of them, so it is told.
+    pub(crate) fn let_go_presentation(&mut self, version: i64) -> Answer {
+        self.cursor = 0.0;
+        self.range = None;
+        self.held.clear();
+        self.held_by_header.clear();
+        self.ungrouped.clear();
+        let mut corrections = self.cursor_corrections();
+        for correction in &mut corrections {
+            if let Some(props) = correction.props.as_object_mut() {
+                let gone = json!({"selected": [], "held_tracks": [], "sel_start": 0, "sel_len": 0});
+                props.extend(gone.as_object().cloned().unwrap_or_default());
+            }
+        }
+        conversation::answer(0, version, None, corrections)
+    }
+
     /// A transition invalidates content events drawn for the previous binding.
     pub(crate) fn binding_changed(&mut self, version: i64) {
         self.conversation.raise_floor(version);
