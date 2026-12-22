@@ -116,14 +116,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They mislead
 
-- ⬜ **A group dropped by its header is drawn under its own tracks**. The
-  document has the right order and the window does not until the next
-  statement. `place_carried`
-  (`clausters-gui/src/host/elements/multitrack/props.rs`) moves the carried row
-  again after the owner's answer, to a place counted without the group's
-  children. **Test:** release a carried group, state the owner's order, and
-  that is the order drawn.
-
 - ⬜ **A panel hidden and shown again comes back at another width**. The
   multitrack's inspector dragged to a width returns at half its window, against
   `docs/app-behavior.md`. `show_leaf` (`clausters-gui/src/host/dock/within.rs`)

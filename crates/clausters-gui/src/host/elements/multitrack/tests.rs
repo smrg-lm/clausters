@@ -5090,6 +5090,19 @@ fn a_curve_s_points_stated_under_a_drag_keep_the_one_in_the_hand() {
             "points": ["g", 0, 0.5, 1, 0, "g", 400, 0.5, 1, 0, "g", 1000, 0.5, 1, 0]}"#,
     );
     let mut mt = from_props(&curved);
+    // **let go, the owner's order is the one drawn**: a group's place counts
+    // the tracks it holds, which the row alone does not
+    let mut mt = from_props(&props(three));
+    mt.carrying = Some(Carrying {
+        track: "one".into(),
+        to: Some(1),
+        held: false,
+    });
+    mt.set("tracks", &stated["tracks"]);
+    assert_eq!(names(&mt), ["three", "new", "one", "two"]);
+    mt.set("tracks", &props(three)["tracks"]);
+    assert_eq!(names(&mt), ["one", "two", "three"], "and the carry is over");
+
     let time = |mt: &Multitrack, i: usize| mt.bodies["g"].points()[i].time;
     let (place, space) = mt
         .curve_place("g", &input(&m, rect, len))

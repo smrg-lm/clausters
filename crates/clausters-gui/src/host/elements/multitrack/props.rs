@@ -734,7 +734,12 @@ impl Multitrack {
                 // the track selected is the same one, wherever it is now
                 let selected = self.track.and_then(|i| was.get(i)).map(|t| t.name.clone());
                 self.track = selected.and_then(|name| self.track_named(&name));
-                self.place_carried();
+                // a row still in the hand stays where the hand has it; one let
+                // go stands where the owner now says, which is its answer
+                match &self.carrying {
+                    Some(carried) if carried.held => self.place_carried(),
+                    _ => self.carrying = None,
+                }
                 self.name_ports(&was);
                 self.state_heights();
                 self.zoom_rows();
