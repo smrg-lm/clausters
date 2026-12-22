@@ -934,6 +934,38 @@ fn an_empty_measure_is_selected_and_a_measure_verb_acts_on_it() {
     assert!(out.refused.is_some());
 }
 
+/// **A measure selected is let go once the bars are numbered anew**: its
+/// number is another bar's, and its notes the old one's, so a Remove after an
+/// Insert Before would take both.
+#[test]
+fn opening_a_measure_lets_go_of_the_ones_selected() {
+    let mut editor = ScoreEditor::new(holding((1..=8).map(note).collect()), 1);
+    editor.window(IDS, Chrome::default());
+    let pick = |editor: &mut ScoreEditor, id: &str| {
+        editor.event(&gesture("element", &[json!(id)]), 1);
+    };
+    let edit = |editor: &mut ScoreEditor, edit: &str| {
+        editor.act(&json!({"action": "measures", "edit": edit}), 1)
+    };
+    pick(&mut editor, "m2s1");
+    let out = edit(&mut editor, "insert_before");
+    assert_eq!(out.selected, Some(Vec::new()), "the window is told");
+    let record = out.record.expect("an entry");
+    assert!(edit(&mut editor, "remove").refused.is_some());
+    let sounding = |editor: &ScoreEditor| shape(editor).iter().filter(|(_, s)| *s).count();
+    assert_eq!(sounding(&editor), 8, "the notes are all there");
+    // the bar opened is taken out alone
+    pick(&mut editor, "m2s1");
+    edit(&mut editor, "remove");
+    assert_eq!(shape(&editor).len(), 8);
+    // an undo numbers them anew too
+    pick(&mut editor, "m2s1");
+    edit(&mut editor, "insert_after");
+    pick(&mut editor, "m2s1");
+    editor.apply_step(&[Opaque(record.legs[0].backward.clone())]);
+    assert!(editor.selection.is_empty());
+}
+
 #[test]
 fn a_transformation_runs_over_what_is_selected() {
     let mut editor = opened();

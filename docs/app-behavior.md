@@ -1116,7 +1116,9 @@ code that keeps it lives.
   nothing selected.** The cursor is the line a click puts down, or the start
   of a selection once it is let go. After a cut or a paste the frames a
   selection named have moved, so the selection is cleared and the cursor
-  stands where the edit landed.
+  stands where the edit landed. A score's measures are selected by their
+  number, so opening or taking out measures clears a selection of measures
+  the same way.
 - **The ends are before the first frame and past the last.** Going to the
   start puts the cursor before the first frame, which plays too; going to the
   end puts it past the last, where the take has played out: a play from there

@@ -16,7 +16,8 @@ use clausters_document::events::{self, EventSequence};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_notation::{
     AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, element_place,
-    field_of, item_id, layout_options, measure_id, pitch_index, pitch_near, sheet_to_mei,
+    field_of, item_id, layout_options, measure_count, measure_id, pitch_index, pitch_near,
+    sheet_to_mei,
 };
 use clausters_notation::{Interpretation, default_interpretation, performance};
 
@@ -1129,6 +1130,18 @@ impl ScoreEditor {
             .collect()
     }
 
+    /// **The selection let go where it names measures**, as an edit that opens
+    /// or takes out measures leaves it: a measure is named by its number, and
+    /// the numbers name other bars now. Answers whether it named any.
+    fn let_go_measures(&mut self) -> bool {
+        if self.measures_named().is_empty() {
+            return false;
+        }
+        self.selection.clear();
+        self.stretch = false;
+        true
+    }
+
     /// **The measures the selection names**, as the verbs asked of measures
     /// read them: the first and the last, and the staves they were pressed
     /// on. `None` when no measure is selected as itself.
@@ -1419,11 +1432,20 @@ impl ScoreEditor {
             return (applied, Kept::Over(done));
         }
         let before = Kept::Page(self.held().mei());
+        let measures = self.measures_written();
         let mut applied = false;
         for payload in payloads {
             applied |= self.load_page(&payload.0);
         }
+        if self.measures_written() != measures {
+            self.let_go_measures();
+        }
         (applied, before)
+    }
+
+    /// How many measures the score is written in.
+    fn measures_written(&self) -> usize {
+        self.held().sheet().map_or(0, measure_count)
     }
 
     /// Puts back what [`apply_step`](Self::apply_step) did.
@@ -1941,6 +1963,13 @@ impl ScoreEditor {
                 held.load(&before);
                 return Err(format!("{label}: {why}"));
             }
+        }
+        if ops
+            .iter()
+            .any(|op| matches!(op, Op::InsertMeasures { .. } | Op::RemoveMeasures { .. }))
+            && self.let_go_measures()
+        {
+            out.selected = Some(Vec::new());
         }
         self.recorded(before, label, out);
         Ok(())

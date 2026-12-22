@@ -112,14 +112,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They lose work or write something else
 
-- ⬜ **Insert Before and then Remove takes the bar of notes as well**. A measure
-  selection names its bar by number and its items by id; after the insert the
-  number is the new bar's and the ids the old one's, and `ops_over`
-  (`clausters-apps/src/score/verbs.rs`) acts on both. A design error: one
-  selection with two identities. The precedent is in `docs/app-behavior.md`, a
-  cut or a paste that moves the frames clears the selection. **Test:** select a
-  measure, insert before, remove, and the notes remain.
-
 - ⬜ **A field of the inspector gives its keys to the document behind it**.
   While a number is typed in the multitrack's inspector, Ctrl+A selects every
   box and Enter writes the number to all of them, Delete removes the box held
