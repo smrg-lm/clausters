@@ -43,7 +43,9 @@ use super::widget::Widget;
 /// **Action `name` over window `tree`**, with `focused` the widget holding its
 /// keyboard focus: the focused element's own reading first, then the one the
 /// window's owner published, checked against what the clipboard holds.
-/// `selected` is whether the view the window's actions address holds a
+/// A verb with what it acts on after a colon (`freeze:12`, of a track's own
+/// menu) reads the state the owner gives that form, `freeze:`, where it gives
+/// one. `selected` is whether the view the window's actions address holds a
 /// selection, where the host can tell.
 pub(crate) fn resolve(
     tree: &Widget,
@@ -70,7 +72,14 @@ pub(crate) fn resolve(
     let mut state = tree
         .actions
         .get(name)
-        .or_else(|| tree.actions.get(name.split_once(':')?.0))?
+        .or_else(|| {
+            let (verb, _) = name.split_once(':')?;
+            // what the verb reads as where it is told what it acts on, else
+            // what it reads as over what is held
+            tree.actions
+                .get(&name[..=verb.len()])
+                .or_else(|| tree.actions.get(verb))
+        })?
         .clone();
     if dialog_of(tree).is_some() {
         state.refuse("a dialog is open");

@@ -498,6 +498,23 @@ fn reading(kind: &str) -> serde_json::Value {
         "target": {"kind": "document", "member": 0, "object": 1}})
 }
 
+/// **A verb that names what it acts on reads its own state**, `verb:`, where
+/// the owner gives one, and the verb's own where it does not.
+#[test]
+fn a_verb_that_names_its_subject_reads_the_state_given_for_it() {
+    let mut host = host_from(ROLL);
+    let mut refused = reading("command");
+    refused["enabled"] = false.into();
+    refused["reason"] = "no box is held".into();
+    publish_actions(
+        &mut host,
+        serde_json::json!({"freeze": refused, "freeze:": reading("command"), "glue": refused}),
+    );
+    let enabled = |name: &str| host.action_state(1, name, &host.clipboard).unwrap().enabled;
+    assert!(!enabled("freeze") && enabled("freeze:12"));
+    assert!(!enabled("glue:12"));
+}
+
 /// **What is not the window's at all stays off its key sheet**, where what it
 /// cannot do just now stays on: a key still says why for both.
 #[test]

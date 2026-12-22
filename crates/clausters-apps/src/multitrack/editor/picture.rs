@@ -43,6 +43,13 @@ impl MultitrackEditor {
                     }),
             },
         );
+        // **A track's own menu names the track**: what it offers is that
+        // track's to do, whatever the hand holds
+        for (verb, named) in [("freeze", "freeze:"), ("unfreeze", "unfreeze:")] {
+            if let Some(state) = actions.get(verb).cloned() {
+                actions.insert(named, state);
+            }
+        }
         // **A render of what the hand holds needs a box held**, and a
         // freeze a track that is not frozen, an unfreeze one that is
         let held_track = self.held_tracks().first().copied();

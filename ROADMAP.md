@@ -114,14 +114,6 @@ the commit that fixes it. Paths are under `crates/`.
 
 ### They keep something from being used
 
-- ⬜ **Freeze is refused in a track's menu while no box is held**. The header's
-  Freeze and Unfreeze are grey with nothing held, and with a box held they read
-  that box's track rather than the one under the pointer. `freeze:<track>`
-  borrows the state of the Process menu's `freeze`
-  (`clausters-gui/src/host/actions.rs`), which needs a box (`actions`,
-  `clausters-apps/src/multitrack/editor/picture.rs`). **Test:** with nothing
-  held, a track's Freeze is enabled.
-
 - ⬜ **Open Recent is refused with no file open**. In the multitrack and in the
   score editor. Each `allows_empty`
   (`clausters-apps/src/editing/multitrack_action.rs`, `score/editor.rs`) keeps
