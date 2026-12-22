@@ -234,5 +234,6 @@ oscsend localhost 57110 /synth_new siii default -1 0 0
 # or sclang: s = Server("rust", NetAddr("127.0.0.1", 57110)); — see [[scsynth-osc]]
 ```
 
-There is no audio device in CI: the cpal backend feature flag must be off in
-tests (`--no-default-features` or an opt-in `realtime` feature).
+There is no audio device in CI, and a test never opens one. The `realtime`
+feature (the cpal backend) may stay compiled in: it is a default feature, and
+CI runs the tests with it on.
