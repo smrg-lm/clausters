@@ -1692,6 +1692,46 @@ fn a_roll_asks_its_owner_to_transpose_the_selection_or_every_note() {
     assert_eq!(r.notes[1].pitch, 62.0, "the roll moved nothing itself");
 }
 
+/// **The roll follows a note a verb moves out of the pitches shown**, once
+/// its owner answers and no further than its row needs; an edit of another
+/// kind moves no view, nor does a move of notes that do not fit while one is
+/// seen.
+#[test]
+fn a_note_moved_past_the_pitches_shown_is_followed() {
+    let mut clipboard = crate::host::clipboard::Clip::default();
+    let mut r = roll(
+        r#"{"min":0,"max":120,"notes":[0.0,100.0,70.0,100.0,0.0, 200.0,50.0,10.0,100.0,0.0],
+                "note_ids":[7,9],"joins":[]}"#,
+    );
+    // the pitches from 48 to 72
+    (r.editor.y_start, r.editor.y_len) = (0.4, 0.2);
+    let mut input = KeyInput {
+        mods: Mods::default(),
+        clipboard: &mut clipboard,
+        cursor: None,
+        range: None,
+        now_ms: 0.0,
+    };
+    let answered = |r: &mut Notes, first: f64, second: f64| {
+        let notes = serde_json::json!([
+            0.0, 100.0, first, 100.0, 0.0, 200.0, 50.0, second, 100.0, 0.0
+        ]);
+        assert!(r.set("note_ids", &serde_json::json!([7, 9])));
+        assert!(r.set("notes", &notes));
+        let (lo, hi) = r.pitch_window();
+        ((lo * 10.0).round() / 10.0, (hi * 10.0).round() / 10.0)
+    };
+    r.selected = vec![0];
+    r.command("octave_up", &mut input).expect("asked");
+    assert_eq!(answered(&mut r, 82.0, 10.0), (58.5, 82.5));
+    assert_eq!(answered(&mut r, 20.0, 10.0), (58.5, 82.5), "an undo, say");
+    r.command("octave_down", &mut input).expect("asked");
+    assert_eq!(answered(&mut r, 20.0, 10.0), (19.5, 43.5));
+    r.selected = vec![0, 1];
+    r.command("octave_up", &mut input).expect("asked");
+    assert_eq!(answered(&mut r, 80.0, 22.0), (19.5, 43.5), "one is seen");
+}
+
 /// **A selection by data is the owner's to answer**: the selected ids
 /// go out, and with nothing selected the roll says why.
 #[test]

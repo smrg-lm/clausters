@@ -668,7 +668,8 @@ code that keeps it lives.
 - **What an edit makes is seen.** A track added, a folder made and the tracks
   an import lands on are brought into view in the window that made them,
   scrolling the least that shows one of them whole and not at all where one
-  is already. What was held stays held, and another window over the same
+  is already. A note the keys move past the pitches shown is followed the
+  same way. What was held stays held, and another window over the same
   document stays where it was. *(Found 2026-12-23: with the window full,
   Add Track and an import changed nothing on screen.)*
 - **Every scroll bar is the host's one bar.** Whatever scrolls -- a plane,

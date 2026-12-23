@@ -87,6 +87,9 @@ pub struct Notes {
     /// What the notes were called before that list, which may name the ones a
     /// list yet to come holds: what says which of those are these.
     were_called: Option<Vec<u64>>,
+    /// **The notes held were asked to move in pitch**, by a verb the owner
+    /// answers: the notes it answers with are followed ([`Self::follow_held`]).
+    followed: bool,
     osc_markers: bool,
     midi_in: bool,
     label: Option<String>,
@@ -425,6 +428,7 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
         ids,
         id_list: None,
         were_called: None,
+        followed: false,
         // The OSC markers' strip shows when there are markers or it is
         // explicitly asked for (so an empty one can still be opened).
         osc_markers: props
@@ -627,6 +631,34 @@ impl Notes {
         let span = (self.max - self.min) as f64;
         let lo = self.min as f64 + y0 * span;
         (lo as f32, (lo + yl * span) as f32)
+    }
+
+    /// **Scrolls the pitches the least that shows every note held**, so a
+    /// note a verb moved is not lost past either end. Notes that do not fit
+    /// together leave the view alone while one of them is seen.
+    fn follow_held(&mut self) {
+        let pitches = || self.selected.iter().filter_map(|&i| self.notes.get(i));
+        let low = pitches().map(|n| n.pitch).fold(f32::INFINITY, f32::min);
+        let high = pitches().map(|n| n.pitch).fold(f32::NEG_INFINITY, f32::max);
+        let (lo, hi) = self.pitch_window();
+        let compass = self.max - self.min;
+        if low > high || compass <= 0.0 {
+            return;
+        }
+        // each note takes the row its pitch is in the middle of
+        let tall = high - low + 1.0;
+        if tall > hi - lo && pitches().any(|n| n.pitch >= lo && n.pitch <= hi) {
+            return;
+        }
+        let to = crate::host::scroll::Span::new(compass, hi - lo).reveal(
+            lo - self.min,
+            low - 0.5 - self.min,
+            tall,
+            0.0,
+        );
+        if to != lo - self.min {
+            self.editor.y_start = f64::from(to / compass);
+        }
     }
 
     /// The axis this roll is drawn against: the container's when it was placed
@@ -961,6 +993,9 @@ impl Element for Notes {
                     .into_iter()
                     .flatten()
                     .collect();
+                if std::mem::take(&mut self.followed) {
+                    self.follow_held();
+                }
                 true
             }
             "note_ids" => {
@@ -1955,6 +1990,7 @@ impl Element for Notes {
         if self.selected.is_empty() && !moves && !channel_curve {
             return Some(Events::refused(name, "nothing is selected"));
         }
+        self.followed = moves && !self.selected.is_empty();
         Some(self.selection_event(name))
     }
 

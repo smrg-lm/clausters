@@ -113,8 +113,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A note moved out of the roll's visible pitches is not followed**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Another multitrack opened leaves the play cursor where the last one had
   it** *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **A drag that changes nothing on a curve is an edit**

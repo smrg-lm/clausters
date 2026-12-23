@@ -14281,3 +14281,15 @@ module of its own.
   (`Line::of_edit`, `EDITS` in `src/host/status.rs`): by the label of the verb
   being performed, or in words where the hand made it. Tested in
   `src/host/gestures/tests/status_bar.rs`.
+
+- ✅ **A note moved out of the roll's visible pitches is not followed**
+  *(2026-12-23, exploring the applications without a screen)*. A note moved by
+  Ctrl+Up past the top of the view goes out of sight, and nothing says where it
+  went. Cause: the move (`src/host/elements/notes.rs:1917`) leaves the view
+  where it is. A design error: no document said what the view does. Missing
+  test: the notes element's, a selection moved past either end of the visible
+  pitches is in view afterwards. **Decided with the user, 2026-12-23:** the
+  roll follows the note.
+  **Fixed 2026-12-23:** the transposition verbs mark the selection as followed
+  and the owner's answer scrolls the pitches to it (`follow_held` in
+  `src/host/elements/notes.rs`).

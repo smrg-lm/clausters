@@ -104,7 +104,8 @@ removes it if it covers it whole, in the same step of the history.
 | Select by pitch, channel, voice or staff | | selects every note that shares it with a selected one |
 | Curves | | adds a curve of the channel (modulation, expression, bend, pressure) or of each selected note (bend, pressure, timbre), as the format allows; removes the curve shown |
 
-With nothing selected, a transposition moves every note the roll edits. A MIDI
+With nothing selected, a transposition moves every note the roll edits. The
+view follows the selected notes where one takes them past the pitches shown. A MIDI
 format has no joins: there `J` makes notes of one pitch one note, and refuses
 notes of different pitches.
 
