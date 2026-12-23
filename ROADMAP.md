@@ -113,8 +113,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **The letter keys do nothing after a click in the list of files**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A folder's path typed in the file dialog is taken for a file**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Paste is offered with nothing to paste**

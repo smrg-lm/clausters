@@ -1171,6 +1171,35 @@ fn select_all_sweeps_the_take_in_every_view() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **The letters are the window's shortcuts after a click in the list of
+/// files**: S shows the spectrogram with the list holding the keyboard.
+#[test]
+fn a_letter_over_the_list_of_files_is_the_window_s_shortcut() {
+    let path = take("letters", 24_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let kinds = host.registry.kinds();
+    let list = kinds
+        .iter()
+        .filter(|(_, kind)| *kind == "table")
+        .map(|(id, _)| *id)
+        .find(|id| host.registry.get(*id).unwrap().props.get("name") == Some(&json!("files")))
+        .expect("the list of files");
+    host.focus(def_id, list);
+    let mut ctx = crate::host::gestures::GestureCtx::new(def_id, 1000, 520);
+    ctx.now_ms = 1000.0;
+    let key = crate::element::Key::Char('s');
+    let said = crate::host::gestures::Gestures::default()
+        .press_key(&mut host, &ctx, key, None)
+        .expect("the window's shortcut");
+    delivered(&mut host, said);
+    until(&mut host, "the spectrogram never came", |h| {
+        let widget = widget_of(h, def_id);
+        h.registry.get(widget).unwrap().props.get("layers") == Some(&json!("spectrogram"))
+    });
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **A correction that comes alone redraws the window**: folding a
 /// channel changes one prop of the take's picture and nothing else, and
 /// the window must be drawn again when it lands rather than at the next

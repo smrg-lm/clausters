@@ -2055,6 +2055,7 @@ def row(*cells, depth: int | None = None, open: bool | None = None) -> dict:
 def table(*, rows=None, columns=None, selected=None, multiple: bool | None = None,
           sort=None, label: str | None = None, text_size: float | None = None,
           fit: bool | None = None, carry: dict | None = None,
+          type_ahead: bool | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
     """Rows of data: a ``table``, which is also a list and a tree.
 
@@ -2077,7 +2078,8 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     ``selected`` and ``sort`` (``[column, "up"|"down"]``) set what is selected
     and which column carries the mark. With the focus, the arrows walk the
     rows, Left and Right fold and unfold, Enter activates, and a name typed
-    selects the first row whose first cell starts with it.
+    selects the first row whose first cell starts with it; with ``type_ahead``
+    off a letter is left to the window's shortcuts.
 
     A table is as tall as the room it is given; with ``fit`` it is as tall as
     its rows, for a few fields listed in a column. With ``carry`` --
@@ -2093,6 +2095,8 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
         extra["multiple"] = 1 if multiple else 0
     if fit is not None:
         extra["fit"] = 1 if fit else 0
+    if type_ahead is not None:
+        extra["type_ahead"] = 1 if type_ahead else 0
     return node("table", id=id, **extra, **props)
 
 

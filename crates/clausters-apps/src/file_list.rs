@@ -8,7 +8,8 @@
 //! rows are selected at once, and whether its rows give a carry of the
 //! application's kind when dragged. The audio editor's list of its open
 //! files shows the mark and the name; the multitrack's sources show them
-//! all and are dragged onto the tracks.
+//! all and are dragged onto the tracks. None of them finds a row by a name
+//! typed over it: a letter there is the window's shortcut.
 
 use clausters_core::timing::counting;
 use serde_json::{Value, json};
@@ -199,7 +200,7 @@ impl List<'_> {
     pub fn table(&self, id: i32, rows: &[Row], selected: &[usize]) -> Value {
         let mut table = json!({"type": "table", "id": id, "name": self.name, "w": self.width,
             "columns": self.columns(), "rows": self.cells(rows), "selected": selected,
-            "multiple": self.multiple});
+            "multiple": self.multiple, "type_ahead": false});
         if self.carry.is_some() {
             table["carry"] = self.carry(rows);
         }
@@ -271,7 +272,8 @@ mod tests {
             plain.table(20, &rows, &[0]),
             json!({"type": "table", "id": 20, "name": "files", "w": 180.0,
                 "columns": [{"title": "", "w": MARK_W}, "Files"],
-                "rows": [["", "one.wav"]], "selected": [0], "multiple": false})
+                "rows": [["", "one.wav"]], "selected": [0], "multiple": false,
+                "type_ahead": false})
         );
         let sources = List {
             name: "sources",

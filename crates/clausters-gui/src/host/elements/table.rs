@@ -92,6 +92,9 @@ pub(crate) struct Rows {
     /// A name typed over the rows, which finds the first whose first cell
     /// starts with it.
     typed: TypeAhead,
+    /// **No name is typed over the rows** (`type_ahead` off): a letter is
+    /// left to the window, whose shortcut it may be.
+    unsearched: bool,
 }
 
 /// A column off the wire: a title, or `{"title", "w"}`.
@@ -196,6 +199,7 @@ impl Rows {
                 .unwrap_or(false),
             sort: props.get("sort").and_then(sort_of),
             text_size: parse::text_size(props),
+            unsearched: props.get("type_ahead").and_then(parse::truthy) == Some(false),
             ..Rows::default()
         };
         rows.shown = table::visible(&rows.rows);
@@ -259,6 +263,7 @@ impl Rows {
                 true
             }
             "multiple" => parse::truthy(v).map(|b| self.multiple = b).is_some(),
+            "type_ahead" => parse::truthy(v).map(|b| self.unsearched = !b).is_some(),
             "sort" => {
                 self.sort = sort_of(v);
                 true
@@ -471,7 +476,8 @@ impl Rows {
 
     /// A key, while the list holds the focus, at `now_ms`. `None` is a key
     /// it does not answer. A letter is a name typed over the rows: the
-    /// first row whose first cell starts with it is selected.
+    /// first row whose first cell starts with it is selected, unless the
+    /// list takes no typed names.
     pub(crate) fn key(&mut self, key: &Key, mods: Mods, now_ms: f64) -> Option<Changed> {
         let shown = self.shown.clone();
         if shown.is_empty() {
@@ -486,6 +492,9 @@ impl Rows {
             && !mods.ctrl
             && !mods.alt
         {
+            if self.unsearched {
+                return None;
+            }
             let rows = &self.rows;
             let found = self.typed.find(*c, now_ms, current, shown.len(), |k| {
                 rows[shown[k]].cells.first().map(String::as_str)
@@ -1175,6 +1184,23 @@ mod tests {
             ..Mods::default()
         };
         assert_eq!(t.rows.key(&Key::Char('n'), ctrl, 8000.0), None, "a chord");
+    }
+
+    /// **A list that takes no typed names leaves a letter unanswered**, for
+    /// the window's shortcuts; the arrows go on walking it.
+    #[test]
+    fn a_list_with_no_type_ahead_leaves_the_letters() {
+        let mut t = table(r#"{"rows":[["one"],["two"]],"type_ahead":false}"#);
+        let none = Mods::default();
+        for c in ['t', 'z'] {
+            assert_eq!(t.rows.key(&Key::Char(c), none, 0.0), None, "{c}");
+        }
+        assert!(t.rows.selected.is_empty());
+        assert!(t.rows.key(&Key::Down, none, 0.0).is_some());
+        assert_eq!(t.rows.selected, vec![0]);
+        assert!(t.set("type_ahead", &Value::from(true)));
+        t.rows.key(&Key::Char('t'), none, 0.0);
+        assert_eq!(t.rows.selected, vec![1]);
     }
 
     #[test]

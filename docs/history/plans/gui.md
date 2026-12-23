@@ -14338,3 +14338,20 @@ module of its own.
   **Fixed 2026-12-23:** `item_at` takes a curve's row in the range as the
   range, but over a break-point (`point_at`). The manual and
   `docs/app-behavior.md` say both.
+
+- ✅ **The letter keys do nothing after a click in the list of files**
+  *(2026-12-23, exploring the applications without a screen)*. No document said
+  what a letter does there. In the audio editor, after a click in the list, W,
+  S, B (the views) and L (the loop) do nothing until the take is clicked: a table with the keyboard takes every letter as a name being typed,
+  also one that no row starts with (`src/host/elements/table.rs:473`).
+  **Decided with the user, 2026-12-23:** the list of files takes no typed
+  names, so the letters are the window's shortcuts there too; the arrows, Home,
+  End and Enter stay the list's. The table's other lists keep the search.
+  Missing test: the table's, one that takes no typed names leaves a letter
+  unanswered; and the audio editor's, S after a click in the list shows the
+  spectrogram.
+  **Fixed 2026-12-23:** a `table` with `type_ahead` off leaves the letters
+  unanswered, a prop of both clients' builder, and the applications' list of
+  files (`file_list.rs`) turns it off. The multitrack's sources are that list
+  too and had the same fault: their first column is the mark, so a name typed
+  never found one.

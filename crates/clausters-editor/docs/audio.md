@@ -7,7 +7,8 @@ list of open files, and shows one at a time.
 ## The window
 
 - **The file list**, on the left (View → Files), lists the open files. A click
-  on one shows it; the one playing is marked. Under the list, the
+  on one shows it, and the arrows go from one to the next; the one playing is
+  marked. Under the list, the
   **inspector** says what the file shown is: the file it was read from, its
   format, sample rate, channels, length, size and tags. **Analyze
   statistics**, at its head (also in the Process menu), measures the take as it is now:
