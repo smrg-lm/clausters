@@ -17,7 +17,7 @@ use clausters_core::dsp::stretch::{RealTimeStretch, Tier, reading};
 use clausters_core::wire::osc::OscMessage;
 use clausters_document::multitrack::edit::MultitrackIntent;
 use clausters_document::multitrack::nodes::EffectDef;
-use clausters_document::multitrack::read::{PlacedSource, SourceShape};
+use clausters_document::multitrack::read::{self, PlacedSource, SourceShape};
 use clausters_document::multitrack::render::{self, Destination, Job, Render};
 use clausters_document::multitrack::{Effect, Multitrack, Region, picture};
 use clausters_document::parts::TakeFile;
@@ -151,6 +151,8 @@ pub fn prepare(
 ) -> Result<Rendering, String> {
     let mut at = 0.0;
     let mut boxes = Vec::new();
+    // a track is rendered as wide as it plays
+    let multitrack = &read::as_wide_as_played(multitrack, held.shapes);
     let jobs = match &asked {
         Asked::Render { render, .. } => render::plan(multitrack, render)?,
         Asked::Freeze { track, tail } => render::to_freeze(multitrack, *track)?

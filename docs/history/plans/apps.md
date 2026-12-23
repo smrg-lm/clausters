@@ -7224,3 +7224,23 @@ spectrogram's settings or a roll's display were remade in each window.
   rendered, and the clipboard's exchange hands every application the gesture it
   was sent. Tested in `src/editing/coordinator/tests.rs`, a cut prepared as the
   host prepares it, in a multitrack and in a score.
+
+- ✅ **Undoing a paste leaves the track's width changed and the multitrack
+  unsaved** *(2026-12-23, exploring the applications without a screen)*. A
+  mono box pasted on an empty stereo track and undone leaves the track with
+  one channel and the title with its `*`, with nothing more to undo: undo does
+  not give back the multitrack that was opened. Steps (scene `multitrack`):
+  `key r`, `click 400 335`, `key c ctrl`, `click 130 520`, `click 550 124`,
+  `key v ctrl`, `key z ctrl`. Cause: `src/editing/multitrack_runs.rs:1365`
+  writes `track.channels`, which is derived from what the track holds, into
+  the document outside its history, and only while the track holds regions. A
+  design error. Missing test:
+  `crates/clausters-app-engine/tests/multitrack.rs`, that paste and its undo
+  leave the multitrack equal to the one opened and unmodified.
+  **Fixed 2026-12-23:** playing a multitrack writes nothing in it. The plan
+  works out how wide a track plays from the takes it is fed
+  (`nodes::plan_fed`), and a render is planned over a copy as wide as what it
+  plays (`read::as_wide_as_played`); the document's width is the track's own,
+  for when it plays nothing. A script's edit that has a strip made again on
+  other buses has the window drawn again, as a hand's does. Tested in
+  `crates/clausters-app-engine/tests/multitrack.rs`.

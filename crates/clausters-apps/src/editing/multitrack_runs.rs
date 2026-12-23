@@ -621,9 +621,10 @@ impl Editing {
                     Some(Member::Multitrack(editor)) => call.execute(editor, version),
                     _ => return refused("value", "the member is not a multitrack"),
                 };
-                self.sound(member, tracks, call.reach(), ids);
-                // what the window shows changed with it: drawn again
-                if call.resyncs() {
+                let moved = self.sound(member, tracks, call.reach(), ids);
+                // what the window shows changed with it, or the buses its
+                // meters and curves are read from: drawn again
+                if call.resyncs() || moved {
                     ran.effects.push(effect("resync", json!({})));
                 }
                 Ok(answer)
@@ -824,9 +825,10 @@ impl Editing {
         if !taken {
             self.moved();
         }
-        self.sound(member, tracks, reach, ids);
-        // the window is told what moved, or drawn again where that is all
-        if reach.picture {
+        let buses_moved = self.sound(member, tracks, reach, ids);
+        // the window is told what moved, or drawn again where that is all or
+        // where what its meters and curves are read from moved
+        if reach.picture || buses_moved {
             ran.effects.push(effect("resync", json!({})));
         } else if !corrections.is_empty() {
             let told = clausters_editing::conversation::answer(0, self.version, None, corrections);
@@ -1318,9 +1320,9 @@ impl Editing {
 
     /// **What sounds made the multitrack as it now is**: each track's
     /// regions read again, the take of every track whose regions moved
-    /// handed to the engine, a track that went closed, each track's width
-    /// written into the multitrack (the widest of its regions, which a save
-    /// keeps), and the nodes brought in step.
+    /// handed to the engine, a track that went closed, and the nodes brought
+    /// in step. The multitrack is read and never written: how wide a track
+    /// plays is the plan's. Answers whether what the views read moved.
     pub(super) fn sound(
         &mut self,
         member: MemberId,
@@ -1350,22 +1352,14 @@ impl Editing {
         };
         if let Some((shapes, sources)) = read {
             let reads = {
-                let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
-                let reads = track_reads(
+                let multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
+                track_reads(
                     &multitrack,
                     tracks.rate,
                     &shapes,
                     &BTreeSet::new(),
                     &mut tracks.read_tables,
-                );
-                for read in &reads {
-                    if let Some(track) = multitrack.tracks.iter_mut().find(|t| t.id == read.track)
-                        && (!read.regions.is_empty() || !read.apart.is_empty())
-                    {
-                        track.channels = read.channels;
-                    }
-                }
-                reads
+                )
             };
             let sources = Arc::new(sources);
             let mut seen = BTreeSet::new();

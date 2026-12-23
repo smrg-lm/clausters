@@ -4104,19 +4104,6 @@ finished work, where a pending item reads as done.
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
 
-- ⬜ **Undoing a paste leaves the track's width changed and the multitrack
-  unsaved** *(2026-12-23, exploring the applications without a screen)*. A
-  mono box pasted on an empty stereo track and undone leaves the track with
-  one channel and the title with its `*`, with nothing more to undo: undo does
-  not give back the multitrack that was opened. Steps (scene `multitrack`):
-  `key r`, `click 400 335`, `key c ctrl`, `click 130 520`, `click 550 124`,
-  `key v ctrl`, `key z ctrl`. Cause: `src/editing/multitrack_runs.rs:1365`
-  writes `track.channels`, which is derived from what the track holds, into
-  the document outside its history, and only while the track holds regions. A
-  design error. Missing test:
-  `crates/clausters-app-engine/tests/multitrack.rs`, that paste and its undo
-  leave the multitrack equal to the one opened and unmodified.
-
 - ⬜ **A successful edit says it was refused** *(2026-12-23, exploring the
   applications without a screen)*. "refused: the data changed since this edit"
   stands in red after an act that worked, in two cases. A sound imported into

@@ -881,7 +881,7 @@ pub fn silent(multitrack: &Multitrack) -> BTreeSet<NodeId> {
 /// ([`track_mute`]) over a mute the curve would otherwise own.
 fn planned_track(
     multitrack: &Multitrack,
-    track: &Track,
+    (track, channels): (&Track, usize),
     clips: Vec<PlannedClip>,
     sample_rate: f64,
     soloed_away: &std::collections::BTreeSet<NodeId>,
@@ -895,7 +895,7 @@ fn planned_track(
     };
     let input = track.feed.bus().and_then(route);
     // a track fed by a bus is as wide as the bus
-    let channels = input.map_or(track.channels.max(1), |r| r.channels);
+    let channels = input.map_or(channels, |r| r.channels);
     // A track's curves are on the timeline, which is the whole difference
     // between the two places a curve lives.
     let fixed = |target: &super::target::CurveTarget| super::trims::strip_value(track, target);
@@ -1139,17 +1139,44 @@ pub fn plan_voiced(
     tables: &mut Tables,
 ) -> Plan {
     tables.begin();
-    let plan = planned(multitrack, sample_rate, sources, voiced, tables);
+    let plan = planned(
+        multitrack,
+        sample_rate,
+        sources,
+        voiced,
+        &HashMap::new(),
+        tables,
+    );
     tables.end();
     plan
 }
 
-/// [`plan_voiced`], the tables begun.
+/// **How wide `track` plays**: as wide as the takes it is fed, its own and
+/// those of its regions read apart, and what it says it is where it is fed
+/// none. Worked out here and never written into the track, whose width is
+/// the document's.
+fn width_of(track: &Track, feeds: &HashMap<NodeId, PlannedFeed>) -> usize {
+    let regions = track
+        .active_take_lane()
+        .into_iter()
+        .flat_map(|l| &l.regions);
+    std::iter::once(track.id)
+        .chain(regions.map(|region| region.id))
+        .filter_map(|reader| feeds.get(&reader))
+        .map(|feed| feed.buffers.len().min(mixer::MAX_TRACK_CHANNELS))
+        .max()
+        .filter(|&channels| channels > 0)
+        .unwrap_or_else(|| track.channels.max(1))
+}
+
+/// [`plan_voiced`], the tables begun, each track as wide as `feeds` makes
+/// it.
 fn planned(
     multitrack: &Multitrack,
     sample_rate: f64,
     sources: &HashMap<SourceId, SourceInfo>,
     voiced: &BTreeSet<NodeId>,
+    feeds: &HashMap<NodeId, PlannedFeed>,
     tables: &mut Tables,
 ) -> Plan {
     // **a frozen track plays its render** in place of its regions and its
@@ -1167,12 +1194,12 @@ fn planned(
         if super::links::is_vca(multitrack, track.id) || !track.has_strip() {
             continue;
         }
-        let channels = track.channels.max(1);
+        let channels = width_of(track, feeds);
         let mut clips = Vec::new();
         let Some(lane) = track.active_take_lane() else {
             tracks.push(planned_track(
                 multitrack,
-                track,
+                (track, channels),
                 clips,
                 sample_rate,
                 &soloed_away,
@@ -1330,7 +1357,7 @@ fn planned(
         }
         tracks.push(planned_track(
             multitrack,
-            track,
+            (track, channels),
             clips,
             sample_rate,
             &soloed_away,
@@ -1369,7 +1396,14 @@ pub fn plan_fed(
     tables: &mut Tables,
 ) -> Plan {
     tables.begin();
-    let mut plan = planned(multitrack, sample_rate, &HashMap::new(), voiced, tables);
+    let mut plan = planned(
+        multitrack,
+        sample_rate,
+        &HashMap::new(),
+        voiced,
+        feeds,
+        tables,
+    );
     // a lone trim adds to its port's initial value
     let initial = |target: &super::target::CurveTarget| target.port().map_or(0.0, |p| p.initial);
     let played = super::render::played(multitrack);

@@ -138,6 +138,21 @@ pub fn track_width(track: &Track, shapes: &HashMap<SourceId, SourceShape>) -> us
         .unwrap_or_else(|| track.channels.max(1))
 }
 
+/// **`multitrack` with each track as wide as it plays** ([`track_width`]):
+/// what a render is planned over, a copy, since the width a track is given by
+/// what it holds is never written into the document.
+#[must_use]
+pub fn as_wide_as_played(
+    multitrack: &Multitrack,
+    shapes: &HashMap<SourceId, SourceShape>,
+) -> Multitrack {
+    let mut out = multitrack.clone();
+    for track in &mut out.tracks {
+        track.channels = track_width(track, shapes);
+    }
+    out
+}
+
 /// **Whether a region is silent**: muted, and under no curve over its
 /// mute, which says when it sounds as a track's does over the track's.
 pub fn silenced(region: &crate::multitrack::Region) -> bool {
@@ -713,5 +728,13 @@ mod tests {
         assert_eq!(track_width(&track, &shapes()), 1);
         let empty = Track::new(NodeId(5), NodeId(6));
         assert_eq!(track_width(&empty, &shapes()), empty.channels);
+        // a render is planned over a copy that wide
+        let multitrack = Multitrack {
+            tracks: vec![track, empty],
+            ..Multitrack::default()
+        };
+        let wide = as_wide_as_played(&multitrack, &shapes());
+        assert_eq!((wide.tracks[0].channels, wide.tracks[1].channels), (1, 2));
+        assert_eq!(multitrack.tracks[0].channels, 2, "and it is not written");
     }
 }

@@ -443,6 +443,60 @@ fn a_multitrack_member_plays_and_follows_an_edit_in_its_application() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **Playing a multitrack writes nothing in it**: a track is as wide as what
+/// it plays in the plan, and its own width stays the document's, so a mono
+/// box taken off a stereo track and put back by an undo leaves the multitrack
+/// that was opened.
+#[test]
+fn a_track_s_width_is_the_document_s_whatever_it_plays() {
+    use clausters_app_engine::app::App;
+    use clausters_apps::editing::{Editing, Member};
+    use serde_json::json;
+
+    let (path, values) = source("width", 48_000, 24_000);
+    let mut multitrack = multitrack(region(0.0, 0.5, 0.0, 1.0, false));
+    multitrack.tracks[0].channels = 2;
+    let (engine, handle) = engine_pair(SR as f32, 2);
+    let mut app = App::new(Arc::new(Mutex::new(AppEngine::over(handle))));
+    let mut editing = Editing::new();
+    app.hold(&mut editing);
+    let opened = app.call(
+        &mut editing,
+        &json!({"verb": "openMultitrack", "key": "mt",
+            "multitrack": serde_json::to_value(&multitrack).unwrap(), "rate": SR}),
+    );
+    let member = opened["member"].as_u64().expect("opened") as u32;
+    let Some(Member::Multitrack(editor)) = editing.member_mut(member) else {
+        panic!("not a multitrack");
+    };
+    editor.set_takes(HashMap::from([(
+        SourceId(9),
+        TakeFile {
+            path: path.as_str().into(),
+            peaks: None,
+            channels: 1,
+            frames: values.len() as u64,
+            rate: SR,
+        },
+    )]));
+    let shared = editor.shared();
+    let opened = shared.lock().unwrap().clone();
+    let tracks = || shared.lock().unwrap().tracks.clone();
+    let mut act = |action| {
+        let ran = app.act(&mut editing, member, action, 1, None);
+        assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
+    };
+    act(json!({"verb": "open"}));
+    assert_eq!(tracks(), opened.tracks, "sounded");
+    act(json!({"verb": "handle", "call": {"verb": "apply",
+        "intent": {"intent": "settakelane", "take_lane": 2, "regions": []}}}));
+    assert_eq!(tracks()[0].channels, 2, "empty");
+    act(json!({"verb": "undo"}));
+    assert_eq!(tracks(), opened.tracks, "undone");
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// Blocks of the engine, the application's turn and the readers' fill
 /// after each: the left side.
 fn blocks(
