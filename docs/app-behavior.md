@@ -1566,7 +1566,8 @@ code that keeps it lives.
   header pressed and the hidden ones shown on asking (`Ctrl+H`), both kept
   for the next opening, a name typed over the list selecting the file it
   starts, the file's name
-  in a field under the files, which a file selected fills, and **the file
+  in a field under the files, which a file selected fills and where a path may
+  be typed (a folder's is gone into, as one selected is), and **the file
   type under the name**, as file dialogs have had it for decades: a save
   offers the kinds it writes and adds the chosen kind's extension to a name
   that has none of them; an application that writes any name (the code

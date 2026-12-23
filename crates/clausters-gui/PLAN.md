@@ -1550,16 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **A folder's path typed in the file dialog is taken for a file**
-  *(2026-12-23, exploring the applications without a screen)*. Typed in the
-  Name field and accepted, it closes the dialog with a refusal whose reason is
-  cut off, where a folder selected in the list is gone into. Steps (scene
-  `multitrack_new`): `key i ctrl+shift`, `click 500 364`, the path of a folder
-  typed, `key Enter`. Cause: `accept` (`src/host/file_dialog/mod.rs:837`)
-  hands back any typed path. A programming error, a case that is missing.
-  Missing test: `src/host/file_dialog/tests.rs`, a typed folder is gone into
-  and nothing is reported.
-
 - ⬜ **The page writes no beams** *(2026-12-23, exploring the applications without
   a screen)*. Two eighths in a beat, or four sixteenths, are written with a
   flag each, on every page. Steps (scene `notes`): `window 1049789`,

@@ -146,15 +146,50 @@ fn an_open_opens_the_selection_or_the_path_typed() {
     );
     d.open();
     d.event(1002, "/elsewhere/c.wav", &[]);
-    assert_eq!(
-        report(&d.event(1006, "click", &[])).unwrap()[2],
-        "/elsewhere/c.wav"
-    );
+    let went = d.event(1006, "click", &[]);
+    assert_eq!(set_on(&went, 1001)["path"], json!("/elsewhere"));
+    let done = d.listed(1001, Ok(&listing("/elsewhere", &["c.wav"])));
+    assert_eq!(report(&done).unwrap()[2], "/elsewhere/c.wav");
     d.open();
     assert_eq!(
         report(&d.event(1001, "pick", &[s("/takes/d.wav")])).unwrap()[2],
         "/takes/d.wav"
     );
+}
+
+/// **A folder typed as the name is gone into**, as one selected in the list
+/// is, by an open and by a save: from the root or in the folder shown, with
+/// its separator at the end or not. Nothing is reported and the name is spent.
+#[test]
+fn a_folder_typed_as_the_name_is_gone_into() {
+    for props in [
+        json!({"kinds": [["WAV", ["wav"]]], "path": "/takes"}),
+        json!({"mode": "save", "kinds": [["WAV", ["wav"]]], "all_files": 1, "path": "/takes"}),
+    ] {
+        for typed in ["/other/sub", "/other/sub/"] {
+            let mut d = drawn(props.clone());
+            if d.request.mode == Mode::Save {
+                d.event(1003, "", &[OscType::Int(1)]);
+            }
+            d.listed(1001, Ok(&listing("/takes", &["a.wav"])));
+            d.event(1002, typed, &[]);
+            assert_eq!(d.event(1006, "click", &[]).report, None);
+            assert_eq!(d.listed(1001, Ok(&listing("/other", &[]))).report, None);
+            assert!(d.up);
+            assert_eq!(d.typed, "", "{typed}");
+        }
+        let mut d = drawn(props);
+        if d.request.mode == Mode::Save {
+            d.event(1003, "", &[OscType::Int(1)]);
+        }
+        d.listed(1001, Ok(&listing("/takes", &["a.wav"])));
+        d.event(1002, "sub", &[]);
+        let went = d.event(1006, "click", &[]);
+        assert_eq!(went.report, None);
+        assert_eq!(set_on(&went, 1001)["path"], json!("/takes/sub"));
+        assert_eq!(set_on(&went, 1002)["value"], json!(""));
+        assert_eq!(d.dir, "/takes/sub");
+    }
 }
 
 /// **Several files selected in the chooser are all chosen**: what the list

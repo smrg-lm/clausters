@@ -50,7 +50,8 @@ editor, the same in a page as on the desktop.
   over the list selects the first file that starts with what was typed.
 - Under the files are the file's name and its **type**. A save adds the type's
   extension to a name that has none. An Open offers every kind it reads at
-  once, each kind alone, and All files.
+  once, each kind alone, and All files. A path can be typed as the name: a
+  file's is that file, and a folder's goes into the folder.
 - **New folder** makes a folder, its name typed in a row of the list. **Rename**
   (`F2`) types a new name over the entry selected. Neither replaces an entry
   that exists.

@@ -39,7 +39,8 @@
 //! **What its button acts on is what is seen selected**, as in the platforms'
 //! dialogs: where a folder is chosen, the one selected, which its field
 //! names, and the one shown only with nothing selected or typed, which the
-//! empty field names too; an open goes into a folder selected. **A tool has
+//! empty field names too; an open goes into a folder selected, and a folder
+//! typed where a file is named is gone into as well. **A tool has
 //! no such fallback**: a rename is of the entry selected and a delete of the
 //! entries selected, or of nothing.
 //!
@@ -450,6 +451,8 @@ pub struct Drawn {
     forward: Vec<String>,
     /// The files of the folder shown, by name, once its listing is in.
     names: Option<Vec<String>>,
+    /// The folders it holds, by name, read only while `names` is in.
+    folders: Vec<String>,
     /// The files the chooser has selected.
     selected: Vec<String>,
     /// The entry it has selected last, a file or a folder, and `None` with
@@ -500,6 +503,7 @@ impl Drawn {
             back: Vec::new(),
             forward: Vec::new(),
             names: None,
+            folders: Vec::new(),
             selected: Vec::new(),
             entry: None,
             entries: Vec::new(),
@@ -836,11 +840,11 @@ impl Drawn {
         }
         let paths = match self.request.mode {
             Mode::Open => match self.typed_path() {
-                Some(typed) if !self.selected.contains(&typed) => vec![typed],
+                Some(typed) if !self.selected.contains(&typed) => return self.reach(typed),
                 _ => self.selected.clone(),
             },
             Mode::Save => match self.typed_path() {
-                Some(typed) => return self.save(self.offer().named(&typed)),
+                Some(typed) => return self.reach(typed),
                 None => Vec::new(),
             },
             // the folder selected is in the field, which says what is chosen
@@ -877,17 +881,23 @@ impl Drawn {
         answer
     }
 
-    /// **A save to `path`**: written where its folder holds no file by its
-    /// name; else asked about, in a dialog over this one. A folder
-    /// other than the one shown is gone to first, the name kept, and the
-    /// save decided once it is listed.
-    fn save(&mut self, path: String) -> Answer {
-        let (dir, name) = split(&path);
+    /// **The path typed, `typed`, where a file is opened or saved**, decided
+    /// by what its folder holds ([`decide`](Self::decide)). A folder other
+    /// than the one shown is gone to first, the name kept, and the path
+    /// decided once it is listed. One that names no entry (it ends in a
+    /// separator, or in `..`) is a folder, and gone into.
+    fn reach(&mut self, typed: String) -> Answer {
         let mut answer = Answer::default();
+        let entry = std::path::Path::new(&typed).file_name().is_some();
+        if !entry || typed.ends_with(['/', '\\']) {
+            self.go_into(typed, &mut answer);
+            return answer;
+        }
+        let path = self.wanted(typed);
+        let (dir, name) = split(&path);
         if !dir.is_empty() && dir != self.dir {
-            self.typed = name;
-            answer.push(self.at(NAME), json!({"value": self.typed}));
             self.go(dir, &mut answer);
+            self.name_is(name, &mut answer);
             self.pending = true;
             return answer;
         }
@@ -898,14 +908,38 @@ impl Drawn {
         self.decide(path)
     }
 
-    /// **A save to `path` in the folder shown, once it is listed**: written
-    /// where it holds no file by that name, else asked about.
+    /// **The file `typed` names**: as it is, or with the extension of the
+    /// kind a save writes.
+    fn wanted(&self, typed: String) -> String {
+        match self.request.mode {
+            Mode::Save => self.offer().named(&typed),
+            _ => typed,
+        }
+    }
+
+    /// **Folder `to`, typed as a file's name, gone into**, as one selected in
+    /// the list is: the name is spent and the list has the keys.
+    fn go_into(&mut self, to: String, answer: &mut Answer) {
+        self.go(to, answer);
+        self.name_is(String::new(), answer);
+        answer.push(self.at(FILES), json!({"focus": 1}));
+    }
+
+    /// **`path` in the folder shown, once it is listed**: a folder there is
+    /// gone into; a save to a file it holds is asked about, in a dialog over
+    /// this one; anything else is what was chosen.
     fn decide(&mut self, path: String) -> Answer {
         let (_, name) = split(&path);
-        match &self.names {
-            Some(names) if names.contains(&name) => self.ask(Question::Replace(path)),
-            _ => self.chosen(vec![path]),
+        if self.folders.contains(&name) {
+            let mut answer = Answer::default();
+            self.go_into(path, &mut answer);
+            return answer;
         }
+        let held = self.names.as_ref().is_some_and(|n| n.contains(&name));
+        if held && self.request.mode == Mode::Save {
+            return self.ask(Question::Replace(path));
+        }
+        self.chosen(vec![path])
     }
 
     /// **Chosen**: the dialog goes, the folder chosen in is used, and the
@@ -1434,8 +1468,8 @@ impl Presenter for Drawn {
     }
 
     /// **The chooser's folder listed**: where it resolved is the folder
-    /// shown, its files are what a save asks about replacing, and a save
-    /// that waited for them is decided.
+    /// shown, its files are what a save asks about replacing, and a path
+    /// typed that waited for them is decided.
     fn listed(&mut self, id: i32, listing: Result<&Listing, &str>) -> Answer {
         if id != self.at(FILES) || !self.up {
             return Answer::default();
@@ -1458,20 +1492,18 @@ impl Presenter for Drawn {
                         .any(|e| e == path)
                 };
                 self.let_go(there, &mut answer);
-                self.names = Some(
-                    listing
-                        .entries
-                        .iter()
-                        .filter(|e| !e.dir)
-                        .map(|e| e.name.clone())
-                        .collect(),
-                );
+                let held = |dir: bool| {
+                    let entries = listing.entries.iter().filter(|e| e.dir == dir);
+                    entries.map(|e| e.name.clone()).collect::<Vec<_>>()
+                };
+                self.names = Some(held(false));
+                self.folders = held(true);
                 if std::mem::take(&mut self.pending)
                     && let Some(typed) = self.typed_path()
                 {
                     // decided here, in the folder listed, whatever path it
                     // resolved to
-                    let decided = self.decide(self.offer().named(&typed));
+                    let decided = self.decide(self.wanted(typed));
                     answer.set.extend(decided.set);
                     answer.report = decided.report;
                 }

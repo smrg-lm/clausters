@@ -14355,3 +14355,16 @@ module of its own.
   files (`file_list.rs`) turns it off. The multitrack's sources are that list
   too and had the same fault: their first column is the mark, so a name typed
   never found one.
+
+- ✅ **A folder's path typed in the file dialog is taken for a file**
+  *(2026-12-23, exploring the applications without a screen)*. Typed in the
+  Name field and accepted, it closes the dialog with a refusal whose reason is
+  cut off, where a folder selected in the list is gone into. Steps (scene
+  `multitrack_new`): `key i ctrl+shift`, `click 500 364`, the path of a folder
+  typed, `key Enter`. Cause: `accept` (`src/host/file_dialog/mod.rs:837`)
+  hands back any typed path. A programming error, a case that is missing.
+  Missing test: `src/host/file_dialog/tests.rs`, a typed folder is gone into
+  and nothing is reported.
+  **Fixed 2026-12-23:** a path typed is decided by the listing of its folder,
+  for an open as for a save (`reach` and `decide`): a folder is gone into and
+  its name spent, a folder that cannot be listed says why in the dialog.
