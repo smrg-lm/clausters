@@ -4305,8 +4305,9 @@ export function bpf(
  *
  * `min`/`max` are the visible MIDI range (default 36-96; `min` snaps down to
  * a white key), `activeMin`/`activeMax` the mapped range (keys outside draw
- * grayed and are inert), and the `overview` strip pans and zooms the window
- * (`pan: false` freezes all navigation). Playing emits **MIDI-shaped**
+ * grayed and are inert), and the `overview` strip pans and zooms the window:
+ * drag it to pan, drag an edge of it or wheel over it to zoom, press outside
+ * it to go there (`pan: false` freezes all navigation). Playing emits **MIDI-shaped**
  * `"note" pitch velocity state channel` events; setting `voice` to a def name
  * instead has the *host* manage one server voice per held key, so the
  * keyboard plays with no script in the loop.

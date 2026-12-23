@@ -17,13 +17,13 @@
 //! general musical knowledge -- note spelling and the MIDI<->hertz map -- lives in
 //! `clausters_core::analysis::scale` per the placement rule.
 
+use super::overview::{Grip, Overview, Part};
 use clausters_core::analysis::scale;
 
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
-use clausters_gui_draw::theme::with_alpha;
 
 // --- Proportions (white-key units) -----------------------------------------
 
@@ -272,11 +272,27 @@ pub fn overview_hit(strip: Rect, x: f32) -> i32 {
     (((x - strip.x) / strip.w.max(1.0)) * (MIDI_MAX + 1) as f32).floor() as i32
 }
 
-/// Center the visible range on `midi` (the overview click/drag), keeping the
-/// span; min snaps to a white key.
-pub fn center_range(min: i32, max: i32, midi: i32) -> (i32, i32) {
-    let span = (max - min).max(1);
-    pan_range(min, max, midi - (min + span / 2))
+/// **The strip as a window over the MIDI range** ([`Overview`]): a key is one
+/// unit, so `min..=max` spans one more than their difference.
+pub fn overview(strip: Rect, min: i32, max: i32) -> Overview {
+    Overview {
+        strip,
+        total: f64::from(MIDI_MAX + 1),
+        start: f64::from(min),
+        len: f64::from(max + 1 - min),
+    }
+}
+
+/// The range a drag on the strip asks for ([`Grip::drag`]), in whole keys: a
+/// scroll keeps the span, and an edge moves its own end and leaves the other,
+/// an octave apart at the least.
+pub fn overview_range(grip: &Grip, x: f64) -> (i32, i32) {
+    let (start, len) = grip.drag(x, f64::from(MIN_SPAN + 1));
+    let (min, max) = (start.round() as i32, (start + len).round() as i32 - 1);
+    match grip.part {
+        Part::Window => pan_range(min, max, 0),
+        Part::Start | Part::End => (snap_white_down(min), max.min(MIDI_MAX)),
+    }
 }
 
 // --- Drawing ----------------------------------------------------------------
@@ -361,7 +377,7 @@ pub fn draw_overview(
     if strip.w <= 0.0 || strip.h <= 0.0 {
         return;
     }
-    let (mesh, m, theme) = d.parts();
+    let (mesh, _, theme) = d.parts();
     mesh.rect(strip, theme.key_overview);
     // The active range reads as the lit band.
     let (a0, a1) = (active.0.clamp(0, MIDI_MAX), active.1.clamp(0, MIDI_MAX));
@@ -393,13 +409,7 @@ pub fn draw_overview(
             );
         }
     }
-    // The visible window box.
-    let wx0 = overview_key_x(strip, min);
-    let wx1 = overview_key_x(strip, max + 1);
-    let window = Rect::new(wx0, strip.y, (wx1 - wx0).max(2.0), strip.h);
-    mesh.rect(window, with_alpha(theme.accent, 0.35));
-    mesh.border(window, m.divider_w, theme.hilite);
-    mesh.border(strip, m.divider_w, theme.frame);
+    overview(strip, min, max).draw(d);
 }
 
 /// Draw the whole widget: the label strip (when labelled), the overview and
@@ -615,9 +625,11 @@ mod tests {
             assert_eq!(overview_hit(strip, x + 0.5), p);
         }
         // Clamping happens at the caller (gestures) -- the raw map is linear.
-        let (min, max) = center_range(60, 72, 100);
+        let grip = overview(strip, 60, 72)
+            .press(f64::from(overview_key_x(strip, 100)), &Metrics::default());
+        let (min, max) = overview_range(&grip, f64::from(overview_key_x(strip, 100)));
         assert_eq!(max - min, 12);
-        assert!((min..=max).contains(&100) || max == MIDI_MAX);
+        assert!((min..=max).contains(&100));
     }
 
     #[test]

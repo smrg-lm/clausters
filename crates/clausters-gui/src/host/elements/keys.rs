@@ -23,6 +23,7 @@
 use clausters_core::wire::osc::OscType;
 use serde_json::{Map, Value};
 
+use crate::host::graphics::overview::Grip;
 use crate::host::graphics::piano;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Voice, VoiceSpec};
@@ -62,14 +63,9 @@ enum Drag {
     /// (the glissando). The layout is the one the press was measured on, so
     /// the keys do not move under the finger.
     Key { layout: piano::Layout, pitch: i32 },
-    /// The overview strip is panning the visible range, from the range and the
-    /// key under the press.
-    View {
-        strip: Rect,
-        min0: i32,
-        max0: i32,
-        anchor: i32,
-    },
+    /// The overview strip's window is held: by its middle it pans the visible
+    /// range, by an edge it zooms it.
+    View(Grip),
 }
 
 pub(super) fn build(
@@ -260,12 +256,11 @@ impl Element for Keys {
         let l = self.layout(input.rect, input.metrics);
         if let Some(strip) = l.overview.filter(|s| s.contains(at.0, at.1)) {
             if self.pan {
-                self.drag = Some(Drag::View {
-                    strip,
-                    min0: l.min,
-                    max0: l.max,
-                    anchor: piano::overview_hit(strip, at.0 as f32),
-                });
+                let grip = piano::overview(strip, self.min, self.max).press(at.0, input.metrics);
+                self.drag = Some(Drag::View(grip));
+                // A press off the window has already brought it there.
+                let (min, max) = piano::overview_range(&grip, at.0);
+                return Claim::events(self.set_range(min, max));
             }
             return Claim::take();
         }
@@ -303,14 +298,8 @@ impl Element for Keys {
                 self.drag = Some(Drag::Key { layout, pitch: p });
                 off.chain(on)
             }
-            Some(Drag::View {
-                strip,
-                min0,
-                max0,
-                anchor,
-            }) => {
-                let cur = piano::overview_hit(strip, at.0 as f32);
-                let (min, max) = piano::pan_range(min0, max0, cur - anchor);
+            Some(Drag::View(grip)) => {
+                let (min, max) = piano::overview_range(&grip, at.0);
                 self.set_range(min, max)
             }
             None => Events::none(),

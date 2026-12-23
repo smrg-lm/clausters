@@ -231,6 +231,34 @@ fn piano_overview_drag_pans_and_wheel_zooms() {
     assert!(k.max - k.min > 12);
 }
 
+/// **An edge of the strip's window zooms the range and a press off it goes
+/// there**, the other end and the span kept: the gestures every strip over a
+/// whole axis has.
+#[test]
+fn piano_overview_zooms_by_an_edge_and_goes_where_it_is_pressed() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[
+        {"id":70,"type":"keys","min":60,"max":72}]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = GestureCtx::new(1, 712, 132);
+    let strip = Rect::new(6.0, 6.0, 700.0, Metrics::default().ruler_h);
+    let sy = (strip.y + strip.h * 0.5) as f64;
+    let x = |key: i32| piano::overview_key_x(strip, key) as f64;
+    // the right edge, carried two octaves up
+    g.press(&mut host, &ctx, x(73), sy);
+    g.drag_to(&mut host, &ctx, x(97), sy);
+    g.release(&mut host, &ctx, x(97), sy);
+    let k = keys_of(&host);
+    assert_eq!((k.min, k.max), (60, 96), "the low end stays");
+    // a press far to the left brings the range there at once
+    let effects = g.press(&mut host, &ctx, x(24), sy);
+    assert!(has_emit_tag(&effects, 70, "range"));
+    let k = keys_of(&host);
+    assert_eq!(k.max - k.min, 36, "the span is kept");
+    assert!((k.min..=k.max).contains(&24));
+}
+
 #[test]
 fn piano_voice_mode_tracks_one_node_per_held_pitch() {
     let (mut host, l) = piano_host(r#","voice":"pv","voice_args":["pan",0.5]"#);

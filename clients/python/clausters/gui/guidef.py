@@ -3793,8 +3793,9 @@ def piano(*, min: int | None = None, max: int | None = None, active_min: int | N
     - ``min``/``max`` -- the visible MIDI range (default 36-96; ``min`` snaps
       down to a white key so the keyboard starts on a full key).
     - ``overview`` -- the strip above the keys showing the full 0-127 range with
-      the visible window marked: drag it to pan, wheel over it to zoom (wheel
-      over the keys pans by white keys). On by default.
+      the visible window marked: drag it to pan, drag an edge of it or wheel
+      over it to zoom, press outside it to go there (wheel over the keys pans
+      by white keys). On by default.
     - ``pan`` -- set ``False`` to disable all range navigation (the keyboard
       stays fixed on ``min``/``max``). Range changes flow back as a
       ``"range" min max`` event and are settable via ``set`` (the browser's
