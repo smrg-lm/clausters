@@ -892,13 +892,15 @@ pub fn header(
     Ok(out)
 }
 
-/// The integer a `bits`-bit file stores for the sample `s`: clamped to
-/// `[-1, 1]`, scaled to the positive full scale and rounded. Every writer
-/// quantizes through it, so a file and a page's piece of one hold the same
-/// bytes for the same samples.
+/// The integer a `bits`-bit file stores for the sample `s`: scaled by what
+/// [`Encoding::decode`] divides by, rounded, and held to the integers there
+/// are, so `1.0`, which is one past the largest, is the largest. **An integer
+/// read from a file is written back as itself**, and a file saved with no edit
+/// holds the samples it held. Every writer quantizes through it, so a file and
+/// a page's piece of one hold the same bytes for the same samples.
 pub fn quantize(s: f32, bits: u16) -> i32 {
-    let scale = ((1u64 << (bits - 1)) - 1) as f32;
-    (s.clamp(-1.0, 1.0) * scale).round() as i32
+    let scale = (1u64 << (bits - 1)) as f64;
+    (f64::from(s) * scale).round().clamp(-scale, scale - 1.0) as i32
 }
 
 /// Appends `samples`, encoded, to `out`: the body every container shares.
@@ -1201,6 +1203,35 @@ pub fn read_frames<R: Read + Seek>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// **An integer decoded and encoded is itself**, every one of 8 and 16
+    /// bits and a spread of the wider ones' with both ends: a file saved with
+    /// no edit is the file that was opened.
+    #[test]
+    fn an_integer_read_is_written_back_as_itself() {
+        let through = |encoding: Encoding, bytes: &[u8]| {
+            let mut out = Vec::new();
+            encode(&[encoding.decode(bytes)], encoding, &mut out);
+            assert_eq!(out, bytes, "{encoding:?}");
+        };
+        for v in 0..=u8::MAX {
+            through(Encoding::U8, &[v]);
+        }
+        for v in i16::MIN..=i16::MAX {
+            through(Encoding::I16, &v.to_le_bytes());
+        }
+        let ends = 1i32 << 23;
+        for v in (-ends..ends).step_by(997).chain([ends - 1, -1, 0, 1]) {
+            through(Encoding::I24, &v.to_le_bytes()[..3]);
+            through(Encoding::I24In4, &v.to_le_bytes());
+        }
+        // 32 bits are more than a sample holds: the ones it says come back
+        for v in (i32::MIN..i32::MAX - 256).step_by(1 << 20) {
+            through(Encoding::I32, &v.to_le_bytes());
+        }
+        assert_eq!(quantize(1.0, 32), i32::MAX);
+        assert_eq!(quantize(-2.0, 16), i32::from(i16::MIN));
+    }
 
     /// **24 bits in four bytes** read as the file has them: the slot's width
     /// is the format's block, not the bit depth's.

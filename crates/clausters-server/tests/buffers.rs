@@ -933,14 +933,14 @@ fn wav_write_then_alloc_read_round_trips_float_exactly() {
 
 #[test]
 fn a_page_encodes_the_int_bytes_a_native_write_writes() {
-    // 0.5 scales to 16383.5 at 16 bits and to 4194303.5 at 24: a rounding and
-    // a truncating quantizer part there.
-    let data = vec![0.5f32, -0.5, 1.0, -1.0, 0.25, 0.0];
+    // 0.1 scales to 3276.8 at 16 bits and to 838860.8125 at 24: a rounding
+    // and a truncating quantizer part there. 1.0 is one past the largest.
+    let data = vec![0.1f32, -0.1, 1.0, -1.0, 0.25, 0.0];
     for (format, pinned) in [
-        ("int16", vec![16384i32, -16384, 32767, -32767, 8192, 0]),
+        ("int16", vec![3277i32, -3277, 32767, -32768, 8192, 0]),
         (
             "int24",
-            vec![4194304, -4194304, 8388607, -8388607, 2097152, 0],
+            vec![838861, -838861, 8388607, -8388608, 2097152, 0],
         ),
     ] {
         let path = tmp_wav(&format!("quantize-{format}"));
@@ -1080,13 +1080,9 @@ fn int16_write_quantizes_to_the_expected_grid() {
         num_frames: 0,
         channels: Vec::new(),
     }));
-    // Write scales by 32767, read by 1/32768.
-    let expected = [
-        (0.5f32 * 32767.0).round() / 32768.0,
-        -32767.0 / 32768.0,
-        32767.0 / 32768.0,
-        0.0,
-    ];
+    // Written and read by one scale: only 1.0, one past the largest integer,
+    // is not itself.
+    let expected = [0.5, -1.0, 32767.0 / 32768.0, 0.0];
     assert_eq!(read.to_vec(), expected);
     std::fs::remove_file(&path).ok();
 }

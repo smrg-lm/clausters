@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **A 16-bit file saved again is not the file that was opened**
-  *(`crates/clausters-server/PLAN.md`)*.
 - ⬜ **A press near the edge of the view scrolls it and moves what it is on**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **The time range swept on the ruler is not what Delete, Copy and Cut act
