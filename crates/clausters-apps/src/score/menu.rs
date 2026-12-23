@@ -69,8 +69,8 @@ fn word(verb: &str) -> Value {
 
 /// An entry that opens the form `form` ([`Form::named`]), disabled where the
 /// window has no dialogs.
-fn form(label: &str, form: &str, state: &State<'_>) -> Value {
-    json!({"label": label, "verb": format!("dialog:{form}"), "enabled": state.dialogs})
+fn form(label: &str, form: &str, dialogs: bool) -> Value {
+    json!({"label": label, "verb": format!("dialog:{form}"), "enabled": dialogs})
 }
 
 /// One of several: on when it is the one in force.
@@ -121,8 +121,9 @@ fn entries(state: &State<'_>) -> Value {
 }
 
 /// **The Notes menu's verbs over the notes selected**: moved a step or an
-/// octave, made longer or shorter, tied, put in the other voice.
-fn note_verbs() -> Vec<Value> {
+/// octave, made longer or shorter, tied, divided into a tuplet, put in the
+/// other voice.
+fn note_verbs(dialogs: bool) -> Vec<Value> {
     let sep = || json!("-");
     vec![
         act("Step up", json!({"action": "move", "steps": 1})),
@@ -133,7 +134,78 @@ fn note_verbs() -> Vec<Value> {
         act("Longer", json!({"action": "scale", "factor": [2, 1]})),
         act("Shorter", json!({"action": "scale", "factor": [1, 2]})),
         act("Tie", json!({"action": "tie"})),
+        sub("Tuplet", {
+            let mut counts: Vec<Value> = (2..=9).map(|n| word(&format!("tuplet_{n}"))).collect();
+            counts.push(sep());
+            counts.push(form("Other...", "tuplet", dialogs));
+            counts
+        }),
         act("Other voice", json!({"action": "voice"})),
+    ]
+}
+
+/// **The Measures menu's verbs over the measures selected**: one opened or
+/// taken out, and what is written in it -- its clef, its key, its meter, how
+/// it ends and what breaks after it.
+fn measure_verbs() -> Vec<Value> {
+    let sep = || json!("-");
+    let named = |action: &str| {
+        super::palettes::offers(action)
+            .into_iter()
+            .map(|(label, verb)| {
+                let mut entry = act(&label, verb);
+                entry["as_written"] = json!(true);
+                entry
+            })
+            .collect()
+    };
+    vec![
+        act(
+            "Insert before",
+            json!({"action": "measures", "edit": "insert_before"}),
+        ),
+        act(
+            "Insert after",
+            json!({"action": "measures", "edit": "insert_after"}),
+        ),
+        act("Remove", json!({"action": "measures", "edit": "remove"})),
+        sep(),
+        sub("Clef", named("clef")),
+        sub("Key", named("key")),
+        sub(
+            "Meter",
+            [(2, 4), (3, 4), (4, 4), (6, 8), (9, 8), (12, 8)]
+                .iter()
+                .map(|(count, unit)| {
+                    act(
+                        &format!("{count}/{unit}"),
+                        json!({"action": "meter", "count": count, "unit": unit}),
+                    )
+                })
+                .collect(),
+        ),
+        sub(
+            "Barline",
+            [
+                ("Single", "single"),
+                ("Double", "dbl"),
+                ("Final", "end"),
+                ("Repeat start", "rptstart"),
+                ("Repeat end", "rptend"),
+                ("Repeat both", "rptboth"),
+                ("Invisible", "invis"),
+            ]
+            .iter()
+            .map(|(label, kind)| act(label, json!({"action": "barline", "kind": kind})))
+            .collect(),
+        ),
+        sub(
+            "Break",
+            [("System", "system"), ("Page", "page"), ("None", "none")]
+                .iter()
+                .map(|(label, kind)| act(label, json!({"action": "break", "kind": kind})))
+                .collect(),
+        ),
     ]
 }
 
@@ -197,23 +269,81 @@ fn notation_verbs() -> Vec<Value> {
     ]
 }
 
-/// **The menu over an element of the page**, which the secondary button
-/// opens with it selected (`docs/app-behavior.md`, "A context menu is its
-/// item's"): the bar's Notes and Notation verbs over what is selected,
-/// then its deletion and its silencing -- the bar's own entries, in its
-/// words. The page's `item_menu` prop.
-#[must_use]
-pub fn item_menu() -> Value {
+/// The Edit menu's verbs over what is selected: the clipboard's, its deletion
+/// and its silencing.
+fn selection_verbs() -> Vec<Value> {
     let sep = || json!("-");
-    let mut menu = note_verbs();
-    menu.push(sep());
-    menu.extend(notation_verbs());
-    menu.extend([
+    vec![
+        word("cut"),
+        word("copy"),
+        word("paste"),
+        sep(),
+        word("select_all"),
         sep(),
         act("Delete", json!({"action": "delete"})),
         act("Silence", json!({"action": "silence"})),
-    ]);
-    clausters_editing::verbs::titled(Value::Array(menu))
+    ]
+}
+
+/// **The menus over what a page holds**, which the secondary button opens
+/// with what is under it selected (`docs/app-behavior.md`, "A context menu is
+/// its item's"), by the prop of the page each is: over a note or a rest
+/// (`item_menu`), the Edit, Notes and Notation verbs over what is selected;
+/// over a slur, a dynamic, a tuplet's bracket or any other mark
+/// (`mark_menu`), its deletion and the marks that take its place; over a
+/// measure (`measure_menu`), the Edit and Measures verbs; over the paper and
+/// its text (`page_menu`), a paste and the page's setup -- the bar's own
+/// entries, in its words. `dialogs`, whether the window has the forms an entry
+/// opens.
+#[must_use]
+pub fn item_menus(dialogs: bool) -> [(&'static str, Value); 4] {
+    let sep = || json!("-");
+    let joined = |lists: Vec<Vec<Value>>| {
+        let mut out: Vec<Value> = Vec::new();
+        for list in lists {
+            if !out.is_empty() {
+                out.push(sep());
+            }
+            out.extend(list);
+        }
+        clausters_editing::verbs::titled(Value::Array(out))
+    };
+    [
+        (
+            "item_menu",
+            joined(vec![
+                selection_verbs(),
+                note_verbs(dialogs),
+                notation_verbs(),
+            ]),
+        ),
+        (
+            "mark_menu",
+            joined(vec![
+                vec![act("Delete", json!({"action": "delete"}))],
+                notation_verbs(),
+            ]),
+        ),
+        (
+            "measure_menu",
+            joined(vec![selection_verbs(), measure_verbs()]),
+        ),
+        (
+            "page_menu",
+            joined(vec![
+                vec![word("paste"), word("select_all")],
+                page_forms(dialogs),
+            ]),
+        ),
+    ]
+}
+
+/// The forms of the page: its setup and its text.
+fn page_forms(dialogs: bool) -> Vec<Value> {
+    vec![
+        form("Page setup...", "page", dialogs),
+        form("Page text...", "text", dialogs),
+    ]
 }
 
 /// The menu bar's entries over a document.
@@ -230,15 +360,10 @@ fn document_entries(state: &State<'_>) -> Value {
         file_menu(state),
         sub(
             "Edit",
-            vec![
-                word("undo"),
-                word("redo"),
-                sep(),
-                word("select_all"),
-                sep(),
-                act("Delete", json!({"action": "delete"})),
-                act("Silence", json!({"action": "silence"})),
-            ],
+            [word("undo"), word("redo"), sep()]
+                .into_iter()
+                .chain(selection_verbs())
+                .collect(),
         ),
         sub(
             "View",
@@ -305,59 +430,11 @@ fn document_entries(state: &State<'_>) -> Value {
                 sep(),
             ]
             .into_iter()
-            .chain(note_verbs())
+            .chain(note_verbs(state.dialogs))
             .collect(),
         ),
         sub("Notation", notation_verbs()),
-        sub(
-            "Measures",
-            vec![
-                act(
-                    "Insert before",
-                    json!({"action": "measures", "edit": "insert_before"}),
-                ),
-                act(
-                    "Insert after",
-                    json!({"action": "measures", "edit": "insert_after"}),
-                ),
-                act("Remove", json!({"action": "measures", "edit": "remove"})),
-                sep(),
-                sub(
-                    "Meter",
-                    [(2, 4), (3, 4), (4, 4), (6, 8), (9, 8), (12, 8)]
-                        .iter()
-                        .map(|(count, unit)| {
-                            act(
-                                &format!("{count}/{unit}"),
-                                json!({"action": "meter", "count": count, "unit": unit}),
-                            )
-                        })
-                        .collect(),
-                ),
-                sub(
-                    "Barline",
-                    [
-                        ("Single", "single"),
-                        ("Double", "dbl"),
-                        ("Final", "end"),
-                        ("Repeat start", "rptstart"),
-                        ("Repeat end", "rptend"),
-                        ("Repeat both", "rptboth"),
-                        ("Invisible", "invis"),
-                    ]
-                    .iter()
-                    .map(|(label, kind)| act(label, json!({"action": "barline", "kind": kind})))
-                    .collect(),
-                ),
-                sub(
-                    "Break",
-                    [("System", "system"), ("Page", "page"), ("None", "none")]
-                        .iter()
-                        .map(|(label, kind)| act(label, json!({"action": "break", "kind": kind})))
-                        .collect(),
-                ),
-            ],
-        ),
+        sub("Measures", measure_verbs()),
         sub(
             "Transform",
             vec![
@@ -385,9 +462,9 @@ fn document_entries(state: &State<'_>) -> Value {
                 transform("Diminish", json!({"name": "stretch", "factor": [1, 2]})),
                 transform("Repeat", json!({"name": "repeat", "count": 2})),
                 sep(),
-                form("Transpose...", "transpose", state),
-                form("Stretch...", "stretch", state),
-                form("Repeat...", "repeat", state),
+                form("Transpose...", "transpose", state.dialogs),
+                form("Stretch...", "stretch", state.dialogs),
+                form("Repeat...", "repeat", state.dialogs),
             ],
         ),
     ])
@@ -434,15 +511,13 @@ fn file_menu(state: &State<'_>) -> Value {
         saves: true,
         recent: Some(super::dialogs::SCORES),
         own: vec![
+            page_forms(state.dialogs)
+                .into_iter()
+                .chain([paper, orientation])
+                .collect(),
             vec![
-                form("Page setup...", "page", state),
-                form("Page text...", "text", state),
-                paper,
-                orientation,
-            ],
-            vec![
-                form("Export MIDI...", "export_midi", state),
-                form("Export clip...", "export_clip", state),
+                form("Export MIDI...", "export_midi", state.dialogs),
+                form("Export clip...", "export_clip", state.dialogs),
             ],
         ],
         ..crate::chrome::File::new(clausters_editing::verbs::SCORE)
@@ -536,6 +611,11 @@ pub fn read(verb: &str, state: Option<i64>) -> Pick {
         "play" => Pick::Play,
         "to_start" => Pick::Rewind,
         "to_end" => Pick::ToEnd,
+        verb if verb.starts_with("tuplet_") => verb["tuplet_".len()..]
+            .parse::<u32>()
+            .map_or(Pick::Unknown, |count| {
+                Pick::Act(json!({"action": "tuplet", "count": count}))
+            }),
         verb if crate::transport::asked(verb).is_some() => {
             crate::transport::asked(verb).map_or(Pick::Unknown, Pick::Transport)
         }
@@ -579,6 +659,9 @@ mod tests {
     fn every_entry_that_edits_is_a_verb_the_editor_reads() {
         let mut all = Vec::new();
         entries(&menu(&state()), &mut all);
+        for (_, menu) in item_menus(true) {
+            entries(&menu, &mut all);
+        }
         assert!(
             all.len() > 50,
             "the bar holds the application: {}",
@@ -589,6 +672,11 @@ mod tests {
             // the look and the preferences are the host's, which performs
             // them and tells no editor
             if crate::chrome::LOOK.contains(&verb) || verb == crate::preferences::VERB {
+                continue;
+            }
+            // the clipboard's are asked of the page, which the window's verbs
+            // address, and it reports them itself
+            if matches!(verb, "cut" | "copy" | "paste") {
                 continue;
             }
             match read(verb, entry["checked"].as_bool().map(i64::from)) {

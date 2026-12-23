@@ -388,6 +388,8 @@ quoted title lands here, on the link to the entry.
 - [A page's notes are the model's reading (2026-11-09)](decisions/notation.md#a-pages-notes-are-the-models-reading-2026-11-09)
 - [A start repeat is the left barline of the measure it opens (2026-11-09)](decisions/notation.md#a-start-repeat-is-the-left-barline-of-the-measure-it-opens-2026-11-09)
 - [A symbolic score keeps no history of its own (2026-11-28)](decisions/notation.md#a-symbolic-score-keeps-no-history-of-its-own-2026-11-28)
+- [A tuplet is written in the model, and is a space to write in (2026-12-22)](decisions/notation.md#a-tuplet-is-written-in-the-model-and-is-a-space-to-write-in-2026-12-22)
+- [A paste into a score replaces, and room is made with measures (2026-12-22)](decisions/notation.md#a-paste-into-a-score-replaces-and-room-is-made-with-measures-2026-12-22)
 
 ## [Build, release and the project's conventions](decisions/project.md)
 

@@ -94,6 +94,8 @@ pub enum Param {
     Transposition,
     /// The passes an ending is played in.
     Ending,
+    /// How many values an item is divided in, and in the time of how many.
+    Tuplet,
 }
 
 impl Param {
@@ -112,6 +114,7 @@ impl Param {
             Param::StaffName => "Name, short name",
             Param::Transposition => "Semitones",
             Param::Ending => "Passes",
+            Param::Tuplet => "Values (7, or 7:4 in the time of 4)",
         }
     }
 
@@ -131,6 +134,7 @@ impl Param {
             Param::StaffName => "",
             Param::Transposition => "-2",
             Param::Ending => "1",
+            Param::Tuplet => "7:4",
         }
     }
 
@@ -196,6 +200,22 @@ impl Param {
                 .map(|semitones| json!({"action": "staff", "transpose": semitones}))
                 .map_err(|_| format!("semitones are a whole number, not {typed:?}")),
             Param::Ending => Ok(json!({"action": "ending", "label": typed})),
+            Param::Tuplet => {
+                let (num, base) = match typed.split_once(':') {
+                    Some((num, base)) => (num, Some(base)),
+                    None => (typed, None),
+                };
+                let count = |text: &str| text.trim().parse::<u32>().ok().filter(|n| *n > 0);
+                match (count(num), base.map(count)) {
+                    (Some(num), None) => Ok(json!({"action": "tuplet", "count": num})),
+                    (Some(num), Some(Some(base))) => {
+                        Ok(json!({"action": "tuplet", "count": num, "numbase": base}))
+                    }
+                    _ => Err(format!(
+                        "a tuplet is a number of values, or a proportion such as 7:4, not {typed:?}"
+                    )),
+                }
+            }
         }
     }
 }
@@ -222,6 +242,7 @@ impl Form {
             "staff_name" => Form::Param(Param::StaffName),
             "transposition" => Form::Param(Param::Transposition),
             "ending" => Form::Param(Param::Ending),
+            "tuplet" => Form::Param(Param::Tuplet),
             _ => return None,
         })
     }
@@ -307,6 +328,7 @@ impl Spec for Form {
             Form::Param(Param::StaffName) => "Staff name",
             Form::Param(Param::Transposition) => "Transposition",
             Form::Param(Param::Ending) => "Ending",
+            Form::Param(Param::Tuplet) => "Tuplet",
             Form::Page => "Page setup",
             Form::File(File::Open) => "Open",
             Form::File(File::SaveAs) => "Save as",

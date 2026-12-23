@@ -44,12 +44,14 @@ mod operators;
 mod ops;
 mod outlines;
 mod pagetext;
+mod passage;
 mod read;
 mod said;
 mod score;
 mod svg;
+mod tuplet;
 
-pub use admits::{Admits, admits};
+pub use admits::{Admits, Part, admits};
 pub use any::AnyEngraver;
 pub use cursors::{Cursor, TimemapEntry, cursor_track};
 pub use edit::{
@@ -82,9 +84,11 @@ pub use pagetext::{
     FIELDS, Halign, NOTE, PAGE_NUMBER, Pages, Place, Region, Valign, default_place, field_id,
     field_of,
 };
+pub use passage::{excerpt, paste};
 pub use read::{dropped, mei_to_sheet};
 pub use said::{pitch_name, said, value_name};
 pub use score::{
     Engraver, NoteEvent, Page, Score, engrave_options, item_id, measure_id, pitch_index,
 };
 pub use svg::{DisplayList, Prim, svg_to_display_list};
+pub use tuplet::{TUPLET, TupletSpan, around, divide, lasting, scale_at, spans};

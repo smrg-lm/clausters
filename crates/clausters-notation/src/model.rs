@@ -712,7 +712,7 @@ impl Grid {
 /// one of them is gone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spanner {
-    /// What it is: `slur`, `crescendo`, `diminuendo`.
+    /// What it is: `slur`, `crescendo`, `diminuendo`, `tuplet`...
     pub kind: String,
     /// The item it starts on.
     pub from: u64,
@@ -725,6 +725,10 @@ pub struct Spanner {
     /// slur says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join: Option<bool>,
+    /// **A tuplet's proportion**, `(num, numbase)`: `num` of its values in the
+    /// time of `numbase`. Nothing but a tuplet says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ratio: Option<(i64, i64)>,
 }
 
 /// What is written on the page around the music, and what a score editor

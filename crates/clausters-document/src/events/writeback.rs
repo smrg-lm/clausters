@@ -658,6 +658,7 @@ mod tests {
                 from: first,
                 to: second,
                 join: None,
+                ratio: None,
             });
         });
         assert_eq!(got.sequence.events.len(), 3);
@@ -693,6 +694,7 @@ mod tests {
                     from: first,
                     to: third,
                     join,
+                    ratio: None,
                 });
             }
         };

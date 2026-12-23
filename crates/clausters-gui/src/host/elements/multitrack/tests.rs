@@ -4462,8 +4462,11 @@ fn a_folder_with_no_strip_holds_its_tracks_and_its_menu_moves_them() {
         entries.iter().map(|e| e.label.clone()).collect()
     };
     assert!(!labels(&menu).iter().any(|l| l.contains("Heights")));
-    assert_eq!(labels(&menu)[..3], ["New Track", "New Group", "New Folder"]);
-    let beside: Vec<String> = menu[1]
+    assert_eq!(
+        labels(&menu)[..4],
+        ["Rename", "New Track", "New Group", "New Folder"]
+    );
+    let beside: Vec<String> = menu[2]
         .submenu()
         .expect("above and below")
         .iter()
@@ -4894,6 +4897,11 @@ fn a_context_menu_holds_its_item_and_offers_its_kinds_menu() {
     assert!(mt.selected.is_empty());
     assert_eq!(mt.track, Some(1));
     assert_eq!(last(&menu).as_deref(), Some("add_bus"));
+    // its name typed over, as a double click on the header types it
+    let rename = menu[0].verb.clone().expect("a verb");
+    assert_eq!(rename, "rename:tone");
+    mt.commanded(&rename).expect("done");
+    assert_eq!(mt.naming.take().expect("being typed").track, "tone");
     // under the last track: the panel's own, and no kind's menu
     let under = (f64::from(rect.x) + 4.0, f64::from(at[1].y + at[1].h) + 10.0);
     let menu = mt.context_held(under, &inp);

@@ -73,6 +73,26 @@ fn entry(
     }
 }
 
+/// **What the palettes offer of `action`**, each named in words with the verb
+/// that writes it: the keys as the keys they are, the clefs as they are
+/// called. For a menu, whose entries are words.
+pub(super) fn offers(action: &str) -> Vec<(String, Value)> {
+    groups()
+        .into_iter()
+        .flat_map(|group| group.entries)
+        .filter(|entry| entry.action["action"] == action)
+        .map(|entry| {
+            let named = entry
+                .tip
+                .split_once(": ")
+                .map(|(_, after)| after)
+                .or_else(|| entry.tip.split_once(',').map(|(before, _)| before))
+                .unwrap_or(entry.tip);
+            (named.to_string(), entry.action)
+        })
+        .collect()
+}
+
 /// The palettes, in the order the window shows them.
 fn groups() -> Vec<Group> {
     // A mark of the table (`crate::marks`): its text, its symbol and its tip

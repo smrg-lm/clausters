@@ -780,6 +780,9 @@ pub fn read(
                 from: *from,
                 to: *to,
                 join: spanner.get("join").and_then(Value::as_bool),
+                ratio: spanner
+                    .get("ratio")
+                    .and_then(|ratio| serde_json::from_value(ratio.clone()).ok()),
             });
         }
     }
@@ -1292,6 +1295,7 @@ fn levels_read(
                             from,
                             to,
                             join: None,
+                            ratio: None,
                         });
                     }
                 }
@@ -1596,7 +1600,8 @@ mod tests {
                 kind: "crescendo".into(),
                 from: first,
                 to: third,
-                join: None
+                join: None,
+                ratio: None,
             }]
         );
         assert_eq!(
@@ -1697,6 +1702,7 @@ mod tests {
             from: 3,
             to: 5,
             join: None,
+            ratio: None,
         }];
         score.controls = vec![Control {
             kind: "tempo".into(),

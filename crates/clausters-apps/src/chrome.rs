@@ -465,9 +465,11 @@ fn area_verbs(app: App) -> Vec<Value> {
 }
 
 /// **The menus of the multitrack's items**, which the secondary button
-/// opens over one, held: over a box, the Region menu; over a track, a group
-/// or a folder, the Track menu, after its Take lanes over a take lane and
-/// its Curves over an automation row; over the time range, the verbs over
+/// opens over one, held: over a box, the Edit menu's verbs over what is held
+/// and the Region menu; over a track, a group or a folder, the Track menu,
+/// after its Take lanes over a take lane and its Curves over an automation
+/// row, and what of the Edit menu acts on a track, a paste onto it and its
+/// deletion; over the time range, the verbs over
 /// it -- the bar's own lists, in its words, so the
 /// two never differ (`docs/app-behavior.md`, "A context menu is its
 /// item's"). The multitrack widget's `box_menu`, `track_menu`, `lane_menu`,
@@ -475,14 +477,13 @@ fn area_verbs(app: App) -> Vec<Value> {
 #[must_use]
 pub fn item_menus(app: App) -> Map<String, Value> {
     let mut out = Map::new();
-    out.insert(
-        "box_menu".into(),
-        verbs::titled(Value::Array(region_menu(app))),
-    );
-    out.insert(
-        "track_menu".into(),
-        verbs::titled(Value::Array(track_menu(app))),
-    );
+    let mut of_box = selection_verbs(app);
+    of_box.push(sep());
+    of_box.extend(region_menu(app));
+    out.insert("box_menu".into(), verbs::titled(Value::Array(of_box)));
+    let mut of_track = vec![entry(app, "paste"), entry(app, "delete"), sep()];
+    of_track.extend(track_menu(app));
+    out.insert("track_menu".into(), verbs::titled(Value::Array(of_track)));
     out.insert(
         "lane_menu".into(),
         verbs::titled(Value::Array(lane_verbs(app))),
@@ -629,7 +630,8 @@ fn process_verbs(app: App) -> Vec<Value> {
 
 /// **The menu over what a view selects**, which the secondary button opens
 /// over it (`docs/app-behavior.md`, "A context menu is its item's"): the
-/// bar's Edit verbs over a selection, and over a take its Process menu --
+/// bar's Edit verbs over a selection, over a take its Process menu, and over
+/// a roll's note its curves and what is written on it --
 /// the bar's own lists, in its words. The view's `item_menu` prop.
 #[must_use]
 pub fn item_menu(app: App) -> Value {
@@ -638,7 +640,60 @@ pub fn item_menu(app: App) -> Value {
         menu.push(sep());
         menu.extend(process_verbs(app));
     }
+    if app == App::Notes {
+        menu.push(sep());
+        menu.push(sub("Curves", roll_curves(app)));
+        menu.push(sub("Notation", written_verbs(app)));
+    }
     verbs::titled(Value::Array(menu))
+}
+
+/// **The menu over a lane of a roll**, which the secondary button opens over
+/// a curve's: the bar's verbs over the roll's curves. The roll's `curve_menu`
+/// prop.
+#[must_use]
+pub fn roll_curve_menu() -> Value {
+    verbs::titled(Value::Array(roll_curves(App::Notes)))
+}
+
+/// The curves a sequence's format allows, a channel's and a note's.
+fn roll_curves(app: App) -> Vec<Value> {
+    clausters_editing::notes::lanes::CURVE_VERBS
+        .iter()
+        .map(|v| entry(app, v))
+        .collect()
+}
+
+/// What a page writes over the notes of a roll that are selected.
+fn written_verbs(app: App) -> Vec<Value> {
+    let mut out: Vec<Value> = [
+        "slur",
+        "slur_join",
+        "tie",
+        "staccato",
+        "tenuto",
+        "accent",
+        "marcato",
+        "breath",
+        "pedal",
+    ]
+    .map(|v| entry(app, v))
+    .to_vec();
+    out.push(sub(
+        "Dynamic",
+        [
+            "dynamic_pp",
+            "dynamic_p",
+            "dynamic_mp",
+            "dynamic_mf",
+            "dynamic_f",
+            "dynamic_ff",
+            "dynamic_none",
+        ]
+        .map(|v| entry(app, v))
+        .to_vec(),
+    ));
+    out
 }
 
 /// The menu bar's entries, in the verb table's words.
@@ -700,13 +755,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app == App::Notes {
         // the curves the sequence's format allows, a channel's and a note's
         edit.push(sep());
-        edit.push(sub(
-            "Curves",
-            clausters_editing::notes::lanes::CURVE_VERBS
-                .iter()
-                .map(|v| entry(app, v))
-                .collect(),
-        ));
+        edit.push(sub("Curves", roll_curves(app)));
         // how a gesture edits a line: the window's, like the snap switch
         edit.extend([sep(), entry(app, "monophonic")]);
     }
@@ -844,30 +893,8 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "write_voices"),
             entry(app, "write_ties"),
             sep(),
-            entry(app, "slur"),
-            entry(app, "slur_join"),
-            entry(app, "tie"),
-            entry(app, "staccato"),
-            entry(app, "tenuto"),
-            entry(app, "accent"),
-            entry(app, "marcato"),
-            entry(app, "breath"),
-            entry(app, "pedal"),
-            sub(
-                "Dynamic",
-                [
-                    "dynamic_pp",
-                    "dynamic_p",
-                    "dynamic_mp",
-                    "dynamic_mf",
-                    "dynamic_f",
-                    "dynamic_ff",
-                    "dynamic_none",
-                ]
-                .map(|v| entry(app, v))
-                .to_vec(),
-            ),
         ]);
+        notation.extend(written_verbs(app));
         bar.push(sub("Notation", notation));
     }
     bar.push(sub("Help", vec![entry(app, "keys")]));
@@ -1412,6 +1439,44 @@ pub(crate) mod tests {
         let view = file_labels(&menu(App::Notes, false, false));
         assert_eq!(view[0], "Convert to Notation...");
         assert_eq!(view.last().map(String::as_str), Some("Close"));
+    }
+
+    /// **What a menu over an item offers edits the item**: a box is cut,
+    /// split and glued from its own, a track is deleted, a roll's note has
+    /// its curves and its notation; and each entry is one of the bar's.
+    #[test]
+    fn a_menu_over_an_item_edits_it() {
+        let multitrack = item_menus(App::Multitrack);
+        let bar = verbs(&menu(App::Multitrack, true, true));
+        for (key, has) in [
+            (
+                "box_menu",
+                &[
+                    "cut",
+                    "copy",
+                    "paste",
+                    "delete",
+                    "split",
+                    "join",
+                    "glue",
+                    "duplicate",
+                ][..],
+            ),
+            ("track_menu", &["paste", "delete", "add_track"][..]),
+        ] {
+            let said = verbs(&multitrack[key]);
+            for verb in has {
+                assert!(said.iter().any(|v| v == verb), "{verb} over a {key}");
+            }
+            assert!(said.iter().all(|v| bar.contains(v)), "{key}");
+        }
+        let note = verbs(&item_menu(App::Notes));
+        let bar = verbs(&menu(App::Notes, true, true));
+        for verb in ["cut", "delete", "note_bend", "staccato", "dynamic_mf"] {
+            assert!(note.iter().any(|v| v == verb), "{verb}");
+        }
+        assert!(note.iter().all(|v| bar.contains(v)));
+        assert!(verbs(&roll_curve_menu()).iter().all(|v| bar.contains(v)));
     }
 
     /// A tool is a verb and nothing else: no id, since what it does is the

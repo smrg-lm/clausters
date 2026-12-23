@@ -31,11 +31,13 @@ use clausters_core::wire::osc::OscType;
 
 use super::in_place::InPlace;
 use crate::host::graphics::score::{Entry, ScoreColors, ScoreData, ScoreDrag, TextEditing};
+use crate::host::keymap::Verb;
 use crate::host::pointer::Pointer;
-use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, Needs};
+use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, KeyInput, Needs};
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse;
 use clausters_gui_draw::draw::Draw;
+use clausters_notation::Part;
 
 /// An engraved page, plus what a page does not carry: where the pitch drag in
 /// flight was pressed, and a text of it being typed over.
@@ -67,6 +69,10 @@ pub struct Score {
     /// prop): its verbs over what is selected, which the secondary button
     /// opens with the element under it selected.
     item_menu: Vec<crate::host::menu::Entry>,
+    /// **The owner's menus over what is not a note**, by the prop that gives
+    /// each: a mark's, a measure's and the page's own. A kind with none has
+    /// the item's.
+    part_menus: std::collections::HashMap<&'static str, Vec<crate::host::menu::Entry>>,
 }
 
 /// **What a part of the page's ink is drawn from**: where the page is and in
@@ -116,8 +122,16 @@ pub(super) fn build(
             .get("item_menu")
             .map(crate::host::menu::parse)
             .unwrap_or_default(),
+        part_menus: PART_MENUS
+            .into_iter()
+            .filter_map(|key| Some((key, crate::host::menu::parse(props.get(key)?))))
+            .collect(),
     }))
 }
+
+/// The props of the menus over what is not a note: a slur's, a dynamic's or
+/// any other mark's; a measure's; and the page's, over its text and its paper.
+const PART_MENUS: [&str; 3] = ["mark_menu", "measure_menu", "page_menu"];
 
 /// **What a press does with the selection**, by the modifier held: the
 /// field's two conventions, and the plain press that replaces it.
@@ -205,6 +219,14 @@ impl Score {
 }
 
 impl Element for Score {
+    /// Whether any of its elements is selected, which a menu opened by the
+    /// press that selected one reads before the owner hears of it.
+    fn holds_selection(&self) -> Option<crate::host::widget::element::Holding> {
+        Some(crate::host::widget::element::Holding::things(
+            !self.data.selected.is_empty(),
+        ))
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &[]
     }
@@ -229,6 +251,10 @@ impl Element for Score {
     fn set(&mut self, key: &str, v: &Value) -> bool {
         if key == "item_menu" {
             self.item_menu = crate::host::menu::parse(v);
+            return true;
+        }
+        if let Some(name) = PART_MENUS.into_iter().find(|name| *name == key) {
+            self.part_menus.insert(name, crate::host::menu::parse(v));
             return true;
         }
         let data = &mut self.data;
@@ -541,19 +567,68 @@ impl Element for Score {
         }
     }
 
-    /// **The owner's menu over the page**, with the element under it
-    /// selected as a click selects it -- alone, unless it is selected
+    /// **A copy and a cut are asked of the owner**, which holds the score: what
+    /// an item is drawn with is not all it is. **A paste hands it the passage
+    /// the clipboard holds**, and the owner says where it goes.
+    fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
+        use clausters_document::clipboard::Content;
+        let word = |word: &str| OscType::String(word.into());
+        match verb {
+            Verb::Copy => Some(Events::message(vec![word("copy")])),
+            Verb::Cut => Some(Events::message(vec![word("cut")])),
+            Verb::Paste => {
+                let Some(doc) = input.clipboard.doc() else {
+                    return Some(Events::refused("paste", "the clipboard is empty"));
+                };
+                Some(match &doc.content {
+                    Content::Score { .. } => {
+                        Events::message(vec![word("paste"), OscType::String(doc.to_json())])
+                    }
+                    _ => Events::refused(
+                        "paste",
+                        &format!(
+                            "the clipboard holds {}, not a passage of a score",
+                            doc.kind()
+                        ),
+                    ),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// **The owner's menu over what of the page is under the pointer**: an
+    /// item's, a mark's, a measure's or the page's ([`Part`]), with the
+    /// element selected as a click selects it -- alone, unless it is selected
     /// already -- and reported as a click's selection is, before a pick
-    /// reaches the owner; over paper, what is selected stays.
+    /// reaches the owner. A sign of a measure (a clef, a meter, a barline)
+    /// is that measure; over paper, what is selected stays.
     fn context_menu(
         &mut self,
         at: (f64, f64),
         input: &Input,
     ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
-        if self.item_menu.is_empty() {
+        let hit = self.element_at(at, input);
+        let part = hit.map_or(Part::Page, |id| self.data.admits(id).part);
+        let menu = match part {
+            Part::Item => None,
+            Part::Mark => self.part_menus.get("mark_menu"),
+            Part::Measure => self.part_menus.get("measure_menu"),
+            Part::Page => self.part_menus.get("page_menu"),
+        }
+        .unwrap_or(&self.item_menu)
+        .clone();
+        if menu.is_empty() {
             return None;
         }
-        let picked = self.element_at(at, input).map(str::to_string);
+        let picked = match part {
+            Part::Measure => self
+                .data
+                .measure_at(input.rect, at.0 as f32, at.1 as f32)
+                .or(hit),
+            _ => hit,
+        }
+        .map(str::to_string);
         let mut events = Events::none();
         if let Some(id) = picked
             && !self.data.selected.contains(&id)
@@ -561,7 +636,7 @@ impl Element for Score {
             self.data.selected = vec![id.clone()];
             events = Events::message(vec![OscType::String("element".into()), OscType::String(id)]);
         }
-        Some((self.item_menu.clone(), events))
+        Some((menu, events))
     }
 
     fn drag(&mut self, at: (f64, f64), input: &Input) -> Events {
@@ -729,6 +804,7 @@ mod tests {
             typing: None,
             kept: Default::default(),
             item_menu: Vec::new(),
+            part_menus: Default::default(),
         };
         let parts = score.data.ink_parts();
         assert_eq!(parts, 6, "a part to each staff");
@@ -788,6 +864,7 @@ mod tests {
             typing: None,
             kept: Default::default(),
             item_menu: Vec::new(),
+            part_menus: Default::default(),
         }
     }
 
@@ -839,6 +916,7 @@ mod tests {
             typing: None,
             kept: Default::default(),
             item_menu: Vec::new(),
+            part_menus: Default::default(),
         }
     }
 
@@ -865,6 +943,7 @@ mod tests {
             typing: None,
             kept: Default::default(),
             item_menu: Vec::new(),
+            part_menus: Default::default(),
         }
     }
 
@@ -1241,6 +1320,103 @@ mod tests {
         assert_eq!(score.data.selected.len(), 2, "paper keeps the selection");
     }
 
+    /// **The menu is of what is under the pointer**: a mark's over a mark, a
+    /// measure's over its staff and over a sign written in it, which selects
+    /// the measure, and the page's over the paper; a part the owner gave no
+    /// menu for has the item's.
+    #[test]
+    fn a_context_menu_is_its_part_s() {
+        let metrics = Metrics::default();
+        let input = input(&metrics);
+        let mut score = engraved_staff();
+        let menu = |name: &str| serde_json::json!([{"label": name, "verb": name}]);
+        for prop in ["item_menu", "mark_menu", "measure_menu"] {
+            assert!(score.set(prop, &menu(prop)));
+        }
+        let first = |score: &mut Score, x: f32, y: f32| {
+            let (menu, _) = score.context_menu(at(score, input.rect, x, y), &input)?;
+            menu[0].verb.clone()
+        };
+        let on_note = (150.0, 250.0);
+        assert_eq!(
+            first(&mut score, on_note.0, on_note.1).as_deref(),
+            Some("item_menu")
+        );
+        assert!(score.holds_selection().is_some_and(|held| held.things));
+        // the note's place taken by a sign of the measure, then by a mark
+        score.data.kinds.insert("n1".into(), "meterSig".into());
+        assert_eq!(
+            first(&mut score, on_note.0, on_note.1).as_deref(),
+            Some("measure_menu")
+        );
+        assert_eq!(score.data.selected, ["staff1"], "the measure it is of");
+        score.data.kinds.insert("n1".into(), "dynam".into());
+        assert_eq!(
+            first(&mut score, on_note.0, on_note.1).as_deref(),
+            Some("mark_menu")
+        );
+        assert_eq!(score.data.selected, ["n1"]);
+        assert_eq!(
+            first(&mut score, 800.0, 290.0).as_deref(),
+            Some("measure_menu"),
+            "between the lines"
+        );
+        assert_eq!(
+            first(&mut score, 800.0, 990.0).as_deref(),
+            Some("item_menu"),
+            "the paper, with no menu of its own"
+        );
+        score.set("page_menu", &menu("page_menu"));
+        assert_eq!(
+            first(&mut score, 800.0, 990.0).as_deref(),
+            Some("page_menu")
+        );
+    }
+
+    /// **A copy and a cut are the owner's, and a paste hands it the passage**
+    /// the clipboard holds; what is no passage of a score is refused with what
+    /// it is.
+    #[test]
+    fn the_clipboard_s_verbs_go_to_the_owner() {
+        use clausters_document::clipboard::{Clipboard, Content};
+        let mut score = page(true);
+        let mut clipboard = crate::host::clipboard::Clip::default();
+        let asked = |score: &mut Score, verb, clipboard: &mut _| {
+            let mut keys = KeyInput {
+                mods: Default::default(),
+                clipboard,
+                cursor: None,
+                now_ms: 0.0,
+            };
+            score
+                .verb(verb, &mut keys)
+                .expect("the page answers")
+                .into_messages()
+                .remove(0)
+        };
+        let word = |w: &str| OscType::String(w.into());
+        assert_eq!(
+            asked(&mut score, Verb::Copy, &mut clipboard),
+            [word("copy")]
+        );
+        assert_eq!(asked(&mut score, Verb::Cut, &mut clipboard), [word("cut")]);
+        assert_eq!(
+            asked(&mut score, Verb::Paste, &mut clipboard)[0],
+            word("refused")
+        );
+        let doc = Clipboard {
+            content: Content::Score {
+                sheet: serde_json::json!({"staves": []}),
+            },
+            origin: None,
+        };
+        clipboard.put(doc.clone(), Vec::new());
+        assert_eq!(
+            asked(&mut score, Verb::Paste, &mut clipboard),
+            [word("paste"), OscType::String(doc.to_json())]
+        );
+    }
+
     /// A click names the element under it and clears on blank paper -- the
     /// inspection half, which is **not** gated by `editable`.
     #[test]
@@ -1563,6 +1739,7 @@ mod tests {
             typing: None,
             kept: Default::default(),
             item_menu: Vec::new(),
+            part_menus: Default::default(),
         };
         // Only the notehead sounds; the dynamic is drawn and named like any
         // other element of the score.
@@ -1649,6 +1826,7 @@ mod tests {
             typing: None,
             kept: Default::default(),
             item_menu: Vec::new(),
+            part_menus: Default::default(),
         };
         assert_eq!(score.data.staves.len(), 4, "four staves drawn");
         // A press on the *second* system's lower staff is staff 1 of the score

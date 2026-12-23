@@ -419,16 +419,19 @@ code that keeps it lives.
   already held keeps the rest of what is held), the owner is told before a
   pick reaches it, and after the item's own entries comes the menu bar's
   list for that kind of item, the same list the application gave the bar
-  (over a box, the multitrack's Region menu; over a track, a group or a
-  folder, its Track menu, after its Take lanes over a take lane and its
+  (over a box, the multitrack's Edit verbs over what is held and its Region
+  menu; over a track, a group or a folder, a paste, its deletion and its Track
+  menu, after its Take lanes over a take lane and its
   Curves over an automation row; over a time ruler, View > Ruler with its
   Follow and Zoom to fit, and over a section the Track menu's verbs over one
   section, which act on that section and leave the cursor where it is; over
   a take, the audio editor's Edit verbs and its Process menu; over a roll's
-  note, the Edit verbs; over an element of a page, the score's Notes and
-  Notation verbs), shown available or not as the bar shows it
-  (`chrome::item_menus`, `chrome::ruler_menus`, `chrome::item_menu`,
-  `score::menu::item_menu`). **Inside the multitrack's time range the range
+  note, the Edit verbs, its curves and its notation, and over its curves'
+  lanes the curves; over a page, the Edit, Notes and Notation verbs on a note,
+  the Notation verbs on a mark, the Edit and Measures verbs on a measure or a
+  sign of it, and the page's forms on the paper), shown available or not as the
+  bar shows it (`chrome::item_menus`, `chrome::ruler_menus`,
+  `chrome::item_menu`, `chrome::roll_curve_menu`, `score::menu::item_menus`). **Inside the multitrack's time range the range
   is the item**, over its boxes as over the slack: its menu is the verbs
   over a range, played, looped, zoomed to, cut, copied, deleted, taken out
   or put in, cropped to, made a section or a curve region, and the boxes
@@ -436,7 +439,8 @@ code that keeps it lives.
   *(Asked by the user 2026-12-17: a box's, a track's, a group's and a
   folder's menus offered none of their menu bar's verbs; 2026-12-18: the
   ruler, its markers and sections, the range, and every application's
-  items had none.)*
+  items had none; 2026-12-22: the menu over a box had nothing that edits the
+  box, and a page's was a note's over everything.)*
 - **A verb that changes nothing says so.** A menu entry, a key or a tool whose
   verb finds nothing to change answers with why on the status bar, as a
   refusal does, rather than doing nothing silently. *(Found 2026-12-17: an
@@ -459,6 +463,13 @@ code that keeps it lives.
   shown on a group's or a folder's row is that box and is selected the same
   way. *(Decided 2026-12-12: a box and a note were added by Alt, and a
   roll's Ctrl made and erased notes.)*
+- **A tuplet is written in as a measure is.** Its rests are written over by
+  every way of writing there is (a letter, a press, a paste, a longer value),
+  each value lasting what the proportions around it make of it
+  (`clausters_notation::lasting`), at any depth of nesting; what does not fit
+  before its end is refused with that reason. One made in note entry divides
+  the value in hand at the cursor, and leaves the cursor on its first rest
+  with the value of its members in hand.
 - **Only a click on an item selects it.** A click anywhere else on a view
   (below the last row, in the gap between two) lands on nothing and lets
   go of the selection; it is a marquee of no size, and a marquee takes the
@@ -1245,6 +1256,13 @@ code that keeps it lives.
   file, where that multitrack does not hold it. *(Found 2026-12-06: the
   host copied a box as its picture and a paste lost everything but where
   it was.)*
+- **A paste into a score writes over what is there.** The space of a score is
+  its measures, which are there before anything is written in them, so a
+  passage is pasted as a note is entered (`clausters_notation::paste`, over
+  `tuplet::overwrite`): what it covers is replaced and nothing else moves, at
+  the cursor in note entry, else where the selection starts. Making room is a
+  verb of its own, the measures inserted. A cut leaves rests. What was pasted
+  is selected.
 - **A block keeps its rate.** A block pasted from a file at another rate is
   a take at its own rate, read at the ratio; a mix needs one rate and is
   refused across two.

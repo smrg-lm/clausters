@@ -713,6 +713,9 @@ export function insert(
  *
  * With `chord`, the one pitch joins the note that starts there instead, and
  * nothing else changes; refused where no note starts there.
+ *
+ * Inside a {@link tuplet}, `dur` is what the item lasts there -- `[1, 12]` for
+ * an eighth of a triplet -- and one that goes on past its end is refused.
  */
 export function enter(
     sheet: Sheet,
@@ -731,6 +734,59 @@ export function enter(
     if (at !== undefined) op.at = ratio(at);
     if (item !== undefined) op.item = item;
     if (position !== undefined) op.position = position;
+    return apply(sheet, op);
+}
+
+/**
+ * Divide an item into `num` equal values in its own time: a tuplet as long as
+ * the item was, whose first value is the item and whose others are rests, to be
+ * written over with {@link enter}. Nothing after it moves.
+ *
+ * `numbase` is how many of the values it is in the time of, chosen as notation
+ * does without one: three in the time of two, five and seven in that of four.
+ * An item of a tuplet divided is a tuplet inside it, to any depth.
+ * `removeSpanner(sheet, "tuplet", first, last)` takes one away.
+ */
+export function tuplet(sheet: Sheet, id: number, num: number, numbase?: number): Sheet {
+    const op: Op = { op: "tuplet", id, num };
+    if (numbase !== undefined) op.numbase = numbase;
+    return apply(sheet, op);
+}
+
+/**
+ * The passage the items `ids` are, as a sheet of its own: the stretch from the
+ * first to the last on the staves and in the voices they are in, a rest where
+ * one between them is not named, and a tuplet whole. What a copy takes, and
+ * {@link paste} writes.
+ */
+export function excerpt(sheet: Sheet, ids: number[]): Sheet {
+    return apply(sheet, { op: "excerpt", ids });
+}
+
+/**
+ * Write `passage` (a sheet, as {@link excerpt} gives one) over the score, as
+ * {@link enter} writes one item: what it covers is replaced and **nothing else
+ * moves** -- not {@link concat}, which adds time.
+ *
+ * `at` is whole notes from the start, without it `item` names the item whose
+ * time it starts at, and with neither it is the start. `staff` takes its top
+ * one; a passage of one line goes in `voice`, and one of several keeps the
+ * voices it was taken from. Inside a {@link tuplet} its values last what the
+ * tuplet makes of them.
+ */
+export function paste(
+    sheet: Sheet,
+    passage: Sheet,
+    { at, item, staff = 0, voice = 0 }: {
+        at?: Ratio | number;
+        item?: number;
+        staff?: number;
+        voice?: number;
+    } = {},
+): Sheet {
+    const op: Op = { op: "paste", sheet: passage, staff, voice };
+    if (at !== undefined) op.at = ratio(at);
+    if (item !== undefined) op.item = item;
     return apply(sheet, op);
 }
 
@@ -754,7 +810,9 @@ export function silence(sheet: Sheet, id: number): Sheet {
 
 /**
  * Give an item a different written value. What follows moves by the difference,
- * and the measures it now falls across are worked out when the page is written.
+ * and the measures it now falls across are worked out when the page is written;
+ * inside a {@link tuplet}, which has no more time than its own, it is written
+ * over instead, as {@link enter} does.
  */
 export function setDur(sheet: Sheet, id: number, dur: Ratio | number): Sheet {
     return apply(sheet, { op: "set_dur", id, dur: ratio(dur) });

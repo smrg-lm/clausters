@@ -170,6 +170,29 @@ pub fn value_of(name: &str) -> Option<Ratio> {
     })
 }
 
+/// **The value a length is written as**, plain or dotted, or `None` for one no
+/// value key and dot say: the inverse of [`value_of`].
+pub fn in_hand(written: Ratio) -> Option<(Ratio, bool)> {
+    let dotted = Ratio::new(2, 3) * written;
+    let named =
+        |value: Ratio| value.numer() == 1 && [1, 2, 4, 8, 16, 32, 64].contains(&value.denom());
+    if named(written) {
+        Some((written, false))
+    } else {
+        named(dotted).then_some((dotted, true))
+    }
+}
+
+/// **Where note entry goes on after a tuplet was made** over `[from, to)` of
+/// `place`'s voice: its first rest, or its end where it has none.
+pub fn first_rest(sheet: &Sheet, place: Place, to: Ratio) -> Place {
+    let at = onsets(sheet, place.staff, place.voice)
+        .into_iter()
+        .find(|(at, item)| *at >= place.at && *at < to && !item.sounds())
+        .map_or(to, |(at, _)| at);
+    Place { at, ..place }
+}
+
 /// **What of the page shows the cursor** ([`shown_by`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Shown {

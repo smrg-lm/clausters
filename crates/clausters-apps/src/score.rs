@@ -203,7 +203,9 @@ pub fn window(w: Window<'_>) -> Value {
     // **what the secondary button opens over an element**, where the window
     // is the application and its menu bar reads the picks
     if menu.is_some() {
-        picture.insert("item_menu".into(), menu::item_menu());
+        for (prop, menu) in menu::item_menus(dialogs.is_some()) {
+            picture.insert(prop.into(), menu);
+        }
     }
     // **The play cursor is anchored at the score's start**: the page draws it
     // over the engraver's timemap from whatever counter the window's head
@@ -276,6 +278,8 @@ pub fn window(w: Window<'_>) -> Value {
             "children": children,
         }),
     );
+    // copy, cut and paste are asked of the page, wherever the hand is
+    crate::chrome::address(&mut window, ids.page);
     // **With its menu it is the application**, alone on a page of its own
     // in a dock and opening at the size it was last left at; with none, a
     // view among the panels

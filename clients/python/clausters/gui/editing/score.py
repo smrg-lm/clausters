@@ -355,11 +355,20 @@ class ScoreEditor(SequenceHandler):
         already there."""
         return self._act({"action": "scale", "factor": [int(numerator), int(denominator)]})
 
-    def tuplet(self, count: int = 3) -> bool:
+    def tuplet(self, count: int = 3, numbase: "int | None" = None) -> bool:
         """Divide each selected item into ``count`` in its own time -- three
         is a triplet: the first keeps its pitches and its marks, the others are
-        rests, and nothing after it moves."""
-        return self._act({"action": "tuplet", "count": int(count)})
+        rests to be written over, and nothing after it moves. ``numbase`` is
+        how many of the values it is in the time of, chosen as notation does
+        without one; an item of a tuplet divided is a tuplet inside it.
+
+        In note entry (`entry`) what is divided is the value in hand at the
+        cursor, which goes on from the first rest with the value of the
+        tuplet's members in hand, so what is written next fills it."""
+        call = {"action": "tuplet", "count": int(count)}
+        if numbase is not None:
+            call["numbase"] = int(numbase)
+        return self._act(call)
 
     def articulation(self, name: str) -> bool:
         """Give the selected notes an articulation (by its MEI name: ``stacc``,

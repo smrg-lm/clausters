@@ -422,11 +422,19 @@ export class ScoreEditor extends SequenceHandler {
 
     /**
      * Divide each selected item into `count` in its own time -- three is a
-     * triplet: the first keeps its pitches and its marks, the others are rests,
-     * and nothing after it moves.
+     * triplet: the first keeps its pitches and its marks, the others are rests
+     * to be written over, and nothing after it moves. `numbase` is how many of
+     * the values it is in the time of, chosen as notation does without one; an
+     * item of a tuplet divided is a tuplet inside it.
+     *
+     * In note entry what is divided is the value in hand at the cursor, which
+     * goes on from the first rest with the value of the tuplet's members in
+     * hand, so what is written next fills it.
      */
-    tuplet(count = 3): Promise<boolean> {
-        return this.#act({ action: "tuplet", count: Math.trunc(count) });
+    tuplet(count = 3, numbase?: number): Promise<boolean> {
+        const call: Record<string, unknown> = { action: "tuplet", count: Math.trunc(count) };
+        if (numbase !== undefined) call.numbase = Math.trunc(numbase);
+        return this.#act(call);
     }
 
     /**

@@ -152,6 +152,14 @@ pub enum Content {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         span: Option<crate::timebase::Second>,
     },
+    /// **A passage of a symbolic score**: a sheet of its own, holding the
+    /// stretch copied on its staves and in its voices (the notation layer's
+    /// `excerpt`, whose shape it is and which reads it). Written values, not
+    /// events: a paste writes them in the measures it lands on.
+    Score {
+        /// The sheet, as the notation layer writes it.
+        sheet: serde_json::Value,
+    },
     /// Data at constant rate: an audio block, a control block.
     Samples {
         /// How many channels are interleaved in the blob.
@@ -236,6 +244,7 @@ impl Content {
             Content::Text { .. } => "text",
             Content::Elements { .. } => "elements",
             Content::Regions { .. } => "regions",
+            Content::Score { .. } => "score",
             Content::Samples { .. } => "samples",
             Content::Spectral { .. } => "spectral",
             Content::Segments { .. } => "segments",
@@ -418,6 +427,7 @@ impl Clipboard {
             Content::Text { .. }
             | Content::Elements { .. }
             | Content::Regions { .. }
+            | Content::Score { .. }
             | Content::Segments { .. }
             | Content::Buffer { .. } => 0,
         }
@@ -434,7 +444,10 @@ impl Clipboard {
             | Content::Spectral { sample_rate, .. }
             | Content::Segments { sample_rate, .. }
             | Content::Buffer { sample_rate, .. } => Some(*sample_rate),
-            Content::Text { .. } | Content::Elements { .. } | Content::Regions { .. } => None,
+            Content::Text { .. }
+            | Content::Elements { .. }
+            | Content::Regions { .. }
+            | Content::Score { .. } => None,
         }
     }
 
@@ -458,6 +471,7 @@ impl Clipboard {
             Content::Text { .. }
             | Content::Elements { .. }
             | Content::Regions { .. }
+            | Content::Score { .. }
             | Content::Segments { .. }
             | Content::Buffer { .. } => None,
         }
@@ -471,6 +485,7 @@ impl Clipboard {
             Content::Regions { rows, curves, .. } => {
                 rows.iter().all(|row| row.regions.is_empty()) && curves.is_empty()
             }
+            Content::Score { sheet } => sheet.is_null(),
             Content::Samples {
                 channels, frames, ..
             } => *channels == 0 || *frames == 0,

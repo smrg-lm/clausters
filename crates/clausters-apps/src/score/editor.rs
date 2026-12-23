@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use clausters_core::math::ratio::Ratio;
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_document::Opaque;
+use clausters_document::clipboard::{Clipboard, Content};
 use clausters_document::events::transcription::{self, Transcription};
 use clausters_document::events::writeback::write_back;
 use clausters_document::events::{self, EventSequence};
@@ -41,6 +42,10 @@ pub const HINT: &str = "click a note to select it, or press N to write notes";
 pub struct Outcome {
     /// What kind of turn the message was.
     pub turn: Kind,
+    /// **What to put on the clipboard**, when the turn copied or cut: the
+    /// clipboard document holding the passage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<String>,
     /// **Files to open, each in a window of its own**: the ones let go over
     /// the score, which its holder opens beside this window, left as it is.
     #[serde(skip)]
@@ -472,8 +477,9 @@ impl ScoreEditor {
                         state.refuse_absent("a page has no grid: its notes are written values");
                     }
                     "mix" => state.refuse_absent("a page mixes nothing"),
-                    "delete" | "copy" | "cut" | "deselect" | "step_up" | "step_down"
-                    | "octave_up" | "octave_down"
+                    "delete" | "copy" | "cut" | "paste" | "deselect" | "step_up" | "step_down"
+                    | "octave_up" | "octave_down" | "tuplet_2" | "tuplet_3" | "tuplet_4"
+                    | "tuplet_5" | "tuplet_6" | "tuplet_7" | "tuplet_8" | "tuplet_9"
                         if !selected && !entry =>
                     {
                         state.refuse_unselected();
@@ -851,17 +857,153 @@ impl ScoreEditor {
             self.stood.clear();
             return;
         }
-        let selected = {
+        self.place = Some(self.starts_at().or(self.left).unwrap_or_default());
+    }
+
+    /// Where what is selected starts: the first of it in time, on the topmost
+    /// staff there.
+    fn starts_at(&self) -> Option<Place> {
+        let held = self.held();
+        held.sheet().and_then(|sheet| {
+            self.selection
+                .iter()
+                .filter_map(|id| element_place(sheet, id))
+                .min_by_key(|&(staff, voice, at)| (at, staff, voice))
+                .map(|(staff, voice, at)| Place { staff, voice, at })
+        })
+    }
+
+    /// **The items selected, on the clipboard**, as a passage of the score:
+    /// the stretch from the first to the last, a rest where one between them
+    /// is not selected, and of a chord held by some of its notes, those. A cut
+    /// is that and a delete, which leaves silence and moves nothing.
+    fn copy(&mut self, cut: bool, out: &mut Outcome) -> Option<String> {
+        if cut && let Some(why) = self.refusal() {
+            return Some(why);
+        }
+        let items = self.items();
+        let alone = self.chord_pitches();
+        let passage = {
             let held = self.held();
-            held.sheet().and_then(|sheet| {
-                self.selection
-                    .iter()
-                    .filter_map(|id| element_place(sheet, id))
-                    .min_by_key(|&(staff, voice, at)| (at, staff, voice))
-                    .map(|(staff, voice, at)| Place { staff, voice, at })
+            let Some(sheet) = held.sheet() else {
+                return Some("this document has no model to edit".into());
+            };
+            let mut sheet = sheet.clone();
+            for item in sheet
+                .staves
+                .iter_mut()
+                .flat_map(|staff| staff.voices.iter_mut())
+                .flat_map(|voice| voice.items.iter_mut())
+            {
+                let id = item.id();
+                if let Item::Note { pitches, .. } = item
+                    && alone.iter().any(|(of, _)| *of == id)
+                {
+                    let mut place = 0;
+                    pitches.retain(|_| {
+                        place += 1;
+                        alone.contains(&(id, place - 1))
+                    });
+                }
+            }
+            clausters_notation::excerpt(sheet, &items)
+        };
+        let passage = match passage {
+            Ok(passage) => passage,
+            Err(why) => return Some(why),
+        };
+        out.clipboard = Some(
+            Clipboard {
+                content: Content::Score {
+                    sheet: json!(passage),
+                },
+                origin: None,
+            }
+            .to_json(),
+        );
+        if !cut {
+            return None;
+        }
+        let refused = self.perform(&json!({"action": "delete"}), out);
+        if let Some(record) = &mut out.record {
+            record.label = "cut".into();
+        }
+        refused
+    }
+
+    /// **A passage pasted**, over what is there and moving nothing, as an
+    /// entry writes one item: at the cursor in note entry, which goes on past
+    /// it, else where what is selected starts. What was pasted is selected.
+    fn paste(&mut self, document: &str, out: &mut Outcome) -> Option<String> {
+        let doc = Clipboard::parse(document);
+        let Content::Score { sheet } = &doc.content else {
+            return Some(format!(
+                "the clipboard holds {}, not a passage of a score",
+                doc.kind()
+            ));
+        };
+        let passage: Sheet = match serde_json::from_value(sheet.clone()) {
+            Ok(passage) => passage,
+            Err(why) => return Some(format!("the passage on the clipboard does not read: {why}")),
+        };
+        let place = if self.entry {
+            self.place
+        } else {
+            self.starts_at()
+        };
+        let Some(place) = place else {
+            return Some("select where to paste: a note, a rest or a measure".into());
+        };
+        let written = passage
+            .voices()
+            .map(clausters_notation::Voice::len)
+            .max()
+            .unwrap_or(Ratio::ZERO);
+        let lasts = {
+            let held = self.held();
+            held.sheet().map(|sheet| {
+                clausters_notation::lasting(sheet, place.staff, place.voice, place.at, written)
             })
         };
-        self.place = Some(selected.or(self.left).unwrap_or_default());
+        let end = match lasts {
+            Some(Ok(lasts)) => place.at + lasts,
+            Some(Err(why)) => return Some(why),
+            None => return Some("this document has no model to edit".into()),
+        };
+        let known = self.known_items();
+        let op = Op::Paste {
+            sheet: passage,
+            at: Some(place.at),
+            item: None,
+            staff: place.staff,
+            voice: place.voice,
+        };
+        if let Err(why) = self.edit(&[op], "paste", out) {
+            return Some(why);
+        }
+        let now = self.known_items();
+        let new: Vec<u64> = {
+            let held = self.held();
+            held.sheet()
+                .map(|sheet| {
+                    now.into_iter()
+                        .filter(|id| !known.contains(id))
+                        .filter(|id| {
+                            verbs::locate(sheet, *id)
+                                .is_some_and(|at| at.onset >= place.at && at.onset < end)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        self.selection = new.iter().map(|id| format!("n{id}")).collect();
+        self.stretch = false;
+        out.selected = Some(self.selection.clone());
+        if self.entry {
+            self.entered = None;
+            self.place = Some(Place { at: end, ..place });
+        }
+        None
     }
 
     /// **A pass is about to play, and playing leaves note entry**: what the
@@ -1274,8 +1416,13 @@ impl ScoreEditor {
         }
         if let (true, Some(place)) = (self.entry, self.place) {
             let (measure, into) = sheet.grid.position(place.at);
+            let inside: String =
+                clausters_notation::around(sheet, place.staff, place.voice, place.at)
+                    .iter()
+                    .map(|t| format!(", tuplet {}:{}", t.num, t.numbase))
+                    .collect();
             return format!(
-                "note entry: staff {} voice {}, bar {} + {into} -- a to g write, Shift adds \
+                "note entry: staff {} voice {}, bar {} + {into}{inside} -- a to g write, Shift adds \
                  to the chord, 0 a rest, Esc leaves",
                 place.staff + 1,
                 place.voice + 1,
@@ -1596,6 +1743,10 @@ impl ScoreEditor {
         match serde_json::from_value::<Action>(request.clone()) {
             Err(why) => Some(format!("no such verb: {why}")),
             Ok(Action::Open { data }) => self.open_document(&data, out),
+            // in note entry the space it divides is the cursor's
+            Ok(action @ Action::Tuplet { count, numbase }) if self.entry => self
+                .enter_tuplet(count, numbase, &action.label(), out)
+                .err(),
             Ok(action) => {
                 // **A verb means what the selection makes it mean**
                 // (`selection`): Delete takes away what is selected, the slur
@@ -2126,6 +2277,87 @@ impl ScoreEditor {
         Ok(new)
     }
 
+    /// **What the value in hand lasts at `place`**: inside a tuplet, what its
+    /// proportion makes of it.
+    fn lasting(&self, place: Place) -> Result<Ratio, String> {
+        let held = self.held();
+        let sheet = held.sheet().ok_or("this document has no model to edit")?;
+        clausters_notation::lasting(sheet, place.staff, place.voice, place.at, self.written())
+    }
+
+    /// **A tuplet made during note entry**, as one entry: the value in hand
+    /// at the cursor is what is divided -- the note that starts there kept as
+    /// its first, a rest where there is none -- and the cursor goes on from
+    /// its first rest with the value of its members in hand, so what is typed
+    /// next fills it.
+    fn enter_tuplet(
+        &mut self,
+        count: u32,
+        numbase: Option<u32>,
+        label: &str,
+        out: &mut Outcome,
+    ) -> Result<(), String> {
+        let place = self.place.unwrap_or_default();
+        let dur = self.lasting(place)?;
+        let (ops, id) = {
+            let held = self.held();
+            let mut sheet = held
+                .sheet()
+                .cloned()
+                .ok_or("this document has no model to edit")?;
+            let mut ops = Vec::new();
+            let there = entry::item_at(&sheet, place);
+            if there.is_none_or(|item| item.dur() != dur) {
+                let written = Op::Enter {
+                    at: Some(place.at),
+                    item: None,
+                    dur,
+                    pitches: there
+                        .map(|item| item.pitches().to_vec())
+                        .unwrap_or_default(),
+                    position: None,
+                    staff: place.staff,
+                    voice: place.voice,
+                    chord: false,
+                };
+                sheet = clausters_notation::apply(sheet, &written)?;
+                ops.push(written);
+            }
+            let id = entry::item_at(&sheet, place)
+                .map(Item::id)
+                .ok_or("there is nothing to divide there")?;
+            ops.push(Op::Tuplet {
+                id,
+                num: i64::from(count),
+                numbase: numbase.map(i64::from),
+            });
+            (ops, id)
+        };
+        self.edit(&ops, label, out)?;
+        let member = {
+            let held = self.held();
+            held.sheet().and_then(|sheet| {
+                let member = entry::item_at(sheet, place)?.dur();
+                let scale = clausters_notation::scale_at(sheet, place.staff, place.voice, place.at);
+                Some((
+                    entry::first_rest(sheet, place, place.at + dur),
+                    entry::in_hand(member / scale),
+                ))
+            })
+        };
+        if let Some((next, value)) = member {
+            self.place = Some(next);
+            if let Some((value, dotted)) = value {
+                (self.value, self.dotted) = (value, dotted);
+            }
+        }
+        self.entered = None;
+        self.selection = vec![format!("n{id}")];
+        self.stretch = false;
+        out.selected = Some(self.selection.clone());
+        Ok(())
+    }
+
     /// The score moved from `before`: the entry, and the version.
     fn recorded(&mut self, before: String, label: &str, out: &mut Outcome) {
         let after = self.held().mei();
@@ -2206,6 +2438,17 @@ impl ScoreEditor {
                     out.relooped = Some(pass);
                 }
                 (None, self.selected())
+            }
+            // The clipboard's three verbs, asked by the page: the passage
+            // copied goes out with the turn, and the one pasted comes with it.
+            "copy" | "cut" => {
+                let reason = self.copy(tag == "cut", out);
+                (reason, self.corrections())
+            }
+            "paste" => {
+                let document = values.first().map(text).unwrap_or_default();
+                let reason = self.paste(&document, out);
+                (reason, self.corrections())
             }
             // A drag named the staff position a note reaches.
             "transpose" => {
@@ -2299,7 +2542,7 @@ impl ScoreEditor {
             let op = Op::Enter {
                 at: Some(at),
                 item: None,
-                dur: self.written(),
+                dur,
                 pitches: Vec::new(),
                 position: Some(position),
                 staff,
@@ -2318,10 +2561,14 @@ impl ScoreEditor {
             return None;
         }
         let note = !self.rest;
+        let dur = match self.lasting(place) {
+            Ok(dur) => dur,
+            Err(why) => return Some(why),
+        };
         let op = Op::Enter {
             at: Some(at),
             item: None,
-            dur: self.written(),
+            dur,
             pitches: Vec::new(),
             position: note.then_some(position),
             staff,
@@ -2334,7 +2581,7 @@ impl ScoreEditor {
             Ok(new) => {
                 self.entered = new.filter(|_| note);
                 self.place = Some(Place {
-                    at: at + self.written(),
+                    at: at + dur,
                     ..place
                 });
                 None
@@ -2383,6 +2630,10 @@ impl ScoreEditor {
         let sheet = self.held().sheet().cloned()?;
         if let Some(letter) = verb.strip_prefix("pitch_") {
             let step = entry::step_of(letter)?;
+            let dur = match self.lasting(place) {
+                Ok(dur) => dur,
+                Err(why) => return Some((Some(why), Vec::new())),
+            };
             let entered = self.entered.and_then(|id| verbs::locate(&sheet, id));
             let near = entry::near(&sheet, place, entered.map(|at| at.item));
             let pitch = match pitch_near(&sheet, place.staff, place.at, step, near) {
@@ -2392,7 +2643,7 @@ impl ScoreEditor {
             let op = Op::Enter {
                 at: Some(place.at),
                 item: None,
-                dur: value,
+                dur,
                 pitches: vec![pitch],
                 position: None,
                 staff: place.staff,
@@ -2404,7 +2655,7 @@ impl ScoreEditor {
                 Ok(new) => {
                     self.entered = new;
                     self.place = Some(Place {
-                        at: place.at + value,
+                        at: place.at + dur,
                         ..place
                     });
                     (None, self.corrections())
@@ -2449,10 +2700,14 @@ impl ScoreEditor {
             return Some((reason, self.corrections()));
         }
         if verb == "enter_rest" {
+            let dur = match self.lasting(place) {
+                Ok(dur) => dur,
+                Err(why) => return Some((Some(why), Vec::new())),
+            };
             let op = Op::Enter {
                 at: Some(place.at),
                 item: None,
-                dur: value,
+                dur,
                 pitches: Vec::new(),
                 position: None,
                 staff: place.staff,
@@ -2464,7 +2719,7 @@ impl ScoreEditor {
                 Ok(_) => {
                     self.entered = None;
                     self.place = Some(Place {
-                        at: place.at + value,
+                        at: place.at + dur,
                         ..place
                     });
                     (None, self.corrections())
@@ -2533,6 +2788,11 @@ impl ScoreEditor {
         out: &mut Outcome,
     ) -> Option<(Option<String>, Vec<Correction>)> {
         let action = match verb {
+            // `tuplet_5`: over the selection, or at the cursor
+            verb if verb.starts_with("tuplet_") => {
+                let count: u32 = verb.strip_prefix("tuplet_")?.parse().ok()?;
+                json!({"action": "tuplet", "count": count})
+            }
             "delete" => json!({"action": "delete"}),
             "step_up" => json!({"action": "move", "steps": 1}),
             "step_down" => json!({"action": "move", "steps": -1}),

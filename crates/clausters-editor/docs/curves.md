@@ -8,7 +8,7 @@ window.
 | Gesture | What it does |
 |---|---|
 | Drag a point | moves it |
-| `Ctrl` and a click | adds a point there |
+| `Ctrl` and a click | adds a point there; over a multitrack's tracks, on the line of the curve |
 | `Ctrl` and a click on a point | removes it |
 | Vertical drag on a segment | bends the segment |
 

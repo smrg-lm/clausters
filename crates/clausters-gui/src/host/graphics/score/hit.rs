@@ -373,12 +373,22 @@ impl ScoreData {
     /// selected by pressing anywhere on its staff -- an empty one too -- and
     /// not only on a line. Half a space past the outer lines counts, as a
     /// press on the line itself does.
-    fn staff_under(&self, x: f32, y: f32) -> Option<&str> {
+    pub(super) fn staff_under(&self, x: f32, y: f32) -> Option<&str> {
         let margin = self.step;
         self.staff_boxes
             .iter()
             .find(|(_, b)| x >= b.x0 && x <= b.x1 && y >= b.y0 - margin && y <= b.y1 + margin)
             .map(|(id, _)| id.as_str())
+    }
+}
+
+impl ScoreData {
+    /// **The measure of a staff under a press** at `(x, y)` in window pixels,
+    /// by the id its lines carry; the one a barline ends where it falls on
+    /// two.
+    pub fn measure_at(&self, rect: Rect, x: f32, y: f32) -> Option<&str> {
+        let [px, py] = self.fit(rect).invert()?.apply(x, y);
+        self.staff_under(px, py)
     }
 }
 

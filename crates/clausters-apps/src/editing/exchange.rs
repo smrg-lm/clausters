@@ -1,6 +1,7 @@
 //! **The clipboard's exchange**: a gesture's clipboard lease taken, a copy
 //! published, a lease let go -- typed calls of the context, made by the
 //! application that holds the editor.
+use super::roll_runs::effect;
 use super::*;
 use clausters_document::clipboard::Clipboard;
 
@@ -54,6 +55,17 @@ impl Editing {
         self.services
             .clipboard
             .publish(&mut self.services.resources, doc, server, member)
+    }
+
+    /// **What a turn of `member` copied, published** and handed to the host as
+    /// the effect that puts it on the clipboard; one that cannot be is said.
+    pub(crate) fn on_clipboard(&mut self, member: MemberId, document: &str, ran: &mut Ran) {
+        ran.effects.push(
+            match self.exchange_publish(member, document, Default::default()) {
+                Ok(document) => effect("clipboard", json!({"document": document})),
+                Err(why) => effect("say", json!({"reason": why})),
+            },
+        );
     }
 
     /// A gesture's clipboard lease let go.

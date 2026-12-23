@@ -79,6 +79,10 @@ editor.next_accidental = 1      # a sharp, for the next note only
 editor.write("F")
 editor.enter_rest()
 editor.bar_right()              # the cursor to the next bar
+editor.dotted = False
+editor.value = (1, 4)
+editor.tuplet(3)                # a quarter in three eighths: the cursor on its first rest
+editor.write("D")               # and what is written next fills it
 editor.staff_down()
 editor.entry_voice(2)           # voice 2 from here on
 editor.entry = False
@@ -94,6 +98,10 @@ await editor.setNextAccidental(1);   // a sharp, for the next note only
 await editor.write("F");
 await editor.enterRest();
 await editor.barRight();        // the cursor to the next bar
+await editor.setDotted(false);
+await editor.setValue([1, 4]);
+await editor.tuplet(3);         // a quarter in three eighths: the cursor on its first rest
+await editor.write("D");        // and what is written next fills it
 await editor.staffDown();
 await editor.entryVoice(2);     // voice 2 from here on
 await editor.setEntry(false);
@@ -140,6 +148,11 @@ score.apply({ op: "delete", id: second });              // out, and what follows
   entry does; `at` is in whole notes from the start, and `staff`, `voice` and
   `chord` say where and how. `insert` writes after an item (`after`) and adds
   its time.
+- `tuplet` divides an item in its own time (`num`, and `numbase` for a
+  proportion of its own), an item of a tuplet too; `enter` over its rests takes
+  what a value lasts there, `[1, 12]` for an eighth of a triplet.
+- `excerpt` answers the passage some items are, as a sheet, and `paste` writes
+  a sheet over the score at a time.
 - Each operation is one step of the history, and one that is refused answers
   `False` and changes nothing.
 - `ops()` (in `clausters.notation.sheet`; `clausters/notation` in JavaScript)
@@ -185,8 +198,10 @@ if (!(await editor.delete())) {
 }
 ```
 
-Over the selection too: `scale`, `grace`, `clear_marks`, `silence`, `mark`,
-`beat_repeat`, `control` and `set_clef`.
+Over the selection too: `scale`, `tuplet`, `grace`, `clear_marks`, `silence`,
+`mark`, `beat_repeat`, `control` and `set_clef`; and `copy`, `cut` and `paste`,
+which write what was copied over what is there, at the cursor in note entry or
+where the selection starts.
 
 ## Measures, staves and transformations
 

@@ -193,12 +193,14 @@ mod tests {
                 from: 2,
                 to: 3,
                 join: Some(true),
+                ratio: None,
             },
             Spanner {
                 kind: "pedal".into(),
                 from: 3,
                 to: 4,
                 join: None,
+                ratio: None,
             },
         ];
         sheet

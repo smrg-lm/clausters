@@ -33,9 +33,16 @@ pub enum Action {
     /// as long), against the barlines already there.
     Scale { factor: Ratio },
     /// **Divide each selected item into `count` in its own time** -- a
-    /// triplet is three: the first keeps its pitches and its marks, the rest
-    /// are rests, and nothing after it moves.
-    Tuplet { count: u32 },
+    /// triplet is three: the first keeps its pitches and its marks, the others
+    /// are rests to be written over, and nothing after it moves. `numbase` is
+    /// how many of the values it is in the time of, chosen as notation does
+    /// when it is left out (three in the time of two, seven in that of four).
+    /// An item of a tuplet divided is a tuplet inside it.
+    Tuplet {
+        count: u32,
+        #[serde(default)]
+        numbase: Option<u32>,
+    },
     /// Give the selected notes an articulation (by its MEI name), or take it
     /// away when every one of them already has it.
     Articulation { name: String },
@@ -740,32 +747,14 @@ pub fn ops_over(
                 })
                 .collect()
         }
-        Action::Tuplet { count } => {
-            if *count < 2 {
-                return Err("a tuplet divides a note into two or more".into());
-            }
-            let parts = Ratio::new(i64::from(*count), 1);
-            let mut out = Vec::new();
-            for &id in &ids {
-                let Some(at) = locate(sheet, id) else {
-                    continue;
-                };
-                let part = at.item.dur() / parts;
-                out.push(Op::SetDur { id, dur: part });
-                // the rests of the division, each right after the first
-                for _ in 1..*count {
-                    out.push(Op::Insert {
-                        after: Some(id),
-                        pitches: Vec::new(),
-                        position: None,
-                        dur: part,
-                        staff: at.staff,
-                        voice: at.voice,
-                    });
-                }
-            }
-            out
-        }
+        Action::Tuplet { count, numbase } => ids
+            .iter()
+            .map(|&id| Op::Tuplet {
+                id,
+                num: i64::from(*count),
+                numbase: numbase.map(i64::from),
+            })
+            .collect(),
         Action::Articulation { name } => {
             need_notes("an articulation")?;
             let all = notes

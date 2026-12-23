@@ -1165,6 +1165,7 @@ mod tests {
             from,
             to,
             join: None,
+            ratio: None,
         }
     }
 
@@ -1420,6 +1421,7 @@ mod tests {
             from: 1,
             to: 5,
             join: None,
+            ratio: None,
         }];
         let notes = perform(sheet, &Interpretation::default()).unwrap();
         let amps: Vec<f64> = notes.iter().map(|n| n.amp).collect();
@@ -1450,6 +1452,7 @@ mod tests {
             from: 1,
             to: 5,
             join: None,
+            ratio: None,
         }];
         let notes = perform(sheet, &Interpretation::default()).unwrap();
         // The written `ff` is where it was going, not the default factor -- and
@@ -1473,6 +1476,7 @@ mod tests {
             from: 1,
             to: 3,
             join: None,
+            ratio: None,
         }];
         let mut interp = Interpretation::default();
         interp.accents.clear();
@@ -1500,6 +1504,7 @@ mod tests {
             from: 1,
             to: 3,
             join: None,
+            ratio: None,
         }];
         let interp = Interpretation::default();
         let notes = perform(sheet.clone(), &interp).unwrap();
@@ -1538,6 +1543,7 @@ mod tests {
             from: 3,
             to: 4,
             join: None,
+            ratio: None,
         }];
         let notes = perform(sheet, &Interpretation::default()).unwrap();
         let held = &notes[0];
@@ -1690,6 +1696,7 @@ mod tests {
             from: 1,
             to: 3,
             join: None,
+            ratio: None,
         }];
         let plain = perform(sheet.clone(), &Interpretation::default()).unwrap();
         assert!(plain.iter().all(|n| n.sustain == n.dur));
@@ -1727,6 +1734,7 @@ mod tests {
             from: 1,
             to: 99,
             join: None,
+            ratio: None,
         }];
         let err = perform(sheet, &Interpretation::default()).unwrap_err();
         assert!(err.contains("crescendo") && err.contains("99"), "{err}");

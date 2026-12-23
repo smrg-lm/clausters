@@ -1872,6 +1872,45 @@ fn a_context_menu_holds_its_note_and_offers_the_owner_s() {
     assert_eq!(r.selected, [0, 1], "one of several held");
 }
 
+/// **The menu over a curve's lane is the curves'**: the removal of the point
+/// under the pointer, which takes it away and reports the curves, then the
+/// owner's `curve_menu`; and a note's bar in the velocities' lane is the note.
+#[test]
+fn a_curve_s_lane_has_the_curves_menu() {
+    let m = Metrics::default();
+    let mut r = roll(
+        r#"{"notes":[0.0,50.0,60.0,100.0,0.0],"note_ids":[7],
+            "curves":["vol","volume",0.0,127.0,40.0],
+            "points":["vol",0.0,0.0,1,0.0,"vol",50.0,64.0,1,0.0,"vol",100.0,127.0,1,0.0],
+            "item_menu":[{"label":"Step Up","verb":"step_up"}],
+            "curve_menu":[{"label":"Add","verb":"curve_cc1"}]}"#,
+    );
+    let mut inp = input(&m, rect(), axis(100.0));
+    inp.indent = pianoroll::KEYBOARD_W;
+    let (_, body) = r.row_rects(rect(), pianoroll::KEYBOARD_W, &m)[0];
+    let at = |x: f32, y: f32| {
+        (
+            f64::from(body.x + body.w * x),
+            f64::from(body.y + body.h * y),
+        )
+    };
+    let verbs = |menu: &[crate::host::menu::Entry]| -> Vec<String> {
+        menu.iter().filter_map(|e| e.verb.clone()).collect()
+    };
+    let (menu, _) = r.context_menu(at(0.25, 0.1), &inp).expect("a menu");
+    assert_eq!(verbs(&menu), ["curve_cc1"]);
+    let on_point = (0..=40)
+        .map(|j| at(0.5, j as f32 / 40.0))
+        .find(|p| r.context_menu(*p, &inp).is_some_and(|(m, _)| m.len() > 1))
+        .expect("the point is drawn");
+    let (menu, _) = r.context_menu(on_point, &inp).expect("a menu");
+    assert_eq!(verbs(&menu), ["point_remove:vol:1", "curve_cc1"]);
+    let told = r.curve_commanded("point_remove:vol:1").expect("done");
+    let told = told.into_messages();
+    assert_eq!(told[0][0], OscType::String("points".into()));
+    assert_eq!(told[0].len(), 1 + 2 * 5, "two points left");
+}
+
 /// Each note's id, onset and pitch.
 fn drawn(r: &Notes) -> Vec<(u64, f64, f32)> {
     r.notes.iter().map(|n| (n.id, n.start, n.pitch)).collect()

@@ -271,6 +271,9 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
             if let Some(join) = spanner.join {
                 said["join"] = json!(join);
             }
+            if let Some(ratio) = spanner.ratio {
+                said["ratio"] = json!(ratio);
+            }
             Some(said)
         })
         .collect();
@@ -532,12 +535,14 @@ mod tests {
                 from: 5,
                 to: 6,
                 join: None,
+                ratio: None,
             },
             Spanner {
                 kind: "gliss".into(),
                 from: 7,
                 to: 8,
                 join: None,
+                ratio: None,
             },
         ];
         if let Item::Note { pitches, .. } = &mut score.staves[0].voices[0].items[7] {
@@ -596,6 +601,7 @@ mod tests {
             from: 2,
             to: 3,
             join: None,
+            ratio: None,
         }];
         let sequence = render(&score, &Interpretation::default()).unwrap();
         let gliss = &sequence.events[0].automation[0];
@@ -618,6 +624,7 @@ mod tests {
             from: 1,
             to: 3,
             join: None,
+            ratio: None,
         }];
         let sequence = render(&score, &Interpretation::default()).unwrap();
         let held = &sequence.events[0];
@@ -696,6 +703,7 @@ mod tests {
                     from: 1,
                     to: 3,
                     join,
+                    ratio: None,
                 }],
             );
             render(&score, &Interpretation::default()).unwrap()
@@ -770,6 +778,7 @@ mod tests {
                 from: 1,
                 to: 3,
                 join: None,
+                ratio: None,
             }],
         );
         let sequence = render(&score, &Interpretation::default()).unwrap();

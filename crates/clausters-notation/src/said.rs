@@ -45,7 +45,9 @@ fn chord_pitch(element_id: &str) -> Option<usize> {
 fn item_said(sheet: &Sheet, id: u64, pitch: Option<usize>) -> Option<String> {
     let (si, vi, ii) = sheet.locate(id)?;
     let item = &sheet.staves[si].voices[vi].items[ii];
-    let value = value_name(item.dur());
+    let onset = crate::edit::onset(sheet, id)?;
+    // inside a tuplet it is written as another value than the one it lasts
+    let value = value_name(item.dur() / crate::tuplet::scale_at(sheet, si, vi, onset));
     let what = match item {
         Item::Note { pitches, .. } => {
             let named: Vec<String> = match pitch.and_then(|p| pitches.get(p)) {
@@ -56,7 +58,6 @@ fn item_said(sheet: &Sheet, id: u64, pitch: Option<usize>) -> Option<String> {
         }
         Item::Rest { .. } => format!("{value} rest"),
     };
-    let onset = crate::edit::onset(sheet, id)?;
     let (measure, _) = sheet.grid.position(onset);
     Some(if sheet.staves.len() > 1 {
         format!("{what}, measure {}, staff {}", measure + 1, si + 1)
@@ -129,6 +130,7 @@ fn kind_said(kind: &str) -> Option<&'static str> {
         "pedal" => "pedal",
         "trill" => "trill",
         "beam" => "beam",
+        "tuplet" | "tupletBracket" | "tupletNum" => "tuplet",
         "rend" => "text",
         "staff" => "staff",
         _ => return None,

@@ -106,7 +106,10 @@ pub fn insert(
 /// longer by what was written. A voice that ends before `at` is padded with a
 /// rest to it, and a voice the staff does not have yet is made -- which is
 /// how a second voice is written against a first. A value that runs past a
-/// barline is one item, and the page writes it as tied parts.
+/// barline is one item, and the page writes it as tied parts. A tuplet is
+/// written in as a measure is, and `dur` is what the item *lasts* there: what
+/// a value written as an eighth lasts at a place is
+/// [`lasting`](super::lasting)'s to say.
 ///
 /// An empty `pitches` is a rest.
 ///
@@ -124,85 +127,20 @@ pub fn enter(
     if !dur.is_positive() {
         return Err(format!("{dur} is not a length a written item can have"));
     }
-    if at < Ratio::ZERO {
-        return Err(format!("{at} is before the start of the score"));
-    }
-    if staff >= sheet.staves.len() {
-        return Err(format!("this score has no staff {staff}"));
-    }
     sheet.assign_ids();
-    let end = at + dur;
-    let new = sheet.mint();
-    let mut mint = {
-        let mut next = sheet.next_id;
-        move || {
-            next += 1;
-            next - 1
-        }
-    };
-    let staff_ref = &mut sheet.staves[staff];
-    while staff_ref.voices.len() <= voice {
-        staff_ref.voices.push(super::model::Voice::default());
-    }
-    let old = std::mem::take(&mut staff_ref.voices[voice].items);
-    let mut before: Vec<Item> = Vec::new();
-    let mut after: Vec<Item> = Vec::new();
-    let mut onset = Ratio::ZERO;
-    for item in old {
-        let (start, stop) = (onset, onset + item.dur());
-        onset = stop;
-        if stop <= at {
-            before.push(item);
-        } else if start >= end {
-            after.push(item);
-        } else {
-            // the part before the stretch stays the item it was, shorter
-            if start < at {
-                before.push(item.with_dur(at - start));
-            }
-            // and the part after it is silence: what sounded there was
-            // the item the entry wrote over
-            if stop > end {
-                after.insert(
-                    0,
-                    Item::Rest {
-                        id: mint(),
-                        dur: stop - end,
-                    },
-                );
-            }
-        }
-    }
-    if onset < at {
-        before.push(Item::Rest {
-            id: mint(),
-            dur: at - onset,
-        });
-    }
-    // a tie written into what is no longer there ties into nothing
-    if let Some(Item::Note {
-        tie, pitches: held, ..
-    }) = before.last_mut()
-        && !held.iter().any(|p| pitches.contains(p))
-    {
-        *tie = false;
-    }
+    let id = sheet.mint();
     let item = if pitches.is_empty() {
-        Item::Rest { id: new, dur }
+        Item::Rest { id, dur }
     } else {
         Item::Note {
-            id: new,
+            id,
             pitches,
             dur,
             tie: false,
             marks: Marks::default(),
         }
     };
-    before.push(item);
-    before.extend(after);
-    sheet.staves[staff].voices[voice].items = before;
-    sheet.next_id = mint();
-    super::operators::prune_spanners(&mut sheet);
+    super::tuplet::overwrite(&mut sheet, (staff, voice), at, vec![item], &[])?;
     Ok(sheet)
 }
 
@@ -318,12 +256,22 @@ pub fn silence(mut sheet: Sheet, id: u64) -> Result<Sheet, String> {
 /// Give an item a different written value. Everything after it in that voice
 /// moves by the difference, and the measures it now falls across are worked out
 /// when the page is written.
+///
+/// **An item inside a tuplet is written over what follows it there**, or
+/// leaves a rest where it is shorter: a tuplet has no more time than its own,
+/// as a measure has not.
 pub fn set_dur(mut sheet: Sheet, id: u64, dur: Ratio) -> Result<Sheet, String> {
     if !dur.is_positive() {
         return Err(format!("{dur} is not a length a written item can have"));
     }
     sheet.assign_ids();
     let (si, vi, ii) = sheet.locate(id).ok_or_else(|| missing(id))?;
+    let at = onset(&sheet, id).ok_or_else(|| missing(id))?;
+    if !super::tuplet::around(&sheet, si, vi, at).is_empty() {
+        let item = sheet.staves[si].voices[vi].items[ii].with_dur(dur);
+        super::tuplet::overwrite(&mut sheet, (si, vi), at, vec![item], &[])?;
+        return Ok(sheet);
+    }
     let item = &mut sheet.staves[si].voices[vi].items[ii];
     *item = item.with_dur(dur);
     Ok(sheet)
@@ -530,6 +478,9 @@ pub fn add_spanner(mut sheet: Sheet, kind: &str, from: u64, to: u64) -> Result<S
             return Err(missing(id));
         }
     }
+    if kind == super::tuplet::TUPLET {
+        return Err("a tuplet is made by dividing an item, with `tuplet`".to_string());
+    }
     if from == to {
         return Err(
             "a slur or a hairpin runs between two notes, not from one to \
@@ -564,6 +515,7 @@ pub fn add_spanner(mut sheet: Sheet, kind: &str, from: u64, to: u64) -> Result<S
         from,
         to,
         join: None,
+        ratio: None,
     };
     // the same line again, whatever it says of its join
     let held = sheet
@@ -599,7 +551,12 @@ pub fn join_slur(
 
 /// Take back what [`add_spanner`] wrote. Removing one that is not there changes
 /// nothing rather than refusing, since the state a caller asked for holds.
+///
+/// A tuplet taken back leaves its first item, as long as all of it was.
 pub fn remove_spanner(mut sheet: Sheet, kind: &str, from: u64, to: u64) -> Result<Sheet, String> {
+    if kind == super::tuplet::TUPLET {
+        return Ok(super::tuplet::dissolve(sheet, from, to));
+    }
     sheet
         .spanners
         .retain(|s| !(s.kind == kind && s.from == from && s.to == to));
@@ -613,8 +570,9 @@ pub fn remove_spanner(mut sheet: Sheet, kind: &str, from: u64, to: u64) -> Resul
 /// it left -- so nothing before or after either line moves, and a caller's ids
 /// still name the same notes.
 ///
-/// The target voice is created when it is not there yet, and is padded with a
-/// rest so the moved items land at the moment they were already sounding at.
+/// The target voice is created when it is not there yet, and the moved items
+/// land in it at the moment they were already sounding at, over what it held
+/// there, as an entry does ([`enter`]).
 ///
 /// # Errors
 /// When any of the ids is missing, or when they are not all in one voice: a
@@ -641,48 +599,13 @@ pub fn to_voice(mut sheet: Sheet, ids: &[u64], target: usize) -> Result<Sheet, S
         return Err(format!("voice {target} is the voice these items are in"));
     }
 
-    let mut next = sheet.next_id;
-    let mut mint = move || {
-        next += 1;
-        next - 1
-    };
-
-    // Where each moved item sounds, so the target voice can be padded to it.
-    //
     // **The item keeps its id and the rest left behind is given a new one.** A
     // caller holding the id is holding the *note*, and it is the note that
     // moved; the silence is a new thing this edit invented. Left sharing the
     // id, two items answered to it and every later edit reached whichever came
     // first -- the rest -- so selecting the moved note and lengthening it
     // lengthened a silence in the other voice.
-    let mut onset = Ratio::ZERO;
-    let mut moving: Vec<(Ratio, Item)> = Vec::new();
-    let source = &mut sheet.staves[si].voices[vi];
-    for item in &mut source.items {
-        let dur = item.dur();
-        if ids.contains(&item.id()) {
-            moving.push((onset, item.clone()));
-            *item = Item::Rest { id: mint(), dur };
-        }
-        onset = onset + dur;
-    }
-
-    let staff = &mut sheet.staves[si];
-    while staff.voices.len() <= target {
-        staff.voices.push(super::model::Voice::default());
-    }
-    let into = &mut staff.voices[target];
-    for (at, item) in moving {
-        let have = into.items.iter().fold(Ratio::ZERO, |acc, i| acc + i.dur());
-        if have < at {
-            into.items.push(Item::Rest {
-                id: mint(),
-                dur: at - have,
-            });
-        }
-        into.items.push(item);
-    }
-    sheet.next_id = mint();
+    super::tuplet::move_to_voice(&mut sheet, si, (vi, target), ids)?;
     Ok(sheet)
 }
 

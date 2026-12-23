@@ -801,6 +801,16 @@ pub const SCORE: &[Verb] = &[
     verb("step_down", &["Down"], "Step down"),
     verb("octave_up", &["Ctrl+Up"], "Octave up"),
     verb("octave_down", &["Ctrl+Down"], "Octave down"),
+    // the item divided in its own time: the one selected, or, in note entry,
+    // the value in hand at the cursor
+    verb("tuplet_2", &["Ctrl+2"], "Duplet"),
+    verb("tuplet_3", &["Ctrl+3"], "Triplet"),
+    verb("tuplet_4", &["Ctrl+4"], "Quadruplet"),
+    verb("tuplet_5", &["Ctrl+5"], "Quintuplet"),
+    verb("tuplet_6", &["Ctrl+6"], "Sextuplet"),
+    verb("tuplet_7", &["Ctrl+7"], "Septuplet"),
+    verb("tuplet_8", &["Ctrl+8"], "Octuplet"),
+    verb("tuplet_9", &["Ctrl+9"], "Nonuplet"),
 ];
 
 /// **Note entry's keys**: the letters write, the digits choose the value.

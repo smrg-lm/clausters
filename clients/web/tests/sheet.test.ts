@@ -19,6 +19,7 @@ import {
     concat,
     del,
     enter,
+    excerpt,
     fromNotes,
     insert,
     header,
@@ -28,6 +29,7 @@ import {
     marks,
     measures,
     ops,
+    paste,
     pitch,
     removeMeasures,
     retrograde,
@@ -54,6 +56,7 @@ import {
     toTimeline,
     toVoice,
     transpose,
+    tuplet,
 } from "../src/notation/index.ts";
 import type { Sheet } from "../src/notation/index.ts";
 import { Event, NOTATION_KEYS, synthRender } from "../src/seq/event.ts";
@@ -228,6 +231,13 @@ test("an edit names its item, and deleting is not silencing", () => {
     // where a press names the item whose column it fell in
     const chord = enter(three, [1, 4], { item: id, position: -1, chord: true });
     assert.equal(items(chord)[1].pitches.length, 2);
+    // divided in its own time, and what is copied written over it
+    const third = tuplet(three, id, 3);
+    assert.deepEqual(items(third).slice(1, 4).map((i) => i.dur), [[1, 12], [1, 12], [1, 12]]);
+    assert.deepEqual((third.spanners as { ratio?: unknown }[]).map((s) => s.ratio), [[3, 2]]);
+    const passage = excerpt(three, [items(three)[0].id as number, id]);
+    assert.equal(items(passage).length, 2);
+    assert.deepEqual(items(paste(three, passage, { at: [1, 4] })).map((i) => i.dur), items(three).map((i) => i.dur));
     // and every verb refuses an item that is not there, saying which
     assert.throws(() => del(three, 999), /999/);
 });

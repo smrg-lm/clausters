@@ -480,6 +480,13 @@ def insert(sheet: dict, dur, *, after: int | None = None, pitches: list | None =
     return apply(sheet, op)
 
 
+def _whole(value) -> list:
+    """A length in whole notes as the wire writes it: ``(num, den)``, or a
+    whole number."""
+    num, den = value if isinstance(value, (tuple, list)) else (value, 1)
+    return [num, den]
+
+
 def enter(sheet: dict, dur, *, at=None, item: int | None = None,
           pitches: list | None = None, position: int | None = None, staff: int = 0,
           voice: int = 0, chord: bool = False) -> dict:
@@ -499,18 +506,63 @@ def enter(sheet: dict, dur, *, at=None, item: int | None = None,
 
     With ``chord``, the one pitch joins the note that starts there instead,
     and nothing else changes; refused where no note starts there.
+
+    Inside a `tuplet`, ``dur`` is what the item lasts there -- ``(1, 12)`` for
+    an eighth of a triplet -- and one that goes on past its end is refused.
     """
-    def whole(value):
-        num, den = value if isinstance(value, (tuple, list)) else (value, 1)
-        return [num, den]
-    op = {"op": "enter", "dur": whole(dur), "pitches": pitches or [],
+    op = {"op": "enter", "dur": _whole(dur), "pitches": pitches or [],
           "staff": staff, "voice": voice, "chord": chord}
     if at is not None:
-        op["at"] = whole(at)
+        op["at"] = _whole(at)
     if item is not None:
         op["item"] = item
     if position is not None:
         op["position"] = position
+    return apply(sheet, op)
+
+
+def tuplet(sheet: dict, id: int, num: int, numbase: int | None = None) -> dict:
+    """Divide an item into ``num`` equal values in its own time: a tuplet as
+    long as the item was, whose first value is the item and whose others are
+    rests, to be written over with `enter`. Nothing after it moves.
+
+    ``numbase`` is how many of the values it is in the time of, chosen as
+    notation does without one: three in the time of two, five and seven in that
+    of four. An item of a tuplet divided is a tuplet inside it, to any depth.
+    ``remove_spanner(sheet, "tuplet", first, last)`` takes one away.
+    """
+    op = {"op": "tuplet", "id": id, "num": num}
+    if numbase is not None:
+        op["numbase"] = numbase
+    return apply(sheet, op)
+
+
+def excerpt(sheet: dict, ids: list) -> dict:
+    """The passage the items ``ids`` are, as a sheet of its own: the stretch
+    from the first to the last on the staves and in the voices they are in, a
+    rest where one between them is not named, and a tuplet whole. What a copy
+    takes, and `paste` writes.
+    """
+    return apply(sheet, {"op": "excerpt", "ids": list(ids)})
+
+
+def paste(sheet: dict, passage: dict, *, at=None, item: int | None = None,
+          staff: int = 0, voice: int = 0) -> dict:
+    """Write ``passage`` (a sheet, as `excerpt` gives one) over the score, as
+    `enter` writes one item: what it covers is replaced and **nothing else
+    moves** -- not `concat`, which adds time.
+
+    ``at`` is whole notes from the start, without it ``item`` names the item
+    whose time it starts at, and with neither it is the start. ``staff`` takes
+    its top one; a passage of one line goes in ``voice``, and one of several
+    keeps the voices it was taken from. Inside a `tuplet` its values last what
+    the tuplet makes of them.
+    """
+    op = {"op": "paste", "sheet": passage, "staff": staff, "voice": voice}
+    if at is not None:
+        op["at"] = _whole(at)
+    if item is not None:
+        op["item"] = item
     return apply(sheet, op)
 
 
@@ -532,9 +584,9 @@ def silence(sheet: dict, id: int) -> dict:
 def set_dur(sheet: dict, id: int, dur) -> dict:
     """Give an item a different written value. What follows moves by the
     difference, and the measures it now falls across are worked out when the
-    page is written."""
-    num, den = dur if isinstance(dur, (tuple, list)) else (dur, 1)
-    return apply(sheet, {"op": "set_dur", "id": id, "dur": [num, den]})
+    page is written; inside a `tuplet`, which has no more time than its own, it
+    is written over instead, as `enter` does."""
+    return apply(sheet, {"op": "set_dur", "id": id, "dur": _whole(dur)})
 
 
 def set_pitches(sheet: dict, id: int, pitches: list) -> dict:

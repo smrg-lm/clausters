@@ -23,8 +23,7 @@ Plaine & Easie.
   it; every one of them may be folded, and View → Palettes shows or hides
   each. An entry says what it is when
   the pointer rests on it, and acts on what is selected: a triplet divides
-  the note into three in its own time, the first keeping its pitch and the
-  others rests, a line put on one note runs to the next one, an arpeggio goes on the chords selected, and a
+  the note into three in its own time ([Tuplets](#tuplets)), a line put on one note runs to the next one, an arpeggio goes on the chords selected, and a
   system or page break goes after the last measure selected, so the next
   one starts the line or the page. An entry refused says why on the status
   line.
@@ -52,7 +51,19 @@ selected, another dynamic from the palette replaces it.
 | `Up`, `Down` | moves the selected notes a step |
 | `Ctrl+Up`, `Ctrl+Down` | an octave |
 | `Left`, `Right` | selects the item before or after |
+| `Ctrl+2` to `Ctrl+9` | divides each selected item into a [tuplet](#tuplets) of that many |
+| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | [copy, cut and paste](#copying-and-pasting) |
 | `Escape` | selects nothing |
+
+The secondary button selects what is under it and opens the menu of what can be
+done to it:
+
+- on a note or a rest, the Edit, Notes and Notation entries;
+- on a slur, a hairpin, a dynamic, a tuplet's bracket or any other mark, its
+  deletion, and the marks that can take its place;
+- on a measure, whether on its staff or on its clef, its key, its meter or its
+  barline, the clipboard and the Measures entries;
+- on the paper or the page's text, a paste, the page's setup and its text.
 
 ## Note entry
 
@@ -81,15 +92,67 @@ voice, it adds the pitch pressed to that chord. An accidental chosen with no
 note selected, as after a rest, applies to the next note written. An undo takes
 the note away and puts the cursor back where it was written.
 
+## Tuplets
+
+A **tuplet** divides a length into another number of equal values: three
+eighths in the time of two, five sixteenths in the time of four. It is a space
+of time as a bar is, and it is written in the same way.
+
+In note entry, choose the value to divide and press `Ctrl` and the number:
+`5`, a quarter, then `Ctrl+3` makes a triplet of three eighths at the cursor.
+The tuplet is made of rests, the first of them the note that was already
+there, if one was; **the cursor goes to its first rest and the eighth becomes
+the value in hand**, so the letters fill it at once, each moving on by what an
+eighth of the triplet lasts. Past the last one the cursor is out of it, on the
+next beat. Outside note entry, `Ctrl` and the number divides the notes and
+rests selected.
+
+`Ctrl+2` to `Ctrl+9`, and Notes → Tuplet with the same names, choose the usual
+proportion for the number. Notes → Tuplet → Other... takes any other: `11`, or
+`7:8` for seven in the time of eight.
+
+Every tuplet follows one rule, whatever its number:
+
+- **Any value may be written in it**, not only its own: a quarter and an
+  eighth fill a triplet of eighths. A value longer than what is left of the
+  tuplet is refused, and the status line says so, since nothing can be tied
+  over its end.
+- **Its rests are written over** like any other rest, by typing, by a press on
+  the staff or by a paste, and nothing outside it moves.
+- **It may hold another.** `Ctrl` and a number inside a tuplet divides the
+  value in hand there, to any depth, and the cursor comes out of each where it
+  ends. The status line names the tuplets the cursor is in.
+- **Click on its number or its bracket and press `Delete` to take it away**:
+  its first note has the whole length again.
+
+## Copying and pasting
+
+`Ctrl+C` copies the notes selected and `Ctrl+X` copies them and leaves silence.
+`Ctrl+V` pastes them at the cursor in note entry, or where what is selected
+starts: a note, a rest or a measure.
+
+**A paste writes over what is there**, as writing a note does: the bars are
+already on the page, and what is pasted fills them without moving anything
+after it. To make room for something instead, insert the measures first
+(Measures → Insert before or Insert after) and paste into them.
+
+What is copied is the stretch from the first note selected to the last, with
+the slurs, the marks and the lyrics of its notes. A note in the middle that is
+not selected is pasted as a rest, and a tuplet is copied whole. Notes of one
+voice go into the voice the cursor is in; a passage of several voices or
+staves keeps them, from the staff it is pasted on down, and is refused where
+there are not enough staves. Pasted inside a tuplet, the values take the
+tuplet's proportion. In note entry the cursor goes on past what was pasted.
+
 ## Menus
 
 | Menu | What it holds |
 |---|---|
 | File | New, Open..., Open Recent, Close File, Save, Save As..., Page Setup..., Page Text..., Paper, Orientation, Export MIDI..., Export Clip..., Close |
-| Edit | undo, redo, the clipboard, select all |
+| Edit | undo, redo, cut, copy and paste, select all, delete, silence |
 | View | Page or Continuous |
 | Transport | the transport, and Stop at end |
-| Notes | note entry, the value, a step or an octave, the length, a tie, the other voice |
+| Notes | note entry, the value, a step or an octave, the length, a tie, a tuplet, the other voice |
 | Notation | slur, crescendo, diminuendo, dynamics, articulations, ornaments |
 | Measures | insert and remove, the meter, the barline, a system or page break |
 | Transform | transpose by an octave or a fifth, invert, retrograde, augment, diminish, repeat; Transpose..., Stretch... and Repeat... ask how much |

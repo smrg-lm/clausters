@@ -57,6 +57,7 @@ export {
     concat,
     del,
     enter,
+    excerpt,
     fromMei as sheetFromMei,
     fromVoice as sheetFromVoice,
     header,
@@ -69,6 +70,7 @@ export {
     measures,
     moveSteps,
     ops,
+    paste,
     pitch,
     readEvents,
     removeControl,
@@ -101,6 +103,7 @@ export {
     toNotes,
     toVoice,
     transpose,
+    tuplet,
     TRANSCRIPTION_KEYS,
 } from "./sheet.ts";
 export type {

@@ -499,6 +499,14 @@ def test_an_edit_names_its_item_and_deleting_is_not_silencing():
     # where a press names the item whose column it fell in
     chord = notation.enter(three, (1, 4), item=id, position=-1, chord=True)
     assert len(_items(chord)[1]["pitches"]) == 2
+    # divided in its own time, and what is copied written over it
+    third = notation.tuplet(three, id, 3)
+    assert [i["dur"] for i in _items(third)[1:4]] == [[1, 12]] * 3
+    assert [s["ratio"] for s in third["spanners"]] == [[3, 2]]
+    passage = notation.excerpt(three, [_items(three)[0]["id"], id])
+    assert len(_items(passage)) == 2
+    pasted = notation.paste(three, passage, at=(1, 4))
+    assert [i["dur"] for i in _items(pasted)] == [i["dur"] for i in _items(three)]
     # and every verb refuses an item that is not there, saying which
     with pytest.raises(ValueError, match="999"):
         notation.delete(three, 999)

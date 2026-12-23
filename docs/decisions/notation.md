@@ -1126,3 +1126,61 @@ So it is gone, with its four symbols. A caller that wants a history over a
 score makes it the way every structure has one, as
 `clausters_document::history` does for a structure alone: the MEI before
 an edit is the step back, and `load` takes it.
+
+## A tuplet is written in the model, and is a space to write in (2026-12-22)
+
+A tuplet was nothing the model said: a duration of `1/12` can only be an eighth
+of a triplet, so the emitter worked the brackets out of the durations. That is
+exact for one level and cannot say more: a triplet inside a triplet lasts
+`1/36`, which reads as a group of nine; two triplets in a row and a sextuplet
+are the same durations; and a tuplet of rests is only a run of odd rests. It
+left the window with no way to fill one either, since the entry knew plain
+values and a slot of a triplet is shorter than any.
+
+**So a tuplet is a spanner** of the kind `tuplet`, from its first item to its
+last, with its proportion (`ratio`: how many, in the time of how many). It is
+data as a slur is, travels with a copy, is selected by its bracket and is taken
+away by the same operation. Spanners may stand one inside another, which is the
+nesting. Durations stay what an item **lasts**, in whole notes: nothing that
+reads time needs to know a tuplet exists. A run of odd durations that names no
+tuplet is still read as one, since a sequence and an imported voice write them
+so.
+
+**The edit rule is a measure's.** What note entry wrote over a bar, it writes
+over a tuplet: the space is there, what covers it is replaced and nothing
+outside moves. One function decides what writing over a stretch leaves
+(`tuplet::overwrite`), and an entry, a paste, a changed value and a move to
+another voice all go through it, whatever the numbers and however deep the
+nesting. What a tuplet has that a bar has not is an end nothing is tied over,
+so a value longer than what is left of it is refused rather than split.
+
+**What was considered and left**: dividing an item into plain durations and
+scaling them as they are typed, with nothing stored. It fills a triplet and
+fails at the second level, where what a typed eighth lasts depends on which of
+the tuplets around it the writer meant.
+
+**What the engraver does with it.** Verovio 6.4.1 moves a tuplet's bracket and
+number clear of the notes for the outermost tuplet only (its
+`AdjustTupletsYFunctor` does not go into one), so an inner bracket stands at
+the staff's edge and may cross its notes. It is followed, not adapted.
+
+Over a sequence, a tuplet whose two ends sound is kept in the sequence's
+`notation` section; a rest is no event, so one that ends on a rest is the
+page's while the page is open, and its notes keep their exact lengths.
+
+## A paste into a score replaces, and room is made with measures (2026-12-22)
+
+The roll and the multitrack place what is pasted on a time axis; a take opens to
+let it in. A score does neither. Its measures exist before what is written in
+them, and an edit is written on them, so a paste is an entry of many items at
+once: it replaces the stretch it covers and moves nothing. A paste that inserts
+would have to choose between pushing notes across barlines, which rewrites
+every bar after it, and opening measures nobody asked for; opening them is a
+verb the writer already has, and pasting into empty measures is the same paste.
+
+The clipboard carries a **sheet**, the passage as a small score of its own,
+rather than notes in time as the roll's does: a pitch has a spelling, a note its
+marks, and a value is written. An item between the first and the last that was
+not selected is a rest, so the passage keeps its shape, and a tuplet is taken
+whole, since part of one is no value; one inside it that nothing was selected of is a rest
+as long.

@@ -43,15 +43,16 @@ from .mei import (
     sheet_from_notes, sheet_from_timeline, to_sequence, to_timeline,
 )
 from .sheet import (
-    add_control, add_spanner, apply, concat, delete, enter, header, insert, insert_measures,
-    interpretation, invert, item_id, marks, measures, move_steps, ops, pitch,
+    add_control, add_spanner, apply, concat, delete, enter, excerpt, header, insert,
+    insert_measures,
+    interpretation, invert, item_id, marks, measures, move_steps, ops, paste, pitch,
     remove_measures,
     read_events, remove_control, remove_spanner, render_events, repeat, retrograde, set_barline, set_break,
     set_clef, set_dur, set_ending, set_groups, set_key, set_mark, set_multirests, set_repeat,
     set_staff,
     set_header, set_marks, set_meter, set_page, set_pitches, silence, stack,
     stretch, tie,
-    to_mei, to_notes, to_voice, transpose,
+    to_mei, to_notes, to_voice, transpose, tuplet,
 )
 from .sheet import from_mei as sheet_from_mei
 from .sheet import from_voice as sheet_from_voice
@@ -74,6 +75,7 @@ __all__ = [
     "delete",
     "engrave",
     "enter",
+    "excerpt",
     "from_notes",
     "from_timeline",
     "header",
@@ -86,6 +88,7 @@ __all__ = [
     "measures",
     "move_steps",
     "ops",
+    "paste",
     "pitch",
     "remove_measures",
     "remove_spanner",
@@ -118,5 +121,6 @@ __all__ = [
     "to_sequence",
     "to_voice",
     "transpose",
+    "tuplet",
 ]
 

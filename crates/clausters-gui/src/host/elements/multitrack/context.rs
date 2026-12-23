@@ -3,8 +3,8 @@
 //!
 //! What a menu offers here is what has no gesture of its own, and **only what
 //! belongs to what it was opened over** (`docs/app-behavior.md`, "A context
-//! menu is its item's"): over a box, which of its curves are shown, one at a
-//! time; over a track, a new track, group or folder above or below it, its
+//! menu is its item's"): over a box, its curves, in a submenu, before what
+//! the owner offers to do to it; over a track, its name typed over, a new track, group or folder above or below it, its
 //! curves -- the `A` of a header shows or hides them all at once -- the
 //! group it is in and whether a group sums; over the
 //! stack's empty space under the last track, the panel that holds the
@@ -16,6 +16,7 @@
 //! so a pick needs nothing remembered of where the menu was opened.
 
 use super::*;
+use crate::host::elements::curve::POINT_REMOVE;
 use crate::host::menu::Entry;
 
 /// Shows or hides one curve: `show:<name>:<1|0>`.
@@ -60,9 +61,9 @@ const IMPORTS: [&str; 2] = ["import_audio", "import_midi"];
 /// A control of a track's header back at its default, as a double click
 /// puts it: `port_reset:<track>:<port>`.
 const PORT_RESET: &str = "port_reset";
-/// Removes a curve's break-point, as Ctrl and a click on it does:
-/// `point_remove:<curve>:<index>`.
-const POINT_REMOVE: &str = "point_remove";
+/// Types a track's name over its header, as a double click on it does:
+/// `rename:<track>`.
+const RENAME: &str = "rename";
 
 /// **The props of the menus of the items' kinds**, each the owner's list
 /// the context menu over that kind ends with: a box's, a track's, a take
@@ -250,7 +251,9 @@ impl Multitrack {
                 let mut out = self.curve_checks(&self.layers, owner, "No clip automation");
                 out.extend(self.curve_switches(&self.layers, owner));
                 out.extend(self.curve_offers(&self.layers, owner));
-                return out;
+                // **what is done to the box is a press away**, and its curves
+                // are a list of their own
+                return vec![Entry::opens("Curves", out)];
             }
             Item::Stack => {
                 return vec![
@@ -283,6 +286,7 @@ impl Multitrack {
             )
         })
         .collect();
+        out.insert(0, Entry::action("Rename", &format!("{RENAME}:{owner}")));
         if let Some(curve) = curve_row {
             let mut own = self.curve_switch(curve, "Curve Active");
             own.push(Entry::action(
@@ -506,6 +510,11 @@ impl Multitrack {
                     OscType::String(owner.to_string()),
                     OscType::String(port.to_string()),
                 ]))
+            }
+            RENAME => {
+                let track = self.tracks.iter().position(|t| t.name == rest)?;
+                self.start_naming(track);
+                Some(Events::none())
             }
             ADD_TRACK => {
                 let at = rest

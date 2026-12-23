@@ -59,8 +59,9 @@ impl Exchange {
     ) -> Result<String, String> {
         let mut doc = document;
         // **A copy of regions names the sources of the multitrack it is of**,
-        // which that multitrack keeps: nothing is held for it.
-        if matches!(doc.content, Content::Regions { .. }) {
+        // which that multitrack keeps, and a passage of a score is all there:
+        // nothing is held for either.
+        if matches!(doc.content, Content::Regions { .. } | Content::Score { .. }) {
             let raw = doc.to_json();
             self.published = Some(doc);
             return Ok(raw);
@@ -144,7 +145,7 @@ impl Exchange {
         // holds it: a reader needs no lease. Another one is a replacement.
         if matches!(
             doc.content,
-            Content::Segments { .. } | Content::Regions { .. }
+            Content::Segments { .. } | Content::Regions { .. } | Content::Score { .. }
         ) {
             if self.published.as_ref() != Some(&doc) {
                 self.clear(resources);

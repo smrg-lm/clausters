@@ -157,7 +157,7 @@ since a sound file has no tempo. A script writes and reads a timecode with
 `clausters.timecode` and `clausters.timecode_secs` (`timecode` and
 `timecodeSecs` on the web), the same rule the ruler counts by.
 
-A click on the ruler places the position cursor, and `Alt` with a drag on it
+A click on the ruler places the position cursor, and `Shift` with a drag on it
 selects a time range. A click anywhere else lets go of the range.
 
 **Following the cursor.** **View → Follow** chooses what the views do while
@@ -184,10 +184,17 @@ with the units of View → Ruler, the Timecode submenu, Follow and Zoom to Fit.
 Zoom to the selection) the time selected. The wheel over the view zooms the
 time around the pointer, and `Shift` with a drag pans it.
 
-**The menu over what a view holds.** The secondary button over a take opens
-the Edit verbs over the selection and the Process menu; over a roll's note,
-the note held as a click holds it, the roll's Edit verbs; over an element of
-a page, selected as a click selects it, the score's note and notation verbs.
+**The menu over what a view holds.** The secondary button opens what can be
+done to what is under it, held as a click holds it:
+
+- over a take, the Edit verbs over the selection and the Process menu;
+- over a roll's note, or its bar in the velocity lane, the roll's Edit verbs,
+  its curves and its notation; over a curve's lane, or a curve drawn in a
+  note, the removal of the point under it and the curves that can be added;
+- over a page, what [the score editor](score.md#selecting-and-moving) lists for a note, a
+  mark, a measure or the paper;
+- over a multitrack, what [its own page](multitrack.md) lists for a box, a
+  track, a take lane, a curve or a time range.
 
 ## Undo and redo
 
@@ -206,9 +213,10 @@ document.
 ## The clipboard
 
 `Ctrl+C`, `Ctrl+X` and `Ctrl+V` copy, cut and paste what is selected: samples
-in the audio editor, boxes in the multitrack, notes in the roll. A paste lands
-at the position cursor, and is offered only where what was copied fits: as
-many channels for samples, for instance.
+in the audio editor, boxes in the multitrack, notes in the roll and in the
+score. A paste lands at the position cursor, or in a score where the notes are
+[written](score.md#copying-and-pasting), and is taken only where what was
+copied fits: as many channels for samples, for instance.
 
 ## Asking before work is lost
 

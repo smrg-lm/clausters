@@ -142,6 +142,7 @@ mod tests {
             from,
             to,
             join: None,
+            ratio: None,
         }
     }
 

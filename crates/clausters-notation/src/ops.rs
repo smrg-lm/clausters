@@ -231,6 +231,33 @@ pub enum Op {
         #[serde(default)]
         chord: bool,
     },
+    /// **The passage some items are**, as a score of its own: the stretch
+    /// from the first to the last, on their staves and in their voices, a rest
+    /// where one was not named. What a copy takes, and `paste` writes.
+    Excerpt {
+        /// The items.
+        ids: Vec<u64>,
+    },
+    /// **Write a passage over the score**, as `enter` writes one item: what it
+    /// covers is replaced and nothing else moves.
+    Paste {
+        /// The passage.
+        sheet: Sheet,
+        /// Where it starts, in whole notes from the start of the score.
+        #[serde(default)]
+        at: Option<Ratio>,
+        /// ...or where the item with this id starts. Ignored when `at` is
+        /// given; with neither, the start of the score.
+        #[serde(default)]
+        item: Option<u64>,
+        /// Which staff its top one goes on.
+        #[serde(default)]
+        staff: usize,
+        /// Which voice, for a passage of one line; one of several keeps the
+        /// voices it was taken from.
+        #[serde(default)]
+        voice: usize,
+    },
     /// Take an item out; what follows moves earlier by its value.
     Delete {
         /// The item.
@@ -316,6 +343,21 @@ pub enum Op {
         measure: usize,
         /// `system`, `page`, or `none` to take the break back.
         kind: String,
+    },
+    /// **Divide an item**: a tuplet as long as it was, whose first value is
+    /// the item and the others rests to be written over. An item inside a
+    /// tuplet is divided in what it is written as, which nests one in the
+    /// other. `remove_spanner` takes one away.
+    Tuplet {
+        /// The item.
+        id: u64,
+        /// How many values it is divided in.
+        num: i64,
+        /// In the time of how many; what notation writes, when left out: the
+        /// ordinary division nearest below (three in the time of two, five,
+        /// six and seven of four), of a dotted value three.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        numbase: Option<i64>,
     },
     /// Write a slur, a hairpin or a beam between two notes -- or, for a slur
     /// already there, say again whether it joins its notes.
@@ -555,12 +597,7 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
             voice,
             chord,
         } => {
-            let at = match (at, item) {
-                (Some(at), _) => *at,
-                (None, Some(id)) => edit::onset(&sheet, *id)
-                    .ok_or_else(|| format!("no item with id {id} is in this score"))?,
-                (None, None) => Ratio::ZERO,
-            };
+            let at = placed_at(&sheet, *at, *item)?;
             let pitches = match (pitches.is_empty(), position) {
                 (true, Some(position)) => vec![edit::pitch_when(&sheet, *staff, at, *position)?],
                 _ => pitches.clone(),
@@ -574,6 +611,17 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
                 edit::enter(sheet, *staff, *voice, at, pitches, *dur)
             }
         }
+        Op::Excerpt { ids } => super::passage::excerpt(sheet, ids),
+        Op::Paste {
+            sheet: passage,
+            at,
+            item,
+            staff,
+            voice,
+        } => {
+            let at = placed_at(&sheet, *at, *item)?;
+            super::passage::paste(sheet, passage, at, *staff, *voice)
+        }
         Op::Delete { id } => edit::delete(sheet, *id),
         Op::Silence { id } => edit::silence(sheet, *id),
         Op::SetDur { id, dur } => edit::set_dur(sheet, *id, *dur),
@@ -585,6 +633,7 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
         Op::SetPage { page } => edit::set_page(sheet, *page),
         Op::SetBarline { measure, kind } => edit::set_barline(sheet, *measure, kind),
         Op::SetBreak { measure, kind } => edit::set_break(sheet, *measure, kind),
+        Op::Tuplet { id, num, numbase } => super::tuplet::divide(sheet, *id, *num, *numbase),
         Op::AddSpanner {
             kind,
             from,
@@ -650,6 +699,18 @@ fn transpose(
         }
     }
     Ok(sheet)
+}
+
+/// The time an operation is asked at: said, or where an item starts, or the
+/// start of the score.
+fn placed_at(sheet: &Sheet, at: Option<Ratio>, item: Option<u64>) -> Result<Ratio, String> {
+    match (at, item) {
+        (Some(at), _) => Ok(at),
+        (None, Some(id)) => {
+            edit::onset(sheet, id).ok_or_else(|| format!("no item with id {id} is in this score"))
+        }
+        (None, None) => Ok(Ratio::ZERO),
+    }
 }
 
 /// One entry of the operation catalog.
@@ -736,6 +797,16 @@ pub fn catalog() -> &'static [OpSpec] {
             ],
         },
         OpSpec {
+            op: "excerpt",
+            required: &["ids"],
+            optional: &[],
+        },
+        OpSpec {
+            op: "paste",
+            required: &["sheet"],
+            optional: &["at", "item", "staff", "voice"],
+        },
+        OpSpec {
             op: "delete",
             required: &["id"],
             optional: &[],
@@ -789,6 +860,11 @@ pub fn catalog() -> &'static [OpSpec] {
             op: "set_break",
             required: &["measure", "kind"],
             optional: &[],
+        },
+        OpSpec {
+            op: "tuplet",
+            required: &["id", "num"],
+            optional: &["numbase"],
         },
         OpSpec {
             op: "add_spanner",

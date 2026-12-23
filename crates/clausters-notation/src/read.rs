@@ -34,6 +34,7 @@ use roxmltree::{Document, Node};
 
 use super::key_alteration;
 use super::model::{Grid, Header, Item, Marks, Meter, Pitch, Sheet, Spanner, Staff, Step, Voice};
+use super::tuplet::TUPLET;
 use clausters_core::events::event::notation::key_of;
 use clausters_core::math::ratio::Ratio;
 
@@ -98,6 +99,9 @@ struct Reader {
     // [staff][voice] -> the items read so far, appended measure by measure.
     content: Vec<Vec<Vec<Item>>>,
     beams: Vec<(usize, usize, usize, usize)>,
+    /// The tuplets, `(staff, voice, first, last, num, numbase)` by position,
+    /// each before the ones inside it.
+    tuplets: Vec<(usize, usize, TupletRun)>,
     ftrems: Vec<(usize, usize, usize)>,
     clefs: Vec<(usize, usize, String)>,
     ties: Vec<(String, String)>,
@@ -213,6 +217,8 @@ impl Reader {
                     );
                     self.beams
                         .extend(facts.beams.into_iter().map(|(a, b)| (si, vi, a, b)));
+                    self.tuplets
+                        .extend(facts.tuplets.into_iter().map(|t| (si, vi, t)));
                     self.ftrems
                         .extend(facts.ftrems.into_iter().map(|a| (si, vi, a)));
                     self.names.extend(
@@ -385,6 +391,19 @@ impl Reader {
             }
         }
         apply_beams(&mut sheet, &self.beams);
+        for (si, vi, (first, last, num, numbase)) in &self.tuplets {
+            let items = sheet.staves.get(*si).and_then(|s| s.voices.get(*vi));
+            let id = |at: usize| Some(items?.items.get(at)?.id());
+            if let (Some(from), Some(to)) = (id(*first), id(*last)) {
+                sheet.spanners.push(Spanner {
+                    kind: TUPLET.to_string(),
+                    from,
+                    to,
+                    join: None,
+                    ratio: Some((*num, *numbase)),
+                });
+            }
+        }
         let ftrem_ids: Vec<(u64, u64)> = self
             .ftrems
             .iter()
@@ -408,6 +427,7 @@ impl Reader {
                 from,
                 to,
                 join: None,
+                ratio: None,
             });
         }
         for (si, id, clef) in clef_ids {
@@ -724,12 +744,17 @@ fn read_meter(score_def: Node, measure: usize) -> Option<Meter> {
     })
 }
 
+/// A tuplet as a run of positions: its first item, its last, and its
+/// proportion.
+type TupletRun = (usize, usize, i64, i64);
+
 /// What a layer says beside its items, by their positions in the voice: the
 /// beams and the two-note tremolos around them, the changes of clef before
 /// them, and how many measures a numbered rest stands for.
 #[derive(Default)]
 struct LayerFacts {
     beams: Vec<(usize, usize)>,
+    tuplets: Vec<TupletRun>,
     ftrems: Vec<usize>,
     clefs: Vec<(usize, String)>,
     multirest: Option<i64>,
@@ -814,6 +839,9 @@ fn read_items(
                     .unwrap_or("2")
                     .parse()
                     .unwrap_or(2);
+                let (num, numbase) = (num.max(1), numbase.max(1));
+                let first = out.len();
+                let at = facts.tuplets.len();
                 read_items(
                     child,
                     scale * Ratio::new(numbase, num),
@@ -822,6 +850,12 @@ fn read_items(
                     out,
                     facts,
                 );
+                // before the ones read inside it
+                if out.len() > first {
+                    facts
+                        .tuplets
+                        .insert(at, (first, out.len() - 1, num, numbase));
+                }
             }
             "chord" => {
                 let dur = duration(child, scale).unwrap_or(Ratio::new(1, 4));
@@ -1138,6 +1172,7 @@ fn apply_beams(sheet: &mut Sheet, beams: &[(usize, usize, usize, usize)]) {
             from: from.id(),
             to: to.id(),
             join: None,
+            ratio: None,
         });
     }
 }
@@ -1345,6 +1380,7 @@ fn apply_attachments(sheet: &mut Sheet, attached: &[Attached], elements: &[usize
                 from,
                 to,
                 join,
+                ratio: None,
             });
         }
     }
@@ -1373,6 +1409,7 @@ fn apply_attachments(sheet: &mut Sheet, attached: &[Attached], elements: &[usize
                     from,
                     to: id,
                     join: None,
+                    ratio: None,
                 });
                 down = None;
             }

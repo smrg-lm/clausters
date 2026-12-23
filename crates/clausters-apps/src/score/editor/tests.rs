@@ -684,7 +684,7 @@ fn a_press_on_a_rest_the_page_made_up_writes_at_its_time() {
     let mut editor = ScoreEditor::new(holding((1..=7).map(note).collect()), 1);
     editor.window(IDS, Chrome::default());
     call_json(&mut editor, r#"{"verb": "sync", "entry": true}"#);
-    let last = "pad-1-1-2-24";
+    let last = "pad-1-1-2-96";
     assert!(editor.held().mei().contains(last), "the eighth beat's rest");
     let out = editor.event(&pressed("enter", &[json!(last), json!(-3), json!(0)], 1), 1);
     assert_eq!(out.record.expect("an entry").label, "write a note");
@@ -858,6 +858,209 @@ fn a_triplet_divides_the_note_in_its_own_time() {
             (quarter, true)
         ]
     );
+}
+
+/// What the first voice holds from item `from` on: `None` for a rest, else
+/// the pitch, and what each lasts.
+fn line(editor: &ScoreEditor) -> Vec<(Option<i32>, Ratio)> {
+    let held = editor.held();
+    held.sheet().unwrap().staves[0].voices[0]
+        .items
+        .iter()
+        .map(|item| (item.pitches().first().map(Pitch::midi), item.dur()))
+        .collect()
+}
+
+/// A key pressed over the score as it now stands.
+fn typed(editor: &mut ScoreEditor, verb: &str) -> Outcome {
+    // a version past any these tests reach, so no key is a stale one
+    editor.event(&stamped(key(verb), 1000), 1000)
+}
+
+/// **A tuplet made in note entry is filled by typing**: the value in hand at
+/// the cursor is divided, the cursor stands on its first rest with the value
+/// of its members in hand, and each letter goes on by what a member lasts.
+#[test]
+fn a_tuplet_made_in_note_entry_is_filled_by_typing() {
+    for (count, sixths) in [(3, false), (5, true), (7, true)] {
+        let mut editor = with_tools();
+        editor.event(&gesture("element", &[json!("n2")]), 1);
+        typed(&mut editor, "entry");
+        let out = typed(&mut editor, &format!("tuplet_{count}"));
+        assert!(out.changed && out.record.is_some());
+        let quarter = Ratio::new(1, 4);
+        let member = Ratio::new(1, 4 * count);
+        assert_eq!(
+            editor.place.unwrap().at,
+            quarter + member,
+            "the first rest, after the note that was there"
+        );
+        let value = if sixths { 16 } else { 8 };
+        assert_eq!(editor.value, Ratio::new(1, value));
+        assert!(editor.describe().contains(&format!("tuplet {count}:")));
+        for k in 2..=count {
+            let out = typed(&mut editor, "pitch_g");
+            assert!(out.changed, "{:?}", out.refused);
+            assert_eq!(
+                editor.place.unwrap().at,
+                quarter + member * Ratio::new(k, 1)
+            );
+        }
+        let line = line(&editor);
+        assert_eq!(line.len(), 3 + count as usize, "the others have not moved");
+        assert!(line.iter().all(|(pitch, _)| pitch.is_some()));
+        // and a value longer than what is left is refused with why
+        typed(&mut editor, "cursor_left");
+        typed(&mut editor, "value_half");
+        let out = typed(&mut editor, "pitch_a");
+        assert!(!out.changed);
+        let said = serde_json::to_string(&out.answer).unwrap();
+        assert!(said.contains("longer than what is left"), "{said}");
+    }
+}
+
+/// **Tuplets nest by the same rule**: one made at the cursor inside another
+/// divides the value in hand there, is typed into the same way, and the
+/// cursor comes out of both where the outer one ends.
+#[test]
+fn a_tuplet_inside_another_is_typed_into_the_same_way() {
+    let mut editor = with_tools();
+    typed(&mut editor, "entry");
+    typed(&mut editor, "value_half");
+    // over the first two quarters: a triplet of quarters
+    typed(&mut editor, "tuplet_3");
+    let sixth = Ratio::new(1, 6);
+    assert_eq!(editor.value, Ratio::new(1, 4));
+    assert_eq!(editor.place.unwrap().at, sixth);
+    typed(&mut editor, "tuplet_5");
+    assert_eq!(editor.value, Ratio::new(1, 16));
+    assert_eq!(editor.place.unwrap().at, sixth, "a rest: its first");
+    for _ in 0..5 {
+        let out = typed(&mut editor, "pitch_c");
+        assert!(out.changed, "{:?}", out.refused);
+    }
+    assert_eq!(
+        editor.place.unwrap().at,
+        sixth + sixth,
+        "past the inner one"
+    );
+    typed(&mut editor, "value_quarter");
+    typed(&mut editor, "pitch_c");
+    assert_eq!(editor.place.unwrap().at, Ratio::new(1, 2), "past both");
+    let spans = {
+        let held = editor.held();
+        clausters_notation::spans(held.sheet().unwrap(), 0, 0)
+    };
+    assert_eq!(
+        spans.iter().map(|t| (t.num, t.numbase)).collect::<Vec<_>>(),
+        [(3, 2), (5, 4)]
+    );
+}
+
+/// **Delete on a tuplet's bracket takes the tuplet away**, and its first note
+/// has its length again.
+#[test]
+fn a_tuplet_selected_by_its_bracket_is_taken_away() {
+    let mut editor = opened();
+    let was = line(&editor);
+    editor.event(&gesture("element", &[json!("n2")]), 1);
+    editor.act(&json!({"action": "tuplet", "count": 7, "numbase": 8}), 1);
+    assert_ne!(line(&editor), was);
+    let (from, to) = {
+        let held = editor.held();
+        let spanner = &held.sheet().unwrap().spanners[0];
+        (spanner.from, spanner.to)
+    };
+    let bracket = format!("a-tuplet-{from}-{to}");
+    editor.event(&gesture("element", &[json!(bracket)]), 1);
+    let out = editor.act(&json!({"action": "delete"}), 1);
+    assert!(out.changed, "{:?}", out.refused);
+    assert_eq!(line(&editor), was);
+}
+
+/// The document a turn put on the clipboard.
+fn copied(out: Outcome) -> Value {
+    json!(out.clipboard.expect("on the clipboard"))
+}
+
+/// **A paste writes over what is there and moves nothing**: at what is
+/// selected, or at the cursor in note entry, which goes on past it; and a cut
+/// leaves silence.
+#[test]
+fn a_passage_is_copied_and_pasted_over_what_is_there() {
+    let quarter = Ratio::new(1, 4);
+    let mut editor = with_tools();
+    typed(&mut editor, "entry");
+    for name in ["a", "b", "c", "d"] {
+        typed(&mut editor, &format!("pitch_{name}"));
+    }
+    typed(&mut editor, "entry_off");
+    let was = line(&editor);
+    let on = |editor: &ScoreEditor, n: usize| {
+        let held = editor.held();
+        let id = held.sheet().unwrap().staves[0].voices[0].items[n].id();
+        json!(format!("n{id}"))
+    };
+    let (a, b, c) = (on(&editor, 0), on(&editor, 1), on(&editor, 2));
+    editor.event(
+        &stamped(gesture("element", std::slice::from_ref(&a)), 1000),
+        1000,
+    );
+    editor.event(
+        &stamped(gesture("element", &[b, json!("toggle")]), 1000),
+        1000,
+    );
+    let out = editor.event(&stamped(gesture("copy", &[]), 1000), 1000);
+    assert!(!out.changed);
+    let passage = copied(out);
+    // over the last two
+    editor.event(&stamped(gesture("element", &[c]), 1000), 1000);
+    let out = editor.event(
+        &stamped(gesture("paste", std::slice::from_ref(&passage)), 1000),
+        1000,
+    );
+    assert_eq!(out.record.expect("one entry").label, "paste");
+    let now = line(&editor);
+    assert_eq!(now[..2], was[..2]);
+    assert_eq!(now[2..], was[..2]);
+    assert_eq!(editor.items().len(), 2, "what was pasted is selected");
+    // a cut leaves silence
+    editor.event(&stamped(gesture("element", &[a]), 1000), 1000);
+    let out = editor.event(&stamped(gesture("cut", &[]), 1000), 1000);
+    assert_eq!(out.record.as_ref().expect("one entry").label, "cut");
+    copied(out);
+    assert_eq!(line(&editor)[0], (None, quarter));
+    assert_eq!(line(&editor)[1..], now[1..]);
+    // and in note entry it goes at the cursor, which goes on past it
+    typed(&mut editor, "entry");
+    editor.place = Some(Place::default());
+    editor.event(&stamped(gesture("paste", &[passage]), 1000), 1000);
+    assert_eq!(editor.place.unwrap().at, Ratio::new(1, 2));
+    assert_eq!(line(&editor)[..2], was[..2]);
+    // nothing else is a passage
+    let text = json!(Clipboard::text("abc").to_json());
+    let out = editor.event(&stamped(gesture("paste", &[text]), 1000), 1000);
+    assert!(!out.changed);
+    let said = serde_json::to_string(&out.answer).unwrap();
+    assert!(said.contains("not a passage of a score"), "{said}");
+}
+
+/// **A passage pasted inside a tuplet lasts what the tuplet makes of it**, as
+/// a value typed there does.
+#[test]
+fn a_passage_pasted_in_a_tuplet_takes_its_proportion() {
+    let mut editor = with_tools();
+    typed(&mut editor, "entry");
+    typed(&mut editor, "value_eighth");
+    typed(&mut editor, "pitch_g");
+    let passage = copied(editor.event(&stamped(gesture("copy", &[]), 1000), 1000));
+    typed(&mut editor, "cursor_right");
+    typed(&mut editor, "value_quarter");
+    typed(&mut editor, "tuplet_3");
+    let at = editor.place.unwrap().at;
+    let out = editor.event(&stamped(gesture("paste", &[passage]), 1000), 1000);
+    assert!(out.changed, "{:?}", out.answer);
+    assert_eq!(editor.place.unwrap().at, at + Ratio::new(1, 12));
 }
 
 /// **A notehead of a chord is that note**: pressed alone, a move, an

@@ -252,6 +252,7 @@ mod tests {
                 from: 1,
                 to: 4,
                 join: None,
+                ratio: None,
             }],
             controls: vec![Control {
                 kind: "tempo".into(),

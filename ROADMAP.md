@@ -121,30 +121,6 @@ its plan; the plan is where its acceptance is read.
 
 Found on 2026-12-22, and written here whole as they are:
 
-- ⬜ **A tuplet cannot be filled from the window**. The first note becomes a
-  triplet with two rests, and every way of writing over those rests is refused:
-  entry has no notion of a tuplet, so it writes the plain value over a slot
-  that is shorter (`written`, `clausters-apps/src/score/editor.rs`). **The
-  decision:** whether entry takes the slot's own value inside a tuplet or is
-  told of one.
-
-- ⬜ **The score editor has no copy and paste, and its manual lists the
-  clipboard**. Its Edit menu has none, the keys do nothing without saying so,
-  and `clausters-editor/docs/score.md` names the clipboard. **The
-  decision:** what a paste of notes does to the measure it lands in; until then
-  the manual and the readings of the verbs say what there is. Nor is there a
-  verb that adds a staff, which the manual does not promise.
-
-- ⬜ **What a click on a box does to the position cursor is written two ways**.
-  The manual and `docs/gui-protocol.md` say a click places the cursor whatever
-  is under the pointer; in the multitrack a click on a box selects it and
-  leaves the cursor, on purpose by the code and its tests. **The decision:**
-  which of the two holds. The manual has two more sentences to settle with it:
-  that `Ctrl` and a click adds a point anywhere in a curve's row, where only
-  the line takes it, and that Delete Time carries the curves along only with
-  Ripple All Tracks, where a range always holds them. It also names two
-  different keys for a range selected on the ruler.
-
 - ⬜ **A header in a group loses controls without saying so**. One level of
   nesting drops the automation button and two the width dial as well:
   `header_parts` (`clausters-gui/src/host/graphics/track.rs`) leaves out what

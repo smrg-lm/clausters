@@ -353,6 +353,14 @@ The verdict is one of three:
 | `score` | `step_down` | `ScoreEditor.move` | `ScoreEditor.move` | **api** — `move(-1)` |
 | `score` | `octave_up` | `ScoreEditor.move` | `ScoreEditor.move` | **api** — `move(7)` |
 | `score` | `octave_down` | `ScoreEditor.move` | `ScoreEditor.move` | **api** — `move(-7)` |
+| `score` | `tuplet_2` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(2)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_3` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(3)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_4` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(4)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_5` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(5)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_6` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(6)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_7` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(7)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_8` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(8)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `tuplet_9` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(9)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
 | `note_entry` | `entry` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** |
 | `note_entry` | `entry_off` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** — `entry = False` |
 | `note_entry` | `pitch_a` | `ScoreEditor.write` | `ScoreEditor.write` | **api** — `write("A")` |

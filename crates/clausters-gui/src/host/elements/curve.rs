@@ -34,6 +34,11 @@ use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::{font, metrics::Metrics};
 
+/// Removes a curve's break-point, as Ctrl and a click on it does:
+/// `point_remove:<curve>:<index>`, the command an entry of the menu over one
+/// names to the view that holds the curve.
+pub(crate) const POINT_REMOVE: &str = "point_remove";
+
 /// A break-point function over `[min, max]`, using the server's own envelope
 /// shape numbers -- what it draws is what an `EnvGen` plays.
 #[derive(Debug, Clone)]

@@ -1259,14 +1259,15 @@ impl NotesEditor {
             Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
                 .showing(display),
         ];
-        // what the secondary button opens over a note: the bar's verbs over
-        // the notes held
+        // what the secondary button opens over a note, the bar's verbs over
+        // the notes held, and over a curve's lane
         if let Some(children) = window.get_mut("children").and_then(Value::as_array_mut)
             && let Some(roll) = children
                 .iter_mut()
                 .find(|c| self.widget.is_some_and(|w| c["id"] == json!(w)))
         {
             roll["item_menu"] = crate::chrome::item_menu(crate::chrome::App::Notes);
+            roll["curve_menu"] = crate::chrome::roll_curve_menu();
         }
         if shows_events
             && let Some(children) = window.get_mut("children").and_then(Value::as_array_mut)

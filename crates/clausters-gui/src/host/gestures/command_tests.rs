@@ -323,6 +323,7 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
     assert_eq!(
         labels,
         [
+            "Rename",
             "New Track",
             "New Group",
             "New Folder",
@@ -336,12 +337,12 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
         ],
         "the track's own entries, and nothing that is not about it"
     );
-    assert!(stack.levels[0].entries[4].marked(), "gain is shown");
-    assert!(!stack.levels[0].entries[5].marked(), "pan is not");
+    assert!(stack.levels[0].entries[5].marked(), "gain is shown");
+    assert!(!stack.levels[0].entries[6].marked(), "pan is not");
     let rows = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap()[0]
         .rows
         .clone();
-    let effects = click(&mut g, &mut host, &ctx, mid(rows[5]));
+    let effects = click(&mut g, &mut host, &ctx, mid(rows[6]));
     assert!(host.popup(1).is_none());
     assert!(
         emitted(&effects).contains(&(
@@ -356,11 +357,11 @@ fn a_track_s_context_menu_shows_its_curves_one_at_a_time() {
     );
     // ...and the menu opened again says so
     g.context(&mut host, &ctx, at.0, at.1).expect("a menu");
-    assert!(host.popup(1).unwrap().levels[0].entries[5].marked());
+    assert!(host.popup(1).unwrap().levels[0].entries[6].marked());
 }
 
-/// **Over a clip, the clip's own curves** -- and a clip with none says so,
-/// in a line nothing picks.
+/// **Over a clip, the clip's own curves**, in a list of their own -- and a
+/// clip with none says so there, in a line nothing picks.
 #[test]
 fn a_clip_s_context_menu_names_its_own_curves() {
     let mut host = host_from(STACK);
@@ -383,8 +384,10 @@ fn a_clip_s_context_menu_names_its_own_curves() {
     let at = (f64::from(rect.x + indent) + 3.0, f64::from(rect.y) + 30.0);
     g.context(&mut host, &ctx, at.0, at.1).expect("a menu");
     let first = &host.popup(1).unwrap().levels[0].entries[0];
-    assert_eq!(first.label, "No clip automation");
-    assert!(!first.pickable());
+    assert_eq!(first.label, "Curves");
+    let curves = first.submenu().expect("a list of its own");
+    assert_eq!(curves[0].label, "No clip automation");
+    assert!(!curves[0].pickable());
 }
 
 /// **A box dragged past the end lengthens the axis there and then**: the

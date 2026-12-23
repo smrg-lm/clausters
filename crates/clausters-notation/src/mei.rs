@@ -28,22 +28,29 @@
 use serde::Deserialize;
 
 use super::model::{Grid, Header, Item, Marks, Pitch, Sheet, Staff, Step, Voice};
+use super::tuplet::{Group, TUPLET, Unit, units};
 use clausters_core::events::event::notation::fifths_of;
 use clausters_core::math::ratio::Ratio;
 
-// 32nd-note resolution: every duration is an integer number of these, so
+// 128th-note resolution: every written value is an integer number of these, so
 // barline splitting and tie decomposition are exact integer arithmetic.
-const TPW: i32 = 32; // ticks per whole note
+const TPW: i32 = 128; // ticks per whole note
+
+/// How many of a [`Slot`]'s ticks a whole note is: the wire counts in 32nds,
+/// whatever the resolution a page is written at.
+const SLOT_TPW: i64 = 32;
 
 /// The MEI `@dur` note values, longest first, paired with the ticks each lasts:
-/// whole(1)..32nd(32).
-const VALUES: [(i32, i32); 6] = [
+/// whole(1)..128th(128).
+const VALUES: [(i32, i32); 8] = [
     (1, TPW),
     (2, TPW / 2),
     (4, TPW / 4),
     (8, TPW / 8),
     (16, TPW / 16),
     (32, TPW / 32),
+    (64, TPW / 64),
+    (128, TPW / 128),
 ];
 
 /// The keys a signature names, by their tonic.
@@ -201,9 +208,7 @@ impl Slot {
             ornament: self.ornament.clone(),
             grace: self.grace.clone(),
             stem: self.stem.clone(),
-            sounding: self
-                .sounding
-                .map(|t| Ratio::from_ticks(t as i64, TPW as i64)),
+            sounding: self.sounding.map(|t| Ratio::from_ticks(t as i64, SLOT_TPW)),
             ..Marks::default()
         }
     }
@@ -252,7 +257,7 @@ pub fn voice_to_sheet(voice: &[Slot], meter: &str, clef: &str, key: &str) -> She
             let dur = slot
                 .value
                 .filter(Ratio::is_positive)
-                .unwrap_or_else(|| Ratio::from_ticks(slot.ticks as i64, TPW as i64));
+                .unwrap_or_else(|| Ratio::from_ticks(slot.ticks as i64, SLOT_TPW));
             if slot.midis.is_empty() && slot.pitches.is_empty() {
                 return Item::Rest { id, dur };
             }
@@ -425,7 +430,17 @@ fn documents(sheet: &Sheet, cut: Cut) -> Result<Vec<String>, String> {
         let mut per_voice = Vec::new();
         for (v, voice) in voices.into_iter().enumerate() {
             let clefs: &[(Ratio, String)] = if v == 0 { &staff.clefs } else { &[] };
-            let mut cells = project(voice, grid, count, &printed, (si, v), clefs, &ftrem, &words)?;
+            let mut cells = project(
+                voice,
+                &sheet.spanners,
+                grid,
+                count,
+                &printed,
+                (si, v),
+                clefs,
+                &ftrem,
+                &words,
+            )?;
             beam(&mut cells, voice, sheet)?;
             per_voice.push(cells);
         }
@@ -873,90 +888,13 @@ fn measure_count(sheet: &Sheet) -> Result<usize, String> {
     Ok(measures)
 }
 
-/// One durational unit of a voice as the emitter sees it: either a plain item,
-/// which may be split across barlines and tied, or a **tuplet group**, which
-/// may not.
-enum Unit<'a> {
-    Plain(&'a Item),
-    /// `num` in the time of `numbase` -- MEI's own way of putting it.
-    Tuplet {
-        num: i64,
-        numbase: i64,
-        items: &'a [Item],
-    },
-}
-
-/// The tuplet a duration belongs to, or `None` when it is a plain value.
-///
-/// A written value is always a power-of-two fraction of a whole note, possibly
-/// dotted, so a duration whose denominator carries any **odd** factor is inside
-/// a tuplet -- and that odd factor is how many notes are in the time of the
-/// nearest power of two below it. A triplet eighth is `1/12`: the odd part of
-/// 12 is 3, so it is 3 in the time of 2, and its *written* value is
-/// `1/12 * 3/2 = 1/8`, an eighth. This is what having exact rationals is for:
-/// the fact is in the number, and nothing had to be guessed or snapped.
-fn tuplet_ratio(dur: Ratio) -> Option<(i64, i64)> {
-    let mut odd = dur.denom();
-    while odd % 2 == 0 {
-        odd /= 2;
-    }
-    if odd == 1 {
-        return None;
-    }
-    // The nearest power of two below the count: 3 in the time of 2, 5 in the
-    // time of 4, 7 in the time of 4.
-    let mut base = 1;
-    while base * 2 < odd {
-        base *= 2;
-    }
-    Some((odd, base))
-}
-
-/// Split a voice into the units the emitter writes: consecutive items sharing
-/// one tuplet ratio are one group, everything else is itself.
-///
-/// **A group ends where it first fills a written value**: three triplet
-/// eighths are a quarter and a group, and the three after them are the next
-/// one. So a line in triplets is a group to a beat rather than one group as
-/// long as the line -- which no barline could be drawn through, and which
-/// nobody writes.
-fn units(items: &[Item]) -> Vec<Unit<'_>> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < items.len() {
-        match tuplet_ratio(items[i].dur()) {
-            None => {
-                out.push(Unit::Plain(&items[i]));
-                i += 1;
-            }
-            Some((num, numbase)) => {
-                let mut j = i + 1;
-                let mut total = items[i].dur();
-                while j < items.len()
-                    && tuplet_ratio(total).is_some()
-                    && tuplet_ratio(items[j].dur()) == Some((num, numbase))
-                {
-                    total = total + items[j].dur();
-                    j += 1;
-                }
-                out.push(Unit::Tuplet {
-                    num,
-                    numbase,
-                    items: &items[i..j],
-                });
-                i = j;
-            }
-        }
-    }
-    out
-}
-
 /// Lay one voice out over `count` measures, returning the rendered elements of
 /// each measure. `place` is its staff and its place among the staff's voices:
 /// the first is the one that keeps a measure it does not reach with a rest.
 #[allow(clippy::too_many_arguments)]
 fn project(
     voice: &Voice,
+    spanners: &[super::model::Spanner],
     grid: &Grid,
     count: usize,
     printed: &std::collections::HashSet<(u64, usize)>,
@@ -972,30 +910,24 @@ fn project(
     // Whether the previous item tied into this one, so a tie the caller wrote
     // and a tie a barline forced compose instead of overwriting each other.
     let mut tied_in: Vec<Pitch> = Vec::new();
-    // the index in the voice of the unit's first item, so each item knows
-    // the one after it, which is what its tie holds into
-    let mut index = 0;
     // where the unit starts, in whole notes: what a change of clef is at
     let mut onset = Ratio::ZERO;
     // the second note of a two-note tremolo, written with the first
     let mut skip: Option<u64> = None;
 
-    let all = units(&voice.items);
+    let items = &voice.items;
+    let all = units(items, spanners);
     for (u, unit) in all.iter().enumerate() {
-        let span = match unit {
-            Unit::Plain(item) => item.dur(),
-            Unit::Tuplet { items, .. } => items.iter().fold(Ratio::ZERO, |acc, i| acc + i.dur()),
+        let (first, last) = match unit {
+            Unit::Item(at) => (*at, *at),
+            Unit::Tuplet(group) => (group.first, group.last),
         };
         let starts = onset;
-        onset = onset + span;
-        let base = index;
-        index += match unit {
-            Unit::Plain(_) => 1,
-            Unit::Tuplet { items, .. } => items.len(),
-        };
-        let next_of = |k: usize| voice.items.get(base + k + 1);
-        if let Unit::Plain(item) = unit
-            && skip == Some(item.id())
+        onset = items[first..=last]
+            .iter()
+            .fold(onset, |at, item| at + item.dur());
+        if let Unit::Item(at) = unit
+            && skip == Some(items[*at].id())
         {
             continue;
         }
@@ -1011,9 +943,11 @@ fn project(
         }
         // **A two-note tremolo** is written around its two notes, each with
         // the value of the two together -- MEI's spelling of an alternation.
-        if let Unit::Plain(item) = unit
+        if let Unit::Item(at) = unit
+            && let item = &items[*at]
             && ftrem.contains(&item.id())
-            && let Some(Unit::Plain(next)) = all.get(u + 1)
+            && let Some(Unit::Item(next)) = all.get(u + 1)
+            && let next = &items[*next]
             && item.sounds()
             && next.sounds()
         {
@@ -1029,52 +963,27 @@ fn project(
                 continue;
             }
         }
-        match *unit {
-            Unit::Tuplet {
-                num,
-                numbase,
-                items,
-            } => {
-                let sounding = items.iter().fold(Ratio::ZERO, |acc, i| acc + i.dur());
-                let total = ticks(sounding).map_err(|_| {
-                    format!(
-                        "a group of {} in the time of {} lasts {}, which is not a \
-                         written value; a tuplet has to fill one",
-                        num, numbase, sounding
-                    )
-                })?;
+        match unit {
+            Unit::Tuplet(group) => {
+                let lasts = onset - starts;
+                let total = filled(group, lasts)?;
                 if total > bar - pos {
                     return Err(format!(
-                        "a tuplet of {num} in the time of {numbase} would cross the \
-                         barline of measure {}; a tuplet cannot be split, so move it \
-                         or change the meter",
+                        "a tuplet of {} in the time of {} would cross the barline of \
+                         measure {}; a tuplet cannot be split, so move it or change \
+                         the meter",
+                        group.num,
+                        group.numbase,
                         measure + 1
                     ));
                 }
-                let mut inner = String::new();
-                for (k, item) in items.iter().enumerate() {
-                    let written = item.dur() * Ratio::new(num, numbase);
-                    let (value, dots) = single_value(ticks(written)?).ok_or_else(|| {
-                        format!(
-                            "inside a tuplet, {written} is not a single written value; \
-                             every note of a group has to be one"
-                        )
-                    })?;
-                    let next = next_of(k);
-                    inner.push_str(&element(
-                        item,
-                        value,
-                        dots,
-                        &ties_of(item, next, &tied_in, true, true),
-                        None,
-                        printed,
-                        words,
-                    )?);
-                    tied_in = held_into(item, next);
-                }
-                measures[measure].push(format!(
-                    "<tuplet num=\"{num}\" numbase=\"{numbase}\">{inner}</tuplet>"
-                ));
+                let mut inside = Inside {
+                    items,
+                    printed,
+                    words,
+                    tied_in: &mut tied_in,
+                };
+                measures[measure].push(inside.tuplet(group, Ratio::ONE)?);
                 pos += total;
             }
             // Silence has its own path, because **a measure of it is one
@@ -1086,7 +995,8 @@ fn project(
             // case, not the exception -- an empty staff under a written one is
             // one long rest -- so every full measure it covers is written this
             // way and only its ragged ends are decomposed.
-            Unit::Plain(item) if !item.sounds() => {
+            Unit::Item(at) if !items[*at].sounds() => {
+                let item = &items[*at];
                 let mut remaining = ticks(item.dur())?;
                 // which part of the item is being written, from one: the first
                 // is under the item's id and each later one under its own
@@ -1124,7 +1034,8 @@ fn project(
                 }
                 tied_in.clear();
             }
-            Unit::Plain(item) => {
+            Unit::Item(at) => {
+                let item = &items[*at];
                 let total = ticks(item.dur())?;
                 // (value, dots, measure) for every part the item spans.
                 let mut specs: Vec<(i32, i32, usize)> = Vec::new();
@@ -1145,7 +1056,7 @@ fn project(
                     pos += take;
                     remaining -= take;
                 }
-                let next = next_of(0);
+                let next = items.get(at + 1);
                 let n = specs.len();
                 for (idx, (value, dots, m)) in specs.iter().copied().enumerate() {
                     let suffix = (idx > 0).then_some(idx + 1);
@@ -1195,6 +1106,80 @@ fn project(
         pos = bar;
     }
     Ok(measures)
+}
+
+/// How many ticks a tuplet lasts where it is written, `lasts` being what its
+/// items add up to there: it has to fill a written value.
+fn filled(group: &Group, lasts: Ratio) -> Result<i32, String> {
+    ticks(lasts).map_err(|_| {
+        format!(
+            "a group of {} in the time of {} lasts {lasts}, which is not a \
+             written value; a tuplet has to fill one",
+            group.num, group.numbase
+        )
+    })
+}
+
+/// What writing the inside of a tuplet takes: the voice's items, and what
+/// [`element`] reads.
+struct Inside<'a> {
+    items: &'a [Item],
+    printed: &'a std::collections::HashSet<(u64, usize)>,
+    words: &'a Words,
+    /// The pitches the item before holds into the next one.
+    tied_in: &'a mut Vec<Pitch>,
+}
+
+impl Inside<'_> {
+    /// **One tuplet as MEI writes it**, and the ones inside it inside: each
+    /// item with the value it is written as, which is what it lasts over
+    /// every proportion around it. `scale` is what the tuplets around this one
+    /// make of a value.
+    fn tuplet(&mut self, group: &Group, scale: Ratio) -> Result<String, String> {
+        let scale = scale * Ratio::new(group.numbase, group.num);
+        let mut inner = String::new();
+        for unit in &group.units {
+            match unit {
+                Unit::Tuplet(nested) => {
+                    let lasts = self.items[nested.first..=nested.last]
+                        .iter()
+                        .fold(Ratio::ZERO, |sum, item| sum + item.dur());
+                    filled(nested, lasts / scale)?;
+                    inner.push_str(&self.tuplet(nested, scale)?);
+                }
+                Unit::Item(at) => {
+                    let item = &self.items[*at];
+                    let written = item.dur() / scale;
+                    let (value, dots) = single_value(ticks(written)?).ok_or_else(|| {
+                        format!(
+                            "inside a tuplet, {written} is not a single written value; \
+                             every note of a group has to be one"
+                        )
+                    })?;
+                    let next = self.items.get(at + 1);
+                    inner.push_str(&element(
+                        item,
+                        value,
+                        dots,
+                        &ties_of(item, next, self.tied_in, true, true),
+                        None,
+                        self.printed,
+                        self.words,
+                    )?);
+                    *self.tied_in = held_into(item, next);
+                }
+            }
+        }
+        // named after its two ends, as every line between items is, so a
+        // press on its bracket names it
+        let (from, to) = (self.items[group.first].id(), self.items[group.last].id());
+        Ok(format!(
+            "<tuplet xml:id=\"{}\" num=\"{}\" numbase=\"{}\">{inner}</tuplet>",
+            spanner_id(TUPLET, from, to),
+            group.num,
+            group.numbase
+        ))
+    }
 }
 
 /// **The `@tie` of each pitch of one part of `item`**: a pitch opens a tie
@@ -1302,14 +1287,14 @@ fn measure_xml(
     )
 }
 
-/// A duration as an integer count of 32nds, or a refusal naming what it is that
+/// A duration as an integer count of 128ths, or a refusal naming what it is that
 /// the grid cannot hold. This is the one place the conversion happens.
-fn ticks(dur: Ratio) -> Result<i32, String> {
+pub(super) fn ticks(dur: Ratio) -> Result<i32, String> {
     dur.as_ticks(TPW as i64)
         .and_then(|t| i32::try_from(t).ok())
         .ok_or_else(|| {
             format!(
-                "the duration {dur} is not an exact number of 32nd notes, so it \
+                "the duration {dur} is not an exact number of 128th notes, so it \
                  cannot be written as a plain note value; a value like this one \
                  belongs to a tuplet, and a tuplet has to be a run of them that \
                  fills a written value"
@@ -1326,7 +1311,7 @@ fn bar_ticks(grid: &Grid, measure: usize) -> Result<i32, String> {
 /// largest-first, to be tied. A count that is one plain or dotted value is that
 /// single value; otherwise the largest value that fits is split off and the
 /// remainder decomposed on.
-fn parts(mut ticks: i32) -> Vec<(i32, i32)> {
+pub(super) fn parts(mut ticks: i32) -> Vec<(i32, i32)> {
     if let Some(single) = single_value(ticks) {
         return vec![single];
     }
@@ -1349,7 +1334,7 @@ fn parts(mut ticks: i32) -> Vec<(i32, i32)> {
 
 /// `(mei_dur, dots)` if `ticks` is exactly one plain or single-dotted note
 /// value, else `None`.
-fn single_value(ticks: i32) -> Option<(i32, i32)> {
+pub(super) fn single_value(ticks: i32) -> Option<(i32, i32)> {
     for (value, vt) in VALUES {
         if ticks == vt {
             return Some((value, 0));
@@ -1540,7 +1525,7 @@ fn attachments(
     for spanner in &sheet.spanners {
         // A beam and a two-note tremolo are written *around* their elements,
         // inside the layer, so they are not things that hang off the measure.
-        if spanner.kind == "beam" || spanner.kind == "ftrem" {
+        if ["beam", "ftrem", TUPLET].contains(&spanner.kind.as_str()) {
             continue;
         }
         let (from, measure, si) = anchor(spanner.from, true).ok_or_else(|| {
@@ -1744,6 +1729,11 @@ fn ring_xml(
         .collect()
 }
 
+/// How long a written value of [`parts`] is, in whole notes.
+pub(super) fn value_ratio((value, dots): (i32, i32)) -> Ratio {
+    Ratio::from_ticks(i64::from(part_ticks(value, dots)), i64::from(TPW))
+}
+
 /// The ticks a written value lasts: a dotted one is its value and half of it.
 fn part_ticks(value: i32, dots: i32) -> i32 {
     let plain = TPW / value;
@@ -1753,13 +1743,11 @@ fn part_ticks(value: i32, dots: i32) -> i32 {
 /// **The written parts of `item`**, which starts at `onset`: the measure each
 /// is in and where it starts. An item is one part unless a barline or its own
 /// value splits it, as [`project`] writes it, which draws a whole measure of
-/// silence as one.
+/// silence as one. An item of a tuplet is one part, and its value or its place
+/// is no whole number of ticks.
 fn written_parts(grid: &Grid, onset: Ratio, item: &Item) -> Vec<(usize, Ratio)> {
     let (mut measure, offset) = grid.position(onset);
     let whole = vec![(measure, onset)];
-    if tuplet_ratio(item.dur()).is_some() {
-        return whole;
-    }
     let (Ok(mut pos), Ok(mut remaining)) = (ticks(offset), ticks(item.dur())) else {
         return whole;
     };
@@ -2018,7 +2006,7 @@ pub const OCTAVES: [(&str, i32, &str); 4] = [
 ];
 
 /// Every kind of spanner this layer writes.
-pub const SPANNERS: [&str; 14] = [
+pub const SPANNERS: [&str; 15] = [
     "slur",
     "crescendo",
     "diminuendo",
@@ -2033,6 +2021,7 @@ pub const SPANNERS: [&str; 14] = [
     "bracket",
     "beamspan",
     "ftrem",
+    TUPLET,
 ];
 
 /// The ids of the items of `from`'s voice from it to `to`, both included.
@@ -2488,12 +2477,13 @@ mod tests {
 
     #[test]
     fn a_duration_decomposes_into_tied_note_values() {
-        // ticks: whole=32, half=16, quarter=8, eighth=4 (32nd-note resolution)
-        assert_eq!(parts(8), vec![(4, 0)]); // a quarter (one beat)
-        assert_eq!(parts(4), vec![(8, 0)]); // an eighth
-        assert_eq!(parts(16), vec![(2, 0)]); // a half
-        assert_eq!(parts(12), vec![(4, 1)]); // 1.5 beats -> a dotted quarter
-        assert_eq!(parts(20), vec![(2, 0), (8, 0)]); // 2.5 beats -> half + eighth
+        let written = |num: i64, den: i64| parts(ticks(Ratio::new(num, den)).unwrap());
+        assert_eq!(written(1, 4), vec![(4, 0)]); // a quarter (one beat)
+        assert_eq!(written(1, 8), vec![(8, 0)]); // an eighth
+        assert_eq!(written(1, 2), vec![(2, 0)]); // a half
+        assert_eq!(written(3, 8), vec![(4, 1)]); // 1.5 beats -> a dotted quarter
+        assert_eq!(written(5, 8), vec![(2, 0), (8, 0)]); // 2.5 beats -> half + eighth
+        assert_eq!(written(1, 64), vec![(64, 0)]); // and as short as a 64th
     }
 
     #[test]
@@ -2876,8 +2866,8 @@ mod emission {
         };
         assert_eq!(at("n2"), (0, 0, Ratio::new(1, 4)));
         assert_eq!(at("n2-2"), (0, 0, Ratio::ONE));
-        assert_eq!(at("pad-1-1-2-24"), (0, 0, Ratio::new(7, 4)));
-        assert_eq!(at("pad-2-1-1-12"), (1, 0, Ratio::new(3, 8)));
+        assert_eq!(at("pad-1-1-2-96"), (0, 0, Ratio::new(7, 4)));
+        assert_eq!(at("pad-2-1-1-48"), (1, 0, Ratio::new(3, 8)));
         assert_eq!(at("pad-2-1-2-0"), (1, 0, Ratio::ONE));
         assert_eq!(element_place(&mine, "m1"), None);
         // and what the page made up does not come back
@@ -2977,6 +2967,7 @@ mod emission {
             from,
             to,
             join: None,
+            ratio: None,
         };
         mine.spanners = vec![line("slur", 2, 11), line("crescendo", 2, 6)];
         // one document: the two ends are the two notes
@@ -3147,6 +3138,7 @@ mod emission {
             from,
             to,
             join: None,
+            ratio: None,
         };
         mine.spanners = vec![line("slur", 1, 4), line("8va", 2, 3), line("pedal", 1, 2)];
         mine.controls = vec![Control {
@@ -3255,6 +3247,7 @@ mod emission {
             from: 3,
             to: 7,
             join: None,
+            ratio: None,
         }];
         let runs = sheet_to_mei_pages(&mine).unwrap();
         assert!(runs[0].contains("<multiRest num=\"3\"/>"), "{}", runs[0]);
@@ -3302,7 +3295,7 @@ mod emission {
             ..Staff::default()
         }]);
         let mei = sheet_to_mei(&mine).expect("writes a triplet");
-        assert!(mei.contains("<tuplet num=\"3\" numbase=\"2\">"), "{mei}");
+        assert!(mei.contains("num=\"3\" numbase=\"2\">"), "{mei}");
         // the notes inside are written as eighths -- their value, not their length
         let group = mei.split("<tuplet").nth(1).unwrap();
         assert_eq!(
@@ -3379,12 +3372,14 @@ mod emission {
                 from: 1,
                 to: 2,
                 join: None,
+                ratio: None,
             },
             Spanner {
                 kind: "crescendo".into(),
                 from: 1,
                 to: 2,
                 join: None,
+                ratio: None,
             },
         ];
         let mei = sheet_to_mei(&mine).expect("writes them");
@@ -3403,6 +3398,7 @@ mod emission {
             from: 1,
             to: 99,
             join: None,
+            ratio: None,
         }];
         let err = sheet_to_mei(&mine).expect_err("refuses a dangling end");
         assert!(
@@ -3416,6 +3412,7 @@ mod emission {
             from: 1,
             to: 2,
             join: None,
+            ratio: None,
         }];
         let err = sheet_to_mei(&mine).expect_err("refuses an unknown kind");
         assert!(err.contains("slur, crescendo"), "{err}");

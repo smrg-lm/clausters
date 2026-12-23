@@ -157,6 +157,8 @@ pub struct Notes {
     /// over the notes held, which the secondary button opens with the note
     /// under it held, and over the grid with what is held as it is.
     item_menu: Vec<crate::host::menu::Entry>,
+    /// **The owner's menu over a curve's lane** (the `curve_menu` prop).
+    curve_menu: Vec<crate::host::menu::Entry>,
     /// **What a roll in notation mode draws beside its notes**, index by
     /// index: how long each sounds (`held`, in the axis' units -- a note is
     /// drawn as long as it is written, with this inside it), its `voices`
@@ -479,6 +481,10 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
         told: None,
         item_menu: props
             .get("item_menu")
+            .map(crate::host::menu::parse)
+            .unwrap_or_default(),
+        curve_menu: props
+            .get("curve_menu")
             .map(crate::host::menu::parse)
             .unwrap_or_default(),
         written: Written::read(props),
@@ -1012,6 +1018,10 @@ impl Element for Notes {
             }
             "item_menu" => {
                 self.item_menu = crate::host::menu::parse(v);
+                true
+            }
+            "curve_menu" => {
+                self.curve_menu = crate::host::menu::parse(v);
                 true
             }
             "selected" => {
@@ -1905,6 +1915,9 @@ impl Element for Notes {
     }
 
     fn command(&mut self, name: &str, _input: &mut KeyInput) -> Option<Events> {
+        if let Some(told) = self.curve_commanded(name) {
+            return Some(told);
+        }
         let moves = matches!(name, "step_up" | "step_down" | "octave_up" | "octave_down");
         let curves = clausters_editing::notes::lanes::CURVE_VERBS.contains(&name);
         let ours = moves
@@ -1943,22 +1956,30 @@ impl Element for Notes {
     /// **The owner's menu over a note**, with the note under it held as a
     /// click holds it -- alone, unless it is held already, so a menu over
     /// one of several held acts on all of them; over the grid, what is held
-    /// stays held. The owner hears what is held before a pick reaches it
+    /// stays held. A note's bar in the velocities' lane is that note. **Over
+    /// a curve's lane, or a curve of a note, the menu is the curves'**, after
+    /// the removal of the break-point under it. The owner hears what is held before a pick reaches it
     /// ([`Element::take_marks`]).
     fn context_menu(
         &mut self,
         at: (f64, f64),
         input: &Input,
     ) -> Option<(Vec<crate::host::menu::Entry>, Events)> {
-        if self.item_menu.is_empty() {
+        let menu = self
+            .curve_context(at, input)
+            .unwrap_or_else(|| self.item_menu.clone());
+        if menu.is_empty() {
             return None;
         }
-        if let Some(note) = self.hit(at, input).note
-            && !self.selected.contains(&note.index)
+        let under = self
+            .velocity_note(at, input)
+            .or_else(|| self.hit(at, input).note.map(|note| note.index));
+        if let Some(index) = under
+            && !self.selected.contains(&index)
         {
-            self.selected = vec![note.index];
+            self.selected = vec![index];
         }
-        Some((self.item_menu.clone(), Events::none()))
+        Some((menu, Events::none()))
     }
 
     fn midi(&mut self, note: MidiNote, playhead: Option<f64>) -> Option<Events> {

@@ -991,6 +991,10 @@ impl Editing {
             ran.end = Some(Ok(json!(false)));
             return false;
         }
+        // **a copy or a cut of notes**: the passage, on the clipboard
+        if let Some(document) = &outcome.clipboard {
+            self.on_clipboard(member, document, ran);
+        }
         ran.effects
             .push(effect("echo", json!({"answer": outcome.answer})));
         // **files let go over the score**, for the host to open, each in a

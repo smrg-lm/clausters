@@ -1443,6 +1443,7 @@
     "del",
     "engrave",
     "enter",
+    "excerpt",
     "fromNotes",
     "fromTimeline",
     "header",
@@ -1455,6 +1456,7 @@
     "measures",
     "moveSteps",
     "ops",
+    "paste",
     "pitch",
     "readEvents",
     "removeControl",
@@ -1494,7 +1496,8 @@
     "toSequence",
     "toTimeline",
     "toVoice",
-    "transpose"
+    "transpose",
+    "tuplet"
   ],
   "./panic": [
     "panic"

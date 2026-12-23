@@ -76,7 +76,7 @@ still shows it is held.
 
 | Gesture | What it does |
 |---|---|
-| Click on a box | selects it alone, and places the position cursor |
+| Click on a box | selects it alone; the position cursor stays |
 | `Ctrl` and a click on a box | adds it to the selection, or takes it out |
 | `Shift` and a click on a box | selects every box in the rectangle from the selection to it, across tracks, as a drag over them would |
 | Drag a box | moves it, with the rest of the selection, along the time and across tracks |
@@ -138,8 +138,8 @@ track, its boxes and its curves alike, and over every track added while it
 lasts: that is the **area** the Edit menu's time verbs act on when no box is
 selected. A drag on the tracks never sweeps one: it selects boxes.
 
-- **Delete time** takes the area out and closes the gap on every track, and
-  on the curves and the markers too with **Ripple all tracks**.
+- **Delete time** takes the area out and closes the gap on every track and
+  its curves, and on the markers too with **Ripple all tracks**.
 - **Insert time** opens as much time as the area is long at its start.
 - **Crop to selection** keeps only what is inside it.
 - **Delete** (with no box selected) takes out what is in it; with **No
@@ -245,10 +245,13 @@ a box. A verb that finds nothing to change says so in the status bar.
   default height, or all small enough to fit the window.
 - The secondary button opens the menu of what it is over, and only that,
   holding it as a click would (a box or a track already held keeps the rest
-  of the selection, so the menu acts on all of it). Over a box it ends with
-  the **Region** menu, and over a track, a group or a folder with the
-  **Track** menu, the same entries the menu bar has. Before those, over a
-  box, or a track, it shows or hides each of its curves, one at a
+  of the selection, so the menu acts on all of it). Over a box it has what
+  edits it: **Cut**, **Copy**, **Paste**, **Delete**, **Split**, **Join**,
+  **Glue**, **Render in Place** and **Quantize**, then the **Region** menu.
+  Over a track, a group or a folder it has **Rename**, which types its name
+  over the header, **Paste**, **Delete** and the **Track** menu. They are the
+  same entries the menu bar has. Before those, under **Curves** over a box and
+  at the top over a track, it shows or hides each of its curves, one at a
   time, and adds a curve over each control it has none over (**Add Volume
   Curve**, **Add Pan Curve**, **Add Width Curve**, **Add Mute Curve**, and
   one per control of each of its effects, named by the effect and the

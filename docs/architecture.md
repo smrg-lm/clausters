@@ -209,6 +209,7 @@ third column is empty is a concept with one implementation.
 | A component bundle | `clausters_core::formats::bundle` reads, validates and writes it (`bundle::write`, which both clients' `Bundle` hand their declarations to) | |
 | The command line | `clausters_core::formats::config::cli` (the shared flags and the one parse, over `clap`) | |
 | The log of a program that opens the host's windows (its level, what it mutes, where it writes) | `clausters_gui::logging` (the server's own is `clausters::logging`, reloaded live by `/server_verbosity`) | |
+| A tuplet: what the tuplets of a voice are, what a value lasts inside them, what writing over a stretch of a voice leaves, one made and taken away | `clausters_notation::tuplet` (`spans`, `lasting`, `overwrite`, `divide`, `dissolve`): note entry, a paste (`clausters_notation::passage`), an item given another value and one moved to another voice all write through its `overwrite`, and the MEI is written and read by its units | |
 | A key signature and its tonic | `clausters_core::events::event::notation` (`TONICS`, `fifths_of`, `key_of`); its MEI spelling `clausters_notation::mei::key_sig` | |
 | The four-point cubic | `dsp::interp` (`cubic`; `coefficients` and `at` for a curve read many times), in `f32` or `f64` | |
 | A slice's input read, a value folded into a range | `clausters_core::math::builtins` (`at`, `fold`) | |

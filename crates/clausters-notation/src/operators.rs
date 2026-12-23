@@ -88,7 +88,7 @@ fn padded(items: Vec<Item>, len: Ratio, mint: &mut dyn FnMut() -> u64) -> Vec<It
 /// behind loses a slur or a hairpin silently, which is the worst way for an
 /// operation to fail: the music is still there, the mark is not, and nothing
 /// said so.
-fn renumber(sheet: &mut Sheet, from: u64) -> u64 {
+pub(super) fn renumber(sheet: &mut Sheet, from: u64) -> u64 {
     let mut next = from.max(1);
     let mut moved: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
     for voice in sheet.staves.iter_mut().flat_map(|s| s.voices.iter_mut()) {
@@ -104,6 +104,11 @@ fn renumber(sheet: &mut Sheet, from: u64) -> u64 {
         }
         if let Some(&id) = moved.get(&spanner.to) {
             spanner.to = id;
+        }
+    }
+    for control in &mut sheet.controls {
+        if let Some(&id) = moved.get(&control.on) {
+            control.on = id;
         }
     }
     sheet.next_id = next;
@@ -289,16 +294,38 @@ pub fn repeat(mut sheet: Sheet, count: usize, span: &Span) -> Result<Sheet, Stri
         next += 1;
         next - 1
     };
+    // each copy's items, by the id of the one they repeat
+    let mut copies = vec![std::collections::HashMap::<u64, u64>::new(); count - 1];
     for voice in sheet.staves.iter_mut().flat_map(|s| s.voices.iter_mut()) {
         let items = std::mem::take(&mut voice.items);
         let (head, rest) = split_at(&items, start, &mut mint);
         let (body, tail) = split_at(&rest, end - start, &mut mint);
         let mut out = head;
-        for _ in 0..count {
-            out.extend(body.iter().map(|i| i.with_id(mint())));
+        // the first is the stretch itself, and each one after a copy, whose
+        // items go by ids of their own
+        out.extend(body.iter().cloned());
+        for copy in copies.iter_mut() {
+            for item in &body {
+                let id = mint();
+                copy.insert(item.id(), id);
+                out.push(item.with_id(id));
+            }
         }
         out.extend(tail);
         voice.items = out;
+    }
+
+    // **What is written between two notes of the stretch is repeated with
+    // them**: a slur, a hairpin, a tuplet
+    let written = sheet.spanners.clone();
+    for copy in &copies {
+        sheet.spanners.extend(written.iter().filter_map(|spanner| {
+            Some(super::model::Spanner {
+                from: *copy.get(&spanner.from)?,
+                to: *copy.get(&spanner.to)?,
+                ..spanner.clone()
+            })
+        }));
     }
 
     // The grid gains `count - 1` more copies of the repeated measures, so the
@@ -1019,6 +1046,7 @@ mod tests {
             from: ids[0],
             to: ids[1],
             join: None,
+            ratio: None,
         }];
         let joined = concat(quarters(4), &b).unwrap();
         assert_eq!(joined.spanners.len(), 1, "the slur came along");
@@ -1038,6 +1066,23 @@ mod tests {
         assert!(sheet_to_mei(&stacked).is_ok());
     }
 
+    /// A stretch repeated keeps the slur over its notes, and so does every
+    /// copy of it.
+    #[test]
+    fn a_repeat_repeats_what_is_written_between_its_notes() {
+        let mut sheet = quarters(4);
+        sheet.assign_ids();
+        let ids: Vec<u64> = sheet.staves[0].voices[0]
+            .items
+            .iter()
+            .map(Item::id)
+            .collect();
+        let sheet = crate::add_spanner(sheet, "slur", ids[0], ids[3]).unwrap();
+        let out = repeat(sheet, 3, &Span::All).unwrap();
+        assert_eq!(out.spanners.len(), 3);
+        crate::sheet_to_mei(&out).expect("every end of every slur is there");
+    }
+
     #[test]
     fn removing_the_notes_a_slur_was_over_removes_the_slur() {
         use crate::model::Spanner;
@@ -1054,6 +1099,7 @@ mod tests {
             from: ids[4],
             to: ids[7],
             join: None,
+            ratio: None,
         }];
         let cut = remove_measures(sheet, 2, 2).unwrap();
         assert!(cut.spanners.is_empty());
