@@ -369,6 +369,14 @@ The verdict is one of three:
 | `score` | `tuplet_7` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(7)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
 | `score` | `tuplet_8` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(8)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
 | `score` | `tuplet_9` | `ScoreEditor.tuplet` | `ScoreEditor.tuplet` | **api** — `tuplet(9)`; any other number, and a proportion of its own, `tuplet(count, numbase)` |
+| `score` | `value_64th` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 64)` |
+| `score` | `value_32nd` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 32)` |
+| `score` | `value_16th` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 16)` |
+| `score` | `value_eighth` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 8)` |
+| `score` | `value_quarter` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 4)` |
+| `score` | `value_half` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 2)` |
+| `score` | `value_whole` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 1)` |
+| `score` | `dot` | `ScoreEditor.dotted` | `ScoreEditor.dotted` | **api** |
 | `note_entry` | `entry` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** |
 | `note_entry` | `entry_off` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** — `entry = False` |
 | `note_entry` | `pitch_a` | `ScoreEditor.write` | `ScoreEditor.write` | **api** — `write("A")` |
@@ -399,14 +407,6 @@ The verdict is one of three:
 | `note_entry` | `voice_2` | `ScoreEditor.entry_voice` | `ScoreEditor.entryVoice` | **api** — `entry_voice(2)` |
 | `note_entry` | `voice_3` | `ScoreEditor.entry_voice` | `ScoreEditor.entryVoice` | **api** — `entry_voice(3)` |
 | `note_entry` | `voice_4` | `ScoreEditor.entry_voice` | `ScoreEditor.entryVoice` | **api** — `entry_voice(4)` |
-| `note_entry` | `value_64th` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 64)` |
-| `note_entry` | `value_32nd` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 32)` |
-| `note_entry` | `value_16th` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 16)` |
-| `note_entry` | `value_eighth` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 8)` |
-| `note_entry` | `value_quarter` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 4)` |
-| `note_entry` | `value_half` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 2)` |
-| `note_entry` | `value_whole` | `ScoreEditor.value` | `ScoreEditor.value` | **api** — `value = (1, 1)` |
-| `note_entry` | `dot` | `ScoreEditor.dotted` | `ScoreEditor.dotted` | **api** |
 | `note_entry` | `enter_rest` | `ScoreEditor.enter_rest` | `ScoreEditor.enterRest` | **api** |
 | `editor` | `close_tab` | — | — | **n/a** |
 | `editor` | `open_project` | — | — | **n/a** |
