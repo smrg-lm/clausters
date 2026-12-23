@@ -44,6 +44,7 @@ pub mod file_list;
 pub mod files;
 pub mod follow;
 pub mod forms;
+pub mod grid;
 pub mod inspector;
 pub mod kinds;
 #[cfg(feature = "notation")]

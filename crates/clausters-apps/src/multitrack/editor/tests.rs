@@ -1116,6 +1116,32 @@ fn the_snap_to_grid_switch_is_the_window_s_verb() {
     assert_eq!(corrections[0].props["grid_snap"], json!(false));
 }
 
+/// **The grid is chosen by a verb of the window**, from its View menu or the
+/// chooser of its toolbar: no edit, told to the multitrack, and read back as
+/// the choice in force. A step only a script asks for is none of them.
+#[test]
+fn the_grid_is_the_windows_choice() {
+    let mut ed = editor();
+    let chosen = |ed: &MultitrackEditor| -> Vec<&str> {
+        crate::grid::VERBS
+            .iter()
+            .map(|(verb, ..)| *verb)
+            .filter(|verb| ed.actions(false, false, None)[verb].checked == Some(true))
+            .collect()
+    };
+    assert_eq!(chosen(&ed), ["grid_sixteenth"]);
+    let out = ed.event(&event(39, 6, 1, "grid_eighth_triplet", vec![]), 1);
+    assert_eq!(ed.grid(), 1.0 / 3.0);
+    assert!(!out.changed && out.record.is_none(), "no edit");
+    let Some(Answer::Push { corrections, .. }) = out.answer else {
+        panic!("the window is told: {:?}", out.answer);
+    };
+    assert_eq!(corrections[0].props["grid"], json!(1.0 / 3.0));
+    assert_eq!(chosen(&ed), ["grid_eighth_triplet"]);
+    ed.set_grid(1.5);
+    assert!(chosen(&ed).is_empty());
+}
+
 /// **The window's crossfade verb is an edit of the multitrack's
 /// defaults** -- recorded, undone -- and it acts on the edits that follow:
 /// the overlap a move made while it was on keeps the crossfade the move

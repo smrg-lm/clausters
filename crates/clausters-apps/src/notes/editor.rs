@@ -736,7 +736,8 @@ impl NotesEditor {
                 _ => self
                     .ruler_unit
                     .chosen_by(verb)
-                    .or_else(|| self.follow.chosen_by(verb)),
+                    .or_else(|| self.follow.chosen_by(verb))
+                    .or_else(|| crate::grid::chosen_by(self.grid, verb)),
             },
         )
         .into_iter()
@@ -2237,16 +2238,20 @@ impl Converse for NotesEditor {
         let tool = roll::tool_of_verb(&message.tag);
         let unit = crate::ruler::Unit::of_verb(&message.tag);
         let follow = crate::follow::Follow::of_verb(&message.tag);
+        let grid = crate::grid::of_verb(&message.tag);
         if message.tag == SNAP_VERB
             || message.tag == MONOPHONIC_VERB
             || tool.is_some()
             || unit.is_some()
             || follow.is_some()
+            || grid.is_some()
         {
             if let Some(unit) = unit {
                 self.ruler_unit = unit;
             } else if let Some(follow) = follow {
                 self.follow = follow;
+            } else if let Some(grid) = grid {
+                self.grid = grid;
             } else if let Some(tool) = tool {
                 self.tool = tool;
             } else if message.tag == SNAP_VERB {

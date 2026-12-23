@@ -396,6 +396,10 @@ pub(super) fn collect_widgets(
                                 name,
                                 clip,
                             )
+                        })
+                        .or_else(|| {
+                            let menu = p.widget.menu.as_deref()?;
+                            crate::host::actions::chosen(placed.first()?.widget, menu)
                         });
                     let greyed;
                     let th = if state.as_ref().is_some_and(|s| !s.enabled) {

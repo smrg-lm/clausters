@@ -75,24 +75,10 @@ fn word(verb: &str) -> &'static str {
     clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, verb).map_or("", |v| v.label)
 }
 
-/// **The grids offered**, in beats, a quarter note each, by the note they
-/// are as long as.
-pub const GRIDS: &[(f64, &str)] = &[
-    (4.0, "Whole note"),
-    (2.0, "Half note"),
-    (1.0, "Quarter note"),
-    (0.5, "Eighth note"),
-    (0.25, "Sixteenth note"),
-    (0.125, "Thirty-second note"),
-    (2.0 / 3.0, "Quarter note triplet"),
-    (1.0 / 3.0, "Eighth note triplet"),
-    (1.0 / 6.0, "Sixteenth note triplet"),
-];
-
 /// **The grid a hand's edits land on.**
 #[must_use]
 pub fn grid() -> Row {
-    Row::choice("grid", "Grid", GRIDS, crate::DEFAULT_GRID)
+    Row::choice("grid", "Grid", &crate::grid::steps(), crate::DEFAULT_GRID)
 }
 
 /// **Whether they land on it.**

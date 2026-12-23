@@ -1047,6 +1047,7 @@ impl MultitrackEditor {
                 || TIMELINE_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || crate::follow::Follow::of_verb(tag).is_some()
+                || crate::grid::of_verb(tag).is_some()
                 || tag == crate::overview::VERB
                 || policy::is_verb(tag)
                 || crate::track_headers::is_verb(tag)

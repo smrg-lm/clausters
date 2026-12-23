@@ -2684,3 +2684,40 @@ fn a_script_s_value_of_a_bound_parameter_is_written_to_the_server() {
     assert_eq!(sent(), amp(1000, 0.25));
     assert_eq!(sent(), amp(1000, 0.75), "and nothing between them");
 }
+
+/// **A button that opens a choice shows the one in force**, in its short
+/// words, or in its label's where the entry has none; and its own where none
+/// is in force or the menu holds no choice.
+#[test]
+fn a_button_over_a_choice_shows_the_one_in_force() {
+    let shown = |on: &str| {
+        let mut host = Host::new();
+        let reading = |name: &str| {
+            format!(
+                r#""{name}":{{"kind":"choice","group":"grid","target":{{"kind":"window"}},
+                   "enabled":true,"checked":{}}}"#,
+                name == on
+            )
+        };
+        let def = format!(
+            r#"{{"type":"window","actions":{{{},{},"cut":{{"kind":"command",
+                "target":{{"kind":"window"}},"enabled":true}}}},"children":[
+               {{"id":5,"type":"button","label":"Grid","menu":[
+                 {{"label":"Cut","verb":"cut"}},
+                 {{"label":"Eighth note","verb":"eighth","short":"1/8"}},
+                 {{"label":"Beat","verb":"beat"}}]}}]}}"#,
+            reading("eighth"),
+            reading("beat"),
+        );
+        host.handle_packet(def_msg(1, &def), from());
+        let tree = host.window_def(1).expect("a window");
+        let menu = tree
+            .find(5)
+            .and_then(|w| w.menu.as_deref())
+            .expect("a menu");
+        super::actions::chosen(tree, menu).and_then(|state| state.label)
+    };
+    assert_eq!(shown("eighth").as_deref(), Some("1/8"));
+    assert_eq!(shown("beat").as_deref(), Some("Beat"));
+    assert_eq!(shown("cut"), None);
+}

@@ -479,6 +479,23 @@ fn the_snap_to_grid_switch_is_the_window_s_verb() {
     assert!(e.snap());
 }
 
+/// The grid is a choice of the window's too, told to the roll.
+#[test]
+fn the_grid_is_the_windows_choice() {
+    let mut e = editor(shared());
+    e.window(40);
+    let chosen = Event {
+        addr: "/gui_event".into(),
+        args: vec![json!(39), json!(1), json!(0), json!("grid_eighth")],
+    };
+    let out = e.event(&chosen, 1);
+    assert_eq!(e.grid(), 0.5);
+    assert!(out.record.is_none(), "no edit");
+    let props: Value =
+        serde_json::from_str(&call_json(&mut e, r#"{"verb": "props", "widget": 40}"#)).unwrap();
+    assert_eq!(props["grid"], json!(0.5));
+}
+
 /// A note, an id and a marker in one sequence, the ids its events take.
 fn with_markers(markers: &[(f64, &str, i64)]) -> Shared {
     let mut events = vec![SeqEvent::new(

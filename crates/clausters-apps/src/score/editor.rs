@@ -477,6 +477,9 @@ impl ScoreEditor {
                     "snap" | "quantize" | "split" | "join" => {
                         state.refuse_absent("a page has no grid: its notes are written values");
                     }
+                    _ if crate::grid::of_verb(verb.name).is_some() => {
+                        state.refuse_absent("a page has no grid: its notes are written values");
+                    }
                     "zoom_time_in" | "zoom_time_out" | "zoom_height_in" | "zoom_height_out" => {
                         state.refuse_absent("a page has no axis to zoom");
                     }

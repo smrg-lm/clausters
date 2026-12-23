@@ -957,6 +957,42 @@ fn a_button_that_carries_a_menu_opens_it_instead_of_firing() {
     assert_eq!(emitted(&effects, 6)[0][1], OscType::String("Join".into()));
 }
 
+/// **A button's list shows the window's actions as the bar does**, the choice
+/// in force checked, and a pick of one performs it: the window's verb is what
+/// its owner hears, and not a report of the button's.
+#[test]
+fn a_buttons_list_performs_the_windows_actions() {
+    let mut host = host_from(
+        r#"{"type":"window","actions":{
+             "beat":{"kind":"choice","group":"grid","target":{"kind":"window"},
+                     "enabled":true,"checked":true},
+             "bar":{"kind":"choice","group":"grid","target":{"kind":"window"},
+                    "enabled":true,"checked":false}},
+            "children":[{"id":6,"type":"button","label":"Grid","menu":[
+              {"label":"Beat","verb":"beat"},{"label":"Bar","verb":"bar"},
+              {"label":"Other","verb":"other"}]}]}"#,
+    );
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    let button = mid(rect_of(&host, &ctx, 6));
+    click(&mut g, &mut host, &ctx, button);
+    let list = &host.popup(1).expect("a list").levels[0].entries;
+    let marked: Vec<bool> = list.iter().map(crate::host::menu::Entry::marked).collect();
+    assert_eq!(marked, [true, false, false]);
+    let row = |host: &Host, i: usize| {
+        let placed = host.popup_placed(1, ctx.fb_w, ctx.fb_h).unwrap();
+        mid(placed[0].rows[i])
+    };
+    let at = row(&host, 1);
+    let effects = click(&mut g, &mut host, &ctx, at);
+    assert!(emitted(&effects, 6).is_empty());
+    assert_eq!(emitted(&effects, 1), [[OscType::String("bar".into())]]);
+    click(&mut g, &mut host, &ctx, button);
+    let at = row(&host, 2);
+    let effects = click(&mut g, &mut host, &ctx, at);
+    assert_eq!(emitted(&effects, 6)[0][1], OscType::String("other".into()));
+}
+
 /// A finger held still is the context request a finger has no second button
 /// for; the press it grew out of is let go of without a click.
 #[test]

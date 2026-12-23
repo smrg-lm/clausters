@@ -3177,7 +3177,9 @@ export function choice(
  * `enabled: false` leaves the entry in its list and out of reach. `icon` is
  * an icon's name or one character drawn before the label, as on {@link button}.
  * `aside` is what the entry says beside its label, smaller and quieter and cut
- * first: a recent file's folder after its name.
+ * first: a recent file's folder after its name. `short` is what the button that
+ * opens the list shows while this entry is the choice in force, in place of its
+ * own `label`.
  *
  * The state an entry holds is a prop like any other: the host flips it where
  * it is drawn, reports it, and a query reads it back -- it is whoever owns the
@@ -3192,6 +3194,7 @@ export function entry(
         enabled?: boolean;
         icon?: string;
         aside?: string;
+        short?: string;
         menu?: MenuTree;
         recent?: string[] | "projects";
     } = {},
@@ -3203,6 +3206,7 @@ export function entry(
     if (options.enabled !== undefined) out.enabled = options.enabled;
     if (options.icon !== undefined) out.icon = options.icon;
     if (options.aside !== undefined) out.aside = options.aside;
+    if (options.short !== undefined) out.short = options.short;
     if (options.menu !== undefined) out.menu = [...options.menu];
     if (options.recent !== undefined)
         out.recent = options.recent === "projects" ? "projects" : [...options.recent];

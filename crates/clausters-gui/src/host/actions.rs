@@ -35,9 +35,10 @@
 //! [`Element::action_state`]: super::widget::Element::action_state
 
 use clausters_document::clipboard::Content;
-use clausters_editing::verbs::{self, ActionState, ActionTarget, PasteTarget};
+use clausters_editing::verbs::{self, ActionKind, ActionState, ActionTarget, PasteTarget};
 
 use super::clipboard::Clip;
+use super::menu::Entry;
 use super::widget::Widget;
 use super::widget::element::Holding;
 
@@ -97,6 +98,28 @@ pub(crate) fn resolve(
         state.refuse(&why);
     }
     Some(state)
+}
+
+/// **What a button that opens `menu` shows**, over window `tree`: where the
+/// menu's entries are a choice, the one in force in its short words (its
+/// label where it has none), by the owner's readings. `None` where none is in
+/// force, and the button shows its own words.
+pub(crate) fn chosen(tree: &Widget, menu: &[Entry]) -> Option<ActionState> {
+    menu.iter()
+        .find_map(|entry| match (entry.submenu(), &entry.verb) {
+            (Some(inside), _) => chosen(tree, inside),
+            (None, Some(name)) => {
+                let state = tree.actions.get(name)?;
+                (state.kind == ActionKind::Choice && state.checked == Some(true)).then(|| {
+                    ActionState {
+                        checked: None,
+                        label: Some(entry.short.as_ref().unwrap_or(&entry.label).clone()),
+                        ..state.clone()
+                    }
+                })
+            }
+            _ => None,
+        })
 }
 
 /// The dialog up in `widget`'s subtree: a modal panel on the path a layout

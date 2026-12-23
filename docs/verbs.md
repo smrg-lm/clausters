@@ -71,6 +71,15 @@ The verdict is one of three:
 | `window` | `split` | `MultitrackEditor.split` `NotesEditor.split` | `MultitrackEditor.split` `NotesEditor.split` | **api** |
 | `window` | `join` | `MultitrackEditor.join` `NotesEditor.join` | `MultitrackEditor.join` `NotesEditor.join` | **api** |
 | `window` | `snap` | `MultitrackEditor.snap_to_grid` `NotesEditor.snap_to_grid` | `MultitrackEditor.snapToGrid` `NotesEditor.snapToGrid` | **api** — a switch: `snap_to_grid = False` |
+| `window` | `grid_whole` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 4.0`, in beats; on the web `setGrid(4.0)` |
+| `window` | `grid_half` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 2.0`, in beats; on the web `setGrid(2.0)` |
+| `window` | `grid_quarter` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 1.0`, in beats; on the web `setGrid(1.0)` |
+| `window` | `grid_eighth` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 0.5`, in beats; on the web `setGrid(0.5)` |
+| `window` | `grid_sixteenth` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 0.25`, in beats; on the web `setGrid(0.25)` |
+| `window` | `grid_thirty_second` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 0.125`, in beats; on the web `setGrid(0.125)` |
+| `window` | `grid_quarter_triplet` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 2/3`, in beats; on the web `setGrid(2/3)` |
+| `window` | `grid_eighth_triplet` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 1/3`, in beats; on the web `setGrid(1/3)` |
+| `window` | `grid_sixteenth_triplet` | `MultitrackEditor.grid` `NotesEditor.grid` | `MultitrackEditor.grid` `NotesEditor.grid` | **api** — `grid = 1/6`, in beats; on the web `setGrid(1/6)` |
 | `window` | `delete` | `Editor.delete` | `Editor.delete` | **api** |
 | `window` | `select_all` | `Editor.select_all` | `Editor.selectAll` | **api** |
 | `window` | `ruler_beats` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | `AudioEditor.ruler` `MultitrackEditor.ruler` `NotesEditor.ruler` | **api** — `ruler = "beats"`; on the web `setRuler("beats")` |

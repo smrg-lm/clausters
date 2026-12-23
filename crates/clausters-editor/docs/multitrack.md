@@ -105,6 +105,10 @@ steps from where it was instead, keeping how far off a line it sat. An edge
 brought near another box's edge, the position cursor or a marker lands on it.
 A box dragged past the edge of the window scrolls it.
 
+The grid is a note's length, a sixteenth unless **Preferences** says
+another: choose it in **View → Grid** or in the toolbar, beside the magnet,
+which shows the one in force (`1/16`, and `1/8 T` for a triplet's).
+
 When a box is placed over another, **Edit → Overlap** says what happens:
 **Layer** keeps both, the one on top playing; **Crossfade** (the default)
 fades each box over the overlap; **Replace what is behind** cuts the box

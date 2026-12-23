@@ -279,15 +279,19 @@ impl Element for Button {
             .and_then(|s| s.icon.as_deref())
             .and_then(clausters_gui_draw::font::outline::icon)
             .or(self.icon);
+        // and the choice in force of the menu it opens, in place of its words
+        let label = state
+            .and_then(|s| s.label.as_deref())
+            .or(self.label.as_deref());
         let size = controls::symbol_size(
-            &controls::button_text(self.label.as_deref(), icon),
+            &controls::button_text(label, icon),
             self.face(ctx.metrics, ctx.scale),
             ctx.text_fit,
             ctx.metrics,
         );
         controls::button(
             d,
-            self.label.as_deref(),
+            label,
             icon,
             ctx.rect,
             controls::ButtonLook {

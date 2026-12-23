@@ -36,7 +36,9 @@ impl AudioEditor {
         verbs::WINDOW
             .iter()
             .chain(verbs::AUDIO)
-            .filter(|verb| !NOT_A_TAKE_S.contains(&verb.name))
+            .filter(|verb| {
+                !NOT_A_TAKE_S.contains(&verb.name) && crate::grid::of_verb(verb.name).is_none()
+            })
             .map(|verb| {
                 let name = verb.name;
                 let window = is_window_s(name);

@@ -411,5 +411,6 @@ fn submenu(label: &str, entries: Vec<Entry>) -> Entry {
         icon: None,
         key: None,
         aside: None,
+        short: None,
     }
 }

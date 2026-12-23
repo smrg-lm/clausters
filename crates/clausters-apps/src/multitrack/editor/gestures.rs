@@ -191,14 +191,17 @@ impl MultitrackEditor {
         {
             return self.area_verb(widget, tag, out);
         }
-        // **The snap-to-grid switch** (G, the View menu), the relative grid
-        // and what the headers show: the window's own state, so nothing is
+        // **The snap-to-grid switch** (G, the View menu), the grid it snaps
+        // to, the relative grid and what the headers show: the window's own state, so nothing is
         // recorded and the picture is corrected
         if self.window.map(i64::from) == Some(widget)
             && (matches!(tag, crate::notes::editor::SNAP_VERB | GRID_RELATIVE_VERB)
+                || crate::grid::of_verb(tag).is_some()
                 || crate::track_headers::is_verb(tag))
         {
-            if self.headers.turn(tag) {
+            if let Some(grid) = crate::grid::of_verb(tag) {
+                self.grid = grid;
+            } else if self.headers.turn(tag) {
                 // the control its verb names
             } else if tag == GRID_RELATIVE_VERB {
                 self.grid_relative = !self.grid_relative;

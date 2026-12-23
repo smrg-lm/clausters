@@ -29,6 +29,9 @@ step back, as it would one made by hand.
 **Drag a note**: it lands on a beat, the grid the quantize used. **Press G**
 (View > Snap to grid) and drag again: it lands where you put it, and Q still
 puts it back on the beat. ``editor.snap_to_grid`` is the same switch.
+**Choose another grid** beside the magnet of the toolbar, which reads ``1/4``
+now, or in View > Grid: a drag and Q land on that one, and ``editor.grid``
+reads it back in beats.
 
 The verbs arrive through the window's event loop, as a gesture does, so what
 a verb edited is in the sequence a moment after the call returns rather than

@@ -11,7 +11,8 @@
 //!
 //! **The wire.** An entry is a JSON object -- `label`, `verb` (the label when
 //! it names none), `enabled`, `icon`, `aside` (what it says beside its
-//! label, quieter: a recent file's folder), and one of: `checked` (a check),
+//! label, quieter: a recent file's folder), `short` (what the button that
+//! opens the list shows while this is the choice in force), and one of: `checked` (a check),
 //! `group` with `checked` (one of several: the entries of a list that share a
 //! group), `menu` (a submenu holding entries of its own), `recent` (the
 //! files used recently of the kinds it lists, a submenu the host fills as
@@ -77,6 +78,10 @@ pub struct Entry {
     /// **What the entry says beside its label**, quieter and cut first: a
     /// recent file's folder after its name. The `aside` prop.
     pub aside: Option<String>,
+    /// **The entry in a word or two**, where its label is too long: what the
+    /// button that opens the list shows while this is the choice in force.
+    /// The `short` prop.
+    pub short: Option<String>,
     /// The chord bound to this entry's verb, drawn at the right of its row.
     /// Not a prop: the host writes it from its key table when the list opens
     /// ([`show_keys`]), so a list shows the keys of the moment it opened.
@@ -98,6 +103,7 @@ impl Entry {
             icon: None,
             key: None,
             aside: None,
+            short: None,
         }
     }
 
@@ -111,6 +117,7 @@ impl Entry {
             icon: None,
             key: None,
             aside: None,
+            short: None,
         }
     }
 
@@ -124,6 +131,7 @@ impl Entry {
             icon: None,
             key: Some(key.to_string()),
             aside: None,
+            short: None,
         }
     }
 
@@ -137,6 +145,7 @@ impl Entry {
             icon: None,
             key: None,
             aside: None,
+            short: None,
         }
     }
 
@@ -159,6 +168,7 @@ impl Entry {
             icon: None,
             key: None,
             aside: None,
+            short: None,
         }
     }
 
@@ -180,6 +190,7 @@ impl Entry {
             icon: None,
             key: None,
             aside: None,
+            short: None,
         }
     }
 
@@ -231,6 +242,7 @@ impl Entry {
                 icon: None,
                 key: None,
                 aside: None,
+                short: None,
             }),
             Value::Object(o) => Entry::from_object(o),
             _ => None,
@@ -285,6 +297,11 @@ impl Entry {
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string),
+            short: o
+                .get("short")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
         })
     }
 
@@ -326,6 +343,9 @@ impl Entry {
         }
         if let Some(icon) = self.icon {
             o.insert("icon".into(), Value::from(icon.to_string()));
+        }
+        if let Some(short) = &self.short {
+            o.insert("short".into(), Value::from(short.clone()));
         }
         if let Some(aside) = &self.aside {
             o.insert("aside".into(), Value::from(aside.clone()));
@@ -402,6 +422,7 @@ pub fn edit_entries(selected: bool, has_text: bool) -> Vec<Entry> {
         icon: None,
         key: None,
         aside: None,
+        short: None,
     };
     vec![
         entry("Cut", "cut", selected),

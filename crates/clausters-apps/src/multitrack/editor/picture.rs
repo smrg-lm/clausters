@@ -38,6 +38,7 @@ impl MultitrackEditor {
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb))
                     .or_else(|| self.follow.chosen_by(verb))
+                    .or_else(|| crate::grid::chosen_by(self.grid, verb))
                     .or_else(|| self.headers.chosen_by(verb))
                     .or_else(|| {
                         region_verbs::real_time_stretch_of(verb)

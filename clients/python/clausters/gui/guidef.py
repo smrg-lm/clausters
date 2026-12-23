@@ -2337,7 +2337,7 @@ def choice(options=(), *, index: int | None = None, label: str | None = None,
 def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
           group: str | None = None, enabled: bool | None = None,
           icon: str | None = None, aside: str | None = None,
-          menu: list | None = None,
+          short: str | None = None, menu: list | None = None,
           recent: list[str] | str | None = None) -> dict:
     """One entry of a `menu`.
 
@@ -2362,7 +2362,9 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
     ``enabled=False`` leaves the entry in its list and out of reach. ``icon`` is
     an icon's name or one character drawn before the label, as on `button`.
     ``aside`` is what the entry says beside its label, smaller and quieter and
-    cut first: a recent file's folder after its name.
+    cut first: a recent file's folder after its name. ``short`` is what the
+    button that opens the list shows while this entry is the choice in force,
+    in place of its own ``label``.
 
     The state an entry holds is a prop like any other: the host flips it where
     it is drawn, reports it, and a query reads it back -- it is whoever owns the
@@ -2380,6 +2382,8 @@ def entry(label: str, verb: str | None = None, *, checked: bool | None = None,
         out["icon"] = str(icon)
     if aside is not None:
         out["aside"] = str(aside)
+    if short is not None:
+        out["short"] = str(short)
     if menu is not None:
         out["menu"] = list(menu)
     if recent is not None:

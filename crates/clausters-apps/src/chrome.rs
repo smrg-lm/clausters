@@ -819,6 +819,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app != App::Audio {
         // the snap-to-grid switch: a take has no grid
         view.push(entry(app, "snap"));
+        view.push(sub("Grid", crate::grid::entries(scope(app))));
     }
     if app == App::Multitrack {
         // whether a box moves by whole steps of that grid
@@ -997,8 +998,8 @@ fn edits(app: App) -> Vec<Value> {
         .iter()
         .map(|(verb, icon)| icon_tool(app, verb, icon))
         .collect(),
-        App::Multitrack => vec![icon_tool(app, "snap", SNAP)],
-        // the roll's tools, then its snap switch
+        App::Multitrack => vec![icon_tool(app, "snap", SNAP), crate::grid::tool(scope(app))],
+        // the roll's tools, then its snap switch and the grid it snaps to
         App::Notes => [
             ("tool_select", POINTER),
             ("tool_draw", PENCIL),
@@ -1009,6 +1010,7 @@ fn edits(app: App) -> Vec<Value> {
         ]
         .iter()
         .map(|(verb, icon)| icon_tool(app, verb, icon))
+        .chain([crate::grid::tool(scope(app))])
         .collect(),
     }
 }
@@ -1522,8 +1524,9 @@ pub(crate) mod tests {
         assert!(verbs(&roll_curve_menu()).iter().all(|v| bar.contains(v)));
     }
 
-    /// A tool is a verb and nothing else: no id, since what it does is the
-    /// host's to perform rather than the owner's to read.
+    /// A tool is a verb, or a chooser's menu of them, and nothing else: no
+    /// id, since what it does is the host's to perform rather than the
+    /// owner's to read.
     #[test]
     fn every_tool_names_a_verb_the_menu_has() {
         for app in [App::Audio, App::Multitrack, App::Notes] {
@@ -1531,8 +1534,14 @@ pub(crate) mod tests {
             let bar = toolbar(app, None);
             for tool in bar["children"].as_array().into_iter().flatten() {
                 if tool["type"] == "button" {
-                    let verb = tool["verb"].as_str().expect("a verb");
-                    assert!(said.iter().any(|v| v == verb), "{verb} is in no menu");
+                    let named = match tool["verb"].as_str() {
+                        Some(verb) => vec![verb.to_string()],
+                        None => verbs(&tool["menu"]),
+                    };
+                    assert!(!named.is_empty(), "{tool}");
+                    for verb in named {
+                        assert!(said.contains(&verb), "{verb} is in no menu");
+                    }
                     assert!(tool.get("id").is_none());
                 }
             }

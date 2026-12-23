@@ -316,6 +316,17 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
                 super::ruler_menu::picked(host, ctx, out, (id, span), &verb);
             }
         }
+        // **An action of the window's in a button's list is performed**, as
+        // from the bar; what the window reads no action for is reported
+        Owner::Button(_)
+            if verb.as_deref().is_some_and(|verb| {
+                host.action_state(ctx.def_id, verb, &host.clipboard)
+                    .is_some()
+            }) =>
+        {
+            let verb = verb.unwrap_or_default();
+            out.extend(super::Gestures::default().command(host, ctx, &verb));
+        }
         Owner::Button(_) | Owner::Context(_) => report_pick(host, ctx, out, owner, &path),
         Owner::Edit(id) => {
             if let Some(verb) = verb {
@@ -1000,7 +1011,7 @@ impl Gestures {
         rect: Rect,
         out: &mut Vec<GestureEffect>,
     ) -> bool {
-        let Some(entries) = host
+        let Some(mut entries) = host
             .window_def(ctx.def_id)
             .and_then(|t| t.find(id))
             .filter(|w| w.live)
@@ -1009,6 +1020,12 @@ impl Gestures {
         else {
             return false;
         };
+        // the window's actions as they read now, checked and available as on
+        // the bar; a button in a dialog lists what is the dialog's
+        if host.dialog(ctx.def_id).is_none() {
+            host.clipboard.refresh();
+            host.action_entries(ctx.def_id, &mut entries);
+        }
         let size = popup::list_size(host.metrics_for(ctx.def_id));
         let mut stack = Stack::new(Owner::Button(id), entries, Anchor::Below(rect), size);
         stack.origin = Some((rect.x, rect.y));

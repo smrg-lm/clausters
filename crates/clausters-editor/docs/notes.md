@@ -74,7 +74,10 @@ With any tool:
 - The wheel over the grid zooms the time, and with `Shift` scrolls it.
 
 A note made is selected. With **Snap to grid** on (`G`) a note drawn or moved
-lands on the grid.
+lands on the grid. The grid is a note's length, a sixteenth unless
+**Preferences** says another: choose it in **View → Grid** or in the toolbar,
+beside the magnet, which shows the one in force (`1/16`, and `1/8 T` for a
+triplet's).
 
 The ruler shows the sequence's **markers** in a lane of their own over its
 ticks: each a numbered tag of its own colour pointing at its time, a line

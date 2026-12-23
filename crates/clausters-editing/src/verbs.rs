@@ -142,6 +142,10 @@ pub struct ActionState {
     /// transport rolls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// **The words its tool shows now**, in place of its own: a button whose
+    /// menu holds a choice shows the one in force.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 impl ActionState {
@@ -162,6 +166,7 @@ impl ActionState {
             unselected: false,
             absent: false,
             icon: None,
+            label: None,
         }
     }
 
@@ -316,6 +321,21 @@ pub const WINDOW: &[Verb] = &[
     // the snap-to-grid switch: a drag, a paste, a split and step entry land
     // on the grid while it is on, where the hand puts them while it is off
     toggle("snap", &["G"], "Snap to grid, on or off"),
+    // the grid they land on, the window's own
+    choice("grid", "grid_whole", &[], "Whole note"),
+    choice("grid", "grid_half", &[], "Half note"),
+    choice("grid", "grid_quarter", &[], "Quarter note"),
+    choice("grid", "grid_eighth", &[], "Eighth note"),
+    choice("grid", "grid_sixteenth", &[], "Sixteenth note"),
+    choice("grid", "grid_thirty_second", &[], "Thirty-second note"),
+    choice("grid", "grid_quarter_triplet", &[], "Quarter note triplet"),
+    choice("grid", "grid_eighth_triplet", &[], "Eighth note triplet"),
+    choice(
+        "grid",
+        "grid_sixteenth_triplet",
+        &[],
+        "Sixteenth note triplet",
+    ),
     verb("delete", &["Delete", "Backspace"], "Delete"),
     verb("select_all", &["Ctrl+A"], "Select all"),
     verb("keys", &["F1"], "Keyboard shortcuts"),
