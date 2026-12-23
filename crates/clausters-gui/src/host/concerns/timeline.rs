@@ -571,6 +571,41 @@ impl Host {
         self.timeline_roots(key)
     }
 
+    /// **The channels every view of a take shows are the same ones**: the
+    /// views of one axis in window `window` stand as far down their channels
+    /// as view `from` does, or, with none named (a window defined again), as
+    /// the one that was scrolled. A view put in beside another begins there.
+    pub(crate) fn share_channels(&mut self, window: i32, from: Option<i32>) {
+        let Some(tree) = self.window_defs.get(&window) else {
+            return;
+        };
+        let views: Vec<(i32, GroupKey, f32)> = tree
+            .descendants()
+            .filter_map(|w| Some((w.id?, w.kind.as_element()?.channel_scroll()?)))
+            .filter_map(|(id, scroll)| Some((id, self.timeline_key(id)?, scroll)))
+            .collect();
+        for (id, key, scroll) in &views {
+            let to = views
+                .iter()
+                .filter(|(_, group, _)| group == key)
+                .filter(|(of, _, _)| from.is_none_or(|from| from == *of))
+                .map(|(_, _, scroll)| *scroll)
+                .reduce(f32::max);
+            let Some(to) = to.filter(|to| to != scroll) else {
+                continue;
+            };
+            let m = *self.metrics_for(window);
+            if let Some(element) = self
+                .window_defs
+                .get_mut(&window)
+                .and_then(|tree| tree.find_mut(*id))
+                .and_then(|w| w.kind.as_element_mut())
+            {
+                element.set_lane_scroll(to, &m);
+            }
+        }
+    }
+
     /// Resets widget `id`'s group to the full timeline. Returns the roots to
     /// repaint.
     pub fn reset_timeline(&mut self, id: i32) -> Vec<i32> {

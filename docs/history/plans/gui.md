@@ -8449,6 +8449,34 @@ of `Y11` is worth doing. `Y12` depends on neither.
   applications'. Not looked at: the wheel over the strip, a page in a browser,
   and playing with a page turning by itself.
 
+- ✅ **Scroll bars and zoom controls on the time views** *(found
+  2026-12-14)*. The `waveform`, the `spectrogram`, the roll and the
+  `multitrack` move by the wheel, a drag and two keys (`R`, `Shift+R`), and
+  nothing drawn shows where the view stands or can be held to move it. The
+  bar is the host's one bar (`graphics::controls::ScrollBar`,
+  `docs/app-behavior.md`), over the shared axis below and over the stack of
+  tracks at the side. Beside it, zooming in and out as verbs with a key and a
+  button on each axis, which no view has. To settle: whether a window with
+  the overview above still shows the horizontal bar, and whether zooms are
+  kept by name.
+  **Settled 2026-12-23:** the overview is the bar of a window's time, so no
+  second one is drawn, hidden or not. Down a view the bar is the host's, over
+  its right edge and only while something is out of sight, on the tracks, a
+  take's channels and a roll's pitches; an amplitude, which is only zoomed, has
+  none. Zooms are not kept by name: a span is selected and zoomed to. Four
+  verbs zoom by a step (`zoom_time_in`, `zoom_time_out`, `zoom_height_in`,
+  `zoom_height_out`), in the View menu, with their keys and their buttons, and
+  in both clients. **Explored 2026-12-23** by two explorers and checked by
+  others, over a multitrack of three minutes and nine tracks, a take of twelve
+  channels and a roll. Fixed before it closed: Zoom to Fit left the automation
+  rows as a zoom had made them, a step of the vertical zoom held the top of the
+  view and not what was worked on, the last box of a multitrack shown whole lay
+  under the bar, a take under a gain envelope had no bar, a panel shown or a
+  view put beside another took a take's channels back to the first, a quiet
+  note on a thin row was not seen, and the menu wrote its entries unlike its
+  others. What was there before is in "Found by use". Not looked at: the wheel
+  over the bar in a session (a test turns it), and a page in a browser.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

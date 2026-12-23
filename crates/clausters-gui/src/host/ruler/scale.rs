@@ -878,9 +878,9 @@ pub(crate) fn readout_amp(amp: f64, unit: RulerY, bit_depth: u32, amp_per_px: f6
         RulerY::Db => {
             let mag = amp.abs();
             if mag < 1e-5 {
-                "-INF DB".to_string()
+                "-INF dB".to_string()
             } else {
-                format!("{:.1} DB", 20.0 * mag.log10())
+                format!("{:.1} dB", 20.0 * mag.log10())
             }
         }
         RulerY::Bits => {

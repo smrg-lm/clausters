@@ -108,3 +108,97 @@ fn the_pitches_out_of_a_rolls_window_are_scrolled_by_its_bar() {
         .y_view();
     assert!(start > 0.5 && (len - 0.25).abs() < 1e-9, "{start} {len}");
 }
+
+/// A take of six channels in a pane, a curve over it, and its spectrogram on
+/// the same axis under them.
+fn two_pictures(active: &str, spectrogram: bool) -> String {
+    let data = vec!["0.5"; 48].join(",");
+    let lane = if spectrogram {
+        format!(
+            r#",{{"id":63,"type":"signal","view":"trace","weight":1,"channels":6,"link":60,
+                "data":[{data}]}}"#
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"{{"type":"window","margin":0,"gap":0,"children":[
+            {{"id":60,"type":"pane","weight":1,"active":{active},"children":[
+              {{"id":61,"type":"signal","view":"trace","channels":6,"data":[{data}]}},
+              {{"id":62,"type":"curve","min":0,"max":1,"points":[0,0,1,0,1,1,1,0]}}]}}
+            {lane}]}}"#
+    )
+}
+
+/// **A curve drawn over a take hides none of its channels**: the rows out of
+/// sight have their bar whichever body of the pane is in hand.
+#[test]
+fn the_bar_of_a_take_stays_under_a_curve_in_hand() {
+    for active in ["0", "1"] {
+        let host = host_from(&two_pictures(active, false));
+        assert!(bar(&host, 61).is_some(), "layer {active}");
+        assert_eq!(bar(&host, 62), None);
+    }
+}
+
+/// **Two pictures of a take show the same channels**: scrolling one scrolls
+/// the other, a window defined again keeps them, and a picture put in beside
+/// another begins at the channels it shows.
+#[test]
+fn the_pictures_of_a_take_show_the_same_channels() {
+    let at = |host: &Host, id: i32| {
+        let el = host.widget_kind(1, id).and_then(|k| k.as_element());
+        el.and_then(|el| el.channel_scroll()).expect("a take")
+    };
+    let mut host = host_from(&two_pictures("0", false));
+    let ctx = GestureCtx::new(1, CTX.0, CTX.1);
+    let (x, y) = thumb(&bar(&host, 61).expect("a bar"));
+    Gestures::default().wheel(&mut host, &ctx, x, y, -1.0);
+    let stood = at(&host, 61);
+    assert!(stood > 1.0);
+    let define = |host: &mut Host, spectrogram: bool| {
+        let def: serde_json::Value = serde_json::from_str(&two_pictures("0", spectrogram)).unwrap();
+        host.define_own(1, &def, &mut Vec::new());
+    };
+    define(&mut host, true);
+    assert_eq!((at(&host, 61), at(&host, 63)), (stood, stood));
+    let (x, y) = thumb(&bar(&host, 63).expect("a bar"));
+    Gestures::default().wheel(&mut host, &ctx, x, y, -1.0);
+    assert!(at(&host, 63) > stood);
+    assert_eq!(at(&host, 61), at(&host, 63));
+}
+
+/// **The whole of a multitrack stands clear of its bar**: with tracks out of
+/// sight, fitting it shows a little past its last box, and with none it ends
+/// at it.
+#[test]
+fn a_multitrack_fitted_ends_before_its_bar() {
+    let shown = |count: usize| {
+        let rows = (0..count)
+            .map(|i| format!(r#""t{i}","t{i}",100,"""#))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut host = host_from(&format!(
+            r#"{{"type":"window","margin":0,"gap":0,"children":[
+                {{"id":61,"type":"multitrack","weight":1,"tracks":[{rows}],
+                  "clips":["a","t0",0,1000,0,"",0]}}]}}"#
+        ));
+        let ctx = GestureCtx::new(1, CTX.0, CTX.1);
+        for _ in 0..2 {
+            Gestures::default().command(&mut host, &ctx, "view_all");
+        }
+        let placed = host.layout_window(1, CTX.0, CTX.1).expect("laid out");
+        let p = placed.iter().find(|p| p.widget.id == Some(61)).unwrap();
+        let (nav, _) = host.timeline_nav(61).expect("an axis");
+        let axis = f64::from(p.rect.w - p.indent);
+        let end = f64::from(p.rect.x + p.indent) + 1000.0 / nav.len * axis;
+        (end, bar(&host, 61).map(|b| f64::from(b.bar.track.x)))
+    };
+    let (end, bar) = shown(12);
+    assert!((end - bar.expect("a bar")).abs() < 1.0, "{end} {bar:?}");
+    let (end, none) = shown(1);
+    assert!(
+        (end - f64::from(CTX.0)).abs() < 1.0 && none.is_none(),
+        "{end}"
+    );
+}

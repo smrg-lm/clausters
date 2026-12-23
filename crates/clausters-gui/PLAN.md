@@ -1474,17 +1474,6 @@ holds what is open.
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
 
-- ⬜ **Scroll bars and zoom controls on the time views** *(found
-  2026-12-14)*. The `waveform`, the `spectrogram`, the roll and the
-  `multitrack` move by the wheel, a drag and two keys (`R`, `Shift+R`), and
-  nothing drawn shows where the view stands or can be held to move it. The
-  bar is the host's one bar (`graphics::controls::ScrollBar`,
-  `docs/app-behavior.md`), over the shared axis below and over the stack of
-  tracks at the side. Beside it, zooming in and out as verbs with a key and a
-  button on each axis, which no view has. To settle: whether a window with
-  the overview above still shows the horizontal bar, and whether zooms are
-  kept by name.
-
 - ⬜ **A fader's law and its scale in decibels** *(found 2026-12-14)*. The
   mixer's fader is a vertical `slider` even over linear gain, which leaves
   the low levels a sliver at the foot, and it has no scale beside it. What it needs is a
@@ -1596,3 +1585,42 @@ finished work, where a pending item reads as done.
   floor's: the manual and the comment there say as small as they can be used.
   That there is more below is shown by the bar of "Scroll bars and zoom
   controls on the time views".
+
+- ⬜ **A box carried past the top or the bottom of the tracks does not scroll
+  them** *(2026-12-23, exploring the bars without a screen)*. Held against the
+  left or the right edge, a drag scrolls the time; against the other two
+  nothing moves, so a box reaches a track out of sight only by several drags
+  or by zooming out. Steps (scene `multitrack_long`): a box of the first track
+  dragged to the foot of the view and held there. Cause: `edge_direction`
+  (`src/host/gestures/mod.rs`) reads the pointer's place across and never down.
+  A design error, one mechanism written for one axis: the same edge, on the
+  rows of a view that stacks them (`Element::stack_seen`). Missing test:
+  `src/host/gestures/tests`, a drag held at the foot of a multitrack with
+  tracks below it scrolls them.
+
+- ⬜ **The last tracks stay under an open band** *(2026-12-23, exploring the
+  bars without a screen)*. With the mixer open over the tracks' foot, scrolling
+  to the end leaves the last tracks under it, and the bar's own end too, so
+  they are seen only by closing it. Steps (scene `multitrack_long`):
+  `key m alt`, then the bar dragged to its end. That a band takes no room from
+  the work is decided (`docs/app-behavior.md`, "A band stands over the work"),
+  and this follows from it. **The question:** whether the rows may be scrolled
+  on by as much as the band covers, which moves nothing when it opens and shows
+  every track beside it.
+
+- ⬜ **A track added at the foot is shown only in part** *(2026-12-23, exploring
+  the bars without a screen)*. The view goes to it and its last rows stay
+  below. Steps (scene `multitrack_long`): `key r`, Track > Add Track. A track
+  added after Zoom to Fit is taller than the others, and the view stops where
+  it would end if it were as short, which is read from the picture and not from
+  the code (`reveal_tracks` and `carry_view`,
+  `src/host/elements/multitrack`). Missing test:
+  `src/host/elements/multitrack/tests.rs`, a track added after a fit is seen
+  whole once its owner has answered.
+
+- ⬜ **Nothing says which channel a row of a take is** *(2026-12-23, exploring
+  the bars without a screen)*. A take of twelve channels scrolled to its middle
+  shows five equal rows, and only counting from the top names one. To settle: a
+  number at the start of each row, where the vertical ruler or the rows
+  themselves have room for it, and whether it is what a press folds a channel
+  by.

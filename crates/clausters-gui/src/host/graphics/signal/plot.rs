@@ -595,7 +595,7 @@ pub fn readout(rect: Rect, p: &PlotParams, m: &Metrics, cursor: (f64, f64)) -> O
                 String::new()
             };
             Readout {
-                text: format!("{} HZ  {tag}{db:.1} DB", bin_hz.round() as i64),
+                text: format!("{} Hz  {tag}{db:.1} dB", bin_hz.round() as i64),
                 row,
                 at: (x, y),
             }

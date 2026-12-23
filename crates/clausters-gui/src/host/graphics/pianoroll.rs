@@ -371,7 +371,18 @@ pub fn draw_notes(
             continue;
         };
         let is_selected = selected.contains(&i);
-        let fill = if is_selected {
+        let edge = if is_selected {
+            theme.selected_edge
+        } else {
+            theme.note_edge
+        };
+        // **A note too thin for its outline is drawn in the outline's ink**:
+        // the fill of a quiet one is nearly the background's, and with no
+        // edge around it nothing of it was seen.
+        let outlined = nx1 - nx0 > 3.0 && h > 3.0;
+        let fill = if !outlined {
+            edge
+        } else if is_selected {
             theme.selected_fill
         } else if color_velocity {
             let v = (n.velocity as f32 / 127.0).clamp(0.15, 1.0);
@@ -399,12 +410,7 @@ pub fn draw_notes(
                 );
             }
         }
-        if nx1 - nx0 > 3.0 && h > 3.0 {
-            let edge = if is_selected {
-                theme.selected_edge
-            } else {
-                theme.note_edge
-            };
+        if outlined {
             mesh.border(Rect::new(nx0, y, nx1 - nx0, h), m.divider_w, edge);
         }
     }
@@ -720,6 +726,35 @@ mod tests {
 
     fn grid() -> Rect {
         Rect::new(50.0, 10.0, 400.0, 240.0)
+    }
+
+    /// **A quiet note on rows too thin for an outline is still seen**: drawn
+    /// in the outline's ink, the one a loud note beside it has.
+    #[test]
+    fn a_quiet_note_on_a_thin_row_is_drawn_in_the_outlines_ink() {
+        let theme = Theme::default();
+        let ink = |velocity: i32, height: f32| {
+            let mut mesh = Mesh::new();
+            let g = Rect::new(0.0, 0.0, 400.0, height);
+            draw_notes(
+                &mut Draw::new(&mut mesh, &Metrics::default(), &theme),
+                g,
+                g,
+                &nav(),
+                0.0,
+                &[Note {
+                    velocity,
+                    ..Note::new(0.0, 500.0, 64.0)
+                }],
+                Pitches::rows(60.0, 71.0),
+                true,
+                &[],
+            );
+            mesh.colors_by_y().next().expect("drawn").1
+        };
+        assert_eq!(ink(13, 24.0), theme.note_edge);
+        assert_eq!(ink(13, 24.0), ink(127, 24.0));
+        assert_ne!(ink(13, 240.0), ink(127, 240.0));
     }
 
     /// A note of no length is drawn and pressed all the same.

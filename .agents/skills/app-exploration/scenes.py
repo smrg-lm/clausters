@@ -119,6 +119,26 @@ def audio(host, files):
     return host.open_app("audio", {"path": str(path)})
 
 
+def audio_channels(host, files):
+    """A take of a minute with twelve channels, a plucked phrase that moves
+    from one to the next: more rows than a window shows."""
+    import wave
+    import numpy
+    path, rate = files / "twelve.wav", 48000
+    if not path.exists():
+        take = numpy.random.default_rng(3).normal(0.0, 0.001, (60 * rate, 12))
+        tone = numpy.arange(rate) / rate
+        for k in range(56):
+            at, f = int((2.0 + k) * rate), 330.0 * 2 ** ((k * 7 % 12) / 12)
+            take[at:at + rate, k % 12] += 0.5 * numpy.sin(2 * numpy.pi * f * tone) * numpy.exp(-4 * tone)
+        with wave.open(str(path), "wb") as out:
+            out.setnchannels(12)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes((take.clip(-1, 1) * 32767).astype("<i2").tobytes())
+    return host.open_app("audio", {"path": str(path)})
+
+
 def _record(path, minutes=4, rate=48000):
     """A take with what a take needs cleaned: five plucked phrases with room
     noise between them, a hum under all of it, clicks, one passage too quiet,

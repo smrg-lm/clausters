@@ -257,9 +257,10 @@ toolbar and the keys:
 
 A step in time stays on the position cursor where it is in view, and on the
 middle of the view otherwise. Down the view, the multitrack's tracks grow and
-shrink together, a sound's amplitude is enlarged around its zero, a
-spectrogram shows fewer frequencies and the roll fewer pitches. Every view of
-the window takes the step.
+shrink together, the selected one, or the selected box's, staying where it is
+on the screen; a sound's amplitude is enlarged around its zero, a spectrogram
+shows fewer frequencies and the roll fewer pitches. Every view of the window
+takes the step.
 
 **A bar on the right edge** says that a view holds more than it shows from top
 to bottom: the multitrack's tracks, a sound's channels, the roll's pitches.

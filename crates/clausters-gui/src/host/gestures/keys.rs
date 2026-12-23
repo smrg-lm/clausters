@@ -1063,7 +1063,7 @@ impl Gestures {
         if !zoomed {
             host.say(
                 def_id,
-                Line::of_reason(None, "view_selection: nothing is selected"),
+                Line::of_reason(None, "no time is selected to zoom to"),
             );
         }
         out.push(GestureEffect::Redraw(def_id));
@@ -1100,6 +1100,7 @@ impl Gestures {
                 }
             });
         }
+        self.clear_of_the_bar(host, ctx, &mut out);
         // A spectrum is in no group, so its frequency window resets on its own
         // -- the same key, since to a reader it is the same "show me all of it".
         let spectra = host
@@ -1112,6 +1113,36 @@ impl Gestures {
         }
         out.push(GestureEffect::Redraw(def_id));
         out
+    }
+}
+
+impl Gestures {
+    /// **The last box of a multitrack shown whole stands clear of the bar**
+    /// at its right edge, which a press reaches first: the axis goes on past
+    /// its contents, so as much of it is shown as the bar covers. A take ends
+    /// at its last sample, and keeps its whole width.
+    fn clear_of_the_bar(&self, host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>) {
+        let Some(placed) = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h) else {
+            return;
+        };
+        let covered: Vec<(i32, f64)> = placed
+            .iter()
+            .filter(|p| p.widget.kind.unbounded_axis())
+            .filter_map(|p| {
+                let bar = crate::host::chrome::bars(&placed, p, &p.metrics).pop()?;
+                let axis = f64::from(bar.area.w - p.indent);
+                let thick = f64::from(bar.bar.track.w);
+                (axis > 2.0 * thick).then(|| (p.widget.id.unwrap_or(0), axis / (axis - thick)))
+            })
+            .collect();
+        for (id, more) in covered {
+            let Some((nav, _)) = host.timeline_nav(id) else {
+                continue;
+            };
+            let roots = host.set_timeline_view(id, Some(nav.start), Some(nav.len * more));
+            redraw_all(out, &roots);
+            emit_view(host, out, ctx.def_id, id);
+        }
     }
 }
 

@@ -122,6 +122,14 @@ result, what blocks a task, what misleads, what is only seen.
   application holds only the first half** *(the same)*, which shares its root.
 - ⬜ **Compact Tracks does not fit every track in the window**
   *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A box carried past the top or the bottom of the tracks does not scroll
+  them** *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A track added at the foot is shown only in part**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Nothing says which channel a row of a take is**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **The last tracks stay under an open band**
+  *(`crates/clausters-gui/PLAN.md`)*: a question first.
 - ⬜ **The roll and the page disagree on how loud a note with only an
   amplitude is** *(`crates/clausters-apps/PLAN.md`)*: a question first.
 
@@ -220,25 +228,23 @@ partial redraw leaves) is said in the report, not taken as checked.
 1. **Time, read and typed.**
    - ⬜ "A clock, and the selection's start, end and length".
    - ⬜ "The markers as a list".
-2. **Moving along the time axis**, the two designed together.
-   - ⬜ "Scroll bars and zoom controls on the time views" (GUI).
-3. **Editing choices only a script has.**
+2. **Editing choices only a script has.**
    - ⬜ "The grid chosen from the toolbar".
    - ⬜ "A fade's shape chosen by hand".
-4. **The mixer's strip.**
+3. **The mixer's strip.**
    - ⬜ "A fader's law and its scale in decibels" (GUI).
    - ⬜ "A track's instrument chosen by hand".
    - ⬜ "A track's send to its parent, turned off".
    - ⬜ "The loudness of a master past stereo, and its integrated reading".
    - ⬜ "A steady goniometer, and what a phase view should read" (GUI): the
      element exists, and what is open is what it reads.
-5. **Panels and lists.**
+4. **Panels and lists.**
    - ⬜ "The history as a list".
    - ⬜ "A list of the tracks, and tracks hidden".
    - ⬜ "A group's sum and its minimap, views of one track".
    - ⬜ "A file heard before it is added".
    - ⬜ "Notes written on a track".
-6. **Effects and processes.** The first two are one design: what an applied
+5. **Effects and processes.** The first two are one design: what an applied
    process is in the audio editor, and the panel it is edited in.
    - ⬜ "A process edited in a panel of its own: the gain envelope first".
    - ⬜ "The audio editor's Edit menu names one entry per kind of edit".
@@ -248,7 +254,7 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
      gain reduction" (GUI), both on what a def says of its controls and its
      outputs.
-7. **Tempo, and recording.** Each comes with its function, and the
+6. **Tempo, and recording.** Each comes with its function, and the
    transport's buttons with it.
    - ⬜ "The tempo and meter maps edited by hand", with "A roll may need its
      tempo and its barlines as parameters".
@@ -257,12 +263,12 @@ partial redraw leaves) is said in the report, not taken as checked.
      controls; the engine's half is "Recording, monitoring and playback
      aligned as one model of the transport's latencies"
      (`crates/clausters-server/PLAN.md`, Future directions).
-8. **What a hand selects in a take.**
+7. **What a hand selects in a take.**
    - ⬜ "Working on one channel of a take".
    - ⬜ `D5`, the spectral selection, then `D6`, the lasso, and `D7`, spectral
      drawing and resynthesis (GUI, "D track"). `D7` is experimental, kept or
      dropped on what it sounds like.
-9. **Waiting on the server.**
+8. **Waiting on the server.**
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
 

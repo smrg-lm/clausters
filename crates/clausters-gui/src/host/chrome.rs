@@ -397,17 +397,19 @@ pub fn bars(placed: &[Placed], p: &Placed, metrics: &Metrics) -> Vec<Shown> {
 /// of a take ([`Element::stack_seen`](super::widget::Element::stack_seen)),
 /// or the pitches of a roll, whose vertical is a window over all of them.
 /// It is what the wheel scrolls over the view's strip, so a view whose
-/// vertical is only zoomed (an amplitude) has none. Of a pane's bodies the
-/// one that rules its vertical shows it.
+/// vertical is only zoomed (an amplitude) has none. Of a pane's bodies, the
+/// one that stacks rows shows its bar whichever is in hand, since the rows
+/// are what is out of sight under an envelope being drawn too, and the
+/// pitches are the ones of the body that rules the vertical.
 fn vertical_bar(placed: &[Placed], p: &Placed) -> Option<Shown> {
     let el = p.widget.kind.as_element()?;
-    if p.pane(placed)
-        .is_some_and(|(owner, index)| !super::layers::child_rules_y(owner, index))
-    {
-        return None;
-    }
     let m = &p.metrics;
     let seen = el.stack_seen(p.rect, p.indent, m).or_else(|| {
+        if p.pane(placed)
+            .is_some_and(|(owner, index)| !super::layers::child_rules_y(owner, index))
+        {
+            return None;
+        }
         let axis = el.on_axis().filter(|axis| axis.wheel_pans_y())?;
         let (body, _) = axis.axis_body(p.rect, p.indent, m)?;
         let (start, len) = axis.editor()?.y_view();

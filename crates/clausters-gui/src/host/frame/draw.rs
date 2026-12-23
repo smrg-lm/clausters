@@ -395,7 +395,7 @@ pub(super) fn draw_editor_overlay(
                         "{time}  {}",
                         ruler::note_readout(f, ruler::tuning_of(nyquist, f_lo))
                     ),
-                    _ => format!("{time}  {} HZ", f.round() as i64),
+                    _ => format!("{time}  {} Hz", f.round() as i64),
                 }
             }
             // A trace: the value at the cursor's height within its row, read

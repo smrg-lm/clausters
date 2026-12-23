@@ -1153,6 +1153,7 @@ pub(super) fn set_lanes(
         .and_then(|w| w.kind.as_element_mut())
         .is_some_and(|el| el.set_lane_scroll(to, &m));
     if moved {
+        host.share_channels(def_id, Some(id));
         out.push(GestureEffect::Redraw(def_id));
     }
 }

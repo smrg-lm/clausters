@@ -702,7 +702,10 @@ code that keeps it lives.
   the channel rows of a take, the pitches of a roll) shows the host's bar at
   its right edge while it holds more than it shows (`chrome::bars`), drawn
   over the view, which gives it no room of its own: a view is as wide with it
-  as without. A vertical that is only zoomed, an amplitude, has none. Across,
+  as without. A vertical that is only zoomed, an amplitude, has none. The rows
+  of a take have theirs under an envelope being drawn too. Fitting a
+  multitrack leaves its last box clear of the bar, since its axis goes on past
+  its contents; a take ends at its last sample. Across,
   the overview is the bar: it scrolls and zooms, and no second one is drawn
   under a window that hides it.
 
@@ -714,6 +717,14 @@ code that keeps it lives.
   lengthens it. A curve over the take (the gain envelope), a
   marker list are read *on* that axis. A shortened take shortens the axis
   even where a curve's points still reach past it.
+- **A step of the vertical zoom leaves what is worked on where it is**: the
+  track held, or the held box's, where it is in view, and else the middle of
+  the view. Zoom to Fit takes back what the steps made, the automation rows'
+  heights included.
+- **The views of one take show the same channels.** Scrolling the channels of
+  the waveform scrolls the spectrogram's, one put in beside the other begins
+  where it stands, and a panel shown or hidden moves neither
+  (`Host::share_channels`).
 - **Zoom to Fit shows what is there, on both axes.** The time from the
   start to the end of what a view holds, its own extent and not that of
   what it shows inside: a multitrack spans its boxes, and a box's take,

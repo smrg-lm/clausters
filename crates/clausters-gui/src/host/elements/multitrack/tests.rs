@@ -4456,6 +4456,51 @@ fn zoom_to_fit_fits_the_tracks_to_the_height_drawn() {
     );
 }
 
+/// **Zoom to Fit takes back what a zoom made of the automation rows**, which
+/// it scales with the tracks: fitted again, the stack is as it was.
+#[test]
+fn zoom_to_fit_takes_back_a_zoom_of_the_automation_rows() {
+    let mut mt = from_props(&props(
+        r##"{"tracks": ["a", "", 100, 1, "b", "", 100, 1],
+            "curves": ["5", "a", "gain", 0.0, 1.0, 40]}"##,
+    ));
+    let m = Metrics::default();
+    mt.seen.set((400.0, 1.0));
+    mt.drawn_h.set(400.0);
+    mt.fit_rows();
+    let heights = |mt: &Multitrack| (mt.tracks[0].height, mt.curves[0].height);
+    let fitted = heights(&mt);
+    Element::zoom_rows(&mut mt, 1.5, &m);
+    assert!(heights(&mt).1 > fitted.1);
+    mt.fit_rows();
+    assert_eq!(heights(&mt), fitted);
+}
+
+/// **A zoom of the rows leaves what is worked on where it is**: the held
+/// track where it is in view, and the middle of the view otherwise.
+#[test]
+fn a_zoom_of_the_rows_holds_the_track_in_hand_or_the_middle() {
+    let mut mt = multitrack();
+    for _ in 0..12 {
+        mt.commanded("add_track").expect("added");
+    }
+    let m = Metrics::default();
+    mt.drawn_h.set(300.0);
+    mt.held_tracks = vec![mt.tracks[7].name.clone()];
+    let of = |mt: &Multitrack| mt.held_row(&m).unwrap() - mt.scroll;
+    mt.scroll = mt.held_row(&m).unwrap() - 220.0;
+    Element::zoom_rows(&mut mt, 1.4, &m);
+    assert!((of(&mt) - 220.0).abs() < 1.0, "{}", of(&mt));
+    // out of view, it is the middle that stays
+    mt.scroll = 0.0;
+    mt.scroll = mt.held_row(&m).unwrap() + 100.0;
+    let whole = |mt: &Multitrack| mt.stack(&m).content_height();
+    let middle = |mt: &Multitrack| (mt.scroll + 150.0) / whole(mt);
+    let was = middle(&mt);
+    Element::zoom_rows(&mut mt, 1.0 / 1.2, &m);
+    assert!((middle(&mt) - was).abs() < 0.01);
+}
+
 /// **A folder that does not sum has no strip**: its header is its mute, its
 /// solo and its fold; a press on it holds it with every track it holds; and
 /// its menu, as every track's, offers the groups a track can go in, the one

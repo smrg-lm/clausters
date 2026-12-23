@@ -953,8 +953,8 @@ fn a_note_axis_names_the_notes_at_its_tuning() {
 #[test]
 fn amp_readout_formats_per_unit() {
     assert_eq!(readout_amp(0.5, RulerY::Norm, 16, 0.01), "+0.50");
-    assert_eq!(readout_amp(0.5, RulerY::Db, 16, 0.01), "-6.0 DB");
-    assert_eq!(readout_amp(0.0, RulerY::Db, 16, 0.01), "-INF DB");
+    assert_eq!(readout_amp(0.5, RulerY::Db, 16, 0.01), "-6.0 dB");
+    assert_eq!(readout_amp(0.0, RulerY::Db, 16, 0.01), "-INF dB");
     assert_eq!(readout_amp(-0.5, RulerY::Bits, 16, 0.01), "-16384");
     assert_eq!(readout_amp(0.5, RulerY::Percent, 16, 0.01), "50%");
     assert_eq!(readout_amp(-0.5, RulerY::Percent, 16, 0.01), "-50%");
@@ -971,7 +971,7 @@ fn amp_readout_refines_with_the_pixel_resolution() {
     assert_eq!(readout_amp(0.5, RulerY::Norm, 16, 0.0), "+0.50");
     assert_eq!(readout_amp(0.5, RulerY::Percent, 16, 0.0), "50%");
     // dB keeps its tenth regardless (its ruler labels whole rungs).
-    assert_eq!(readout_amp(0.5, RulerY::Db, 16, 1e-4), "-6.0 DB");
+    assert_eq!(readout_amp(0.5, RulerY::Db, 16, 1e-4), "-6.0 dB");
 }
 
 #[test]

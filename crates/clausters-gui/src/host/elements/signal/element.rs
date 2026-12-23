@@ -222,6 +222,18 @@ impl Element for SignalElement {
         })
     }
 
+    fn channel_scroll(&self) -> Option<f32> {
+        Some(self.lane_scroll)
+    }
+
+    /// The channels a hand scrolled to stay in view over a window defined
+    /// again, a panel shown beside them or a view of the take put in.
+    fn carry_view(&mut self, from: &dyn Element) {
+        if let Some(scroll) = from.channel_scroll() {
+            self.lane_scroll = scroll;
+        }
+    }
+
     fn set_lane_scroll(&mut self, px: f32, _m: &Metrics) -> bool {
         let px = px.max(0.0);
         let moved = (px - self.lane_scroll).abs() > 0.5;

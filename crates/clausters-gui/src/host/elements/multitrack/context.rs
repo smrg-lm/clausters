@@ -657,10 +657,16 @@ impl Multitrack {
     /// taken back, track and automation row alike.
     pub(super) fn reset_heights(&mut self) {
         self.zoom.clear();
-        self.curve_zoom.clear();
         for track in &mut self.tracks {
             track.height = self.stated.get(&track.name).copied().unwrap_or(LANE_H);
         }
+        self.state_curves();
+        self.scroll = 0.0;
+    }
+
+    /// Every automation row at the height its multitrack states.
+    fn state_curves(&mut self) {
+        self.curve_zoom.clear();
         for curve in &mut self.curves {
             curve.height = self
                 .curve_stated
@@ -668,13 +674,13 @@ impl Multitrack {
                 .copied()
                 .unwrap_or(CURVE_H);
         }
-        self.scroll = 0.0;
     }
 
     /// **The tracks as tall as the height they were last drawn in shares
-    /// out**, between their floor and their ceiling, the curves and the take
-    /// lanes kept as they are: the vertical half of Zoom to Fit, kept as a
-    /// reader's zoom. `false` before the stack was drawn, or with no track.
+    /// out**, between their floor and their ceiling, the automation rows back
+    /// at the height the multitrack states (a zoom had scaled them with the
+    /// tracks) and the take lanes as they are: the vertical half of Zoom to
+    /// Fit, kept as a reader's zoom. `false` before the stack was drawn, or with no track.
     pub(super) fn fit_heights(&mut self) -> bool {
         let (seen, scale) = self.seen.get();
         let shown: Vec<usize> = (0..self.tracks.len())
@@ -683,6 +689,7 @@ impl Multitrack {
         if seen <= 0.0 || shown.is_empty() {
             return false;
         }
+        self.state_curves();
         let m = Metrics {
             ui_scale: scale,
             ..Metrics::default()

@@ -351,6 +351,7 @@ impl Host {
         self.sync_lists();
         self.sync_subscriptions();
         self.sync_timeline_groups(redefined.then_some(window));
+        self.share_channels(window, None);
         self.sync_times(effects);
         self.settle_dialog(window, effects);
         // a window whose menu the dock's bar shows: the bar shows it as the

@@ -756,13 +756,25 @@ impl Element for Multitrack {
         })
     }
 
-    /// The rows seen at the top stay there.
+    /// **What is being worked on stays where it is**: the track held, or the
+    /// track of the box held, where it is in view, and otherwise the middle
+    /// of the view.
     fn zoom_rows(&mut self, factor: f32, m: &Metrics) -> bool {
+        let seen = self.drawn_h.get();
         let was = self.stack(m).content_height();
+        let held = self.held_row(m).filter(|at| {
+            let at = at - self.scroll;
+            (0.0..=seen).contains(&at)
+        });
+        let anchor = held.unwrap_or(self.scroll + seen * 0.5);
         self.scale_rows(factor);
         let now = self.stack(m).content_height();
-        let over = (now / m.ui_scale - self.drawn_h.get()).max(0.0);
-        self.scroll = (self.scroll * now / was.max(1.0)).clamp(0.0, over);
+        let to = match held {
+            Some(_) => self.held_row(m).unwrap_or(anchor),
+            None => anchor * now / was.max(1.0),
+        };
+        let over = (now / m.ui_scale - seen).max(0.0);
+        self.scroll = (self.scroll + to - anchor).clamp(0.0, over);
         true
     }
 

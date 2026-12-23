@@ -215,6 +215,28 @@ impl Multitrack {
         self.scroll * m.ui_scale
     }
 
+    /// **How far down the stack the middle of the row in hand is**, logical:
+    /// the first track held, else the first held box's. `None` with nothing
+    /// held, or held inside a folded folder.
+    pub(super) fn held_row(&self, m: &Metrics) -> Option<f32> {
+        let of_box = || {
+            let clip = self.selected.first().and_then(|&i| self.clips.get(i))?;
+            Some(clip.track.as_str())
+        };
+        let name = self
+            .held_tracks
+            .first()
+            .map(String::as_str)
+            .or_else(of_box)?;
+        let i = self.tracks.iter().position(|t| t.name == name)?;
+        let whole = Rect::new(0.0, 0.0, 1.0, self.stack(m).content_height());
+        let row = *self
+            .stack(m)
+            .track_rects(whole, 0.0, self.tracks.len())
+            .get(i)?;
+        (row.h > 0.0).then_some((row.y + row.h * 0.5) / m.ui_scale)
+    }
+
     /// Where each **track** lands, by track index.
     pub(super) fn track_rects(&self, rect: Rect, m: &Metrics) -> Vec<Rect> {
         self.stack(m)

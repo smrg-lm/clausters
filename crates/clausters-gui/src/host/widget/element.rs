@@ -1952,6 +1952,15 @@ pub trait Element: fmt::Debug {
         false
     }
 
+    /// **How far down its channels a view of a take stands**, in pixels: one
+    /// place for every view of the take on one axis, so a waveform over its
+    /// spectrogram shows the same channels in both
+    /// ([`Host::share_channels`](crate::host::Host)). `None` for an element
+    /// whose rows are no channels.
+    fn channel_scroll(&self) -> Option<f32> {
+        None
+    }
+
     /// **The stack of rows [`set_lane_scroll`](Element::set_lane_scroll)
     /// scrolls**, as the bar the host draws over it needs it: the rectangle
     /// the rows are seen through, how tall they are against how much of them

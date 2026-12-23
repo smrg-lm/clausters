@@ -296,8 +296,8 @@ pub const WINDOW: &[Verb] = &[
     // tracks' heights, an amplitude, the pitches)
     verb("zoom_time_in", &["Ctrl++", "Ctrl+="], "Zoom in"),
     verb("zoom_time_out", &["Ctrl+-"], "Zoom out"),
-    verb("zoom_height_in", &["Alt++", "Alt+="], "Zoom in vertically"),
-    verb("zoom_height_out", &["Alt+-"], "Zoom out vertically"),
+    verb("zoom_height_in", &["Alt++", "Alt+="], "Vertical zoom in"),
+    verb("zoom_height_out", &["Alt+-"], "Vertical zoom out"),
     verb("play", &["Space"], "Play or stop"),
     // **the transport's two buttons**: play or pause where it stands, and
     // stop, which goes back to the position cursor
