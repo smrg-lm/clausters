@@ -678,6 +678,41 @@ fn a_note_written_after_a_gap_is_what_is_selected() {
     assert_eq!(written(&editor).pitches()[0].octave, octave + 1);
 }
 
+/// **A rest the page made up is in its measure**: with it alone selected the
+/// verbs asked of measures act there, and one that opens measures before it
+/// lets it go, since it is named by a number another bar has now.
+#[test]
+fn a_rest_the_page_made_up_says_its_measure() {
+    let open = |edit: &str| {
+        let mut editor = ScoreEditor::new(holding((1..=7).map(note).collect()), 1);
+        editor.window(IDS, Chrome::default());
+        editor.selection = vec!["pad-1-1-2-96".into()];
+        let mut out = Outcome::default();
+        let why = editor.perform(&json!({"action": "measures", "edit": edit}), &mut out);
+        assert_eq!(why, None, "{edit}");
+        assert_eq!(out.record.expect("an entry").label, "insert measures");
+        assert!(editor.selection.is_empty());
+        let held = editor.held();
+        let sheet = held.sheet().unwrap();
+        let at = |id| {
+            sheet
+                .grid
+                .position(verbs::locate(sheet, id).unwrap().onset)
+                .0
+                + 1
+        };
+        let items = &sheet.staves[0].voices[0].items;
+        let sounding: Vec<usize> = items
+            .iter()
+            .filter(|item| item.sounds())
+            .map(|item| at(item.id()))
+            .collect();
+        (clausters_notation::measure_count(sheet), sounding[6])
+    };
+    assert_eq!(open("insert_after"), (3, 2), "a measure past the second");
+    assert_eq!(open("insert_before"), (3, 3), "the second is the third now");
+}
+
 /// The last rest of a page may be the page's own, completing a voice that
 /// ends before its bar does: a press on it writes there.
 #[test]

@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **Insert After refuses the rest that completes a bar**
-  *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **The spectrogram of a cut shows what was cut**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A page over a sequence depends on the order of its edits**

@@ -7244,3 +7244,17 @@ spectrogram's settings or a roll's display were remade in each window.
   for when it plays nothing. A script's edit that has a strip made again on
   other buses has the window drawn again, as a hand's does. Tested in
   `crates/clausters-app-engine/tests/multitrack.rs`.
+
+- ✅ **Insert After refuses the rest that completes a bar** *(2026-12-23,
+  exploring the applications without a screen)*. With the rest that fills a
+  bar selected on the page, Measures > Insert After says "select a note
+  first", though the status line names its measure; a rest a hand wrote works.
+  Steps (scene `notes`): `window 1049789`, `click 497 183`, `click 380 16`,
+  `click 390 84`. Cause: that rest is the emitter's and has no id, so the
+  scope is empty (`src/score/editor.rs:1796`) and `src/score/verbs.rs:606`
+  refuses. A programming error. Missing test: `src/score/editor/tests.rs`,
+  with such a rest selected the measure verbs act on its measure.
+  **Fixed 2026-12-23:** a rest that completes a voice says its measure
+  (`element_place`), and the verbs asked of measures read it beside the
+  measures selected as themselves; an edit that renumbers the measures lets go
+  of it as it does of those. Tested in `src/score/editor/tests.rs`.

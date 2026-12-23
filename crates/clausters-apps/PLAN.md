@@ -4164,16 +4164,6 @@ finished work, where a pending item reads as done.
   read again after each edit of its own, as `docs/app-behavior.md` says; that
   other bars may be written differently as one types is accepted.
 
-- ⬜ **Insert After refuses the rest that completes a bar** *(2026-12-23,
-  exploring the applications without a screen)*. With the rest that fills a
-  bar selected on the page, Measures > Insert After says "select a note
-  first", though the status line names its measure; a rest a hand wrote works.
-  Steps (scene `notes`): `window 1049789`, `click 497 183`, `click 380 16`,
-  `click 390 84`. Cause: that rest is the emitter's and has no id, so the
-  scope is empty (`src/score/editor.rs:1796`) and `src/score/verbs.rs:606`
-  refuses. A programming error. Missing test: `src/score/editor/tests.rs`,
-  with such a rest selected the measure verbs act on its measure.
-
 - ⬜ **A gain curve refuses two points at one time** *(2026-12-23, exploring
   the applications without a screen)*. A point dragged past its neighbor stops
   at it and, let go, jumps back with "envelope times must increase and shapes

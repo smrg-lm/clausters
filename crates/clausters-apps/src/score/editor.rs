@@ -1315,11 +1315,28 @@ impl ScoreEditor {
             .collect()
     }
 
+    /// **Every measure the selection says by its number**: the ones selected as
+    /// themselves, and the measure of each rest that completes a voice, which
+    /// is no item of the score and says where it stands.
+    fn measures_numbered(&self) -> Vec<(usize, Option<usize>)> {
+        let mut named = self.measures_named();
+        let held = self.held();
+        if let Some(sheet) = held.sheet() {
+            let rests = self.selection.iter().filter(|id| item_id(id).is_none());
+            named.extend(
+                rests
+                    .filter_map(|id| element_place(sheet, id))
+                    .map(|(staff, _, at)| (sheet.grid.position(at).0 + 1, Some(staff + 1))),
+            );
+        }
+        named
+    }
+
     /// **The selection let go where it names measures**, as an edit that opens
     /// or takes out measures leaves it: a measure is named by its number, and
     /// the numbers name other bars now. Answers whether it named any.
     fn let_go_measures(&mut self) -> bool {
-        if self.measures_named().is_empty() {
+        if self.measures_numbered().is_empty() {
             return false;
         }
         self.selection.clear();
@@ -1331,7 +1348,11 @@ impl ScoreEditor {
     /// read them: the first and the last, and the staves they were pressed
     /// on. `None` when no measure is selected as itself.
     fn measures(&self) -> Option<verbs::Measures> {
-        let named = self.measures_named();
+        Self::spanned(&self.measures_named())
+    }
+
+    /// The first and the last of the measures `named`, and their staves.
+    fn spanned(named: &[(usize, Option<usize>)]) -> Option<verbs::Measures> {
         let first = named.iter().map(|(m, _)| *m).min()?;
         let last = named.iter().map(|(m, _)| *m).max()?;
         let mut staves: Vec<usize> = named.iter().filter_map(|(_, s)| s.map(|s| s - 1)).collect();
@@ -1799,7 +1820,7 @@ impl ScoreEditor {
                 // attached to.
                 let mut items = self.items();
                 let mut scope = verbs::Scope {
-                    measures: self.measures(),
+                    measures: Self::spanned(&self.measures_numbered()),
                     pitches: self.chord_pitches(),
                 };
                 // in note entry measures are added at the cursor's, as a
