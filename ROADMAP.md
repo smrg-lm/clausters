@@ -289,6 +289,28 @@ Each is owned by its plan:
   plugin's", on its question; and the server plan's Future direction "A UGen
   over the stretch tiers", on a use.
 
+- ⬜ **The widgets the field's editors have and the applications lack**
+  *(`crates/clausters-gui/PLAN.md` and `crates/clausters-apps/PLAN.md`,
+  Future directions)*. Each is an entry of its own with what it has to
+  settle. In this order, by what each one gives the next:
+  - **time**: the GUI's "A time field: a `number` that is written in the
+    ruler's unit", then the applications' "A clock, and the selection's
+    start, end and length" and "The markers as a list";
+  - **navigation**: the GUI's "An overview of the whole time axis" and
+    "Scroll bars and zoom controls on the time views", designed together;
+  - **the hand's missing choices**: "The grid chosen from the toolbar", "A
+    fade's shape chosen by hand" and the GUI's "A fader's law and its scale
+    in decibels";
+  - **panels**: "The history as a list", "A list of the tracks, and tracks
+    hidden", "A file heard before it is added" and "Notes written on a
+    track";
+  - **effects**: the GUI's "An equalizer's curve, edited by its points" and
+    "A meter of gain reduction", both on what a def says of its controls;
+  - **waiting on something else**: "Scrub and shuttle", on the server's "A
+    play that runs backwards". The tempo and meter rows, and the transport's
+    record, punch and metronome, come with their functions, in the
+    multitrack's open entries above.
+
 - ⬜ **A lane takes its notes whole** *(`crates/clausters-apps/PLAN.md`, Found
   by use)*. Not scheduled: it waits on a sequence of thousands of notes edited
   by hand while something else needs the time.
@@ -371,9 +393,8 @@ Named, not enumerated: each is written where it belongs and is read there.
   editor's editing rules as modules; what a score editor's hand expects and
   this one has not; dynamics as a model of the instrument and of hearing; a
   glissando that arrives without a new attack; a window's settings saved with
-  its file; a script's own section of preferences; the grid chosen from the
-  toolbar; a plot of notes or of a symbolic score as a view, not an
-  editor). Every one of them carries its
+  its file; a script's own section of preferences; a plot of notes or of a
+  symbolic score as a view, not an editor). Every one of them carries its
   own checkbox in its own plan.
 
 ## Ports

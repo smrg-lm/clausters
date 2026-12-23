@@ -1470,6 +1470,68 @@ holds what is open.
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
 
+- ⬜ **An overview of the whole time axis** *(found 2026-12-14, comparing the
+  applications with the field's editors)*. A strip that draws everything in
+  small (a take's peaks; the multitrack's boxes, a thin row per track in its
+  color) with a rectangle over the span in view: dragging it scrolls,
+  dragging an edge zooms, a click outside it goes there. Only the `piano`
+  has one, over its pitches (`src/host/elements/keys.rs`); the time views
+  have none, so nothing says how much there is on either side of the view.
+  The rectangle and its gestures are the `piano`'s, extended to the time axis
+  that a `link` shares, never written beside it. To settle: whether it is an
+  element the document places, as the `timeruler` is, or a part of the views;
+  and where each application shows it and which verb hides it.
+
+- ⬜ **Scroll bars and zoom controls on the time views** *(found
+  2026-12-14)*. The `waveform`, the `spectrogram`, the roll and the
+  `multitrack` move by the wheel, a drag and two keys (`R`, `Shift+R`), and
+  nothing drawn shows where the view stands or can be held to move it. The
+  bar is the host's one bar (`graphics::controls::ScrollBar`,
+  `docs/app-behavior.md`), over the shared axis below and over the stack of
+  tracks at the side. Beside it, zooming in and out as verbs with a key and a
+  button on each axis, which no view has. To settle: whether a window with
+  the overview above still shows the horizontal bar, and whether zooms are
+  kept by name.
+
+- ⬜ **A time field: a `number` that is written in the ruler's unit** *(found
+  2026-12-14)*. A time is typed as decimal seconds in the inspector and as
+  seconds or minutes and seconds in a marker's card
+  (`crates/clausters-apps/src/ruler/card.rs`), while the ruler counts bars
+  and beats, seconds, samples or timecode. The field wanted shows and reads
+  a time in the unit of its window's ruler, each segment (bar, beat; hours,
+  minutes, seconds, frames) typed, dragged or turned with the wheel by
+  itself. It is a format of the `number`, not another element, and its rule
+  is the ruler's, in `clausters-core`; the cards' own reading is replaced by
+  it in the same change. To settle: how a length is written in bars and
+  beats under a tempo that changes, since it depends on where it starts.
+
+- ⬜ **A fader's law and its scale in decibels** *(found 2026-12-14)*. The
+  mixer's fader is a vertical `slider` even over linear gain, which leaves
+  the low levels a sliver at the foot, and it has no scale beside it. What it needs is a
+  fader's `warp` on the `slider` (its curve in `clausters-core`, silence at
+  the foot, the most room around unity), the meter's decibel ladder
+  (`graphics::meters::ladder`) drawn by the same law, unity marked, and a
+  reading in decibels that can be typed. To settle: the law's breakpoints,
+  taken from the field's standards, and whether the header's dial and a
+  send's level follow it.
+
+- ⬜ **An equalizer's curve, edited by its points** *(found 2026-12-14)*. The
+  response of an equalizer over the frequency axis, a point per band
+  (frequency across, gain up, the wheel for the width), with the live
+  spectrum behind it. The effects panel shows an equalizer as any effect, a
+  control per row. It is a composition of what exists: the `spectrum`'s
+  frequency axis and the `bpf`'s points. To settle: how a def says which of
+  its controls are a band's frequency, gain and width, for both def families
+  and a plugin alike, and where the response is computed (`clausters-core`,
+  from the bands).
+
+- ⬜ **A meter of gain reduction** *(found 2026-12-14)*. How many decibels a
+  compressor takes away, as a bar that comes down from the top beside the
+  level. It is the `meter` reading a control bus and drawn from above, not
+  another element. To settle: how an effect says what it reduces (nothing
+  names such an output today, in a def or in a plugin), and which bus
+  carries it.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

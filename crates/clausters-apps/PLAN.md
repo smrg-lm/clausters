@@ -3910,6 +3910,75 @@ holds what is open.
   clients at once, with the plotting tour's notes step and the verbs
   chapter.
 
+- ⬜ **A clock, and the selection's start, end and length** *(found
+  2026-12-14, comparing the applications with the field's editors)*. The
+  multitrack's clock is a label in seconds whatever the ruler counts
+  (`MultitrackEditor::clock`), and the audio editor has none. No window says
+  where its selection starts, ends or how long it is. Wanted in the
+  multitrack and in the audio editor, and in the roll where it applies: the
+  play cursor in the ruler's unit, and the three figures of the selection,
+  each one typed over to put the cursor or an edge there; in the
+  multitrack, the tempo and the meter at the cursor beside them. **Waits
+  on** the GUI plan's "A time field: a `number` that is written in the
+  ruler's unit". To settle: the toolbar or the status bar, a second clock in
+  another unit, and the verbs both clients call (the cursor and the
+  selection have theirs already).
+
+- ⬜ **A fade's shape chosen by hand** *(found 2026-12-14)*. A `Fade` has a
+  shape and a curvature, a script writes both, and a hand changes only the
+  length. Wanted: the shape in the menu over a fade and in the inspector,
+  the curvature bent on the fade itself as a curve's segment is, and an
+  editor of a crossfade that shows both sides over their waveforms and plays
+  the crossing. The first two are fields of an edit that exists; the editor
+  needs a design: a dialog or a panel, whether it is a view of the two boxes
+  or a copy until accepted, and shapes kept by name.
+
+- ⬜ **The markers as a list** *(found 2026-12-14)*. Markers are seen and
+  edited on the ruler alone; the multitrack's Arrange panel lists the
+  sections, the snapshots and the take lanes, and not them. A `table` of
+  number, name, time and color in the multitrack and in the audio editor:
+  a click puts the cursor there, a name and a time are edited in the row,
+  and the ones chosen are removed together. One component for both
+  applications, over the marker verbs there are.
+
+- ⬜ **The history as a list** *(found 2026-12-14)*. Every entry of a
+  document's history has a label and no window shows them, so going back ten
+  steps is ten undos. A panel of the entries with the current one marked,
+  where a click goes to that state, in every application. To settle: the
+  verb that goes to an entry in one step (one turn, one picture, sounding
+  once), and what the list shows where two windows share a history or the
+  undo order covers several documents. Keeping the history past a close is
+  "Application crash recovery and persistent undo", which this does not wait
+  for.
+
+- ⬜ **A list of the tracks, and tracks hidden** *(found 2026-12-14)*. A
+  group or a folder folds; no track can be hidden by itself, and a long
+  multitrack has no index. A panel with the tracks as a tree (the `table`
+  draws one): name, kind, color and whether it is shown, where a track is
+  held, reordered and gone to. To settle first: whether hiding is the
+  window's or the document's, whether it hides the row, the mixer's strip or
+  each by itself, that a hidden track still sounds and how the window says
+  so, and whether what is shown is kept by name.
+
+- ⬜ **A file heard before it is added** *(found 2026-12-14)*. The file
+  dialog lists files as any program's does, with nothing about their sound,
+  and one is heard only once it is in the multitrack. Wanted: the length, the sample
+  rate and the channels of the file chosen, and a play and a stop for it at
+  a level of its own, outside the multitrack's transport and history. To
+  settle: which engine plays it where a dialog has no application behind
+  it, and whether it can follow the multitrack's tempo.
+
+- ⬜ **Scrub and shuttle** *(found 2026-12-14)*. The sound heard at the
+  speed and in the direction of a drag, to find a place by ear, and a speed
+  held. **Waits on** the server plan's "A play that runs backwards", whose
+  mapping it is with a direction that changes while it plays. To settle: the
+  gesture (a tool, or a modifier on the ruler) and its verb.
+
+- ⬜ **Notes written on a track** *(found 2026-12-14)*. A free text per
+  track, saved with the multitrack and edited in the inspector or in its
+  strip. `Track` has no field for it, so it starts in the document crate and
+  reaches both clients.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
