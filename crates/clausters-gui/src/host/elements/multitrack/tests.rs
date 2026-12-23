@@ -826,10 +826,6 @@ fn a_track_is_zoomed_by_its_bottom_edge_and_keeps_it() {
         "the zoom outlived the payload"
     );
     assert_eq!(mt.tracks[0].shown(), "Noise", "and the payload landed");
-
-    // A row that is gone takes its height with it.
-    assert!(mt.set("tracks", &serde_json::json!(["tone", "", 100, 1])));
-    assert!(mt.zoom.is_empty());
 }
 
 /// **A row's height is logical**, as `h` is: a window at a scale of 2 draws a
@@ -5397,4 +5393,31 @@ fn a_track_made_outside_the_view_is_scrolled_to() {
     again.revealed = vec![mt.tracks[0].name.clone(), "gone".into()];
     again.carry_view(&mt);
     assert!(seen(&again, 0), "{}", again.scroll);
+}
+
+/// **A track taken out and put back is as tall as it was left**: an undo
+/// brings it back under its name, also through a window composed again in
+/// between.
+#[test]
+fn a_track_put_back_keeps_its_height() {
+    let mut mt = from_props(&props(r#"{"tracks": [], "clips": []}"#));
+    let say = |mt: &mut Multitrack, tracks: &[&str]| {
+        let rows = tracks.iter().map(|t| format!(r#""{t}", "", 100, 1"#));
+        let rows = rows.collect::<Vec<_>>().join(", ");
+        assert!(mt.set("tracks", &Value::from(format!("[{rows}]"))));
+    };
+    let height = |mt: &Multitrack, name: &str| {
+        let track = mt.tracks.iter().find(|t| t.name == name);
+        track.expect("a track").height
+    };
+    say(&mut mt, &["a", "b"]);
+    mt.size_track(1, 37.0);
+    say(&mut mt, &["a"]);
+    say(&mut mt, &["a", "b"]);
+    assert_eq!((height(&mt, "a"), height(&mt, "b")), (100.0, 37.0));
+    say(&mut mt, &["a"]);
+    let mut again = from_props(&props(r#"{"tracks": [], "clips": []}"#));
+    again.carry_view(&mt);
+    say(&mut again, &["a", "b"]);
+    assert_eq!(height(&again, "b"), 37.0);
 }

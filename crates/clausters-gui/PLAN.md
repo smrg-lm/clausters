@@ -1577,15 +1577,16 @@ finished work, where a pending item reads as done.
   there; and how a sequence says that a note was left loose by hand, so that
   the page made from it again does not group it.
 
-- ⬜ **A track brought back by an undo has lost its height** *(2026-12-23,
-  exploring the applications without a screen)*. Made shorter, deleted and
-  undone, it comes back at the default height. Steps (scene `multitrack`):
-  `drag 120 420 120 370`, `click 120 340`, `key Delete`, `key z ctrl`. Cause:
-  `zoom_rows` (`src/host/elements/multitrack/rows.rs:364`) drops the height of
-  a row that is gone. A design error, against `docs/app-behavior.md` (a row
-  stays as tall as the reader left it). Missing test:
-  `src/host/elements/multitrack/tests.rs`, a track taken out and put back
-  keeps its height.
+- ⬜ **The track heights of one file are kept for the next one opened**
+  *(2026-12-23, read in the code while fixing a track's height after an undo;
+  not reproduced in a window yet)*. Another multitrack opened in the same
+  window keeps the widget, and `carry_view`
+  (`src/host/elements/multitrack/mod.rs`) hands over the heights by track id,
+  the scroll and the folds a hand left, while two files number their tracks
+  alike. So a track made short in one would open short in the other. A design
+  error: the view does not know that what it draws is another document. Missing
+  test: the host's, a second file opened in a window whose first had a track
+  sized by hand opens at the heights it states.
 
 - ⬜ **Two labels of a ruler overlap at the end of a row** *(2026-12-23,
   exploring the applications without a screen)*. With both views of a take

@@ -350,6 +350,9 @@ impl Multitrack {
     /// prop has always had one -- so a fader moved or a track added would
     /// otherwise take a reader's vertical zoom away with it. The same rule the
     /// scroll and the box selection follow, applied where the payload lands.
+    ///
+    /// **A row that is gone keeps its height here**: an undo brings it back
+    /// under its name, as tall as it was left.
     pub(super) fn zoom_rows(&mut self) {
         for track in &mut self.tracks {
             if let Some(h) = self.zoom.get(&track.name) {
@@ -361,12 +364,6 @@ impl Multitrack {
                 curve.height = *h;
             }
         }
-        // A row that is gone takes its height with it, the way every other
-        // table here is pruned by what the multitrack now holds.
-        self.zoom
-            .retain(|name, _| self.tracks.iter().any(|l| &l.name == name));
-        self.curve_zoom
-            .retain(|name, _| self.curves.iter().any(|c| &c.name == name));
     }
 
     /// **A scroll that cannot lose the stack**: clamped to what there is below

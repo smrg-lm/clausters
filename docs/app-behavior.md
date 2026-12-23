@@ -941,7 +941,8 @@ code that keeps it lives.
   resolved at the window's scale only where a picture or a hit test reads them
   (`Multitrack::stack`, the roll's automation rows), so a track is as tall
   beside its header at every density, and a hand's drag is made logical before
-  it changes one.
+  it changes one. A row taken out keeps the height a hand gave it, so an
+  undo brings it back as tall as it was.
 - **A box's rows are its view's rows, with no scroll.** A box of samples lays
   its channels out by the audio editor's own layout (`Lanes::placed`): the
   view's folds and strips, an open row never thinner than one control, and no

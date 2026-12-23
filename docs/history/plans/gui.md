@@ -14385,3 +14385,16 @@ module of its own.
   split, else every other part's in proportion. The test found one more: a
   panel that stood beside a column came back beside one panel of it, and it now
   stands beside the column whole (`split_across`).
+
+- ✅ **A track brought back by an undo has lost its height** *(2026-12-23,
+  exploring the applications without a screen)*. Made shorter, deleted and
+  undone, it comes back at the default height. Steps (scene `multitrack`):
+  `drag 120 420 120 370`, `click 120 340`, `key Delete`, `key z ctrl`. Cause:
+  `zoom_rows` (`src/host/elements/multitrack/rows.rs:364`) drops the height of
+  a row that is gone. A design error, against `docs/app-behavior.md` (a row
+  stays as tall as the reader left it). Missing test:
+  `src/host/elements/multitrack/tests.rs`, a track taken out and put back
+  keeps its height.
+  **Fixed 2026-12-23:** a row that is gone keeps its height in the view's table
+  (`zoom_rows`), so the track is as tall as it was left when it comes back
+  under its id.
