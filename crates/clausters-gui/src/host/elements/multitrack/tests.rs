@@ -1261,12 +1261,15 @@ fn the_headers_automation_toggle_reports_the_tracks() {
     );
 }
 
+/// A region as the document writes one, a second of source 1.
+const REGION: &str = r#"{"id": 9, "position": 0.0, "length": 1.0, "content": {"kind": "window", "window": {"source": {"source": 1}, "start": 0.0, "duration": 1.0}}}"#;
+
 /// A block of regions on the clipboard, `rows` tracks tall, copied from track
 /// `from`: what the owner puts there for a copy of boxes.
 fn regions_block(rows: &[usize], from: usize) -> crate::host::clipboard::Clip {
     let rows: Vec<String> = rows
         .iter()
-        .map(|track| format!(r#"{{"track": {track}, "regions": []}}"#))
+        .map(|track| format!(r#"{{"track": {track}, "regions": [{REGION}]}}"#))
         .collect();
     let doc = format!(
         r#"{{"content": {{"kind": "regions", "rows": [{}], "from": {from}, "origin": "here"}}}}"#,

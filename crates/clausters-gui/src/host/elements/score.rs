@@ -30,12 +30,14 @@ use serde_json::{Map, Value};
 use clausters_core::wire::osc::OscType;
 
 use super::in_place::InPlace;
+use crate::host::actions;
 use crate::host::graphics::score::{Entry, ScoreColors, ScoreData, ScoreDrag, TextEditing};
 use crate::host::keymap::Verb;
 use crate::host::pointer::Pointer;
 use crate::host::widget::element::{Claim, Ctx, Element, Events, Input, KeyInput, Needs};
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse;
+use clausters_editing::verbs::PasteTarget;
 use clausters_gui_draw::draw::Draw;
 use clausters_notation::Part;
 
@@ -571,27 +573,16 @@ impl Element for Score {
     /// an item is drawn with is not all it is. **A paste hands it the passage
     /// the clipboard holds**, and the owner says where it goes.
     fn verb(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
-        use clausters_document::clipboard::Content;
         let word = |word: &str| OscType::String(word.into());
         match verb {
             Verb::Copy => Some(Events::message(vec![word("copy")])),
             Verb::Cut => Some(Events::message(vec![word("cut")])),
             Verb::Paste => {
-                let Some(doc) = input.clipboard.doc() else {
-                    return Some(Events::refused("paste", "the clipboard is empty"));
-                };
-                Some(match &doc.content {
-                    Content::Score { .. } => {
-                        Events::message(vec![word("paste"), OscType::String(doc.to_json())])
-                    }
-                    _ => Events::refused(
-                        "paste",
-                        &format!(
-                            "the clipboard holds {}, not a passage of a score",
-                            doc.kind()
-                        ),
-                    ),
-                })
+                if let Some(why) = actions::unfit(PasteTarget::Score, false, input.clipboard) {
+                    return Some(Events::refused("paste", &why));
+                }
+                let doc = input.clipboard.doc()?.to_json();
+                Some(Events::message(vec![word("paste"), OscType::String(doc)]))
             }
             _ => None,
         }

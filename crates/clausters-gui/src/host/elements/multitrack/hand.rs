@@ -10,6 +10,8 @@
 //! interaction vocabulary is provisional".
 
 use super::*;
+use crate::host::actions;
+use clausters_editing::verbs::PasteTarget;
 
 /// **What the hand took at the press, kept until it lets go.**
 ///
@@ -1202,20 +1204,15 @@ impl Multitrack {
             }
             Verb::Paste | Verb::Mix => {
                 use clausters_document::clipboard::Content;
-                let Some(doc) = input.clipboard.doc() else {
-                    return Some(Events::refused("paste", "the clipboard is empty"));
-                };
+                if let Some(why) = actions::unfit(PasteTarget::Regions, false, input.clipboard) {
+                    return Some(Events::refused("paste", &why));
+                }
+                let doc = input.clipboard.doc()?;
                 let Content::Regions {
                     rows, from, curves, ..
                 } = &doc.content
                 else {
-                    return Some(Events::refused(
-                        "paste",
-                        &format!(
-                            "the clipboard holds {}, not boxes of a multitrack",
-                            doc.kind()
-                        ),
-                    ));
+                    return None;
                 };
                 // **At the cursor**, keeping the block's own shape: its
                 // earliest box lands there and the rest keep their distances,

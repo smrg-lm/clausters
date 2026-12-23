@@ -50,7 +50,7 @@
 
 use serde_json::{Map, Value, json};
 
-use clausters_editing::verbs::{self, ActionState, ActionTarget, Verb};
+use clausters_editing::verbs::{self, ActionState, ActionTarget, PasteTarget, Verb};
 
 use crate::forms::{self, FileType};
 
@@ -941,6 +941,12 @@ pub(crate) fn grid_actions(
                     state.refuse_absent("this window has no file of its own");
                 }
                 "save" | "save_as" if !saves => state.refuse("this window writes no file"),
+                "paste" => {
+                    state.paste = Some(match app {
+                        App::Notes => PasteTarget::Notes,
+                        _ => PasteTarget::Regions,
+                    });
+                }
                 _ => {}
             }
             (verb.name, state)
@@ -1246,6 +1252,19 @@ pub(crate) mod tests {
                 "Help"
             ]
         );
+    }
+
+    /// **A paste says what lands in the window**, which the host reads the
+    /// clipboard against: boxes in a multitrack, notes in a roll.
+    #[test]
+    fn a_paste_over_a_grid_says_what_it_takes() {
+        for (app, target) in [
+            (App::Multitrack, PasteTarget::Regions),
+            (App::Notes, PasteTarget::Notes),
+        ] {
+            let actions = grid_actions(app, true, true, true, true, &|_| None);
+            assert_eq!(actions["paste"].paste, Some(target));
+        }
     }
 
     /// **The look ends every View menu**, after a separator: a take's

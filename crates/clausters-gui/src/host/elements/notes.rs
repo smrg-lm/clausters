@@ -26,6 +26,7 @@
 //! the step cursor that used to live in two maps on the native front.
 
 use clausters_core::wire::osc::OscType;
+use clausters_editing::verbs::PasteTarget;
 use serde_json::{Map, Value};
 
 use crate::host::graphics::pianoroll::{self, Pitches};
@@ -299,6 +300,7 @@ const VOICE_TINTS: [[f32; 4]; 3] = [
 mod curves;
 mod picture;
 mod props;
+pub(crate) use props::clipboard_notes;
 use props::*;
 
 /// What a held press on a roll is doing. Each carries the **press-time data**
@@ -1907,7 +1909,11 @@ impl Element for Notes {
             // A paste that adds is a paste here: pasted notes are laid over
             // what is there either way.
             Verb::Paste | Verb::Mix => {
-                let block = clipboard_notes(&input.clipboard.text())?;
+                let Some(block) = clipboard_notes(input.clipboard) else {
+                    let why =
+                        crate::host::actions::unfit(PasteTarget::Notes, false, input.clipboard);
+                    return Some(Events::refused("paste", &why?));
+                };
                 // **At the cursor**: what is pasted starts where the window's
                 // cursor is, playing or not -- a paste has no pointer, and the
                 // cursor is the one position the window keeps.

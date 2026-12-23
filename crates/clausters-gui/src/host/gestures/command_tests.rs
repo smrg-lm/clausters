@@ -730,6 +730,35 @@ fn a_paste_is_read_against_the_clipboard_and_its_destination() {
     assert!(!enabled(&host, "paste").enabled, "text is not samples");
 }
 
+/// **A paste is offered where what the clipboard holds lands**: boxes in a
+/// multitrack, notes in a roll and a passage on a page, each refused with
+/// what it holds instead, and with an empty clipboard everywhere.
+#[test]
+fn a_paste_is_offered_only_where_the_clipboard_lands() {
+    use clausters_document::clipboard::Clipboard;
+    let regions = Clipboard::parse(
+        r#"{"content": {"kind": "regions", "rows": [{"track": 0, "regions": [
+            {"id": 9, "position": 0.0, "length": 1.0, "content": {"kind": "window", "window": {"source": {"source": 1}, "start": 0.0, "duration": 1.0}}}]}]}}"#,
+    );
+    assert_eq!(regions.kind(), "regions");
+    let notes = Clipboard::text("[0.0, 1.0, 60.0, 90.0, 0.0]");
+    for (kind, fits) in [("regions", 0), ("notes", 1), ("score", 9)] {
+        let mut host = host_from(r#"{"type":"window","children":[]}"#);
+        let mut paste = reading("command");
+        paste["paste"] = serde_json::json!({ "kind": kind });
+        publish_actions(&mut host, serde_json::json!({ "paste": paste }));
+        let enabled =
+            |host: &Host, name: &str| host.action_state(1, name, &host.clipboard).unwrap();
+        let empty = enabled(&host, "paste");
+        assert_eq!(empty.reason.as_deref(), Some("the clipboard is empty"));
+        for (i, held) in [&regions, &notes].into_iter().enumerate() {
+            host.clipboard.put(held.clone(), Vec::new());
+            let state = enabled(&host, "paste");
+            assert_eq!(state.enabled, i == fits, "{kind}: {state:?}");
+        }
+    }
+}
+
 /// **A paste refused for what the clipboard holds says so**: text another
 /// program copied over a take is not pasted, and the status line says why
 /// rather than leaving a key that did nothing.

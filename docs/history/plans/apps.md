@@ -7386,3 +7386,18 @@ spectrogram's settings or a roll's display were remade in each window.
   **Fixed 2026-12-23:** the release of a double click off the ruler does what
   Select all does (`release_inner`, `src/host/gestures/drag.rs`), over a take
   in any view. Tested in `gestures/tests/pane.rs`.
+
+- ✅ **Paste is offered with nothing to paste** *(2026-12-23, exploring the
+  applications without a screen)*. In a multitrack just opened, with an empty
+  clipboard, Edit > Paste is enabled, where `docs/app-behavior.md` disables
+  what cannot be done now. Steps (scene `multitrack`): `click 60 16`. Cause:
+  the host's `paste_fits` (`crates/clausters-gui/src/host/actions.rs:123`)
+  runs only for a paste target, samples being the only kind there is, and the
+  multitrack's `actions` (`src/multitrack/editor/picture.rs`) names none. A
+  programming error. Missing test: the host's actions tests, Paste is disabled
+  in a multitrack while the clipboard is empty or holds something else.
+  **Fixed 2026-12-23:** the multitrack, the roll and the page say what a paste
+  of theirs takes (`PasteTarget::Regions`, `Notes` and `Score`), and the action
+  and the view the paste lands in ask one rule (`host::actions::unfit`). The
+  roll and the page had the same fault, and the roll ignored a paste of
+  anything else in silence.

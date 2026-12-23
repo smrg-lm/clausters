@@ -4103,13 +4103,3 @@ finished work, where a pending item reads as done.
   a lane, its notes named by an id the lane does not have today, or the data
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
-
-- ⬜ **Paste is offered with nothing to paste** *(2026-12-23, exploring the
-  applications without a screen)*. In a multitrack just opened, with an empty
-  clipboard, Edit > Paste is enabled, where `docs/app-behavior.md` disables
-  what cannot be done now. Steps (scene `multitrack`): `click 60 16`. Cause:
-  the host's `paste_fits` (`crates/clausters-gui/src/host/actions.rs:123`)
-  runs only for a paste target, samples being the only kind there is, and the
-  multitrack's `actions` (`src/multitrack/editor/picture.rs`) names none. A
-  programming error. Missing test: the host's actions tests, Paste is disabled
-  in a multitrack while the clipboard is empty or holds something else.

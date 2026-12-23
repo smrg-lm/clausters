@@ -86,6 +86,12 @@ pub enum PasteTarget {
         /// That connection's incarnation.
         generation: u64,
     },
+    /// Boxes and curves, as a multitrack holds them.
+    Regions,
+    /// A block of notes, as a roll holds them.
+    Notes,
+    /// A passage of a symbolic score, as its page holds it.
+    Score,
 }
 
 /// **An action's state as it reads now**: computed from what the owner holds

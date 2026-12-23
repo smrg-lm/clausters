@@ -1115,10 +1115,13 @@ fn the_block_keys_quantize_delete_and_travel_through_the_clipboard() {
     );
     assert_eq!(r.notes.len(), 1);
     assert!(r.verb(Verb::Play, &mut ki(&mut clipboard, false)).is_none());
-    // Text on the clipboard is not a note block, so a paste declines it.
+    // Text on the clipboard is not a note block, so a paste refuses it.
     let mut text = crate::host::clipboard::Clip::default();
     text.set_text("hola");
-    assert!(r.verb(Verb::Paste, &mut ki(&mut text, true)).is_none());
+    assert_eq!(
+        refusal(r.verb(Verb::Paste, &mut ki(&mut text, true))).as_deref(),
+        Some("the clipboard holds text, not notes of a piano roll")
+    );
 }
 
 /// Live MIDI: a note-on paints a held note, the matching note-off closes it

@@ -1400,7 +1400,9 @@ code that keeps it lives.
   nothing. A text field holding the focus answers its own editing first
   (`host::actions`): its copy and paste are the field's, and an undo while
   typing addresses the field, never the document.
-  A paste is offered only where the clipboard fits the destination: as many
+  A paste is offered only where the clipboard fits the destination, with
+  something on it: boxes in a multitrack, notes in a roll, a passage on a
+  page, and samples in a take of as many
   channels, the same rate for a mix, a server copy on the same connection --
   read against the platform's clipboard as it is at the paste, so text
   another program copied since is what does not fit. An action refused from

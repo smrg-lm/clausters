@@ -91,8 +91,10 @@ pub(crate) fn resolve(
         state.unselected = false;
         state.reason = None;
     }
-    if let Some(target) = state.paste {
-        paste_fits(&mut state, target, name == "mix", clip);
+    if let Some(target) = state.paste
+        && let Some(why) = unfit(target, name == "mix", clip)
+    {
+        state.refuse(&why);
     }
     Some(state)
 }
@@ -117,52 +119,68 @@ pub(crate) fn dialog_of(widget: &Widget) -> Option<&Widget> {
     widget.children.iter().find_map(dialog_of)
 }
 
-/// **Refuses a paste the clipboard does not fit** into `target`: another kind
-/// of contents, or samples of another shape -- `mix` needing the same rate as
-/// well -- or a server copy made on another connection.
-fn paste_fits(state: &mut ActionState, target: PasteTarget, mix: bool, clip: &Clip) {
-    let PasteTarget::Samples {
-        channels: wanted,
-        rate,
-        connection,
-        generation,
-    } = target;
-    match clip.doc().map(|doc| &doc.content) {
-        Some(Content::Buffer { location, .. })
-            if !location
-                .as_ref()
-                .is_some_and(|at| at.connection == connection && at.generation == generation) =>
-        {
-            state.refuse("the clipboard's copy is on another server connection");
+/// **Why the clipboard does not fit a paste** into `target`, or `None` where it
+/// does: nothing on it, another kind of contents, or samples of another shape
+/// -- `mix` needing the same rate as well -- or a server copy made on another
+/// connection. An action's reading and the view the paste lands in both ask it.
+pub(crate) fn unfit(target: PasteTarget, mix: bool, clip: &Clip) -> Option<String> {
+    let Some(doc) = clip.doc().filter(|doc| !doc.is_empty()) else {
+        return Some("the clipboard is empty".into());
+    };
+    let (fits, wants) = match target {
+        PasteTarget::Samples {
+            channels: wanted,
+            rate,
+            connection,
+            generation,
+        } => {
+            return match &doc.content {
+                Content::Buffer { location, .. }
+                    if !location.as_ref().is_some_and(|at| {
+                        at.connection == connection && at.generation == generation
+                    }) =>
+                {
+                    Some("the clipboard's copy is on another server connection".into())
+                }
+                Content::Samples {
+                    channels,
+                    sample_rate,
+                    ..
+                }
+                | Content::Buffer {
+                    channels,
+                    sample_rate,
+                    ..
+                }
+                | Content::Segments {
+                    channels,
+                    sample_rate,
+                    ..
+                } => {
+                    if *channels != wanted {
+                        Some("the clipboard holds another number of channels".into())
+                    } else if mix && *sample_rate != rate {
+                        Some("a mix needs the clipboard at the same rate".into())
+                    } else {
+                        None
+                    }
+                }
+                _ => Some("the clipboard holds no samples".into()),
+            };
         }
-        Some(
-            Content::Samples {
-                channels,
-                frames,
-                sample_rate,
-                ..
-            }
-            | Content::Buffer {
-                channels,
-                frames,
-                sample_rate,
-                ..
-            }
-            | Content::Segments {
-                channels,
-                frames,
-                sample_rate,
-                ..
-            },
-        ) => {
-            if *frames == 0 {
-                state.refuse("the clipboard is empty");
-            } else if *channels != wanted {
-                state.refuse("the clipboard holds another number of channels");
-            } else if mix && *sample_rate != rate {
-                state.refuse("a mix needs the clipboard at the same rate");
-            }
-        }
-        _ => state.refuse("the clipboard holds no samples"),
-    }
+        PasteTarget::Regions => (
+            matches!(doc.content, Content::Regions { .. }),
+            "boxes of a multitrack",
+        ),
+        PasteTarget::Score => (
+            matches!(doc.content, Content::Score { .. }),
+            "a passage of a score",
+        ),
+        // a block of notes travels as the text a roll's `notes` prop takes
+        PasteTarget::Notes => (
+            super::elements::notes::clipboard_notes(clip).is_some(),
+            "notes of a piano roll",
+        ),
+    };
+    (!fits).then(|| format!("the clipboard holds {}, not {wants}", doc.kind()))
 }

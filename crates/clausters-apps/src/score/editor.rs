@@ -478,6 +478,9 @@ impl ScoreEditor {
                         state.refuse_absent("a page has no grid: its notes are written values");
                     }
                     "mix" => state.refuse_absent("a page mixes nothing"),
+                    "paste" if selected || entry => {
+                        state.paste = Some(clausters_editing::verbs::PasteTarget::Score);
+                    }
                     "delete" | "copy" | "cut" | "paste" | "deselect" | "step_up" | "step_down"
                     | "octave_up" | "octave_down" | "tuplet_2" | "tuplet_3" | "tuplet_4"
                     | "tuplet_5" | "tuplet_6" | "tuplet_7" | "tuplet_8" | "tuplet_9"
