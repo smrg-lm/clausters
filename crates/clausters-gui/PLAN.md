@@ -1587,11 +1587,3 @@ finished work, where a pending item reads as done.
   error: the view does not know that what it draws is another document. Missing
   test: the host's, a second file opened in a window whose first had a track
   sized by hand opens at the heights it states.
-
-- ⬜ **Two labels of a ruler overlap at the end of a row** *(2026-12-23,
-  exploring the applications without a screen)*. With both views of a take
-  shown, `5K` and `0` are drawn one over the other, and so are the last two of
-  the gain curve's ruler. Steps (scene `audio`): `key b`. Cause: `label_tops`
-  (`src/host/ruler/draw.rs:215`) pushes the last label into the row and never
-  compares it with the one above. A programming error. Missing test:
-  `src/host/ruler/tests.rs`, no two labels of a row overlap at its ends.

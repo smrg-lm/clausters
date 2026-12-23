@@ -136,6 +136,33 @@ fn stacked_rows_keep_their_labels_clear_across_the_edge_they_share() {
     );
 }
 
+/// **No two labels of a row are drawn one over the other**, at its ends as in
+/// its middle, whatever its height and what it rules: a label its end pushes
+/// onto the next is dropped, and one is always left.
+#[test]
+fn the_labels_of_a_row_never_overlap_at_its_ends() {
+    let m = Metrics::default();
+    let line = font::height(m.caption_scale);
+    for h in (line.ceil() as u32..400).map(|h| h as f32) {
+        let row = Rect::new(0.0, 0.0, 300.0, h);
+        for ticks in [
+            value_ticks(0.0, 1.0, f64::from(h), &m),
+            value_ticks(0.0, 127.0, f64::from(h), &m),
+            amp_ticks(RulerY::Norm, f64::from(h), 16, 0.0, 1.0, &m),
+            value_ticks(0.0, 24_000.0, f64::from(h), &m),
+        ] {
+            let tops = label_tops(row, &ticks, line, m.gap, Shared::default());
+            let mut tops: Vec<f32> = tops.into_iter().flatten().collect();
+            tops.sort_by(f32::total_cmp);
+            assert!(
+                tops.windows(2).all(|pair| pair[1] - pair[0] >= line),
+                "{h}: {tops:?} of {ticks:?}"
+            );
+            assert_eq!(tops.is_empty(), labels(&ticks).is_empty(), "{h}");
+        }
+    }
+}
+
 /// **A row too short for a line of text still draws its ticks, and drops
 /// their labels** -- and above all does not panic.
 ///

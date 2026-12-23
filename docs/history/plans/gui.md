@@ -14431,3 +14431,14 @@ module of its own.
   the span its values are drawn in (`lane_ruler`,
   `src/host/elements/notes/curves.rs`); the two labels written at the cell's
   edges are gone.
+
+- ✅ **Two labels of a ruler overlap at the end of a row** *(2026-12-23,
+  exploring the applications without a screen)*. With both views of a take
+  shown, `5K` and `0` are drawn one over the other, and so are the last two of
+  the gain curve's ruler. Steps (scene `audio`): `key b`. Cause: `label_tops`
+  (`src/host/ruler/draw.rs:215`) pushes the last label into the row and never
+  compares it with the one above. A programming error. Missing test:
+  `src/host/ruler/tests.rs`, no two labels of a row overlap at its ends.
+  **Fixed 2026-12-23:** a label is centred on its tick, where it stood three
+  pixels above it whatever the text's size, and one the end of the row pushes
+  onto the next is dropped, its tick kept (`label_tops`).

@@ -211,7 +211,8 @@ fn vertical(
 /// closer to it than half the clear space between two labels, is dropped
 /// and its tick stays -- so the labels of two stacked rows keep the space
 /// the labels of one row keep, and the edge they share is ruled once, by
-/// the row whose label clears it.
+/// the row whose label clears it. One an end of the row pushes onto the label
+/// beside it is dropped too, as a strip under its content drops it.
 pub(super) fn label_tops(
     row: Rect,
     ticks: &[Tick],
@@ -227,18 +228,36 @@ pub(super) fn label_tops(
     // is `row.y ..= row.y + row.h - line`, which inverts exactly here.
     let labelled = row.h >= line;
     let clear = gap * 0.5;
-    ticks
+    // where each label is, and whether its tick put it there
+    let placed: Vec<Option<(f32, bool)>> = ticks
         .iter()
         .map(|tick| {
             tick.label.as_ref().filter(|_| labelled)?;
             let y = row.y + row.h * (1.0 - tick.frac as f32);
-            let top = y - 3.0;
+            // centred on its tick
+            let top = y - line * 0.5;
             if (shared.top && top < row.y + clear)
                 || (shared.bottom && top + line > row.y + row.h - clear)
             {
                 return None;
             }
-            Some(top.clamp(row.y, row.y + row.h - line))
+            let kept = top.clamp(row.y, row.y + row.h - line);
+            Some((kept, kept == top))
         })
-        .collect()
+        .collect();
+    let mut tops: Vec<Option<f32>> = placed
+        .iter()
+        .map(|at| at.filter(|&(_, own)| own).map(|(top, _)| top))
+        .collect();
+    for (i, at) in placed.into_iter().enumerate() {
+        if let Some((top, false)) = at
+            && !tops
+                .iter()
+                .flatten()
+                .any(|other| (other - top).abs() < line)
+        {
+            tops[i] = Some(top);
+        }
+    }
+    tops
 }
