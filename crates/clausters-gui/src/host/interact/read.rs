@@ -13,7 +13,8 @@
 
 use super::super::Host;
 use super::super::layout;
-use super::super::widget::{Axis, ScrollView};
+use super::super::widget::{ScrollView, Widget};
+use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
 /// Whether plane `id` has anywhere to pan: its content is bigger than the
@@ -33,15 +34,27 @@ pub(crate) fn plane_can_pan(
     let Some(w) = tree.find(id) else {
         return false;
     };
-    let content = layout::scroll_content(w, area, &metrics);
     if view.axis.slack() > 0.0 {
         return true; // a free plane is unbounded by construction
     }
-    let zoom = view.zoom(&metrics);
+    let (across, down) = plane_room(w, area, view, &metrics);
+    across || down
+}
+
+/// **Which ways a plane in `area` has contents past its edges**, across and
+/// down, of those it scrolls ([`ScrollView::moves`]).
+pub(crate) fn plane_room(
+    plane: &Widget,
+    area: Rect,
+    view: ScrollView,
+    metrics: &Metrics,
+) -> (bool, bool) {
+    let content = layout::scroll_content(plane, area, metrics);
+    let zoom = view.zoom(metrics);
     let room = |content: f32, viewport: f32| content as f64 > viewport as f64 / zoom + 0.5;
-    match view.axis {
-        Axis::X => room(content.0, area.w),
-        Axis::Y => room(content.1, area.h),
-        _ => room(content.0, area.w) || room(content.1, area.h),
-    }
+    let (across, down) = view.moves();
+    (
+        across && room(content.0, area.w),
+        down && room(content.1, area.h),
+    )
 }

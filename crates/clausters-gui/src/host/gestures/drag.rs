@@ -14,7 +14,7 @@
 use super::super::Host;
 use super::super::interact::{self};
 use super::super::timeline;
-use super::super::widget::{Axis, WidgetKind};
+use super::super::widget::WidgetKind;
 use super::effects::*;
 use super::nav::*;
 use super::{Drag, GestureCtx, GestureEffect, Gestures, element};
@@ -235,14 +235,11 @@ impl Gestures {
                     return out;
                 };
                 let zoom = view.zoom(host.metrics_for(def_id));
-                let nx = match view.axis {
-                    Axis::Y => x0,
-                    _ => x0 - (cx - origin_x) / zoom,
-                };
-                let ny = match view.axis {
-                    Axis::X => y0,
-                    _ => y0 - (cy - origin_y) / zoom,
-                };
+                let (across, down) = view.moves();
+                let along =
+                    |moves: bool, from: f64, by: f64| if moves { from - by / zoom } else { from };
+                let nx = along(across, x0, cx - origin_x);
+                let ny = along(down, y0, cy - origin_y);
                 set_scroll_view(host, &mut out, def_id, id, area, (nx, ny, zoom));
             }
             Drag::PanX {

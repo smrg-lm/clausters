@@ -45,7 +45,7 @@
 use std::collections::HashMap;
 
 use super::timeline::{self, GroupKey, group_key};
-use super::widget::{Anchor, Flow, Layout, Place, RulerDir, Widget, WidgetKind};
+use super::widget::{Anchor, Axis, Flow, Layout, Place, RulerDir, Widget, WidgetKind};
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 
@@ -757,7 +757,13 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
         wanted.filter(|_| flows).map(|w| w.max(visible))
     };
     let along_w = along(flow_w, visible_w, layout == Layout::Row);
-    let along_h = along(flow_h, visible_h, layout == Layout::Col);
+    // a strip held shorter than its row scrolls down to its foot
+    // ([`ScrollView::moves`]), and one as tall as it has nothing below
+    let along_h = along(
+        flow_h.filter(|h| layout == Layout::Col || *h > visible_h + 0.5),
+        visible_h,
+        layout == Layout::Col || (view.axis == Axis::X && view.row),
+    );
     // **What it flows is never under its bar**: where one shows, the children
     // leave it the room their margin does not, across the flow.
     let beside = |content: Option<f32>, visible: f32| {
@@ -772,12 +778,12 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     (
         view.content_w
             .or_else(|| free.then(|| extent(|p| p.x, |p| p.w)).flatten())
-            .or(along_w)
+            .or(along_w.map(|w| w + if layout == Layout::Row { under_y } else { 0.0 }))
             .unwrap_or(visible_w - under_y)
             .max(1.0),
         view.content_h
             .or_else(|| free.then(|| extent(|p| p.y, |p| p.h)).flatten())
-            .or(along_h)
+            .or(along_h.map(|h| h + if layout == Layout::Row { under_x } else { 0.0 }))
             .unwrap_or(visible_h - under_x)
             .max(1.0),
     )

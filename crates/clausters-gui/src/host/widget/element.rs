@@ -2206,6 +2206,13 @@ pub trait Element: fmt::Debug {
         Vec::new()
     }
 
+    /// **What `part` is called and what it holds**, in the words the status
+    /// bar says a control in ([`control_said`](super::super::status::control_said)):
+    /// the line a hand on it leaves. `None` leaves none.
+    fn part_said(&self, _part: &ControlPart) -> Option<String> {
+        None
+    }
+
     /// **A bus drives what `part` shows from now on**, or none does: what the
     /// element reads, and draws on its live layer.
     fn drive(&mut self, _part: Option<&ControlPart>, _bus: Option<i32>) {}

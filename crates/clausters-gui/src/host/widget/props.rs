@@ -1696,9 +1696,22 @@ pub struct ScrollView {
     /// children: it wants to be as long as they are and gives all of it
     /// back, so it scrolls only where its container has no room for them.
     pub hug: bool,
+    /// Whether what it holds is one row, side by side: a strip, whose height
+    /// is its children's ([`moves`](Self::moves)).
+    pub row: bool,
 }
 
 impl ScrollView {
+    /// **Which ways it scrolls**, across and down: along its `axis`, and a
+    /// strip that scrolls across goes down too, since one held shorter than
+    /// its row (a band over a short work) has no other way to its foot. What
+    /// there is to scroll is the contents' to say
+    /// ([`crate::host::layout::scroll_content`]): a strip as tall as its row
+    /// has nothing below.
+    pub fn moves(&self) -> (bool, bool) {
+        (self.axis != Axis::Y, self.axis != Axis::X || self.row)
+    }
+
     /// The navigation a gesture wrote -- where the plane is and how far in it is
     /// zoomed, under the keys that set them.
     ///
@@ -1773,6 +1786,15 @@ impl ScrollView {
             bars: props.get("bars").and_then(truthy).unwrap_or(false),
             center: props.get("center").and_then(truthy).unwrap_or(false),
             hug: props.get("hug").and_then(truthy).unwrap_or(false),
+            row: false,
+        }
+    }
+
+    /// The view of a plane that arranges its children as `layout`.
+    pub(crate) fn over(self, layout: Layout) -> ScrollView {
+        ScrollView {
+            row: layout == Layout::Row,
+            ..self
         }
     }
 

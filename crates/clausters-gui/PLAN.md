@@ -1474,16 +1474,6 @@ holds what is open.
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
 
-- ⬜ **A fader's law and its scale in decibels** *(found 2026-12-14)*. The
-  mixer's fader is a vertical `slider` even over linear gain, which leaves
-  the low levels a sliver at the foot, and it has no scale beside it. What it needs is a
-  fader's `warp` on the `slider` (its curve in `clausters-core`, silence at
-  the foot, the most room around unity), the meter's decibel ladder
-  (`graphics::meters::ladder`) drawn by the same law, unity marked, and a
-  reading in decibels that can be typed. To settle: the law's breakpoints,
-  taken from the field's standards, and whether the header's dial and a
-  send's level follow it.
-
 - ⬜ **An equalizer's curve, edited by its points** *(found 2026-12-14)*. The
   response of an equalizer over the frequency axis, a point per band
   (frequency across, gain up, the wheel for the width), with the live

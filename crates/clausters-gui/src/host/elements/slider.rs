@@ -2,7 +2,8 @@
 //!
 //! The **absolute** drag, and the leaf the family was designed against: the
 //! press jumps the value to where it landed and holds the groove, and every
-//! motion after it is the same question asked again. The groove is the one the
+//! motion after it is the same question asked again; a press on the handle
+//! holds it where it was taken, and moves nothing. The groove is the one the
 //! renderer drew (`controls::slider_track`), snapshotted at the press, which is
 //! the state the gesture machine used to hold because the widget could not.
 
@@ -286,7 +287,9 @@ impl Element for Slider {
             return reset;
         }
         let track = self.track(input);
-        self.drag.press(&mut self.range, track, self.vertical, at)
+        let handle = input.metrics.handle_thick;
+        self.drag
+            .press(&mut self.range, track, self.vertical, handle, at)
     }
 
     fn drag(&mut self, at: (f64, f64), _input: &Input) -> Events {
@@ -390,6 +393,30 @@ mod tests {
         assert_eq!(s.range.value, 0.0, "clamped at the low end");
         s.drag((10_000.0, 20.0), &input(&m, rect));
         assert_eq!(s.range.value, 1.0, "and at the high one");
+    }
+
+    /// **A press on the handle moves nothing**, on either axis: it is held
+    /// where it was taken, and a drag moves the value as far as the hand.
+    #[test]
+    fn a_press_on_the_handle_keeps_the_value() {
+        let m = Metrics::default();
+        for (vertical, w, h) in [(0, 200.0, 40.0), (1, 40.0, 200.0)] {
+            let rect = clausters_gui_draw::rect::Rect::new(0.0, 0.0, w, h);
+            let mut s = from_props(&props(&format!(
+                r#"{{"value":0.5,"vertical":{vertical},"readout":0}}"#
+            )));
+            let groove = s.track(&input(&m, rect));
+            let off = f64::from(m.handle_thick * 0.5 - 1.0);
+            let at = |along: f64| match vertical {
+                0 => (f64::from(groove.x + groove.w * 0.5) + along, 20.0),
+                _ => (20.0, f64::from(groove.y + groove.h * 0.5) - along),
+            };
+            let claim = s.press(at(off), &input(&m, rect));
+            assert_eq!(claim, Claim::value(OscType::Float(0.5)));
+            let length = f64::from(if vertical == 0 { groove.w } else { groove.h });
+            s.drag(at(off + length * 0.25), &input(&m, rect));
+            assert!((s.range.value - 0.75).abs() < 1e-3, "{}", s.range.value);
+        }
     }
 
     /// **The shape it answers on is the groove, not the cell it was given.** A

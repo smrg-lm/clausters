@@ -260,7 +260,6 @@ impl Curve {
     }
 
     /// The law its values are read by.
-    #[cfg(test)]
     pub(crate) fn law(&self) -> Warp {
         self.warp
     }
@@ -649,10 +648,7 @@ impl Curve {
             }
         };
         let (lo, hi) = (f64::from(self.min), f64::from(self.max));
-        let read = |v: f64| match self.warp.over(self.min, self.max) {
-            Warp::Fader => format!("{} dB", controls::decibels(v as f32)),
-            _ => bpf::readout_value(v, lo, hi),
-        };
+        let read = |v: f64| bpf::readout_by(self.warp.over(self.min, self.max), v, lo, hi);
         let shape = segment
             .and_then(|i| self.points.get(i))
             .map(|p| match p.shape {

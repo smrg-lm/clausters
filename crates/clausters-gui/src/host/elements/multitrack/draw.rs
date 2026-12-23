@@ -301,9 +301,9 @@ impl Multitrack {
             };
             if shown(*row) {
                 let named = if self.is_off(&curve.name) {
-                    format!("{} (off)", curve.shown())
+                    format!("{} (off)", self.row_name(curve))
                 } else {
-                    curve.shown().to_string()
+                    self.row_name(curve).to_string()
                 };
                 track::draw(
                     d,
@@ -624,12 +624,13 @@ impl Multitrack {
             else {
                 continue;
             };
-            let value = crate::host::graphics::bpf::readout_value(
+            let value = crate::host::graphics::bpf::readout_by(
+                self.bodies.get(*name)?.law().over(curve.min, curve.max),
                 value as f64,
                 curve.min as f64,
                 curve.max as f64,
             );
-            let label = curve.shown();
+            let label = self.row_name(curve);
             return Some(if on_point {
                 format!("{label}  point {value}")
             } else {

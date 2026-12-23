@@ -683,6 +683,10 @@ impl Element for Multitrack {
         }
     }
 
+    fn part_said(&self, part: &ControlPart) -> Option<String> {
+        self.port_said(self.track_named(&part.0)?, &part.1)
+    }
+
     /// A dial over a curve stays inside its port's range.
     fn bus_value(&self, part: Option<&ControlPart>, read: f32) -> Value {
         let (lo, hi) = rows::port_range(part.map_or("", |(_, port)| port));

@@ -132,7 +132,7 @@ pub(super) fn apply_kind(kind: &mut WidgetKind, key: &str, v: &Value) -> bool {
             "flow" => v
                 .as_str()
                 .and_then(Layout::from_str)
-                .map(|l| *layout = l)
+                .map(|l| (*layout, *view) = (l, view.over(l)))
                 .is_some(),
             _ => view.apply(key, v) || flow.apply(key, v),
         },

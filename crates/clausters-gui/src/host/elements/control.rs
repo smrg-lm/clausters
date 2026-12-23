@@ -131,30 +131,49 @@ pub(super) fn info(r: &Range) -> Vec<(String, Value)> {
 }
 
 /// The **absolute** drag: the groove the press landed in, held for as long as
-/// the press is. `None` when nothing is being dragged.
+/// the press is, and how far from the handle's middle it was taken, in pixels
+/// along the groove. `None` when nothing is being dragged.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Track(Option<(Rect, bool)>);
+pub(super) struct Track(Option<(Rect, bool, f64)>);
 
 impl Track {
     /// Takes the press: the value jumps to where it landed and the groove is
     /// held. `body` is the track the *renderer* drew, so the grab and the
     /// picture cannot disagree about where the value is.
+    ///
+    /// **A press on the handle, `handle` thick, holds it where it was taken**,
+    /// as a scroll bar's thumb is held: the value it stands at is the one
+    /// written, so a level set exactly is not moved by taking hold of it.
     pub(super) fn press(
         &mut self,
         r: &mut Range,
         body: Rect,
         vertical: bool,
+        handle: f32,
         at: (f64, f64),
     ) -> Claim {
-        self.0 = Some((body, vertical));
-        r.set_fraction(fraction(body, vertical, at));
+        let off = if vertical {
+            at.1 - f64::from(body.y + body.h * (1.0 - r.fraction()))
+        } else {
+            at.0 - f64::from(body.x + body.w * r.fraction())
+        };
+        let on_handle = off.abs() <= f64::from(handle) * 0.5;
+        self.0 = Some((body, vertical, if on_handle { off } else { 0.0 }));
+        if !on_handle {
+            r.set_fraction(fraction(body, vertical, at));
+        }
         Claim::value(OscType::Float(r.value))
     }
 
     /// Follows the cursor. Nothing when no press is held (a stray motion).
     pub(super) fn drag(&self, r: &mut Range, at: (f64, f64)) -> Events {
-        let Some((body, vertical)) = self.0 else {
+        let Some((body, vertical, off)) = self.0 else {
             return Events::none();
+        };
+        let at = if vertical {
+            (at.0, at.1 - off)
+        } else {
+            (at.0 - off, at.1)
         };
         r.set_fraction(fraction(body, vertical, at));
         Events::value(OscType::Float(r.value))

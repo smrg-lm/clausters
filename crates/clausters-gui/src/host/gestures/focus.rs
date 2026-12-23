@@ -53,8 +53,6 @@ fn report(host: &Host, out: &mut Vec<GestureEffect>, def_id: i32, widget_id: i32
 /// **Widget `id` brought into view** in every plane that pans it out of its
 /// pane, moving each the least: the keyboard reaches what is past an edge.
 fn reveal(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, id: i32) {
-    use crate::host::widget::Axis;
-
     let mut moves = Vec::new();
     if let Some(placed) = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h) {
         let Some(at) = placed.iter().position(|p| p.widget.id == Some(id)) else {
@@ -79,10 +77,9 @@ fn reveal(host: &mut Host, out: &mut Vec<GestureEffect>, ctx: &GestureCtx, id: i
                 }
             };
             let area = parent.rect;
-            let dx =
-                past(rect.x, rect.w, area.x, area.w) * f32::from(u8::from(view.axis != Axis::Y));
-            let dy =
-                past(rect.y, rect.h, area.y, area.h) * f32::from(u8::from(view.axis != Axis::X));
+            let (across, down) = view.moves();
+            let dx = past(rect.x, rect.w, area.x, area.w) * f32::from(u8::from(across));
+            let dy = past(rect.y, rect.h, area.y, area.h) * f32::from(u8::from(down));
             if dx != 0.0 || dy != 0.0 {
                 let to = (
                     view.view_x + f64::from(dx) / zoom,

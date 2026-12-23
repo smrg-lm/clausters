@@ -495,6 +495,83 @@ fn a_bands_edge_dragged_sizes_the_band() {
     assert_eq!(rect(&host, 11), Some(settings));
 }
 
+/// **A band shorter than what it shows is scrolled to its foot**, by the
+/// wheel and with a bar beside it, and as tall as it shows it has neither:
+/// what the wheel moves then is its way across.
+#[test]
+fn a_band_shorter_than_its_strips_scrolls_down_to_their_foot() {
+    let band = |h: u32| {
+        format!(
+            r#"{{"type":"window","w":400,"h":300,"margin":0,"status":0,"children":[
+                {{"id":5,"type":"dock","children":[
+                  {{"id":10,"type":"label","text":"work"}},
+                  {{"id":14,"type":"plane","flow":"row","axis":"x","zoom":0,"bars":1,"margin":6,
+                    "title":"Mixer","panel":"band","children":[
+                      {{"id":24,"type":"button","w":600,"h":{h}}}]}}]}}]}}"#
+        )
+    };
+    let seen = |host: &Host, id: i32| {
+        host.layout_window(1, 400, 300)
+            .unwrap()
+            .iter()
+            .find(|p| p.widget.id == Some(id))
+            .map(|p| p.rect)
+            .unwrap()
+    };
+    let turn = |host: &mut Host, shift: bool| {
+        let at = seen(host, 14);
+        let mut ctx = ctx();
+        (ctx.fb_w, ctx.fb_h, ctx.shift) = (400, 300, shift);
+        let at = (f64::from(at.x) + 100.0, f64::from(at.y) + 20.0);
+        for _ in 0..40 {
+            Gestures::default().wheel(host, &ctx, at.0, at.1, -1.0);
+        }
+    };
+    let mut short = banded(&band(900));
+    let (mixer, strip) = (seen(&short, 14), seen(&short, 24));
+    assert!(strip.y + strip.h > mixer.y + mixer.h, "its foot is cut");
+    turn(&mut short, false);
+    let strip = seen(&short, 24);
+    assert!(
+        strip.y + strip.h <= mixer.y + mixer.h,
+        "{strip:?} in {mixer:?}"
+    );
+    assert_eq!(strip.x, mixer.x + 6.0, "and not across");
+    turn(&mut short, true);
+    assert!(seen(&short, 24).x < 0.0, "Shift turns it across");
+    let mut whole = banded(&band(60));
+    let strip = seen(&whole, 24);
+    turn(&mut whole, false);
+    let moved = seen(&whole, 24);
+    assert_eq!(moved.y, strip.y);
+    assert!(moved.x < strip.x, "across, with nothing below");
+}
+
+/// **A band hidden and shown again is as tall as a hand left it**, the
+/// window composed again in between, and once its layout is kept and laid.
+#[test]
+fn a_band_hidden_and_shown_again_keeps_its_height() {
+    let mut host = banded(BANDED);
+    let mut g = Gestures::default();
+    let work = rect(&host, 10).unwrap();
+    let mixer = rect(&host, 14).unwrap();
+    let bar = f64::from(rect(&host, 11).unwrap().y);
+    let edge = f64::from(mixer.y) - bar - 0.5;
+    let x = f64::from(work.x + work.w * 0.5);
+    drag(&mut g, &mut host, (x, edge), (x, edge - 80.0));
+    let taller = rect(&host, 14).unwrap();
+    assert!(taller.h > mixer.h + 50.0);
+    let composed = |shown: i32| {
+        let shown = format!(r#""title":"Mixer","shown":{shown}"#);
+        BANDED.replace(r#""title":"Mixer""#, &shown)
+    };
+    for shown in [0, 1] {
+        let args = vec![OscType::Int(1), OscType::String(composed(shown))];
+        send(&mut host, GUI_DEF, args);
+    }
+    assert_eq!(rect(&host, 14), Some(taller));
+}
+
 /// **A panel moves only among the places of its kind**: the band dragged
 /// beside the work stays a band, and a panel beside dragged onto the band
 /// stays beside.

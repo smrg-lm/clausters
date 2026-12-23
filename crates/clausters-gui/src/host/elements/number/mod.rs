@@ -372,6 +372,16 @@ impl Element for Number {
         (None, Some(field_h(&self.range, m, scale)))
     }
 
+    /// In a parent that hugs, its box is as wide as its widest value, or as
+    /// its label.
+    fn hug(&self, m: &Metrics, scale: f32) -> Natural {
+        let label = self.range.label.as_deref().map_or(0.0, |t| {
+            controls::caption_w(t, self.range.text_size * scale, m)
+        });
+        let w = self.floor(m, scale).0.map(|w| w.max(label));
+        (w, self.natural(m, scale).1)
+    }
+
     /// Squeezed, a field gives up its **label strip** and keeps its box: the
     /// value is the whole widget, and a box shorter than the glyphs inside it
     /// is a drawing that lies.
@@ -479,9 +489,18 @@ impl Element for Number {
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
-        // a field that reads a bus is moved by a hand on it (`control::control`)
+        // **A field that reads a bus is moved by a hand on it**
+        // (`control::control`): a figure typed over it is refused with the
+        // reason, and so is what would correct one, which never reaches what
+        // is behind the field
         if self.range.reads.is_some() {
-            return None;
+            return match key {
+                Key::Char(c) if c.is_ascii_digit() || matches!(c, '.' | ',' | '-') => {
+                    Some(Events::refused("", control::DRIVEN))
+                }
+                Key::Backspace => Some(Events::refused("", control::DRIVEN)),
+                _ => None,
+            };
         }
         if let Some(time) = &mut self.time {
             return time.key(key, &mut self.typed, input.mods);
@@ -1021,6 +1040,40 @@ mod tests {
             assert!(n.key(&Key::Char(c), &mut input).is_some(), "{c}");
         }
         n.key(&Key::Enter, &mut input).expect("taken")
+    }
+
+    /// **A field a bus drives refuses what is typed over it**, a figure and
+    /// the key that would correct one, with the reason: neither reaches what
+    /// is behind the field. What starts no figure is not the field's.
+    #[test]
+    fn a_driven_field_refuses_a_figure() {
+        let mut n = from_props(&props(r#"{"value":0.5}"#));
+        n.drive(None, Some(30));
+        let mut clip = crate::host::clipboard::Clip::default();
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clip,
+            cursor: None,
+            range: None,
+            now_ms: 0.0,
+        };
+        for key in [Key::Char('-'), Key::Char('6'), Key::Backspace] {
+            let refused = n.key(&key, &mut input).expect("answered");
+            assert!(refused.is_refusal(), "{key:?}");
+        }
+        assert_eq!(n.key(&Key::Char('m'), &mut input), None);
+        assert_eq!(n.range.value, 0.5);
+    }
+
+    /// **In a parent that hugs it is as wide as its widest value**, so what
+    /// holds it is measured whole.
+    #[test]
+    fn a_field_has_a_width_in_a_parent_that_hugs() {
+        let m = Metrics::default();
+        let n = from_props(&props(r#"{"min":0,"max":2,"warp":"fader"}"#));
+        assert_eq!(n.natural(&m, 1.0).0, None, "elastic elsewhere");
+        assert_eq!(n.hug(&m, 1.0).0, n.floor(&m, 1.0).0);
+        assert!(n.hug(&m, 1.0).0.is_some());
     }
 
     /// **A change is shown with its sign**, `+0` for none, typed with one or

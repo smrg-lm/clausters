@@ -232,7 +232,6 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "The grid chosen from the toolbar".
    - ⬜ "A fade's shape chosen by hand".
 3. **The mixer's strip.**
-   - ⬜ "A fader's law and its scale in decibels" (GUI).
    - ⬜ "A track's instrument chosen by hand".
    - ⬜ "A track's send to its parent, turned off".
    - ⬜ "The loudness of a master past stereo, and its integrated reading".

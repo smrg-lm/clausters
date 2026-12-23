@@ -324,15 +324,20 @@ impl Gestures {
                 // Shift turns the wheel sideways where the plane scrolls
                 // sideways (`scroll::notch`); a strip has only x, a vertical
                 // view only y.
+                // A strip held shorter than its row has both, and the wheel is
+                // its down.
                 let d = steps * scroll::WHEEL_PAN_PX / zoom;
-                match (
-                    view.axis,
-                    scroll::notch((0.0, steps), false, ctx.shift, view.axis == Axis::Both),
-                ) {
-                    (Axis::X, _) | (_, scroll::Notch::Across(_)) => {
-                        (view.view_x - d, view.view_y, zoom)
-                    }
-                    _ => (view.view_x, view.view_y - d, zoom),
+                let down = view.axis != Axis::X
+                    || host
+                        .window_def(def_id)
+                        .and_then(|tree| tree.find(id))
+                        .is_some_and(|plane| {
+                            interact::plane_room(plane, area, view, host.metrics_for(def_id)).1
+                        });
+                let sideways = view.axis == Axis::Both || (view.axis == Axis::X && down);
+                match scroll::notch((0.0, steps), false, ctx.shift, sideways) {
+                    scroll::Notch::Down(_) if down => (view.view_x, view.view_y - d, zoom),
+                    _ => (view.view_x - d, view.view_y, zoom),
                 }
             };
             // A plane that **cannot** move passes the wheel on rather than

@@ -241,6 +241,7 @@ pub(super) fn deliver_part(
     let Some(value) = super::super::bind::json_to_osc(&wrote.value) else {
         return;
     };
+    let part = wrote.part.clone();
     let Some(mut written) = host.hand_wrote(def_id, widget_id, Some(wrote)) else {
         return;
     };
@@ -249,6 +250,15 @@ pub(super) fn deliver_part(
     };
     before(host, out, def_id, &mut written);
     let stamp = route_as(host, out, def_id, widget_id, name, value);
+    // the element names its parts, so it is what says one was moved
+    let said = host
+        .window_def(def_id)
+        .and_then(|tree| tree.find(widget_id))
+        .and_then(|w| w.kind.as_element())
+        .and_then(|el| el.part_said(&part));
+    if let Some(text) = said.filter(|_| stamp.is_some()) {
+        host.say(def_id, status::Line::of_part(widget_id, &part.1, text));
+    }
     after(host, out, (def_id, widget_id), Some(written), stamp);
 }
 

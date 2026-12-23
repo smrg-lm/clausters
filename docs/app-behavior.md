@@ -365,8 +365,11 @@ code that keeps it lives.
   takes no room: the work keeps its rectangle under it, and what it covers
   of the work is clipped away. It is as tall as what its tab in view shows
   and never taller than the work, one page at a time, so choosing a tab
-  moves nothing above it; it scrolls sideways only, and its inner edge is a
-  divider a drag moves, kept with the layout. It is hidden by its close
+  moves nothing above it; it scrolls sideways, and down too where the work or
+  a hand leaves it shorter than what it shows, so nothing it holds is out of
+  reach; its inner edge is a divider a drag moves, kept with the layout and
+  while it is hidden. *(Found 2026-12-23: in a low window the foot of the
+  mixer's strips could not be reached.)* It is hidden by its close
   mark, by its verb (`hide_panel`) or by the View menu, never by a press on
   the work beside it; a hand moves it only among the tabs of its band, and
   a panel beside the work never into it. *(Found 2026-12-10, the user: a

@@ -605,7 +605,9 @@ impl Dock {
                     length: b.length,
                 }
             })
-            .filter(|b| !b.group.panes.is_empty())
+            // an empty one with a length a hand gave keeps it for the panel
+            // shown there next
+            .filter(|b| !b.group.panes.is_empty() || b.length.is_some())
             .collect();
         std::mem::swap(&mut self.within.bands, &mut bands);
         let banded: Vec<i32> = self
@@ -681,7 +683,7 @@ impl Dock {
                 if let Some(length) = b.length {
                     band["length"] = json!(length as f32 / scale);
                 }
-                (!tabs_empty(&band)).then_some(band)
+                (!tabs_empty(&band) || b.length.is_some()).then_some(band)
             })
             .collect();
         json!({"layout": dock_layout::rename(&self.tree.to_json(), &name), "bands": bands})
@@ -734,7 +736,7 @@ impl Dock {
                         let length = b["length"]
                             .as_f64()
                             .map(|l| (l as f32 * scale).round() as u32);
-                        (!panes.is_empty()).then(|| Band {
+                        (!panes.is_empty() || length.is_some()).then(|| Band {
                             side: b["side"]
                                 .as_str()
                                 .and_then(Side::named)
@@ -972,7 +974,9 @@ impl Dock {
         let i = at.unwrap_or(g.panes.len()).min(g.panes.len());
         g.panes.insert(i, key);
         g.active = i;
-        self.within.bands.retain(|b| !b.group.panes.is_empty());
+        self.within
+            .bands
+            .retain(|b| !b.group.panes.is_empty() || b.length.is_some());
         Ok(())
     }
 

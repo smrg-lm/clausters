@@ -13,7 +13,7 @@ use super::graphics::bar;
 use super::layout::{self, Placed};
 use super::scroll::Span;
 use super::widget::element::StackSeen;
-use super::widget::{Axis, Flow, Group, Layout, WidgetKind};
+use super::widget::{Flow, Group, Layout, WidgetKind};
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::{Metrics, snap_px};
 use clausters_gui_draw::rect::Rect;
@@ -358,8 +358,9 @@ pub fn bars(placed: &[Placed], p: &Placed, metrics: &Metrics) -> Vec<Shown> {
     );
     let thick = metrics.scrollbar_w.min(area.w).min(area.h);
     let (seen_w, seen_h) = (area.w as f64 / zoom, area.h as f64 / zoom);
-    let wants_x = !matches!(view.axis, Axis::Y) && content_w as f64 > seen_w + 0.5;
-    let wants_y = !matches!(view.axis, Axis::X) && content_h as f64 > seen_h + 0.5;
+    let (across, down) = view.moves();
+    let wants_x = across && content_w as f64 > seen_w + 0.5;
+    let wants_y = down && content_h as f64 > seen_h + 0.5;
     // the view's offset and how far it goes, in the content's units
     let bar = |vertical: bool, track: Rect, seen: f64, content: f32, at: f64| {
         let span = (f64::from(content) - seen).max(0.0);

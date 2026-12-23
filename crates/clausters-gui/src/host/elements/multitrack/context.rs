@@ -472,11 +472,11 @@ impl Multitrack {
         }
         let active = own
             .iter()
-            .flat_map(|c| self.curve_switch(c, c.shown()))
+            .flat_map(|c| self.curve_switch(c, self.row_name(c)))
             .collect();
         let removes = own
             .iter()
-            .map(|c| Entry::action(c.shown(), &format!("{REMOVE}:{}", c.name)))
+            .map(|c| Entry::action(self.row_name(c), &format!("{REMOVE}:{}", c.name)))
             .collect();
         vec![
             Entry::opens("Active Curves", active),
@@ -747,6 +747,7 @@ pub(super) fn port_label(port: &str) -> &str {
         clausters_core::graphs::mixer::PAN => "Pan",
         clausters_core::graphs::mixer::WIDTH => "Width",
         clausters_core::graphs::mixer::MUTE => "Mute",
+        model::SOLO => "Solo",
         other => other,
     }
 }

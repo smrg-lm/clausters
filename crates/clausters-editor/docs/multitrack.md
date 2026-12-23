@@ -367,6 +367,9 @@ and the **Links** are the tabs of one [band](applications.md#panels), each
 shown by its View entry, one at a time: the band stands over the tracks,
 which keep their size under it, as tall as the tab shown (never taller than
 the tracks), and scrolls sideways when the page is wider than the window.
+Where it is shorter than its strips, in a low window or with its edge dragged
+down, it scrolls down to their foot as well: the wheel goes down, and `Shift`
+with the wheel goes sideways.
 A strip is the track itself, never a copy:
 moving its fader moves the header's, in every window over the multitrack,
 and each change is one step of the history. A double click on a fader, a
@@ -389,8 +392,11 @@ pan or a send's level puts it back at its default: unity, or the centre.
   left: around unity a decibel takes the same travel all along, and less the
   further down it is. The field under it says the level and is typed into:
   click it, type a level in decibels (`-6`, `0`, `-inf` for silence) and
-  press `Enter`. A send's level and a header's volume dial turn the same way
-  and read in decibels too.
+  press `Enter`. A level a curve is driving is not typed over: the field says
+  so, and the fader, held, writes over the curve. The fader's handle is held
+  where you take it, and a click beside it brings it there. A send's level, a
+  header's volume dial and a volume lane go by the same scale and read in
+  decibels too.
   The choice under them is where the meter reads the track, at the taps a send reads at:
   *Post fader* (the default, what the track gives the mix), *Pre fader*
   (what its fader is given, whatever the fader says) or *Pre effects*

@@ -243,6 +243,17 @@ impl Line {
         })
     }
 
+    /// **A hand moved part `part` of widget `widget`**, said in `text`: one
+    /// line for a drag of it, and one per part.
+    pub fn of_part(widget: i32, part: &str, text: String) -> Line {
+        Line {
+            kind: Kind::Did,
+            widget: Some(widget),
+            verb: part.to_string(),
+            text,
+        }
+    }
+
     /// **An edit the verb `verb` made**, by the verb's label: its entry's in
     /// the window's `props`, or the verb table's. `None` for a report that
     /// says no edit was made.

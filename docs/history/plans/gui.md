@@ -8477,6 +8477,32 @@ of `Y11` is worth doing. `Y12` depends on neither.
   others. What was there before is in "Found by use". Not looked at: the wheel
   over the bar in a session (a test turns it), and a page in a browser.
 
+- ✅ **A fader's law and its scale in decibels** *(found 2026-12-14)*. The
+  mixer's fader is a vertical `slider` even over linear gain, which leaves
+  the low levels a sliver at the foot, and it has no scale beside it. What it needs is a
+  fader's `warp` on the `slider` (its curve in `clausters-core`, silence at
+  the foot, the most room around unity), the meter's decibel ladder
+  (`graphics::meters::ladder`) drawn by the same law, unity marked, and a
+  reading in decibels that can be typed. To settle: the law's breakpoints,
+  taken from the field's standards, and whether the header's dial and a
+  send's level follow it.
+  **Settled 2026-12-23** (`docs/decisions/gui.md`, "A fader is a gain read in
+  decibels, by one law" and "A slider's handle is held where it was taken"):
+  the law is `clausters_core::math::fader`, the project's own marks, and the
+  dial, the send's level and the volume's lane follow it as the fader does. A
+  field under the fader says the level and is typed into. **Explored
+  2026-12-23** by an explorer over a multitrack of nine tracks and checked by
+  another agent. Fixed before it closed: the field had no width of its own, so
+  the mixer no longer scrolled sideways; a level driven by a curve took no
+  figure and gave no reason, and the key that corrects one deleted the box
+  held behind it; the lane read a plain gain where the header read decibels,
+  under another name; a click on a fader's handle moved a level typed exactly;
+  a header's control left no line on the status bar and its dial lost its
+  reading once the pointer was off it; a mixer closed and opened again
+  forgot its height; and what a mixer shorter than its strips cut at their
+  foot could not be reached, which it now scrolls down to. Not looked at: the
+  wheel in a session (tests turn it), the sound, and a page in a browser.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

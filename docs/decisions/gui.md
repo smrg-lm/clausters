@@ -4089,3 +4089,50 @@ that passes the hour gains one in front; and an `f32` never carries a time: at
 ten minutes it is off by samples. A note's time is a beat in its sequence and
 seconds in its field, and what several notes share is asked in beats, where a
 quarter is a quarter at any tempo.
+
+## A fader is a gain read in decibels, by one law (2026-12-23)
+
+**Context.** The mixer's fader was even over a linear gain, so half its travel
+was its last six decibels and everything under -20 dB a sliver at the foot. It
+stopped at unity and said its gain as a plain number. The header's dial, a
+send's level and the lane that automates a volume are the same value, each
+drawn by a law of its own.
+
+**Decision.** A level's travel is one law, `clausters_core::math::fader`: a
+decibel takes the same travel from -10 dB up to the top, less the further down
+it is (marks at -30 and -60 dB), and under -60 dB the travel is linear in the
+gain, which is what brings the foot to exact silence. Every control of a level
+follows it, the fader, the dial, the send and the axis of the volume's curve,
+through one name (`warp: "fader"`), so a level stands at one place in all of
+them. What travels on the wire, in the document and in a script stays a linear
+gain; what a hand reads, copies and types is decibels, with `-inf` for silence.
+
+**The marks are the project's.** What is published for a meter's deflection
+does not say how a fader travels, and no standard was found that does, so none
+is cited.
+
+**A level reaches 6 dB over unity** (`LEVEL_MAX`), where it stopped at it: the
+headroom a fader has is what makes unity a place on its travel and not its end.
+
+*The alternative, a scale even in decibels*: it never reaches silence, and
+gives a level nobody mixes at the room of one everybody does.
+
+*The alternative, the law on the fader alone*: the dial and the fader of one
+strip would stand at different places for one level, and a point of the curve
+at a third.
+
+## A slider's handle is held where it was taken (2026-12-23)
+
+**Context.** A slider's drag is absolute: the press brings the value to where
+it landed. On the handle itself that moved the value by up to half the
+handle's thickness, so taking hold of a fader changed a level that had been
+typed exactly, and a plain click on it was an edit.
+
+**Decision.** A press on the handle holds it where it was taken and writes the
+value it stands at; the drag then moves it as far as the hand goes. A press
+anywhere else on the groove still brings the value to the pointer. It is the
+rule of the host's scroll bars, whose thumb is held the same way.
+
+*The alternative, a slider measured from its press everywhere, as a knob is*:
+a groove is a place to point at, and a press on it that moved nothing would
+lose the one step a slider has over a knob.

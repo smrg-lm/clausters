@@ -789,3 +789,30 @@ fn a_chord_passes_a_part_of_a_time_in_hand() {
     assert!(!take(Key::Char('z'), ctrl));
     assert!(!take(Key::Char(' '), Mods::default()), "the space plays");
 }
+
+/// **A hand on a control of a track's header leaves its line**, as on a
+/// control of the window: one for a drag of a dial, one per control.
+#[test]
+fn a_header_s_control_moved_is_said() {
+    let mut host = host_from(
+        r#"{"type":"window","params":[{"id":50,"value":1.0},{"id":51,"value":0.0}],
+            "children":[{"id":5,"type":"multitrack","tracks":["noise","",160,1],
+                "params":["noise","gain",50,"noise","mute",51]}]}"#,
+    );
+    let mut out = Vec::new();
+    for (port, value) in [("gain", 0.7), ("gain", 0.5), ("mute", 1.0)] {
+        let wrote = crate::host::widget::element::Wrote {
+            part: ("noise".into(), port.into()),
+            value: Value::from(value),
+            continuous: port == "gain",
+        };
+        // the element shows what the hand put before it reports it
+        let shown = host.tree_unmarked(1).and_then(|tree| tree.find_mut(5));
+        let element = shown.and_then(|w| w.kind.as_element_mut());
+        let element = element.expect("a multitrack");
+        element.show(Some(&wrote.part), &wrote.value);
+        super::super::effects::deliver_part(&mut host, &mut out, 1, 5, wrote);
+    }
+    let lines: Vec<String> = host.status_lines(1).into_iter().map(|e| e.label).collect();
+    assert_eq!(lines, ["Volume -6.0 dB", "Mute on"]);
+}

@@ -198,6 +198,15 @@ pub fn readout_value(value: f64, min: f64, max: f64) -> String {
     format!("{value:.decimals$}")
 }
 
+/// [`readout_value`] of a curve drawn by `law`: a level by a fader's law is
+/// read in decibels, as every control of it is.
+pub fn readout_by(law: Warp, value: f64, min: f64, max: f64) -> String {
+    match law {
+        Warp::Fader => format!("{} dB", super::controls::decibels(value as f32)),
+        _ => readout_value(value, min, max),
+    }
+}
+
 /// Draws the curve into `ax`: evaluated **once per pixel column** through the
 /// shared shape math (never finer than the screen), an exact vertical connector
 /// at every discontinuity (the per-column polyline alone would render a jump as

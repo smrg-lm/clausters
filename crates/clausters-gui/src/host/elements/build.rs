@@ -13,6 +13,14 @@ use crate::host::widget::parse::*;
 use crate::host::widget::*;
 use std::path::PathBuf;
 
+/// How a plane arranges its children: where they are placed, unless it is told
+/// to flow them.
+fn plane_layout(props: &Map<String, Value>) -> Layout {
+    flow(props)
+        .and_then(Layout::from_str)
+        .unwrap_or(Layout::Free)
+}
+
 /// Whether a container carries the `hug` prop: its size follows its content
 /// rather than its container's. Off unless the wire says otherwise, so no
 /// existing def moves.
@@ -122,11 +130,9 @@ pub(super) fn build_kind(
             // The workspace's natural arrangement is free placement (the
             // virtual content area sizes from the placement extents), so the
             // flow defaults to `free` here, not `col`.
-            layout: flow(props)
-                .and_then(Layout::from_str)
-                .unwrap_or(Layout::Free),
+            layout: plane_layout(props),
             flow: Flow::parse(props),
-            view: ScrollView::parse(props),
+            view: ScrollView::parse(props).over(plane_layout(props)),
         },
         // **One meaning left**: the free-standing ruler over a navigation
         // group. `field` used to be three things told apart by what was on it

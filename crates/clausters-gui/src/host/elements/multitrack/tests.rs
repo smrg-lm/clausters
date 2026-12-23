@@ -1601,6 +1601,8 @@ fn each_control_of_a_header_has_its_reading() {
     );
     let volume = read(parts.dials[0].unwrap()).expect("a reading");
     assert!(volume.starts_with("Volume "), "{volume}");
+    assert_eq!(mt.part_said(&part("noise", "gain")), Some(volume));
+    assert_eq!(mt.part_said(&part("other", "gain")), None);
     assert_eq!(read(Rect::new(400.0, 40.0, 2.0, 2.0)), None, "the lane");
 }
 
@@ -3407,6 +3409,22 @@ fn a_gain_curve_is_read_by_the_fader_s_law() {
     );
     assert!(rows::dial_fraction("gain", 1.0) > 0.8, "unity near the top");
     assert_eq!(mt.bodies["6"].law(), crate::host::values::Warp::Curve);
+    // and the pointer reads it in decibels, by the header's name for it
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let time = mt_time(500.0);
+    let drawn = mt.curves_on_screen(rect, 100.0, &m, time);
+    let read = |name: &str| {
+        let (_, row, _) = drawn.iter().find(|(n, ..)| *n == name).unwrap();
+        let at = (
+            f64::from(row.x + row.w * 0.5),
+            f64::from(row.y + row.h * 0.5),
+        );
+        mt.curve_readout(at, rect, 100.0, &m, time)
+            .expect("a reading")
+    };
+    assert_eq!(read("5"), "Volume  -6.0 dB");
+    assert_eq!(read("6"), "Pan  0.50");
 }
 
 /// **The pan dial turns the track's pan**, over the strip's `-1..1`, and

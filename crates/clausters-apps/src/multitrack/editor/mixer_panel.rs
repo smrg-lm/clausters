@@ -312,7 +312,7 @@ fn range(port: &str) -> (f64, f64) {
 fn level(value: Value) -> Map<String, Value> {
     let (min, max) = range(GAIN);
     props(&[
-        ("tip", json!("Level")),
+        ("tip", json!("Volume")),
         ("min", json!(min)),
         ("max", json!(max)),
         ("warp", json!("fader")),

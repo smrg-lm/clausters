@@ -272,6 +272,8 @@ quoted title lands here, on the link to the entry.
 - [A trace ruled in values is not audio (2026-12-21)](decisions/gui.md#a-trace-ruled-in-values-is-not-audio-2026-12-21)
 - [A popover is a dialog that stands where it was asked for (2026-12-21)](decisions/gui.md#a-popover-is-a-dialog-that-stands-where-it-was-asked-for-2026-12-21)
 - [A time field names its ruler, and a length says where it lies (2026-12-23)](decisions/gui.md#a-time-field-names-its-ruler-and-a-length-says-where-it-lies-2026-12-23)
+- [A fader is a gain read in decibels, by one law (2026-12-23)](decisions/gui.md#a-fader-is-a-gain-read-in-decibels-by-one-law-2026-12-23)
+- [A slider's handle is held where it was taken (2026-12-23)](decisions/gui.md#a-sliders-handle-is-held-where-it-was-taken-2026-12-23)
 
 ## [The document and the applications](decisions/apps.md)
 

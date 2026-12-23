@@ -333,6 +333,36 @@ impl Multitrack {
         Some((i, part))
     }
 
+    /// **The control of `port` on row `track`, said**: its name and what it
+    /// holds, under the pointer and once a hand has moved it.
+    pub(super) fn port_said(&self, track: usize, port: &str) -> Option<String> {
+        use crate::host::widget::element::Held;
+        let value = self.tracks.get(track)?.port(port)?.shown();
+        let held = match port {
+            MUTE | model::SOLO => Held::Switch(value >= 0.5),
+            _ if is_level(port) => Held::Level(value),
+            _ => Held::Number(f64::from(value)),
+        };
+        crate::host::status::control_said(Some(context::port_label(port)), held)
+    }
+
+    /// **What the row of `curve` is called**: a curve named after the
+    /// parameter it moves is called what the header calls that parameter, and
+    /// any other by its own name.
+    pub(super) fn row_name<'a>(&self, curve: &'a model::Curve) -> &'a str {
+        let own = curve.shown();
+        let of_the_strip = self.curves.iter().any(|c| c.name == curve.name)
+            && self
+                .targets
+                .get(&curve.name)
+                .is_some_and(|port| port == own);
+        if of_the_strip {
+            context::port_label(own)
+        } else {
+            own
+        }
+    }
+
     /// **The control of a header at `at`, said**: its name and what it holds,
     /// as a control of a window is ([`crate::host::status::control_said`]).
     /// `None` off every one of them.
@@ -344,21 +374,18 @@ impl Multitrack {
         m: &Metrics,
     ) -> Option<String> {
         use crate::host::widget::element::Held;
+        // **a dial in hand is what is read**, wherever the pointer went
+        if let Some(f) = &self.fading {
+            return self.port_said(self.track_named(&f.track)?, f.port);
+        }
         let (i, part) = self.header_under(at, rect, indent, m)?;
         let track = &self.tracks[i];
         let header = self.header(track, indent);
         let (name, held) = match part {
-            track::HeaderPart::Mute => ("Mute", Held::Switch(header.mute?)),
-            track::HeaderPart::Solo => ("Solo", Held::Switch(header.solo?)),
+            track::HeaderPart::Mute => return self.port_said(i, MUTE),
+            track::HeaderPart::Solo => return self.port_said(i, model::SOLO),
             track::HeaderPart::Dial(dial) => {
-                let port = header.dials.get(dial)?.port;
-                let value = track.port(port)?.shown();
-                let held = if is_level(port) {
-                    Held::Level(value)
-                } else {
-                    Held::Number(f64::from(value))
-                };
-                (context::port_label(port), held)
+                return self.port_said(i, header.dials.get(dial)?.port);
             }
             track::HeaderPart::Curves => ("Automation", Held::Switch(header.curves?)),
             track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
