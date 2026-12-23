@@ -58,6 +58,7 @@ impl Multitrack {
         self.track = Some(at);
         self.held_tracks = vec![name];
         self.selected.clear();
+        self.reveal_tracks(&self.held_tracks.clone());
         Claim::Take(Take {
             events: self.tracks_event(),
             ..Take::default()

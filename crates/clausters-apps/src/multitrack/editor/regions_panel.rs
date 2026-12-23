@@ -445,11 +445,11 @@ impl MultitrackEditor {
                 .iter_mut()
                 .find_map(|child| find(child, widget))
         }
-        let names = |ids: &[NodeId]| ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>();
         if let Some(multitrack) = find(def, widget) {
             multitrack["tell_marks"] = json!(1);
-            multitrack["selected"] = json!(names(&self.held));
-            multitrack["held_tracks"] = json!(names(&self.held_by_header));
+            multitrack["selected"] = json!(as_names(&self.held));
+            multitrack["held_tracks"] = json!(as_names(&self.held_by_header));
+            multitrack["reveal"] = json!(as_names(&self.revealed));
         }
     }
 
@@ -533,6 +533,21 @@ impl MultitrackEditor {
             .collect();
         corrections.extend(self.fields_of(|editor| editor.held = held));
         corrections
+    }
+
+    /// **The tracks `made` by an edit of the window's own, brought into
+    /// view**: what tells the window, and what it holds is left alone. The
+    /// other windows over the multitrack stay where they are.
+    pub(crate) fn reveal(&mut self, made: Vec<NodeId>) -> Vec<Correction> {
+        self.revealed = made;
+        self.widget
+            .filter(|_| !self.revealed.is_empty())
+            .map(|widget| Correction {
+                widget: i64::from(widget),
+                props: serde_json::json!({ "reveal": as_names(&self.revealed) }),
+            })
+            .into_iter()
+            .collect()
     }
 
     /// **The fields are of something else from here on**, which `changed`
@@ -637,4 +652,9 @@ impl MultitrackEditor {
         // for a box a hand moved
         clausters_document::multitrack::area::settle(whole, intents, &self.policies)
     }
+}
+
+/// `ids` as the window names them.
+fn as_names(ids: &[NodeId]) -> Vec<String> {
+    ids.iter().map(|id| id.0.to_string()).collect()
 }

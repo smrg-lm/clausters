@@ -382,6 +382,31 @@ impl Multitrack {
         want.clamp(0.0, over)
     }
 
+    /// **Brings one of the tracks `names` into view**, unless one is seen
+    /// whole already: the one that moves the stack the least. What a verb
+    /// made is not left past an edge.
+    /// A stack never drawn stays at its top.
+    pub(super) fn reveal_tracks(&mut self, names: &[String]) {
+        let seen = self.drawn_h.get();
+        if seen <= 0.0 {
+            return;
+        }
+        // logical, as the scroll is kept
+        let stack = self.stack(&Metrics::default());
+        let span = crate::host::scroll::Span::new(stack.content_height(), seen);
+        let top = Rect::new(0.0, 0.0, 1.0, seen);
+        let to = self
+            .tracks
+            .iter()
+            .zip(stack.track_rects(top, 0.0, self.tracks.len()))
+            .filter(|(track, rect)| rect.h > 0.0 && names.contains(&track.name))
+            .map(|(_, rect)| span.reveal(self.scroll, rect.y, rect.h, 0.0))
+            .min_by(|a, b| (a - self.scroll).abs().total_cmp(&(b - self.scroll).abs()));
+        if let Some(to) = to {
+            self.scroll = to;
+        }
+    }
+
     /// **What kind of row a y is on** -- a track, an automation row, or nothing
     /// at all past either end of the stack.
     pub(super) fn row_kind(&self, input: &Input, y: f64) -> Option<stack::Row> {

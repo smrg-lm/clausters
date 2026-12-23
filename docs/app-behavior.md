@@ -665,6 +665,12 @@ code that keeps it lives.
   found the pointer, and beside the row selected two rows read as
   chosen.)*
 
+- **What an edit makes is seen.** A track added, a folder made and the tracks
+  an import lands on are brought into view in the window that made them,
+  scrolling the least that shows one of them whole and not at all where one
+  is already. What was held stays held, and another window over the same
+  document stays where it was. *(Found 2026-12-23: with the window full,
+  Add Track and an import changed nothing on screen.)*
 - **Every scroll bar is the host's one bar.** Whatever scrolls -- a plane,
   the code, the post window, the documentation's page and its code blocks,
   a table, a list, a hover card -- shows `controls::ScrollBar`: its thumb is
@@ -825,6 +831,7 @@ code that keeps it lives.
   the reader left them, and its stack where it was scrolled, whatever panel
   is shown or hidden beside it (`Element::carry_view`). *(Found 2026-12-11:
   View > Mixer took every track back to the height its payload states.)*
+  The one thing that moves it is a track made past its edge.
   And what the window's owner says of a view is said the same in the tree
   it composes and in every correction: one list of the props that are the
   window's and not the document's (the folders folded, how a box of

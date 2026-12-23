@@ -7308,3 +7308,20 @@ spectrogram's settings or a roll's display were remade in each window.
   (`Message::report`, set in `src/turn.rs`). Tested in
   `src/editing/multitrack_operations/tests.rs`, an import's button and the
   marks told against the version before it.
+
+- ✅ **A track made below the window is not shown** *(2026-12-23, exploring the
+  applications without a screen)*. With the window full of tracks, Track > Add
+  Track and an import change nothing on screen: the track is there, under the
+  edge, and nothing scrolls to it or says so. Steps (scene `multitrack_new`):
+  `click 237 16`, `click 257 52`, five times. Cause: `add_track`
+  (`src/multitrack/editor/mixer_panel.rs:1409`) and the import change only the
+  tracks, and the rows scroll by hand alone. A design error: no rule says that
+  what a verb makes is brought into view. Missing test: the multitrack
+  element's (`crates/clausters-gui/src/host/elements/multitrack/tests.rs`), a
+  track made outside the view is scrolled to.
+  **Fixed 2026-12-23:** a `reveal` prop on the multitrack element brings tracks
+  into view (`reveal_tracks` in `elements/multitrack/rows.rs`); the application
+  states it for a track or a folder it made and for what an import places, and
+  the element does it for a track added by hand. Holding what was made was
+  tried and left out: a folder made after an import would then take the import
+  in. The rule is in `docs/app-behavior.md`.

@@ -2520,6 +2520,7 @@ fn an_import_of_referenced_files_is_one_entry_of_the_history() {
     let mut f = Fixture::new();
     let measured = f.open("import", 1);
     f.land(measured.run, Ok(()));
+    f.windowed(true);
     let ran = f.import(json!({"verb":"import", "kind":"audio",
         "paths":["/music/kick.wav", "/music/snare.wav"], "at": 2.0}));
     assert!(
@@ -2550,6 +2551,21 @@ fn an_import_of_referenced_files_is_one_entry_of_the_history() {
     let Some(Member::Multitrack(editor)) = f.editing.member(f.member) else {
         panic!()
     };
+    // the tracks it landed on are brought into view, once the window has them
+    let made: Vec<String> = editor
+        .multitrack()
+        .tracks
+        .iter()
+        .map(|t| t.id.0.to_string())
+        .collect();
+    let at = |name: &str| ran.effects.iter().rposition(|e| e["kind"] == name);
+    let echo = &ran.effects[at("echo").expect("the window told")];
+    assert!(
+        echo.to_string()
+            .contains(&json!({"reveal": made}).to_string()),
+        "{echo}"
+    );
+    assert!(at("echo") > at("resync"));
     assert_eq!(&*editor.take(sources[0]).unwrap().path, "/music/kick.wav");
     assert!(f.peaks(sources[0].0).is_some());
     let saved = f.import(json!({"verb":"save"}));

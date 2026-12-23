@@ -25,7 +25,8 @@ impl Editing {
     /// on `track` and each further one below it, with the tempo map an
     /// import brings, as one entry of the history called `label`. What an
     /// import places, and what a drop of the multitrack's own sources does.
-    /// Whether it placed them; a refusal is said.
+    /// The tracks they land on, or `None` where it placed nothing; a
+    /// refusal is said.
     #[allow(clippy::too_many_arguments)] // one call, the import's and a drop's
     pub(super) fn place(
         &mut self,
@@ -36,11 +37,12 @@ impl Editing {
         tempo: Option<Vec<clausters_document::multitrack::Tempo>>,
         label: &str,
         ran: &mut Ran,
-    ) -> bool {
+    ) -> Option<Vec<clausters_document::NodeId>> {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
-            return false;
+            return None;
         };
         let shared = editor.shared();
+        let mut made = Vec::new();
         let record = {
             let mut multitrack = shared.lock().unwrap_or_else(|e| e.into_inner());
             let intent = match clausters_document::multitrack::import::place(
@@ -52,7 +54,7 @@ impl Editing {
                 Ok(intent) => intent,
                 Err(why) => {
                     ran.effects.push(effect("say", json!({ "reason": why })));
-                    return false;
+                    return None;
                 }
             };
             // the tracks, and the tempo map the import brings, one entry:
@@ -66,11 +68,19 @@ impl Editing {
                     &placed, &tempo,
                 ));
             }
+            let before: Vec<_> = multitrack.regions().map(|r| r.id).collect();
             match recorded(&mut multitrack, &intents, label) {
-                Ok(record) => record,
+                Ok(record) => {
+                    let new = |t: &&clausters_document::multitrack::Track| {
+                        let mut regions = t.take_lanes.iter().flat_map(|l| &l.regions);
+                        regions.any(|r| !before.contains(&r.id))
+                    };
+                    made.extend(multitrack.tracks.iter().filter(new).map(|t| t.id));
+                    record
+                }
                 Err(why) => {
                     ran.effects.push(effect("say", json!({ "reason": why })));
-                    return false;
+                    return None;
                 }
             }
         };
@@ -78,7 +88,20 @@ impl Editing {
         if !taken {
             self.moved();
         }
-        true
+        Some(made)
+    }
+
+    /// **The tracks what the window placed is on, brought into view**: told
+    /// once the window has them.
+    fn seen(&mut self, member: MemberId, made: Vec<clausters_document::NodeId>, ran: &mut Ran) {
+        let version = self.version;
+        if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
+            let told = editor.reveal(made);
+            if !told.is_empty() {
+                let answer = clausters_editing::conversation::answer(0, version, None, told);
+                ran.effects.push(effect("echo", json!({"answer": answer})));
+            }
+        }
     }
 
     /// **The multitrack's own sources placed**, as a drop of its list's
@@ -107,9 +130,9 @@ impl Editing {
         } else {
             "place sources"
         };
-        if !self.place(member, Second(at), track, &placed, None, label, ran) {
+        let Some(made) = self.place(member, Second(at), track, &placed, None, label, ran) else {
             return Err("the sources were not placed".into());
-        }
+        };
         self.sound(
             member,
             tracks,
@@ -119,6 +142,7 @@ impl Editing {
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);
+        self.seen(member, made, ran);
         let sources: Vec<u64> = placing.sources.iter().map(|s| s.0).collect();
         Ok(json!({"sources": sources}))
     }
@@ -259,10 +283,11 @@ impl Editing {
             return false;
         }
         let sources: Vec<u64> = importing.files.iter().map(|f| f.source.0).collect();
+        let mut made = Vec::new();
         if importing.place {
             let placed: Vec<_> = importing.files.iter().map(|f| f.placed.clone()).collect();
             let at = Second(importing.at);
-            if !self.place(
+            let Some(on) = self.place(
                 member,
                 at,
                 importing.track,
@@ -270,9 +295,10 @@ impl Editing {
                 importing.tempo.clone(),
                 importing.label,
                 ran,
-            ) {
+            ) else {
                 return false;
-            }
+            };
+            made = on;
         } else {
             // the files are the multitrack's sources, on no track yet
             self.moved();
@@ -286,6 +312,7 @@ impl Editing {
         ran.effects.push(effect("resync", json!({})));
         ran.effects.push(self.told_version());
         self.sources_said(member, ran);
+        self.seen(member, made, ran);
         let measured: Vec<_> = importing
             .files
             .into_iter()

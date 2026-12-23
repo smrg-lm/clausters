@@ -162,6 +162,11 @@ pub struct Multitrack {
     /// width the takes' summaries are asked for
     /// ([`Element::drawn_width`]).
     pub(crate) drawn_px: std::cell::Cell<f32>,
+    /// How tall the stack was last drawn, in logical pixels: what of it is
+    /// seen, which a track brought into view is measured against.
+    pub(super) drawn_h: std::cell::Cell<f32>,
+    /// The tracks the owner last asked to be brought into view (`reveal`).
+    pub(super) revealed: Vec<String>,
     /// **The height it was last drawn in, and the scale**: what fitting its
     /// rows to the window reads ([`Element::fit_rows`]).
     pub(super) seen: std::cell::Cell<(f32, f32)>,
@@ -491,6 +496,8 @@ impl Default for Multitrack {
         Self {
             tracks: Vec::new(),
             drawn_px: std::cell::Cell::new(0.0),
+            drawn_h: std::cell::Cell::new(0.0),
+            revealed: Vec::new(),
             seen: std::cell::Cell::new((0.0, 1.0)),
             clips: Vec::new(),
             curves: Vec::new(),
@@ -695,6 +702,11 @@ impl Element for Multitrack {
         self.header_px = was.header_px.or(self.header_px);
         self.zoom_rows();
         self.scroll = was.scroll;
+        self.drawn_h.set(was.drawn_h.get());
+        // what the owner asked to be seen since is, and once
+        if self.revealed != was.revealed {
+            self.reveal_tracks(&self.revealed.clone());
+        }
         // a dial the hand is on is the same one, where its track still is
         self.fading = was
             .fading
@@ -743,6 +755,7 @@ impl Element for Multitrack {
         // notes it for a picture drawn in a slot; a box drawn into the mesh
         // has none, so it is noted here.
         self.note_width((ctx.rect.w - ctx.indent).max(0.0));
+        self.drawn_h.set(ctx.rect.h / ctx.metrics.ui_scale);
         within(d, ctx.rect, |d| self.paint(d, ctx));
     }
     fn draw_over(&self, d: &mut Draw, ctx: &Ctx) {

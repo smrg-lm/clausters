@@ -1979,3 +1979,20 @@ fn a_multitrack_of_open_recent_changes_the_window_s_multitrack() {
         Some(FileChange::Open("/tmp/b.json".into()))
     );
 }
+
+/// **A track made beside another is brought into view**, and what is held
+/// stays held.
+#[test]
+fn a_track_made_is_brought_into_view() {
+    let mut ed = editor();
+    ed.held = vec![NodeId(12)];
+    let told = ed.event(
+        &event(40, 1, 1, "add_track", vec![json!("10"), json!(1)]),
+        1,
+    );
+    let made = ed.multitrack().tracks[1].id;
+    assert_eq!(ed.held, [NodeId(12)]);
+    let answer = serde_json::to_string(&told.answer).unwrap();
+    let seen = json!({"reveal": [made.0.to_string()]}).to_string();
+    assert!(answer.contains(&seen), "{answer}");
+}

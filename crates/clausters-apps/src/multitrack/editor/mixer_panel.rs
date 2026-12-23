@@ -1369,7 +1369,7 @@ impl MultitrackEditor {
         .filter_map(Result::ok)
         .collect();
         let label = if sum { "make a group" } else { "make a folder" };
-        self.mixed(payloads, label, out)
+        self.made(payloads, label, id, out)
     }
 
     /// **Track `id` called `name`**, or its kind's default name where
@@ -1427,7 +1427,23 @@ impl MultitrackEditor {
         let Ok(payload) = serde_json::to_value(MultitrackIntent::SetTracks { tracks }) else {
             return (None, Vec::new());
         };
-        self.mixed(vec![payload], "add a track", out)
+        self.made(vec![payload], "add a track", NodeId(fresh), out)
+    }
+
+    /// **An edit that makes track `made`**, brought into view once it is
+    /// made ([`Self::reveal`]).
+    fn made(
+        &mut self,
+        payloads: Vec<Value>,
+        label: &str,
+        made: NodeId,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        let (why, mut corrections) = self.mixed(payloads, label, out);
+        if self.multitrack().track(made).is_some() {
+            corrections.extend(self.reveal(vec![made]));
+        }
+        (why, corrections)
     }
 
     /// **`members` put in `folder`**, or taken out of the folder that holds

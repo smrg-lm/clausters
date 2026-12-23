@@ -5310,3 +5310,41 @@ fn a_curve_s_points_stated_under_a_drag_keep_the_one_in_the_hand() {
     let said = mt.release((x(500.0), y), true, &input(&m, rect, len));
     assert!(format!("{said:?}").contains("points"));
 }
+
+/// **What a verb makes is brought into view**: a track added below the
+/// window, and those the owner names with `reveal`, moving the stack the
+/// least and not at all where one of them is seen whole. A window composed
+/// again with the names it had stays where it was.
+#[test]
+fn a_track_made_outside_the_view_is_scrolled_to() {
+    let mut mt = multitrack();
+    for _ in 0..8 {
+        mt.commanded("add_track").expect("added");
+    }
+    assert_eq!(mt.scroll, 0.0, "never drawn, it is at its top");
+    mt.drawn_h.set(150.0);
+    let seen = |mt: &Multitrack, at: usize| {
+        let rect = Rect::new(0.0, 0.0, 400.0, 150.0);
+        let row = mt.track_rects(rect, &Metrics::default())[at];
+        row.y >= -0.5 && row.y + row.h <= 150.5
+    };
+    mt.commanded("add_track").expect("added");
+    let last = mt.tracks.len() - 1;
+    assert_eq!(mt.held_tracks, [mt.tracks[last].name.clone()]);
+    assert!(seen(&mt, last), "{}", mt.scroll);
+    let (first, far) = (mt.tracks[0].name.clone(), mt.tracks[last].name.clone());
+    // one of those named is seen: nothing moves
+    let stood = mt.scroll;
+    assert!(mt.set("reveal", &serde_json::json!([first, far])));
+    assert_eq!(mt.scroll, stood);
+    assert!(mt.set("reveal", &serde_json::json!([first])));
+    assert!(seen(&mt, 0), "{}", mt.scroll);
+    mt.scroll = stood;
+    let mut again = mt.clone();
+    again.drawn_h.set(0.0);
+    again.carry_view(&mt);
+    assert_eq!(again.scroll, stood);
+    again.revealed = vec![mt.tracks[0].name.clone(), "gone".into()];
+    again.carry_view(&mt);
+    assert!(seen(&again, 0), "{}", again.scroll);
+}

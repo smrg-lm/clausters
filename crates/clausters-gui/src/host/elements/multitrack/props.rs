@@ -95,6 +95,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     let mut made = Multitrack {
         tracks: parse_tracks(props),
         drawn_px: std::cell::Cell::new(0.0),
+        drawn_h: std::cell::Cell::new(0.0),
+        revealed: Vec::new(),
         seen: std::cell::Cell::new((0.0, 1.0)),
         clips: parse_clips(props),
         track: None,
@@ -193,8 +195,9 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     }
     // **What the hand holds, as the owner states it**: a window composed
     // again keeps the boxes and the tracks held, and their owner's own hold
-    // is not told back
-    for key in ["selected", "held_tracks"] {
+    // is not told back; and the tracks it last had brought into view, which
+    // are again only where they are others
+    for key in ["selected", "held_tracks", "reveal"] {
         if let Some(v) = props.get(key) {
             made.set(key, v);
         }
@@ -792,6 +795,21 @@ impl Multitrack {
                     .unwrap_or_default();
                 // a hold set from outside is the owner's own, not told back
                 self.told_tracks = Some(self.held_track_names());
+                true
+            }
+            // **Tracks to bring into view**, by name: an act, where every other
+            // prop is what the multitrack is
+            "reveal" => {
+                self.revealed = parse::as_array_props("reveal", v)
+                    .get("reveal")
+                    .and_then(Value::as_array)
+                    .map(|list| {
+                        list.iter()
+                            .map(|n| n.as_str().map_or_else(|| n.to_string(), str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                self.reveal_tracks(&self.revealed.clone());
                 true
             }
             "tell_marks" => {

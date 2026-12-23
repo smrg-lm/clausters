@@ -661,6 +661,9 @@ pub struct MultitrackEditor {
     /// **The tracks the hand holds by their headers**, as the window told
     /// them: what the verbs over tracks act on before the boxes' tracks.
     held_by_header: Vec<clausters_document::NodeId>,
+    /// The tracks its last edit that made any made, which its window
+    /// brought into view.
+    revealed: Vec<clausters_document::NodeId>,
     /// **What a snapshot's recall writes back**, chosen in the arrange
     /// panel: window state, every attribute until a hand says otherwise.
     recall_attributes: Vec<clausters_document::multitrack::snapshots::Attribute>,
@@ -827,6 +830,7 @@ impl MultitrackEditor {
             quick: None,
             held: Vec::new(),
             held_by_header: Vec::new(),
+            revealed: Vec::new(),
             recall_attributes: clausters_document::multitrack::snapshots::ATTRIBUTES.to_vec(),
             passes: Vec::new(),
             latched: Vec::new(),
