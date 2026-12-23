@@ -15,7 +15,9 @@
 //! track's clips through the same [`View`], so a clip at offset 8 lines up
 //! across tracks. Placement/geometry is display logic -- this stays gui-side.
 
+use clausters_apps::track_headers::{AUTOMATION, CONTROLS, LANES, METER, SOLO};
 use clausters_core::analysis::measure;
+use clausters_core::graphs::mixer as ports;
 
 use super::meters::{self, fraction};
 use super::signal::layers::Stack;
@@ -66,7 +68,7 @@ pub struct Header {
     /// button for rows that do not exist is a button that does nothing.
     pub curves: Option<bool>,
     /// **How many nesting columns the band's left edge gives up**
-    /// ([`nest_column_w`] each): one per folder that holds the track and one
+    /// ([`nest_w`]): one per folder that holds the track and one
     /// for its own number, drawn by whoever stacks the tracks. The header's
     /// own parts are laid out in what is left ([`own_band`]), so the band
     /// takes no width from the axis.
@@ -143,7 +145,7 @@ impl Header {
         m.header_w
             .max(controls as f32 * (m.box_side + m.pad) + 2.0 * m.pad)
             + self.meter_w(m)
-            + self.nest as f32 * nest_column_w(m)
+            + nest_w(self.nest, m)
     }
 }
 
@@ -189,10 +191,6 @@ pub enum HeaderPart {
     /// **The take lanes' toggle**: the lanes the track does not play shown
     /// as rows under it, or hidden.
     Lanes,
-    /// **The bottom edge of the band**, where a drag resizes the row -- the
-    /// vertical zoom of one track, which is what a hand reaches for when one
-    /// take needs to be read closely and the rest do not.
-    Edge,
     /// **The band itself**, where no control is -- what makes the track
     /// pointable at. A header is a surface and not just a shelf for three
     /// buttons: the space beside them is how a track is selected, and how one
@@ -201,7 +199,8 @@ pub enum HeaderPart {
 }
 
 /// Lays a header's parts out inside its `band`: the name on the top row, the
-/// controls on a row under it. The renderer and the hit-test both call this, so
+/// controls on a row under it, in the order they matter in ([`CONTROLS`]): where
+/// there is no room for all, the last are not drawn. The renderer and the hit-test both call this, so
 /// a button is pressed on the pixels it is drawn on.
 pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     let band = own_band(band, header, m);
@@ -253,34 +252,36 @@ pub fn header_parts(band: Rect, header: &Header, m: &Metrics) -> HeaderParts {
     let row_y = inner.y + name_h + m.pad;
     let mut x = inner.x;
     let right = inner.x + inner.w;
-    let square = |x: &mut f32| {
-        let r = Rect::new(*x, row_y, m.box_side, row_h);
-        (*x + m.box_side + m.pad <= right + m.pad).then(|| {
-            *x += m.box_side + m.pad;
-            r
-        })
-    };
-    if header.mute.is_some() {
-        parts.mute = square(&mut x);
-    }
-    if header.solo.is_some() {
-        parts.solo = square(&mut x);
-    }
     // **Knobs, not grooves.** A header is a narrow band beside a track and a
     // horizontal groove long enough to be read takes the width the name needs
     // -- so each control of a port is a dial, which reads and turns in the
     // space a header actually has, and takes a square cell like the toggles
     // beside it.
-    for (i, _) in header.dials.iter().take(MAX_DIALS).enumerate() {
-        parts.dials[i] = square(&mut x);
+    for (control, ..) in CONTROLS {
+        let slot = match control {
+            METER => continue,
+            ports::MUTE => header.mute.map(|_| &mut parts.mute),
+            SOLO => header.solo.map(|_| &mut parts.solo),
+            AUTOMATION => header.curves.map(|_| &mut parts.curves),
+            LANES => header.lanes.map(|_| &mut parts.lanes),
+            port => header
+                .dials
+                .iter()
+                .take(MAX_DIALS)
+                .position(|dial| dial.port == port)
+                .map(|i| &mut parts.dials[i]),
+        };
+        let Some(slot) = slot else {
+            continue;
+        };
+        // the first with no room ends the row: nothing after it takes its
+        // place
+        if x + m.box_side > right {
+            break;
+        }
+        *slot = Some(Rect::new(x, row_y, m.box_side, row_h));
+        x += m.box_side + m.pad;
     }
-    if header.curves.is_some() {
-        parts.curves = square(&mut x);
-    }
-    if header.lanes.is_some() {
-        parts.lanes = square(&mut x);
-    }
-    let _ = right;
     parts
 }
 
@@ -290,11 +291,7 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
     let parts = header_parts(band, header, m);
     let band = own_band(band, header, m);
     let over = |r: Option<Rect>| r.is_some_and(|r| r.contains(x, y));
-    // The edge first: it is a strip along the bottom of the band, and a control
-    // that reached into it would take the press that resizes the row.
-    if band.contains(x, y) && y >= f64::from(band.y + band.h) - f64::from(EDGE_PX) {
-        Some(HeaderPart::Edge)
-    } else if over(parts.mute) {
+    if over(parts.mute) {
         Some(HeaderPart::Mute)
     } else if over(parts.solo) {
         Some(HeaderPart::Solo)
@@ -311,21 +308,35 @@ pub fn header_hit(band: Rect, header: &Header, m: &Metrics, x: f64, y: f64) -> O
     }
 }
 
-/// **How wide one nesting column is**, in the coordinates of `m`: room for
-/// a short number in the caption's size (`t12`, `g3`), so a column stays
-/// narrow and a deep track keeps most of its header.
+/// **How wide a track's own column is**, in the coordinates of `m`: room for
+/// a short number in the caption's size (`t12`, `g3`).
 pub fn nest_column_w(m: &Metrics) -> f32 {
     (font::width("t00", m.caption_scale) + m.pad * 0.5).round()
+}
+
+/// **How far a folder indents what it holds**: a strip that says whose the
+/// rows are and no more, so a deep track keeps its header.
+pub fn nest_step(m: &Metrics) -> f32 {
+    m.pad.round().max(3.0 * m.divider_w)
+}
+
+/// What `columns` nesting columns take off a header: the track's own number,
+/// after a step per folder that holds it.
+pub fn nest_w(columns: usize, m: &Metrics) -> f32 {
+    match columns {
+        0 => 0.0,
+        n => (n - 1) as f32 * nest_step(m) + nest_column_w(m),
+    }
 }
 
 /// **The part of a header's `band` that is the header's own**: what is left
 /// right of its nesting columns ([`Header::nest`]).
 pub fn own_band(band: Rect, header: &Header, m: &Metrics) -> Rect {
-    let nest = (header.nest as f32 * nest_column_w(m)).min(band.w);
+    let nest = nest_w(header.nest, m).min(band.w);
     Rect::new(band.x + nest, band.y, band.w - nest, band.h)
 }
 
-/// **How deep the resize strip along a header's bottom edge is**, in logical
+/// **How deep the resize strip along a header's edges is**, in logical
 /// pixels -- the same allowance a box's own edges have, since it is the same
 /// question: how close to an edge a hand has to be to mean it.
 pub const EDGE_PX: f32 = 5.0;
@@ -1241,10 +1252,10 @@ mod tests {
         let short = header_parts(Rect::new(0.0, 0.0, band.w, 16.0), &header, &m);
         assert_eq!((short.mute, short.solo, short.dials[0]), (None, None, None));
         assert!(short.label.h > 0.0);
-        // ...and so does one too narrow for the fader, which is dropped rather
-        // than drawn as a stub.
+        // ...and one too narrow for all of them keeps the first, whole: the
+        // last are dropped rather than drawn as a stub.
         let narrow = header_parts(Rect::new(0.0, 0.0, 60.0, 60.0), &header, &m);
-        assert!(narrow.mute.is_some() && narrow.dials[0].is_none());
+        assert!(narrow.dials[0].is_some() && narrow.solo.is_none());
     }
 
     #[test]

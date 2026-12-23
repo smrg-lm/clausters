@@ -26,6 +26,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
+use clausters_apps::track_headers as headers;
+
 use crate::host::elements::notes::Notes;
 use crate::host::elements::signal::{Presentation, SignalElement};
 use crate::host::graphics::multitrack as stack;
@@ -72,7 +74,7 @@ mod views;
 
 // The children share one type and see each other's helpers: what one question
 // needs of another's answer is named rather than re-derived.
-use hand::{Carrying, Comping, Fading, Grab, Sizing};
+use hand::{Carrying, Comping, Fading, Grab, Sizes, Sizing};
 use views::{BoxView, take_frames};
 
 /// **What a box is drawn from**: where it is, in what ink, theme and sizes,
@@ -136,6 +138,11 @@ const CURVE_H: f32 = 40.0;
 /// which has to hold a header's two rows: a curve row draws one line and a
 /// label, and what it must not become is a row nobody can put a point on.
 const MIN_CURVE_H: f32 = 16.0;
+/// The narrowest a hand makes the headers: a track's number and a few letters
+/// of its name.
+const MIN_HEADER_W: f32 = 48.0;
+/// And the widest.
+const MAX_HEADER_W: f32 = 600.0;
 
 /// How far one wheel notch moves the stack, in logical pixels. A fraction of a
 /// row rather than a row: a stack scrolls under the hand, and a wheel that
@@ -203,6 +210,12 @@ pub struct Multitrack {
     /// from having both. One table would make zooming a row silently resize an
     /// unrelated one, which is the kind of defect nobody finds by reading.
     curve_zoom: HashMap<String, f32>,
+    /// **How wide the headers are**, in logical pixels, where a hand dragged
+    /// their edge or a window opened as it was left (the `header_w` prop); `None` is as wide as what they carry.
+    header_px: Option<f32>,
+    /// **The controls the headers show** (the `header_controls` prop), by
+    /// their names ([`headers::CONTROLS`]); `None` is all.
+    controls: Option<Vec<String>>,
     /// **The heights the last payload stated**, by track name -- read before
     /// a zoom is laid over them, and what a reset of the heights goes back to.
     stated: HashMap<String, f32>,
@@ -519,6 +532,8 @@ impl Default for Multitrack {
             meters: HashMap::new(),
             zoom: HashMap::new(),
             curve_zoom: HashMap::new(),
+            header_px: None,
+            controls: None,
             stated: HashMap::new(),
             curve_stated: HashMap::new(),
             selected: Vec::new(),
@@ -634,7 +649,7 @@ impl boxes::Holder for Multitrack {
 /// what it does.
 impl Element for Multitrack {
     fn kept(&self) -> &'static [&'static str] {
-        &[]
+        &["header_w"]
     }
 
     /// The rows hold every control's own value.
@@ -667,8 +682,8 @@ impl Element for Multitrack {
         Value::from(read.clamp(lo, hi))
     }
 
-    /// **The rows as tall as the reader left them, and the stack where it
-    /// was scrolled**, across a window its owner composed again (a panel
+    /// **The rows as tall as the reader left them, the headers as wide, and
+    /// the stack where it was scrolled**, across a window its owner composed again (a panel
     /// shown or hidden, a strip added): both are this window's, and no
     /// payload states them.
     fn carry_view(&mut self, from: &dyn Element) {
@@ -677,6 +692,7 @@ impl Element for Multitrack {
         };
         self.zoom.clone_from(&was.zoom);
         self.curve_zoom.clone_from(&was.curve_zoom);
+        self.header_px = was.header_px.or(self.header_px);
         self.zoom_rows();
         self.scroll = was.scroll;
         // a dial the hand is on is the same one, where its track still is
@@ -976,7 +992,8 @@ impl Element for Multitrack {
     /// What `/gui_query` overlays: the two structures, each as the string its
     /// own `/gui_set` would take.
     fn info(&self) -> Vec<(String, Value)> {
-        vec![
+        let width = self.header_px.map(|w| ("header_w".into(), Value::from(w)));
+        let mut said = vec![
             ("tracks".into(), model::tracks_json(&self.tracks)),
             ("clips".into(), model::clips_json(&self.clips)),
             ("curves".into(), model::curves_json(&self.curves)),
@@ -995,7 +1012,9 @@ impl Element for Multitrack {
                     .to_string(),
                 ),
             ),
-        ]
+        ];
+        said.extend(width);
+        said
     }
 
     fn samples(&self) -> Option<&dyn Samples> {
@@ -1096,24 +1115,32 @@ impl OnAxis for Multitrack {
             .unwrap_or(0)
             .max(clausters_document::multitrack::TRACK_CHANNELS);
         let header = track::Header {
-            w: None,
-            mute: Some(false),
-            solo: Some(false),
+            w: self.header_px,
+            mute: self.offers(rows::MUTE).then_some(false),
+            solo: self.offers(model::SOLO).then_some(false),
             dials: rows::DIAL_PORTS
                 .iter()
+                .filter(|port| self.offers(port))
                 .map(|&port| track::Dial {
                     port,
                     fraction: 0.0,
                     live: false,
                 })
                 .collect(),
-            curves: Some(true),
+            curves: self.offers(headers::AUTOMATION).then_some(true),
             lanes: self
                 .lanes_shown
                 .as_ref()
-                .filter(|_| !self.lanes.is_empty())
+                .filter(|_| self.offers(headers::LANES) && !self.lanes.is_empty())
                 .map(|_| false),
-            meters: vec![(0.0, 0.0); widest],
+            meters: vec![
+                (0.0, 0.0);
+                if self.offers(headers::METER) {
+                    widest
+                } else {
+                    0
+                }
+            ],
             color: None,
             // **one column, the track's number**: what a group nests
             // takes from the header, never from the axis, so grouping

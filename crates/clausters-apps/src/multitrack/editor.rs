@@ -648,6 +648,8 @@ pub struct MultitrackEditor {
     /// **Whether a box moves by whole grid steps** from where it was, rather
     /// than onto a line: the window's own, like the snap switch.
     grid_relative: bool,
+    /// Which controls the tracks' headers show: the window's own.
+    headers: crate::track_headers::Shown,
     /// The boxes the hand holds, by their regions' ids, as the window told
     /// them: what the inspector shows, and what the verbs over regions act
     /// on.
@@ -796,6 +798,7 @@ impl MultitrackEditor {
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_relative: false,
+            headers: crate::track_headers::Shown::default(),
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
@@ -952,6 +955,12 @@ impl MultitrackEditor {
         self.grid_relative
     }
 
+    /// Which controls the tracks' headers show.
+    #[must_use]
+    pub fn headers(&self) -> &crate::track_headers::Shown {
+        &self.headers
+    }
+
     /// **Turns the snap-to-grid switch on or off.** The window's own, like
     /// its grid: what it changes is where the next drag lands.
     pub fn set_snap(&mut self, on: bool) {
@@ -1028,6 +1037,7 @@ impl MultitrackEditor {
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || crate::follow::Follow::of_verb(tag).is_some()
                 || policy::is_verb(tag)
+                || crate::track_headers::is_verb(tag)
                 || region_verbs::is_verb(tag))
     }
 

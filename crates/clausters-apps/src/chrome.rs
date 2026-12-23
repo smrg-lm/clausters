@@ -809,6 +809,14 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app == App::Multitrack {
         // whether a box moves by whole steps of that grid
         view.push(entry(app, "grid_relative"));
+        // what the tracks' headers show
+        view.push(sub(
+            "Track headers",
+            crate::track_headers::CONTROLS
+                .iter()
+                .map(|(_, verb, _)| entry(app, verb))
+                .collect(),
+        ));
     }
     if app == App::Notes {
         view.push(entry(app, "toggle_panel:events"));

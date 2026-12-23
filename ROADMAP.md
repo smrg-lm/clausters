@@ -119,15 +119,7 @@ its plan; the plan is where its acceptance is read.
 
 ### Waiting on a decision
 
-Found on 2026-12-22, and written here whole as they are:
-
-- ⬜ **A header in a group loses controls without saying so**. One level of
-  nesting drops the automation button and two the width dial as well:
-  `header_parts` (`clausters-gui/src/host/graphics/track.rs`) leaves out what
-  does not fit. **The decision:** what gives way as the nesting takes the
-  header's width.
-
-The rest are owned by their plans:
+Each is owned by its plan:
 
 - ⬜ **`S24` — a buffer's summary is read like its samples** *(`crates/clausters-server/PLAN.md`, S track)*. A stateless `/buffer_summary` read beside
   `/buffer_getRange`, for a host that cannot map the engine's memory (a page,

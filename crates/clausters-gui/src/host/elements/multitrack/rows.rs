@@ -111,6 +111,15 @@ impl Multitrack {
         }
     }
 
+    /// **Automation row `n` as tall as `height`**, held to its bounds and kept
+    /// as a reader's zoom.
+    pub(super) fn size_curve(&mut self, n: usize, height: f32) {
+        if let Some(curve) = self.curves.get_mut(n) {
+            curve.height = height.clamp(MIN_CURVE_H, MAX_LANE_H);
+            self.curve_zoom.insert(curve.name.clone(), curve.height);
+        }
+    }
+
     /// **Every row taller or shorter by `factor`, in proportion**: the tracks
     /// and the automation rows, each kept as a reader's zoom. The factor is
     /// held to what keeps every row between its floor and its ceiling, so the
@@ -286,14 +295,8 @@ impl Multitrack {
         // **the nesting band first**: a column is its track's, down every
         // row it holds
         if let Some((i, fold)) = self.column_at(rect, m, at) {
-            // a track's own column at the bottom of its row resizes it, as
-            // the rest of the band's bottom edge does
-            let own = self.track_rects(rect, m)[i];
-            let edge = f64::from(own.y + own.h);
             let part = if fold {
                 track::HeaderPart::Fold
-            } else if at.1 <= edge && at.1 >= edge - f64::from(track::EDGE_PX) {
-                track::HeaderPart::Edge
             } else {
                 track::HeaderPart::Body
             };
@@ -335,7 +338,7 @@ impl Multitrack {
                 let folded = self.folded.as_ref()?.contains(&track.name);
                 (if folded { "Unfold" } else { "Fold" }, Held::Nothing)
             }
-            track::HeaderPart::Edge | track::HeaderPart::Body => return None,
+            track::HeaderPart::Body => return None,
         };
         crate::host::status::control_said(Some(name), held)
     }
@@ -495,6 +498,46 @@ impl Multitrack {
             .copied()
     }
 
+    /// Whether the headers show `control`, by its name.
+    pub(super) fn offers(&self, control: &str) -> bool {
+        self.controls
+            .as_ref()
+            .is_none_or(|shown| shown.iter().any(|name| name == control))
+    }
+
+    /// **What of a row's size the pointer is over**: the right edge of the
+    /// headers, all of them at once, or the bottom edge of a track's row or
+    /// an automation row's, the gap under it included: the line the eye
+    /// takes for the edge is between the two rows.
+    pub(super) fn edge_at(&self, input: &Input, at: (f64, f64)) -> Option<Sizes> {
+        let rect = input.rect;
+        let right = f64::from(rect.x + input.indent);
+        let reach = f64::from(track::EDGE_PX);
+        if input.indent <= 0.0
+            || at.0 >= right
+            || at.0 < f64::from(rect.x)
+            || at.1 < f64::from(rect.y)
+            || at.1 > f64::from(rect.y + rect.h)
+        {
+            return None;
+        }
+        if at.0 >= right - reach {
+            return Some(Sizes::Headers);
+        }
+        let stack = self.stack(input.metrics);
+        let scroll = self.scrolled(input.metrics);
+        let gap = f64::from(self.gap * input.metrics.ui_scale);
+        let j = stack.rects(rect, scroll).iter().position(|row| {
+            let edge = f64::from(row.y + row.h);
+            at.1 >= edge - reach && at.1 < edge + gap
+        })?;
+        match stack.row(j)? {
+            stack::Row::TrackRow(i) => Some(Sizes::Track(self.tracks.get(i)?.name.clone())),
+            stack::Row::Curve(n) => Some(Sizes::Curve(self.curves.get(n)?.name.clone())),
+            stack::Row::Lane(_) => None,
+        }
+    }
+
     /// The track header a track's own props ask for. Presence-driven, like every
     /// header here: a track that carries no mixer state offers no controls.
     ///
@@ -505,21 +548,27 @@ impl Multitrack {
         let strip = self.has_strip(&track.name);
         track::Header {
             w: (indent > 0.0).then_some(indent),
-            mute: track.port(MUTE).map(|p| p.shown() >= 0.5),
-            solo: track.port(model::SOLO).map(|p| p.shown() >= 0.5),
+            mute: track
+                .port(MUTE)
+                .filter(|_| self.offers(MUTE))
+                .map(|p| p.shown() >= 0.5),
+            solo: track
+                .port(model::SOLO)
+                .filter(|_| self.offers(model::SOLO))
+                .map(|p| p.shown() >= 0.5),
             // **its number, and a column for each group that holds it**
             nest: self.depth(&track.name) + 1,
             lanes: self
                 .lanes_shown
                 .as_ref()
-                .filter(|_| self.has_lanes(&track.name))
+                .filter(|_| self.offers(headers::LANES) && self.has_lanes(&track.name))
                 .map(|shown| shown.contains(&track.name)),
             // **A dial per port of the strip a hand turns**: its volume, its
             // pan and its width, each over the range the strip's table gives
             // it, and each drawn live where a bus drives it.
             dials: DIAL_PORTS
                 .iter()
-                .filter(|_| strip)
+                .filter(|port| strip && self.offers(port))
                 .filter_map(|&port| {
                     let shown = track.port(port)?;
                     Some(track::Dial {
@@ -543,14 +592,14 @@ impl Multitrack {
             // with automation editable while that is worked out. See
             // `crates/clausters-gui/PLAN.md`, "The whole interaction vocabulary is
             // provisional".
-            curves: strip.then_some(track.curves),
+            curves: (strip && self.offers(headers::AUTOMATION)).then_some(track.curves),
             // **Silent, and the right length**: the strip's width follows the
             // channel count and nothing else, so a hit test lays the header out
             // exactly where the drawing did without reading a bus.
             meters: self
                 .meters
                 .get(&track.name)
-                .filter(|_| strip)
+                .filter(|_| strip && self.offers(headers::METER))
                 .map_or_else(Vec::new, |m| vec![(0.0, 0.0); m.channels]),
         }
     }

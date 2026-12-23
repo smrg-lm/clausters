@@ -24,9 +24,13 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   A drag of a section's edge in its lane moves that edge, and a double click
   on a section opens its card: its name, its start and its end (seconds, or
   minutes:seconds), which `OK` keeps. Each is one edit of the multitrack.
-- **The header** has the track's name, its **mute** and **solo** switches,
-  three dials for its **volume**, **pan** and **width**, and an **A** that
-  shows or hides the track's automation rows under it. On a track with no
+- **The header** has the track's name and, under it and in this order, a
+  dial for its **volume**, its **mute** and **solo** switches, an **A** that
+  shows or hides the track's automation rows under it, and two dials for its
+  **pan** and **width**, with its meter along the right. Where the header is
+  too narrow for all of them, the last are not drawn: a wider header shows
+  them. View → Track Headers chooses which are shown at all, and the
+  preferences which a new window starts with. On a track with no
   curve it opens a volume lane, which draws the track's level as a dimmed
   resting line and automates nothing: the first point put on the line
   (Ctrl+click) or a point of it dragged starts the automation, and from
@@ -35,7 +39,9 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   drag up or down, and a double click puts it back at its default: unity
   for the volume and the width, the centre for the pan. A track's color is a strip down the left edge of its
   header, and its boxes that have no color of their own are tinted with it.
-  A drag on the track's bottom edge makes it taller or shorter.
+  A drag on the bottom edge of a header makes its row taller or shorter, a
+  track's or an automation row's, and a drag on the right edge makes every
+  header wider or narrower; the pointer changes over both.
 - **The sources** (View → Sources), a list on the left of every file the
   multitrack holds, whether a box uses it or not, with how many boxes use it.
   A `!` marks a file that is missing and a `*` one outside the multitrack's
@@ -282,7 +288,7 @@ a box. A verb that finds nothing to change says so in the status bar.
 
 **The wheel** over the tracks zooms the time, and with `Shift` it scrolls the
 time sideways. Over the headers it scrolls the tracks up and down; with
-`Ctrl` there it makes the row under the pointer taller or shorter, and with
+`Ctrl` there, as a drag of a header's bottom edge does, it makes the row under the pointer taller or shorter, and with
 `Shift` every row at once, in proportion.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
@@ -501,11 +507,11 @@ mixer's routing says so rather than taking the press.
 **The nesting band** down the left of the headers says what holds each
 track. Every track has a thin column with its number, by its place among
 the tracks of its kind whatever its name: `t1`, `t2` for tracks, `g1` for
-groups, `f1` for folders. A group's or a folder's column runs down over
-every row it holds, and each of those has its own column to its right, so
-the columns nest as the groups do. The columns take their width from the
+groups, `f1` for folders. A group's or a folder's column goes on down as a
+thin strip over every row it holds, and each of those has its own column to
+the strip's right, so the columns nest as the groups do. The columns take their width from the
 headers, never from the tracks, so grouping moves nothing on the time axis.
-A press on a group's column, beside any track it holds, is a press on the
+A press on a group's strip, beside any track it holds, is a press on the
 group: it holds it, carries it and opens its menu.
 
 Under a group's or a folder's number is its fold toggle, `-` while it is

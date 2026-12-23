@@ -77,6 +77,18 @@ pub(crate) fn build(
 
 /// The props a `multitrack` node carries, read once -- shared by the constructor
 /// and by the tests beside it.
+/// The `header_w` prop: logical pixels, held to its bounds.
+fn header_w(v: &Value) -> Option<f32> {
+    v.as_f64()
+        .filter(|w| *w > 0.0)
+        .map(|w| (w as f32).clamp(MIN_HEADER_W, MAX_HEADER_W))
+}
+
+/// The `header_controls` prop: the names of those shown.
+fn header_controls(v: &Value) -> Option<Vec<String>> {
+    (!v.is_null()).then(|| names_of(v))
+}
+
 pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
     let curves = parse_curves(props);
     let layers = parse_layers(props);
@@ -139,6 +151,8 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         meters: parse_meters(props),
         zoom: HashMap::new(),
         curve_zoom: HashMap::new(),
+        header_px: props.get("header_w").and_then(header_w),
+        controls: props.get("header_controls").and_then(header_controls),
         stated: HashMap::new(),
         curve_stated: HashMap::new(),
         holding: None,
@@ -912,6 +926,16 @@ impl Multitrack {
             }
             "curve_regions" => {
                 self.curve_regions = parse_curve_regions(Some(v));
+                true
+            }
+            // **How wide the headers are**, and what they show: `null` as
+            // wide as what they carry, and everything
+            "header_w" => {
+                self.header_px = header_w(v);
+                true
+            }
+            "header_controls" => {
+                self.controls = header_controls(v);
                 true
             }
             "folded" => {

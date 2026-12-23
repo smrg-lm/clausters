@@ -231,6 +231,7 @@ impl Call {
                 "snap": editor.snap(),
                 "relative": editor.grid_relative(),
                 "nudge": editor.nudge_value(),
+                "headers": editor.headers().names(),
             }),
             Self::Policies => serde_json::to_value(editor.policies()).unwrap_or(Value::Null),
             Self::Dialogs => json!({"dialogs": super::dialogs::names()}),

@@ -257,6 +257,14 @@ def test_the_grid_is_the_windows():
     assert host.calls[-1][2] == {"do": {"verb": "verb", "call": {"verb": "sync", "snap": False}}}
 
 
+def test_what_the_headers_show_is_the_windows():
+    host = FakeHost({"verb": {"headers": ["gain", "mute", "pan"]}})
+    editor = edit(a_file(), host=host)
+    assert editor.header_controls == ["gain", "mute", "pan"]
+    editor.header_controls = ["mute", "gain", "solo"]
+    assert host.verbs[-2:] == [(9, "header_pan"), (9, "header_solo")]
+
+
 def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     """Each verb over regions is the window's event, its tag the verb's and
     its numbers in one object; a region named is its id, and what is not

@@ -248,7 +248,10 @@ identity.
 `"replace"`, `"crossfade"`), `editor.follows`, `editor.paste_mode`
 (`"merge"`, `"overwrite"`, `"insert"`) and `editor.grid_relative`; on the web
 each is read by the same name and set by `setRipple`, `setOverlap`,
-`setFollows`, `setPasteMode` and `setGridRelative`. `delete_time()`,
+`setFollows`, `setPasteMode` and `setGridRelative`. What the tracks' headers
+show is `editor.header_controls`, a list of names (`"gain"`, `"mute"`,
+`"solo"`, `"automation"`, `"pan"`, `"width"`, `"lanes"`, `"meter"`); on the
+web `headerControls()` and `setHeaderControls(names)`. `delete_time()`,
 `insert_time()` and `crop()` (`deleteTime`, `insertTime`, `crop`) act on the
 time range and the rows a hand swept.
 

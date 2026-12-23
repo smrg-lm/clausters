@@ -339,6 +339,14 @@ test("the grid is the window's", async () => {
     assert.deepEqual(host.last(), { do: { verb: "verb", call: { verb: "sync", snap: false } } });
 });
 
+test("what the headers show is the window's", async () => {
+    const host = new FakeHost({ verb: { headers: ["gain", "mute", "pan"] } });
+    const editor = await edit(aFile(), { host: host as unknown as GuiHost });
+    assert.deepEqual(await editor.headerControls(), ["gain", "mute", "pan"]);
+    await editor.setHeaderControls(["mute", "gain", "solo"]);
+    assert.deepEqual(host.verbs.slice(-2), [[9, "header_pan"], [9, "header_solo"]]);
+});
+
 test("a verb over regions is the window's event with its numbers", async () => {
     // Each verb over regions is the window's event, its tag the verb's and
     // its numbers in one object; what is not said is left for the window to

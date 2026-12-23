@@ -331,6 +331,20 @@ class MultitrackEditor(Marking, HostedEditor):
         if bool(on) != self.grid_relative:
             self.verb("grid_relative")
 
+    @property
+    def header_controls(self) -> list:
+        """**What the tracks' headers show** after the name, in the order they
+        are laid out: ``"gain"``, ``"mute"``, ``"solo"``, ``"automation"``,
+        ``"pan"``, ``"width"``, ``"lanes"`` and ``"meter"``. Where a header is
+        too narrow for all of them, the last are not drawn. Set to the names
+        to show; the View menu's Track Headers, the window's own."""
+        return list(self._editor({"verb": "grid"}).get("headers") or [])
+
+    @header_controls.setter
+    def header_controls(self, names) -> None:
+        for name in sorted(set(self.header_controls) ^ set(names)):
+            self.verb(f"header_{name}")
+
     # ---- the area, and the policies every verb is passed ----
 
     def delete_time(self) -> bool:

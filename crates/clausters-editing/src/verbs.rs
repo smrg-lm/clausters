@@ -436,6 +436,15 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("follows", &[], "Automation follows edits, on or off"),
     // a box moves by whole grid steps, keeping how far off a line it sat
     toggle("grid_relative", &[], "Relative grid, on or off"),
+    // what the tracks' headers show, in the order they are laid out
+    toggle("header_gain", &[], "Volume"),
+    toggle("header_mute", &[], "Mute"),
+    toggle("header_solo", &[], "Solo"),
+    toggle("header_automation", &[], "Automation"),
+    toggle("header_pan", &[], "Pan"),
+    toggle("header_width", &[], "Width"),
+    toggle("header_lanes", &[], "Take lanes"),
+    toggle("header_meter", &[], "Meter"),
     // what a paste does to what is under it
     choice("paste", "paste_merge", &[], "Merge"),
     choice("paste", "paste_overwrite", &[], "Overwrite"),

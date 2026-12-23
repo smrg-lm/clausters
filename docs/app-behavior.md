@@ -499,10 +499,25 @@ code that keeps it lives.
 
 - **What a group holds is seen in the headers**: a numbered column per
   track down their left edge (`t1`, `g1`, `f1`, by kind and place, not by
-  name), a group's running over every row it holds at any depth. The
+  name), a group's going on as a thin strip over every row it holds at any
+  depth, so a level takes a few pixels off a header and not a number's
+  width. The
   columns take their width from the headers and never from the axis, so
   grouping, nesting or folding moves nothing on the time axis; a press or
   a menu on a group's column is the group's (`multitrack::nest`).
+- **What a header shows has an order, and the last of it gives way.** The
+  name, then the volume, mute, solo, the automation switch, pan, width and
+  the take lanes' switch (`track_headers::CONTROLS`); where the band
+  is too narrow, the first with no room ends the row and nothing after it
+  takes its place. A reader chooses which are shown (View → Track Headers,
+  the preferences). *(Found 2026-12-22: one level of nesting dropped the
+  automation switch and two the width's dial, because they were laid out
+  last.)*
+- **A size a hand changes has an edge to drag.** A track's row, an
+  automation row and the headers' width are each dragged by the edge the eye
+  sees, the gap beside it included, with the pointer saying so; a wheel with
+  a modifier is a second way and never the only one. The width is the
+  window's, kept with the multitrack's.
 - **A track dropped among the rows lands where the rows around it say.**
   Right under a group's header, or between two of its tracks, it goes into
   that group; after a group's last track, among tracks no group holds or in

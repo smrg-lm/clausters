@@ -43,11 +43,22 @@ pub(super) struct Grab {
     pub(super) folder: bool,
 }
 
-/// The row a hand is resizing, and what it was when the press landed.
+/// **What of the headers a drag of an edge sizes.**
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Sizes {
+    /// A track's row, by the track's name.
+    Track(String),
+    /// An automation row, by its curve's name.
+    Curve(String),
+    /// The width of every header.
+    Headers,
+}
+
+/// What a hand is resizing, the size it had when the press landed, in logical
+/// pixels, and where the press did, along the axis it sizes.
 #[derive(Debug, Clone)]
 pub(super) struct Sizing {
-    /// The track, by name.
-    pub(super) track: String,
+    pub(super) what: Sizes,
     pub(super) from: f32,
     pub(super) at: f64,
 }
@@ -298,18 +309,6 @@ impl Multitrack {
                 });
                 Claim::take()
             }
-            // **The bottom edge is the row's own height** -- the vertical zoom
-            // of one track, which is what a hand reaches for when one take
-            // needs to be read closely and the rest do not. Screen state, like
-            // the scroll: nothing on the wire sets or reports it.
-            track::HeaderPart::Edge => {
-                self.sizing = Some(Sizing {
-                    track: self.tracks[track].name.clone(),
-                    from: self.tracks[track].height,
-                    at: at.1,
-                });
-                Claim::take()
-            }
             // **The space beside the controls is the track itself.** A click
             // selects it -- the second coordinate a paste needs. A double
             // click is a click like any other here: tracks are made on the
@@ -468,11 +467,10 @@ impl Multitrack {
     /// row; a curve over a box answers for its own points. The slack between
     /// boxes is the container's, which sweeps it.
     pub(super) fn pointer_at(&self, at: (f64, f64), input: &Input) -> Option<Pointer> {
-        if let Some((_, part)) = self.header_at(input, at) {
-            return Some(match part {
-                track::HeaderPart::Edge => Pointer::RowResize,
-                _ => Pointer::Default,
-            });
+        match self.edge_at(input, at) {
+            Some(Sizes::Headers) => return Some(Pointer::ColResize),
+            Some(_) => return Some(Pointer::RowResize),
+            None => {}
         }
         if at.0 < f64::from(input.rect.x + input.indent) {
             return Some(Pointer::Default);
@@ -515,6 +513,31 @@ impl Multitrack {
         self.holding = None;
         // a track carried and let go stands where it was left until the answer
         self.carrying = self.carrying.take().filter(|c| !c.held);
+        // **The headers' edges before what is in them**: a control that
+        // reached into one would take the press that sizes the row. The
+        // bottom edge is the row's own height, the vertical zoom of one
+        // track, which is what a hand reaches for when one take needs to be
+        // read closely and the rest do not; the right one is every header's
+        // width. Screen state, like the scroll: nothing is reported.
+        if let Some(what) = self.edge_at(input, at) {
+            let (from, at) = match &what {
+                Sizes::Headers => (input.indent / input.metrics.ui_scale, at.0),
+                Sizes::Curve(name) => (
+                    self.curves
+                        .iter()
+                        .find(|c| c.name == *name)
+                        .map_or(MIN_CURVE_H, |c| c.height),
+                    at.1,
+                ),
+                Sizes::Track(name) => (
+                    self.track_named(name)
+                        .map_or(MIN_LANE_H, |i| self.tracks[i].height),
+                    at.1,
+                ),
+            };
+            self.sizing = Some(Sizing { what, from, at });
+            return Claim::take();
+        }
         // The header band first: it is drawn over the gutter, and nothing of
         // the axis is there.
         if let Some((track, part)) = self.header_at(input, at) {
@@ -736,13 +759,27 @@ impl Multitrack {
         }
         if let Some(s) = self.sizing.clone() {
             // The pointer moves in device pixels and the height is logical.
-            let moved = (at.1 - s.at) as f32 / input.metrics.ui_scale;
-            let height = (s.from + moved).clamp(MIN_LANE_H, MAX_LANE_H);
-            let Some(track) = self.track_named(&s.track) else {
-                self.sizing = None;
-                return gone("height", "track");
-            };
-            self.size_track(track, height);
+            let along = if s.what == Sizes::Headers { at.0 } else { at.1 };
+            let to = s.from + (along - s.at) as f32 / input.metrics.ui_scale;
+            match &s.what {
+                Sizes::Track(name) => {
+                    let Some(track) = self.track_named(name) else {
+                        self.sizing = None;
+                        return gone("height", "track");
+                    };
+                    self.size_track(track, to.clamp(MIN_LANE_H, MAX_LANE_H));
+                }
+                Sizes::Curve(name) => {
+                    let Some(curve) = self.curves.iter().position(|c| c.name == *name) else {
+                        self.sizing = None;
+                        return gone("height", "curve");
+                    };
+                    self.size_curve(curve, to);
+                }
+                Sizes::Headers => {
+                    self.header_px = Some(to.clamp(MIN_HEADER_W, MAX_HEADER_W));
+                }
+            }
             return Events::none();
         }
         if let Some(f) = self.fading.clone() {
@@ -1031,9 +1068,8 @@ impl Multitrack {
                     self.size_track(i, height);
                 }
                 stack::Row::Curve(n) => {
-                    let curve = self.curves.get_mut(n)?;
-                    curve.height = (curve.height * factor).clamp(MIN_CURVE_H, MAX_LANE_H);
-                    self.curve_zoom.insert(curve.name.clone(), curve.height);
+                    let height = self.curves.get(n)?.height * factor;
+                    self.size_curve(n, height);
                 }
                 // a take lane's row is as tall as the owner states
                 stack::Row::Lane(_) => {}

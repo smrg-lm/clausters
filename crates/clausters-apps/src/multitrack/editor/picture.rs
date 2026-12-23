@@ -37,6 +37,7 @@ impl MultitrackEditor {
                 _ => policy::chosen(&self.policies(), verb)
                     .or_else(|| self.ruler_unit.chosen_by(verb))
                     .or_else(|| self.follow.chosen_by(verb))
+                    .or_else(|| self.headers.chosen_by(verb))
                     .or_else(|| {
                         region_verbs::real_time_stretch_of(verb)
                             .map(|s| self.multitrack().defaults.real_time_stretch == s)
@@ -374,6 +375,7 @@ impl MultitrackEditor {
             grid: self.grid,
             snap: self.snap,
             grid_relative: self.grid_relative,
+            headers: &self.headers,
             lanes: &lanes,
         })
     }

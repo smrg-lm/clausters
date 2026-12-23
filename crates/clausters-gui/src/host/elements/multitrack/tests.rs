@@ -4709,8 +4709,8 @@ fn a_folder_s_row_shows_and_edits_what_its_tracks_hold() {
 
 /// **The nesting band says what holds each track**: a column per track with
 /// its number by kind, whatever its name, at the depth it is held, and a
-/// group's or a folder's running down over every row it holds; the columns
-/// take their width from the headers and none from the axis, and a press
+/// group's or a folder's going on as a thin strip down every row it holds;
+/// the columns take their width from the headers and none from the axis, and a press
 /// on a group's column beside a track it holds is the group's.
 #[test]
 fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
@@ -4730,6 +4730,8 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
     ));
     assert_eq!(mt.numbers(), ["g1", "t1", "g2", "t2", "t3", "f1", "t4"]);
     let w = track::nest_column_w(&m);
+    let step = track::nest_step(&m);
+    assert!(step * 2.0 < w, "a level takes less than a number does");
     let rows = mt.track_rects(rect, &m);
     let cols = mt.columns(rect, &m);
     let col = |i: usize| {
@@ -4738,14 +4740,19 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
             .expect("a column")
             .clone()
     };
-    // g1 runs from its row to the end of b, which g2 inside it holds
-    assert_eq!(col(0).rect.x, rect.x);
-    assert_eq!(col(0).rect.y, rows[0].y);
-    assert_eq!(col(0).rect.y + col(0).rect.h, rows[3].y + rows[3].h);
-    // g2 one column in, over itself and b; b two in
-    assert_eq!(col(2).rect.x, rect.x + w);
-    assert_eq!(col(2).rect.y + col(2).rect.h, rows[3].y + rows[3].h);
-    assert_eq!(col(3).rect.x, rect.x + 2.0 * w);
+    // g1's number is on its row, and its strip runs to the end of b, which
+    // g2 inside it holds
+    let held = |i: usize| col(i).held.expect("a strip over what it holds");
+    assert_eq!((col(0).rect.x, col(0).rect.w), (rect.x, w));
+    assert_eq!((col(0).rect.y, col(0).rect.h), (rows[0].y, rows[0].h));
+    assert_eq!((held(0).x, held(0).w), (rect.x, step));
+    assert_eq!(held(0).y, rows[1].y);
+    assert_eq!(held(0).y + held(0).h, rows[3].y + rows[3].h);
+    // g2 one step in, its strip over b; b two in, and it holds nothing
+    assert_eq!(col(2).rect.x, rect.x + step);
+    assert_eq!(held(2).y + held(2).h, rows[3].y + rows[3].h);
+    assert_eq!(col(3).rect.x, rect.x + 2.0 * step);
+    assert!(col(3).held.is_none());
     // c, held by none, back at the edge
     assert_eq!(col(4).rect.x, rect.x);
     assert_eq!(col(4).rect.h, rows[4].h);
@@ -4753,7 +4760,7 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
     let indent = mt.gutter(&m);
     let band = crate::host::timeline::gutter_band(rows[3], indent);
     let own = track::own_band(band, &mt.header(&mt.tracks[3], indent), &m);
-    assert_eq!(own.x, band.x + 3.0 * w);
+    assert_eq!(own.x, band.x + 2.0 * step + w);
     assert_eq!(own.x + own.w, band.x + band.w);
     // a press on g1's column beside b holds g1
     let inp = Input {
@@ -4761,7 +4768,7 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
         ..input(&m, rect, 1000.0)
     };
     let at = (
-        f64::from(rect.x + w * 0.5),
+        f64::from(rect.x + step * 0.5),
         f64::from(rows[3].y + rows[3].h * 0.5),
     );
     assert_eq!(mt.header_at(&inp, at), Some((0, track::HeaderPart::Body)));
@@ -4777,6 +4784,98 @@ fn the_nesting_band_numbers_the_tracks_and_spans_what_a_group_holds() {
     );
     let _ = mt.press(at, &inp);
     assert_eq!(mt.track, Some(0));
+}
+
+/// **A header's controls are laid out in the order they matter in**, and
+/// where it is too narrow for all of them the last are not drawn; which are
+/// shown at all is the owner's to say.
+#[test]
+fn a_narrow_header_keeps_the_first_of_its_controls() {
+    let m = Metrics::default();
+    let mut mt = multitrack();
+    let laid = |mt: &Multitrack, w: f32| {
+        let parts = track::header_parts(
+            Rect::new(0.0, 0.0, w, 80.0),
+            &mt.header(&mt.tracks[0], w),
+            &m,
+        );
+        let mut at: Vec<(&str, f32)> = [
+            ("gain", parts.dials[0]),
+            ("mute", parts.mute),
+            ("solo", parts.solo),
+            ("automation", parts.curves),
+            ("pan", parts.dials[1]),
+            ("width", parts.dials[2]),
+        ]
+        .into_iter()
+        .filter_map(|(name, cell)| Some((name, cell?.x)))
+        .collect();
+        at.sort_by(|a, b| a.1.total_cmp(&b.1));
+        at.into_iter().map(|(name, _)| name).collect::<Vec<_>>()
+    };
+    let all = laid(&mt, 400.0);
+    assert_eq!(all[..3], ["gain", "mute", "solo"]);
+    for w in [0.0, 60.0, 90.0, 120.0, 150.0, 180.0] {
+        let some = laid(&mt, w);
+        assert_eq!(some, all[..some.len()], "at {w}, the first of them");
+    }
+    let wide = mt.gutter(&m);
+    assert!(mt.set("header_controls", &Value::from("mute gain")));
+    assert_eq!(laid(&mt, 400.0), ["gain", "mute"], "in their own order");
+    assert!(mt.gutter(&m) < wide, "and the headers ask for less");
+    assert!(mt.set("header_controls", &Value::Null));
+    assert_eq!(laid(&mt, 400.0), all);
+}
+
+/// **The edges of the headers size them**: their right edge the width of
+/// all of them, an automation row's bottom edge that row, as a track's
+/// bottom edge does its own; each is the window's, so nothing is reported,
+/// and the width is kept with the window.
+#[test]
+fn the_edges_of_the_headers_size_them() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 800.0, 600.0);
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 80, 0],
+            "curves": ["gain", "one", "Gain", 0, 1, 40]}"#,
+    ));
+    let indent = mt.gutter(&m);
+    let inp = Input {
+        indent,
+        ..input(&m, rect, 1000.0)
+    };
+    let edge = (f64::from(rect.x + indent) - 1.0, 40.0);
+    assert_eq!(mt.pointer_at(edge, &inp), Some(Pointer::ColResize));
+    assert!(matches!(mt.press(edge, &inp), Claim::Take(_)));
+    assert!(mt.drag((edge.0 + 50.0, 40.0), &inp).is_empty());
+    assert!(mt.release((edge.0 + 50.0, 40.0), true, &inp).is_empty());
+    assert_eq!(mt.gutter(&m), indent + 50.0);
+    let kept = mt.info().into_iter().find(|(key, _)| key == "header_w");
+    assert_eq!(kept, Some(("header_w".into(), Value::from(indent + 50.0))));
+    // held to its bounds
+    assert!(mt.set("header_w", &Value::from(1.0)));
+    assert_eq!(mt.gutter(&m), MIN_HEADER_W);
+    assert!(mt.set("header_w", &Value::Null));
+    assert_eq!(mt.gutter(&m), indent, "as wide as what they carry");
+
+    // a track's edge is taken in the gap under it too
+    let row = mt.track_rects(rect, &m)[0];
+    let edge = (60.0, f64::from(row.y + row.h) + 1.0);
+    let was = mt.tracks[0].height;
+    assert!(matches!(mt.press(edge, &inp), Claim::Take(_)));
+    assert!(mt.drag((60.0, edge.1 + 20.0), &inp).is_empty());
+    assert!(mt.release((60.0, edge.1 + 20.0), true, &inp).is_empty());
+    assert_eq!(mt.tracks[0].height, was + 20.0);
+
+    let stack = mt.stack(&m);
+    let row = stack.rects(rect, 0.0)[1];
+    let was = mt.curves[0].height;
+    let edge = (60.0, f64::from(row.y + row.h) - 1.0);
+    assert_eq!(mt.pointer_at(edge, &inp), Some(Pointer::RowResize));
+    assert!(matches!(mt.press(edge, &inp), Claim::Take(_)));
+    assert!(mt.drag((60.0, edge.1 + 30.0), &inp).is_empty());
+    assert!(mt.release((60.0, edge.1 + 30.0), true, &inp).is_empty());
+    assert_eq!(mt.curves[0].height, was + 30.0);
 }
 
 /// **A double click on a header names its track**: a field over the name,
@@ -5114,7 +5213,7 @@ fn tracks_stated_under_a_header_s_drag_keep_the_one_in_the_hand() {
     let mut mt = from_props(&props(three));
     mt.track = Some(1);
     mt.sizing = Some(Sizing {
-        track: "two".into(),
+        what: Sizes::Track("two".into()),
         from: 100.0,
         at: 0.0,
     });

@@ -125,6 +125,14 @@ The verdict is one of three:
 | `multitrack` | `paste_overwrite` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "overwrite"`; on the web `setPasteMode("overwrite")`; `Multitrack.paste(copied, at, mode=)` |
 | `multitrack` | `paste_insert` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "insert"`; on the web `setPasteMode("insert")`; `Multitrack.paste(copied, at, mode=)` |
 | `multitrack` | `grid_relative` | `MultitrackEditor.grid_relative` | `MultitrackEditor.gridRelative` | **api**: a switch: `grid_relative = True`; on the web `setGridRelative(true)` |
+| `multitrack` | `header_gain` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"gain"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_mute` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"mute"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_solo` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"solo"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_automation` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"automation"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_pan` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"pan"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_width` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"width"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_lanes` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"lanes"` among them; on the web `setHeaderControls([...])` |
+| `multitrack` | `header_meter` | `MultitrackEditor.header_controls` | `MultitrackEditor.headerControls` | **api**: `header_controls` holds the names shown, `"meter"` among them; on the web `setHeaderControls([...])` |
 | `multitrack` | `nudge_earlier` | `MultitrackEditor.nudge` | `MultitrackEditor.nudge` | **api**: `nudge(earlier=True)`; `nudge(by)` moves by `by` seconds; the distance is `nudge_value`, one grid step when `0` |
 | `multitrack` | `nudge_later` | `MultitrackEditor.nudge` | `MultitrackEditor.nudge` | **api**: `nudge()`; on the web `nudge()`, `nudge(by)` |
 | `multitrack` | `spot` | `MultitrackEditor.spot` | `MultitrackEditor.spot` | **api**: `spot(at)`, the position cursor when none |

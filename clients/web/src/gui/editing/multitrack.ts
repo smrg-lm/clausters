@@ -320,6 +320,29 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **What the tracks' headers show** after the name, in the order they are
+     * laid out: `"gain"`, `"mute"`, `"solo"`, `"automation"`, `"pan"`,
+     * `"width"`, `"lanes"` and `"meter"`. Where a header is too narrow for all
+     * of them, the last are not drawn. The View menu's Track Headers, the
+     * window's own.
+     */
+    async headerControls(): Promise<string[]> {
+        return [...((await this.editorVerb({ verb: "grid" })).headers ?? [])];
+    }
+
+    /** Sets what the tracks' headers show, by name. */
+    async setHeaderControls(names: string[]): Promise<void> {
+        const shown = await this.headerControls();
+        const turned = [
+            ...shown.filter((name) => !names.includes(name)),
+            ...names.filter((name) => !shown.includes(name)),
+        ];
+        for (const name of [...new Set(turned)].sort()) {
+            await this.verb(`header_${name}`);
+        }
+    }
+
+    /**
      * **Delete the time range swept on the ruler**, over every track,
      * closing the gap on each, and on the curves and the markers too while
      * the ripple is `"all"`. The window's `delete_time`.

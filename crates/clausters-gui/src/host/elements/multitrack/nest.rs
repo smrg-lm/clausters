@@ -3,9 +3,10 @@
 //!
 //! Every track has a column with its number, by its place among the tracks
 //! of its kind (`t1`, `t2` for tracks, `g1` for groups, `f1` for folders),
-//! whatever its name. A group's or a folder's column runs down over every
-//! row it holds, at any depth, and each row it holds has its own column to
-//! its right, so the columns nest as the containment does. A folder's
+//! whatever its name. A group's or a folder's column goes on down as a thin
+//! strip over every row it holds, at any depth, and each row it holds has its
+//! own column to the strip's right, so the columns nest as the containment
+//! does and a level takes only the strip off a header. A folder's
 //! column carries its fold toggle under its number.
 //!
 //! The columns take their width off the headers ([`track::Header::nest`]),
@@ -18,8 +19,10 @@ use super::*;
 pub(super) struct Column {
     /// The track, by its index.
     pub track: usize,
-    /// Down its own row and every row it holds, clipped to nothing.
+    /// Over its own rows, as wide as its number.
     pub rect: Rect,
+    /// On a folder, the strip down every row of what it holds.
+    pub held: Option<Rect>,
     /// Its number (`t1`, `g1`, `f1`).
     pub label: String,
     /// Its fold toggle, on a folder whose window offers it.
@@ -63,11 +66,12 @@ impl Multitrack {
             .collect()
     }
 
-    /// **The columns, each where it is drawn**: a track's from the top of
-    /// its row to the bottom of the last row it or what it holds takes (its
-    /// curves and lanes too).
+    /// **The columns, each where it is drawn**: a track's down its row and
+    /// its curves' and lanes', and a folder's strip down the rows of what it
+    /// holds.
     pub(super) fn columns(&self, rect: Rect, m: &Metrics) -> Vec<Column> {
         let w = track::nest_column_w(m);
+        let step = track::nest_step(m);
         let index: HashMap<&str, usize> = self
             .tracks
             .iter()
@@ -75,7 +79,8 @@ impl Multitrack {
             .map(|(i, t)| (t.name.as_str(), i))
             .collect();
         let stack = self.stack(m);
-        let mut spans: Vec<Option<(f32, f32)>> = vec![None; self.tracks.len()];
+        type Span = Option<(f32, f32)>;
+        let mut spans: Vec<(Span, Span)> = vec![(None, None); self.tracks.len()];
         for (j, row) in stack.rects(rect, self.scrolled(m)).iter().enumerate() {
             let owner = match stack.row(j) {
                 Some(stack::Row::TrackRow(n)) => self.tracks.get(n).map(|t| t.name.as_str()),
@@ -88,7 +93,9 @@ impl Multitrack {
             for _ in 0..=self.folders.len() {
                 let Some(name) = at else { break };
                 if let Some(&i) = index.get(name) {
-                    let span = spans[i].get_or_insert((row.y, row.y + row.h));
+                    let (own, held) = &mut spans[i];
+                    let span = if at == owner { own } else { held };
+                    let span = span.get_or_insert((row.y, row.y + row.h));
                     span.0 = span.0.min(row.y);
                     span.1 = span.1.max(row.y + row.h);
                 }
@@ -101,10 +108,10 @@ impl Multitrack {
         spans
             .into_iter()
             .enumerate()
-            .filter_map(|(i, span)| {
-                let (top, bottom) = span?;
+            .filter_map(|(i, (own_span, held))| {
+                let (top, bottom) = own_span?;
                 let name = &self.tracks[i].name;
-                let x = rect.x + self.depth(name) as f32 * w;
+                let x = rect.x + self.depth(name) as f32 * step;
                 let own = at[i];
                 // under the number, a header's toggle as wide as the column
                 // lets it be, while the folder's own row has room
@@ -125,6 +132,7 @@ impl Multitrack {
                 Some(Column {
                     track: i,
                     rect: Rect::new(x, top, w, bottom - top),
+                    held: held.map(|(top, bottom)| Rect::new(x, top, step, bottom - top)),
                     label: numbers[i].clone(),
                     fold,
                 })
@@ -142,7 +150,7 @@ impl Multitrack {
     ) -> Option<(usize, bool)> {
         self.columns(rect, m)
             .into_iter()
-            .find(|c| c.rect.contains(at.0, at.1))
+            .find(|c| c.rect.contains(at.0, at.1) || c.held.is_some_and(|r| r.contains(at.0, at.1)))
             .map(|c| (c.track, c.fold.is_some_and(|r| r.contains(at.0, at.1))))
     }
 
@@ -153,6 +161,15 @@ impl Multitrack {
         let caption = font::height(m.caption_scale);
         let bottom = ctx.rect.y + ctx.rect.h;
         for column in self.columns(ctx.rect, m) {
+            if let Some(r) = column.held {
+                let top = r.y.max(ctx.rect.y);
+                let end = (r.y + r.h).min(bottom);
+                if end > top {
+                    let shown = Rect::new(r.x, top, r.w, end - top);
+                    mesh.rect(shown, theme.header);
+                    mesh.border(shown, m.divider_w, theme.frame);
+                }
+            }
             let r = column.rect;
             let top = r.y.max(ctx.rect.y);
             let end = (r.y + r.h).min(bottom);

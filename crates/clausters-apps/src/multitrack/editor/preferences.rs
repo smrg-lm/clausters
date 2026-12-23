@@ -5,6 +5,7 @@ use super::{MultitrackEditor, SPECTROGRAM, WAVE};
 use crate::follow::Follow;
 use crate::preferences::{self, Applied, MULTITRACK, Preferences, Row, Section, section, titles};
 use crate::ruler::Unit;
+use crate::track_headers::{CONTROLS, is_verb};
 
 /// What the multitrack editor declares ([`crate::preferences`]).
 #[must_use]
@@ -33,7 +34,7 @@ pub fn sections() -> Vec<Section> {
         ),
         section(
             titles::DISPLAY,
-            vec![
+            [
                 Row::choice(
                     "samples_view",
                     "Boxes of samples",
@@ -41,7 +42,20 @@ pub fn sections() -> Vec<Section> {
                     WAVE,
                 ),
                 preferences::ruler(Unit::Beats, true),
-            ],
+            ]
+            .into_iter()
+            .chain(CONTROLS.iter().map(|(name, verb, label)| {
+                let row = Row::switch(verb, label, true);
+                if *name == CONTROLS[0].0 {
+                    row.helped(
+                        "What a track's header shows after its name. Where it is too \
+                         narrow for all of it, the last of these are not drawn.",
+                    )
+                } else {
+                    row
+                }
+            }))
+            .collect(),
         ),
     ]
 }
@@ -55,6 +69,7 @@ pub fn applied(changed: &serde_json::Map<String, serde_json::Value>) -> Vec<Appl
     for (key, value) in changed {
         match key.as_str() {
             "solo_exclusive" | "grid_relative" => out.extend(preferences::turned(key, value)),
+            key if is_verb(key) => out.extend(preferences::turned(key, value)),
             "grid" => out.push(Applied::Act(serde_json::json!({"verb": "verb",
                 "call": {"verb": "sync", "grid": value}}))),
             "samples_view" => out.push(Applied::Choose(
@@ -79,6 +94,9 @@ impl MultitrackEditor {
         self.snap = chosen.on(MULTITRACK, "snap");
         self.grid_relative = chosen.on(MULTITRACK, "grid_relative");
         self.solo_exclusive = chosen.on(MULTITRACK, "solo_exclusive");
+        for (_, verb, _) in CONTROLS {
+            self.headers.set(verb, chosen.on(MULTITRACK, verb));
+        }
         self.samples_view = match chosen.word(MULTITRACK, "samples_view").as_str() {
             SPECTROGRAM => SPECTROGRAM,
             _ => WAVE,

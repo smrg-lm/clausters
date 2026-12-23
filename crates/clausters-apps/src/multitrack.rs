@@ -163,6 +163,8 @@ pub struct Window<'a> {
     pub snap: bool,
     /// Whether a box moves by whole steps of it, rather than onto its lines.
     pub grid_relative: bool,
+    /// Which controls the tracks' headers show.
+    pub headers: &'a crate::track_headers::Shown,
     /// **The tracks whose take lanes the window shows** as rows under them.
     pub lanes: &'a [clausters_document::NodeId],
 }
@@ -343,6 +345,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     props.insert("grid".into(), json!(w.grid));
     props.insert("grid_snap".into(), json!(w.snap));
     props.insert("grid_relative".into(), json!(w.grid_relative));
+    props.insert("header_controls".into(), json!(w.headers.names().join(" ")));
     props.insert("cursor".into(), json!(w.cursor_units()));
     props.insert("link".into(), json!(w.group()));
     props
@@ -500,6 +503,7 @@ mod tests {
             grid: crate::DEFAULT_GRID,
             snap: true,
             grid_relative: false,
+            headers: &crate::track_headers::Shown::default(),
             lanes: &[],
         })
     }

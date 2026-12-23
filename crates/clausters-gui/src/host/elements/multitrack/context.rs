@@ -220,9 +220,13 @@ impl Multitrack {
         }
         if let Some((track, crate::host::graphics::track::HeaderPart::Dial(dial))) =
             self.header_at(input, at)
-            && let Some(&port) = rows::DIAL_PORTS.get(dial)
+            && let row = &self.tracks[track]
+            && let Some(port) = self
+                .header(row, input.indent)
+                .dials
+                .get(dial)
+                .map(|dial| dial.port)
         {
-            let row = &self.tracks[track];
             // a port a curve drives is the curve's
             if self.automation_of(row, port).is_none() {
                 out.push(Entry::action(
