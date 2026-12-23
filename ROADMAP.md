@@ -99,7 +99,8 @@ number, so one coming or going moves none of the others.
   is the one kind of work nothing in CI does and nothing in a plan's checkbox
   implies.
 - **Milestones left hanging** — numbered milestones in a plan whose track is
-  otherwise closed, split by whether a decision comes first.
+  otherwise closed, split by whether a decision comes first; and, as one list
+  in the order it is taken, the widgets the applications lack.
 - **Ports** — what waits for the work to reach another platform: it cannot be
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
@@ -205,11 +206,6 @@ Each is owned by its plan:
   every sample back. **The decision:** whether it is worth a command, and
   whether `plot` is one of its users, and which example shows it.
 
-- ⬜ **The audio editor's Edit menu names one entry per kind of edit**
-  *(`crates/clausters-apps/PLAN.md`, Future directions)*. Apply gain envelope
-  does not scale to a second process, and several effects per file need
-  identity; a design first.
-
 - ⬜ **The `N` track's other open one — a foreign score's layout**, `N7`
   *(`crates/clausters-gui/PLAN.md`, "N track — notation: the score model, and what
   is written on it")*. A **decision** before it is work: what opening
@@ -248,8 +244,6 @@ Each is owned by its plan:
   UMP-over-our-own-transport direction has no date. It is listed so that
   "unscheduled" reads as a decision rather than an oversight.
 
-
-
 - ⬜ **An OSC score is a source, as a sound file is, and a session holds
   none inside** *(`crates/clausters-document/PLAN.md`, Found by use)*, **with
   `T10`, the server records MIDI** *(`crates/clausters-server/PLAN.md`, T
@@ -257,6 +251,78 @@ Each is owned by its plan:
   what of a note for the server an OSC score keeps; and for `T10` its
   commands and the tempo of the file's ticks. The notes editor's recording
   (`X3.10`) waits on `T10` and is skipped for now.
+
+### The widgets the applications lack
+
+Every control and every view that a hand looks for and does not find, whether
+it is a new element, a panel or a choice only a script can make today. Each is
+an entry with what it has to settle, under "Future directions" of
+`crates/clausters-apps/PLAN.md` unless another place is named; "GUI" is
+`crates/clausters-gui/PLAN.md`. The groups are in the order they are taken, by
+what each gives the next, and so are the entries of a group.
+
+**Each widget is tried in use before its entry is closed**, by an exploration
+with the `app-exploration` skill, which the user asked for on every one of
+them. Its chapter of the manual is written first, since the explorers read
+nothing else; the task is a musician's, one that cannot be done without the
+widget and that also uses what was there before it; and where no scene of the
+skill opens the situation, one is added. When the last entry of a group lands,
+the group is explored whole, since its widgets are used together. What is
+confirmed is fixed before the entry closes, or written in "Found by use" of
+the plan that owns it. What the skill cannot see (the wheel, sound, what a
+partial redraw leaves) is said in the report, not taken as checked.
+
+1. **Time, read and typed.**
+   - ⬜ "A time field: a `number` that is written in the ruler's unit" (GUI),
+     which the rest of the group and the lists of group 5 use.
+   - ⬜ "A clock, and the selection's start, end and length".
+   - ⬜ "The markers as a list".
+2. **Moving along the time axis**, the two designed together.
+   - ⬜ "An overview of the whole time axis" (GUI).
+   - ⬜ "Scroll bars and zoom controls on the time views" (GUI).
+3. **Editing choices only a script has.**
+   - ⬜ "The grid chosen from the toolbar".
+   - ⬜ "A fade's shape chosen by hand".
+4. **The mixer's strip.**
+   - ⬜ "A fader's law and its scale in decibels" (GUI).
+   - ⬜ "A track's instrument chosen by hand".
+   - ⬜ "A track's send to its parent, turned off".
+   - ⬜ "The loudness of a master past stereo, and its integrated reading".
+   - ⬜ "A steady goniometer, and what a phase view should read" (GUI): the
+     element exists, and what is open is what it reads.
+5. **Panels and lists.**
+   - ⬜ "The history as a list".
+   - ⬜ "A list of the tracks, and tracks hidden".
+   - ⬜ "A group's sum and its minimap, views of one track".
+   - ⬜ "A file heard before it is added".
+   - ⬜ "Notes written on a track".
+6. **Effects and processes.** The first two are one design: what an applied
+   process is in the audio editor, and the panel it is edited in.
+   - ⬜ "A process edited in a panel of its own: the gain envelope first".
+   - ⬜ "The audio editor's Edit menu names one entry per kind of edit".
+   - ⬜ "An effect heard live before it is applied".
+   - ⬜ "An effect's presets kept by name".
+   - ⬜ "An effect fed by another track: the sidechain".
+   - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
+     gain reduction" (GUI), both on what a def says of its controls and its
+     outputs.
+7. **Tempo, and recording.** Each comes with its function, and the
+   transport's buttons with it.
+   - ⬜ "The tempo and meter maps edited by hand", with "A roll may need its
+     tempo and its barlines as parameters".
+   - ⬜ "A metronome and a count-in".
+   - ⬜ "Recording into the multitrack", with its record, arm and punch
+     controls; the engine's half is "Recording, monitoring and playback
+     aligned as one model of the transport's latencies"
+     (`crates/clausters-server/PLAN.md`, Future directions).
+8. **What a hand selects in a take.**
+   - ⬜ "Working on one channel of a take".
+   - ⬜ `D5`, the spectral selection, then `D6`, the lasso, and `D7`, spectral
+     drawing and resynthesis (GUI, "D track"). `D7` is experimental, kept or
+     dropped on what it sounds like.
+9. **Waiting on the server.**
+   - ⬜ "Scrub and shuttle", on "A play that runs backwards"
+     (`crates/clausters-server/PLAN.md`, Future directions).
 
 ### The near work
 
@@ -269,47 +335,13 @@ Each is owned by its plan:
   engine is booted again with another configuration")*. Two questions
   settle first, written in the milestone.
 
-- ⬜ **The multitrack's open entries, each with the pass that touches it**
-  *(`crates/clausters-apps/PLAN.md` and `crates/clausters-document/PLAN.md`,
-  Future directions and Found by use)*. The multitrack's milestones are
-  done (its two tracks closed, "The multitrack whole: what the field's
-  editors agree on" and "The multitrack editor, whole"). What is left is
-  taken next: **the timeline's drawing**, what `X66` left for later, the
-  apps plan's Future directions "The chain of sections played live",
-  "The loudness of a master past stereo, and its integrated reading", "A
-  group's sum and its minimap, views of one track" and "A track's send to
-  its parent, turned off"; and what the
-  field's editors have and this one does not, each to be designed:
-  "Recording into the multitrack", "The tempo and meter maps edited by
-  hand", "A metronome and a count-in", "A track's instrument chosen by
-  hand" and "An effect fed by another track: the sidechain".
-
-  Not in the sequence, each waiting on something named: the apps plan's
-  Found by use "An undo pressed in a plugin's own editor is the
-  plugin's", on its question; and the server plan's Future direction "A UGen
-  over the stretch tiers", on a use.
-
-- ⬜ **The widgets the field's editors have and the applications lack**
-  *(`crates/clausters-gui/PLAN.md` and `crates/clausters-apps/PLAN.md`,
-  Future directions)*. Each is an entry of its own with what it has to
-  settle. In this order, by what each one gives the next:
-  - **time**: the GUI's "A time field: a `number` that is written in the
-    ruler's unit", then the applications' "A clock, and the selection's
-    start, end and length" and "The markers as a list";
-  - **navigation**: the GUI's "An overview of the whole time axis" and
-    "Scroll bars and zoom controls on the time views", designed together;
-  - **the hand's missing choices**: "The grid chosen from the toolbar", "A
-    fade's shape chosen by hand" and the GUI's "A fader's law and its scale
-    in decibels";
-  - **panels**: "The history as a list", "A list of the tracks, and tracks
-    hidden", "A file heard before it is added" and "Notes written on a
-    track";
-  - **effects**: the GUI's "An equalizer's curve, edited by its points" and
-    "A meter of gain reduction", both on what a def says of its controls;
-  - **waiting on something else**: "Scrub and shuttle", on the server's "A
-    play that runs backwards". The tempo and meter rows, and the transport's
-    record, punch and metronome, come with their functions, in the
-    multitrack's open entries above.
+- ⬜ **The multitrack's open entries that are no widget**. "The chain of
+  sections played live" *(`crates/clausters-apps/PLAN.md`, Future
+  directions)* is the one to take. Two wait on something named: "An undo
+  pressed in a plugin's own editor is the plugin's"
+  *(`crates/clausters-apps/PLAN.md`, Found by use)*, on its question; and "A
+  UGen over the stretch tiers" *(`crates/clausters-server/PLAN.md`, Future
+  directions)*, on a use.
 
 - ⬜ **A lane takes its notes whole** *(`crates/clausters-apps/PLAN.md`, Found
   by use)*. Not scheduled: it waits on a sequence of thousands of notes edited
@@ -329,18 +361,8 @@ Each is owned by its plan:
   module's documentation, with its bibliography) and `Q1` first; the roll's
   conversion (`X35.7`) uses the baselines until a method beats them.
 
-- ⬜ **The D track's spectral half — the hand that edits data**
-  *(`crates/clausters-gui/PLAN.md`, "D track")*. `D1`–`D4` and `D8` shipped (the grabbable
-  sample, the draw mode, the two-axis marquee, copy/cut/paste, the editor opening
-  an element as a signal view). What is left is spectral: the selection the
-  `select_box` step already declines to answer, the lasso, and spectral drawing
-  and resynthesis — the last of which is **experimental** in the `G20f` sense,
-  promoted or dropped on what it sounds like. It needs the A track's descriptors,
-  which shipped with that track (`crates/clausters-gui/PLAN.md`, A track) and are what
-  the spectral half is read against.
-
 - ⬜ **The P track's phase B — the patcher becomes an editing surface**
-  *(`crates/clausters-gui/PLAN.md`, "P track")*. Phase A is complete at both levels: a
+  *(`docs/history/plans/gui.md`, "P track")*. Phase A is complete at both levels: a
   `GraphDef` and a `SynthDef`/`FaustDef` each have an autonomous read-only view,
   decoded headlessly, laid out by the host. Phase B is two milestones that are
   **deliberately not designed yet** — the editing and authoring surface, and where
@@ -366,36 +388,39 @@ Each is owned by its plan:
 
 Named, not enumerated: each is written where it belongs and is read there.
 
-- **The remaining "Future directions"** of each plan — the server's (release builds tuned for size, never at the cost of speed; a UGen's builder never takes the name of a client function; a long take
-  played out of the pool -- a seek, and a join over files; a play that
-  runs backwards; per-output
-  and intra-SynthDef latency; the def selector over persistent plugin
-  bindings; a silent track that costs nothing; MIDI 2.0 from outside the server; a GraphDef that carries
-  its buffers; plugin formats after the Linux reference host, whose other
-  platforms are under Ports;
-  a generic editor that carries the node's own verbs; a buffer position
-  wider than a signal, which `Phasor` into `BufRd` and `BufWr` still needs),
-  the GUI's (subpixel antialiasing of text where the desktop asks for it;
-  a steady goniometer; a Tauri wrapper, only a possibility; the page's clipboard
-  reaching the browser's; a selected staff edited by its line count; a paste
-  that could make tracks), the web client's (type-safe GuiDef/def schemas, a
-  remote-server standalone page, native plugins and the in-page engine), the
-  Python client's three open questions, the document crate's (an interpreter
-  inside a standalone host; what replaces the refused join over overlapping
-  boxes; the host keeping the pile; a document file that
-  names the defs it plays and can carry them; and, among its open
-  decisions, what a version means across a load), and the applications'
-  (a process edited in
-  a panel of its own, the gain envelope first, which
-  needs planning to be general; what a bare window leaves to its handle; a
-  roll's tempo and barlines as
-  parameters; the score
-  editor's editing rules as modules; what a score editor's hand expects and
-  this one has not; dynamics as a model of the instrument and of hearing; a
-  glissando that arrives without a new attack; a window's settings saved with
-  its file; a script's own section of preferences; a plot of notes or of a
-  symbolic score as a view, not an editor). Every one of them carries its
-  own checkbox in its own plan.
+- **The remaining "Future directions"** of each plan. Every one of them
+  carries its own checkbox in its own plan:
+  - **the server's**: release builds tuned for size, never at the cost of
+    speed; a UGen's builder never takes the name of a client function;
+    per-output and intra-SynthDef latency; the def selector over persistent
+    plugin bindings; a silent track that costs nothing; MIDI 2.0 from outside
+    the server; a GraphDef that carries its buffers; plugin formats after the
+    Linux reference host, whose other platforms are under Ports; a generic
+    editor that carries the node's own verbs; a buffer position wider than a
+    signal, which `Phasor` into `BufRd` and `BufWr` still needs; a group
+    processed in blocks larger than the engine's, ahead of the playhead;
+  - **the GUI's**: one style of what is selected across the looks; the
+    platforms' own file dialogs as a second presenter; subpixel antialiasing
+    of text where the desktop asks for it; a Tauri wrapper, only a
+    possibility; a selected staff edited by its line count; a paste that could
+    make tracks; a box of the patcher named by what it is, which waits on the
+    patcher's editing surface;
+  - **the web client's**: type-safe GuiDef/def schemas; a remote-server
+    standalone page; native plugins and the in-page engine; a native host's
+    client leg to a server reached by a WebSocket;
+  - **the Python client's** open questions, in its "Found by use";
+  - **the document crate's**: an interpreter inside a standalone host; what
+    replaces the refused join over overlapping boxes; the host keeping the
+    pile; a model of instruments; a document file that names the defs it plays
+    and can carry them; and, among its open decisions, what a version means
+    across a load;
+  - **the applications'**: crash recovery and persistent undo; the files a
+    document uses, gathered into a folder; what a bare window leaves to its
+    handle; the score editor's editing rules as modules; what a score editor's
+    hand expects and this one has not; dynamics as a model of the instrument
+    and of hearing; a glissando that arrives without a new attack; a window's
+    settings saved with its file; a script's own section of preferences; a
+    plot of notes or of a symbolic score as a view, not an editor.
 
 ## Ports
 
