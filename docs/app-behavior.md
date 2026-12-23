@@ -465,13 +465,17 @@ code that keeps it lives.
   roll's Ctrl made and erased notes.)*
 - **A tuplet is written in as a measure is.** Its rests are written over by
   every way of writing a value there is (a letter, a press, a longer value),
-  each value lasting what the proportions around it make of it
-  (`clausters_notation::lasting`), at any depth of nesting; what does not fit
-  before its end is refused with that reason. One across a barline is never
-  refused: it is drawn on both sides of it and is one tuplet to every verb.
-  One made in note entry divides
-  the value in hand at the cursor, and leaves the cursor on its first rest
-  with the value of its members in hand.
+  each value lasting what the proportions around it make of it, at any depth
+  of nesting. One across a barline is drawn on both sides of it and is one
+  tuplet to every verb. One made in note entry divides the value in hand at the
+  cursor, and leaves the cursor on its first rest with the value of its members
+  in hand.
+- **A value is distributed over what follows, and is never refused**
+  (`clausters_notation::spread`). It goes on past the end of a tuplet, or of a
+  bar, into what is there (plain time, the next tuplet, the one around), each
+  part in the proportion of its place and tied to the next; what passes the end
+  of the last measure is lost, as in a paste. The parts are one note to the
+  keys that follow: an accidental, a chord's pitch and a move go to all of them.
 - **Only a click on an item selects it.** A click anywhere else on a view
   (below the last row, in the gap between two) lands on nothing and lets
   go of the selection; it is a marquee of no size, and a marquee takes the

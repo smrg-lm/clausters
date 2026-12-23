@@ -210,7 +210,8 @@ pub enum Op {
         /// when `at` is given; with neither, the start of the score.
         #[serde(default)]
         item: Option<u64>,
-        /// Its written value.
+        /// How long the value lasts where it starts; it is distributed over
+        /// what follows, up to the end of the last measure.
         dur: Ratio,
         /// The pitches; none for a rest.
         #[serde(default)]
@@ -526,7 +527,18 @@ pub fn transpose_pitch(pitch: &Pitch, steps: i32, semitones: i32) -> Pitch {
 /// never a partial application: an operation that cannot be carried out leaves
 /// the caller's sheet untouched, because it was never handed over.
 pub fn apply(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
-    let mut sheet = applied(sheet, op)?;
+    apply_all(sheet, std::slice::from_ref(op))
+}
+
+/// **Several operations as one edit**: each applied to what the one before it
+/// left, and what every edit leaves true settled once, at the end -- so two
+/// tied notes moved together are still tied, though between one move and the
+/// other they were on different pitches.
+///
+/// # Errors
+/// As [`apply`], for the first of them that is refused.
+pub fn apply_all(sheet: Sheet, ops: &[Op]) -> Result<Sheet, String> {
+    let mut sheet = ops.iter().try_fold(sheet, applied)?;
     // an edit that parts two tied notes, or moves one of them off the
     // other's pitch, leaves no tie between them
     edit::settle_ties(&mut sheet);

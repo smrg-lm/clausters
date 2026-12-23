@@ -150,7 +150,8 @@ score.apply({ op: "delete", id: second });              // out, and what follows
   its time.
 - `tuplet` divides an item in its own time (`num`, and `numbase` for a
   proportion of its own), an item of a tuplet too; `enter` over its rests takes
-  what a value lasts there, `[1, 12]` for an eighth of a triplet.
+  what a value lasts there, `[1, 12]` for an eighth of a triplet, and goes on
+  tied into what follows where it is longer than what is left.
 - `excerpt` answers the passage some items are, as a sheet, and `paste` writes
   a sheet over the score at a time.
 - Each operation is one step of the history, and one that is refused answers

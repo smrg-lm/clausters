@@ -1152,8 +1152,17 @@ outside moves. One function decides what writing over a stretch leaves
 (`tuplet::overwrite`), and an entry, a changed value and a move to another voice
 all go through it, whatever the numbers and however deep the nesting. A paste
 goes through it too, and is the one that takes the tuplets under it (see below).
-What a tuplet has that a bar has not is an end nothing is tied over, so a value
-longer than what is left of it is refused rather than split.
+
+**A value typed is distributed over what follows** (`tuplet::spread`). The
+spaces after the cursor, plain time and tuplets at any depth, each take as much
+of it as is written there, at their own proportion, and the parts are tied: a
+quarter on the last eighth of a triplet is that eighth and a plain one, or the
+first of the next triplet. It is one rule with no case for where the value
+starts, so one typed at a tuplet's start fills the tuplet and goes on, and the
+tuplet stays. A bar differs in one thing, that its end cuts no item: the page
+writes the tied parts. The end of the last measure is where a value ends, as a
+paste does. Refusing a value too long for its tuplet, as was done, left a key
+that did nothing.
 
 **What was considered and left**: dividing an item into plain durations and
 scaling them as they are typed, with nothing stored. It fills a triplet and
@@ -1176,8 +1185,12 @@ barline falls at no value of the tuplet, the cut note takes a proportion of its
 own on each side, so the time is always exact.
 
 Over a sequence, a tuplet whose two ends sound is kept in the sequence's
-`notation` section; a rest is no event, so one that ends on a rest is the
-page's while the page is open, and its notes keep their exact lengths.
+`notation` section. A rest is no event, so one that ends on a rest is read
+from the values its notes say they are written as: they divide each beat in the
+parts they ask for, twenty-fourths in six, and values of several kinds that fill
+a plain length only together are one tuplet of them all. The notes come back
+exactly; rests that follow one another come back as one, and a tuplet inside
+another that ends so comes back as one of a finer division.
 
 ## A paste into a score replaces, and room is made with measures (2026-12-22)
 

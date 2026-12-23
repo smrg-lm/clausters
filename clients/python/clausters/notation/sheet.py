@@ -507,8 +507,10 @@ def enter(sheet: dict, dur, *, at=None, item: int | None = None,
     With ``chord``, the one pitch joins the note that starts there instead,
     and nothing else changes; refused where no note starts there.
 
-    Inside a `tuplet`, ``dur`` is what the item lasts there -- ``(1, 12)`` for
-    an eighth of a triplet -- and one that goes on past its end is refused.
+    ``dur`` is what the value lasts where it starts -- ``(1, 12)`` for an
+    eighth of a triplet -- and it is distributed over what follows: past the
+    end of a `tuplet` it goes on as a tied item, in the proportion there. What
+    passes the end of the last measure is not written.
     """
     op = {"op": "enter", "dur": _whole(dur), "pitches": pitches or [],
           "staff": staff, "voice": voice, "chord": chord}

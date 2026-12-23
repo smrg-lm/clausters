@@ -15,7 +15,8 @@
 //!   `1/12` can only be an eighth of a triplet. That reading cannot say a
 //!   tuplet inside another, nor tell two triplets from a sextuplet, which is
 //!   what the written one is for.
-//! - **What a value lasts at a place** ([`lasting`]).
+//! - **How a value is laid out from a place** ([`spread`]): over what follows,
+//!   each part in the proportion of where it is.
 //! - **What writing over a stretch leaves** ([`overwrite`]).
 //! - **Making one, and taking one away** ([`divide`], [`dissolve`]).
 
@@ -84,12 +85,43 @@ fn implied(dur: Ratio) -> Option<(i64, i64)> {
     if odd == 1 {
         return None;
     }
-    // 3 in the time of 2, 5 in the time of 4, 7 in the time of 4
+    Some((odd, below(odd)))
+}
+
+/// The power of two under `odd`: 3 are in the time of 2, 5 and 7 in that of 4.
+fn below(odd: i64) -> i64 {
     let mut base = 1;
     while base * 2 < odd {
         base *= 2;
     }
-    Some((odd, base))
+    base
+}
+
+/// The run from `from` whose values, of any kind, first add up to a plain
+/// length: where it ends, and the odd number that divides them all. `None`
+/// where they never do before `hi` or a written tuplet.
+fn mixed(
+    value: &impl Fn(usize) -> Ratio,
+    from: usize,
+    hi: usize,
+    said: &[(usize, usize, i64, i64)],
+) -> Option<(usize, i64)> {
+    let mut odd = 1;
+    let mut total = Ratio::ZERO;
+    for k in from..hi {
+        if said.iter().any(|&(first, ..)| first == k) {
+            return None;
+        }
+        total = total + value(k);
+        if let Some((num, _)) = implied(value(k)) {
+            // the least that both divide
+            odd = Ratio::new(odd, num).numer() * num;
+        }
+        if implied(total).is_none() {
+            return Some((k + 1, odd));
+        }
+    }
+    None
 }
 
 /// The written tuplets over `items`, `(first, last, num, numbase)` with the
@@ -164,6 +196,16 @@ fn build(
         {
             total = total + value(j);
             j += 1;
+        }
+        let (mut num, mut numbase) = (num, numbase);
+        // one kind of value alone fills nothing: with whatever follows it, in
+        // the proportion all of them are written in
+        if implied(total).is_some()
+            && let Some((until, odd)) = mixed(&value, i, hi, said)
+        {
+            j = until;
+            num = odd;
+            numbase = below(odd);
         }
         out.push(Unit::Tuplet(Group {
             num,
@@ -253,41 +295,86 @@ pub fn scale_at(sheet: &Sheet, staff: usize, voice: usize, at: Ratio) -> Ratio {
     scale_of(&around(sheet, staff, voice, at))
 }
 
-/// **What the value `written` lasts when it is written at `at`**: itself
-/// outside a tuplet, and inside one what its proportion makes of it -- every
-/// proportion around it, where tuplets are nested.
+/// **How the value `written` is laid out from `at`**, each part as where it
+/// starts and how long it lasts: a value is distributed over the spaces that
+/// follow, plain time and tuplets to any depth. Each takes as much of it as is
+/// written there up to where the space ends, at its own proportion, and what
+/// is left goes on into the next. So a quarter on the last eighth of a triplet
+/// is that eighth and one more: a plain one, or the first of the next triplet.
 ///
-/// A value longer than its tuplet, written where the tuplet starts, takes the
-/// tuplet's place in what is around it: a half note over the first eighth of a
-/// triplet is a half note.
-///
-/// # Errors
-/// When the value does not fit in what is left of the tuplet: one has no
-/// barline to be tied over, so a value cannot go on past its end.
-pub fn lasting(
+/// A barline ends no space, since the page cuts a value there by itself. The
+/// last measure does: what does not fit in it is not written. A value that
+/// starts past it is in a measure of its own, which is then the last.
+pub fn spread(
     sheet: &Sheet,
     staff: usize,
     voice: usize,
     at: Ratio,
     written: Ratio,
-) -> Result<Ratio, String> {
-    let around = around(sheet, staff, voice, at);
-    for depth in (1..=around.len()).rev() {
-        let inner = around[depth - 1];
-        let dur = written * scale_of(&around[..depth]);
-        if at + dur <= inner.end {
-            return Ok(dur);
-        }
-        if at != inner.start {
-            return Err(format!(
-                "{} is longer than what is left of the tuplet of {} in the time of {}",
-                super::said::value_name(written),
-                inner.num,
-                inner.numbase
-            ));
-        }
+) -> Vec<(Ratio, Ratio)> {
+    let grid = &sheet.grid;
+    let last = super::interp::measure_count(sheet).max(grid.position(at).0 + 1);
+    let limit = grid.measure_start(last);
+    let spans = spans(sheet, staff, voice);
+    let mut out = Vec::new();
+    let (mut at, mut left) = (at, written);
+    while left.is_positive() && at < limit {
+        let scale = scale_of(spans.iter().filter(|span| span.holds(at)));
+        let ends = spans
+            .iter()
+            .flat_map(|span| [span.start, span.end])
+            .filter(|edge| *edge > at)
+            .fold(limit, Ratio::min);
+        let dur = (left * scale).min(ends - at);
+        out.push((at, dur));
+        left = left - dur / scale;
+        at = at + dur;
     }
-    Ok(written)
+    out
+}
+
+/// **Writes `item` over a voice from `at`**, as long as it says it is there:
+/// its value laid out over what follows ([`spread`]), a note's parts tied. The
+/// tuplets it is written in stay.
+///
+/// # Errors
+/// When the time is before the start, or the staff is not there.
+pub(super) fn write_over(
+    sheet: &mut Sheet,
+    (staff, voice): (usize, usize),
+    at: Ratio,
+    item: Item,
+) -> Result<(), String> {
+    if at < Ratio::ZERO {
+        return Err(format!("{at} is before the start of the score"));
+    }
+    if staff >= sheet.staves.len() {
+        return Err(format!("this score has no staff {staff}"));
+    }
+    let written = item.dur() / scale_at(sheet, staff, voice, at);
+    let laid = spread(sheet, staff, voice, at, written);
+    let count = laid.len();
+    for (k, (at, dur)) in laid.into_iter().enumerate() {
+        let inside = around(sheet, staff, voice, at);
+        let mut part = item.with_dur(dur);
+        if k > 0 {
+            part = part.with_id(sheet.mint());
+        }
+        if let Item::Note { tie, marks, .. } = &mut part {
+            *tie |= k + 1 < count;
+            if k > 0 {
+                *marks = Default::default();
+            }
+        }
+        let parts = in_values(part, scale_of(&inside), &mut || sheet.mint());
+        // one it fills is still the tuplet it is written in
+        let filled: Vec<TupletSpan> = inside
+            .into_iter()
+            .filter(|span| span.start == at && span.end == at + dur)
+            .collect();
+        overwrite(sheet, (staff, voice), at, parts, &filled, false)?;
+    }
+    Ok(())
 }
 
 /// `item` as the values it is written in where a value lasts `scale` of
@@ -749,7 +836,10 @@ mod tests {
     /// A value written at `at`, as note entry writes one: what it lasts there
     /// is the place's to say. Answers the score and where the next one goes.
     fn type_in(sheet: Sheet, at: Ratio, written: Ratio, midi: i32) -> (Sheet, Ratio) {
-        let dur = lasting(&sheet, 0, 0, at, written).expect("it fits");
+        let end = spread(&sheet, 0, 0, at, written)
+            .last()
+            .map_or(at, |(from, dur)| *from + *dur);
+        let dur = written * scale_at(&sheet, 0, 0, at);
         let op = Op::Enter {
             at: Some(at),
             item: None,
@@ -760,7 +850,7 @@ mod tests {
             voice: 0,
             chord: false,
         };
-        (through(&apply(sheet, &op).expect("written")), at + dur)
+        (through(&apply(sheet, &op).expect("written")), end)
     }
 
     fn divided(sheet: Sheet, id: u64, num: i64) -> Sheet {
@@ -832,9 +922,105 @@ mod tests {
         assert_eq!(ratios(&sheet), [(3, 2)], "still one, of quarters");
         assert_eq!(durs(&sheet)[..3], [r(1, 4), r(1, 12), r(1, 6)]);
         assert!(sheet_to_mei(&sheet).unwrap().contains("dots=\"1\""));
-        // more than what is left of it is refused, and says so
-        let refused = lasting(&sheet, 0, 0, at, r(1, 2)).unwrap_err();
-        assert!(refused.contains("what is left of the tuplet"), "{refused}");
+    }
+
+    fn ties(sheet: &Sheet) -> Vec<bool> {
+        let items = sheet.staves[0].voices[0].items.iter();
+        items
+            .map(|i| matches!(i, Item::Note { tie: true, .. }))
+            .collect()
+    }
+
+    /// **A value is distributed over what follows**: plain time, the next
+    /// tuplet, the one around, each part in its own proportion, tied.
+    #[test]
+    fn a_value_goes_on_into_what_follows() {
+        let (q, e, t) = (r(1, 4), r(1, 8), r(1, 12));
+        let one = divided(quarters(4), 1, 3);
+        // a quarter on a triplet's last eighth: that one and a plain one
+        let (sheet, at) = type_in(one.clone(), r(1, 6), q, 72);
+        assert_eq!(at, q + e);
+        assert_eq!(durs(&sheet), [t, t, t, e, e, q, q]);
+        assert_eq!(ties(&sheet)[..4], [false, false, true, false]);
+        assert_eq!(sounds(&sheet)[2..5], [true, true, false]);
+        assert_eq!(ratios(&sheet), [(3, 2)]);
+        // where a triplet follows, its first
+        let third = one.staves[0].voices[0].items[3].id();
+        let two = divided(one.clone(), third, 3);
+        let (sheet, at) = type_in(two.clone(), r(1, 6), q, 72);
+        assert_eq!(at, q + t);
+        assert_eq!(durs(&sheet)[..6], [t; 6]);
+        assert_eq!(ties(&sheet)[..4], [false, false, true, false]);
+        assert_eq!(ratios(&sheet), [(3, 2), (3, 2)]);
+        // from before one into it, and through it
+        let (sheet, at) = type_in(divided(quarters(4), 2, 3), e, r(5, 8), 72);
+        assert_eq!(at, r(1, 2) + e);
+        assert_eq!(durs(&sheet), [e, e, q, e, e, q]);
+        assert_eq!(ties(&sheet)[..4], [false, true, true, false]);
+        assert_eq!(ratios(&sheet), [(3, 2)], "the one it fills is there still");
+        // out of one inside another, into the one around, and out of both
+        let inner = one.staves[0].voices[0].items[1].id();
+        let deep = divided(one, inner, 3);
+        let (sheet, at) = type_in(deep, r(5, 36), r(5, 16), 72);
+        assert_eq!(at, q + e);
+        assert_eq!(durs(&sheet)[3..6], [r(1, 36), t, e]);
+        assert_eq!(ties(&sheet)[3..6], [true, true, false]);
+        assert_eq!(ratios(&sheet), [(3, 2), (3, 2)]);
+        // a rest goes on the same way, with nothing to tie
+        let rest = apply(
+            two,
+            &Op::Enter {
+                at: Some(r(1, 6)),
+                item: None,
+                dur: r(1, 6),
+                pitches: Vec::new(),
+                position: None,
+                staff: 0,
+                voice: 0,
+                chord: false,
+            },
+        );
+        let rest = through(&rest.unwrap());
+        assert_eq!(durs(&rest)[..6], [t; 6]);
+        assert_eq!(sounds(&rest)[2..4], [false, false]);
+    }
+
+    /// What does not fit in the last measure is not written, and a value from
+    /// past it opens one measure and no more.
+    #[test]
+    fn a_value_ends_where_the_last_measure_does() {
+        let q = r(1, 4);
+        let (sheet, at) = type_in(quarters(4), r(3, 4), Ratio::ONE, 72);
+        assert_eq!((at, sheet.len()), (Ratio::ONE, Ratio::ONE));
+        assert_eq!(durs(&sheet), [q; 4]);
+        assert_eq!(ties(&sheet), [false; 4]);
+        let (sheet, at) = type_in(sheet, at, r(3, 2), 72);
+        assert_eq!((at, sheet.len()), (r(2, 1), r(2, 1)));
+        // and out of a tuplet that ends there
+        let last = divided(quarters(4), 4, 3);
+        let (sheet, at) = type_in(last, r(11, 12), r(1, 2), 72);
+        assert_eq!(at, Ratio::ONE);
+        assert_eq!(durs(&sheet)[3..], [r(1, 12); 3]);
+        assert_eq!(ties(&sheet), [false; 6]);
+    }
+
+    /// Values of several kinds that fill a plain length only together are one
+    /// tuplet of them all.
+    #[test]
+    fn values_that_fill_only_together_are_one_tuplet() {
+        let of = |values: &[Ratio]| {
+            let mut sheet = quarters(values.len() as u64);
+            for (item, dur) in sheet.staves[0].voices[0].items.iter_mut().zip(values) {
+                *item = item.with_dur(*dur);
+            }
+            sheet
+        };
+        let across = of(&[r(1, 6), r(1, 4), r(1, 12)]);
+        assert_eq!(ratios(&across), [(3, 2)]);
+        assert_eq!(durs(&through(&across)), durs(&across));
+        let both = of(&[r(1, 12), r(1, 60), r(1, 60), r(2, 15)]);
+        assert_eq!(ratios(&both), [(15, 8)]);
+        assert_eq!(durs(&through(&both)), durs(&both));
     }
 
     /// **A tuplet inside another is filled by the same rule**: a value lasts
@@ -861,22 +1047,6 @@ mod tests {
         let deep = sheet.staves[0].voices[0].items[0].id();
         let sheet = divided(divided(sheet, deep, 3), deep, 3);
         assert_eq!(ratios(&sheet)[..3], [(3, 2), (3, 2), (3, 2)]);
-    }
-
-    /// A value longer than the tuplet, written where it starts, takes its
-    /// place; one from before it that ends inside it takes it whole, with a
-    /// rest for what it did not cover.
-    #[test]
-    fn writing_over_a_tuplet_replaces_it_whole() {
-        let sheet = divided(quarters(4), 2, 3);
-        let (over, _) = type_in(sheet.clone(), r(1, 4), r(1, 2), 72);
-        assert_eq!(durs(&over), [r(1, 4), r(1, 2), r(1, 4)]);
-        assert!(ratios(&over).is_empty());
-        // three eighths' worth from the first quarter: half of the triplet
-        let (across, _) = type_in(sheet, Ratio::ZERO, r(3, 8), 72);
-        assert_eq!(durs(&across), [r(3, 8), r(1, 8), r(1, 4), r(1, 4)]);
-        assert_eq!(sounds(&across), [true, false, true, true]);
-        assert!(ratios(&across).is_empty());
     }
 
     /// Taking one away gives back the item it was made of, and an inner one

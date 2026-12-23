@@ -26,8 +26,8 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::{
-    Cursor, DisplayList, Op, Sheet, TimemapEntry, apply, cursor_track, mei_to_sheet, sheet_to_mei,
-    sheet_to_mei_paged, sheet_to_mei_pages, svg::system_starts, svg_to_display_list,
+    Cursor, DisplayList, Op, Sheet, TimemapEntry, apply_all, cursor_track, mei_to_sheet,
+    sheet_to_mei, sheet_to_mei_paged, sheet_to_mei_pages, svg::system_starts, svg_to_display_list,
 };
 
 /// verovio's `keyDown` codes for the arrow keys (`vrvdef.h`): what moves a note
@@ -450,7 +450,7 @@ impl<E: Engraver> Score<E> {
         let Some(sheet) = self.sheet.clone() else {
             return Err("this document has no model to edit".into());
         };
-        let edited = ops.iter().try_fold(sheet, apply)?;
+        let edited = apply_all(sheet, ops)?;
         let mei = sheet_to_mei(&edited)?;
         let _guard = self.engraver.lock();
         let before = self.mei_locked();

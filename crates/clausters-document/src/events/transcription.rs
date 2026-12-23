@@ -14,7 +14,8 @@
 //!   (`division`), or -- where the reading admits tuplets and they fit that
 //!   beat's onsets clearly better -- the beat in that many parts. The written
 //!   value is the event's `value`, else its `dur` snapped the same way, and no
-//!   note outlasts the next one of its voice. Nothing here finds a meter or an
+//!   note outlasts the next one of its voice. The values events state divide
+//!   a beat in the parts they ask for. Nothing here finds a meter or an
 //!   irregular value in a performance: the meter is given, and a tuplet is
 //!   read only where it is asked for.
 //! - **Where.** A staff is what an event says (`staff`), else its channel --
@@ -213,7 +214,8 @@ fn spell(midi: i32, fifths: i32) -> Pitch {
 struct Grids {
     beat_unit: i64,
     division: i64,
-    /// The parts of each beat read as a tuplet.
+    /// The parts of each beat read as a tuplet, or in values finer than the
+    /// division.
     tuplets: BTreeMap<i64, i64>,
 }
 
@@ -244,7 +246,8 @@ impl Grids {
     /// of every beat read as a tuplet, since a tuplet fills its beat.
     fn cuts(&self, start: Ratio, end: Ratio) -> Vec<Ratio> {
         let mut out = vec![start];
-        for beat in self.tuplets.keys() {
+        let odd = |parts: &i64| !(*parts as u64).is_power_of_two();
+        for (beat, _) in self.tuplets.iter().filter(|(_, parts)| odd(parts)) {
             for edge in [
                 Ratio::new(*beat, self.beat_unit),
                 Ratio::new(*beat + 1, self.beat_unit),
@@ -280,7 +283,12 @@ fn misfit(points: &[(f64, f64)], step: f64) -> f64 {
 /// **The grids of a staff's beats**: `division` everywhere, and a tuplet in a
 /// beat whose onsets -- and, weighing less, the ends that fall in it -- it
 /// fits clearly better.
-fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<i64>) -> Grids {
+///
+/// `stated` are the values the events say they are written as. Where they do,
+/// their onsets are exact, so a beat is in as many parts as those values
+/// divide it in -- twenty-fourths are six to a quarter -- or a few times as
+/// many, where what they are in starts off the beat.
+fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Grids {
     let mut out = Grids {
         beat_unit: how.beat_unit.max(1),
         division: how.division.max(1),
@@ -290,10 +298,16 @@ fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<i64>) -> Grids
         .tuplets
         .iter()
         .copied()
-        .chain(stated.iter().copied())
+        .chain(stated.iter().map(|value| odd_part(*value)))
         .filter(|parts| *parts > 1)
         .collect();
-    if admitted.is_empty() {
+    let exact: BTreeSet<i64> = stated
+        .iter()
+        .filter(|value| (**value * Ratio::from(out.division)).denom() > 1)
+        .map(|value| (*value * Ratio::from(out.beat_unit)).denom())
+        .flat_map(|parts| [parts, parts * 2, parts * 4])
+        .collect();
+    if admitted.is_empty() && exact.is_empty() {
         return out;
     }
     // each beat's onsets, and the ends that fall in it
@@ -308,6 +322,16 @@ fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<i64>) -> Grids
     let plain = 1.0 / out.division as f64;
     for (beat, onsets) in by_beat {
         let straight = misfit(&onsets, plain);
+        let starts: Vec<(f64, f64)> = onsets.iter().copied().filter(|p| p.1 == 1.0).collect();
+        let fits = |step: f64| misfit(&starts, step) < 1e-12;
+        if let Some(parts) = exact
+            .iter()
+            .find(|parts| fits(1.0 / (out.beat_unit * **parts) as f64))
+            .filter(|_| !starts.is_empty() && !fits(plain))
+        {
+            out.tuplets.insert(beat, *parts);
+            continue;
+        }
         let best = admitted
             .iter()
             .map(|parts| {
@@ -521,11 +545,9 @@ pub fn read(
             .filter(|i| notes[*i].staff == staff)
             .collect();
         // When: each onset and each end on its beat's grid.
-        let stated: BTreeSet<i64> = on
+        let stated: BTreeSet<Ratio> = on
             .iter()
             .filter_map(|i| value_of(&notes[*i].keys))
-            .map(odd_part)
-            .filter(|odd| *odd > 1)
             .collect();
         let (grids, register) = {
             let heard: Vec<&Heard> = on.iter().map(|i| &notes[*i]).collect();
@@ -679,6 +701,7 @@ pub fn read(
                         .map(|i| pitch_of(&notes[*i], fifths))
                         .collect();
                     let cuts = tied_at(group, &notes)
+                        .or_else(|| whole_at(group, &notes))
                         .unwrap_or_else(|| grids.cuts(group.start, group.end));
                     let parts = cuts.len() - 1;
                     for (k, pair) in cuts.windows(2).enumerate() {
@@ -1147,6 +1170,17 @@ fn tied_at(group: &Group, notes: &[Heard]) -> Option<Vec<Ratio>> {
     }
     let rising = edges.windows(2).all(|pair| pair[1] > pair[0]);
     (rising && edges.last() == Some(&group.end)).then_some(edges)
+}
+
+/// **The edges of `group` where it is as long as its notes say** they are
+/// written: a value stated is one item, whatever beats it is over.
+fn whole_at(group: &Group, notes: &[Heard]) -> Option<Vec<Ratio>> {
+    let len = group.end - group.start;
+    group
+        .notes
+        .iter()
+        .all(|i| value_of(&notes[*i].keys) == Some(len))
+        .then(|| vec![group.start, group.end])
 }
 
 /// What `more` says that no notation key does, put on `marks`.
@@ -1950,6 +1984,64 @@ mod tests {
                     sheet_to_mei(&page).unwrap(),
                     "seed {seed}, {polyphony}: {events:?}"
                 );
+            }
+        }
+    }
+
+    /// **Every note of a tuplet comes back where it was and as long**,
+    /// whatever divides it, wherever it starts and though it ends on rests,
+    /// which no event says; and the page it comes back as is written.
+    #[test]
+    fn a_tuplet_that_ends_on_rests_keeps_its_notes() {
+        let of = |n, d| Ratio::new(n, d);
+        // what comes before it, its parts and what each lasts
+        let shapes = [
+            (Ratio::ZERO, 6, of(1, 24)),
+            (Ratio::ZERO, 5, of(1, 20)),
+            (Ratio::ZERO, 7, of(1, 28)),
+            (Ratio::ZERO, 3, of(1, 6)),
+            (Ratio::ZERO, 5, of(1, 10)),
+            (Ratio::ZERO, 3, of(1, 24)),
+            (of(1, 8), 3, of(1, 12)),
+            (of(7, 8), 3, of(1, 12)),
+            (Ratio::ZERO, 4, of(3, 32)),
+        ];
+        for (before, count, each) in shapes {
+            for sounding in 1..=count {
+                let mut items = Vec::new();
+                let note = |id, dur| Item::Note {
+                    id,
+                    pitches: vec![Pitch::from_midi(60, false)],
+                    dur,
+                    tie: false,
+                    marks: Marks::default(),
+                };
+                if before.is_positive() {
+                    items.push(note(90, before));
+                }
+                items.extend((1..=count).map(|k| match k <= sounding {
+                    true => note(k, each),
+                    false => Item::Rest { id: k, dur: each },
+                }));
+                items.push(note(91, of(1, 4)));
+                let mut page = Sheet::default();
+                page.staves[0].voices = vec![Voice { items }];
+                let seq = render(&page, &Interpretation::default()).expect("renders");
+                let back = read_plain(&seq, json!({})).sheet;
+                let notes = |sheet: &Sheet| -> Vec<(Ratio, Ratio)> {
+                    let mut at = Ratio::ZERO;
+                    let mut out = Vec::new();
+                    for item in &sheet.staves[0].voices[0].items {
+                        if item.sounds() {
+                            out.push((at, item.dur()));
+                        }
+                        at = at + item.dur();
+                    }
+                    out
+                };
+                let what = format!("{sounding} of {count}, each {each}, from {before}");
+                assert_eq!(notes(&back), notes(&page), "{what}");
+                sheet_to_mei(&back).unwrap_or_else(|why| panic!("{what}: {why}"));
             }
         }
     }

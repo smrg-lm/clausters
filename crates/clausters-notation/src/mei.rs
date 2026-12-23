@@ -1261,13 +1261,14 @@ struct InTuplet {
     into: Ratio,
     /// Its value and its dots.
     value: (i32, i32),
-    /// The tuplet it takes of its own, where a barline cuts the item at no
-    /// value of the one it is in.
+    /// The tuplet it takes of its own, where what is written is no value of
+    /// the one it is in.
     of: Option<(i64, i64)>,
 }
 
-/// **The parts an item of a tuplet is written in**: one, or one or more on
-/// each side of every barline inside it. `at` is where it starts, as a measure
+/// **The parts an item of a tuplet is written in**: the values it takes on
+/// each side of every barline inside it, one where it is one value and no
+/// barline cuts it. `at` is where it starts, as a measure
 /// and how far from its start, which may be past its end; `scale` is what a
 /// value lasts there.
 fn parts_in_tuplet(
@@ -1291,20 +1292,6 @@ fn parts_in_tuplet(
         }
         let take = (dur - into).min(bar - offset);
         let written = take / scale;
-        if take == dur {
-            let value = single_value(ticks(written)?).ok_or_else(|| {
-                format!(
-                    "inside a tuplet, {written} is not a single written value; \
-                     every note of a group has to be one"
-                )
-            })?;
-            return Ok(vec![InTuplet {
-                measure,
-                into,
-                value,
-                of: None,
-            }]);
-        }
         let of = cut_of(written);
         let share = of.map_or(Ratio::ONE, |(num, numbase)| Ratio::new(numbase, num));
         for value in parts(ticks(written / share)?) {
@@ -1905,8 +1892,7 @@ fn part_ticks(value: i32, dots: i32) -> i32 {
 /// **The written parts of `item`**, which starts at `onset`: the measure each
 /// is in and where it starts. An item is one part unless a barline or its own
 /// value splits it, as [`project`] writes it, which draws a whole measure of
-/// silence as one. Inside a tuplet a value lasts `scale` of itself, and only a
-/// barline splits it.
+/// silence as one. Inside a tuplet a value lasts `scale` of itself.
 fn written_parts(
     grid: &Grid,
     onset: Ratio,

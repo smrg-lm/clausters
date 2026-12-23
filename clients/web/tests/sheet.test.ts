@@ -235,6 +235,10 @@ test("an edit names its item, and deleting is not silencing", () => {
     const third = tuplet(three, id, 3);
     assert.deepEqual(items(third).slice(1, 4).map((i) => i.dur), [[1, 12], [1, 12], [1, 12]]);
     assert.deepEqual((third.spanners as { ratio?: unknown }[]).map((s) => s.ratio), [[3, 2]]);
+    // a quarter on its last eighth goes on past it, tied
+    const over8 = items(enter(third, [1, 6], { at: [5, 12], pitches: [pitch("d", 4)] }));
+    assert.deepEqual(over8.slice(3).map((i) => i.dur), [[1, 12], [1, 8], [1, 8]]);
+    assert.equal(over8[3].tie, true);
     const passage = excerpt(three, [items(three)[0].id as number, id]);
     assert.equal(items(passage).length, 2);
     assert.deepEqual(items(paste(three, passage, { at: [1, 4] })).map((i) => i.dur), items(three).map((i) => i.dur));

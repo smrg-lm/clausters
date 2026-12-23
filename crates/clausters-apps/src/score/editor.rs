@@ -240,9 +240,10 @@ pub struct ScoreEditor {
     /// Where the edit cursor was when the mode was last left: where it comes
     /// back with nothing selected.
     left: Option<Place>,
-    /// The item note entry wrote last, while the cursor stands just past it:
-    /// what a chord key adds to and what the arrows up and down move.
-    entered: Option<u64>,
+    /// What note entry wrote last, while the cursor stands just past it: what
+    /// a chord key adds to and what the arrows up and down move. One item, or
+    /// the tied ones a value was distributed in.
+    entered: Vec<u64>,
     /// The ids the page last drew, so an item is selected as every element it
     /// is drawn as -- the parts a barline split it into, a chord's pitches.
     drawn: Vec<String>,
@@ -398,7 +399,7 @@ impl ScoreEditor {
             place: None,
             stood: HashMap::new(),
             left: None,
-            entered: None,
+            entered: Vec::new(),
             drawn: Vec::new(),
             view: View::Page,
             laid: String::new(),
@@ -851,7 +852,7 @@ impl ScoreEditor {
             return;
         }
         self.entry = on;
-        self.entered = None;
+        self.entered.clear();
         if !on {
             self.left = self.place.take();
             self.stood.clear();
@@ -993,7 +994,7 @@ impl ScoreEditor {
         self.stretch = false;
         out.selected = Some(self.selection.clone());
         if self.entry {
-            self.entered = None;
+            self.entered.clear();
             self.place = Some(Place { at: end, ..place });
         }
         Ok(())
@@ -1904,7 +1905,7 @@ impl ScoreEditor {
         self.cursor = 0.0;
         self.place = None;
         self.left = None;
-        self.entered = None;
+        self.entered.clear();
         let saved = self.held().mei();
         self.set_saved(saved);
     }
@@ -2211,14 +2212,15 @@ impl ScoreEditor {
 
     /// **Write one item**, as one entry: `op` applied, the accidental that
     /// was armed given to the note it made -- and let go, since it was for
-    /// that note -- and the new item selected. Answers the new item.
+    /// that note -- and what was written selected. Answers it: the new item, or
+    /// the tied ones the value was distributed in.
     fn write(
         &mut self,
         op: Op,
         label: &str,
         note: bool,
         out: &mut Outcome,
-    ) -> Result<Option<u64>, String> {
+    ) -> Result<Vec<u64>, String> {
         if let Some(why) = self.refusal() {
             return Err(why);
         }
@@ -2230,9 +2232,9 @@ impl ScoreEditor {
             self.held().load(&before);
             return Err(format!("{label}: {why}"));
         }
-        // the one at the time it was written: a gap before it is filled with
-        // rests, which are new too
-        let at_its_time = match &op {
+        // from the time it was written: a gap before it is filled with rests,
+        // which are new too
+        let new = match &op {
             Op::Enter {
                 at: Some(at),
                 staff,
@@ -2246,31 +2248,30 @@ impl ScoreEditor {
                 };
                 let held = self.held();
                 held.sheet()
-                    .and_then(|sheet| entry::item_at(sheet, place))
-                    .map(Item::id)
+                    .map(|sheet| entry::written_from(sheet, place, note, &known))
+                    .unwrap_or_default()
             }
-            _ => None,
+            _ => self
+                .known_items()
+                .into_iter()
+                .find(|i| !known.contains(i))
+                .into_iter()
+                .collect(),
         };
-        let new = at_its_time
-            .into_iter()
-            .chain(self.known_items())
-            .find(|i| !known.contains(i));
-        if let (Some(id), Some(alter), true) = (new, self.accidental, note) {
+        if let (false, Some(alter), true) = (new.is_empty(), self.accidental, note) {
             let planned = {
                 let held = self.held();
                 held.sheet()
-                    .map(|sheet| verbs::ops(sheet, &[id], &Action::Accidental { alter }))
+                    .map(|sheet| verbs::ops(sheet, &new, &Action::Accidental { alter }))
             };
             if let Some(Ok(ops)) = planned {
-                let mut held = self.held();
-                for op in &ops {
-                    held.apply(op);
-                }
+                // the note is written with or without its accidental
+                let _ = self.held().try_apply_all(&ops);
             }
             self.accidental = None;
         }
-        if let Some(id) = new {
-            self.selection = vec![format!("n{id}")];
+        if !new.is_empty() {
+            self.selection = new.iter().map(|id| format!("n{id}")).collect();
             self.stretch = false;
             out.selected = Some(self.selection.clone());
         }
@@ -2278,12 +2279,21 @@ impl ScoreEditor {
         Ok(new)
     }
 
-    /// **What the value in hand lasts at `place`**: inside a tuplet, what its
-    /// proportion makes of it.
-    fn lasting(&self, place: Place) -> Result<Ratio, String> {
+    /// **The value in hand as it is written at `place`**: how long it lasts
+    /// there, in the proportion of that place, and where what is written ends
+    /// -- past every space it goes on into, or the end of the last measure.
+    fn value_at(&self, place: Place) -> Result<(Ratio, Ratio), String> {
         let held = self.held();
         let sheet = held.sheet().ok_or("this document has no model to edit")?;
-        clausters_notation::lasting(sheet, place.staff, place.voice, place.at, self.written())
+        let Place { staff, voice, at } = place;
+        let written = self.written();
+        let end = clausters_notation::spread(sheet, staff, voice, at, written)
+            .last()
+            .map_or(at, |(from, dur)| *from + *dur);
+        Ok((
+            written * clausters_notation::scale_at(sheet, staff, voice, at),
+            end,
+        ))
     }
 
     /// **A tuplet made during note entry**, as one entry: the value in hand
@@ -2299,7 +2309,18 @@ impl ScoreEditor {
         out: &mut Outcome,
     ) -> Result<(), String> {
         let place = self.place.unwrap_or_default();
-        let dur = self.lasting(place)?;
+        // of a value that goes on past this space, what is in it is divided
+        let dur = {
+            let held = self.held();
+            let sheet = held.sheet().ok_or("this document has no model to edit")?;
+            let Place { staff, voice, at } = place;
+            clausters_notation::spread(sheet, staff, voice, at, self.written())
+                .first()
+                .map(|(_, dur)| *dur)
+        };
+        let Some(dur) = dur else {
+            return Ok(());
+        };
         let (ops, id) = {
             let held = self.held();
             let mut sheet = held
@@ -2352,7 +2373,7 @@ impl ScoreEditor {
                 (self.value, self.dotted) = (value, dotted);
             }
         }
-        self.entered = None;
+        self.entered.clear();
         self.selection = vec![format!("n{id}")];
         self.stretch = false;
         out.selected = Some(self.selection.clone());
@@ -2554,7 +2575,7 @@ impl ScoreEditor {
                 return Some(why);
             }
             // the cursor stands past the chord, as after any entry
-            self.entered = Some(id);
+            self.entered = vec![id];
             self.place = Some(Place {
                 at: at + dur,
                 ..place
@@ -2562,8 +2583,8 @@ impl ScoreEditor {
             return None;
         }
         let note = !self.rest;
-        let dur = match self.lasting(place) {
-            Ok(dur) => dur,
+        let (dur, end) = match self.value_at(place) {
+            Ok(value) => value,
             Err(why) => return Some(why),
         };
         let op = Op::Enter {
@@ -2580,11 +2601,8 @@ impl ScoreEditor {
         match self.write(op, label, note, out) {
             Err(why) => Some(why),
             Ok(new) => {
-                self.entered = new.filter(|_| note);
-                self.place = Some(Place {
-                    at: at + dur,
-                    ..place
-                });
+                self.entered = if note { new } else { Vec::new() };
+                self.place = Some(Place { at: end, ..place });
                 None
             }
         }
@@ -2625,17 +2643,20 @@ impl ScoreEditor {
         let value = self.written();
         let moved = |editor: &mut Self, to: Place| {
             editor.place = Some(to);
-            editor.entered = None;
+            editor.entered.clear();
             (None, editor.cursor_shown())
         };
         let sheet = self.held().sheet().cloned()?;
         if let Some(letter) = verb.strip_prefix("pitch_") {
             let step = entry::step_of(letter)?;
-            let dur = match self.lasting(place) {
-                Ok(dur) => dur,
+            let (dur, end) = match self.value_at(place) {
+                Ok(value) => value,
                 Err(why) => return Some((Some(why), Vec::new())),
             };
-            let entered = self.entered.and_then(|id| verbs::locate(&sheet, id));
+            let entered = self
+                .entered
+                .first()
+                .and_then(|id| verbs::locate(&sheet, *id));
             let near = entry::near(&sheet, place, entered.map(|at| at.item));
             let pitch = match pitch_near(&sheet, place.staff, place.at, step, near) {
                 Ok(pitch) => pitch,
@@ -2655,54 +2676,59 @@ impl ScoreEditor {
                 Err(why) => (Some(why), self.corrections()),
                 Ok(new) => {
                     self.entered = new;
-                    self.place = Some(Place {
-                        at: place.at + dur,
-                        ..place
-                    });
+                    self.place = Some(Place { at: end, ..place });
                     (None, self.corrections())
                 }
             });
         }
         if let Some(letter) = verb.strip_prefix("chord_") {
             let step = entry::step_of(letter)?;
-            // the note just written, or the one the cursor stands on
-            let target = self
+            // the note just written, every tied part of it, or the one the
+            // cursor stands on
+            let mut targets: Vec<(usize, usize, Ratio, Item)> = self
                 .entered
-                .and_then(|id| verbs::locate(&sheet, id))
+                .iter()
+                .filter_map(|id| verbs::locate(&sheet, *id))
                 .map(|at| (at.staff, at.voice, at.onset, at.item.clone()))
-                .or_else(|| {
+                .collect();
+            if targets.is_empty() {
+                targets.extend(
                     entry::item_at(&sheet, place)
-                        .map(|item| (place.staff, place.voice, place.at, item.clone()))
-                })
-                .filter(|(.., item)| item.sounds());
-            let Some((staff, voice, at, item)) = target else {
+                        .map(|item| (place.staff, place.voice, place.at, item.clone())),
+                );
+            }
+            targets.retain(|(.., item)| item.sounds());
+            let Some((staff, _, at, item)) = targets.first() else {
                 return Some((Some("there is no note here to add to".into()), Vec::new()));
             };
             // the letter above the chord's top note
             let top = item.pitches().iter().max_by_key(|p| p.midi()).copied();
-            let mut pitch = match pitch_near(&sheet, staff, at, step, top) {
+            let mut pitch = match pitch_near(&sheet, *staff, *at, step, top) {
                 Ok(pitch) => pitch,
                 Err(why) => return Some((Some(why), Vec::new())),
             };
             if top.is_some_and(|top| pitch.midi() <= top.midi()) {
                 pitch.octave += 1;
             }
-            let op = Op::Enter {
-                at: Some(at),
-                item: None,
-                dur: item.dur(),
-                pitches: vec![pitch],
-                position: None,
-                staff,
-                voice,
-                chord: true,
-            };
-            let reason = self.edit(&[op], "add to the chord", out).err();
+            let ops: Vec<Op> = targets
+                .iter()
+                .map(|(staff, voice, at, item)| Op::Enter {
+                    at: Some(*at),
+                    item: None,
+                    dur: item.dur(),
+                    pitches: vec![pitch],
+                    position: None,
+                    staff: *staff,
+                    voice: *voice,
+                    chord: true,
+                })
+                .collect();
+            let reason = self.edit(&ops, "add to the chord", out).err();
             return Some((reason, self.corrections()));
         }
         if verb == "enter_rest" {
-            let dur = match self.lasting(place) {
-                Ok(dur) => dur,
+            let (dur, end) = match self.value_at(place) {
+                Ok(value) => value,
                 Err(why) => return Some((Some(why), Vec::new())),
             };
             let op = Op::Enter {
@@ -2718,11 +2744,8 @@ impl ScoreEditor {
             return Some(match self.write(op, "write a rest", false, out) {
                 Err(why) => (Some(why), self.corrections()),
                 Ok(_) => {
-                    self.entered = None;
-                    self.place = Some(Place {
-                        at: place.at + dur,
-                        ..place
-                    });
+                    self.entered.clear();
+                    self.place = Some(Place { at: end, ..place });
                     (None, self.corrections())
                 }
             });
@@ -2734,20 +2757,19 @@ impl ScoreEditor {
             "octave_down" => Some(-7),
             _ => None,
         } {
-            let id = self
-                .entered
-                .or_else(|| entry::item_at(&sheet, place).map(Item::id))?;
-            let reason = self
-                .edit(
-                    &[Op::MoveSteps {
-                        id,
-                        steps,
-                        pitch: None,
-                    }],
-                    "move",
-                    out,
-                )
-                .err();
+            let mut ids = self.entered.clone();
+            if ids.is_empty() {
+                ids.push(entry::item_at(&sheet, place).map(Item::id)?);
+            }
+            let ops: Vec<Op> = ids
+                .into_iter()
+                .map(|id| Op::MoveSteps {
+                    id,
+                    steps,
+                    pitch: None,
+                })
+                .collect();
+            let reason = self.edit(&ops, "move", out).err();
             return Some((reason, self.corrections()));
         }
         if let Some(n) = verb.strip_prefix("voice_") {

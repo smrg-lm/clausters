@@ -72,7 +72,8 @@ entry turn it on, and `Escape`, `N` or a play turn it off. In it an edit cursor
 stands on a staff, in a voice, at a time: on what was selected, where it was
 last left, or at the first beat. What is written goes there, **over what was
 there**: nothing after it moves, and a value longer than what is left of the
-bar goes on into the next one, tied.
+bar goes on into the next one, tied. What passes the end of the last bar is not
+written.
 
 | Key | What it does |
 |---|---|
@@ -115,8 +116,9 @@ Every tuplet follows one rule, whatever its number:
 
 - **Any value may be written in it**, not only its own: a quarter and an
   eighth fill a triplet of eighths. A value longer than what is left of the
-  tuplet is refused, and the status line says so, since nothing can be tied
-  over its end.
+  tuplet goes on into what follows, tied: a quarter on the last eighth of a
+  triplet is that eighth and a plain one, or the first eighth of the next
+  triplet.
 - **Its rests are written over** like any other rest, by typing or by a press on
   the staff, and nothing outside it moves.
 - **It may cross a barline.** It is drawn as a bracket on each side, with the

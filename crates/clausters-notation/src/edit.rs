@@ -105,11 +105,12 @@ pub fn insert(
 /// the voice is as long as it was or, where the entry ran past its end,
 /// longer by what was written. A voice that ends before `at` is padded with a
 /// rest to it, and a voice the staff does not have yet is made -- which is
-/// how a second voice is written against a first. A value that runs past a
-/// barline is one item, and the page writes it as tied parts. A tuplet is
-/// written in as a measure is, and `dur` is what the item *lasts* there: what
-/// a value written as an eighth lasts at a place is
-/// [`lasting`](super::lasting)'s to say.
+/// how a second voice is written against a first. `dur` is what the value
+/// lasts where it starts, `1/12` for an eighth of a triplet, and **the value is
+/// distributed over what follows** ([`spread`](super::spread)): past the end of
+/// a tuplet it goes on as a tied item in the proportion there. A barline cuts
+/// no item, the page writing one across it as tied parts; what would pass the
+/// end of the last measure is not written.
 ///
 /// An empty `pitches` is a rest.
 ///
@@ -140,7 +141,7 @@ pub fn enter(
             marks: Marks::default(),
         }
     };
-    super::tuplet::overwrite(&mut sheet, (staff, voice), at, vec![item], &[], false)?;
+    super::tuplet::write_over(&mut sheet, (staff, voice), at, item)?;
     Ok(sheet)
 }
 
@@ -257,9 +258,9 @@ pub fn silence(mut sheet: Sheet, id: u64) -> Result<Sheet, String> {
 /// moves by the difference, and the measures it now falls across are worked out
 /// when the page is written.
 ///
-/// **An item inside a tuplet is written over what follows it there**, or
-/// leaves a rest where it is shorter: a tuplet has no more time than its own,
-/// as a measure has not.
+/// **An item inside a tuplet is written over what follows it**, as [`enter`]
+/// does, or leaves a rest where it is shorter: a tuplet has no more time than
+/// its own, as a measure has not.
 pub fn set_dur(mut sheet: Sheet, id: u64, dur: Ratio) -> Result<Sheet, String> {
     if !dur.is_positive() {
         return Err(format!("{dur} is not a length a written item can have"));
@@ -269,7 +270,7 @@ pub fn set_dur(mut sheet: Sheet, id: u64, dur: Ratio) -> Result<Sheet, String> {
     let at = onset(&sheet, id).ok_or_else(|| missing(id))?;
     if !super::tuplet::around(&sheet, si, vi, at).is_empty() {
         let item = sheet.staves[si].voices[vi].items[ii].with_dur(dur);
-        super::tuplet::overwrite(&mut sheet, (si, vi), at, vec![item], &[], false)?;
+        super::tuplet::write_over(&mut sheet, (si, vi), at, item)?;
         return Ok(sheet);
     }
     let item = &mut sheet.staves[si].voices[vi].items[ii];

@@ -64,6 +64,23 @@ pub fn item_at(sheet: &Sheet, place: Place) -> Option<&Item> {
         .map(|(_, item)| item)
 }
 
+/// **What an entry at `place` wrote**: the item that starts there, and of a
+/// note (`note`) the ones its value goes on into, tied. `known` are the items
+/// the score had before.
+pub fn written_from(sheet: &Sheet, place: Place, note: bool, known: &[u64]) -> Vec<u64> {
+    let mut on = true;
+    onsets(sheet, place.staff, place.voice)
+        .into_iter()
+        .filter(|(at, _)| *at >= place.at)
+        .take_while(|(_, item)| {
+            let this = on && !known.contains(&item.id());
+            on = note && matches!(item, Item::Note { tie: true, .. });
+            this
+        })
+        .map(|(_, item)| item.id())
+        .collect()
+}
+
 /// The cursor **one item back**: to where the item before it in its voice
 /// starts, or by `value` where the voice holds nothing before it -- never
 /// before the start.

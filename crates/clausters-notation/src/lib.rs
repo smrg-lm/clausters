@@ -78,7 +78,7 @@ pub use operators::{
     concat, insert_measures, invert, invert_pitch, remove_measures, repeat, retrograde, set_ending,
     set_key, set_mark, set_meter, set_multirests, set_repeat, stack, stretch,
 };
-pub use ops::{Op, OpSpec, Span, apply, catalog, default_steps, transpose_pitch};
+pub use ops::{Op, OpSpec, Span, apply, apply_all, catalog, default_steps, transpose_pitch};
 pub use outlines::{glyph_char, specimen};
 pub use pagetext::{
     FIELDS, Halign, NOTE, PAGE_NUMBER, Pages, Place, Region, Valign, default_place, field_id,
@@ -91,4 +91,4 @@ pub use score::{
     Engraver, NoteEvent, Page, Score, engrave_options, item_id, measure_id, pitch_index,
 };
 pub use svg::{DisplayList, Prim, svg_to_display_list};
-pub use tuplet::{TUPLET, TupletSpan, around, divide, lasting, scale_at, spans};
+pub use tuplet::{TUPLET, TupletSpan, around, divide, scale_at, spans, spread};

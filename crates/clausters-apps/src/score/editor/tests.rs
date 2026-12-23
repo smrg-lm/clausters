@@ -912,13 +912,30 @@ fn a_tuplet_made_in_note_entry_is_filled_by_typing() {
         let line = line(&editor);
         assert_eq!(line.len(), 3 + count as usize, "the others have not moved");
         assert!(line.iter().all(|(pitch, _)| pitch.is_some()));
-        // and a value longer than what is left is refused with why
+        // and a value longer than what is left goes on past it, one note to
+        // the keys that follow
         typed(&mut editor, "cursor_left");
-        typed(&mut editor, "value_half");
+        typed(&mut editor, "value_quarter");
         let out = typed(&mut editor, "pitch_a");
-        assert!(!out.changed);
-        let said = serde_json::to_string(&out.answer).unwrap();
-        assert!(said.contains("longer than what is left"), "{said}");
+        assert!(out.changed, "{:?}", out.refused);
+        let on = quarter - Ratio::new(1, value);
+        assert_eq!(editor.place.unwrap().at, quarter * Ratio::from(2) + on);
+        let parts = editor.entered.clone();
+        assert_eq!(parts.len(), 2, "one in the tuplet and one past it");
+        assert_eq!(editor.items(), parts);
+        typed(&mut editor, "chord_c");
+        typed(&mut editor, "octave_up");
+        let held = editor.held();
+        let pitches = |id: &u64| {
+            let at = verbs::locate(held.sheet().unwrap(), *id).unwrap();
+            at.item
+                .pitches()
+                .iter()
+                .map(|p| p.midi())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(pitches(&parts[0]).len(), 2);
+        assert_eq!(pitches(&parts[0]), pitches(&parts[1]));
     }
 }
 
@@ -2991,6 +3008,50 @@ fn read_again_is_the_same(editor: &mut ScoreEditor, what: &str) {
     let shown = music(editor);
     editor.read_again().expect("reads");
     assert_eq!(music(editor), shown, "{what}");
+}
+
+/// **A value that went on past its tuplet is one note**, on a page and on one
+/// over a sequence: the keys that follow move it whole, and it stays tied.
+#[test]
+fn a_note_distributed_over_two_places_moves_as_one() {
+    let sequence: crate::notes::Shared = Arc::new(Mutex::new(EventSequence::default()));
+    let over = ScoreEditor::over(
+        holding(Vec::new()),
+        sequence,
+        json!({}),
+        default_interpretation(),
+        1,
+    )
+    .expect("reads");
+    for (what, mut editor) in [("a page", with_tools()), ("a sequence", over)] {
+        editor.window(IDS, Chrome::default());
+        call_json(
+            &mut editor,
+            r#"{"verb": "sync", "window": 1, "entry": true}"#,
+        );
+        editor.place = Some(Place::default());
+        for verb in ["pitch_c", "cursor_left", "tuplet_3", "pitch_d"] {
+            typed(&mut editor, verb);
+        }
+        typed(&mut editor, "value_quarter");
+        editor.accidental = Some(-1);
+        typed(&mut editor, "pitch_e");
+        let parts = |editor: &ScoreEditor| {
+            let items = music(editor)[2..4].to_vec();
+            (items[0].0.clone(), items[1].0.clone(), items[0].2)
+        };
+        let (one, two, tied) = parts(&editor);
+        assert_eq!((one.len(), tied), (1, true), "{what}");
+        assert_eq!(one[0].alter, -1, "{what}: the accidental in hand");
+        assert_eq!(one, two, "{what}");
+        for verb in ["step_up", "octave_up", "chord_b"] {
+            typed(&mut editor, verb);
+            let (first, second, tied) = parts(&editor);
+            assert!(tied, "{what}, {verb}");
+            assert_eq!(first, second, "{what}, {verb}");
+            assert_ne!(first, one, "{what}, {verb}");
+        }
+    }
 }
 
 /// Writes notes, marks, a tie and a dynamic on a page over `sequence`, which

@@ -503,6 +503,10 @@ def test_an_edit_names_its_item_and_deleting_is_not_silencing():
     third = notation.tuplet(three, id, 3)
     assert [i["dur"] for i in _items(third)[1:4]] == [[1, 12]] * 3
     assert [s["ratio"] for s in third["spanners"]] == [[3, 2]]
+    # a quarter on its last eighth goes on past it, tied
+    over = _items(notation.enter(third, (1, 6), at=(5, 12), pitches=[notation.pitch("d", 4)]))
+    assert [i["dur"] for i in over[3:]] == [[1, 12], [1, 8], [1, 8]]
+    assert [i.get("tie", False) for i in over[3:5]] == [True, False]
     passage = notation.excerpt(three, [_items(three)[0]["id"], id])
     assert len(_items(passage)) == 2
     pasted = notation.paste(three, passage, at=(1, 4))
