@@ -1149,10 +1149,11 @@ so.
 **The edit rule is a measure's.** What note entry wrote over a bar, it writes
 over a tuplet: the space is there, what covers it is replaced and nothing
 outside moves. One function decides what writing over a stretch leaves
-(`tuplet::overwrite`), and an entry, a paste, a changed value and a move to
-another voice all go through it, whatever the numbers and however deep the
-nesting. What a tuplet has that a bar has not is an end nothing is tied over,
-so a value longer than what is left of it is refused rather than split.
+(`tuplet::overwrite`), and an entry, a changed value and a move to another voice
+all go through it, whatever the numbers and however deep the nesting. A paste
+goes through it too, and is the one that takes the tuplets under it (see below).
+What a tuplet has that a bar has not is an end nothing is tied over, so a value
+longer than what is left of it is refused rather than split.
 
 **What was considered and left**: dividing an item into plain durations and
 scaling them as they are typed, with nothing stored. It fills a triplet and
@@ -1172,19 +1173,22 @@ page's while the page is open, and its notes keep their exact lengths.
 
 The roll and the multitrack place what is pasted on a time axis; a take opens to
 let it in. A score does neither. Its measures exist before what is written in
-them, and an edit is written on them, so a paste is an entry of many items at
-once: it replaces the stretch it covers and moves nothing. A paste that inserts
-would have to choose between pushing notes across barlines, which rewrites
-every bar after it, and opening measures nobody asked for; opening them is a
-verb the writer already has, and pasting into empty measures is the same paste.
+them, and an edit is written on them, so a paste replaces the stretch it covers
+and moves nothing. A paste that inserts would have to choose between pushing
+notes across barlines, which rewrites every bar after it, and opening measures
+nobody asked for; opening them is a verb the writer already has, and pasting
+into empty measures is the same paste.
 
-So a paste has an edge, the end of the last measure or of the tuplet it is in,
-and **what passes it is left out rather than the paste refused**: the writer
-gets what they can use and is told how many notes are missing. A note is not
-shortened to fit, which would write a value nobody copied, and part of a tuplet
-is no value; only a silence is cut to the room there is. The staves of a
-passage sound together, so one that would last another length than the first,
-the one being inside a tuplet and the other not, is left out too.
+**A paste is not a value typed.** A letter typed over a triplet's rest is asked
+for in the triplet, and lasts what the triplet makes of it; a passage already
+has its rhythm, so it keeps it and the tuplets under it go, whole, since part of
+one is no value. No value outside a tuplet can start at a time inside it, so a
+paste there starts where the outermost tuplet does.
+
+The edge is the end of the last measure and the last staff, and what passes it
+is left out with nothing said, as a paste of boxes on fewer tracks does. A note
+is not shortened to fit, which would write a value nobody copied; only a
+silence is cut to the room there is.
 
 The clipboard carries a **sheet**, the passage as a small score of its own,
 rather than notes in time as the roll's does: a pitch has a spelling, a note its

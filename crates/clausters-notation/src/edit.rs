@@ -140,7 +140,7 @@ pub fn enter(
             marks: Marks::default(),
         }
     };
-    super::tuplet::overwrite(&mut sheet, (staff, voice), at, vec![item], &[])?;
+    super::tuplet::overwrite(&mut sheet, (staff, voice), at, vec![item], &[], false)?;
     Ok(sheet)
 }
 
@@ -269,7 +269,7 @@ pub fn set_dur(mut sheet: Sheet, id: u64, dur: Ratio) -> Result<Sheet, String> {
     let at = onset(&sheet, id).ok_or_else(|| missing(id))?;
     if !super::tuplet::around(&sheet, si, vi, at).is_empty() {
         let item = sheet.staves[si].voices[vi].items[ii].with_dur(dur);
-        super::tuplet::overwrite(&mut sheet, (si, vi), at, vec![item], &[])?;
+        super::tuplet::overwrite(&mut sheet, (si, vi), at, vec![item], &[], false)?;
         return Ok(sheet);
     }
     let item = &mut sheet.staves[si].voices[vi].items[ii];

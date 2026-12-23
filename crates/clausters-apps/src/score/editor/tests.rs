@@ -1048,10 +1048,10 @@ fn a_passage_is_copied_and_pasted_over_what_is_there() {
     assert!(said.contains("not a passage of a score"), "{said}");
 }
 
-/// **What has no room is left out of a paste, and the status line says so**:
+/// **What has no room is left out of a paste**, and nothing is said of it:
 /// two notes at the last beat are one, and the page has no more measures.
 #[test]
-fn a_paste_with_no_room_for_all_of_it_says_what_it_left_out() {
+fn a_paste_with_no_room_for_all_of_it_leaves_the_rest_out() {
     let mut editor = with_tools();
     typed(&mut editor, "entry");
     for name in ["a", "b", "c", "d"] {
@@ -1081,21 +1081,18 @@ fn a_paste_with_no_room_for_all_of_it_says_what_it_left_out() {
         1000,
     );
     assert!(out.changed);
-    let said = serde_json::to_string(&out.answer).unwrap();
-    assert!(said.contains("1 note left out"), "{said}");
     assert_eq!(editor.held().sheet().unwrap().len(), long);
     assert_eq!(editor.place.unwrap().at, long);
     // past the last measure there is room for none of it
     let out = editor.event(&stamped(gesture("paste", &[passage]), 1000), 1000);
     assert!(!out.changed);
-    let said = serde_json::to_string(&out.answer).unwrap();
-    assert!(said.contains("insert some first"), "{said}");
+    assert!(out.record.is_none(), "and no entry in the history");
 }
 
-/// **A passage pasted inside a tuplet lasts what the tuplet makes of it**, as
-/// a value typed there does.
+/// **A passage pasted inside a tuplet keeps its values and takes its place**,
+/// where a value typed there takes the tuplet's proportion.
 #[test]
-fn a_passage_pasted_in_a_tuplet_takes_its_proportion() {
+fn a_passage_pasted_in_a_tuplet_keeps_its_values() {
     let mut editor = with_tools();
     typed(&mut editor, "entry");
     typed(&mut editor, "value_eighth");
@@ -1104,10 +1101,18 @@ fn a_passage_pasted_in_a_tuplet_takes_its_proportion() {
     typed(&mut editor, "cursor_right");
     typed(&mut editor, "value_quarter");
     typed(&mut editor, "tuplet_3");
+    // on its first rest, after the note that was there
     let at = editor.place.unwrap().at;
+    let start = at - Ratio::new(1, 12);
+    typed(&mut editor, "pitch_a");
+    let inside = editor.place.unwrap().at;
+    assert_eq!(inside, at + Ratio::new(1, 12), "typed, a third of it");
     let out = editor.event(&stamped(gesture("paste", &[passage]), 1000), 1000);
     assert!(out.changed, "{:?}", out.answer);
-    assert_eq!(editor.place.unwrap().at, at + Ratio::new(1, 12));
+    assert_eq!(editor.place.unwrap().at, start + Ratio::new(1, 8));
+    let held = editor.held();
+    let around = clausters_notation::spans(held.sheet().unwrap(), 0, 0);
+    assert!(around.is_empty(), "the tuplet is replaced");
 }
 
 /// **A notehead of a chord is that note**: pressed alone, a move, an

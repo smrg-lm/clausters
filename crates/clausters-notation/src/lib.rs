@@ -84,7 +84,7 @@ pub use pagetext::{
     FIELDS, Halign, NOTE, PAGE_NUMBER, Pages, Place, Region, Valign, default_place, field_id,
     field_of,
 };
-pub use passage::{Pasted, excerpt, paste, pasted};
+pub use passage::{excerpt, paste, pasted};
 pub use read::{dropped, mei_to_sheet};
 pub use said::{pitch_name, said, value_name};
 pub use score::{

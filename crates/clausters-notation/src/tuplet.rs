@@ -271,39 +271,23 @@ pub fn lasting(
     at: Ratio,
     written: Ratio,
 ) -> Result<Ratio, String> {
-    let (scale, inside) = room(sheet, staff, voice, at, written);
-    let dur = written * scale;
-    match inside {
-        Some(inner) if at + dur > inner.end => Err(format!(
-            "{} is longer than what is left of the tuplet of {} in the time of {}",
-            super::said::value_name(written),
-            inner.num,
-            inner.numbase
-        )),
-        _ => Ok(dur),
-    }
-}
-
-/// **Where `written` goes at the time `at` of a voice**: the share of itself
-/// it lasts there, and the tuplet whose end it cannot pass, if it is written
-/// inside one. What is longer than a tuplet and starts where it starts takes
-/// its place, so it is written in what is around it.
-pub(super) fn room(
-    sheet: &Sheet,
-    staff: usize,
-    voice: usize,
-    at: Ratio,
-    written: Ratio,
-) -> (Ratio, Option<TupletSpan>) {
     let around = around(sheet, staff, voice, at);
     for depth in (1..=around.len()).rev() {
         let inner = around[depth - 1];
-        let scale = scale_of(&around[..depth]);
-        if at + written * scale <= inner.end || at != inner.start {
-            return (scale, Some(inner));
+        let dur = written * scale_of(&around[..depth]);
+        if at + dur <= inner.end {
+            return Ok(dur);
+        }
+        if at != inner.start {
+            return Err(format!(
+                "{} is longer than what is left of the tuplet of {} in the time of {}",
+                super::said::value_name(written),
+                inner.num,
+                inner.numbase
+            ));
         }
     }
-    (Ratio::ONE, None)
+    Ok(written)
 }
 
 /// `item` as the values it is written in where a value lasts `scale` of
@@ -368,6 +352,15 @@ fn ids_of(items: &[Item]) -> Vec<u64> {
     items.iter().map(Item::id).collect()
 }
 
+/// **Where a stretch that takes the tuplets under it starts**: at `at`, or
+/// where the outermost tuplet around it does, since a time inside a tuplet is
+/// no place for a value outside one.
+pub(super) fn clear_start(sheet: &Sheet, staff: usize, voice: usize, at: Ratio) -> Ratio {
+    around(sheet, staff, voice, at)
+        .first()
+        .map_or(at, |outer| outer.start)
+}
+
 /// **Writes `new` over a voice from `at`**, which is what note entry and a
 /// paste do: the stretch it covers is replaced and nothing else moves. `inner`
 /// are the tuplets of what is written, in the score's time.
@@ -380,6 +373,10 @@ fn ids_of(items: &[Item]) -> Vec<u64> {
 /// a value. A voice that ends before `at` is padded with a rest to it, and one
 /// the staff does not have yet is made.
 ///
+/// `through` writes over the tuplets the stretch is inside as well, which go
+/// whole: what a paste does, whose values are its own. It starts where the
+/// outermost of them does ([`clear_start`]).
+///
 /// The ids of the sheet and of `new` are the caller's to have given.
 ///
 /// # Errors
@@ -391,6 +388,7 @@ pub(super) fn overwrite(
     at: Ratio,
     new: Vec<Item>,
     inner: &[TupletSpan],
+    through: bool,
 ) -> Result<(), String> {
     if at < Ratio::ZERO {
         return Err(format!("{at} is before the start of the score"));
@@ -409,9 +407,9 @@ pub(super) fn overwrite(
         if covered {
             continue;
         }
-        if apart || around {
+        if apart || (around && !through) {
             kept.push(span);
-        } else if at < span.start {
+        } else if at < span.start || (through && at == span.start) {
             clear = clear.max(span.end);
         } else {
             return Err(format!(
@@ -675,9 +673,9 @@ pub(super) fn move_to_voice(
             let inside = |p: &&Placed| outer.first <= p.first && p.last <= outer.last;
             let inner: Vec<TupletSpan> = shape.iter().filter(inside).map(|p| p.span).collect();
             let rests = emptied(&source[outer.first..=outer.last], &mut || sheet.mint());
-            overwrite(sheet, (staff, to), outer.span.start, rests, &inner)?;
+            overwrite(sheet, (staff, to), outer.span.start, rests, &inner, false)?;
         }
-        overwrite(sheet, (staff, to), at, vec![item.clone()], &[])?;
+        overwrite(sheet, (staff, to), at, vec![item.clone()], &[], false)?;
     }
     Ok(())
 }

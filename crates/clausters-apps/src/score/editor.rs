@@ -16,9 +16,9 @@ use clausters_document::events::writeback::write_back;
 use clausters_document::events::{self, EventSequence};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_notation::{
-    AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Pasted, Score, Sheet, View,
-    element_place, field_of, item_id, layout_options, measure_count, measure_id, pitch_index,
-    pitch_near, sheet_to_mei,
+    AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, element_place,
+    field_of, item_id, layout_options, measure_count, measure_id, pitch_index, pitch_near,
+    sheet_to_mei,
 };
 use clausters_notation::{Interpretation, default_interpretation, performance};
 
@@ -934,10 +934,11 @@ impl ScoreEditor {
     /// **A passage pasted**, over what is there and moving nothing, as an
     /// entry writes one item: at the cursor in note entry, which goes on past
     /// it, else where what is selected starts. What was pasted is selected.
+    /// What there is no room for is left out, all of it past the last measure.
     ///
-    /// What does not fit is left out, and the answer is what the status line
-    /// says of it; the error is why nothing was pasted.
-    fn paste(&mut self, document: &str, out: &mut Outcome) -> Result<Option<String>, String> {
+    /// # Errors
+    /// Why there is nothing to paste, or nowhere to.
+    fn paste(&mut self, document: &str, out: &mut Outcome) -> Result<(), String> {
         let doc = Clipboard::parse(document);
         let Content::Score { sheet } = &doc.content else {
             return Err(format!(
@@ -957,10 +958,13 @@ impl ScoreEditor {
         let Some(place) = place else {
             return Err("select where to paste: a note, a rest or a measure".into());
         };
-        let Pasted { end, left_out } = self.held().sheet().map_or_else(
+        let stretch = self.held().sheet().map_or_else(
             || Err("this document has no model to edit".into()),
             |sheet| clausters_notation::pasted(sheet, &passage, place.at, place.staff, place.voice),
         )?;
+        let Some((start, end)) = stretch else {
+            return Ok(());
+        };
         let known = self.known_items();
         let op = Op::Paste {
             sheet: passage,
@@ -979,7 +983,7 @@ impl ScoreEditor {
                         .filter(|id| !known.contains(id))
                         .filter(|id| {
                             verbs::locate(sheet, *id)
-                                .is_some_and(|at| at.onset >= place.at && at.onset < end)
+                                .is_some_and(|at| at.onset >= start && at.onset < end)
                         })
                         .collect()
                 })
@@ -992,10 +996,7 @@ impl ScoreEditor {
             self.entered = None;
             self.place = Some(Place { at: end, ..place });
         }
-        Ok((left_out > 0).then(|| {
-            let notes = if left_out == 1 { "note" } else { "notes" };
-            format!("pasted what fits: {left_out} {notes} left out")
-        }))
+        Ok(())
     }
 
     /// **A pass is about to play, and playing leaves note entry**: what the
@@ -2447,17 +2448,8 @@ impl ScoreEditor {
             }
             "paste" => {
                 let document = values.first().map(text).unwrap_or_default();
-                let pasted = self.paste(&document, out);
-                let mut corrections = self.corrections();
-                if let (Ok(Some(said)), Some(status)) =
-                    (&pasted, self.ids.and_then(|ids| ids.status))
-                {
-                    corrections.push(Correction {
-                        widget: i64::from(status),
-                        props: json!({"text": said}),
-                    });
-                }
-                (pasted.err(), corrections)
+                let reason = self.paste(&document, out).err();
+                (reason, self.corrections())
             }
             // A drag named the staff position a note reaches.
             "transpose" => {

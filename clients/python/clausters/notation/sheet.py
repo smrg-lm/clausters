@@ -548,19 +548,16 @@ def excerpt(sheet: dict, ids: list) -> dict:
 
 def paste(sheet: dict, passage: dict, *, at=None, item: int | None = None,
           staff: int = 0, voice: int = 0) -> dict:
-    """Write ``passage`` (a sheet, as `excerpt` gives one) over the score, as
-    `enter` writes one item: what it covers is replaced and **nothing else
-    moves** -- not `concat`, which adds time.
+    """Write ``passage`` (a sheet, as `excerpt` gives one) over the score: what
+    it covers is replaced by its notes, its values and its marks, and
+    **nothing else moves** -- not `concat`, which adds time. A `tuplet` under
+    it goes whole, and a paste inside one starts where the tuplet does.
 
     ``at`` is whole notes from the start, without it ``item`` names the item
     whose time it starts at, and with neither it is the start. ``staff`` takes
     its top one; a passage of one line goes in ``voice``, and one of several
-    keeps the voices it was taken from. Inside a `tuplet` its values last what
-    the tuplet makes of them.
-
-    **What fits is written and the rest is left out**, up to the end of the
-    last measure or of the tuplet it is in, and on the staves there are; a note
-    goes whole or not at all. Where nothing fits it is refused.
+    keeps the voices it was taken from. What there is no room for, past the
+    last measure or under the last staff, is left out.
     """
     op = {"op": "paste", "sheet": passage, "staff": staff, "voice": voice}
     if at is not None:

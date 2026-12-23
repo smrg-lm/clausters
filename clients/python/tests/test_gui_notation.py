@@ -507,11 +507,12 @@ def test_an_edit_names_its_item_and_deleting_is_not_silencing():
     assert len(_items(passage)) == 2
     pasted = notation.paste(three, passage, at=(1, 4))
     assert [i["dur"] for i in _items(pasted)] == [i["dur"] for i in _items(three)]
-    # what has no room is left out, and nothing at all is a refusal
-    short = notation.paste(three, passage, at=(3, 4))
-    assert len(_items(short)) == 4
-    with pytest.raises(ValueError):
-        notation.paste(three, passage, at=(1, 1))
+    # what has no room is left out
+    assert len(_items(notation.paste(three, passage, at=(3, 4)))) == 4
+    assert len(_items(notation.paste(three, passage, at=(1, 1)))) == 3
+    # and a tuplet under it goes, the passage keeping its own values
+    over = notation.paste(third, passage, at=(1, 3))
+    assert [i["dur"] for i in _items(over)] == [[1, 4]] * 3
     # and every verb refuses an item that is not there, saying which
     with pytest.raises(ValueError, match="999"):
         notation.delete(three, 999)
