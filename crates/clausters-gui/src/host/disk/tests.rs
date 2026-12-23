@@ -914,6 +914,67 @@ fn a_view_that_keeps_its_analysis_draws_from_a_summary_made_for_it() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// **What a cut took out is in no column of the spectrogram**, whether its
+/// columns are read from an analysis kept beside the file or analyzed from the
+/// samples: a click removed closely leaves the columns beside the cut as quiet
+/// as the rest, at a hop finer than the analysis's and at a wider one.
+#[test]
+fn a_click_cut_out_is_in_no_column_beside_the_cut() {
+    use clausters_core::analysis::spectra::{Accumulator, Analysis, Spectra, beside_peaks_of};
+    let dir = scratch("click");
+    let (frames, window) = (1 << 16, 1024);
+    let click = 30_011;
+    let mut data: Vec<f32> = noise(frames, 7).iter().map(|v| v * 0.001).collect();
+    data[click..click + 8].fill(0.9);
+    let (path, peaks) = take(&dir, "a", &data, 1, true);
+    let own = Analysis::of(window, 0, 0);
+    let mut acc = Accumulator::of(own, 1);
+    let mut columns = Vec::new();
+    let mut done = |col: &[u8]| columns.extend_from_slice(col);
+    for v in &data {
+        acc.push(|_| *v, &mut done);
+    }
+    acc.finish(&mut done);
+    Spectra::of_columns(own, frames, 1, &columns)
+        .unwrap()
+        .write(beside_peaks_of(&peaks, own))
+        .unwrap();
+    let (a, b) = (click - 20, click + 30);
+    for kept in [Some(peaks.as_str()), None] {
+        let whole = list(1, vec![part(&path, kept, 0, frames, (1, frames))]);
+        let cut = list(
+            1,
+            vec![
+                part(&path, kept, 0, a, (1, frames)),
+                part(&path, kept, b, frames - b, (1, frames)),
+            ],
+        );
+        for hop in [64, 512, 4096] {
+            let mut answerer = Answerer::default();
+            let mut io = Disk::default();
+            answerer.define(-2, whole.clone());
+            answerer.define(-3, cut.clone());
+            let mut loudest = |key: i32| {
+                let n = (frames - window - 64) / hop;
+                let got = spectrum(&mut answerer, &mut io, key, (0, hop, n, window), 1);
+                got.chunks(window / 2)
+                    .map(|c| c.iter().map(|&b| u32::from(b)).sum::<u32>() / c.len() as u32)
+                    .fold((u32::MAX, 0), |(lo, hi), v| (lo.min(v), hi.max(v)))
+            };
+            let (_, bright) = loudest(-2);
+            let (quiet, left) = loudest(-3);
+            let of = format!("kept {}, hop {hop}", kept.is_some());
+            assert!(
+                bright > quiet + 40,
+                "{of}: the click, {bright} over {quiet}"
+            );
+            assert!(left < quiet + 12, "{of}: the cut, {left} over {quiet}");
+            assert_eq!(answerer.columns_summarized > 0, kept.is_some(), "{of}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **Reads that lie close together in one file are read as one slice**:
 /// near blocks join whatever order they were asked in, a gap past the
 /// bound or another file starts a slice of its own, and a stat is none.

@@ -1265,6 +1265,12 @@ impl Answerer {
     /// A fade lowers what a part gives by the largest gain it has in the
     /// span; a part read at another rate, or a file with no usable summary,
     /// is not in any summary, and the column is analyzed from the samples.
+    ///
+    /// **A window that reaches past what a part plays is not its file's**:
+    /// it holds samples the list does not, what a cut took out. Where the
+    /// summary keeps every window those few are read through the list; a
+    /// column of many windows is taken by its middle, off by less than half
+    /// of what the view draws of it.
     fn summarized(
         &mut self,
         list: &List,
@@ -1323,6 +1329,32 @@ impl Answerer {
                 (head.lens[0], kept.column_frames()),
                 grid,
             );
+            let (i0, i1) = if kept.base == 1 {
+                windows_inside(span, list.frames, kept, (k0, k1))
+            } else {
+                (k0, k1)
+            };
+            // no closer than a quarter of a window, as `column_of` takes them
+            let stride = (kept.window / 4 / kept.hop).max(1);
+            for (from, to) in [(k0, i0), (i1, k1)] {
+                for k in (from..to).step_by(stride) {
+                    let at = (span.start() + k * kept.hop).saturating_sub(span.src_start);
+                    if at >= list.frames {
+                        break;
+                    }
+                    let shape = (kept.window, kept.wintype);
+                    match self.one_window(list, at, shape, kept.hop, channels, needs) {
+                        Some(column) => {
+                            let weight = stride.min(to - k) as f32;
+                            for (into, channel) in out.iter_mut().zip(column) {
+                                into.add_bytes(&channel, weight, 1.0);
+                            }
+                        }
+                        None => missing = true,
+                    }
+                }
+            }
+            let (k0, k1) = (i0, i1);
             for (ch, into) in out.iter_mut().enumerate() {
                 let Some(source) = span
                     .map
@@ -1427,6 +1459,26 @@ fn middles(from: usize, to: usize, (n, width): (usize, usize), grid: usize) -> (
     (k, k + 1)
 }
 
+/// **The windows of `k0..k1` that lie whole in what the part plays** of its
+/// file, as a range within it: the ones before it start ahead of the part's
+/// first frame, and the ones after it end past its last. The end of the file
+/// that is also the list's is no cut: a window past it reaches into silence in
+/// both.
+fn windows_inside(
+    span: &clausters_core::takes::segments::PartSpan,
+    list_frames: usize,
+    kept: spectra::Analysis,
+    (k0, k1): (usize, usize),
+) -> (usize, usize) {
+    let end = span.src_start + span.frames;
+    let first = span.src_start.div_ceil(kept.hop).clamp(k0, k1);
+    if end == span.src_frames() && span.end() == list_frames {
+        return (first, k1);
+    }
+    let past = end.checked_sub(kept.window).map_or(0, |f| f / kept.hop + 1);
+    (first, past.clamp(first, k1))
+}
+
 /// **How far a part's fades lower what it gives over frames `i0..i1` of it**,
 /// in steps of a stored magnitude: by its largest gain there, which is one
 /// where any of the span is outside both fades. [`u8::MAX`] where the gain is
@@ -1477,7 +1529,13 @@ impl Answerer {
             return Composed::No;
         }
         let at = (span.src_start + (first - span.start()) + hop / 2) / hop;
-        if at * hop + window > span.src_frames() {
+        // the grid's window lies inside as the list's does, or it would hold
+        // what a cut took out
+        let (from, to) = (
+            span.src_start + span.fade_in,
+            (span.src_start + span.frames).saturating_sub(span.fade_out),
+        );
+        if at * hop < from || at * hop + window > to.min(span.src_frames()) {
             return Composed::No;
         }
         let bins = window / 2;

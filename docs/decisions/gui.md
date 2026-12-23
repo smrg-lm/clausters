@@ -3254,6 +3254,15 @@ analysis beside the file's spectral summary would survive reopening the take,
 at the size of a summary per analysis, and is left until reopening long takes
 with another analysis is what is measured to cost.
 
+*Revised 2026-12-23: a kept window is a file's only where it lies whole in
+the part.* An analysis that keeps every window was read by each column's
+middle, as the coarse summary is, so a window beside a cut held the samples
+taken out and a click removed closely stayed in the picture. The windows
+that reach past what a part plays are now read through the list, a few at
+each seam. The coarse summary keeps the rule by middles: a column of it is
+sixteen windows in one, wrong by less than half a pixel, and taking its seams
+from the samples would cost a take of many cuts what the summary saves.
+
 ## The host ships the faces it shapes (2026-11-08)
 
 *Taken in `G43a` (`crates/clausters-gui/PLAN.md`).* Shaping Arabic, Hebrew and

@@ -14243,3 +14243,22 @@ module of its own.
   which is what both clients do, so a stroke and a paste of samples reach an
   application the host owns. Tested in `src/host/audio_editor/tests.rs`, a
   stroke sent as the gesture sends it is the file it drew.
+
+- ✅ **The spectrogram of a cut shows what was cut** *(2026-12-23, exploring
+  the applications without a screen)*. A click cut out closely is gone from
+  the waveform and is still a bright mark in the spectrogram, in the view of
+  both and at times in the spectrogram alone, until the file is saved. Steps
+  (scene `audio`): `key s`, `wait 8`, `key w`, zoom to about 30 ms around 47.2
+  s, select the click, `key Delete`, `key s`. Cause: with an analysis of the
+  file kept, `column_of` (`src/host/disk/answer.rs`, about 962) takes its
+  columns by their middle and does not leave out a window that reaches past
+  the cut into the samples removed; `one_window`, which reads through the
+  list, is not asked. A programming error, against `docs/decisions/gui.md` ("A
+  list's spectrogram is analyzed where it is looked at"). Missing test:
+  `src/host/disk/tests.rs`, with an analysis kept, the columns beside a cut
+  are those analyzed through the list.
+  **Fixed 2026-12-23:** a window of a kept analysis that reaches past what a
+  part plays is read through the list (`windows_inside`), and so is one that
+  the grid of columns held in memory would move past the cut (`composed`). The
+  coarse summary, read where a pixel is 8192 frames or more, keeps its rule by
+  middles. Tested in `src/host/disk/tests.rs`.

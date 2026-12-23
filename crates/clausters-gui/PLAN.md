@@ -1550,20 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **The spectrogram of a cut shows what was cut** *(2026-12-23, exploring
-  the applications without a screen)*. A click cut out closely is gone from
-  the waveform and is still a bright mark in the spectrogram, in the view of
-  both and at times in the spectrogram alone, until the file is saved. Steps
-  (scene `audio`): `key s`, `wait 8`, `key w`, zoom to about 30 ms around 47.2
-  s, select the click, `key Delete`, `key s`. Cause: with an analysis of the
-  file kept, `column_of` (`src/host/disk/answer.rs`, about 962) takes its
-  columns by their middle and does not leave out a window that reaches past
-  the cut into the samples removed; `one_window`, which reads through the
-  list, is not asked. A programming error, against `docs/decisions/gui.md` ("A
-  list's spectrogram is analyzed where it is looked at"). Missing test:
-  `src/host/disk/tests.rs`, with an analysis kept, the columns beside a cut
-  are those analyzed through the list.
-
 - ⬜ **A drag that changes nothing on a curve is an edit** *(2026-12-23,
   exploring the applications without a screen)*. A drag along a curve's
   segment with no height to it, and a press on a point off its center let go
