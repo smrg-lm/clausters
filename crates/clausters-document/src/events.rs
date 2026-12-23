@@ -140,8 +140,8 @@ pub struct EventSequence {
     pub markers: Vec<crate::marker::Marker<Beat>>,
     /// **What a score says that is not any note's**, when the sequence was
     /// rendered from one: the meter and its changes, the key, the clefs, the
-    /// barlines and breaks, the page and its text -- and what has two ends, a
-    /// slur or a hairpin, which names them by event id. An event says what
+    /// barlines and breaks, the page and its text, the rests -- and what has
+    /// two ends, a slur or a hairpin, which names them by event id. An event says what
     /// its own note is on a page with the notation keys
     /// (`clausters_core::events::event::notation`); this is the rest, kept with the
     /// sequence so a score rendered into one loses nothing on the way.
@@ -1996,6 +1996,7 @@ pub mod conversion;
 pub mod reading;
 #[cfg(feature = "notation")]
 pub mod realize;
+mod rests;
 pub mod rows;
 mod scopes;
 #[cfg(feature = "notation")]

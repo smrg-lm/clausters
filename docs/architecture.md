@@ -1601,8 +1601,8 @@ score's `render_events` is `to_sequence` of its sheet.
 (`clausters_document::events::transcription::read`), which decides only what
 the events do not say: an event's notation keys are written as they say, and
 the section above — which the render fills with the staves as they are
-written, what has two ends and what stands at a point by event id, and the
-marks no key says — makes a rendered score read back as it was written.
+written, what has two ends and what stands at a point by event id, the rests
+as they are written, and the marks no key says — makes a rendered score read back as it was written.
 Everything else is a rule there rather than in a client: an onset snapped to
 its beat's grid, a staff to a channel (one staff to an MPE zone, where a
 channel is a note's) or, where the sequence states its parts, to its part's
@@ -1627,9 +1627,10 @@ it. An edit of the page is written back by
 before the edit and after it, compared item by item, and only the difference
 applied to the sequence's own events — and recorded as an edit of the
 sequence, put back by restoring it. The score is derived state there: it is
-held while it agrees with the sequence, so the ids a selection names stand
-across the page's own edits, and read again when the sequence has changed
-under it, which every verb of the editor checks before it answers. What the
+the reading of the sequence, made again after each of the page's own edits and
+when the sequence has changed under it, which every verb of the editor checks
+before it answers. An item that stands where one did before keeps its id
+(`Transcribed::numbered_as`), so a selection holds. What the
 sequence sounds can also be written again whole from what it says
 (`clausters_document::events::realize`, the `Realize` edit): the page read,
 rendered, and each note's held length, level and joins, and the curves of its

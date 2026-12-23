@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **A page over a sequence depends on the order of its edits**
-  *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A successful edit says it was refused**
   *(`crates/clausters-apps/PLAN.md`)*.

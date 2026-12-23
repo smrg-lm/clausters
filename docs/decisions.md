@@ -393,6 +393,7 @@ quoted title lands here, on the link to the entry.
 - [A tuplet is written in the model, and is a space to write in (2026-12-22)](decisions/notation.md#a-tuplet-is-written-in-the-model-and-is-a-space-to-write-in-2026-12-22)
 - [A paste into a score replaces, and room is made with measures (2026-12-22)](decisions/notation.md#a-paste-into-a-score-replaces-and-room-is-made-with-measures-2026-12-22)
 - [A dynamic has a velocity and an amplitude, and one is not the other over 127 (2026-12-23)](decisions/notation.md#a-dynamic-has-a-velocity-and-an-amplitude-and-one-is-not-the-other-over-127-2026-12-23)
+- [A page over a sequence is read again after each of its own edits (2026-12-23)](decisions/notation.md#a-page-over-a-sequence-is-read-again-after-each-of-its-own-edits-2026-12-23)
 
 ## [Build, release and the project's conventions](decisions/project.md)
 

@@ -4146,24 +4146,6 @@ finished work, where a pending item reads as done.
   operations' tests, locate and then New, Close and Open leave the transport
   at 0.
 
-- ⬜ **A page over a sequence depends on the order of its edits** *(2026-12-23,
-  exploring the applications without a screen)*. The same notes are written in
-  two ways: a note a quarter of a beat late, on a page read in eighths, moves
-  on the page when an unrelated note is edited on the roll after a sixteenth
-  was typed in another bar, and undoing that edit does not bring the page back.
-  Steps (scene `notes`): `window 1049576`, `drag 320 260 370 260`,
-  `window 1049789`, `click 497 183`, `key n`, `key 3`, `key c`,
-  `window 1049576`, `click 720 172`, `key Down`, `key z ctrl`. Cause: a value
-  stated in one bar refines the grid of the other beats of its staff (`grids`,
-  `crates/clausters-document/src/events/transcription.rs:292`), and
-  `written_back` (`src/score/editor.rs:564`) keeps the page it edited instead
-  of reading it again. A design error, against `docs/app-behavior.md` ("the
-  page after the edit is the page read again"). Missing test:
-  `read_again_is_the_same` (`src/score/editor/tests.rs`) over a sequence with a
-  note off the page's grid. **Decided with the user, 2026-12-23:** the page is
-  read again after each edit of its own, as `docs/app-behavior.md` says; that
-  other bars may be written differently as one types is accepted.
-
 - ⬜ **A gain curve refuses two points at one time** *(2026-12-23, exploring
   the applications without a screen)*. A point dragged past its neighbor stops
   at it and, let go, jumps back with "envelope times must increase and shapes

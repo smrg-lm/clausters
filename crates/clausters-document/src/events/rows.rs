@@ -412,6 +412,8 @@ fn cut(notation: &Value, by: By, place: (i64, i64), ids: &BTreeSet<u64>) -> Valu
             .and_then(Value::as_u64)
             .is_some_and(|id| ids.contains(&id))
     };
+    let stands =
+        |end: Option<&Value>| held(end) || end.and_then(super::rests::place_named).is_some();
     if by != By::Channel
         && let Some(staff) = map
             .get("staves")
@@ -427,8 +429,17 @@ fn cut(notation: &Value, by: By, place: (i64, i64), ids: &BTreeSet<u64>) -> Valu
         }
         map.insert("staves".into(), json!([staff]));
     }
+    // the rests of a channel are said by no staff nor voice of its own
+    super::rests::moved(map, &|staff, voice| {
+        let here = (staff as i64, voice as i64);
+        match by {
+            By::Staff => (here.0 == place.0).then_some((0, voice)),
+            By::Voice => (here == place).then_some((0, 0)),
+            By::Channel => None,
+        }
+    });
     if let Some(Value::Array(spanners)) = map.get_mut("spanners") {
-        spanners.retain(|spanner| held(spanner.get("from")) && held(spanner.get("to")));
+        spanners.retain(|spanner| stands(spanner.get("from")) && stands(spanner.get("to")));
     }
     if let Some(Value::Array(items)) = map.get_mut("items") {
         items.retain(|pair| held(pair.get(0)));

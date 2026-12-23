@@ -2,7 +2,7 @@
 //! verb a client calls does to the score, the entry it leaves, and what the
 //! window is corrected with.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -502,10 +502,18 @@ impl ScoreEditor {
         self.over.is_some()
     }
 
-    /// **The page read again from the sequence it is over**: the score
-    /// loaded with the reading, and nothing selected, since the items of a
-    /// new reading are new ones.
+    /// **The page read again from the sequence it is over**, as whoever else
+    /// changed it left it, with nothing selected.
     fn read_again(&mut self) -> Result<(), String> {
+        self.read_over()?;
+        self.selection.clear();
+        self.stretch = false;
+        Ok(())
+    }
+
+    /// The score loaded with the reading of the sequence it is over, each item
+    /// that stands where one of the page's did numbered as that one.
+    fn read_over(&mut self) -> Result<(), String> {
         let Some(over) = self.over.as_mut() else {
             return Ok(());
         };
@@ -515,18 +523,18 @@ impl ScoreEditor {
             .unwrap_or_else(|e| e.into_inner())
             .clone();
         let how = Transcription::over(&sequence, &over.how)?;
-        let read = transcription::read(&sequence, &how, &over.interp)?;
-        let mei = sheet_to_mei(&read.sheet)?;
+        let mut read = transcription::read(&sequence, &how, &over.interp)?;
         let mut held = self.score.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(page) = held.sheet() {
+            read.numbered_as(page);
+        }
+        let mei = sheet_to_mei(&read.sheet)?;
         if held.mei() != mei {
             held.load(&mei);
         }
         over.sheet = held.sheet().cloned().unwrap_or(read.sheet);
         over.items = read.items;
         over.seen = sequence;
-        drop(held);
-        self.selection.clear();
-        self.stretch = false;
         Ok(())
     }
 
@@ -550,8 +558,12 @@ impl ScoreEditor {
     /// over**, as the leg of the sequence's history -- or `None` for one the
     /// sequence is the same after (an accidental written twice, a rest over a
     /// rest), which is no entry of it, and for one that cannot be written
-    /// back, which the page then gives up: it is read again from the sequence
-    /// as it stands.
+    /// back, which the page then gives up.
+    ///
+    /// **The page is then the sequence read again**, whatever the edit was: it
+    /// shows what an undo, another window and the next open show, so the same
+    /// notes are written one way however they came to be. What was selected
+    /// stays selected where it is still there.
     fn written_back(&mut self) -> Option<Leg> {
         let after = self.held().sheet().cloned()?;
         let over = self.over.as_mut()?;
@@ -565,9 +577,17 @@ impl ScoreEditor {
                 over.items = written.items;
                 over.sheet = after;
                 over.seen = sequence.clone();
-                change
+                let leg = change
                     .applied
-                    .then(|| crate::notes::editor::leg_of(&change))
+                    .then(|| crate::notes::editor::leg_of(&change));
+                drop(sequence);
+                // a sequence that will not read leaves the page as written
+                if self.read_over().is_ok() {
+                    let there: HashSet<u64> = self.known_items().into_iter().collect();
+                    self.selection
+                        .retain(|id| item_id(id).is_none_or(|item| there.contains(&item)));
+                }
+                leg
             }
             Err(_) => {
                 drop(sequence);

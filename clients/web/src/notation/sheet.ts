@@ -309,7 +309,7 @@ export function interpretation(): Interpretation {
  * `"curve"` or `"both"`, the default; `interp.dynamics_cc` names the
  * controller, 11), the lanes of a staff with several voices sharing a `group`
  * in their target. What is no note's -- the grid, the key, the clefs, the
- * header, the page, the spanners over event ids -- is the sequence's
+ * header, the page, the rests, the spanners over event ids -- is the sequence's
  * `notation` section.
  *
  * Nothing travels back: what a roll does to the sequence stays in it.

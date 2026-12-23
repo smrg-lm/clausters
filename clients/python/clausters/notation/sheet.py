@@ -181,7 +181,7 @@ def render_events(sheet: dict, interp: dict | None = None) -> dict:
     default; ``interp["dynamics_cc"]`` names the controller, 11), the lanes of
     a staff with several voices sharing a ``group`` in their target. What is
     no note's -- the grid, the key, the clefs, the header, the page, the
-    spanners over event ids -- is the sequence's ``notation`` section.
+    rests, the spanners over event ids -- is the sequence's ``notation`` section.
 
     Nothing travels back: what a roll does to the sequence stays in it.
     `clausters.notation.Score.render_events` is this, for an open score.

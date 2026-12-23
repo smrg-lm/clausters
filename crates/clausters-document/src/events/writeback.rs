@@ -172,7 +172,10 @@ pub fn write_back(
         .find_map(|event| event.keys().get("instrument").cloned());
     let mut now: Vec<(u64, u64)> = Vec::new();
     let mut gone: BTreeSet<u64> = BTreeSet::new();
-    let mut added: Vec<(u64, Event)> = Vec::new();
+    let mut added: Vec<(u64, u64, Event)> = Vec::new();
+    // each event of the page's render as the sequence's it became: a chord's
+    // are told apart by what they sound
+    let mut became: BTreeMap<u64, u64> = BTreeMap::new();
     let midi = matches!(sequence.format(), Format::Midi(_));
     // where the others say their level as a velocity, so does a new one
     let scale = interp.velocities();
@@ -212,7 +215,7 @@ pub fn write_back(
             added.extend(
                 sounded
                     .iter()
-                    .map(|event| (*item, fresh(event, &instrument))),
+                    .map(|event| (*item, event.id, fresh(event, &instrument))),
             );
             continue;
         };
@@ -220,6 +223,16 @@ pub fn write_back(
             before.len() == sounded.len() && before.iter().zip(sounded).all(|(a, b)| alike(a, b));
         if same {
             now.extend(mine.iter().map(|event| (*event, *item)));
+            let mut free = mine.clone();
+            for event in sounded {
+                let pick = free
+                    .iter()
+                    .position(|id| out.get(*id).map(midi_of) == Some(midi_of(event)))
+                    .unwrap_or(0);
+                if pick < free.len() {
+                    became.insert(event.id, free.remove(pick));
+                }
+            }
             continue;
         }
         if before.len() != sounded.len() || mine.len() != before.len() {
@@ -228,7 +241,7 @@ pub fn write_back(
             added.extend(
                 sounded
                     .iter()
-                    .map(|event| (*item, fresh(event, &instrument))),
+                    .map(|event| (*item, event.id, fresh(event, &instrument))),
             );
             continue;
         }
@@ -253,6 +266,7 @@ pub fn write_back(
             {
                 keys.remove("dur");
             }
+            became.insert(sounded[i].id, *id);
             now.push((*id, *item));
         }
     }
@@ -262,8 +276,9 @@ pub fn write_back(
         }
     }
     out.events.retain(|event| !gone.contains(&event.id));
-    for (item, mut event) in added {
+    for (item, rendered, mut event) in added {
         event.id = out.mint();
+        became.insert(rendered, event.id);
         now.push((event.id, item));
         out.events.push(event);
     }
@@ -344,7 +359,7 @@ pub fn write_back(
         .cloned()
         .unwrap_or_default();
     for part in [
-        "grid", "key", "measures", "staves", "header", "page", "groups",
+        "grid", "key", "measures", "rests", "staves", "header", "page", "groups",
     ] {
         if was_said.get(part) != is_said.get(part) {
             match is_said.get(part) {
@@ -365,7 +380,13 @@ pub fn write_back(
             translated(said.get(part), ends, &|event| items.get(&event).copied())
         };
         let (a, b) = (named(&was_said, &was_item), named(&is_said, &is_item));
-        if a != b {
+        if a != b && part == "ties" {
+            // a chord's notes are tied each on its own
+            let events = translated(is_said.get(part), ends, &|event| {
+                became.get(&event).copied()
+            });
+            said.insert(part.into(), Value::Array(events));
+        } else if a != b {
             let events = translated(Some(&Value::Array(b)), ends, &|item| {
                 first.get(&item).copied()
             });
@@ -375,6 +396,21 @@ pub fn write_back(
     if said.contains_key("items") {
         now.sort();
         said.insert("items".into(), json!(now));
+    }
+    // **What the reading decided for the page, an edit on it states**: its
+    // signature and its clefs, where the sequence said none. The note was
+    // written under them, and found again from the notes there are now they
+    // could be others.
+    let had = |part: &str| sequence.notation.as_ref().and_then(|n| n.get(part));
+    let edited = out.events != sequence.events
+        || out.automation != sequence.automation
+        || said.iter().any(|(part, value)| had(part) != Some(value));
+    if edited {
+        for part in ["key", "staves"] {
+            if let Some(value) = is_said.get(part) {
+                said.entry(part).or_insert_with(|| value.clone());
+            }
+        }
     }
     let slurs_before = sequence
         .notation
@@ -433,7 +469,8 @@ fn section(rendered: &EventSequence) -> Map<String, Value> {
 
 /// A list of the section whose entries name events -- under `ends`, or as the
 /// first of a pair where there are none -- with each name put through `name`;
-/// an entry one of whose names has no answer is left out.
+/// an entry one of whose names has no answer is left out. A rest is named by
+/// its place, which is the same on every side.
 fn translated(
     list: Option<&Value>,
     ends: &[&str],
@@ -449,8 +486,10 @@ fn translated(
                 *entry.get_mut(0)? = json!(named);
             } else {
                 for end in ends {
-                    let named = name(entry.get(*end)?.as_u64()?)?;
-                    entry[*end] = json!(named);
+                    if super::rests::place_named(entry.get(*end)?).is_none() {
+                        let named = name(entry.get(*end)?.as_u64()?)?;
+                        entry[*end] = json!(named);
+                    }
                 }
             }
             Some(entry)
@@ -578,10 +617,11 @@ mod tests {
             assert_eq!(got.sequence.events[i], seq.events[i]);
         }
         assert_eq!(got.sequence.automation, seq.automation);
-        assert_eq!(
-            got.sequence.notation, None,
-            "the page said nothing new of itself"
-        );
+        // what the page says of itself is what it was written under
+        let said = got.sequence.notation.as_ref().unwrap();
+        let parts: Vec<&String> = said.as_object().unwrap().keys().collect();
+        assert_eq!(parts, ["key", "staves"]);
+        assert_eq!(said["key"], json!(page(&seq).0.key));
         assert_eq!(got.items.len(), 4);
         // read again, the page shows the F sharp
         let (again, _) = page(&got.sequence);
@@ -696,7 +736,8 @@ mod tests {
         // and the page read again has the slur
         let (again, _) = page(&got.sequence);
         assert_eq!(again.spanners.len(), 1);
-        assert_eq!(again.staves[0].voices[0].items.len(), 3);
+        // and the rest where the note was
+        assert_eq!(again.staves[0].voices[0].items.len(), 4);
     }
 
     /// What each event of `seq` goes on from.

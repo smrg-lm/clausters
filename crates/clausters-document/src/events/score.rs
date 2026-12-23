@@ -29,7 +29,9 @@
 //! - **What is no note's** goes whole into the sequence's `notation` section:
 //!   the grid, the key, the staves as they are written, the header, the page,
 //!   the spanners, whose two ends are named by event id, and what is written
-//!   at a point (`controls`), named the same way. `ties` says the values a
+//!   at a point (`controls`), named the same way. The silences are there as
+//!   they are written (`rests`, see `super::rests`), and an end on one names
+//!   it by where it stands. `ties` says the values a
 //!   tied chain is written in, `[event, [value...]]`. `items` says which
 //!   item of the sheet each event came from, since a chord's events share
 //!   one, and `marks` what a note carries that no notation key says. It is
@@ -259,14 +261,22 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     }
 
     // What is no note's: the sheet, without its items.
+    let rests = super::rests::of(&sheet);
+    let rest_at: BTreeMap<u64, super::rests::Place> =
+        rests.iter().map(|(id, at, _)| (*id, *at)).collect();
+    // an item by the event it became, or a rest by where it stands
+    let named = |item: u64| -> Option<Value> {
+        let event = first_event.get(&item).map(|event| json!(event));
+        event.or_else(|| rest_at.get(&item).map(|at| super::rests::name(*at)))
+    };
     let spanners: Vec<Value> = sheet
         .spanners
         .iter()
         .filter_map(|spanner| {
             let mut said = json!({
                 "kind": spanner.kind,
-                "from": first_event.get(&spanner.from)?,
-                "to": first_event.get(&spanner.to)?,
+                "from": named(spanner.from)?,
+                "to": named(spanner.to)?,
             });
             if let Some(join) = spanner.join {
                 said["join"] = json!(join);
@@ -300,14 +310,16 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     if !sheet.groups.is_empty() {
         notation.insert("groups".into(), json!(sheet.groups));
     }
-    // What is written at a point, by the event of the item it stands on --
-    // one on a rest has no event to name, and is the page's alone.
+    if !rests.is_empty() {
+        notation.insert("rests".into(), super::rests::section(&rests));
+    }
+    // What is written at a point, by the item it stands on.
     let controls: Vec<Value> = sheet
         .controls
         .iter()
         .filter_map(|control| {
             let mut said = serde_json::to_value(control).ok()?;
-            said["on"] = json!(first_event.get(&control.on)?);
+            said["on"] = named(control.on)?;
             Some(said)
         })
         .collect();

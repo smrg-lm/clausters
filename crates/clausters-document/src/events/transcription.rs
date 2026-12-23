@@ -6,7 +6,9 @@
 //! say**. An event that carries its notation keys
 //! (`clausters_core::events::event::notation`) is written as they say, and a sequence
 //! rendered from a score also carries what is no note's in its `notation`
-//! section, so that one is read back with nothing to decide. Everything else
+//! section, so that one is read back with nothing to decide: its silences too,
+//! as they were written, where they still fill what they were written in
+//! (`super::rests`). Everything else
 //! is a decision, and each is a rule here:
 //!
 //! - **When.** An onset is snapped to the grid of the beat it falls in. A
@@ -72,6 +74,7 @@ use clausters_notation::{
 };
 
 use super::part::{Part, Polyphony, Writing};
+use super::rests::{self, Rests};
 use super::{CurveKind, EventSequence, MidiSpec};
 
 pub use super::reading::Transcription;
@@ -84,6 +87,62 @@ pub struct Transcribed {
     /// `[event id, item id]` for every note read, in the events' order. A
     /// chord's events name one item, and a note cut in tied parts its first.
     pub items: Vec<(u64, u64)>,
+}
+
+impl Transcribed {
+    /// **The reading numbered as `page` is**: an item that stands where one of
+    /// the page's does, a note where a note and a rest where a rest, is that
+    /// item, and any other takes a number the page has not given. What was
+    /// selected on the page, and what an engraver has drawn of it, is then
+    /// named the same after it is read again.
+    pub fn numbered_as(&mut self, page: &Sheet) {
+        let placed = |sheet: &Sheet| {
+            let mut out = Vec::new();
+            for (s, staff) in sheet.staves.iter().enumerate() {
+                for (v, voice) in staff.voices.iter().enumerate() {
+                    let mut at = Ratio::ZERO;
+                    for item in &voice.items {
+                        out.push(((s, v, at, item.sounds()), item.id()));
+                        at = at + item.dur();
+                    }
+                }
+            }
+            out
+        };
+        let mut there: BTreeMap<_, std::collections::VecDeque<u64>> = BTreeMap::new();
+        let mut next = page.next_id.max(1);
+        for (place, id) in placed(page) {
+            next = next.max(id + 1);
+            there.entry(place).or_default().push_back(id);
+        }
+        let mut renamed: BTreeMap<u64, u64> = BTreeMap::new();
+        for (place, id) in placed(&self.sheet) {
+            let same = there.get_mut(&place).and_then(|ids| ids.pop_front());
+            renamed.insert(
+                id,
+                same.unwrap_or_else(|| {
+                    next += 1;
+                    next - 1
+                }),
+            );
+        }
+        let to = |id: u64| renamed.get(&id).copied().unwrap_or(id);
+        for staff in &mut self.sheet.staves {
+            for item in staff.voices.iter_mut().flat_map(|v| v.items.iter_mut()) {
+                *item = item.with_id(to(item.id()));
+            }
+        }
+        for spanner in &mut self.sheet.spanners {
+            (spanner.from, spanner.to) = (to(spanner.from), to(spanner.to));
+        }
+        for control in &mut self.sheet.controls {
+            control.on = to(control.on);
+        }
+        for (_, item) in &mut self.items {
+            *item = to(*item);
+        }
+        self.sheet.next_id = next;
+    }
 }
 
 /// One note of the sequence, as it is being read.
@@ -288,19 +347,21 @@ fn misfit(points: &[(f64, f64)], step: f64) -> f64 {
 /// `stated` are the values the events say they are written as. Where they do,
 /// their onsets are exact, so a beat is in as many parts as those values
 /// divide it in -- twenty-fourths are six to a quarter -- or a few times as
-/// many, where what they are in starts off the beat.
+/// many, where what they are in starts off the beat. **A value says how the
+/// beats of its own note are divided**, and nothing of the others': a triplet
+/// written in one bar leaves the notes played in another on the division.
 fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Grids {
     let mut out = Grids {
         beat_unit: how.beat_unit.max(1),
         division: how.division.max(1),
         tuplets: BTreeMap::new(),
     };
-    let admitted: BTreeSet<i64> = how
-        .tuplets
+    let asked: BTreeSet<i64> = how.tuplets.iter().copied().filter(|p| *p > 1).collect();
+    let admitted: BTreeSet<i64> = stated
         .iter()
-        .copied()
-        .chain(stated.iter().map(|value| odd_part(*value)))
+        .map(|value| odd_part(*value))
         .filter(|parts| *parts > 1)
+        .chain(asked.iter().copied())
         .collect();
     let exact: BTreeSet<i64> = stated
         .iter()
@@ -320,15 +381,24 @@ fn grids(notes: &[&Heard], how: &Transcription, stated: &BTreeSet<Ratio>) -> Gri
             by_beat.entry(beat).or_default().push((t - from, weight));
         }
     }
+    // the beats a note that states its value is in
+    let mut told: BTreeSet<i64> = BTreeSet::new();
+    for note in notes {
+        if let Some(value) = value_of(&note.keys) {
+            told.extend(out.beat_of(note.at)..=out.beat_of(note.at + value.to_f64()));
+        }
+    }
     let plain = 1.0 / out.division as f64;
     for (beat, onsets) in by_beat {
+        let told = told.contains(&beat);
+        let admitted = if told { &admitted } else { &asked };
         let straight = misfit(&onsets, plain);
         let starts: Vec<(f64, f64)> = onsets.iter().copied().filter(|p| p.1 == 1.0).collect();
         let fits = |step: f64| misfit(&starts, step) < 1e-12;
         if let Some(parts) = exact
             .iter()
             .find(|parts| fits(1.0 / (out.beat_unit * **parts) as f64))
-            .filter(|_| !starts.is_empty() && !fits(plain))
+            .filter(|_| told && !starts.is_empty() && !fits(plain))
         {
             out.tuplets.insert(beat, *parts);
             continue;
@@ -381,6 +451,8 @@ struct Section {
     ties: BTreeMap<u64, Vec<Ratio>>,
     /// event id -> the item of the score it was rendered from.
     items: BTreeMap<u64, u64>,
+    /// The silences, as the page wrote them.
+    rests: Rests,
     rest: Map<String, Value>,
 }
 
@@ -415,6 +487,7 @@ impl Section {
                 .iter()
                 .filter_map(|pair| Some((pair.get(0)?.as_u64()?, pair.get(1)?.as_u64()?)))
                 .collect(),
+            rests: Rests::said(map),
             rest: map.clone(),
         }
     }
@@ -580,6 +653,7 @@ pub fn read(
                 &mut mint,
                 &mut items_of,
                 &mut placed,
+                &section.rests,
                 staff,
             )]
         } else {
@@ -676,8 +750,10 @@ pub fn read(
                     None => voices[at].push(group),
                 }
             }
-            if voices.is_empty() {
-                voices.push(Vec::new());
+            // a voice that is silent from end to end is the section's to say
+            let silent = section.rests.voices(staff).max(1);
+            if voices.len() < silent {
+                voices.resize_with(silent, Vec::new);
             }
 
             // The items: each voice back to back, a gap a rest, everything cut
@@ -688,12 +764,11 @@ pub fn read(
                 let mut cursor = Ratio::ZERO;
                 for group in voice {
                     if group.start > cursor {
-                        for pair in grids.cuts(cursor, group.start).windows(2) {
-                            items.push(Item::Rest {
-                                id: mint(),
-                                dur: pair[1] - pair[0],
-                            });
-                        }
+                        let cuts = section
+                            .rests
+                            .cuts((staff, v, cursor), Some(group.start))
+                            .unwrap_or_else(|| grids.cuts(cursor, group.start));
+                        push_rests(&mut items, &cuts, &mut mint);
                     }
                     let first = &notes[group.notes[0]];
                     let pitches: Vec<Pitch> = group
@@ -730,6 +805,8 @@ pub fn read(
                     }
                     cursor = group.end.max(cursor);
                 }
+                let after = section.rests.cuts((staff, v, cursor), None);
+                push_rests(&mut items, &after.unwrap_or_default(), &mut mint);
                 written.push(Voice { items });
             }
 
@@ -797,7 +874,17 @@ pub fn read(
 
     // What has two ends, what is written at a point and what a note carries
     // that no key says: the section's, by the event each names.
-    let item = |value: Option<&Value>| value.and_then(Value::as_u64).and_then(|e| items_of.get(&e));
+    let rests_at: BTreeMap<rests::Place, u64> = rests::of(&sheet)
+        .into_iter()
+        .map(|(id, at, _)| (at, id))
+        .collect();
+    let item = |value: Option<&Value>| {
+        let value = value?;
+        match rests::place_named(value) {
+            Some(at) => rests_at.get(&at),
+            None => items_of.get(&value.as_u64()?),
+        }
+    };
     for spanner in &section.spanners {
         if let (Some(kind), Some(from), Some(to)) = (
             spanner.get("kind").and_then(Value::as_str),
@@ -816,11 +903,12 @@ pub fn read(
         }
     }
     for control in &section.controls {
-        if let (Some(on), Ok(mut read)) = (
-            item(control.get("on")),
-            serde_json::from_value::<Control>(control.clone()),
-        ) {
-            read.on = *on;
+        let Some(on) = item(control.get("on")) else {
+            continue;
+        };
+        let mut control = control.clone();
+        control["on"] = serde_json::json!(on);
+        if let Ok(read) = serde_json::from_value::<Control>(control) {
             sheet.controls.push(read);
         }
     }
@@ -956,6 +1044,7 @@ fn tied_voice(
     mint: &mut impl FnMut() -> u64,
     items_of: &mut BTreeMap<u64, u64>,
     placed: &mut Vec<(usize, usize, Ratio, u64)>,
+    said: &Rests,
     staff: usize,
 ) -> Voice {
     // (note, start, end), a note cut where the next of its pitch starts
@@ -994,12 +1083,10 @@ fn tied_voice(
     };
     let mut items = Vec::new();
     let rests = |items: &mut Vec<Item>, mint: &mut dyn FnMut() -> u64, from: Ratio, to: Ratio| {
-        for pair in grids.cuts(from, to).windows(2) {
-            items.push(Item::Rest {
-                id: mint(),
-                dur: pair[1] - pair[0],
-            });
-        }
+        let cuts = said
+            .cuts((staff, 0, from), Some(to))
+            .unwrap_or_else(|| grids.cuts(from, to));
+        push_rests(items, &cuts, mint);
     };
     if let Some(first) = points.first()
         && *first > Ratio::ZERO
@@ -1090,7 +1177,18 @@ fn tied_voice(
             });
         }
     }
+    let end = points.last().copied().unwrap_or(Ratio::ZERO);
+    let after = said.cuts((staff, 0, end), None).unwrap_or_default();
+    push_rests(&mut items, &after, mint);
     Voice { items }
+}
+
+/// A silence cut at `cuts`, a rest between each two of them.
+fn push_rests(items: &mut Vec<Item>, cuts: &[Ratio], mint: &mut dyn FnMut() -> u64) {
+    items.extend(cuts.windows(2).map(|pair| Item::Rest {
+        id: mint(),
+        dur: pair[1] - pair[0],
+    }));
 }
 
 /// The written pitch of one note: the one its event states, else its number

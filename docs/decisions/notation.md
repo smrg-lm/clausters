@@ -1251,3 +1251,31 @@ velocity or the dynamics' controller read into a page, a page's level written as
 either, a page's edit written back to a note that states a velocity, and the
 velocity a roll shows of a page. `velocity / 127` stays what it was everywhere
 else, a performance's events and the server's own MIDI among them.
+
+## A page over a sequence is read again after each of its own edits (2026-12-23)
+
+A page over a sequence kept what was typed on it and was read again only when
+another window or an undo changed the sequence. The two were not the same page:
+the values written in one bar tell the reading how finely to read its staff, so
+an unrelated edit on the roll moved a note of another bar, and undoing it did
+not move it back. The page is now the reading of its sequence, always, and an
+edit on it ends by reading it. That other bars may be written differently as
+one types was accepted for it, and is kept to what must be: a value refines the
+beats its own note is in, and no longer every beat of the staff.
+
+Three things had to be the sequence's for that to hold, and are in its
+`notation` section. **The rests** (`rests`, `[staff, voice, at, dur]`): a
+sequence has only the time between two notes, and a tuplet with one note typed
+would have been read as that note and one silence. They are read only where they
+still fill the silence they were written in, so a gap another hand changed is
+written anew, and what is hung on a rest names it by its place. **The signature
+and the clefs**: a sequence that states none has them found from its notes, and
+found again after each note typed they would change under the hand, so the first
+edit on the page states the ones it was written under. **Each note of a chord's
+tied values**, which were kept for one of them.
+
+A repeat written on such a page plays out in the sequence, which has none, so
+the page shows the music written out at once rather than after the next undo.
+
+An item that stands where one did before the reading keeps its number, so a
+selection holds and the engraver is not handed a new page for nothing.

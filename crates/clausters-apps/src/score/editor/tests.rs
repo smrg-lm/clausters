@@ -3167,11 +3167,107 @@ fn music(
         .collect::<Vec<_>>()
 }
 
-/// Holds the page shown to the one its sequence reads as.
+/// Holds the page shown to the one its sequence reads as: its notes, its
+/// rests, what is hung on either and their numbers.
 fn read_again_is_the_same(editor: &mut ScoreEditor, what: &str) {
-    let shown = music(editor);
+    let shown = editor.held().mei();
     editor.read_again().expect("reads");
-    assert_eq!(music(editor), shown, "{what}");
+    assert_eq!(editor.held().mei(), shown, "{what}");
+}
+
+/// **A page over a sequence is the sequence read again after each of its own
+/// edits**, however the notes came to be there: a note played off the page's
+/// grid is written the same before and after another window edits another
+/// one, and what an edit on the page can say of no event (the rests of a
+/// tuplet being filled, a word over a rest) is there still.
+#[test]
+fn a_page_does_not_depend_on_the_order_of_its_edits() {
+    let take = serde_json::from_value(json!({"events": [
+        {"at": 0.0, "data": {"midinote": 60, "dur": 1.0}},
+        {"at": 1.25, "data": {"midinote": 62, "dur": 1.0}},
+        {"at": 3.0, "data": {"midinote": 64, "dur": 1.0}},
+        {"at": 8.0, "data": {"midinote": 65, "dur": 1.0}},
+    ]}))
+    .expect("a sequence");
+    let sequence: crate::notes::Shared = Arc::new(Mutex::new(take));
+    let mut editor = ScoreEditor::over(
+        holding(Vec::new()),
+        Arc::clone(&sequence),
+        json!({"division": 8}),
+        default_interpretation(),
+        1,
+    )
+    .expect("reads");
+    editor.window(IDS, Chrome::default());
+    let opened = editor.held().mei();
+    call_json(
+        &mut editor,
+        r#"{"verb": "sync", "window": 1, "entry": true}"#,
+    );
+    editor.place = Some(Place {
+        at: Ratio::new(1, 1),
+        ..Place::default()
+    });
+    let mut last = None;
+    for verb in [
+        "value_16th",
+        "pitch_c",
+        "value_quarter",
+        "tuplet_3",
+        "pitch_d",
+        "pitch_e",
+    ] {
+        last = typed(&mut editor, verb).record.or(last);
+        read_again_is_the_same(&mut editor, verb);
+    }
+    // the page as another window's edit leaves it is this one, with that note
+    let written = editor.held().mei();
+    assert_eq!(music(&editor).len(), 7, "three typed");
+    let first = sequence.lock().unwrap().events[0].clone();
+    let move_to = |midinote: i64| {
+        let mut sequence = sequence.lock().unwrap();
+        let mut moved = first.clone();
+        moved.data.0["midinote"] = json!(midinote);
+        sequence.events[0] = moved;
+    };
+    move_to(59);
+    editor.follow();
+    assert_ne!(editor.held().mei(), written);
+    move_to(60);
+    editor.follow();
+    assert_eq!(editor.held().mei(), written, "and back");
+
+    // what is hung on a rest
+    call_json(
+        &mut editor,
+        r#"{"verb": "sync", "window": 1, "entry": false}"#,
+    );
+    let rest = {
+        let held = editor.held();
+        let items = &held.sheet().unwrap().staves[0].voices[0].items;
+        items.iter().rev().find(|i| !i.sounds()).unwrap().id()
+    };
+    editor.event(&gesture("element", &[json!(format!("n{rest}"))]), 1);
+    let out = editor.act(
+        &json!({"action": "control", "kind": "tempo", "text": "Lento"}),
+        1,
+    );
+    assert!(out.changed, "{:?}", out.refused);
+    assert_eq!(editor.items(), [rest], "still selected");
+    assert_eq!(editor.held().sheet().unwrap().controls.len(), 1);
+    read_again_is_the_same(&mut editor, "a word on a rest");
+
+    // and a step back is the page before
+    let back = |editor: &mut ScoreEditor, leg: &Leg| {
+        let step = [Opaque(leg.backward.clone())];
+        crate::notes::editor::step_of(&mut sequence.lock().unwrap(), &step);
+        editor.follow();
+    };
+    back(&mut editor, &out.record.expect("an entry").legs[0]);
+    assert_eq!(editor.held().mei(), written, "the word undone");
+    assert_ne!(written, opened);
+    back(&mut editor, &last.expect("an entry").legs[0]);
+    assert_eq!(music(&editor).len(), 6, "the last note typed undone");
 }
 
 /// **A value that went on past its tuplet is one note**, on a page and on one

@@ -1873,8 +1873,10 @@ code that keeps it lives.
   does not change it either.** A note written there takes both its lengths in a
   sequence of events and what it sounds alone in MIDI, and a curve MIDI has no
   spelling for is left out. What the format has no word for (a spelling, an
-  articulation, a slur) is kept beside it in the sequence, so the page after
-  the edit is the page read again; a MIDI file says none of it.
+  articulation, a slur, how a silence is written) is kept beside it in the
+  sequence, and the page after the edit is the page read again; a MIDI file
+  says none of it. So the notes are written one way whatever order they came
+  in, and an undo gives the page back as it was.
 - **A roll has a file of its own unless it is a view of another window's
   sequence.** Its File menu takes the multitrack's shape: New, Open... and
   Close File whoever holds the sequence, and Save, Save as... where the

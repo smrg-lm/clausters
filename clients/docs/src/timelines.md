@@ -428,6 +428,8 @@ a grace note has a value and takes no time of the bar at all.
 meter and its changes, the key, the clefs, the breaks and the page's text belong
 to the score. A sequence rendered from a score keeps them in its `notation`
 section, beside its tempo map, where what has two ends names them by event id.
+So are its rests as they are written, since a sequence has only the time between
+two notes.
 
 Every one is a **musical fact rather than an instruction to the engraver** —
 `articulations` of `["stacc"]`, never "draw a dot" — which is what lets the same key
