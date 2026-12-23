@@ -1286,6 +1286,44 @@ fn a_copy_is_pasted_from_where_the_application_keeps_it() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **A stroke over the samples is written**: the run it drew and the one it
+/// replaced travel as blobs, as the gesture sends them, and the application
+/// reads their numbers.
+#[test]
+fn a_freehand_stroke_writes_the_samples_it_drew() {
+    use clausters_core::wire::osc::sample_blob;
+
+    let path = take("stroke", 24_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let widget = widget_of(&host, def_id);
+    let stroke = host.event_message(
+        widget,
+        1,
+        vec![
+            OscType::String("draw".into()),
+            OscType::Int(0),
+            OscType::Long(1_000),
+            OscType::Blob(sample_blob(&[0.5; 64])),
+            OscType::Blob(sample_blob(&[0.0; 64])),
+        ],
+    );
+    assert!(host.deliver(def_id, &stroke));
+    until(&mut host, "the stroke was never written", |host| {
+        parts(host, def_id).len() == 3
+    });
+    let after = parts(&mut host, def_id);
+    assert_eq!(after[1]["frames"], 64, "{after:?}");
+    let drawn = after[1]["path"].as_str().unwrap().to_string();
+    let mut samples = Vec::new();
+    let layout = clausters_core::formats::pcm::Layout::open(&drawn).unwrap();
+    let mut file = clausters_core::formats::pcm::Reader::open(&layout).unwrap();
+    file.read(0, 64, &mut samples).unwrap();
+    assert_eq!(samples, [0.5; 64]);
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **A script's cursor and span are the window's**: `locate` puts the
 /// window's position cursor where it puts the editor's, so a paste from
 /// the keyboard lands there, and `span` draws its band, as a hand's would.

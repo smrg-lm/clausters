@@ -1550,20 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **A freehand stroke over the samples is lost in the application**
-  *(2026-12-23, exploring the applications without a screen)*. In the audio
-  editor Alt and a drag with every sample a dot draws its stroke while it is
-  held and leaves nothing when it is let go, with no word; Ctrl and a drag of
-  one sample works. Steps (scene `audio`): zoom in with a selection and
-  `key r shift` until the samples are dots, then `drag 400 150 700 220 alt`.
-  Cause: the stroke travels as blobs (`src/host/gestures/drag.rs:575`), and
-  `atom` (`src/host/document.rs:8`), by which the host hands an event to an
-  application it owns, makes a blob null; the run is read as empty and
-  `crates/clausters-apps/src/audio/editor/gestures.rs:245` makes no edit of
-  it. Both clients read the blob. A programming error. Missing test: a host
-  test through `audio_app`, the stroke the gesture emits changes the samples;
-  today's tests give it arrays.
-
 - ⬜ **The spectrogram of a cut shows what was cut** *(2026-12-23, exploring
   the applications without a screen)*. A click cut out closely is gone from
   the waveform and is still a bright mark in the spectrogram, in the view of
