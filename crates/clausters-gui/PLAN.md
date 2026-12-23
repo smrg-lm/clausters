@@ -1595,14 +1595,3 @@ finished work, where a pending item reads as done.
   (`src/host/ruler/draw.rs:215`) pushes the last label into the row and never
   compares it with the one above. A programming error. Missing test:
   `src/host/ruler/tests.rs`, no two labels of a row overlap at its ends.
-
-- ⬜ **The 0 of a lane's scale is not where 0 is drawn** *(2026-12-23,
-  exploring the applications without a screen)*. In the roll's velocity lane
-  the bars and the points stop short of the label's line, and in a
-  controller's lane too. Steps (scene `notes`): any note's velocity taken to
-  its least. Cause: the lane's values are drawn inside a margin of
-  `point_radius` (`velocity_axes`,
-  `src/host/elements/notes/curves.rs`), and `value_ruler` (the same file,
-  1232) writes the two labels at the cell's edges. A programming error, two
-  places for one value. Missing test: `src/host/elements/notes/tests.rs`, the
-  labels of a lane stand at the heights its values are drawn at.

@@ -257,6 +257,35 @@ fn a_note_drag_moves_it_in_time_and_pitch_and_reports_the_list() {
     assert!(r.drag.is_none());
 }
 
+/// **A lane's ruler rules the heights its values are drawn at**: its least
+/// and its greatest stand where a bar and a point of them end.
+#[test]
+fn a_lane_is_ruled_where_its_values_are_drawn() {
+    let m = Metrics::default();
+    let r = roll(r#"{"notes":[0.0,100.0,60.0,0,0],"min":48,"max":72,"lane":"velocity"}"#);
+    let (_, body) = r.velocity_rects(rect(), pianoroll::KEYBOARD_W, &m).unwrap();
+    let nav = View {
+        start: 0.0,
+        len: 1000.0,
+    };
+    let bend = curves::lane_axes(body, &nav, 1000.0, (-2.0, 2.0), &m);
+    for ax in [r.velocity_axes(body, &nav, &m), bend] {
+        let span = ax.span();
+        let ticks = curves::lane_ruled(&ax).ticks((0.0, 1.0), f64::from(span.h), &m);
+        let mut labelled = 0;
+        for tick in &ticks {
+            let Some(value) = tick.label.as_ref().and_then(|l| l.parse::<f32>().ok()) else {
+                continue;
+            };
+            let ruled = span.y + span.h * (1.0 - tick.frac as f32);
+            assert!((ruled - ax.y(value)).abs() < 0.5, "{value}");
+            labelled += 1;
+        }
+        assert!(labelled >= 2, "{ticks:?}");
+        assert_eq!(ticks[0].frac, 0.0, "the least is ruled");
+    }
+}
+
 /// **The velocity lane, one lane at a time**: a bar dragged up raises its
 /// note's velocity, and a drag across the empty lane is a ramp over the
 /// notes it crosses; each is one `notes` report at the release. A curve

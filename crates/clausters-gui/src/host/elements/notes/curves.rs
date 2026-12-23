@@ -33,6 +33,7 @@ use crate::host::graphics::track;
 use crate::host::menu::Entry;
 use crate::host::pointer::Pointer;
 use crate::host::structures::points::BpfPoint;
+use crate::host::values::RulerDir;
 
 /// A curve of the sequence, as a row under the plane.
 #[derive(Debug, Clone, PartialEq)]
@@ -568,6 +569,7 @@ impl Notes {
     /// what it shapes.
     pub(super) fn draw_curves(&self, d: &mut Draw, ctx: &Ctx) {
         let one = self.lane.is_some();
+        let nav = self.view(ctx.time);
         for (row, (label, body)) in
             self.shown_rows()
                 .into_iter()
@@ -579,7 +581,8 @@ impl Notes {
             if one {
                 // **one lane at a time is named by its tab**: its cell holds
                 // its value ruler
-                value_ruler(mesh, m, theme, label, row.min, row.max);
+                let ax = lane_axes(body, &nav, self.span(), (row.min, row.max), m);
+                lane_ruler(d, label, &ax);
             } else {
                 font::text(
                     mesh,
@@ -675,17 +678,8 @@ impl Notes {
     /// **The axes the velocities are drawn and taken on**, whichever way they
     /// are drawn: the lane's time, and the range of a velocity laid over it as
     /// every curve's range is.
-    fn velocity_axes(&self, body: Rect, nav: &View, m: &Metrics) -> bpf::Axes {
-        bpf::Axes {
-            body,
-            view: *nav,
-            dom: self.span().max(nav.start + nav.len),
-            lo: 0.0,
-            hi: 127.0,
-            exp: false,
-            pad: m.point_radius,
-            frames: false,
-        }
+    pub(super) fn velocity_axes(&self, body: Rect, nav: &View, m: &Metrics) -> bpf::Axes {
+        lane_axes(body, nav, self.span(), (0.0, 127.0), m)
     }
 
     /// Where note `i`'s velocity stands in the lane, when it is in view.
@@ -727,8 +721,9 @@ impl Notes {
         let (mesh, m, theme) = d.parts();
         mesh.rect(body, theme.osc_markers);
         mesh.rect(Rect::new(body.x, body.y, body.w, 1.0), theme.frame);
-        value_ruler(mesh, m, theme, cell, 0.0, 127.0);
         let ax = self.velocity_axes(body, &nav, m);
+        lane_ruler(d, cell, &ax);
+        let (mesh, _, theme) = d.parts();
         let shown = self.velocity_shown();
         let marked: std::collections::HashSet<usize> = self.selected.iter().copied().collect();
         if self.velocities == Velocities::Bars {
@@ -1226,35 +1221,47 @@ pub(super) fn divider_reach(d: Rect, m: &Metrics) -> Rect {
     Rect::new(d.x, d.y - m.hit_slop, d.w, d.h + 2.0 * m.hit_slop)
 }
 
-/// **A lane's value ruler**, in its label cell: the top of its range at the
-/// top and the bottom at the bottom.
-pub(super) fn value_ruler(
-    mesh: &mut clausters_gui_draw::paint::Mesh,
+/// **The axes of a lane** over `body`: its time, and the range its values go
+/// over, laid a point's radius in as every curve's is.
+pub(super) fn lane_axes(
+    body: Rect,
+    nav: &View,
+    span: f64,
+    (lo, hi): (f64, f64),
     m: &Metrics,
-    theme: &clausters_gui_draw::theme::Theme,
-    cell: Rect,
-    min: f64,
-    max: f64,
-) {
-    let scale = m.caption_scale;
-    let say = |v: f64| crate::host::graphics::bpf::readout_value(v, min, max);
-    font::text(
-        mesh,
-        &say(max),
-        cell.x + m.pad,
-        cell.y + 2.0,
-        scale,
-        theme.ruler_text,
-    );
-    let low = cell.y + cell.h - font::line_advance(scale) - 2.0;
-    if low > cell.y + font::line_advance(scale) {
-        font::text(
-            mesh,
-            &say(min),
-            cell.x + m.pad,
-            low,
-            scale,
-            theme.ruler_text,
-        );
+) -> bpf::Axes {
+    bpf::Axes {
+        body,
+        view: *nav,
+        dom: span.max(nav.start + nav.len),
+        lo: lo as f32,
+        hi: hi as f32,
+        exp: false,
+        pad: m.point_radius,
+        frames: false,
     }
+}
+
+/// **A lane's value ruler**, in the cell left of it: the ruler a curve on its
+/// own has, over the span the lane's values are drawn in.
+fn lane_ruler(d: &mut Draw, cell: Rect, ax: &bpf::Axes) {
+    let span = ax.span();
+    lane_ruled(ax).draw(
+        d,
+        Rect::new(cell.x, span.y, cell.w, span.h),
+        span,
+        (0.0, 1.0),
+        ruler::Shared::default(),
+    );
+}
+
+/// The ruler of a lane's values, ruled over [`span`](bpf::Axes::span).
+pub(super) fn lane_ruled(ax: &bpf::Axes) -> ruler::Ruler<'static> {
+    ruler::Ruler::new(
+        ruler::Scale::Value {
+            lo: f64::from(ax.lo),
+            hi: f64::from(ax.hi),
+        },
+        RulerDir::Right,
+    )
 }

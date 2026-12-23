@@ -14416,3 +14416,18 @@ module of its own.
   (`clicked`), and a press the line leaves goes on to what is under it with the
   layer's report added (`press_under`). Shift over a line takes the range of
   boxes, which it did not either.
+
+- ✅ **The 0 of a lane's scale is not where 0 is drawn** *(2026-12-23,
+  exploring the applications without a screen)*. In the roll's velocity lane
+  the bars and the points stop short of the label's line, and in a
+  controller's lane too. Steps (scene `notes`): any note's velocity taken to
+  its least. Cause: the lane's values are drawn inside a margin of
+  `point_radius` (`velocity_axes`,
+  `src/host/elements/notes/curves.rs`), and `value_ruler` (the same file,
+  1232) writes the two labels at the cell's edges. A programming error, two
+  places for one value. Missing test: `src/host/elements/notes/tests.rs`, the
+  labels of a lane stand at the heights its values are drawn at.
+  **Fixed 2026-12-23:** a lane is ruled by the ruler every value axis has, over
+  the span its values are drawn in (`lane_ruler`,
+  `src/host/elements/notes/curves.rs`); the two labels written at the cell's
+  edges are gone.
