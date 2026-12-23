@@ -434,7 +434,8 @@ code that keeps it lives.
   sign of it, and the page's forms on the paper), shown available or not as the
   bar shows it (`chrome::item_menus`, `chrome::ruler_menus`,
   `chrome::item_menu`, `chrome::roll_curve_menu`, `score::menu::item_menus`). **Inside the multitrack's time range the range
-  is the item**, over its boxes as over the slack: its menu is the verbs
+  is the item**, over its boxes as over the slack and over the curves' own rows (a curve's
+  break-point keeps its own menu, its removal first): its menu is the verbs
   over a range, played, looped, zoomed to, cut, copied, deleted, taken out
   or put in, cropped to, made a section or a curve region, and the boxes
   held trimmed to it or filled across it, with nothing held or let go.

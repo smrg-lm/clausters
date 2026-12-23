@@ -1560,30 +1560,6 @@ finished work, where a pending item reads as done.
   Missing test: `src/host/file_dialog/tests.rs`, a typed folder is gone into
   and nothing is reported.
 
-- ⬜ **Remove the Point is offered on a curve that cannot lose one**
-  *(2026-12-23, exploring the applications without a screen)*. On a curve of
-  two points the menu's entry answers "this window has no such verb", and Ctrl
-  and a click does nothing and says nothing. Steps (scene `multitrack`):
-  `context 665 266`, `click 400 52`. Cause: `remove_point`
-  (`src/host/structures/points.rs:213`) keeps two points, and the menu's arm
-  (`src/host/elements/multitrack/context.rs:585`) turns that into a verb that
-  is not its own. A programming error; the minimum is not in the manual
-  either. Missing test: `src/host/elements/multitrack/tests.rs`, over a point
-  of such a curve the entry is disabled, or refuses and says why.
-
-- ⬜ **A curve's row inside the time range opens the curve's menu**
-  *(2026-12-23, exploring the applications without a screen)*. Over a box or a
-  track in the range the menu is the range's; over a curve's row in it, it is
-  the curve's, and its track becomes held. Steps (scene `multitrack`):
-  `drag 331 124 442 124 shift`, `context 380 440`. Cause: `item_at`
-  (`src/host/elements/multitrack/context.rs:107`) asks `track_at`, which
-  answers only for a track's own row. Missing test:
-  `src/host/elements/multitrack/tests.rs`, the menu over the row and over a
-  point of it, inside the range. **Decided with the user, 2026-12-23:** over
-  the row the menu is the range's, as everywhere inside it; over a control
-  point of the curve it is the curve's, which starts with Remove the Point. The
-  manual says both.
-
 - ⬜ **The page writes no beams** *(2026-12-23, exploring the applications without
   a screen)*. Two eighths in a beat, or four sixteenths, are written with a
   flag each, on every page. Steps (scene `notes`): `window 1049789`,

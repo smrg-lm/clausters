@@ -274,12 +274,14 @@ a box. A verb that finds nothing to change says so in the status bar.
   curve: **Curve Active** turns it on or off, and **Remove Curve** removes
   it; the menu of a box or a track does the same for each of its curves
   under **Active Curves** and **Remove Curve**. Over a curve's point it
-  starts with **Remove the Point**, and over a knob of a header with
+  starts with **Remove the Point** (`Ctrl` and a click on it does the same; a
+  curve keeps two points, so of two neither is removed), and over a knob of a header with
   **Reset** it (to unity, or the centre). Over a take lane's row the Track
   menu's **Take lanes** come before the Track menu, and over a curve's row
   its **Curves**.
-- Inside the **time range** the menu is the range's, over its boxes as over
-  the space between: **Play or Stop**, **Loop**, **Zoom to the Selection**
+- Inside the **time range** the menu is the range's, over its boxes and its
+  curves' rows as over the space between, but over a curve's point, which
+  keeps its own: **Play or Stop**, **Loop**, **Zoom to the Selection**
   (`Shift+R`), **Cut**, **Copy**, **Delete**, **Delete Time**, **Insert
   Time**, **Crop to Selection**, **Section From the Selection**, **Curve
   Region From the Selection**, and the boxes held trimmed to it or filled

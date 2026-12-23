@@ -1080,7 +1080,7 @@ impl Notes {
         };
         // A point added or removed at the press is already the edit: it is
         // reported now, and the release reports only what moves after it.
-        let events = if self.points_of(&name) != before {
+        let mut events = if self.points_of(&name) != before {
             if let Some(body) = self.bodies.get_mut(&name) {
                 body.told();
             }
@@ -1088,6 +1088,10 @@ impl Notes {
         } else {
             Events::none()
         };
+        // what the curve refused is said, as anything refused is
+        for args in take.events.refusals() {
+            events = events.and(args);
+        }
         self.holding = Some(name);
         Some(Claim::Take(Take {
             events,
@@ -1113,15 +1117,10 @@ impl Notes {
         let (name, rect, space) = self.curve_under(at, input)?;
         let mut out = Vec::new();
         if self.editable
-            && let Some(i) = self
-                .bodies
-                .get(&name)
-                .and_then(|b| b.point_under(at, &Self::on_curve(input, rect, space)))
+            && let Some(body) = self.bodies.get(&name)
+            && let Some(i) = body.point_under(at, &Self::on_curve(input, rect, space))
         {
-            out.push(Entry::action(
-                "Remove the Point",
-                &format!("{POINT_REMOVE}:{name}:{i}"),
-            ));
+            out.push(body.removal(&format!("{POINT_REMOVE}:{name}:{i}")));
         }
         if !out.is_empty() && !self.curve_menu.is_empty() {
             out.push(Entry::separator());

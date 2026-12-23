@@ -1428,6 +1428,11 @@ pub struct VoiceSpec {
     pub args: Vec<(String, f32)>,
 }
 
+/// Whether a message is a refusal ([`refusal`]).
+fn refuses(msg: &[OscType]) -> bool {
+    matches!(msg.first(), Some(OscType::String(tag)) if tag == "refused")
+}
+
 /// **The arguments a refusal is**: `"refused" <verb> <why>`.
 ///
 /// The one place the three strings are put in order. A gesture that refuses
@@ -1620,9 +1625,13 @@ impl Events {
 
     /// Whether it says that something was refused ([`Self::refused`]).
     pub fn is_refusal(&self) -> bool {
-        self.msgs
-            .iter()
-            .any(|msg| matches!(msg.first(), Some(OscType::String(tag)) if tag == "refused"))
+        self.msgs.iter().any(|msg| refuses(msg))
+    }
+
+    /// The refusals among what it says: what a view that reports for one of
+    /// its own passes on.
+    pub fn refusals(self) -> impl Iterator<Item = Vec<OscType>> {
+        self.msgs.into_iter().filter(|msg| refuses(msg))
     }
 
     pub fn is_empty(&self) -> bool {

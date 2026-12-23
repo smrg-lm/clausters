@@ -265,6 +265,18 @@ impl Curve {
         self.grab_point(&ax, at, input.metrics)
     }
 
+    /// **The entry of a menu that removes the break-point `verb` names**,
+    /// disabled on a curve that has no point to spare
+    /// ([`points::LEAST_POINTS`]).
+    pub(crate) fn removal(&self, verb: &str) -> crate::host::menu::Entry {
+        let entry = crate::host::menu::Entry::action("Remove the Point", verb);
+        if self.points.len() > points::LEAST_POINTS {
+            entry
+        } else {
+            entry.disabled()
+        }
+    }
+
     /// **The points as the owner states them**, under the hand, and the segment
     /// selected found again among them: the one its point starts, or the one
     /// in its place where as many points are stated.
@@ -907,7 +919,9 @@ impl Element for Curve {
         if input.mods.ctrl {
             match hit {
                 Some(i) if self.remove_point(i) => {}
-                Some(_) => return Claim::Decline,
+                Some(_) => {
+                    return Claim::events(Events::refused("points", "a curve keeps two points"));
+                }
                 None => {
                     let added = ax.add_point(&mut self.points, at.0, at.1);
                     self.stepped();

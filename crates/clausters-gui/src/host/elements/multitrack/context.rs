@@ -111,8 +111,9 @@ impl Multitrack {
     /// row, take lane or automation row it is, or the empty stack.
     fn item_at(&self, at: (f64, f64), input: &Input) -> Item {
         // **inside the time range, the range is what is under the hand**,
-        // over the boxes in it as over the slack: what a menu there offers
-        // acts on the range
+        // over the boxes in it as over the slack and the curves' rows: what a
+        // menu there offers acts on the range. A curve's break-point is a
+        // thing of its own there too
         let in_range = input
             .time
             .and_then(|t| t.sel)
@@ -120,8 +121,11 @@ impl Multitrack {
             .is_some_and(|(start, len)| (start..=start + len).contains(&self.time_at(input, at.0)));
         let on_body = self.header_at(input, at).is_none()
             && at.0 >= f64::from(input.rect.x + input.indent)
-            && self.track_at(input.rect, input.metrics, at.1).is_some();
-        if in_range && on_body {
+            && matches!(
+                self.row_kind(input, at.1),
+                Some(stack::Row::TrackRow(_) | stack::Row::Curve(_))
+            );
+        if in_range && on_body && self.point_at(at, input).is_none() {
             return Item::Area;
         }
         if let Some((clip, _)) = self.box_at(input, at) {
@@ -215,22 +219,24 @@ impl Multitrack {
         out
     }
 
+    /// The curve and the break-point of it under `at`.
+    fn point_at(&self, at: (f64, f64), input: &Input) -> Option<(String, usize)> {
+        let name = self.curve_at(at, input)?;
+        let (rect, space) = self.curve_place(&name, input)?;
+        let body = self.bodies.get(&name)?;
+        let i = body.point_under(at, &Self::on_curve(input, rect, space))?;
+        Some((name, i))
+    }
+
     /// **What is under the hand itself**, before its item's entries: a
     /// curve's break-point, to remove; a control of a track's header, back
     /// at its default (a curve over it is among the track's own entries).
     fn under_hand(&self, at: (f64, f64), input: &Input) -> Vec<Entry> {
         let mut out = Vec::new();
-        if let Some(name) = self.curve_at(at, input)
-            && let Some((rect, space)) = self.curve_place(&name, input)
-            && let Some(i) = self
-                .bodies
-                .get(&name)
-                .and_then(|b| b.point_under(at, &Self::on_curve(input, rect, space)))
+        if let Some((name, i)) = self.point_at(at, input)
+            && let Some(body) = self.bodies.get(&name)
         {
-            out.push(Entry::action(
-                "Remove the Point",
-                &format!("{POINT_REMOVE}:{name}:{i}"),
-            ));
+            out.push(body.removal(&format!("{POINT_REMOVE}:{name}:{i}")));
         }
         if let Some((track, crate::host::graphics::track::HeaderPart::Dial(dial))) =
             self.header_at(input, at)

@@ -207,10 +207,13 @@ pub fn insert_point(points: &mut Vec<BpfPoint>, t: f64, value: f32) -> usize {
     i
 }
 
-/// Removes breakpoint `i`, keeping at least two points (an envelope with fewer
-/// cannot be edited back into shape). Returns whether it removed anything.
+/// **The fewest points a curve keeps**: an envelope with fewer cannot be edited
+/// back into shape.
+pub const LEAST_POINTS: usize = 2;
+
+/// Removes breakpoint `i`, keeping at least [`LEAST_POINTS`]. Returns whether it removed anything.
 pub fn remove_point(points: &mut Vec<BpfPoint>, i: usize) -> bool {
-    if points.len() <= 2 || i >= points.len() {
+    if points.len() <= LEAST_POINTS || i >= points.len() {
         return false;
     }
     points.remove(i);

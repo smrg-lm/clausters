@@ -14307,3 +14307,34 @@ module of its own.
   **Fixed 2026-12-23:** a press keeps where it took the point (`Grip` in
   `src/host/elements/curve.rs`), the top of a trapezoid included, and
   `bend_curve` leaves a segment bent by nothing as it was.
+
+- ✅ **Remove the Point is offered on a curve that cannot lose one**
+  *(2026-12-23, exploring the applications without a screen)*. On a curve of
+  two points the menu's entry answers "this window has no such verb", and Ctrl
+  and a click does nothing and says nothing. Steps (scene `multitrack`):
+  `context 665 266`, `click 400 52`. Cause: `remove_point`
+  (`src/host/structures/points.rs:213`) keeps two points, and the menu's arm
+  (`src/host/elements/multitrack/context.rs:585`) turns that into a verb that
+  is not its own. A programming error; the minimum is not in the manual
+  either. Missing test: `src/host/elements/multitrack/tests.rs`, over a point
+  of such a curve the entry is disabled, or refuses and says why.
+  **Fixed 2026-12-23:** the entry is made by the curve (`Curve::removal`),
+  disabled where it has no point to spare, Ctrl and a click says why, and the
+  multitrack and the roll pass on what a curve refuses at a press
+  (`Events::refusals`). The minimum is in the manual.
+
+- ✅ **A curve's row inside the time range opens the curve's menu**
+  *(2026-12-23, exploring the applications without a screen)*. Over a box or a
+  track in the range the menu is the range's; over a curve's row in it, it is
+  the curve's, and its track becomes held. Steps (scene `multitrack`):
+  `drag 331 124 442 124 shift`, `context 380 440`. Cause: `item_at`
+  (`src/host/elements/multitrack/context.rs:107`) asks `track_at`, which
+  answers only for a track's own row. Missing test:
+  `src/host/elements/multitrack/tests.rs`, the menu over the row and over a
+  point of it, inside the range. **Decided with the user, 2026-12-23:** over
+  the row the menu is the range's, as everywhere inside it; over a control
+  point of the curve it is the curve's, which starts with Remove the Point. The
+  manual says both.
+  **Fixed 2026-12-23:** `item_at` takes a curve's row in the range as the
+  range, but over a break-point (`point_at`). The manual and
+  `docs/app-behavior.md` say both.

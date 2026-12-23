@@ -452,6 +452,10 @@ impl Multitrack {
             }
             events = events.and(self.points_args());
         }
+        // what the curve refused is said, as anything refused is
+        for args in take.events.refusals() {
+            events = events.and(args);
+        }
         Some(Claim::Take(Take {
             events,
             edge_scroll: true,

@@ -5113,6 +5113,53 @@ fn the_range_and_a_dial_have_menus_of_their_own() {
     assert_eq!(shown(&mt, 0, &port), rows::port_default(&port));
 }
 
+/// **A curve's row in the time range is the range's**, and its break-point is
+/// its own there as anywhere: the menu over one starts with its removal, which
+/// a curve of two points does not offer and refuses to Ctrl and a click.
+#[test]
+fn a_curve_s_row_in_the_range_is_the_range_s_but_for_its_points() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 220.0);
+    let len = 1000.0;
+    let mut mt = from_props(&props(
+        r#"{"tracks": ["one", "", 100, 1], "clips": [],
+            "area_menu": [{"label": "Delete Time", "verb": "delete_time"}],
+            "curves": ["g", "one", "gain", 0, 1, 60],
+            "points": ["g", 0, 0.5, 1, 0, "g", 400, 0.5, 1, 0, "g", 1000, 0.5, 1, 0]}"#,
+    ));
+    let mut inp = input(&m, rect, len);
+    inp.time = inp.time.map(|t| TimeSpace {
+        sel: Some((300.0, 400.0)),
+        ..t
+    });
+    let (place, space) = mt.curve_place("g", &inp).expect("the curve is drawn");
+    let at = |t: f64| {
+        let x = (t - space.view.start) / len * f64::from(place.w);
+        (f64::from(place.x) + x, f64::from(place.y + place.h * 0.5))
+    };
+    let verbs = |menu: &[crate::host::menu::Entry]| -> Vec<Option<String>> {
+        menu.iter().map(|e| e.verb.clone()).collect()
+    };
+    let menu = mt.context_held(at(600.0), &inp);
+    assert_eq!(verbs(&menu), [Some("delete_time".into())]);
+    assert!(mt.held_tracks.is_empty(), "nothing is held");
+    let menu = mt.context_held(at(400.0), &inp);
+    assert_eq!(menu[0].verb.as_deref(), Some("point_remove:g:1"));
+    assert!(menu[0].enabled);
+    assert!(!verbs(&menu).contains(&Some("delete_time".into())));
+
+    mt.commanded("point_remove:g:1").expect("removed");
+    let menu = mt.context_held(at(0.0), &inp);
+    assert_eq!(menu[0].verb.as_deref(), Some("point_remove:g:0"));
+    assert!(!menu[0].enabled, "of two points none is to spare");
+    inp.mods.ctrl = true;
+    let Claim::Take(take) = mt.press(at(0.0), &inp) else {
+        panic!("the press is taken")
+    };
+    assert!(take.events.is_refusal());
+    assert_eq!(mt.bodies["g"].points().len(), 2);
+}
+
 /// The boxes as they are drawn: each one's name, track and offset.
 fn drawn_boxes(mt: &Multitrack) -> Vec<(&str, &str, f64)> {
     mt.clips
