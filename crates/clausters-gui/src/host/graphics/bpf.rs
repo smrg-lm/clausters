@@ -27,8 +27,7 @@
 
 use crate::host::graphics::shape;
 use crate::host::structures::points::{
-    BpfPoint, discontinuities, fraction_to_value, insert_point, place_point, value_at,
-    value_fraction,
+    BpfPoint, discontinuities, fraction_to_value, insert_point, value_at, value_fraction,
 };
 use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
@@ -174,15 +173,6 @@ impl Axes {
         points
             .windows(2)
             .position(|pair| t >= pair[0].time && t < pair[1].time)
-    }
-
-    /// Moves breakpoint `i` to the cursor: the time clamped monotonic between
-    /// its neighbors (and into the domain), the value clamped into the range.
-    pub fn move_point(&self, points: &mut [BpfPoint], i: usize, cx: f64, cy: f64) {
-        if i >= points.len() {
-            return;
-        }
-        place_point(points, i, self.placed(cx), self.value(cy), self.dom);
     }
 
     /// Inserts a breakpoint at the cursor, returning its index (see
@@ -482,14 +472,18 @@ mod tests {
 
     #[test]
     fn move_clamps_monotonic_between_neighbors() {
+        use crate::host::structures::points::place_point;
         let (mut p, ax) = (pts(), axes100());
+        let to = |p: &mut [BpfPoint], i, cx, cy| {
+            place_point(p, i, ax.placed(cx), ax.value(cy), ax.dom);
+        };
         // Dragging point 1 (t=0.5) past point 2 (t=2.0) clamps to it, and the
         // value tracks the cursor height.
-        ax.move_point(&mut p, 1, 150.0, 100.0);
+        to(&mut p, 1, 150.0, 100.0);
         assert_eq!(p[1].time, 2.0);
         assert_eq!(p[1].value, 0.0);
         // Dragging point 0 left of the domain clamps to 0.
-        ax.move_point(&mut p, 0, -20.0, 0.0);
+        to(&mut p, 0, -20.0, 0.0);
         assert_eq!(p[0].time, 0.0);
         assert_eq!(p[0].value, 1.0, "top of the body is the range top");
     }

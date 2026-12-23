@@ -14293,3 +14293,17 @@ module of its own.
   **Fixed 2026-12-23:** the transposition verbs mark the selection as followed
   and the owner's answer scrolls the pitches to it (`follow_held` in
   `src/host/elements/notes.rs`).
+
+- ✅ **A drag that changes nothing on a curve is an edit** *(2026-12-23,
+  exploring the applications without a screen)*. A drag along a curve's
+  segment with no height to it, and a press on a point off its center let go
+  in place, mark the file changed and add an undo that gives nothing back.
+  Steps (scene `multitrack`): `drag 275 176 331 176`; `drag 442 429 442 429`.
+  Cause: `bend_curve` (`src/host/structures/points.rs:244`) sets the custom
+  shape whatever the distance, and the curve's drag of a point
+  (`src/host/elements/curve.rs`) puts it at the pointer and not at the
+  distance from the press. A programming error. Missing test:
+  `src/host/elements/curve.rs`, both report nothing.
+  **Fixed 2026-12-23:** a press keeps where it took the point (`Grip` in
+  `src/host/elements/curve.rs`), the top of a trapezoid included, and
+  `bend_curve` leaves a segment bent by nothing as it was.

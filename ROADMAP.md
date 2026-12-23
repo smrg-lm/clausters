@@ -113,8 +113,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A drag that changes nothing on a curve is an edit**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A gain curve refuses two points at one time**
   *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **Remove the Point is offered on a curve that cannot lose one**

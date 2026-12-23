@@ -1550,17 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **A drag that changes nothing on a curve is an edit** *(2026-12-23,
-  exploring the applications without a screen)*. A drag along a curve's
-  segment with no height to it, and a press on a point off its center let go
-  in place, mark the file changed and add an undo that gives nothing back.
-  Steps (scene `multitrack`): `drag 275 176 331 176`; `drag 442 429 442 429`.
-  Cause: `bend_curve` (`src/host/structures/points.rs:244`) sets the custom
-  shape whatever the distance, and the curve's drag of a point
-  (`src/host/elements/curve.rs`) puts it at the pointer and not at the
-  distance from the press. A programming error. Missing test:
-  `src/host/elements/curve.rs`, both report nothing.
-
 - ⬜ **A folder's path typed in the file dialog is taken for a file**
   *(2026-12-23, exploring the applications without a screen)*. Typed in the
   Name field and accepted, it closes the dialog with a refusal whose reason is

@@ -170,8 +170,7 @@ pub fn fraction_to_value(t: f32, lo: f32, hi: f32, exp: bool) -> f32 {
 /// Places breakpoint `i` at time `t` and `value` -- the mapping-free core of a
 /// point drag: the time stays monotonic (clamped between its neighbours, and
 /// into `[0, dom]`), the value is taken as given (the caller mapped it out of
-/// its own display range). The pixel-mapped [`Axes::move_point`](crate::host::graphics::bpf::Axes::move_point) edits through
-/// here, so an envelope behaves the same wherever it is drawn.
+/// its own display range).
 pub fn place_point(points: &mut [BpfPoint], i: usize, t: f64, value: f32, dom: f64) {
     if i >= points.len() {
         return;
@@ -224,12 +223,15 @@ pub fn remove_point(points: &mut Vec<BpfPoint>, i: usize) -> bool {
 /// segment negative curvature lifts the middle; for a falling one it is the
 /// reverse), clamped to a visually useful range.
 pub fn drag_curve(points: &mut [BpfPoint], i: usize, dy_frac: f64) {
-    let from = points.get(i).map_or(0.0, |p| p.curve);
-    bend_curve(points, i, dy_frac, from);
+    if let Some(from) = points.get(i).copied() {
+        bend_curve(points, i, dy_frac, &from);
+    }
 }
 
-/// Bends segment `i` to the curvature `from` plus `dy_frac` of the field --
-/// **absolute against the press**, which is what `from` is for.
+/// Bends segment `i` to the curvature `from` had plus `dy_frac` of the field
+/// -- **absolute against the press**, which is what `from` is for. With none
+/// it is the segment `from` was, its own shape among it: a hand that bent
+/// nothing changes nothing.
 ///
 /// The relative form (each step measured from the last, like a knob) drifts,
 /// and a curve is not a knob: a knob is dragged under a locked pointer with
@@ -241,15 +243,19 @@ pub fn drag_curve(points: &mut [BpfPoint], i: usize, dy_frac: f64) {
 /// of phase with the hand from then on. Anchored at the press there is one
 /// answer for a given cursor position: leave the area, come back, and the shape
 /// is where the pointer says it is.
-pub fn bend_curve(points: &mut [BpfPoint], i: usize, dy_frac: f64, from: f32) {
+pub fn bend_curve(points: &mut [BpfPoint], i: usize, dy_frac: f64, from: &BpfPoint) {
     if i + 1 >= points.len() {
+        return;
+    }
+    if dy_frac == 0.0 {
+        (points[i].shape, points[i].curve) = (from.shape, from.curve);
         return;
     }
     let rising = points[i + 1].value >= points[i].value;
     let delta = (dy_frac * 16.0) as f32;
     let p = &mut points[i];
     p.shape = SHAPE_CURVE;
-    p.curve = (from + if rising { -delta } else { delta }).clamp(-CURVE_LIMIT, CURVE_LIMIT);
+    p.curve = (from.curve + if rising { -delta } else { delta }).clamp(-CURVE_LIMIT, CURVE_LIMIT);
 }
 
 /// The breakpoint list as the flat OSC argument tail of the edit-back event

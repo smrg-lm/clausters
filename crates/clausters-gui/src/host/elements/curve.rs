@@ -116,15 +116,43 @@ struct Regions {
 /// What a held press is moving: a breakpoint, or a segment's curvature.
 #[derive(Debug, Clone, Copy)]
 enum Grab {
-    /// The point held.
-    Point,
+    /// The point held, and where the press took it ([`Grip`]).
+    Point(Grip),
     /// A segment bent by a vertical drag, measured **from the press**: the y it
     /// started at and the curvature it had. Absolute, not incremental -- see
     /// [`points::bend_curve`] for what the incremental form got wrong.
     Segment { press_y: f64 },
     /// **A trapezoid's top**, raised or lowered: its two corners together,
     /// in value only: the region's level, between silence and full level.
-    Top,
+    Top(Grip),
+}
+
+/// **Where a press took what it holds**: a press lands on a point's disc or
+/// beside a line, so what is held keeps its distance from the pointer, and
+/// along an axis the pointer has not moved in it stays exactly where it was.
+#[derive(Debug, Clone, Copy)]
+struct Grip {
+    press: (f64, f64),
+    /// What is held, from the pointer.
+    off: (f64, f64),
+}
+
+impl Grip {
+    fn new(press: (f64, f64), held: (f32, f32)) -> Self {
+        Grip {
+            press,
+            off: (f64::from(held.0) - press.0, f64::from(held.1) - press.1),
+        }
+    }
+
+    /// Where what is held goes with the pointer at `at`, along each axis it
+    /// moved in.
+    fn to(self, at: (f64, f64)) -> (Option<f64>, Option<f64>) {
+        (
+            (at.0 != self.press.0).then_some(at.0 + self.off.0),
+            (at.1 != self.press.1).then_some(at.1 + self.off.1),
+        )
+    }
 }
 
 pub(super) fn build(
@@ -318,6 +346,12 @@ impl Curve {
     /// hand takes them.
     fn is_handle(&self, i: usize) -> bool {
         !self.trapezoid || i == 1 || i == 2
+    }
+
+    /// Where a press at `at` takes point `i`.
+    fn grip(&self, ax: &Axes, at: (f64, f64), i: usize) -> Grip {
+        let point = &self.points[i];
+        Grip::new(at, (ax.x(point.time), ax.y(point.value)))
     }
 
     /// A corner of a trapezoid's top moved to `t`: in time only, between its
@@ -728,8 +762,8 @@ impl Element for Curve {
                     .hold
                     .at(&self.points)
                     .and_then(|held| held.first().map(|(i, _)| *i)),
-                Some(Grab::Top) => Some(1),
-                Some(Grab::Point) => None,
+                Some(Grab::Top(_)) => Some(1),
+                Some(Grab::Point(_)) => None,
                 None => ctx
                     .world
                     .cursor
@@ -877,7 +911,7 @@ impl Element for Curve {
                 None => {
                     let added = ax.add_point(&mut self.points, at.0, at.1);
                     self.stepped();
-                    self.grab = Some(Grab::Point);
+                    self.grab = Some(Grab::Point(self.grip(&ax, at, added)));
                     self.hold.take(&self.points, &[]);
                     self.hold.make(&self.points, added);
                 }
@@ -891,7 +925,7 @@ impl Element for Curve {
             });
         }
         if let Some(i) = hit {
-            self.grab = Some(Grab::Point);
+            self.grab = Some(Grab::Point(self.grip(&ax, at, i)));
             self.hold.take(&self.points, &[i]);
             return match self.select_segment(None) {
                 Some(cleared) => Claim::events(Events::message(cleared)),
@@ -913,7 +947,7 @@ impl Element for Curve {
             // **A trapezoid's top is the region's level**, raised and lowered
             // whole: its corners keep their instants.
             if self.trapezoid && index == 1 {
-                self.grab = Some(Grab::Top);
+                self.grab = Some(Grab::Top(self.grip(&ax, at, 1)));
                 self.hold.take(&self.points, &[1, 2]);
                 return Claim::take();
             }
@@ -946,8 +980,8 @@ impl Element for Curve {
         let Some(grab) = self.grab else {
             return Events::none();
         };
-        let held: Vec<(usize, f32)> = match self.hold.at(&self.points) {
-            Some(held) => held.into_iter().map(|(i, from)| (i, from.curve)).collect(),
+        let held: Vec<(usize, BpfPoint)> = match self.hold.at(&self.points) {
+            Some(held) => held.into_iter().map(|(i, from)| (i, *from)).collect(),
             None => {
                 self.grab = None;
                 return if self.hold.lost() {
@@ -961,13 +995,22 @@ impl Element for Curve {
             return Events::none();
         };
         match grab {
-            Grab::Point if self.trapezoid => self.move_corner(index, ax.placed(at.0)),
-            Grab::Point => {
-                ax.move_point(&mut self.points, index, at.0, at.1);
-                self.stepped();
+            Grab::Point(grip) => {
+                let (x, y) = grip.to(at);
+                let time = x.map_or(from.time, |x| ax.placed(x));
+                if self.trapezoid {
+                    self.move_corner(index, time);
+                } else {
+                    let value = y.map_or(from.value, |y| ax.value(y));
+                    points::place_point(&mut self.points, index, time, value, ax.dom);
+                    self.stepped();
+                }
             }
-            Grab::Top => {
-                let value = ax.value(at.1).clamp(self.min, self.max);
+            Grab::Top(grip) => {
+                let value = grip
+                    .to(at)
+                    .1
+                    .map_or(from.value, |y| ax.value(y).clamp(self.min, self.max));
                 for corner in [1, 2] {
                     if let Some(point) = self.points.get_mut(corner) {
                         point.value = value;
@@ -976,7 +1019,7 @@ impl Element for Curve {
             }
             Grab::Segment { press_y } => {
                 let dy_frac = (press_y - at.1) / ax.body.h.max(1.0) as f64;
-                points::bend_curve(&mut self.points, index, dy_frac, from);
+                points::bend_curve(&mut self.points, index, dy_frac, &from);
             }
         }
         let places: Vec<usize> = held.iter().map(|(i, _)| *i).collect();
@@ -1153,7 +1196,7 @@ mod tests {
             c.press(at, &input(&m, rect, None)),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
+        assert!(matches!(c.grab, Some(Grab::Point(_))) && held(&c) == Some(1));
 
         // As a body: the container's rectangle *is* the field, and the window
         // it hands down is what maps time to pixels -- here the second half of
@@ -1175,7 +1218,7 @@ mod tests {
             c.press(at, &input(&m, rect, time)),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
+        assert!(matches!(c.grab, Some(Grab::Point(_))) && held(&c) == Some(1));
     }
 
     /// **A point at either end of the range is drawn whole**: the range is
@@ -1210,7 +1253,7 @@ mod tests {
             c.press(at, &input(&m, rect, time)),
             Claim::Take(_)
         ));
-        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
+        assert!(matches!(c.grab, Some(Grab::Point(_))) && held(&c) == Some(1));
     }
 
     /// A drag reports the whole list in the envelope's own units -- the owner's
@@ -1225,7 +1268,7 @@ mod tests {
             (field.x as f64, field.y as f64 + field.h as f64),
             &input(&m, rect, None),
         );
-        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(0));
+        assert!(matches!(c.grab, Some(Grab::Point(_))) && held(&c) == Some(0));
 
         // Dragging point 0 to the top of the field takes it to the range top;
         // its time cannot pass its neighbour. The curve follows the hand and
@@ -1270,7 +1313,7 @@ mod tests {
         // and not past the other corner.
         let mut c = fresh();
         c.press((x(20.0), top), &input(&m, rect, None));
-        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
+        assert!(matches!(c.grab, Some(Grab::Point(_))) && held(&c) == Some(1));
         c.drag((x(95.0), bottom), &input(&m, rect, None));
         assert_eq!((c.points[1].time, c.points[1].value), (80.0, 1.0));
         assert_eq!(
@@ -1284,7 +1327,7 @@ mod tests {
         // the end stays where it is -- and Ctrl is no edit.
         let mut c = fresh();
         c.press((x(0.0), bottom), &input(&m, rect, None));
-        assert!(!matches!(c.grab, Some(Grab::Point)));
+        assert!(!matches!(c.grab, Some(Grab::Point(_))));
         c.drag((x(50.0), top), &input(&m, rect, None));
         assert_eq!((c.points[0].time, c.points[0].value), (0.0, 0.0));
         let mut c = fresh();
@@ -1303,8 +1346,9 @@ mod tests {
         // The flat top is the level: dragged down half way, both corners go
         // to half, at the instants they had, and the release is one report.
         let mut c = fresh();
-        c.press((x(50.0), top), &input(&m, rect, None));
-        assert!(matches!(c.grab, Some(Grab::Top)));
+        let level = f64::from(c.axes(rect, 0.0, &m, None).y(1.0));
+        c.press((x(50.0), level), &input(&m, rect, None));
+        assert!(matches!(c.grab, Some(Grab::Top(_))));
         c.drag((x(70.0), (top + bottom) / 2.0), &input(&m, rect, None));
         let corners: Vec<(f64, f32)> = c.points[1..3].iter().map(|p| (p.time, p.value)).collect();
         assert_eq!(corners, [(20.0, 0.5), (80.0, 0.5)]);
@@ -1313,6 +1357,53 @@ mod tests {
         c.drag((x(70.0), (top + bottom) / 2.0), &input(&m, rect, None));
         let said = c.release((0.0, 0.0), true, &input(&m, rect, None));
         assert_eq!(said.into_messages().len(), 1);
+    }
+
+    /// **A drag that changes nothing is no edit**: a point pressed off its
+    /// center and let go in place stands where it was, and so does a segment
+    /// dragged along itself, shape and all. One that moves keeps its distance
+    /// from the pointer, and along the axis the pointer did not move in it
+    /// does not move at all.
+    #[test]
+    fn a_drag_that_changes_nothing_is_no_edit() {
+        let m = Metrics::default();
+        let rect = Rect::new(0.0, 0.0, 120.0, 120.0);
+        let inp = input(&m, rect, None);
+        let mut c = from_props(&props(
+            r#"{"min":0.0,"max":1.0,"duration":100.0,
+                "points":[0.0,0.25,1,0.0, 50.3,0.7,1,0.0, 100.0,0.25,1,0.0]}"#,
+        ));
+        let was = c.points.clone();
+        let ax = c.axes(rect, 0.0, &m, None);
+        let at = |t: f64, v: f32| (f64::from(ax.x(t)), f64::from(ax.y(v)));
+        let point = at(50.3, 0.7);
+        let press = (point.0 + 3.0, point.1 - 2.0);
+        c.press(press, &inp);
+        c.drag(press, &inp);
+        assert!(c.release(press, true, &inp).into_messages().is_empty());
+        assert_eq!(c.points, was);
+
+        c.press(press, &inp);
+        c.drag((press.0, press.1 + 10.0), &inp);
+        assert_eq!(c.release(press, true, &inp).into_messages().len(), 1);
+        assert_eq!(c.points[1].time, was[1].time);
+        let y = f64::from(ax.y(c.points[1].value));
+        assert!((y - (point.1 + 10.0)).abs() < 0.01, "{y}");
+
+        let was = c.points.clone();
+        let line = at(25.0, points::value_at(&c.points, 25.0));
+        let segment = |c: &mut Curve, to: (f64, f64)| {
+            c.press(line, &inp);
+            assert!(matches!(c.grab, Some(Grab::Segment { .. })));
+            c.drag((to.0, to.1 - 9.0), &inp);
+            c.drag(to, &inp);
+            let mut said = c.release(to, true, &inp).into_messages();
+            said.retain(|args| args[0] == OscType::String("points".into()));
+            said
+        };
+        assert!(segment(&mut c, (line.0 + 20.0, line.1)).is_empty());
+        assert_eq!(c.points, was, "bent and brought back");
+        assert_eq!(segment(&mut c, (line.0, line.1 - 9.0)).len(), 1);
     }
 
     /// **A trapezoid marks only its top's corners**: its ends are where the
@@ -1370,7 +1461,7 @@ mod tests {
         };
         assert!(matches!(c.press(mid, &ctrl), Claim::Take(_)));
         assert_eq!(c.points.len(), 3, "added under the cursor");
-        assert!(matches!(c.grab, Some(Grab::Point)) && held(&c) == Some(1));
+        assert!(matches!(c.grab, Some(Grab::Point(_))) && held(&c) == Some(1));
 
         // ...and Ctrl on the point it just added takes it away again.
         c.grab = None;
