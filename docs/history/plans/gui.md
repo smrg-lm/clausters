@@ -14206,3 +14206,22 @@ module of its own.
   **Fixed 2026-12-23:** `snap_selection` answers no length for a sweep with
   none, on a whole sample as between two. Tested beside the fractions, in the
   function and through the group's selection.
+
+- ✅ **A box of 24 pixels has no middle** *(2026-12-23, exploring the
+  applications without a screen)*. Dragged by its middle, a box about 24
+  pixels wide is trimmed at its start or stretched at its end instead of
+  moved: with eight bars in view that is a box of a beat. Steps (scene
+  `multitrack_new`, with one sound imported): `drag 268 210 463 210`,
+  `drag 511 200 438 200`, `drag 422 200 600 200`. Cause: `clip_grips`
+  (`src/host/graphics/track.rs:848`) gives two grips of 12 pixels from 24 up,
+  and one that is the whole box below 12. A design error: the rule of the
+  roll's boxes keeps a body (`part_at`, `src/host/structures/boxes.rs:347`)
+  and this is a second one. Missing test:
+  `src/host/elements/multitrack/tests.rs`, from 12 to 48 pixels a press in the
+  middle takes the body.
+  **Fixed 2026-12-23:** a grip takes no more than a third of its box, so from
+  one grip's width (12 pixels) up a box has two edges and a body between them;
+  narrower it is all grip, its end. Tested in
+  `src/host/elements/multitrack/tests.rs` from 12 to 48 pixels. The roll's own
+  margin (`boxes::part_at`) is thinner, 4 pixels, over notes that are narrow as
+  a rule, and keeps its body the same way.

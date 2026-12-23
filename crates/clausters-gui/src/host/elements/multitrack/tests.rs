@@ -2530,6 +2530,28 @@ fn an_edge_is_grabbed_on_its_strip() {
         Some((0, Part::Body))
     );
 }
+/// **A box has a middle at every width a hand can aim at**: from one grip's
+/// width up, its middle is the body and its ends the edges, each no more than
+/// a third of it; narrower it is its end, which makes it longer.
+#[test]
+fn a_narrow_box_keeps_a_middle_between_its_edges() {
+    let m = Metrics::default();
+    let part = |w: f32, at: f32| {
+        let cr = Rect::new(100.0, 0.0, w, 60.0);
+        track::clip_grip_at(cr, (true, true), &m, cr.x + at).map(|(_, side)| side)
+    };
+    assert_eq!(m.grip_w, 12.0);
+    for w in 12..=48 {
+        let w = w as f32;
+        assert_eq!(part(w, w / 2.0), None, "the middle of {w}");
+        assert_eq!(part(w, 1.0), Some(track::ClipSide::Start), "{w}");
+        assert_eq!(part(w, w - 1.0), Some(track::ClipSide::End), "{w}");
+    }
+    assert_eq!(part(8.0, 4.0), Some(track::ClipSide::End));
+    // with its start off screen, what is left of it is the body
+    let cr = Rect::new(0.0, 0.0, 24.0, 60.0);
+    assert!(track::clip_grip_at(cr, (false, true), &m, 1.0).is_none());
+}
 /// **A take is asked for once, and again when it is forgotten.** A front
 /// asks on every repaint; asking for every take each time re-mapped and
 /// re-summarized all of them per frame (found 2026-09-13, reading the walk).

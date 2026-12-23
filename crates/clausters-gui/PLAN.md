@@ -1550,19 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **A box of 24 pixels has no middle** *(2026-12-23, exploring the
-  applications without a screen)*. Dragged by its middle, a box about 24
-  pixels wide is trimmed at its start or stretched at its end instead of
-  moved: with eight bars in view that is a box of a beat. Steps (scene
-  `multitrack_new`, with one sound imported): `drag 268 210 463 210`,
-  `drag 511 200 438 200`, `drag 422 200 600 200`. Cause: `clip_grips`
-  (`src/host/graphics/track.rs:848`) gives two grips of 12 pixels from 24 up,
-  and one that is the whole box below 12. A design error: the rule of the
-  roll's boxes keeps a body (`part_at`, `src/host/structures/boxes.rs:347`)
-  and this is a second one. Missing test:
-  `src/host/elements/multitrack/tests.rs`, from 12 to 48 pixels a press in the
-  middle takes the body.
-
 - ⬜ **A freehand stroke over the samples is lost in the application**
   *(2026-12-23, exploring the applications without a screen)*. In the audio
   editor Alt and a drag with every sample a dot draws its stroke while it is

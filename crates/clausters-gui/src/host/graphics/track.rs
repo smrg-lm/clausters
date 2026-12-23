@@ -829,15 +829,18 @@ pub fn clip_ends_on_screen(local: &View, dur: f64) -> (bool, bool) {
 
 /// The two **grips** of a clip drawn at `cr`: the strips at its ends a press
 /// takes as an edge, `None` where the end is off screen
-/// ([`clip_ends_on_screen`]) or where the clip is too narrow to hold two of
-/// them and stays all body. Nothing is drawn on them: the pointer's shape
+/// ([`clip_ends_on_screen`]). Nothing is drawn on them: the pointer's shape
 /// over one says what a press there does.
-/// **A clip too narrow for two grips keeps one**, and it is the one that gets
+///
+/// **A clip keeps a middle**, which is what moves it: a grip takes no more
+/// than a third of the clip, so on a narrow one the two grips narrow and the
+/// body between them stays as wide as either.
+///
+/// **A clip narrower than one grip is all grip**, and it is the one that gets
 /// the reader out of the corner: its **end**, the edge that lengthens it (the
-/// start when the end is the one off screen). Two strips on a rectangle that
-/// cannot hold them would overlap, so the press could not tell them apart --
-/// but returning neither left a clip shrunk to a sliver with no affordance at
-/// all, movable and never growable. One grip keeps every state reversible.
+/// start when the end is the one off screen). Thirds of a few pixels are parts
+/// no press can choose between, and a clip shrunk to a sliver that could only
+/// be moved could never be made longer again.
 ///
 /// The one grip is **as wide as the clip and no wider**, down to the hairline a
 /// collapsed clip is drawn as ([`clip_x_range`]): a grip is a promise the press
@@ -846,16 +849,15 @@ pub fn clip_ends_on_screen(local: &View, dur: f64) -> (bool, bool) {
 /// take once the zoom has widened it, and never a plate hanging over the trace
 /// that is not the clip's.
 pub fn clip_grips(cr: Rect, ends: (bool, bool), m: &Metrics) -> (Option<Rect>, Option<Rect>) {
-    let w = m.grip_w;
     let strip = |x: f32, w: f32| Rect::new(x, cr.y, w, cr.h);
-    if cr.w < 2.0 * w {
-        let w = w.min(cr.w);
+    if cr.w < m.grip_w {
         return match ends {
-            (_, true) => (None, Some(strip(cr.x + cr.w - w, w))),
-            (true, false) => (Some(strip(cr.x, w)), None),
+            (_, true) => (None, Some(cr)),
+            (true, false) => (Some(cr), None),
             (false, false) => (None, None),
         };
     }
+    let w = m.grip_w.min(cr.w / 3.0);
     (
         ends.0.then(|| strip(cr.x, w)),
         ends.1.then(|| strip(cr.x + cr.w - w, w)),
