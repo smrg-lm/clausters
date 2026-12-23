@@ -330,6 +330,8 @@ pub struct NotesEditor {
     /// **How the views follow the playing cursor** ([`crate::follow`]): the
     /// window's own, not at all until another is chosen.
     follow: crate::follow::Follow,
+    /// Whether the window shows its overview ([`crate::overview`]).
+    overview: bool,
     /// What the window shows, once it is drawn.
     told: std::cell::RefCell<Option<Told>>,
 }
@@ -486,6 +488,7 @@ impl NotesEditor {
             display_lanes: None,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
+            overview: true,
             told: std::cell::RefCell::default(),
             sequence,
         }
@@ -726,6 +729,7 @@ impl NotesEditor {
                     let ties = self.writes_with_ties();
                     Some((verb == "write_ties") == ties)
                 }
+                crate::overview::VERB => Some(self.overview),
                 "color_voice" => Some(self.editing.color_by == ColorBy::Voice),
                 "color_staff" => Some(self.editing.color_by == ColorBy::Staff),
                 "color_part" => Some(self.editing.color_by == ColorBy::Part),
@@ -1113,6 +1117,13 @@ impl NotesEditor {
         ) {
             children.insert(0, ruler.widget());
         }
+        // **everything the roll holds**, over the two
+        if let (Some(overview), Some(children)) = (
+            self.overview_strip(),
+            window.get_mut("children").and_then(Value::as_array_mut),
+        ) {
+            children.insert(0, overview.widget());
+        }
         crate::chrome::address(&mut window, widget);
         if !self.bare {
             use crate::chrome::{self, App};
@@ -1288,8 +1299,20 @@ impl NotesEditor {
         // the ruler is over the roll and as wide, so the panels stand beside
         // the two
         let ruler = self.dialogs.ids.get(RULER).copied();
-        let work: Vec<i32> = ruler.into_iter().chain(self.widget).collect();
+        let overview = self.overview_strip().map(|o| o.id);
+        let work: Vec<i32> = overview
+            .into_iter()
+            .chain(ruler)
+            .chain(self.widget)
+            .collect();
         crate::panels::dock_work(window, &work, &panels, ids, false);
+    }
+
+    /// The window's overview: none while it is hidden, or in a window with no
+    /// chrome.
+    fn overview_strip(&self) -> Option<crate::overview::Overview> {
+        (self.overview && !self.bare)
+            .then(|| crate::overview::Overview::of(&self.dialogs.ids, self.widget?))?
     }
 
     /// What the display panel's widgets are corrected with: none while it is
@@ -2198,6 +2221,19 @@ impl Converse for NotesEditor {
             ));
             return true;
         }
+        // the overview shown, or hidden: the window's own, drawn again
+        if message.tag == crate::overview::VERB {
+            self.overview = !self.overview;
+            out.turn = Kind::Route;
+            out.restructure = true;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                None,
+                Vec::new(),
+            ));
+            return true;
+        }
         let tool = roll::tool_of_verb(&message.tag);
         let unit = crate::ruler::Unit::of_verb(&message.tag);
         let follow = crate::follow::Follow::of_verb(&message.tag);
@@ -2350,6 +2386,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.extend(display::names());
             names.extend(crate::panels::names(PANELS));
             names.push(RULER.into());
+            names.push(crate::overview::NAME.into());
             editor.dialogs.ids = request
                 .get("dialogs")
                 .and_then(Value::as_object)
@@ -2370,6 +2407,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.extend(display::names());
             names.extend(crate::panels::names(PANELS));
             names.push(RULER.into());
+            names.push(crate::overview::NAME.into());
             json!({ "dialogs": names }).to_string()
         }
         // read, and told to no window

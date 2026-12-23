@@ -747,6 +747,18 @@ code that keeps it lives.
   the view the pass left is told once, when the stop is set. It is window
   state: two windows over one take each follow their own axis, and nothing
   of it is recorded.
+- **The overview shows all there is, and its rectangle is the view.** The
+  strip over a window's ruler (over the take, in the audio editor) draws
+  everything on the time axis and a rectangle over the part the views show.
+  It holds no view of its own: a scroll, a zoom, a page turned by the follow
+  and a drag of the rectangle are one move of the window's axis, wherever
+  they are made. A press that moves it records nothing and puts no cursor.
+  It is as long as what the window holds, or as far as the view reaches where
+  that is further. Every view it is over gives it a picture, whatever the
+  view shows itself: a take shown only as a spectrogram is still its envelope
+  there. An edge of the rectangle can be held where the strip ends too,
+  beside a panel's divider. View > Overview shows it or hides it, the
+  window's own; a window with no chrome or no file has none.
 - **An edit does not zoom.** A take's first picture fits its view; a take
   that changes length under a view already drawn (a paste, a cut, an undo)
   keeps the window's length, as a drag does, and only re-clamps it

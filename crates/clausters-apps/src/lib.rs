@@ -51,6 +51,7 @@ pub mod marks;
 pub mod multitrack;
 pub mod notes;
 pub mod on_disk;
+pub mod overview;
 pub mod panels;
 pub mod parameters;
 pub mod points;

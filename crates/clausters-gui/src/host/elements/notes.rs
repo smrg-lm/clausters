@@ -1197,12 +1197,13 @@ impl Element for Notes {
             return;
         }
         let (mesh, _, theme) = d.parts();
-        let row_h = strip.h / (hi - lo + 1.0);
+        // a row of room at each edge, off the frame's outline
+        let row_h = strip.h / (hi - lo + 3.0);
         let per_unit = f64::from(strip.w) / total;
         for note in &self.notes {
             let row = Rect::new(
                 strip.x + ((self.editor.offset + note.start) * per_unit) as f32,
-                strip.y + (hi - note.pitch) * row_h,
+                strip.y + (hi - note.pitch + 1.0) * row_h,
                 ((note.dur * per_unit) as f32).max(1.0),
                 row_h.max(1.0),
             );

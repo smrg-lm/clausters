@@ -238,6 +238,12 @@ impl MultitrackEditor {
                 .unwrap_or_default();
             return (None, corrections);
         }
+        // **The overview shown, or hidden**: the window's own, drawn again
+        if self.window.map(i64::from) == Some(widget) && tag == crate::overview::VERB {
+            self.overview = !self.overview;
+            out.restructure = true;
+            return (None, Vec::new());
+        }
         // **How the views follow the playing cursor**: the window's own as
         // well, stated on the strip the host moves the views by
         if self.window.map(i64::from) == Some(widget)

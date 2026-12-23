@@ -67,12 +67,13 @@ impl Overview {
     }
 
     /// The part of the rectangle at pixel `x`, or `None` outside it. An edge
-    /// answers a slop to its outside, and inside it no more than a quarter of
-    /// the rectangle, so its middle can always be held.
+    /// answers a slop to its outside and twice that inside, where the slop of
+    /// a divider beside the strip covers the first, and inside it no more than
+    /// a quarter of the rectangle, so its middle can always be held.
     pub fn part_at(&self, x: f64, m: &Metrics) -> Option<Part> {
         let w = self.window();
         let (x, x0, x1) = (x as f32, w.x, w.x + w.w);
-        let inner = m.hit_slop.min(w.w * 0.25);
+        let inner = (m.hit_slop * 2.0).min(w.w * 0.25);
         if x < x0 - m.hit_slop || x > x1 + m.hit_slop {
             None
         } else if x < x0 + inner {

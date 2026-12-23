@@ -47,6 +47,23 @@ impl Host {
         element_with_samples(self.window_def(def_id)?.find(widget_id)?)
     }
 
+    /// **Whether an overview of the window shows widget `widget_id`**: named
+    /// by it, or in the pane it names. What such a view holds is drawn whole
+    /// into the overview, so it needs its summary whatever its own picture is.
+    pub(crate) fn has_overview(&self, def_id: i32, widget_id: i32) -> bool {
+        let Some(tree) = self.window_def(def_id) else {
+            return false;
+        };
+        tree.descendants()
+            .filter_map(|w| w.kind.as_element()?.overviews())
+            .any(|view| {
+                view == widget_id
+                    || tree
+                        .find(view)
+                        .is_some_and(|pane| pane.find(widget_id).is_some())
+            })
+    }
+
     /// The server buffer a widget's samples are in, when they are in one.
     pub(super) fn buffer_of(&self, def_id: i32, widget_id: i32) -> Option<i32> {
         self.samples_of(def_id, widget_id)?.source_buffer()

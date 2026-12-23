@@ -250,6 +250,7 @@ editor.solo_channel(0)
 editor.show_all_channels()
 editor.ruler = "samples"        # or "time", "beats"
 editor.follow = "continuous"    # or "page", "off": the views and the cursor
+editor.overview = False         # the strip with the whole take, hidden
 editor.show_panel("files")
 ```
 
@@ -263,6 +264,7 @@ await editor.soloChannel(0);
 await editor.showAllChannels();
 await editor.setRuler("samples");   // or "time", "beats"
 await editor.setFollow("continuous"); // or "page", "off": the views and the cursor
+await editor.setOverview(false);    // the strip with the whole take, hidden
 await editor.showPanel("files");
 ```
 
@@ -304,7 +306,7 @@ Beside the members every application shares
 | `show_envelope()`, `envelope`, `set_envelope(points)`, `apply_envelope()` | `showEnvelope()`, ... | the gain curve |
 | `markers`, `set_markers(markers)` | `markers()`, `setMarkers(markers)` | the take's markers, on its time ruler and its cue points |
 | `process(processes)` | `process(processes)` | Apply processes |
-| `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow` | `viewWave()`, ... | the View menu |
+| `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
 | `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |

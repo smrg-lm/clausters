@@ -107,6 +107,8 @@ pub struct Window<'a> {
     pub unit: crate::ruler::Unit,
     /// How the views follow the playing cursor, the window's choice.
     pub follow: crate::follow::Follow,
+    /// The strip over the views with the whole take ([`crate::overview`]).
+    pub overview: Option<crate::overview::Overview>,
     /// **The take's markers**, in seconds from its start: shown on the
     /// time ruler, or on the strip of the view that carries it where the
     /// window has none.
@@ -309,7 +311,11 @@ pub fn window(w: &Window<'_>) -> Value {
     if let (Some(_), Some(Value::Object(lane))) = (&lane_ruler, &mut lane) {
         crate::ruler::ValueRuler::rule(lane);
     }
-    let mut stack: Vec<Value> = [Some(picture), lane].into_iter().flatten().collect();
+    let overview = w.overview.map(crate::overview::Overview::widget);
+    let mut stack: Vec<Value> = [overview, Some(picture), lane]
+        .into_iter()
+        .flatten()
+        .collect();
     stack.extend(ruler.as_ref().map(|ruler| ruler.widget()));
     let picture = if stack.len() == 1 {
         stack.remove(0)
@@ -318,7 +324,11 @@ pub fn window(w: &Window<'_>) -> Value {
     };
     let mut children = vec![picture];
     if let Some(take_ruler) = take_ruler {
-        let mut column = vec![take_ruler.widget()];
+        // a slot beside the overview, so each ruler stands beside its view
+        let over = w
+            .overview
+            .map(|_| json!({"type": "layout", "h": crate::overview::HEIGHT}));
+        let mut column: Vec<Value> = over.into_iter().chain([take_ruler.widget()]).collect();
         // the lane's, or a slot for it where the lane has none
         if w.lane.is_some() {
             column.push(
@@ -469,6 +479,7 @@ mod tests {
             ruler: None,
             unit: crate::ruler::Unit::Time,
             follow: crate::follow::Follow::Off,
+            overview: None,
             markers: &[],
             value_rulers: (None, None),
         })
@@ -508,6 +519,7 @@ mod tests {
             markers: &[],
             unit: crate::ruler::Unit::Time,
             follow: crate::follow::Follow::Off,
+            overview: None,
             value_rulers: (Some(12), Some(13)),
         });
         let row = &def["children"][0]["children"];

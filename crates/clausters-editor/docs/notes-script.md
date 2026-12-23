@@ -297,7 +297,7 @@ Beside the members every application shares
 | `sequence`, `mode` | what the roll edits, and whether it is `"midi"` or `"notation"` |
 | `play(beat)`, `pause()`, `resume()`, `stop()`, `locate(beat)`, `playing`, `end`, `transport` | the transport, in beats |
 | `selected`, `select(events)`, `unselect()` | the notes marked |
-| `tool`, `grid`, `snap_to_grid`, `monophonic`, `channel`, `ruler`, `follow` | how a hand edits, and how the roll follows the cursor |
+| `tool`, `grid`, `snap_to_grid`, `monophonic`, `channel`, `ruler`, `follow`, `overview` | how a hand edits, how the roll follows the cursor, and the strip with everything |
 | `split()`, `join()`, `unjoin()`, `quantize()`, `stop_at_end()` | the Edit and Transport menus |
 | `step_up()`, `step_down()`, `octave_up()`, `octave_down()` | transpositions |
 | `select_pitch()`, `select_channel()`, `select_voice()`, `select_staff()` | selections by what notes share |

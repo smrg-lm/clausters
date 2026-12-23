@@ -29,6 +29,7 @@ impl MultitrackEditor {
                 GRID_RELATIVE_VERB => Some(self.grid_relative),
                 STOP_AT_END_VERB => stops_at_end,
                 LOOP_KEY => Some(self.looping),
+                crate::overview::VERB => Some(self.overview),
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
                 _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
@@ -361,6 +362,7 @@ impl MultitrackEditor {
             ruler,
             unit: self.ruler_unit,
             follow: self.follow,
+            overview: self.overview_of(widget),
             link: self.link,
             cursor: self.cursor,
             meters: &self.meters,
@@ -379,6 +381,13 @@ impl MultitrackEditor {
             headers: &self.headers,
             lanes: &lanes,
         })
+    }
+
+    /// **The window's overview**, over `widget`: none while it is hidden,
+    /// with no file open, or in a window with no chrome.
+    pub(super) fn overview_of(&self, widget: i32) -> Option<crate::overview::Overview> {
+        (self.overview && !self.bare && self.has_document())
+            .then(|| crate::overview::Overview::of(&self.dialogs.ids, widget))?
     }
 
     /// What the multitrack calls its rows, its boxes and its curves.

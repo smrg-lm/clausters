@@ -30,6 +30,28 @@ def multitrack_tempo(host, files):
     return host.open_app("multitrack", {"path": str(path)})
 
 
+def multitrack_long(host, files):
+    """Three minutes of the short multitrack's takes over nine tracks, from
+    its file: more than a window shows either way."""
+    from clausters.document import Content
+    from clausters.gui.editing import MultitrackFile
+    path = files / "multitrack/edit_multitrack.clmt"
+    held = MultitrackFile.open(str(path))
+
+    def take(source):
+        return Content.onto({"source": {"source": source, "lifetime": "session",
+                                        "generation": 0}, "start": 0.0, "duration": 2.0})
+
+    tracks = held.multitrack.tracks
+    for row, name in enumerate(["low", "mid", "high", "wind", "end"]):
+        lane = tracks.add(name).active_take_lane
+        for turn in range(6):
+            at = 16.0 + 28.0 * turn + 5.0 * row
+            lane.regions.add(at, 2.0, take(1 + (row + turn) % 4), name=f"{name} {turn + 1}")
+    held.save(str(path))
+    return host.open_app("multitrack", {"path": str(path)})
+
+
 def multitrack_new(host, files):
     """The multitrack editor with nothing in it."""
     return host.open_app("multitrack", {})

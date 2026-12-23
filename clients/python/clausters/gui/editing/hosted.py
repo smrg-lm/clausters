@@ -579,6 +579,21 @@ class HostedEditor(WindowVerbs):
         self.verb(f"follow_{mode}")
 
     @property
+    def overview(self) -> bool:
+        """**Whether the window shows its overview**: the strip over the views
+        with everything on their time axis in small and a rectangle over the
+        part they show, which a hand drags to scroll and stretches by an edge
+        to zoom. It is the View menu's Overview, the window's own and no edit,
+        on until it is turned off: ``editor.overview = False``. A window with
+        no chrome has none."""
+        return bool((self.actions.get("overview") or {}).get("checked"))
+
+    @overview.setter
+    def overview(self, on: bool) -> None:
+        if bool(on) != self.overview:
+            self.verb("overview")
+
+    @property
     def actions(self) -> dict:
         """**The window's actions as they read now**, by verb: what each
         addresses (``target``), whether it can be taken (``enabled``, and

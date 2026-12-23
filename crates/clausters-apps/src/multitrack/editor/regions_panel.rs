@@ -456,8 +456,8 @@ impl MultitrackEditor {
     /// **The window with its panels around the ruler and the tracks**: the
     /// sources on the left, the inspector, the effects and the arrangement
     /// on the right, the mixer, the routing and the links in a band along
-    /// their foot, each shown as the window says. The ruler and the
-    /// multitrack, wherever the window put them, are the dock's work.
+    /// their foot, each shown as the window says. The overview, the ruler and
+    /// the multitrack, wherever the window put them, are the dock's work.
     pub(super) fn compose_panels(&self, def: &mut Value, widget: i32, ruler: i32) {
         use crate::panels::{Edge, Panel};
         self.compose_holds(def, widget);
@@ -482,7 +482,9 @@ impl MultitrackEditor {
             Panel::band(ROUTING_PANEL, "Routing").showing(routing),
             Panel::band(LINKS_PANEL, "Links").showing(links),
         ];
-        crate::panels::dock_work(def, &[ruler, widget], &panels, &self.dialogs.ids, false);
+        let overview = self.overview_of(widget).map(|o| o.id);
+        let work: Vec<i32> = overview.into_iter().chain([ruler, widget]).collect();
+        crate::panels::dock_work(def, &work, &panels, &self.dialogs.ids, false);
     }
 
     /// **What the inspector is corrected with**, when what it shows moved.

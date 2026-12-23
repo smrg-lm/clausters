@@ -1227,6 +1227,29 @@ fn the_ruler_counts_in_the_unit_the_window_chooses() {
     );
 }
 
+/// **The overview stands over the ruler until the window hides it**, the
+/// window's own and no edit.
+#[test]
+fn the_overview_stands_over_the_ruler_until_it_is_hidden() {
+    let mut ed = editor();
+    ed.dialogs.ids = [("overview".to_string(), 50)].into();
+    let ids = |ed: &mut MultitrackEditor| {
+        let window = ed.window(40, 41);
+        let work = crate::panels::work_in(&window).unwrap()["children"].clone();
+        let work = work.as_array().unwrap().iter();
+        work.map(|c| c["id"].as_i64().unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&mut ed), [50, 41, 40]);
+    let out = ed.event(&event(39, 2, 1, "overview", vec![]), 1);
+    assert!(out.restructure, "drawn again");
+    assert!(!out.changed && out.record.is_none(), "no edit");
+    assert_eq!(ids(&mut ed), [41, 40]);
+    assert_eq!(
+        ed.actions(false, false, None)["overview"].checked,
+        Some(false)
+    );
+}
+
 /// **The views follow the playing cursor as the window chooses**: not
 /// at all at first; a follow verb is the window's, states the mode on
 /// the strip the host moves the views by, and records nothing.

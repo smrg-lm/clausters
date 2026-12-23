@@ -1488,8 +1488,11 @@ holds what is open.
   **Settled 2026-12-23:** it is an element the document places, a `field` that
   names its view (`axes.x.overviews`), and no member of the view's group: the
   view draws itself whole into it, from what it holds. It exists in the host
-  and in both clients (`overview`). Open: the applications that show it, the
-  verb that hides it, its chapter of the manual and its exploration.
+  and in both clients (`overview`). **The applications show it since
+  2026-12-23**: the multitrack, the roll and the audio editor over their
+  views (`clausters_apps::overview`), with one window verb, `overview`, that
+  hides it, a preference it starts by and its section of the manual
+  ("Zoom", in the applications' chapter). Open: its exploration.
 
 - ⬜ **Scroll bars and zoom controls on the time views** *(found
   2026-12-14)*. The `waveform`, the `spectrogram`, the roll and the

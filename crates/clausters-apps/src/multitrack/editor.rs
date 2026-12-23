@@ -608,6 +608,8 @@ pub struct MultitrackEditor {
     /// **How the views follow the playing cursor** ([`crate::follow`]): the
     /// window's own, not at all until another is chosen.
     follow: crate::follow::Follow,
+    /// Whether the window shows its overview ([`crate::overview`]).
+    overview: bool,
     /// **Whether the list of the sources is shown**, left of the tracks
     /// ([`sources_panel`]).
     sources_panel: bool,
@@ -809,6 +811,7 @@ impl MultitrackEditor {
             samples_view: WAVE,
             ruler_unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
+            overview: true,
             sources_panel: false,
             inspector_panel: false,
             effects_panel: false,
@@ -1044,6 +1047,7 @@ impl MultitrackEditor {
                 || TIMELINE_VERBS.contains(&tag)
                 || crate::ruler::Unit::of_verb(tag).is_some()
                 || crate::follow::Follow::of_verb(tag).is_some()
+                || tag == crate::overview::VERB
                 || policy::is_verb(tag)
                 || crate::track_headers::is_verb(tag)
                 || region_verbs::is_verb(tag))

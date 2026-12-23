@@ -610,7 +610,10 @@ pub(crate) trait Front {
                 });
             if texture && crate::host::disk::is_list_key(bufnum) {
                 self.place_column_texture(want, frames, channels, sample_rate);
-                continue;
+                // its overview draws the envelope, which is the summary's
+                if !self.host().has_overview(want.def_id, want.widget_id) {
+                    continue;
+                }
             }
             let Some(w) = self
                 .host_mut()

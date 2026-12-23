@@ -63,6 +63,13 @@ pub fn ruler(factory: crate::ruler::Unit, beats: bool) -> Row {
     Row::choice("ruler", "Time ruler", &units, factory.prop())
 }
 
+/// **Whether a window shows its overview** ([`crate::overview`]).
+#[must_use]
+pub fn overview() -> Row {
+    Row::switch(crate::overview::VERB, "Overview", true)
+        .helped("The strip over the views with everything on the time axis.")
+}
+
 /// The words the verb table gives a window's verb.
 fn word(verb: &str) -> &'static str {
     clausters_editing::verbs::find(clausters_editing::verbs::WINDOW, verb).map_or("", |v| v.label)
@@ -128,13 +135,14 @@ pub(crate) fn turned(verb: &str, value: &Value) -> Option<super::Applied> {
 }
 
 /// **What every application with a transport and a ruler applies alike**:
-/// the follow, the ruler and the end switch. The space bar is the host's.
+/// the follow, the ruler, the overview and the end switch. The space bar is the host's.
 pub(crate) fn transport_applied(key: &str, value: &Value) -> Option<super::Applied> {
     match key {
         "follow" => follow_applied(value),
         "ruler" => ruler_applied(value),
         "stop_at_end" => turned("stop_at_end", value),
         "snap" => turned("snap", value),
+        crate::overview::VERB => turned(crate::overview::VERB, value),
         _ => None,
     }
 }

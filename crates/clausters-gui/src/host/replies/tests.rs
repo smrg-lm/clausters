@@ -395,6 +395,49 @@ fn segments(parts: &[(&str, &str, usize, usize, usize)]) -> String {
     )
 }
 
+/// **A take shown as a spectrogram alone gives its overview an envelope**:
+/// the view asks its summary beside its columns where the window has an
+/// overview of it, by its own id or its pane's, and nowhere else.
+#[test]
+fn a_spectrogram_with_an_overview_holds_its_summary() {
+    let dir = std::env::temp_dir().join(format!("clausters-gui-whole-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let frames = 1 << 18;
+    let (path, peaks) = ramp_file(&dir, "a", frames);
+    for (overviews, held) in [(None, false), (Some(40), true), (Some(39), true)] {
+        let mut probe = Probe::default();
+        let local = Local::default();
+        probe.host.set_disk_link(Box::new(local.clone()));
+        let strip = overviews.map_or(String::new(), |view| {
+            format!(r#"{{"id":50,"type":"field","axes":{{"x":{{"overviews":{view}}}}}}},"#)
+        });
+        let def = format!(
+            r#"{{"type":"window","title":"w","children":[{strip}
+                 {{"id":39,"type":"pane","children":[
+                   {{"id":40,"type":"signal","view":"spectrogram","segments":{}}}]}}]}}"#,
+            segments(&[(&path, &peaks, 0, frames, frames)])
+        );
+        probe.host.handle_packet(
+            OscPacket::Message(OscMessage {
+                addr: GUI_DEF.into(),
+                args: vec![OscType::Int(1), OscType::String(def)],
+            }),
+            from(),
+        );
+        let query = probe
+            .fetches
+            .want(1, 40, probe.list_key())
+            .expect("a query");
+        probe.to_server(query);
+        probe.pump(&local);
+        probe.drawn(760.0);
+        probe.pump(&local);
+        assert_eq!(probe.textures.len(), 1, "its columns either way");
+        assert_eq!(probe.picture().is_some(), held, "overview of {overviews:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// **A list of segments over files is drawn the way a buffer is, with no
 /// server**: its key's questions go to the host's own answerer, the view asks
 /// its summary at the level it is drawn at and gets it whole, and an edit's

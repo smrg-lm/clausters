@@ -43,6 +43,7 @@ pub fn sections() -> Vec<Section> {
                 Row::switch("rms", "RMS level in the waveform", true)
                     .helped("The level the signal held, drawn inside its peaks."),
                 preferences::ruler(Unit::Time, false),
+                preferences::overview(),
             ],
         ),
         Section::new("spectrogram", "Spectrogram", spectrogram),
@@ -89,6 +90,7 @@ impl AudioEditor {
         if let Some(unit) = Unit::named(&chosen.word(AUDIO, "ruler")) {
             self.window_state.ruler_unit = unit;
         }
+        self.window_state.overview = chosen.on(AUDIO, crate::overview::VERB);
         if let Some(follow) = Follow::named(&chosen.word(AUDIO, "follow")) {
             self.window_state.follow = follow;
         }

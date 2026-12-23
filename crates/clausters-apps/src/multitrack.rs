@@ -128,6 +128,9 @@ pub struct Window<'a> {
     pub unit: crate::ruler::Unit,
     /// How the views follow the playing cursor, the window's choice.
     pub follow: crate::follow::Follow,
+    /// The strip over the ruler with the whole multitrack
+    /// ([`crate::overview`]).
+    pub overview: Option<crate::overview::Overview>,
     /// The navigation group the multitrack and its ruler share, when the caller names
     /// one.
     pub link: Option<i64>,
@@ -223,7 +226,11 @@ pub fn window(w: &Window<'_>) -> Value {
     multitrack.extend(chrome::item_menus(App::Multitrack));
     // the window over the tracks, kept in the multitrack's file
     crate::chrome::remember(&mut multitrack, "tracks", crate::chrome::Kept::Document);
-    let mut children = vec![ruler(w), Value::Object(multitrack)];
+    let overview = w.overview.map(crate::overview::Overview::widget);
+    let mut children: Vec<Value> = overview
+        .into_iter()
+        .chain([ruler(w), Value::Object(multitrack)])
+        .collect();
     let ids = match w.transport {
         Transport::Absent => None,
         Transport::Unnumbered => Some(None),
@@ -497,6 +504,7 @@ mod tests {
             ruler: 8,
             unit: crate::ruler::Unit::Beats,
             follow: crate::follow::Follow::Off,
+            overview: None,
             link: None,
             cursor,
             meters: &meters,

@@ -355,6 +355,8 @@ pub const WINDOW: &[Verb] = &[
     choice("follow", "follow_off", &[], "No following"),
     choice("follow", "follow_page", &[], "A page at a time"),
     choice("follow", "follow_continuous", &[], "Continuously"),
+    // the strip with everything on the time axis, the window's own
+    toggle("overview", &[], "Overview"),
 ];
 
 /// The audio window's key scope.

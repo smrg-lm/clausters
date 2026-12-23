@@ -649,6 +649,22 @@ export abstract class HostedEditor {
         return this.verb(`follow_${mode}`).then(() => undefined);
     }
 
+    /**
+     * **Whether the window shows its overview**: the strip over the views with
+     * everything on their time axis in small and a rectangle over the part
+     * they show, which a hand drags to scroll and stretches by an edge to
+     * zoom. It is the View menu's Overview, the window's own and no edit, on
+     * until it is turned off. A window with no chrome has none.
+     */
+    async overview(): Promise<boolean> {
+        return Boolean((await this.actions()).overview?.checked);
+    }
+
+    /** Sets whether the window shows its overview: no edit. */
+    async setOverview(on: boolean): Promise<void> {
+        if (Boolean(on) !== (await this.overview())) await this.verb("overview");
+    }
+
     /** Nothing to bring in step: what a page changes is the window's already, and every window over it is redrawn when it does. */
     adopt(): void {}
 

@@ -247,6 +247,21 @@ its label instead, and what is chosen there is every one's.
 Zoom to the selection) the time selected. The wheel over the view zooms the
 time around the pointer, and `Shift` with a drag pans it.
 
+**The overview**, the strip over the views of the multitrack, the roll and the
+audio editor, shows everything there is from the start to the end, in small: a
+sound's outline, the multitrack's boxes with a row for each track, the roll's
+notes. The rectangle on it is the part the views show, and it is held:
+
+- drag its middle to scroll, and either edge to zoom, the other edge staying
+  where it is;
+- press anywhere else on the strip to go there, and keep dragging to go on;
+- turn the wheel over it to zoom around the middle of what is shown, and with
+  `Shift` to scroll.
+
+None of it moves a cursor or changes the document. **View → Overview** hides
+the strip and shows it again, and **Preferences** says whether windows open
+with it.
+
 **The menu over what a view holds.** The secondary button opens what can be
 done to what is under it, held as a click holds it:
 
@@ -268,8 +283,8 @@ takes back the last edit, whichever window made it.
 
 What changes the document is in the history: a cut, a paste, a note moved, a
 point of a curve. What changes only the view is not: the zoom, the scroll, a
-panel shown, the selection, the ruler's unit, how the views follow the
-cursor, the snap switch. While a text
+panel shown, the overview, the selection, the ruler's unit, how the views
+follow the cursor, the snap switch. While a text
 field has the keyboard, `Ctrl+Z` undoes the typing in the field and not the
 document.
 
@@ -313,9 +328,9 @@ something as it opens a window gets it.
 
 | Application | Sections and what they hold |
 |---|---|
-| Audio editor | *Playback*: the space bar, following the playing cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit. *Spectrogram*: every setting of the spectrogram's panel |
-| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid. *Display*: how boxes of samples are drawn, the time ruler's unit |
-| Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit and every setting of the display panel |
+| Audio editor | *Playback*: the space bar, following the playing cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit, the overview. *Spectrogram*: every setting of the spectrogram's panel |
+| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview |
+| Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview and every setting of the display panel |
 | Score editor | *Playback*: the space bar, stopping at the end of the contents. *Display*: pages or one continuous system |
 
 **The space bar** plays or stops (the default), or plays or pauses. In every

@@ -388,6 +388,7 @@ editor.grid = 1.0               # a beat
 editor.snap_to_grid = True
 editor.ruler = "time"           # or "beats", "samples"
 editor.follow = "page"          # or "continuous", "off": the views and the cursor
+editor.overview = False         # the strip with the whole multitrack, hidden
 editor.view_spectrogram()       # boxes of samples as spectrograms
 editor.compact_tracks()         # every track in the window
 ```
@@ -397,6 +398,7 @@ await editor.setGrid(1.0);      // a beat
 await editor.setSnapToGrid(true);
 await editor.setRuler("time");  // or "beats", "samples"
 await editor.setFollow("page"); // or "continuous", "off": the views and the cursor
+await editor.setOverview(false); // the strip with the whole multitrack, hidden
 await editor.viewSpectrogram(); // boxes of samples as spectrograms
 await editor.compactTracks();   // every track in the window
 ```
@@ -718,7 +720,7 @@ Beside the members every application shares
 | `paste_attributes`, `propagate`, `replace_source` | `pasteAttributes`, ... | the Region menu: from one box to others |
 | `group`, `ungroup`, `regroup`, `link`, `unique`, `timebase` | the same | the Region menu: relations, and the timebase |
 | `nudge_value` | `nudgeValue()`, `setNudgeValue(seconds)` | how far a nudge and a slip move |
-| `grid`, `snap_to_grid`, `ruler`, `follow` | `grid()`, `setGrid`, ... | the grid, in beats, the ruler, and how the views follow the cursor |
+| `grid`, `snap_to_grid`, `ruler`, `follow`, `overview` | `grid()`, `setGrid`, ... | the grid, in beats, the ruler, how the views follow the cursor, and the strip with everything |
 | `import_audio(paths, ...)`, `import_midi(paths, ...)` | `importAudio`, `importMidi` | File → Import |
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |

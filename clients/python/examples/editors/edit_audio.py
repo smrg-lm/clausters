@@ -56,6 +56,9 @@ views, beside the meter: a drag on one pans that view's vertical and the
 wheel zooms it. The **meter** beside them reads its level while it plays and
 falls when it stops, and neither a play nor a stop clicks: the editor sounds the take on its
 own engine, whose output fades in and out with the transport.
+The **overview** over the views is the whole take: drag its rectangle to
+scroll and an edge of it to zoom, or press where you want to go; View >
+Overview (``editor.overview = False``) hides it.
 **Wheel** to zoom in until each sample is a disc, then **Alt+drag**
 to draw. **Ctrl+Z** and **Ctrl+Shift+Z** walk the history. Every one of
 these is also in the **menu bar** -- File, Edit, View, Transport, Help, each

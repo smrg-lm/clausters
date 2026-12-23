@@ -42,6 +42,7 @@ pub fn sections() -> Vec<Section> {
                     WAVE,
                 ),
                 preferences::ruler(Unit::Beats, true),
+                preferences::overview(),
             ]
             .into_iter()
             .chain(CONTROLS.iter().map(|(name, verb, label)| {
@@ -104,6 +105,7 @@ impl MultitrackEditor {
         if let Some(unit) = Unit::named(&chosen.word(MULTITRACK, "ruler")) {
             self.ruler_unit = unit;
         }
+        self.overview = chosen.on(MULTITRACK, crate::overview::VERB);
         if let Some(follow) = Follow::named(&chosen.word(MULTITRACK, "follow")) {
             self.follow = follow;
         }

@@ -27,6 +27,10 @@ What to do in the window:
   is also zoomed by dragging its header's **bottom edge**; a curve row has no
   edge to pull, which is what the wheel is for. A plain wheel is still the time
   axis'.
+- **Reach a long multitrack**: the **overview** over the ruler shows every box
+  from the start to the end, a row for each track. Drag its rectangle to scroll
+  and an edge of it to zoom, or press where you want to go; View > Overview
+  (``editor.overview = False``) hides it.
 - **`A` in a track's header** shows and hides that track's **automation rows** --
   and on a track that has none, the first press **makes** one: a `gain` curve,
   flat at unity across the multitrack, heard like any other. The same shape the

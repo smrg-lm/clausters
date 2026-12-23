@@ -718,6 +718,18 @@ impl Converse for AudioEditor {
             ));
             return true;
         }
+        if message.tag == crate::overview::VERB {
+            out.turn = Kind::Route;
+            self.window_state.overview = !self.window_state.overview;
+            out.restructure = true;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                None,
+                Vec::new(),
+            ));
+            return true;
+        }
         if let Some(unit) = crate::ruler::Unit::of_verb(&message.tag) {
             out.turn = Kind::Route;
             let reason = if unit == crate::ruler::Unit::Beats {
@@ -867,6 +879,7 @@ fn is_window_s(verb: &str) -> bool {
         "ruler_beats",
         "ruler_time",
         "ruler_samples",
+        crate::overview::VERB,
         crate::preferences::SETTINGS_DEFAULT,
     ];
     crate::chrome::NEEDS_NO_FILE.contains(&verb)
@@ -1076,6 +1089,8 @@ struct AudioWindowState {
     /// **How the views follow the playing cursor** ([`crate::follow`]): the
     /// window's own, not at all until another is chosen.
     follow: crate::follow::Follow,
+    /// Whether the window shows its overview ([`crate::overview`]).
+    overview: bool,
     /// **The value rulers on the right of the views**, the take's and the
     /// spectrogram lane's, when the caller numbered them.
     value_rulers: (Option<i32>, Option<i32>),
@@ -1211,6 +1226,7 @@ impl AudioEditor {
                 ruler: None,
                 ruler_unit: crate::ruler::Unit::Time,
                 follow: crate::follow::Follow::Off,
+                overview: true,
                 value_rulers: (None, None),
                 title: "Audio".into(),
                 size: (1000, 520),
@@ -1866,6 +1882,7 @@ impl AudioEditor {
             ruler: self.window_state.ruler,
             unit: self.window_state.ruler_unit,
             follow: self.window_state.follow,
+            overview: self.overview(),
             markers: &self.file.contents.markers,
             value_rulers: self.window_state.value_rulers,
         });
@@ -1876,6 +1893,15 @@ impl AudioEditor {
             root.insert("ask_close".into(), json!(crate::closing::window_asks(self)));
         }
         tree
+    }
+
+    /// **The window's overview**, over the pane or the picture: none while it
+    /// is hidden, with no file open, or in a window with no chrome.
+    fn overview(&self) -> Option<crate::overview::Overview> {
+        let state = &self.window_state;
+        let view = state.pane.or(state.widget)?;
+        (state.overview && !state.bare && self.open_files.open)
+            .then(|| crate::overview::Overview::of(&state.dialogs.ids, view))?
     }
 
     /// **The panels around the take**: the file list and its inspector on
@@ -2452,6 +2478,50 @@ mod layer_tests {
         assert_eq!(cursor(&mut editor), 0.0, "a take opens at its start");
         call(&mut editor, json!({"verb":"locate","at":0.4}));
         assert_eq!(cursor(&mut editor), 400.0);
+    }
+
+    /// **The overview stands over the views until the window hides it**: it
+    /// shows the pane, the rulers beside it keep their rows, and a window
+    /// with no chrome has none.
+    #[test]
+    fn the_overview_stands_over_the_take_until_it_is_hidden() {
+        let mut editor =
+            new_json(r#"{"path":"/in/take1.wav","workspace":"/work","frames":1000,"window":90}"#)
+                .unwrap();
+        let tree = |editor: &mut AudioEditor| {
+            call(
+                editor,
+                json!({"verb":"window","widget":17,"pane":18,"ruler":21,"valueRuler":22,
+                    "dialogs":{"overview":50}}),
+            )
+        };
+        let named = |tree: &Value| tree.to_string().matches("\"overviews\":18").count();
+        let shown = tree(&mut editor);
+        assert_eq!(named(&shown), 1);
+        let column = &crate::panels::work_in(&shown).unwrap()["children"];
+        assert_eq!(column[0]["id"], 50, "over the pane: {column}");
+        let slot = json!({"type": "layout", "h": crate::overview::HEIGHT}).to_string();
+        assert!(shown.to_string().contains(&slot), "the rulers' slot");
+        let verb = Event {
+            addr: "/gui_event".into(),
+            args: vec![json!(90), json!(7), json!(0), json!("overview")],
+        };
+        assert_eq!(
+            editor.actions(0, Default::default(), false, false, false, false)["overview"].checked,
+            Some(true)
+        );
+        let out = editor.event(&verb, 1);
+        assert!(out.restructure && out.record.is_none(), "no edit");
+        assert_eq!(
+            editor.actions(0, Default::default(), false, false, false, false)["overview"].checked,
+            Some(false)
+        );
+        let hidden = tree(&mut editor);
+        assert_eq!(named(&hidden), 0);
+        assert!(!hidden.to_string().contains(&slot));
+        editor.event(&verb, 1);
+        editor.window_state.bare = true;
+        assert_eq!(named(&tree(&mut editor)), 0, "no chrome, no overview");
     }
 
     /// **A take's views follow the playing cursor as the window chooses**:

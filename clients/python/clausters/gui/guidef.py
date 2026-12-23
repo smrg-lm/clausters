@@ -257,6 +257,7 @@ __all__ = [
     "knob",
     "slider",
     "number",
+    "overview",
     "button",
     "toggle",
     "text",

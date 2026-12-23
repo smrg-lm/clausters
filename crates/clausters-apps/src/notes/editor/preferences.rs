@@ -44,9 +44,13 @@ pub fn sections() -> Vec<Section> {
         ),
         section(
             titles::DISPLAY,
-            std::iter::once(preferences::ruler(Unit::Beats, true))
-                .chain(display)
-                .collect(),
+            [
+                preferences::ruler(Unit::Beats, true),
+                preferences::overview(),
+            ]
+            .into_iter()
+            .chain(display)
+            .collect(),
         ),
     ]
 }
@@ -88,6 +92,7 @@ impl NotesEditor {
         if let Some(unit) = Unit::named(&chosen.word(NOTES, "ruler")) {
             self.ruler_unit = unit;
         }
+        self.overview = chosen.on(NOTES, crate::overview::VERB);
         if let Some(follow) = Follow::named(&chosen.word(NOTES, "follow")) {
             self.follow = follow;
         }

@@ -85,6 +85,7 @@ The verdict is one of three:
 | `window` | `follow_off` | `AudioEditor.follow` `MultitrackEditor.follow` `NotesEditor.follow` | `AudioEditor.follow` `MultitrackEditor.follow` `NotesEditor.follow` | **api** — `follow = "off"`; on the web `setFollow("off")` |
 | `window` | `follow_page` | `AudioEditor.follow` `MultitrackEditor.follow` `NotesEditor.follow` | `AudioEditor.follow` `MultitrackEditor.follow` `NotesEditor.follow` | **api** — `follow = "page"`; on the web `setFollow("page")` |
 | `window` | `follow_continuous` | `AudioEditor.follow` `MultitrackEditor.follow` `NotesEditor.follow` | `AudioEditor.follow` `MultitrackEditor.follow` `NotesEditor.follow` | **api** — `follow = "continuous"`; on the web `setFollow("continuous")` |
+| `window` | `overview` | `HostedEditor.overview` | `HostedEditor.overview` | **api** — a switch of the multitrack, the roll and the audio editor: `overview = False`; on the web `setOverview(false)` |
 | `window` | `theme_light` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_light")` makes it |
 | `window` | `theme_dark` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_dark")` makes it |
 | `window` | `theme_system` | — | — | **n/a** — the host's look, a choice of the reader's for every window rather than an act on what the window holds; `verb("theme_system")` makes it |

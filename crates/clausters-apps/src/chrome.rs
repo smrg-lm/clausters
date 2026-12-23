@@ -791,6 +791,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     ];
     // how the views follow the playing cursor over that ruler
     view.push(follow_menu(app));
+    view.push(entry(app, crate::overview::VERB));
     if app == App::Audio {
         view.extend([
             sep(),
