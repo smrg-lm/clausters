@@ -350,7 +350,35 @@ impl Node {
             .and_then(|g| g.panes.iter().copied().find(|&p| p != pane))
             .ok_or("a pane alone in its group cannot be split off it")?;
         self.remove(pane);
-        let mut path = self.group_of(anchor).ok_or("the group went")?;
+        let path = self.group_of(anchor).ok_or("the group went")?;
+        self.put_beside(pane, side, path);
+        Ok(())
+    }
+
+    /// **Puts `pane` on `side` of the part that holds every one of `of`**, a
+    /// column or a row of them whole, as [`split`](Self::split) puts it beside
+    /// one group.
+    pub fn split_across(&mut self, pane: i32, side: Side, of: &[i32]) -> Result<(), String> {
+        self.group_of(pane)
+            .ok_or_else(|| format!("no pane {pane}"))?;
+        if !self.panes().iter().any(|p| *p != pane && of.contains(p)) {
+            return Err("nothing to stand beside".into());
+        }
+        self.remove(pane);
+        let path = of
+            .iter()
+            .filter_map(|&p| self.group_of(p))
+            .reduce(|a, b| {
+                let same = a.iter().zip(&b).take_while(|(a, b)| a == b).count();
+                a[..same].to_vec()
+            })
+            .unwrap_or_default();
+        self.put_beside(pane, side, path);
+        Ok(())
+    }
+
+    /// Puts `pane`, held nowhere, on `side` of the part at `path`.
+    fn put_beside(&mut self, pane: i32, side: Side, mut path: Path) {
         let new = Node::Tabs(Group::of(pane));
         let parent_row = path.split_last().and_then(|(_, up)| match self.at(up) {
             Some(Node::Split { row, .. }) => Some(*row),
@@ -377,7 +405,6 @@ impl Node {
             };
         }
         self.normalize();
-        Ok(())
     }
 
     /// The shares of the split at `path`, when there is one there.

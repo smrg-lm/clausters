@@ -1420,3 +1420,73 @@ fn an_open_panel_keeps_a_least_height() {
     // short of room for every least, what there is is shared evenly
     assert_eq!(heights(92, [0.9, 0.05, 0.05]), [30, 30, 30]);
 }
+
+/// **A panel keeps the length a hand gave it while another comes and goes**:
+/// the room a panel leaves goes to the work, and it takes it back from
+/// there, whatever panel stands between the two; in a column with no work in
+/// it the others share the room and give it back.
+#[test]
+fn a_panel_keeps_its_length_as_another_is_hidden_and_shown() {
+    use super::within::{Kind, Leaf};
+    let leaf = |key, side| Leaf {
+        key,
+        name: None,
+        look: PaneLook::default(),
+        shown: true,
+        kind: Kind::Beside,
+        side,
+        length: Some(200.0),
+        content: None,
+        folded: false,
+    };
+    let mut d = Dock::within(metrics(2.0));
+    let (work, files, one, two, low) = (1, 2, 3, 4, 5);
+    d.seed(vec![
+        leaf(work, Side::Left),
+        leaf(files, Side::Left),
+        leaf(one, Side::Right),
+        leaf(two, Side::Right),
+        leaf(low, Side::Bottom),
+    ]);
+    let area = PaneRect {
+        x: 0,
+        y: 0,
+        w: 1200,
+        h: 800,
+    };
+    d.fit(area, metrics(2.0));
+    // a hand makes the files' panel longer
+    let divider = d.dividers.iter().find(|p| p.row).expect("one").clone();
+    d.tree.set_shares(&divider.split, &{
+        let mut shares = d.tree.shares(&divider.split).unwrap();
+        shares[0] += 0.05;
+        shares[1] -= 0.05;
+        shares
+    });
+    d.arrange();
+    let size = |d: &Dock, pane: i32| {
+        let path = d.group_path(pane).expect("shown");
+        let g = d.groups().iter().find(|g| g.path == path).unwrap();
+        (g.whole.w, g.whole.h)
+    };
+    let near = |a: (u32, u32), b: (u32, u32)| a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2;
+    let all = [work, files, one, two, low];
+    let was = all.map(|p| size(&d, p));
+    for hidden in [one, two, low, files] {
+        for _ in 0..4 {
+            assert!(d.hide_leaf(hidden));
+            // the work's column takes the room, and no other panel's
+            for (&p, was) in all.iter().zip(was) {
+                if ![hidden, work, low].contains(&p) {
+                    let now = size(&d, p).0;
+                    assert!(now.abs_diff(was.0) <= 2, "{p} without {hidden}");
+                }
+            }
+            assert!(d.show_leaf(hidden));
+        }
+        for (&p, was) in all.iter().zip(was) {
+            let now = size(&d, p);
+            assert!(near(now, was), "{p} after {hidden}: {was:?} -> {now:?}");
+        }
+    }
+}

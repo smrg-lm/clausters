@@ -14368,3 +14368,20 @@ module of its own.
   **Fixed 2026-12-23:** a path typed is decided by the listing of its folder,
   for an open as for a save (`reach` and `decide`): a folder is gone into and
   its name spent, a folder that cannot be listed says why in the dialog.
+
+- ✅ **A panel resized by hand grows each time another is hidden**
+  *(2026-12-23, exploring the applications without a screen)*. In the audio
+  editor, with the Files panel resized once, each showing and hiding of a
+  panel on the right leaves it wider (242, 322, 430 pixels) and the take
+  narrower. Steps (scene `audio`): `drag 262 200 282 200`, then Process > Gain
+  Envelope several times. Cause: `hide_leaf` (`src/host/dock/within.rs:257`)
+  shares the room freed among every part and `restore_share` (417) takes it
+  back from the neighbor alone. A programming error, against
+  `docs/app-behavior.md` ("A panel keeps the width it is given"). Missing
+  test: `src/host/dock/tests.rs`, a panel resized by hand keeps its length
+  through several hides and shows of another.
+  **Fixed 2026-12-23:** what hiding gives, showing takes back (`give_share` and
+  `take_share`, `src/host/dock/within.rs`): the work's where the work is in the
+  split, else every other part's in proportion. The test found one more: a
+  panel that stood beside a column came back beside one panel of it, and it now
+  stands beside the column whole (`split_across`).

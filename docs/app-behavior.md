@@ -243,6 +243,11 @@ code that keeps it lives.
   editor's palettes stood more than twice their width, every cell as wide
   as the widest word of any palette, because a column took its children's
   wanted width as the least it could be.)*
+  Hiding another panel changes no panel's width: the room it leaves is the
+  work's, and it is taken back from the work when the panel is shown again,
+  which stands where it stood, beside the whole column it was beside. *(Found
+  2026-12-23: the room was shared among every panel and taken back from one,
+  so the audio editor's file list grew at each turn.)*
 - **A column of panels shares its height among its open ones**, so an
   application opens with no more of them open than its window shows whole:
   the score editor opens its first palette and the others folded, and a

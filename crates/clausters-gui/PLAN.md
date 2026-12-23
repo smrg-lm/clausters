@@ -1577,18 +1577,6 @@ finished work, where a pending item reads as done.
   there; and how a sequence says that a note was left loose by hand, so that
   the page made from it again does not group it.
 
-- ⬜ **A panel resized by hand grows each time another is hidden**
-  *(2026-12-23, exploring the applications without a screen)*. In the audio
-  editor, with the Files panel resized once, each showing and hiding of a
-  panel on the right leaves it wider (242, 322, 430 pixels) and the take
-  narrower. Steps (scene `audio`): `drag 262 200 282 200`, then Process > Gain
-  Envelope several times. Cause: `hide_leaf` (`src/host/dock/within.rs:257`)
-  shares the room freed among every part and `restore_share` (417) takes it
-  back from the neighbor alone. A programming error, against
-  `docs/app-behavior.md` ("A panel keeps the width it is given"). Missing
-  test: `src/host/dock/tests.rs`, a panel resized by hand keeps its length
-  through several hides and shows of another.
-
 - ⬜ **A track brought back by an undo has lost its height** *(2026-12-23,
   exploring the applications without a screen)*. Made shorter, deleted and
   undone, it comes back at the default height. Steps (scene `multitrack`):

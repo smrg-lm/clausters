@@ -84,11 +84,14 @@ pub(crate) fn band_index(path: &[usize]) -> Option<usize> {
 }
 
 /// **Where a hidden panel stood**, to stand there again: among the tabs of
-/// `with`, or on a side of `beside`, with the share it had there.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// `with`, or on a side of `beside`, with the share it had there. `across` is
+/// every panel of the part it stood beside, which may be a column of them: it
+/// stands beside them all again.
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Stood {
     with: Option<i32>,
     beside: Option<(i32, Side)>,
+    across: Vec<i32>,
     share: f32,
 }
 
@@ -119,6 +122,26 @@ pub(crate) struct Within {
     /// Whether the last open panel of a column folds too
     /// (`dock_fold_last`), the room under the bars left empty.
     pub fold_last: bool,
+}
+
+/// **Part `own` made `share` long**, the difference going to part `with`, or
+/// to every other in proportion with none: each keeps a tenth at least.
+fn exchange(shares: &mut [f32], own: usize, with: Option<usize>, share: f32) {
+    let other = |i: usize| with.map_or(i != own, |w| i == w);
+    let theirs: f32 = (0..shares.len())
+        .filter(|&i| other(i))
+        .map(|i| shares[i])
+        .sum();
+    let pair = theirs + shares[own];
+    if theirs <= 0.0 {
+        return;
+    }
+    let share = share.min(pair * 0.9);
+    let scale = (pair - share) / theirs;
+    for i in (0..shares.len()).filter(|&i| other(i)) {
+        shares[i] *= scale;
+    }
+    shares[own] = share;
 }
 
 impl Dock {
@@ -267,6 +290,7 @@ impl Dock {
                 Stood {
                     with,
                     beside: None,
+                    across: Vec::new(),
                     share: 1.0,
                 },
             );
@@ -277,6 +301,7 @@ impl Dock {
         if let Some(stood) = self.stood_of(key) {
             self.within.stood.insert(key, stood);
         }
+        self.give_share(key);
         if self.tree.remove(key) {
             self.arrange();
         }
@@ -299,6 +324,7 @@ impl Dock {
         let alone = Stood {
             with,
             beside: None,
+            across: Vec::new(),
             share: 1.0,
         };
         let Some((&own, parent)) = path.split_last() else {
@@ -314,14 +340,21 @@ impl Dock {
             (Side::Top, Side::Bottom)
         };
         let prev = own.checked_sub(1).and_then(|i| parts.get(i));
-        let beside = match (parts.get(own + 1), prev) {
-            (Some((_, next)), _) => next.panes().first().map(|&p| (p, before)),
-            (None, Some((_, prev))) => prev.panes().last().map(|&p| (p, after)),
-            _ => None,
+        let (beside, across) = match (parts.get(own + 1), prev) {
+            (Some((_, next)), _) => {
+                let panes = next.panes();
+                (panes.first().map(|&p| (p, before)), panes)
+            }
+            (None, Some((_, prev))) => {
+                let panes = prev.panes();
+                (panes.last().map(|&p| (p, after)), panes)
+            }
+            _ => (None, Vec::new()),
         };
         Some(Stood {
             with,
             beside,
+            across,
             share,
         })
     }
@@ -382,13 +415,14 @@ impl Dock {
                 with: Some(with), ..
             }) if here.contains(&with) => self.tree.join(key, with, None).is_ok(),
             Some(Stood {
-                beside: Some((of, side)),
+                beside: Some((_, side)),
+                across,
                 share,
                 ..
-            }) if here.contains(&of) => {
-                let ok = self.tree.split(key, side, of).is_ok();
+            }) => {
+                let ok = self.tree.split_across(key, side, &across).is_ok();
                 if ok {
-                    self.restore_share(key, of, share);
+                    self.take_share(key, &across, share);
                 }
                 ok
             }
@@ -402,6 +436,7 @@ impl Dock {
             let stood = self.within.stood.entry(mate).or_insert(Stood {
                 with: None,
                 beside: None,
+                across: Vec::new(),
                 share: 1.0,
             });
             if stood.with.is_none_or(|w| hidden.contains(&w)) {
@@ -412,26 +447,60 @@ impl Dock {
         true
     }
 
-    /// The part holding `key` takes `share` of its split again, from the
-    /// part holding `of` beside it.
-    fn restore_share(&mut self, key: i32, of: i32, share: f32) {
-        let (Some(a), Some(b)) = (self.tree.group_of(key), self.tree.group_of(of)) else {
-            return;
-        };
-        let Some((&i, parent)) = a.split_last() else {
-            return;
-        };
-        if b.len() <= parent.len() || b[..parent.len()] != *parent {
-            return;
+    /// The split holding `key` alone in a part of it: its path, the part's
+    /// place and the part the work is in, where that is another.
+    fn part_of(&self, key: i32) -> Option<(super::Path, usize, Option<usize>)> {
+        let path = self.tree.group_of(key)?;
+        if self.tree.group(&path)?.panes.len() != 1 {
+            return None;
         }
-        let j = b[parent.len()];
-        let Some(mut shares) = self.tree.shares(parent) else {
+        let (&own, parent) = path.split_last()?;
+        let work = self
+            .work()
+            .and_then(|w| self.tree.group_of(w))
+            .filter(|w| w.starts_with(parent))
+            .and_then(|w| w.get(parent.len()).copied())
+            .filter(|&w| w != own);
+        Some((parent.to_vec(), own, work))
+    }
+
+    /// **The share the part holding `key` alone has, given up** before it
+    /// goes: to the work where the work is in the same split, so that the
+    /// other panels stay as long as they are, else to the other parts in
+    /// proportion. [`take_share`](Self::take_share) takes it back.
+    fn give_share(&mut self, key: i32) {
+        let Some((parent, own, work)) = self.part_of(key) else {
             return;
         };
-        let pair = shares[i] + shares[j];
-        shares[i] = share.min(pair * 0.9);
-        shares[j] = pair - shares[i];
-        self.tree.set_shares(parent, &shares);
+        if let Some(mut shares) = self.tree.shares(&parent) {
+            exchange(&mut shares, own, work, 0.0);
+            self.tree.set_shares(&parent, &shares);
+        }
+    }
+
+    /// The part holding `key`, just split off the one holding `of`, takes
+    /// `share` of its split again, from who [`give_share`](Self::give_share)
+    /// gave it to.
+    fn take_share(&mut self, key: i32, of: &[i32], share: f32) {
+        let (Some((parent, own, work)), Some(from)) = (
+            self.part_of(key),
+            of.iter().find_map(|&p| self.tree.group_of(p)),
+        ) else {
+            return;
+        };
+        let Some(mut shares) = self.tree.shares(&parent) else {
+            return;
+        };
+        // what the split took from the part beside it is that part's
+        if let Some(beside) = from
+            .starts_with(&parent)
+            .then(|| from[parent.len()])
+            .filter(|&at| at != own)
+        {
+            shares[beside] += std::mem::take(&mut shares[own]);
+        }
+        exchange(&mut shares, own, work, share);
+        self.tree.set_shares(&parent, &shares);
     }
 
     /// **The leaves as the window's tree says they are now**: each shown or
@@ -500,6 +569,7 @@ impl Dock {
                         Stood {
                             with,
                             beside,
+                            across: s.across.iter().filter_map(|&p| to(p)).collect(),
                             share: s.share,
                         },
                     );
