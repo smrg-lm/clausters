@@ -228,6 +228,10 @@ impl Seen {
         moved: &[GroupKey],
         held: &[i32],
     ) -> (Vec<i32>, Vec<Rect>) {
+        let marked: Vec<i32> = inputs
+            .damage
+            .map(|d| d.widgets().iter().chain(d.held()).copied().collect())
+            .unwrap_or_default();
         let mut out = Vec::new();
         if self.focused != before.focused || self.ring != before.ring {
             out.extend(
@@ -276,6 +280,26 @@ impl Seen {
             let Some(id) = p.widget.id else {
                 continue;
             };
+            // **An overview reads the view it names**: its window, moved by a
+            // scroll too, whose rectangle is on it, and what it holds
+            if let Some(shows) = p.widget.kind.as_element().and_then(|el| el.overviews()) {
+                let view = placed.iter().position(|q| q.widget.id == Some(shows));
+                let of_view = |q: &layout::Placed| q.widget.id.is_some_and(|q| marked.contains(&q));
+                let held = view.is_some_and(|v| {
+                    of_view(&placed[v]) || placed.iter().any(|q| q.parent == Some(v) && of_view(q))
+                });
+                let key = view
+                    .and_then(|v| placed[v].widget.kind.editor())
+                    .map(|e| group_key(shows, e.link));
+                let window = |seen: &Self| {
+                    let group = seen.groups.get(key.as_ref()?)?;
+                    Some((group.0.nav, group.0.total))
+                };
+                if held || window(self) != window(before) {
+                    out.push(id);
+                }
+                continue;
+            }
             let editor = p.widget.kind.editor();
             let key = editor.map(|e| group_key(id, e.link));
             let group = key.as_ref().map_or(Change::Same, change);

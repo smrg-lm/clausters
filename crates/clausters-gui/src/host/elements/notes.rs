@@ -1186,6 +1186,30 @@ impl Element for Notes {
 
     /// **The playhead**: the one line of a roll a clock moves, down the grid
     /// at where the music is.
+    /// Every note at its time, over the range of pitches they span.
+    fn draw_whole(&self, d: &mut Draw, strip: Rect, total: f64) {
+        let pitches = || self.notes.iter().map(|n| n.pitch);
+        let (lo, hi) = (
+            pitches().fold(f32::INFINITY, f32::min),
+            pitches().fold(f32::NEG_INFINITY, f32::max),
+        );
+        if total <= 0.0 || lo > hi {
+            return;
+        }
+        let (mesh, _, theme) = d.parts();
+        let row_h = strip.h / (hi - lo + 1.0);
+        let per_unit = f64::from(strip.w) / total;
+        for note in &self.notes {
+            let row = Rect::new(
+                strip.x + ((self.editor.offset + note.start) * per_unit) as f32,
+                strip.y + (hi - note.pitch) * row_h,
+                ((note.dur * per_unit) as f32).max(1.0),
+                row_h.max(1.0),
+            );
+            mesh.rect(row.intersect(strip), theme.note_fill);
+        }
+    }
+
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
         let Some(pos) = ctx.time.and_then(|time| time.head) else {
             return;

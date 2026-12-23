@@ -4456,6 +4456,44 @@ export function valueruler(
 }
 
 /**
+ * The **overview** of the view whose id is `overviews`: a strip that shows
+ * everything on that view's time axis, with a rectangle over the part the
+ * view shows.
+ *
+ * The view draws itself into it in small: a take its envelope, a `multitrack`
+ * its boxes, a thin row per track in their colors, a `pianoroll` its notes.
+ * Name a `pane` and every body of it is drawn.
+ *
+ * **The rectangle is the view's window to the hand**: dragging it scrolls,
+ * dragging an edge of it zooms, a press outside it goes there, and the wheel
+ * zooms about its middle (with Shift it scrolls). Everything on the view's
+ * `link` moves with it, and the view reports it as its own
+ * `"view" start len`.
+ *
+ * It is two rows of a ruler tall unless `h` says otherwise, and as wide as it
+ * is given.
+ */
+export function overview(
+    overviews: number,
+    options: WidgetOptions & {
+        /** Its height, in logical pixels. */
+        h?: number;
+        /** A theme group over the strip. */
+        theme?: Record<string, string>;
+    } = {},
+): View {
+    const { h, theme, ...rest } = options;
+    return node("field", {
+        ...rest,
+        axes: { x: { overviews } },
+        ...drop([
+            ["h", h],
+            ["theme", theme],
+        ]),
+    });
+}
+
+/**
  * An engraved music-notation `score` page. The host is only the renderer: it
  * fits the engraved page into the widget and tessellates its primitives.
  *

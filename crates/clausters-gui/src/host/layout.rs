@@ -228,6 +228,37 @@ pub(crate) fn value_ruler_of(placed: &[Placed<'_>], i: usize) -> Option<(Rect, R
     })
 }
 
+/// **The view the overview at placement `i` shows**, as a placement, and the
+/// window over its axis: `None` where `i` is no overview, or its view is not
+/// in the window or on no axis yet.
+///
+/// The axis is what the view's group holds, or as far as the view reaches
+/// where it was opened past that (into the empty time after a multitrack's
+/// last box), so the window is always on the strip. The drawing and the
+/// hit-test both read it.
+pub(crate) fn overview_at(
+    placed: &[Placed<'_>],
+    timelines: &super::timeline::TimelineGroups,
+    i: usize,
+) -> Option<(usize, crate::host::graphics::overview::Overview)> {
+    let WidgetKind::Custom(el) = &placed[i].widget.kind else {
+        return None;
+    };
+    let shows = el.overviews()?;
+    let view = placed.iter().position(|p| p.widget.id == Some(shows))?;
+    let link = placed[view].widget.kind.editor()?.link;
+    let state = timelines.state(group_key(shows, link))?;
+    Some((
+        view,
+        crate::host::graphics::overview::Overview {
+            strip: placed[i].rect,
+            total: (state.total as f64).max(state.nav.start + state.nav.len),
+            start: state.nav.start,
+            len: state.nav.len,
+        },
+    ))
+}
+
 /// One layout pass with a settled gutter table.
 fn place_all<'a>(
     area: Rect,

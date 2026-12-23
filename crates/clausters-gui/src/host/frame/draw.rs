@@ -1414,6 +1414,33 @@ pub(super) fn draw_element_overlays(
     reading
 }
 
+/// **The overview at placement `i`**: all the view it names holds, a pane's
+/// every body one over the other, and the window over it
+/// ([`layout::overview_at`]).
+pub(super) fn draw_overview(
+    mesh: &mut Mesh,
+    placed: &[layout::Placed],
+    inputs: &FrameInputs,
+    i: usize,
+    theme: &Theme,
+) {
+    let p = &placed[i];
+    let d = &mut Draw::new(mesh, &p.metrics, theme);
+    d.mesh.rect(p.rect, theme.key_overview);
+    let Some((view, over)) = layout::overview_at(placed, inputs.world.timelines, i) else {
+        return;
+    };
+    for (n, q) in placed.iter().enumerate() {
+        let WidgetKind::Custom(el) = &q.widget.kind else {
+            continue;
+        };
+        if n == view || q.parent == Some(view) {
+            el.draw_whole(d, over.strip, over.total);
+        }
+    }
+    over.draw(d);
+}
+
 /// Draws the **dividers** of every split strip whose container is one of the
 /// placements in `range`: a hairline in each gap a drag can move.
 pub(super) fn draw_dividers(

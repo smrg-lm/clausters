@@ -3778,6 +3778,32 @@ def valueruler(rules: int, *, dir: str | None = None, theme: dict | None = None,
     return node("field", id=id, axes={"y": _drop_none(rules=rules, dir=dir)},
                 **extra, **props)
 
+def overview(overviews: int, *, h: float | None = None, theme: dict | None = None,
+             id: int | None = None, **props) -> View:
+    """The **overview** of the view whose id is ``overviews``: a strip that
+    shows everything on that view's time axis, with a rectangle over the part
+    the view shows.
+
+    The view draws itself into it in small: a take its envelope, a
+    `multitrack` its boxes, a thin row per track in their colors, a
+    `pianoroll` its notes. Name a ``pane`` and every body of it is drawn.
+
+    **The rectangle is the view's window to the hand**: dragging it scrolls,
+    dragging an edge of it zooms, a press outside it goes there, and the wheel
+    zooms about its middle (with Shift it scrolls). Everything on the view's
+    ``link`` moves with it, and the view reports it as its own ``"view" start
+    len``.
+
+    It is two rows of a ruler tall unless ``h`` says otherwise, and as wide as
+    it is given::
+
+        panel(overview(3),
+              waveform(data=take, id=3, weight=1))
+    """
+    extra = _drop_none(h=h, theme=theme)
+    return node("field", id=id, axes={"x": {"overviews": overviews}},
+                **extra, **props)
+
 
 def piano(*, min: int | None = None, max: int | None = None, active_min: int | None = None,
           active_max: int | None = None, pan: bool | None = None, overview: bool | None = None,

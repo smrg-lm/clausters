@@ -403,7 +403,7 @@ const SCROLLING: &str = r#"{"type":"window","children":[
          "axes":{"x":{"link":1,"unit":"seconds","sample_rate":48000,"follow":"continuous",
                       "markers":[[24000,"one"],[110000,"two"]]}}},
         {"id":5,"type":"multitrack","link":1,"sample_rate":48000,"weight":3,
-         "tracks":["one","",100,0,0,1.0,1,0,1, "two","",100,0,0,1.0,1,0,1],
+         "tracks":["one","",100,0, "two","",100,0],
          "clips":["a","one",0,96000,0,"the first take",-1,
                   "b","two",60000,200000,0,"second",-1,
                   "c","one",150000,30000,0,"c",-1]},
@@ -443,7 +443,9 @@ fn a_scrolled_frame_is_the_whole_frame() {
     let scrolling = SCROLLING.replace(
         "{\"id\":6,",
         &format!(
-            r#"{{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":1,"sample_rate":48000}}}},
+            r#"{{"id":30,"type":"field","axes":{{"x":{{"overviews":5}}}}}},
+               {{"id":31,"type":"field","axes":{{"x":{{"overviews":8}}}}}},
+               {{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":1,"sample_rate":48000}}}},
                 "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
                     "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},
                {{"id":10,"type":"pane","weight":2,"axes":{{"x":{{"link":1,"sample_rate":48000}}}},
@@ -453,7 +455,7 @@ fn a_scrolled_frame_is_the_whole_frame() {
             take = take.join(",")
         ),
     );
-    let (w, h) = (1400, 800);
+    let (w, h) = (1400, 884);
     for samples in [1, 4] {
         let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
             eprintln!("no adapter on this machine: nothing to draw offscreen with");
@@ -697,6 +699,8 @@ fn a_frame_of_parts_is_the_whole_frame() {
                    {{"k":"glyph","cp":"E0A4","xf":[300,500,1,-1],"id":"n1"}},
                    {{"k":"glyph","cp":"E0A4","xf":[600,590,1,-1],"id":"n2"}}],
                  "kinds":{{"n1":"note","n2":"note"}}}},
+               {{"id":30,"type":"field","axes":{{"x":{{"overviews":5}}}}}},
+               {{"id":31,"type":"field","axes":{{"x":{{"overviews":8}}}}}},
                {{"id":8,"type":"pane","weight":2,"axes":{{"x":{{"link":3,"sample_rate":48000}}}},
                 "children":[{{"id":9,"type":"signal","view":"trace","channels":1,
                     "axes":{{"x":{{"sample_rate":48000}}}},"data":[{take}]}}]}},"#,
@@ -716,7 +720,7 @@ fn a_frame_of_parts_is_the_whole_frame() {
             from,
         );
     };
-    let (w, h) = (1200, 900);
+    let (w, h) = (1200, 984);
     for samples in [1, 4] {
         let Ok(dock) = pollster::block_on(Gpu::offscreen(w, h, samples)) else {
             eprintln!("no adapter on this machine: nothing to draw offscreen with");
@@ -1097,8 +1101,10 @@ fn a_frame_of_parts_is_the_whole_frame() {
                 .layout_window(1, w, h)
                 .expect("the window lays out")
                 .iter()
-                .find(|p| p.widget.id == in_hand.borrow().first().copied())
-                .map_or(0.0, |p| p.rect.w.min(w as f32) * p.rect.h);
+                // the element, and the overview that shows the box carried
+                .filter(|p| [Some(5), Some(30)].contains(&p.widget.id))
+                .map(|p| p.rect.w.min(w as f32) * p.rect.h)
+                .sum::<f32>();
             assert!(
                 (drew.get() as f32) < whole,
                 "{samples} samples, {step}: {} pixels drawn, the element is {whole}",

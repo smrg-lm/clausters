@@ -164,6 +164,25 @@ impl Gestures {
         {
             return out;
         }
+        // **Over an overview the wheel is its view's**: it zooms about the
+        // middle of the window, and Shift scrolls it, as over the view.
+        let over = host
+            .layout_window(def_id, ctx.fb_w, ctx.fb_h)
+            .and_then(|placed| {
+                let from = crate::host::chrome::modal_start(&placed).unwrap_or(0);
+                super::chrome::overview_under(host, &placed, from, (cx, cy))
+            });
+        if let Some((view, over)) = over {
+            if ctx.shift {
+                pan_timeline(host, &mut out, def_id, view, over.start, steps * 0.1);
+            } else {
+                let strip = over.strip;
+                let middle = f64::from(strip.x + strip.w * 0.5);
+                let factor = 0.85f64.powf(steps);
+                zoom_timeline(host, &mut out, def_id, view, strip, middle, factor);
+            }
+            return out;
+        }
         let Some(found) = hit(host, ctx, cx, cy) else {
             return out;
         };

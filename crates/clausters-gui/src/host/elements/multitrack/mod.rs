@@ -766,6 +766,11 @@ impl Element for Multitrack {
     fn draw_over(&self, d: &mut Draw, ctx: &Ctx) {
         within(d, ctx.rect, |d| self.paint_over(d, ctx));
     }
+    /// Every box at its place, a thin row a track.
+    fn draw_whole(&self, d: &mut Draw, strip: Rect, total: f64) {
+        self.paint_whole(d, strip, total);
+    }
+
     fn draw_live(&self, d: &mut Draw, ctx: &Ctx) {
         within(d, ctx.rect, |d| self.paint_live(d, ctx));
     }

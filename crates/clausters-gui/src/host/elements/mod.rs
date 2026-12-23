@@ -63,6 +63,7 @@ pub(crate) use multitrack::box_walks;
 mod nodes;
 pub(crate) mod notes;
 mod number;
+pub(crate) mod overview;
 #[cfg(feature = "patcher")]
 pub(crate) mod patch;
 pub(crate) mod path_bar;

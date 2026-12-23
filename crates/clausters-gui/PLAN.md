@@ -1485,6 +1485,11 @@ holds what is open.
   that a `link` shares, never written beside it. To settle: whether it is an
   element the document places, as the `timeruler` is, or a part of the views;
   and where each application shows it and which verb hides it.
+  **Settled 2026-12-23:** it is an element the document places, a `field` that
+  names its view (`axes.x.overviews`), and no member of the view's group: the
+  view draws itself whole into it, from what it holds. It exists in the host
+  and in both clients (`overview`). Open: the applications that show it, the
+  verb that hides it, its chapter of the manual and its exploration.
 
 - ⬜ **Scroll bars and zoom controls on the time views** *(found
   2026-12-14)*. The `waveform`, the `spectrogram`, the roll and the
@@ -1541,6 +1546,18 @@ open, and that file is where a search for a fixed one ends.
 Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
+
+- ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
+  picture before** *(2026-12-23, by the frame's own test at another window
+  height)*. A window laid out so that a pane's take ends part way down a pixel
+  row (at y 389.79) and scrolled by the follow: that one row differs from the
+  window drawn whole, 16 to 84 pixels of it by up to 13 levels. It is there
+  with nothing but two empty labels of 36 pixels added over the pane, so it is
+  the layout's and no element's. Cause, not confirmed: the rows a body's edge
+  cuts through move with it (`frame::scroll::plan`), and what the take draws in
+  such a row is no ground that is the same along the axis. Missing test:
+  `a_scrolled_frame_is_the_whole_frame` at a height that leaves an edge inside
+  a pixel; it runs at one that does not.
 
 - ⬜ **The trash has not run on Windows or on macOS** *(2026-12-04, with
   `host::trash`)*. Their files are compiled for each platform and read against

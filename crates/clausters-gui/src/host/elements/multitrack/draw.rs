@@ -215,6 +215,42 @@ impl Multitrack {
         out
     }
 
+    /// **Every box over the whole timeline**, a row a track, folded or
+    /// scrolled away or not, in the box's color; one that does not sound is
+    /// greyed, as on a folder's row ([`super::summary`]). A folder that holds
+    /// no boxes takes no row.
+    pub(super) fn paint_whole(&self, d: &mut Draw, strip: Rect, total: f64) {
+        let rows: HashMap<&str, usize> = self
+            .tracks
+            .iter()
+            .filter(|t| !self.is_folder(&t.name))
+            .enumerate()
+            .map(|(n, t)| (t.name.as_str(), n))
+            .collect();
+        if rows.is_empty() || total <= 0.0 {
+            return;
+        }
+        let (mesh, _, theme) = d.parts();
+        let row_h = strip.h / rows.len() as f32;
+        let h = (row_h - 1.0).max(1.0);
+        let per_unit = f64::from(strip.w) / total;
+        for clip in &self.clips {
+            let Some(&n) = rows.get(clip.track.as_str()) else {
+                continue;
+            };
+            let x = strip.x + (clip.place.offset * per_unit) as f32;
+            let w = ((clip.place.dur * per_unit) as f32).max(1.0);
+            let quiet = self.silent.contains(&clip.name) || self.silent.contains(&clip.track);
+            let ink = if quiet {
+                theme.text_disabled
+            } else {
+                self.box_color(clip).unwrap_or(theme.object_edge)
+            };
+            let row = Rect::new(x, strip.y + row_h * n as f32, w, h);
+            mesh.rect(row.intersect(strip), ink);
+        }
+    }
+
     pub(super) fn paint(&self, d: &mut Draw, ctx: &Ctx) {
         self.seen.set((ctx.rect.h, ctx.metrics.ui_scale));
         let at = self.track_rects(ctx.rect, ctx.metrics);

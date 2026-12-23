@@ -358,6 +358,7 @@ const SUBJECT: Record<string, { option: string; blank: unknown }> = {
     path_bar: { option: "path", blank: "/" },
     file_dialog: { option: "path", blank: "." },
     valueruler: { option: "rules", blank: 1 },
+    overview: { option: "overviews", blank: 1 },
 };
 
 /** What a builder needs before it builds anything -- `gen-gui-vectors.py`'s. */

@@ -2015,6 +2015,21 @@ pub trait Element: fmt::Debug {
         None
     }
 
+    /// **The view this element is the overview of**, by id: the frame draws
+    /// everything on that view's time axis into its rectangle
+    /// ([`draw_whole`](Element::draw_whole)) with the window on it over it,
+    /// and a hand on it moves that window
+    /// ([`crate::host::layout::overview_at`]).
+    fn overviews(&self) -> Option<i32> {
+        None
+    }
+
+    /// **Everything it holds, in small**: `strip` spans its time axis from 0
+    /// to `total`, in the axis' units, and its whole height is this
+    /// element's. Drawn from what the element holds already, asking for
+    /// nothing. Nothing by default.
+    fn draw_whole(&self, _d: &mut Draw, _strip: Rect, _total: f64) {}
+
     /// **The widget whose time axis this element writes its times by**, by id:
     /// a time field's answer, `None` (the default) for everything else.
     ///

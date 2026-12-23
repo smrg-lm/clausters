@@ -217,6 +217,7 @@ impl Gestures {
                 let at = if split.row { cx } else { cy };
                 self.split_to(host, ctx, &split, at, &mut out);
             }
+            Drag::Overview(held) => self.overview_to(host, ctx, &held, cx, &mut out),
             Drag::Bar(bar) => self.bar_to(host, ctx, &bar, (cx, cy), &mut out),
             Drag::Dock(id) => super::dock::drag(host, ctx, id, (cx, cy), &mut out),
             Drag::ScrollPan {

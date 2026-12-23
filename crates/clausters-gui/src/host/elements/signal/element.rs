@@ -224,6 +224,37 @@ impl Element for SignalElement {
         }
     }
 
+    /// The take's envelope, every channel over the others, whichever way the
+    /// view itself draws it; a view of what is live holds no whole.
+    fn draw_whole(&self, d: &mut Draw, strip: Rect, total: f64) {
+        use crate::host::graphics::signal::trace::{self, TraceStyle};
+        let Some(data) = self.source.data().filter(|_| total > 0.0) else {
+            return;
+        };
+        let trace = data.trace();
+        let per_unit = f64::from(strip.w) / total;
+        let rect = Rect::new(
+            strip.x + (self.editor.offset * per_unit) as f32,
+            strip.y,
+            (trace.frames() as f64 * per_unit) as f32,
+            strip.h,
+        );
+        let (lo, hi) = self.domain();
+        let (mesh, m, theme) = d.parts();
+        for ch in 0..trace.channels() {
+            trace::draw_channel(
+                mesh,
+                rect,
+                &trace,
+                ch,
+                |x| f64::from(x - rect.x) / per_unit,
+                |s| rect.x + (s * per_unit) as f32,
+                |v| strip.y + strip.h * (1.0 - (v - lo) / (hi - lo).max(f32::EPSILON)),
+                TraceStyle::new(theme.text_dim, m.divider_w),
+            );
+        }
+    }
+
     /// A view fed live is drawn whole on the live layer: everything it shows
     /// -- the trace, the field under it, the label -- is what the last tick
     /// read, and a window with it in keeps the rest of its picture.

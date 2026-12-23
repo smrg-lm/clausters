@@ -364,6 +364,8 @@ enum Drag {
     /// Dragging a plane's scroll bar: the view follows the thumb, absolutely
     /// from the press ([`chrome`]).
     Bar(chrome::BarDrag),
+    /// **An overview's window held**, by its middle or by an edge.
+    Overview(chrome::OverviewDrag),
     /// **A press on a dock's chrome** inside the window (a divider, a
     /// panel's grip or tab), which that dock's own hand holds until the
     /// release ([`dock`]).

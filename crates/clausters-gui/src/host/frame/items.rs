@@ -409,6 +409,9 @@ pub(super) fn collect_widgets(
                     };
                     el.draw_action(&mut Draw::new(mesh, m, th), &ctx, state.as_ref());
                 }
+                if el.overviews().is_some() {
+                    draw_overview(mesh, placed, inputs, i, th);
+                }
                 // where what a hand holds is drawn
                 if let Some(id) = p.widget.id.filter(|_| portion == Portion::Whole) {
                     let rects = el.in_hand(&ctx);

@@ -1678,6 +1678,51 @@
   }
  },
  {
+  "builder": "overview",
+  "option": "overviews",
+  "value": 7,
+  "tree": {
+   "type": "field",
+   "axes": {
+    "x": {
+     "overviews": 7
+    }
+   }
+  }
+ },
+ {
+  "builder": "overview",
+  "option": "h",
+  "value": 3.5,
+  "tree": {
+   "type": "field",
+   "axes": {
+    "x": {
+     "overviews": 1
+    }
+   },
+   "h": 3.5
+  }
+ },
+ {
+  "builder": "overview",
+  "option": "theme",
+  "value": {
+   "accent": "#ff8800"
+  },
+  "tree": {
+   "type": "field",
+   "axes": {
+    "x": {
+     "overviews": 1
+    }
+   },
+   "theme": {
+    "accent": "#ff8800"
+   }
+  }
+ },
+ {
   "builder": "pane",
   "option": "axes",
   "value": {

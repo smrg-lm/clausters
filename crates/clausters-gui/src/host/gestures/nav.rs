@@ -793,6 +793,25 @@ pub(super) fn pan_timeline(
     redraw_all(out, &roots);
 }
 
+/// Shows `[start, start + len)` of timeline view `id`'s group, reported as
+/// every move of it is, when it moved.
+pub(super) fn set_timeline(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    start: f64,
+    len: f64,
+) {
+    let before = group_view(host, id);
+    let roots = host.set_timeline_view(id, Some(start), Some(len));
+    if !group_view_moved(host, id, before) {
+        return;
+    }
+    emit_view(host, out, def_id, id);
+    redraw_all(out, &roots);
+}
+
 /// How near a lane body's edge (device pixels) a held clip drag starts pulling
 /// the view along with it.
 pub(super) const EDGE_MARGIN: f64 = 28.0;

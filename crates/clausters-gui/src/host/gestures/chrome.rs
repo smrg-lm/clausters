@@ -13,6 +13,7 @@ use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::chrome;
+use super::super::graphics::overview::Part;
 use super::super::pointer::Pointer;
 use super::effects::{emit, redraws};
 use super::nav::{scroll_view, set_scroll_view};
@@ -69,6 +70,33 @@ pub(super) struct BarDrag {
     pub grip: crate::host::graphics::controls::ThumbGrip,
 }
 
+/// What a hand on an overview holds from its press: the view it shows, and
+/// the part of the window taken.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct OverviewDrag {
+    pub view: i32,
+    pub grip: crate::host::graphics::overview::Grip,
+}
+
+/// **The overview under `(x, y)`** of the placements from `from` on: the view
+/// it shows and the window over its axis.
+pub(super) fn overview_under(
+    host: &Host,
+    placed: &[crate::host::layout::Placed],
+    from: usize,
+    (x, y): (f64, f64),
+) -> Option<(i32, crate::host::graphics::overview::Overview)> {
+    (from..placed.len()).rev().find_map(|i| {
+        let p = &placed[i];
+        let on =
+            p.widget.live && p.rect.contains(x, y) && p.clip.is_none_or(|clip| clip.contains(x, y));
+        let (view, over) = on
+            .then(|| crate::host::layout::overview_at(placed, host.timelines(), i))
+            .flatten()?;
+        Some((placed[view].widget.id?, over))
+    })
+}
+
 /// **What a container shows of itself, under the pointer**: with everything a
 /// press on it holds.
 pub(super) enum Found {
@@ -77,6 +105,8 @@ pub(super) enum Found {
     /// A title strip that folds, and whether the section is folded.
     Fold(i32, bool),
     Bar(BarDrag),
+    /// The window of an overview ([`crate::host::layout::overview_at`]).
+    Overview(OverviewDrag),
     Split(Split),
     /// A dock's chrome: a divider, with whether it stands upright, or a
     /// part of a panel's bar.
@@ -91,6 +121,8 @@ impl Found {
     /// rest are buttons and bars, which keep the arrow.
     pub(super) fn pointer(&self) -> Pointer {
         match self {
+            Found::Overview(held) if held.grip.part != Part::Window => Pointer::ColResize,
+            Found::Overview(_) => Pointer::Default,
             Found::Split(split) if split.row => Pointer::ColResize,
             Found::Split(_) => Pointer::RowResize,
             Found::Dock {
@@ -125,6 +157,10 @@ pub(super) fn found_at(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<
     }
     if let Some((id, folded)) = chrome::fold_at(mine, x, y) {
         return Some(Found::Fold(id, folded));
+    }
+    if let Some((view, over)) = overview_under(host, &placed, from, (x, y)) {
+        let grip = over.press(x, &metrics);
+        return Some(Found::Overview(OverviewDrag { view, grip }));
     }
     if let Some((id, area, bar)) = chrome::bar_at(mine, &metrics, x, y) {
         let start = scroll_view(host, ctx.def_id, id)
@@ -352,6 +388,12 @@ impl Gestures {
                 self.drag = Some(Drag::Bar(held));
                 out.push(GestureEffect::Redraw(def_id));
             }
+            // Off the window, the window comes to the pointer first.
+            Found::Overview(held) => {
+                host.hold_follow_under(held.view);
+                self.overview_to(host, ctx, &held, at.0, out);
+                self.drag = Some(Drag::Overview(held));
+            }
             Found::Split(split) => self.drag = Some(Drag::Split(split)),
             Found::Dock { id, .. } => {
                 if super::dock::press(host, ctx, id, at, out) {
@@ -359,6 +401,20 @@ impl Gestures {
                 }
             }
         }
+    }
+
+    /// One step of a drag on an overview: the group's window is where the
+    /// hand has the rectangle, measured from the press.
+    pub(super) fn overview_to(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        held: &OverviewDrag,
+        x: f64,
+        out: &mut Vec<GestureEffect>,
+    ) {
+        let (start, len) = held.grip.drag(x, 1.0);
+        super::nav::set_timeline(host, out, ctx.def_id, held.view, start, len);
     }
 
     /// One step of a scroll-bar drag: the view follows the pointer absolutely

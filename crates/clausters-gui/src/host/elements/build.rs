@@ -157,6 +157,11 @@ pub(super) fn build_kind(
         "field" if props.contains_key("rules") => {
             WidgetKind::Custom(crate::host::elements::value_ruler::build(props, blobs)?)
         }
+        // And one naming a view on the other axis is that view's **overview**:
+        // everything on its time axis, with the window on it.
+        "field" if props.contains_key("overviews") => {
+            WidgetKind::Custom(crate::host::elements::overview::build(props, blobs)?)
+        }
         "field" => WidgetKind::TimeRuler {
             editor: EditorProps::parse_ruler(props),
         },
