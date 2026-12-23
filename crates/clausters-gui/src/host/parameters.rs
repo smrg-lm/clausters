@@ -480,6 +480,11 @@ impl Parameters {
         }
     }
 
+    /// Whether a hand has widget `id`.
+    pub fn is_held(&self, id: i32) -> bool {
+        self.held.contains(&id)
+    }
+
     /// **A hand wrote on `el`**: the part it says, or its one value, which
     /// the element already shows. Answers which parameter it was and what is
     /// to be sent, `None` for an element that is the control of nothing.

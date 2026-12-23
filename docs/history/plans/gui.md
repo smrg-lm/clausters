@@ -8396,6 +8396,30 @@ of `Y11` is worth doing. `Y12` depends on neither.
   A sweep's step still draws more than a whole frame costs: "A sweep's
   frame of parts costs more than a whole frame".
 
+- ✅ **A time field: a `number` that is written in the ruler's unit** *(found
+  2026-12-14)*. A time is typed as decimal seconds in the inspector and as
+  seconds or minutes and seconds in a marker's card
+  (`crates/clausters-apps/src/ruler/card.rs`), while the ruler counts bars
+  and beats, seconds, samples or timecode. The field wanted shows and reads
+  a time in the unit of its window's ruler, each segment (bar, beat; hours,
+  minutes, seconds, frames) typed, dragged or turned with the wheel by
+  itself. It is a format of the `number`, not another element, and its rule
+  is the ruler's, in `clausters-core`; the cards' own reading is replaced by
+  it in the same change. To settle: how a length is written in bars and
+  beats under a tempo that changes, since it depends on where it starts.
+  **Shipped 2026-12-23:** a `number` that names a time ruler (`ruler`) is a
+  time, its value in seconds, written, read and turned by
+  `clausters_core::timing::counting`, which the ruler's labels and the
+  readings at the pointer use too; the inspectors of the multitrack and of
+  the roll, the cards of a marker and a section and the render form's tail
+  are written with it, and the cards' own reading is gone. What was to
+  settle: a length says where it starts or ends (`start`, `end`), and its
+  bars and beats are the ones it covers there (`docs/decisions.md`, "A time
+  field names its ruler, and a length says where it lies"). Looking at it
+  turned up two faults of what was there: a number was drawn in a frame of
+  its own beside the text fields of the same form, and is drawn in the
+  design system's field now, and a caption touched the box under it.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

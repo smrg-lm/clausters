@@ -430,7 +430,9 @@ pub fn draw(
         let current = options.get(index).map_or("", String::as_str);
         return controls::choice(d, current, label, rect, size);
     }
-    controls::label_strip(d, label, rect, size);
+    // Flush with the body it names, as the tabs' well is with its cell.
+    let inset = if view == View::Tabs { 0.0 } else { d.m.pad };
+    controls::label_strip_at(d, label, rect, size, inset);
     let body = body_of(view, rect, label.is_some(), size, d.m);
     let parts = parts(view, options, body, size, d.m);
     if view == View::Tabs {

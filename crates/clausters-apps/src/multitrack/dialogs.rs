@@ -85,6 +85,9 @@ pub const DESTINATION: &str = "destination";
 pub const ORIGINALS: &str = "originals";
 /// The render's tail, in seconds.
 pub const TAIL: &str = "tail";
+/// Where the tail starts, among the values the render's form opens with: the
+/// end of the multitrack, in seconds.
+pub const TAIL_FROM: &str = "tail_from";
 /// The render's sample format, for what it writes to files.
 pub const FORMAT: &str = "format";
 /// The render's field of which tier reads a box whose pitch is not its
@@ -211,7 +214,7 @@ impl Spec for Form {
                 (TAP, "Where the sound is taken"),
                 (DESTINATION, "Where it goes"),
                 (ORIGINALS, "What it rendered is"),
-                (TAIL, "Tail (s)"),
+                (TAIL, "Tail"),
                 (FORMAT, "Sample format"),
                 (TIER, "Stretched boxes are read"),
             ],
@@ -258,6 +261,10 @@ impl Spec for Form {
             (Form::Render, TIER) => Some(TIERS),
             _ => None,
         }
+    }
+
+    fn time(self, name: &str) -> Option<forms::Time> {
+        (self == Form::Render && name == TAIL).then_some(forms::Time::From(TAIL_FROM))
     }
 
     fn question(self) -> Option<(crate::closing::Question<'static>, &'static str)> {

@@ -370,20 +370,8 @@ pub(super) fn draw_editor_overlay(
     {
         let s = nav.start + nav.len * ((cx - body.x as f64) / body.w.max(1.0) as f64);
         let editor = &item.editor;
-        let time = match editor.ruler {
-            Ruler::Samples => ruler::readout_samples(s),
-            Ruler::Timecode(frames) => ruler::readout_timecode(s, rate, frames),
-            Ruler::Beats => ruler::readout_beats(
-                s,
-                rate,
-                editor.tempo,
-                editor.beat_at,
-                editor.quant,
-                editor.tempo_map.as_deref(),
-                nav.len / rate / body.w.max(1.0) as f64,
-            ),
-            _ => ruler::readout_time(s, rate, nav.len / rate / body.w.max(1.0) as f64),
-        };
+        let per_px = nav.len / rate / body.w.max(1.0) as f64;
+        let time = ruler::readout(s, rate, time_unit(editor), per_px);
         let lanes = item.look.lanes;
         let row = lanes.rect(
             body,

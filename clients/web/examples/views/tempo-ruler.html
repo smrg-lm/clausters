@@ -63,6 +63,14 @@ them -- on this envelope by at most 1.2 BPM out of a 25 BPM excursion -- so the
 corners, and the ruler above them, are right, and the line between two corners is
 close.
 
+<b>The two fields under the curve are times written by that ruler</b>
+(<code>number</code> with <code>ruler</code>, the ruler's id): a place, halfway
+through the minute, and the ten seconds that follow it. They hold seconds, 30
+and 10, and show bars and beats, so a drag of the curve renumbers them without
+moving either. Click a part of one and type it, drag it or turn the wheel over
+it; the log prints the seconds it lands on, and the length starts where the place
+is.
+
 Two corners cannot be dragged onto one instant (an envelope needs every extent
 positive), and the first corner stays at zero: the map is written from there.
 Both are refused quietly -- the ruler simply does not move.</div>
@@ -75,8 +83,8 @@ Both are refused quietly -- the ruler simply does not move.</div>
     <!--
       The web sibling of clients/python/examples/views/tempo_ruler.py, call for
       call: the same envelope, the same map built with the same arguments in the
-      same order, the same three widgets in the same order, and the same handler
-      rebuilding the map from the edit and setting it back on the ruler.
+      same order, the same widgets in the same order, and the same handlers: one
+      rebuilds the map from the edit and sets it back on the ruler.
 
       Three differences, and they are the platform's:
 
@@ -123,6 +131,7 @@ Both are refused quietly -- the ruler simply does not move.</div>
       // 0, 60
       const CORNERS = BPM.map((_, i) => EXTENTS.slice(0, i).reduce((a, b) => a + b, 0));
       const BPM_LO = 30.0, BPM_HI = 90.0;
+      const RULER = 40;    // the top ruler's id, which the fields name
 
       /**
        * The timeline's tempo, from an envelope written in **seconds**.
@@ -184,7 +193,7 @@ Both are refused quietly -- the ruler simply does not move.</div>
           { title: "A tempo envelope, and the beat ruler it makes", w: 1000, h: 460 },
           gui.label("tempo (BPM)"),
           gui.timeruler({
-            name: "beats", ruler: "beats", h: 24.0, link: 1,
+            id: RULER, name: "beats", ruler: "beats", h: 24.0, link: 1,
             sampleRate: SR, tempo: BPM[0] / 60.0, tempoMap: tempo, quant: QUANT,
           }),
           gui.bpf({
@@ -193,6 +202,13 @@ Both are refused quietly -- the ruler simply does not move.</div>
             axes: { x: { unit: "time", sample_rate: SR, link: 1 },
                     y: { unit: "value" } },
           }),
+          gui.panel(
+            { layout: "row", hug: true },
+            gui.number({ name: "place", label: "Place", ruler: RULER, stepper: true,
+                         max: SECONDS, value: 30.0, w: 160.0 }),
+            gui.number({ name: "length", label: "Length", ruler: RULER, stepper: true,
+                         max: SECONDS, value: 10.0, start: 30.0, w: 160.0 }),
+          ),
         ).open($("stage"));
         log(`opened window ${win.id} -- drag a corner and watch the top ruler`);
 
@@ -222,6 +238,19 @@ Both are refused quietly -- the ruler simply does not move.</div>
         };
 
         win.widget("tempo").onEvent(onPoints);
+
+        // ---- the times, in seconds ----
+        // A field reports seconds whatever its ruler counts. A length's bars
+        // and beats depend on where it lies, so it is told where the place
+        // went.
+        const onPlace = (secs) => {
+          win.widget("length").set({ start: Number(secs) });
+          log(`the place is at ${Number(secs).toFixed(3)} s`);
+        };
+
+        win.widget("place").onEvent(onPlace);
+        win.widget("length").onEvent((secs) =>
+          log(`the length is ${Number(secs).toFixed(3)} s`));
       }
 
       $("run").onclick = () => run().catch((e) => log(`error: ${e}`));

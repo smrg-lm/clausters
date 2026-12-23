@@ -1616,6 +1616,33 @@
  },
  {
   "builder": "number",
+  "option": "ruler",
+  "value": "beats",
+  "tree": {
+   "type": "number",
+   "ruler": "beats"
+  }
+ },
+ {
+  "builder": "number",
+  "option": "start",
+  "value": 3.5,
+  "tree": {
+   "type": "number",
+   "start": 3.5
+  }
+ },
+ {
+  "builder": "number",
+  "option": "end",
+  "value": 3.5,
+  "tree": {
+   "type": "number",
+   "end": 3.5
+  }
+ },
+ {
+  "builder": "number",
   "option": "text_size",
   "value": 3.5,
   "tree": {

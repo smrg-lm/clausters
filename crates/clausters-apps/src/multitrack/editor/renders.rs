@@ -184,7 +184,8 @@ impl MultitrackEditor {
                     index(ORIGINALS.iter().position(|o| *o == render.originals)),
                 ),
             ),
-            (dialogs::TAIL, format!("{}", render.tail)),
+            (dialogs::TAIL, render.tail.to_string()),
+            (dialogs::TAIL_FROM, self.multitrack().end().0.to_string()),
             (dialogs::FORMAT, dialogs::FORMATS[0].0.to_string()),
             (
                 dialogs::TIER,
@@ -293,11 +294,7 @@ impl MultitrackEditor {
             }
             _ => Scope::Session,
         };
-        let tail = open
-            .value(dialogs::TAIL)
-            .trim()
-            .parse::<f64>()
-            .unwrap_or(0.0);
+        let tail = open.value(dialogs::TAIL).parse::<f64>().unwrap_or(0.0);
         Ok(Render {
             scope,
             tap: TAPS[pick(dialogs::TAP, dialogs::TAPS)],

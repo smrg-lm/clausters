@@ -648,8 +648,8 @@ pub fn note_rect(grid: Rect, nav: &View, offset: f64, n: &Note, axis: Pitches) -
         return None;
     }
     let (x_lo, x_hi) = (grid.x, grid.x + grid.w);
-    let x0 = (to_x(offset + n.start, nav, grid) as f32).clamp(x_lo, x_hi);
-    let x1 = (to_x(offset + n.start + n.dur.max(0.0), nav, grid) as f32).clamp(x_lo, x_hi);
+    let (x0, x1) = note_span(grid, nav, offset, n);
+    let (x0, x1) = (x0.clamp(x_lo, x_hi), x1.clamp(x_lo, x_hi));
     if x1 <= x0 {
         return None;
     }
@@ -659,6 +659,17 @@ pub fn note_rect(grid: Rect, nav: &View, offset: f64, n: &Note, axis: Pitches) -
         grid,
     )?;
     Some(Rect::new(x0, y, x1 - x0, h))
+}
+
+/// The narrowest a note is drawn, and pressed, in pixels: one as short as a
+/// click, or of no length, is still a note to find.
+const LEAST_W: f32 = 3.0;
+
+/// Where note `n` starts and ends across `grid`, on the screen or off it.
+fn note_span(grid: Rect, nav: &View, offset: f64, n: &Note) -> (f32, f32) {
+    let x0 = to_x(offset + n.start, nav, grid) as f32;
+    let x1 = to_x(offset + n.start + n.dur.max(0.0), nav, grid) as f32;
+    (x0, x1.max(x0 + LEAST_W))
 }
 
 /// The note under `(x, y)` in the grid, if any -- the last drawn (topmost) match
@@ -680,8 +691,7 @@ pub fn note_hit(
         if !axis.visible(n.pitch) {
             continue; // scrolled out of the pitch window: not drawn, not grabbable
         }
-        let nx0 = to_x(offset + n.start, nav, grid) as f32;
-        let nx1 = to_x(offset + n.start + n.dur.max(0.0), nav, grid) as f32;
+        let (nx0, nx1) = note_span(grid, nav, offset, n);
         // The band actually on screen, exactly as drawn: a half-cut note is
         // grabbed by the half you can see.
         let Some((ny, nh)) = visible_band(axis.y(axis.anchor(n.pitch), grid), h, grid) else {
@@ -710,6 +720,17 @@ mod tests {
 
     fn grid() -> Rect {
         Rect::new(50.0, 10.0, 400.0, 240.0)
+    }
+
+    /// A note of no length is drawn and pressed all the same.
+    #[test]
+    fn a_note_of_no_length_is_still_found() {
+        let axis = Pitches::rows(60.0, 72.0);
+        let n = Note::new(100.0, 0.0, 64.0);
+        let r = note_rect(grid(), &nav(), 0.0, &n, axis).expect("drawn");
+        assert_eq!(r.w, LEAST_W);
+        let (x, y) = (r.x + 1.0, r.y + r.h * 0.5);
+        assert!(note_hit(grid(), &nav(), 0.0, &[n], axis, x, y).is_some());
     }
 
     fn nav() -> View {

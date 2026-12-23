@@ -550,13 +550,8 @@ pub fn readout(rect: Rect, p: &PlotParams, m: &Metrics, cursor: (f64, f64)) -> O
             let (lo, hi) = value_range(p);
             let x = row.x + row.w * (i as f64 / (n - 1).max(1) as f64) as f32;
             let y = row.y + row.h * (1.0 - fraction(v, lo, hi));
-            let pos = match x_unit(p) {
-                TimeUnit::Seconds => {
-                    let secs_per_px = (n - 1) as f64 / p.sample_rate / g.body.w.max(1.0) as f64;
-                    ruler::readout_time(i as f64, p.sample_rate, secs_per_px)
-                }
-                _ => ruler::readout_samples(i as f64),
-            };
+            let secs_per_px = (n - 1) as f64 / p.sample_rate / g.body.w.max(1.0) as f64;
+            let pos = ruler::readout(i as f64, p.sample_rate, x_unit(p), secs_per_px);
             let value = ruler::readout_value(v as f64, (hi - lo) as f64);
             let text = if channels > 1 {
                 format!("{pos}  CH{ch} {value}")

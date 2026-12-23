@@ -1238,13 +1238,11 @@ impl NotesEditor {
     }
 
     /// **The panels beside the roll**: the inspector and the list of the
-    /// events, and the display settings, each shown as the window says; the
-    /// roll tells what the hand marks while the inspector is shown.
+    /// events, and the display settings, each shown as the window says.
     fn compose_panels(&self, window: &mut Value) {
         use crate::panels::{Edge, Panel};
         let ids = &self.dialogs.ids;
         let events = self.panel.then(|| self.events_contents()).flatten();
-        let shows_events = events.is_some();
         let lanes = roll::lanes(&self.held());
         let display = self
             .display_panel
@@ -1268,14 +1266,11 @@ impl NotesEditor {
         {
             roll["item_menu"] = crate::chrome::item_menu(crate::chrome::App::Notes);
             roll["curve_menu"] = crate::chrome::roll_curve_menu();
-        }
-        if shows_events
-            && let Some(children) = window.get_mut("children").and_then(Value::as_array_mut)
-            && let Some(roll) = children
-                .iter_mut()
-                .find(|c| self.widget.is_some_and(|w| c["id"] == json!(w)))
-        {
+            // The roll tells which notes the hand marked, with a panel or
+            // none, and the window states them, so one composed again (a
+            // panel shown, a unit changed) keeps them.
             roll["tell_marks"] = json!(1);
+            roll["selected"] = json!(self.marked);
         }
         // the ruler is over the roll and as wide, so the panels stand beside
         // the two
@@ -1331,6 +1326,7 @@ impl NotesEditor {
         let held = self.held();
         let axis = Axis::of(&held, self.rate);
         panel::panel(
+            self.widget?,
             &held,
             &self.domain,
             &axis,

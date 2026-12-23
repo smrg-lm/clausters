@@ -598,7 +598,7 @@ impl Curve {
             });
         Some(format!(
             "{head}{}  {} [{}, {}]{}",
-            ruler::readout_time(time, rate, per_px),
+            ruler::readout(time, rate, ruler::TimeUnit::Seconds, per_px),
             read(f64::from(value)),
             read(lo),
             read(hi),

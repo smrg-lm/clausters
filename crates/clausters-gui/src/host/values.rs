@@ -13,10 +13,11 @@ pub enum Align {
 }
 
 /// How an editor-grade view labels its time (x) ruler.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Ruler {
     /// Adaptive clock time (`h:mm:ss.mmm`), falling back to sample counts
     /// when no sample rate is known. The default.
+    #[default]
     Time,
     /// Plain sample counts.
     Samples,

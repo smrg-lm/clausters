@@ -191,6 +191,13 @@ impl Window<'_> {
     fn tempo_map(&self) -> String {
         serde_json::to_string(self.tempo).unwrap_or_default()
     }
+
+    /// **How its time is counted in bars and beats**: the tempo map and the
+    /// bars its meters make, which the ruler and the multitrack both state.
+    fn count_into(&self, props: &mut Map<String, Value>) {
+        props.insert("tempo_map".into(), json!(self.tempo_map()));
+        props.insert("bars".into(), json!(projection::bars(self.multitrack)));
+    }
 }
 
 /// What the close form asks, in a multitrack's window.
@@ -271,16 +278,18 @@ pub fn window(w: &Window<'_>) -> Value {
 /// Not only what a gesture touched: a correction is the answer to an edit that
 /// arrived too late or was refused, which is the one case where the host's
 /// whole picture of a widget is in doubt. The ruler's own state is its cursor
-/// and nothing else, and the multitrack's is the multitrack's. **Any other id
-/// is answered with nothing**: a button of the transport row or the close
-/// form holds nothing a history step moves, and the multitrack's props set on
-/// it -- a `weight` above all -- would stretch it to fill the window.
+/// and what it counts and names, and the multitrack's is the multitrack's.
+/// **Any other id is answered with nothing**: a button of the transport row or
+/// the close form holds nothing a history step moves, and the multitrack's
+/// props set on it -- a `weight` above all -- would stretch it to fill the
+/// window.
 pub fn props(w: &Window<'_>, widget: i32) -> Map<String, Value> {
     if widget == w.ruler {
         let mut out = Map::new();
         out.insert("cursor".into(), json!(w.cursor_units()));
         out.insert("ruler".into(), json!(w.unit.prop()));
         out.insert("follow".into(), json!(w.follow.prop()));
+        w.count_into(&mut out);
         out.insert(
             "markers".into(),
             Value::Array(projection::markers(w.multitrack, w.look)),
@@ -339,7 +348,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
     props.insert("playhead_at".into(), json!(0.0));
     // The ruler's beats and bars are the multitrack's own tempo map drawn over its
     // seconds: the ruler's configuration, which moves no box.
-    props.insert("tempo_map".into(), json!(w.tempo_map()));
+    w.count_into(&mut props);
     // **The grid is a length in beats**, read through that same map: a line
     // is a beat wherever the tempo puts it.
     props.insert("grid".into(), json!(w.grid));
@@ -355,7 +364,7 @@ fn multitrack_props(w: &Window<'_>) -> Map<String, Value> {
 /// beats and bars the multitrack's tempo map, and its position cursor.
 fn time_ruler(w: &Window<'_>) -> crate::ruler::TimeRuler {
     let mut axis = Map::new();
-    axis.insert("tempo_map".into(), json!(w.tempo_map()));
+    w.count_into(&mut axis);
     // **The same anchor as the multitrack's**, because the ruler comes first:
     // a linked group is seeded by its first member, so a ruler with no
     // anchor left the whole window's head parked and only a client's later
@@ -646,9 +655,11 @@ mod tests {
         let ruler = compose(Transport::Absent, 0.0, |w| super::props(w, w.ruler));
         assert_eq!(
             Value::Object(ruler),
-            json!({"cursor": 0.0, "ruler": "beats", "follow": "off", "markers": [], "spans": []}),
+            json!({"cursor": 0.0, "ruler": "beats", "follow": "off", "markers": [], "spans": [],
+                   "tempo_map": props["tempo_map"], "bars": []}),
             "the ruler's state is its cursor, the top as a multitrack opens, its unit, \
-             how the views follow the cursor, and the markers and sections it names"
+             how the views follow the cursor, how its time is counted, and the markers \
+             and sections it names"
         );
     }
 }

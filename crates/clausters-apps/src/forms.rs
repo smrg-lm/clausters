@@ -31,6 +31,10 @@
 //! host's `choice`, and what the field holds is the text of the option
 //! chosen, as a typed field holds its text.
 //!
+//! **A field may be a time** ([`Spec::time`]): it is then the host's `number`
+//! written as the window's time ruler counts ([`Dialogs::ruler`]), and what
+//! the field holds is seconds, whole, whatever unit it is typed in.
+//!
 //! [`Dialogs`] is the whole mechanism held for one window: the ids, the form
 //! that is up and what it holds. An application that holds one opens, reads
 //! and hides its forms through it, and a window drawn again shows the form
@@ -86,6 +90,12 @@ pub trait Spec: Copy + PartialEq {
     fn options(self, _name: &str) -> Option<&'static [&'static str]> {
         None
     }
+    /// **What time field `name` holds**, for one that is a time: it is then
+    /// written as the window's ruler counts, and holds seconds. `None` (the
+    /// default) for every other.
+    fn time(self, _name: &str) -> Option<Time> {
+        None
+    }
     /// **Whether its dialog is a popover**: the host's dialog standing where
     /// the gesture that asked for it was, with nothing dimmed behind it,
     /// rather than centred over the window. `false` (the default) for a
@@ -93,6 +103,24 @@ pub trait Spec: Copy + PartialEq {
     fn popover(self) -> bool {
         false
     }
+}
+
+/// **What a time field holds**, in seconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Time {
+    /// A place on the window's axis.
+    Place,
+    /// A length that starts where the form's value of this name says, since
+    /// its bars and beats depend on where it lies.
+    From(&'static str),
+}
+
+/// The widget no ruler has: a time that names it is written in clock time.
+const NO_RULER: i32 = -1;
+
+/// The seconds a form's value `text` holds: 0 for one that holds none.
+fn seconds(text: &str) -> f64 {
+    text.parse().unwrap_or(0.0)
 }
 
 /// Where `text` is among `options`: the first when it is none of them.
@@ -389,7 +417,7 @@ const BODY_GAP: f64 = 16.0;
 /// `Cancel` and `OK` under them -- or, for a question, the alert dialog every
 /// application asks in ([`crate::closing::asking`]). A file request is the
 /// host's dialog, and is built by [`dialogs`].
-fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
+fn dialog<F: Spec>(form: F, ids: &Ids, ruler: Option<i32>, up: Option<&Open<F>>) -> Value {
     let prefix = form.prefix();
     let id = |name: &str| ids.get(&format!("{prefix}:{name}")).copied();
     if let Some((question, says)) = form.question() {
@@ -405,14 +433,28 @@ fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
         .fields()
         .iter()
         .map(|(name, label)| {
-            let mut field = match form.options(name) {
-                Some(options) => json!({
+            let mut field = match (form.options(name), form.time(name)) {
+                (Some(options), _) => json!({
                     "type": "choice",
                     "id": id(name),
                     "options": options,
                     "index": option_index(options, held(name)),
                 }),
-                None => json!({"type": "text", "id": id(name), "value": held(name)}),
+                (None, Some(time)) => {
+                    let mut field = json!({
+                        "type": "number",
+                        "id": id(name),
+                        "stepper": true,
+                        "ruler": ruler.unwrap_or(NO_RULER),
+                        "step": 0.1,
+                        "value": seconds(held(name)),
+                    });
+                    if let Time::From(start) = time {
+                        field["start"] = json!(seconds(held(start)));
+                    }
+                    field
+                }
+                (None, None) => json!({"type": "text", "id": id(name), "value": held(name)}),
             };
             if let Some(map) = field.as_object_mut() {
                 form.field(name, map);
@@ -458,14 +500,19 @@ fn dialog<F: Spec>(form: F, ids: &Ids, up: Option<&Open<F>>) -> Value {
 /// its flow: a dialog stands over the window while it is up.
 #[must_use]
 pub fn dialogs<F: Spec>(forms: &[F], ids: &Ids) -> Option<Vec<Value>> {
-    dialogs_with(forms, ids, None)
+    dialogs_with(forms, ids, None, None)
 }
 
 /// The dialogs, the one of the form `up` open with its fields holding what
 /// it holds -- the window drawn again while a dialog is up. **Forms may
 /// share a dialog**, one that serves several questions: `forms` names it by
 /// one of them, and it is drawn as the question it is asking.
-fn dialogs_with<F: Spec>(forms: &[F], ids: &Ids, up: Option<&Open<F>>) -> Option<Vec<Value>> {
+fn dialogs_with<F: Spec>(
+    forms: &[F],
+    ids: &Ids,
+    ruler: Option<i32>,
+    up: Option<&Open<F>>,
+) -> Option<Vec<Value>> {
     if !numbered(forms, ids) {
         return None;
     }
@@ -480,7 +527,8 @@ fn dialogs_with<F: Spec>(forms: &[F], ids: &Ids, up: Option<&Open<F>>) -> Option
         let open = up.filter(|open| open.form.prefix() == prefix);
         let id = ids.get(prefix).copied();
         let Some(request) = form.file() else {
-            out.push(dialog(open.map_or(*form, |open| open.form), ids, open));
+            let form = open.map_or(*form, |open| open.form);
+            out.push(dialog(form, ids, ruler, open));
             continue;
         };
         // the file requests: one host dialog each prefix, open while its
@@ -553,6 +601,10 @@ pub fn read<F: Spec>(form: F, name: &str, tag: &str, values: &[Value]) -> Option
         let index = tag.parse::<f64>().ok()?.round().max(0.0) as usize;
         let option = options.get(index)?;
         return Some(Said::Field(part.to_string(), (*option).to_string()));
+    }
+    // A time reports its seconds, and nothing else it says is one.
+    if form.time(part).is_some() {
+        tag.parse::<f64>().ok()?;
     }
     match part {
         "ok" => (tag == "click").then_some(Said::Accept),
@@ -651,13 +703,16 @@ impl<F: Spec> Open<F> {
             .iter()
             .filter_map(|(name, _)| {
                 let id = *ids.get(&format!("{prefix}:{name}"))?;
-                Some(match self.form.options(name) {
-                    Some(options) => (
-                        id,
-                        json!({"index": option_index(options, self.value(name))}),
-                    ),
-                    None => (id, json!({"value": self.value(name)})),
-                })
+                let held = self.value(name);
+                let props = match (self.form.options(name), self.form.time(name)) {
+                    (Some(options), _) => json!({"index": option_index(options, held)}),
+                    (None, Some(Time::Place)) => json!({"value": seconds(held)}),
+                    (None, Some(Time::From(start))) => {
+                        json!({"value": seconds(held), "start": seconds(self.value(start))})
+                    }
+                    (None, None) => json!({"value": held}),
+                };
+                Some((id, props))
             })
             .collect();
         if let (Some(label), Some(id)) = (self.form.label(), ids.get(&format!("{prefix}:label"))) {
@@ -708,6 +763,9 @@ pub fn hidden<F: Spec>(form: F, ids: &Ids) -> Vec<(i32, Value)> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dialogs<F> {
     pub ids: Ids,
+    /// The window's time ruler, by its widget id: what its forms' times are
+    /// written by. Clock time with none.
+    pub ruler: Option<i32>,
     up: Option<Open<F>>,
 }
 
@@ -715,6 +773,7 @@ impl<F> Default for Dialogs<F> {
     fn default() -> Self {
         Dialogs {
             ids: Ids::new(),
+            ruler: None,
             up: None,
         }
     }
@@ -745,7 +804,7 @@ impl<F: Spec> Dialogs<F> {
     /// **The dialogs for a window drawn now**: the form that is up open,
     /// its fields holding what they hold.
     pub fn dialogs(&self, forms: &[F]) -> Option<Vec<Value>> {
-        dialogs_with(forms, &self.ids, self.up.as_ref())
+        dialogs_with(forms, &self.ids, self.ruler, self.up.as_ref())
     }
 
     /// **Opens `form`**, its fields holding `values`, and answers what the

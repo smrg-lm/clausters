@@ -58,6 +58,8 @@ def cases():
                 g.slider(id=4, label="cutoff", min=20.0, max=20000.0,
                          value=800.0, vertical=True),
                 g.number(id=5, label="amp", min=0.0, max=1.0, value=0.2),
+                g.number(id=11, label="fade", ruler=12, start=2.0, value=0.5,
+                         stepper=True),
                 id=2, layout="row", gap=10.0,
             ),
             g.panel(

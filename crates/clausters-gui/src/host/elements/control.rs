@@ -323,18 +323,6 @@ pub(super) fn wheel(r: &mut Range, steps: f64, mods: Mods) -> Option<Events> {
     Some(Events::value(OscType::Float(r.value)))
 }
 
-/// The control body of a placement, at the size table and text size the
-/// renderer drew it with -- the geometry every one of these presses measures
-/// against.
-pub(super) fn body(r: &Range, input: &Input) -> Rect {
-    controls::body_rect_at(
-        input.rect,
-        r.label.is_some(),
-        r.text_size * input.scale,
-        input.metrics,
-    )
-}
-
 /// **Copy and paste on a focused control**, the host's one clipboard: a copy
 /// puts the value on it as text, which crosses to the platform's, and a
 /// paste reads a number from text and lands it inside the range, on its
@@ -359,6 +347,20 @@ pub(super) fn clip_state(
     Some(state)
 }
 
+/// Why a control a bus drives takes no paste.
+pub(super) const DRIVEN: &str = "it shows what drives it: hold it by hand";
+
+/// The text a paste reads as a `what`, or why there is none.
+pub(super) fn pasted_text<'a>(clip: &'a Clip, what: &str) -> Result<&'a str, String> {
+    let Some(doc) = clip.doc().filter(|d| !d.is_empty()) else {
+        return Err("the clipboard is empty".into());
+    };
+    match &doc.content {
+        Content::Text { text } => Ok(text.trim()),
+        _ => Err(format!("the clipboard holds {}, not a {what}", doc.kind())),
+    }
+}
+
 /// [`clip_state`]'s verbs, performed on range `r`.
 pub(super) fn clip_verb(r: &mut Range, verb: Verb, input: &mut KeyInput) -> Option<Events> {
     match verb {
@@ -366,10 +368,7 @@ pub(super) fn clip_verb(r: &mut Range, verb: Verb, input: &mut KeyInput) -> Opti
             input.clipboard.set_text(&copied(r.value));
             Some(Events::none())
         }
-        Verb::Paste if r.reads.is_some() => Some(Events::refused(
-            "paste",
-            "it shows what drives it: hold it by hand",
-        )),
+        Verb::Paste if r.reads.is_some() => Some(Events::refused("paste", DRIVEN)),
         Verb::Paste => Some(match pasted(input.clipboard) {
             Ok(v) => {
                 r.set_value(v);
@@ -399,13 +398,7 @@ fn copied(v: f32) -> String {
 
 /// The number a paste would land, or why there is none.
 fn pasted(clip: &Clip) -> Result<f32, String> {
-    let Some(doc) = clip.doc().filter(|d| !d.is_empty()) else {
-        return Err("the clipboard is empty".into());
-    };
-    let Content::Text { text } = &doc.content else {
-        return Err(format!("the clipboard holds {}, not a number", doc.kind()));
-    };
-    let text = text.trim();
+    let text = pasted_text(clip, "number")?;
     text.parse::<f32>()
         .or_else(|_| text.replace(',', ".").parse::<f32>())
         .ok()

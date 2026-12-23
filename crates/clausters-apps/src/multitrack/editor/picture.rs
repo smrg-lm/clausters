@@ -194,6 +194,7 @@ impl MultitrackEditor {
     pub fn window(&mut self, widget: i32, ruler: i32) -> Value {
         self.widget = Some(widget);
         self.ruler = Some(ruler);
+        self.dialogs.ruler = Some(ruler);
         let held = self.dialogs.dialogs(dialogs::forms());
         let mut def = self.composed(widget, ruler, held.as_deref(), crate::multitrack::window);
         def["params"] = Value::Array(self.declared());
@@ -419,14 +420,14 @@ impl MultitrackEditor {
         }]
     }
 
-    /// **What the ruler names on the timeline**: its markers and its spans,
-    /// the sections.
+    /// **What the ruler draws of the timeline**: its markers, its spans (the
+    /// sections), and the tempo and the bars it counts by.
     pub(super) fn ruler_marks(&self) -> Map<String, Value> {
         let Some(ruler) = self.ruler else {
             return Map::new();
         };
         let picture = self.picture(ruler);
-        ["markers", "spans"]
+        ["markers", "spans", "tempo_map", "bars"]
             .into_iter()
             .filter_map(|key| Some((key.to_string(), picture.get(key)?.clone())))
             .collect()

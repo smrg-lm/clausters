@@ -46,15 +46,20 @@ fn from() -> ClientId {
 
 fn host_from(json: &str) -> Host {
     let mut host = Host::new();
+    define_as(&mut host, 1, json);
+    no_status_bar(&mut host, 1);
+    host
+}
+
+/// Window `def_id` defined as `json`.
+fn define_as(host: &mut Host, def_id: i32, json: &str) {
     host.handle_packet(
         OscPacket::Message(OscMessage {
             addr: GUI_DEF.into(),
-            args: vec![OscType::Int(1), OscType::String(json.into())],
+            args: vec![OscType::Int(def_id), OscType::String(json.into())],
         }),
         from(),
     );
-    no_status_bar(&mut host, 1);
-    host
 }
 
 /// Turns window `def_id`'s status bar off (`crate::host::status`).

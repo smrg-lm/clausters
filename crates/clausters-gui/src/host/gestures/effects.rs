@@ -56,7 +56,15 @@ fn emit_as(
         .registry
         .get(widget_id)
         .map_or(("", &empty), |w| (w.kind.as_str(), &w.props));
-    if let Some(line) = status::Line::of_event(widget_id, kind, props, &args) {
+    let written = host
+        .window_def(def_id)
+        .and_then(|tree| tree.find(widget_id))
+        .and_then(|w| w.kind.as_element())
+        .and_then(|el| match el.held() {
+            Some((_, crate::host::widget::Held::Written(text))) => Some(text),
+            _ => None,
+        });
+    if let Some(line) = status::Line::of_event(widget_id, kind, props, &args, written) {
         host.say(def_id, line);
     }
     // a parameter's report is answered whatever becomes of the window

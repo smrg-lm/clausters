@@ -3918,11 +3918,10 @@ holds what is open.
   multitrack and in the audio editor, and in the roll where it applies: the
   play cursor in the ruler's unit, and the three figures of the selection,
   each one typed over to put the cursor or an edge there; in the
-  multitrack, the tempo and the meter at the cursor beside them. **Waits
-  on** the GUI plan's "A time field: a `number` that is written in the
-  ruler's unit". To settle: the toolbar or the status bar, a second clock in
-  another unit, and the verbs both clients call (the cursor and the
-  selection have theirs already).
+  multitrack, the tempo and the meter at the cursor beside them. Each is
+  the time field, a `number` that names the window's ruler. To settle: the
+  toolbar or the status bar, a second clock in another unit, and the verbs
+  both clients call (the cursor and the selection have theirs already).
 
 - ⬜ **A fade's shape chosen by hand** *(found 2026-12-14)*. A `Fade` has a
   shape and a curvature, a script writes both, and a hand changes only the

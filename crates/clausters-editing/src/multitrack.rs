@@ -1435,6 +1435,32 @@ pub fn tempo_map(multitrack: &Multitrack) -> TempoMap {
     nodes::tempo_map(multitrack, DEFAULT_TEMPO)
 }
 
+/// **Where a multitrack's bars fall**, in its beats, as a sequence's do
+/// ([`crate::notes::bars`]): flat `beat length number` triples, a run per
+/// entry of the meter map. A beat is a quarter, so a bar of 7/8 is three and a
+/// half of them. A change inside a bar cuts it short, and the bar it starts is
+/// the next one. Before the first entry the bars are of 4/4, and a multitrack
+/// that states no meter has none here: its ruler counts bars of its own.
+#[must_use]
+pub fn bars(multitrack: &Multitrack) -> Vec<f64> {
+    let mut runs: Vec<[f64; 3]> = Vec::new();
+    for meter in &multitrack.meter {
+        let length = f64::from(meter.beats) * 4.0 / f64::from(meter.unit.max(1));
+        if length <= 0.0 {
+            continue;
+        }
+        let at = meter.at.0.max(0.0);
+        if runs.is_empty() && at > 0.0 {
+            runs.push([0.0, 4.0, 1.0]);
+        }
+        let number = runs.last().map_or(1.0, |[from, length, number]| {
+            number + ((at - from) / length - 1e-9).ceil()
+        });
+        runs.push([at, length, number]);
+    }
+    runs.concat()
+}
+
 /// What the `tracks` prop takes and reports: flat `name label height mute solo
 /// gain curves pan width` nonuples.
 pub const TRACK_FIELDS: usize = 4;
@@ -1892,6 +1918,22 @@ pub fn table(sources: &Value) -> HashMap<SourceId, i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bars_are_the_meter_maps() {
+        use clausters_document::Beat;
+        use clausters_document::multitrack::Meter;
+        let mut m = Multitrack::default();
+        assert!(bars(&m).is_empty(), "no meter stated");
+        m.set_meter(Meter::at(Beat(8.0), 3, 4));
+        assert_eq!(bars(&m), [0.0, 4.0, 1.0, 8.0, 3.0, 3.0]);
+        m.set_meter(Meter::at(Beat(0.0), 4, 4));
+        assert_eq!(bars(&m), [0.0, 4.0, 1.0, 8.0, 3.0, 3.0]);
+        // inside a bar, which it cuts short
+        m.set_meter(Meter::at(Beat(12.0), 7, 8));
+        assert_eq!(bars(&m)[6..], [12.0, 3.5, 5.0]);
+    }
+
     use clausters_document::file::Location;
     use clausters_document::multitrack::Window;
     use clausters_document::multitrack::{Automation, Content, DEFAULT_FADE, Fade, Region, Track};

@@ -20,6 +20,11 @@ fn type_on(host: &mut Host, ids: &BTreeMap<String, i32>, name: &str, text: &str)
     say(host, ids[name], vec![OscType::String(text.into())]);
 }
 
+/// Time field `name` of the card set to `secs`.
+fn time_on(host: &mut Host, ids: &BTreeMap<String, i32>, name: &str, secs: f64) {
+    say(host, ids[name], vec![OscType::Double(secs)]);
+}
+
 /// The reports the host sent its owner itself, by tag.
 fn told(host: &mut Host) -> Vec<Vec<OscType>> {
     host.take_effects()
@@ -96,7 +101,7 @@ fn a_marker_is_put_down_told_and_edited_on_its_card() {
     let _ = host.take_effects();
 
     type_on(&mut host, &ids, "marker:name", "verse");
-    type_on(&mut host, &ids, "marker:time", "0:01.5");
+    time_on(&mut host, &ids, "marker:time", 1.5);
     assert!(told(&mut host).is_empty(), "nothing told while it is typed");
     say(
         &mut host,
@@ -326,11 +331,11 @@ fn markers_and_spans_are_carried_and_a_span_is_edited_on_its_card() {
     let (values, ids) = card_of(&host).expect("its card");
     assert_eq!(
         (values["name"].as_str(), values["start"].as_str()),
-        ("intro", "0.500")
+        ("intro", "0.5")
     );
     let _ = host.take_effects();
     type_on(&mut host, &ids, "section:name", "verse");
-    type_on(&mut host, &ids, "section:end", "1.5");
+    time_on(&mut host, &ids, "section:end", 1.5);
     say(
         &mut host,
         ids["section:ok"],
@@ -549,4 +554,120 @@ fn a_ruler_s_lists_stated_under_a_hand_keep_what_it_carries() {
         60,
         "markers"
     ));
+}
+
+/// A live `/gui_set` of one number.
+fn set_number(host: &mut Host, id: i32, key: &str, value: f64) {
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: crate::host::GUI_SET.into(),
+            args: vec![
+                OscType::Int(id),
+                OscType::String(key.into()),
+                OscType::Double(value),
+            ],
+        }),
+        from(),
+    );
+}
+
+/// What time field `id` of window `def` shows.
+fn written(host: &Host, def: i32, id: i32) -> String {
+    let widget = host.window_def(def).and_then(|t| t.find(id));
+    let element = widget.and_then(|w| w.kind.as_element());
+    match element.and_then(|el| el.held()) {
+        Some((_, crate::host::widget::Held::Written(text))) => text.to_string(),
+        other => panic!("no time: {other:?}"),
+    }
+}
+
+/// **A time field counts as the ruler it names does**, in the ruler's window
+/// or another: as it is defined, and as the ruler's unit, its tempo or its
+/// bars move. One that names no widget is in clock time, and one whose value
+/// is set later is written in the unit too.
+#[test]
+fn a_time_field_follows_the_ruler_it_names() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[
+            {"id":60,"type":"field","sample_rate":48000,"ruler":"beats",
+             "tempo":2.0,"quant":4.0},
+            {"id":61,"type":"number","ruler":60,"max":600,"value":4.25},
+            {"id":62,"type":"number","ruler":99,"max":600,"value":4.25}]}"#,
+    );
+    define_as(
+        &mut host,
+        2,
+        r#"{"type":"window","children":[
+            {"id":71,"type":"number","ruler":60,"start":2.0,"value":3.0}]}"#,
+    );
+    assert_eq!(written(&host, 1, 61), "3:1.500");
+    assert_eq!(written(&host, 1, 62), "0:04.250");
+    assert_eq!(written(&host, 2, 71), "1:2.000", "a length, from zero");
+    set_prop(&mut host, 60, "ruler", "samples");
+    assert_eq!(written(&host, 1, 61), "204000");
+    assert_eq!(written(&host, 2, 71), "144000");
+    set_prop(&mut host, 60, "ruler", "beats");
+    set_number(&mut host, 60, "quant", 3.0);
+    assert_eq!(written(&host, 1, 61), "3:3.500");
+    set_number(&mut host, 61, "value", 0.5);
+    assert_eq!(written(&host, 1, 61), "1:2.000");
+    set_number(&mut host, 62, "ruler", 60.0);
+    assert_eq!(written(&host, 1, 62), "3:3.500");
+}
+
+/// **A marker is put on a bar from its card, by the keyboard**: the field is
+/// reached with Tab, the whole time is typed in the ruler's unit, and Enter
+/// answers the card.
+#[test]
+fn a_cards_time_is_typed_in_the_rulers_unit() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":60,"type":"field","sample_rate":48000,"ruler":"beats",
+             "tempo":2.0,"quant":4.0,"markers":[24000,"a",""]}]}"#,
+    );
+    let g = Gestures::default();
+    let ctx = GestureCtx::new(1, 800, 400);
+    host.open_ruler_card(1, 60, false, 0);
+    let (_, ids) = card_of(&host).expect("its card");
+    assert_eq!(written(&host, 1, ids["marker:time"]), "1:2.000");
+    let _ = key(&g, &mut host, &ctx, Key::Tab);
+    assert_eq!(host.focused(), Some((1, ids["marker:time"])));
+    let mut said = Vec::new();
+    for c in "3:2.5".chars() {
+        said.extend(key(&g, &mut host, &ctx, Key::Char(c)).expect("taken"));
+    }
+    assert!(emitted(&said, ids["marker:time"]).is_empty(), "not set yet");
+    let said = key(&g, &mut host, &ctx, Key::Enter).expect("taken");
+    assert_eq!(
+        emitted(&said, ids["marker:time"]),
+        vec![vec![OscType::Double(4.75)]]
+    );
+}
+
+/// **A section whose end is typed before its start is refused**, its card up
+/// with what was typed and the reason on the window's status line.
+#[test]
+fn a_section_that_ends_before_it_starts_stays_on_its_card() {
+    let mut host = host_from(
+        r#"{"type":"window","margin":0,"children":[
+            {"id":60,"type":"field","sample_rate":48000,"ruler":"beats",
+             "tempo":2.0,"quant":4.0,"spans":[24000,48000,"a",""]}]}"#,
+    );
+    host.open_ruler_card(1, 60, true, 0);
+    let (_, ids) = card_of(&host).expect("its card");
+    time_on(&mut host, &ids, "section:start", 6.0);
+    let ok = vec![OscType::String("click".into())];
+    say(&mut host, ids["section:ok"], ok.clone());
+    assert!(card_of(&host).is_some(), "up, to be put right");
+    let said = host.statuses()[&1].last().map(|l| l.text.clone());
+    assert!(said.is_some_and(|s| s.contains("ends after it starts")));
+    let start = |host: &Host| {
+        let ruler = host.window_def(1).unwrap().find(60).unwrap();
+        ruler.kind.editor().unwrap().spans.clone().unwrap()[0].start
+    };
+    assert_eq!(start(&host), 24000.0);
+    time_on(&mut host, &ids, "section:start", 0.75);
+    say(&mut host, ids["section:ok"], ok);
+    assert!(card_of(&host).is_none());
+    assert_eq!(start(&host), 36000.0);
 }

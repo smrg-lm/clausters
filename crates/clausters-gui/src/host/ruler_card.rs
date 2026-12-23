@@ -20,6 +20,7 @@ use clausters_core::wire::osc::{OscMessage, OscType};
 use serde_json::Value;
 
 use super::guidef::GuiNode;
+use super::status::Line;
 use super::widget::{Marker, Span};
 use super::{Host, HostEffect, diag};
 
@@ -100,7 +101,7 @@ impl Host {
         else {
             return diag::warn!("a ruler's card: the host's widget ids are spent");
         };
-        let (dialogs, _) = card::opened(form, base, values.clone());
+        let (dialogs, _) = card::opened(form, ruler, base, values.clone());
         let up = Up {
             window,
             ruler,
@@ -170,10 +171,15 @@ impl Host {
         let said = up.dialogs.read(&name, &tag, values);
         let mut effects = Vec::new();
         match said {
-            Some(Said::Accept) => {
-                self.give_ruler_card(k, &mut effects);
-                self.close_ruler_card(k, &mut effects);
-            }
+            // what is refused stays on its card, to be put right
+            Some(Said::Accept) => match self.give_ruler_card(k, &mut effects) {
+                Ok(()) => self.close_ruler_card(k, &mut effects),
+                Err(why) => {
+                    let (window, ruler) = (self.ruler_cards[k].window, self.ruler_cards[k].ruler);
+                    self.say(window, Line::of_reason(Some(ruler), why));
+                    effects.push(HostEffect::Redraw(window));
+                }
+            },
             Some(Said::Cancel) => self.close_ruler_card(k, &mut effects),
             Some(Said::Field(..) | Said::Apart) | None => {}
         }
@@ -190,16 +196,20 @@ impl Host {
 
     /// **Gives the marker or the section card `k` edits what the card
     /// says**, and reports the ruler's list when it changed: the one report
-    /// every hand on the ruler makes.
-    fn give_ruler_card(&mut self, k: usize, effects: &mut Vec<HostEffect>) {
+    /// every hand on the ruler makes. An error is why it is not given.
+    fn give_ruler_card(
+        &mut self,
+        k: usize,
+        effects: &mut Vec<HostEffect>,
+    ) -> Result<(), &'static str> {
         let up = &self.ruler_cards[k];
         let (window, ruler, was) = (up.window, up.ruler, up.was.clone());
         let Some(open) = up.dialogs.up().cloned() else {
-            return;
+            return Ok(());
         };
         let opened = up.opened.clone();
         let Some(editor) = self.editor_mut(window, ruler) else {
-            return;
+            return Ok(());
         };
         let rate = editor.sample_rate.max(1.0);
         // a time changed on the card, in the axis' units
@@ -208,7 +218,7 @@ impl Host {
             Was::Marker(was) => {
                 let mut markers = editor.marks().to_vec();
                 let Some(i) = markers.iter().position(|m| *m == was) else {
-                    return;
+                    return Ok(());
                 };
                 let (label, time, color) = card::marker_said(&open, &opened);
                 let now = Marker {
@@ -217,7 +227,7 @@ impl Host {
                     color,
                 };
                 if now == was {
-                    return;
+                    return Ok(());
                 }
                 markers[i] = now;
                 markers.sort_by(|a, b| a.time.total_cmp(&b.time));
@@ -228,10 +238,10 @@ impl Host {
             Was::Span(was) => {
                 let mut spans = editor.spans.clone().unwrap_or_default();
                 let Some(i) = spans.iter().position(|s| *s == was) else {
-                    return;
+                    return Ok(());
                 };
                 let (label, start, end) =
-                    card::section_said(&open, &opened, (was.start / rate, was.end / rate));
+                    card::section_said(&open, &opened, (was.start / rate, was.end / rate))?;
                 let now = Span {
                     start: at(start, was.start),
                     end: at(end, was.end),
@@ -239,7 +249,7 @@ impl Host {
                     color: was.color.clone(),
                 };
                 if now == was {
-                    return;
+                    return Ok(());
                 }
                 spans[i] = now;
                 let report = super::markers::spans_report(&spans);
@@ -249,6 +259,7 @@ impl Host {
         };
         self.report(window, ruler, report, effects);
         effects.push(HostEffect::Redraw(window));
+        Ok(())
     }
 
     /// The ruler `ruler` of window `window`, to write.

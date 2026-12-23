@@ -844,14 +844,18 @@ fn the_panel_follows_the_roll_and_edits_through_it() {
     let request = json!({"verb": "window", "widget": 40, "dialogs": numbered}).to_string();
     let tree = call_json(&mut e, &request);
     assert!(!tree.contains("\"table\""), "hidden at first");
+    assert!(tree.contains("tell_marks"), "told with no panel: {tree}");
     call_json(&mut e, r#"{"verb": "sync", "window": 39}"#);
+    e.event(&gesture("marked", vec![json!(1)]), 1);
     let out = e.event(&window_verb("toggle_panel:events"), 1);
     assert!(out.restructure && out.record.is_none());
     let tree = e.window(40).to_string();
+    assert!(tree.contains("\"table\""), "{tree}");
     assert!(
-        tree.contains("\"table\"") && tree.contains("tell_marks"),
-        "{tree}"
+        tree.contains("\"selected\":[1]"),
+        "the notes marked stay marked beside the panel: {tree}"
     );
+    e.event(&gesture("marked", vec![]), 1);
     // the roll says what the hand marked
     let out = e.event(&gesture("marked", vec![json!(1)]), 1);
     let told = serde_json::to_string(&out.answer).unwrap();

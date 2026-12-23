@@ -290,18 +290,14 @@ pub(crate) fn rows_clip(clip: Option<Rect>, rect: Rect, body: Rect) -> Rect {
 
 /// The time-ruler unit of `editor` (the beats grid rides its props).
 pub(crate) fn time_unit(editor: &EditorProps) -> TimeUnit<'_> {
-    match editor.ruler {
-        Ruler::Samples => TimeUnit::Samples,
-        Ruler::Timecode(rate) => TimeUnit::Timecode(rate),
-        Ruler::Beats => TimeUnit::Beats {
-            tempo: editor.tempo,
-            beat_at: editor.beat_at,
-            quant: editor.quant,
-            map: editor.tempo_map.as_deref(),
-            bars: &editor.bars,
-        },
-        _ => TimeUnit::Seconds,
-    }
+    let beats = TimeUnit::Beats {
+        tempo: editor.tempo,
+        beat_at: editor.beat_at,
+        quant: editor.quant,
+        map: editor.tempo_map.as_deref(),
+        bars: &editor.bars,
+    };
+    editor.ruler.unit(beats)
 }
 
 /// **The time scale an editor's axis is ruled in**: its unit at `rate`, and

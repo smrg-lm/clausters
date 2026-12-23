@@ -2437,12 +2437,39 @@ export interface NumberOptions extends RangeOptions {
      * focus.
      */
     stepper?: boolean;
+    /**
+     * **Makes it a time**: the id of a {@link timeruler}, or of any view with a
+     * time axis, whose unit, tempo and bars it is written in -- `3:2.500`,
+     * `1:02.500`, a sample count, a timecode -- and follows as they change. Its
+     * value is **seconds** whatever the unit, from `min` (0) with no upper end
+     * unless `max` gives one. Each part of it (the bar, the beat, the
+     * milliseconds) is clicked, typed, dragged and turned with the wheel by
+     * itself; with none in hand what is typed is the whole time. `step` is then
+     * the arrows' in clock time.
+     */
+    ruler?: number;
+    /**
+     * Where a time that is a **length** begins, in seconds: its bars and beats
+     * depend on it under a tempo that changes. A length is counted from zero, a
+     * place from one.
+     */
+    start?: number;
+    /** Where a time that is a length ends, in seconds, in place of `start`. */
+    end?: number;
 }
 
 /**
  * A draggable numeric read-out over a range. Takes a control, like
  * {@link knob}. A vertical drag moves it one `step` a pixel (a thousandth of
  * the range without one), ten with Shift and a tenth with Alt.
+ *
+ * With `ruler` it is a **time**, in seconds, written as that ruler counts:
+ *
+ * ```ts
+ * view(timeruler({ id: 1, ruler: "beats", sampleRate: sr, tempo: 2.0 }),
+ *      number({ name: "at", ruler: 1, value: 4.75 }),                 // 3:2.500
+ *      number({ name: "length", ruler: 1, value: 2.0, start: 4.75 })) // 1:0.000
+ * ```
  */
 export function number(
     control?: ControlLike | Param | NumberOptions,

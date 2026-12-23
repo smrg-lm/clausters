@@ -20,10 +20,10 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   by the next marker shows whole on a tab while the pointer is on it;
   zoomed out, the tags overlap and keep their size), and its **sections**, each a named box in a lane along its top:
   `Ctrl`+click on the ruler adds a marker there, with no text, or removes
-  the one under the pointer, a drag of its tag moves it, and a double click on one opens its card where it was clicked: its name, its time (seconds, or minutes:seconds) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were.
+  the one under the pointer, a drag of its tag moves it, and a double click on one opens its card where it was clicked: its name, its [time](applications.md#times) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were.
   A drag of a section's edge in its lane moves that edge, and a double click
-  on a section opens its card: its name, its start and its end (seconds, or
-  minutes:seconds), which `OK` keeps. Each is one edit of the multitrack.
+  on a section opens its card: its name, its start and its end
+  ([times](applications.md#times)), which `OK` keeps. Each is one edit of the multitrack.
 - **The header** has the track's name and, under it and in this order, a
   dial for its **volume**, its **mute** and **solo** switches, an **A** that
   shows or hides the track's automation rows under it, and two dials for its
@@ -51,7 +51,8 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 - **The inspector** (View → Inspector), on the right: the boxes held as
   fields (where they are and how long, their level in dB, pan, fades, their
   transposition in semitones, mute, whether they keep their pitch and their
-  formants, and color). A field the boxes disagree on says *varies* and shows the
+  formants, and color). Where they are, how long and their fades are
+  [times](applications.md#times), written as the window's ruler counts. A field the boxes disagree on says *varies* and shows the
   first's value. A value typed there moves every box held by what the shown
   value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
   at -6, typed -3, end at -3 and -9; with Relative off, every box takes the

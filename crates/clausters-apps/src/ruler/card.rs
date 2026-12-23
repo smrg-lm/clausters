@@ -10,17 +10,16 @@
 //! says when it is accepted ([`marker_said`], [`section_said`]); nothing
 //! changes until then.
 //!
-//! A time is typed in seconds (`12.5`) or in minutes and seconds
-//! (`1:02.5`). **A time whose field was not changed is kept exactly**, not
-//! read back from the milliseconds it was shown in; one the field cannot
-//! read is kept too, and a section whose end would not be after its start
-//! keeps both of its own.
+//! A time is written and typed in the unit the ruler counts in: its field is
+//! the `number` that names it ([`Spec::time`]). **A time whose field was not
+//! changed is kept exactly**, and a section whose end would not be after its
+//! start keeps both of its own.
 
 use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use crate::forms::{self, Dialogs, Open, Spec};
+use crate::forms::{self, Dialogs, Open, Spec, Time};
 
 /// **The colors a marker may be given**, by name, after the one its place
 /// on the axis gives it ([`AUTO`]).
@@ -75,13 +74,17 @@ impl Spec for Card {
 
     fn fields(self) -> Vec<(&'static str, &'static str)> {
         match self {
-            Card::Marker => vec![("name", "Name"), ("time", "Time (s)"), ("color", "Color")],
-            Card::Section => vec![("name", "Name"), ("start", "Start (s)"), ("end", "End (s)")],
+            Card::Marker => vec![("name", "Name"), ("time", "Time"), ("color", "Color")],
+            Card::Section => vec![("name", "Name"), ("start", "Start"), ("end", "End")],
         }
     }
 
     fn options(self, name: &str) -> Option<&'static [&'static str]> {
         (self == Card::Marker && name == "color").then_some(&COLOR_OPTIONS[..])
+    }
+
+    fn time(self, name: &str) -> Option<Time> {
+        matches!(name, "time" | "start" | "end").then_some(Time::Place)
     }
 
     fn popover(self) -> bool {
@@ -94,7 +97,7 @@ impl Spec for Card {
 /// (a caption, a row, the footer), which the host skips without one.
 #[must_use]
 pub fn widgets(card: Card) -> usize {
-    let (_, node) = opened(card, 0, BTreeMap::new());
+    let (_, node) = opened(card, 0, 0, BTreeMap::new());
     count(&node)
 }
 
@@ -106,12 +109,18 @@ fn count(tree: &Value) -> usize {
         .map_or(0, |children| children.iter().map(count).sum())
 }
 
-/// **`card`, open, its widgets numbered from `base`**, its fields holding
-/// `values` ([`marker`], [`section`]): the dialogs that hold it, and its
-/// dialog as a node of the window's tree.
+/// **`card`, open over the ruler `ruler`, its widgets numbered from `base`**,
+/// its fields holding `values` ([`marker`], [`section`]): the dialogs that
+/// hold it, and its dialog as a node of the window's tree.
 #[must_use]
-pub fn opened(card: Card, base: i32, values: BTreeMap<String, String>) -> (Dialogs<Card>, Value) {
+pub fn opened(
+    card: Card,
+    ruler: i32,
+    base: i32,
+    values: BTreeMap<String, String>,
+) -> (Dialogs<Card>, Value) {
     let mut dialogs = Dialogs::default();
+    dialogs.ruler = Some(ruler);
     dialogs.ids = forms::names(&[card]).into_iter().zip(base..).collect();
     dialogs.open(card, values);
     let node = node(&dialogs);
@@ -135,11 +144,6 @@ pub fn node(dialogs: &Dialogs<Card>) -> Value {
     node
 }
 
-/// A time as the card shows it: seconds, to the millisecond.
-fn shown(secs: f64) -> String {
-    format!("{secs:.3}")
-}
-
 /// **What a marker's card opens holding**: its name, its time in seconds
 /// and its color, by name, or as it is written where it is none of
 /// [`COLORS`] (a script's), which the card keeps unless another is chosen.
@@ -154,7 +158,7 @@ pub fn marker(name: &str, secs: f64, color: Option<&str>) -> BTreeMap<String, St
     };
     BTreeMap::from([
         ("name".to_string(), name.to_string()),
-        ("time".to_string(), shown(secs)),
+        ("time".to_string(), secs.to_string()),
         ("color".to_string(), color),
     ])
 }
@@ -165,32 +169,17 @@ pub fn marker(name: &str, secs: f64, color: Option<&str>) -> BTreeMap<String, St
 pub fn section(name: &str, start: f64, end: f64) -> BTreeMap<String, String> {
     BTreeMap::from([
         ("name".to_string(), name.to_string()),
-        ("start".to_string(), shown(start)),
-        ("end".to_string(), shown(end)),
+        ("start".to_string(), start.to_string()),
+        ("end".to_string(), end.to_string()),
     ])
 }
 
-/// **A time as a card's field reads it**: seconds (`12.5`, or `12,5`), or
-/// minutes and seconds (`1:02.5`), from 0; `None` for anything else.
-#[must_use]
-pub fn seconds(text: &str) -> Option<f64> {
-    text.trim()
-        .replace(',', ".")
-        .split(':')
-        .try_fold(0.0_f64, |at, part| {
-            part.trim().parse::<f64>().ok().map(|n| at * 60.0 + n)
-        })
-        .filter(|s| s.is_finite() && *s >= 0.0)
-}
-
 /// **The time field `name` gives, in seconds**: `None` where it holds what
-/// it `opened` holding, or what cannot be read, and the time is kept.
+/// it `opened` holding, and the time is kept.
 fn changed(open: &Open<Card>, opened: &BTreeMap<String, String>, name: &str) -> Option<f64> {
-    let text = open.value(name);
-    if opened.get(name).is_some_and(|was| was == text) {
-        return None;
-    }
-    seconds(text)
+    let held = |values: &BTreeMap<String, String>| values.get(name)?.parse::<f64>().ok();
+    let said = held(&open.values)?;
+    (held(opened) != Some(said)).then_some(said)
 }
 
 /// **A marker as its card says it**, the card having `opened` holding what
@@ -218,20 +207,23 @@ pub fn marker_said(
 /// **A section as its card says it**, the card having `opened` holding what
 /// [`section`] gave it over a section from `was.0` to `was.1` seconds: its
 /// name, and its start and its end where each was changed (`None` keeps
-/// it) -- neither where the end would then not be after the start.
-#[must_use]
+/// it).
+///
+/// # Errors
+///
+/// Why it is no section, where its end would not be after its start.
 pub fn section_said(
     open: &Open<Card>,
     opened: &BTreeMap<String, String>,
     was: (f64, f64),
-) -> (String, Option<f64>, Option<f64>) {
+) -> Result<(String, Option<f64>, Option<f64>), &'static str> {
     let name = open.value("name").to_string();
     let start = changed(open, opened, "start");
     let end = changed(open, opened, "end");
     if end.unwrap_or(was.1) > start.unwrap_or(was.0) {
-        (name, start, end)
+        Ok((name, start, end))
     } else {
-        (name, None, None)
+        Err("a section ends after it starts")
     }
 }
 
@@ -243,7 +235,7 @@ mod tests {
     /// The card a hand typed `typed` into, field by field.
     fn typed(card: Card, values: &BTreeMap<String, String>, typed: &[(&str, &str)]) -> Open<Card> {
         let values = values.clone();
-        let (mut dialogs, _) = opened(card, 100, values);
+        let (mut dialogs, _) = opened(card, 7, 100, values);
         for (field, text) in typed {
             let name = format!("{}:{field}", card.prefix());
             dialogs.read(&name, text, &[]);
@@ -255,7 +247,7 @@ mod tests {
     /// told, holding what it opened with.
     #[test]
     fn a_card_is_a_popover_holding_what_it_names() {
-        let (dialogs, node) = opened(Card::Marker, 100, marker("Verse", 12.5, Some("#0090ff")));
+        let (dialogs, node) = opened(Card::Marker, 7, 100, marker("Verse", 12.5, Some("#0090ff")));
         assert_eq!(node["popover"], true);
         assert_eq!(node["open"], true);
         assert_eq!(node["id"], 100);
@@ -278,30 +270,32 @@ mod tests {
         );
         assert_eq!(node, super::node(&dialogs), "the same ids each time");
         let text = node.to_string();
-        assert!(text.contains("\"Verse\"") && text.contains("\"12.500\""));
+        assert!(text.contains("\"Verse\"") && text.contains("\"value\":12.5"));
+        // its time is written as the ruler it is of counts
+        assert!(text.contains("\"ruler\":7"), "{text}");
         // the color is chosen among its names, the one it has shown
         let blue = COLOR_OPTIONS.iter().position(|o| *o == "Blue").unwrap();
         assert!(text.contains(&format!("\"index\":{blue}")), "{text}");
-        let (_, section) = opened(Card::Section, 200, section("Intro", 0.5, 4.0));
-        assert!(section.to_string().contains("\"4.000\""));
+        let (_, section) = opened(Card::Section, 7, 200, section("Intro", 0.5, 4.0));
+        assert!(section.to_string().contains("\"value\":4.0"));
     }
 
-    /// **What is typed is what is given**: a time in minutes and seconds, a
-    /// color by name, and a time that cannot be read left as it was.
+    /// **What is typed is what is given**: a time as its field reports it, a
+    /// color by name, and a field's other reports leaving the time as it was.
     #[test]
     fn a_marker_is_what_its_card_says() {
         let opened = marker("a", 1.0, None);
         let open = typed(
             Card::Marker,
             &opened,
-            &[("name", "Chorus"), ("time", "1:02.5")],
+            &[("name", "Chorus"), ("time", "62.5")],
         );
         assert_eq!(
             marker_said(&open, &opened),
             ("Chorus".into(), Some(62.5), None)
         );
         let red = COLOR_OPTIONS.iter().position(|o| *o == "Red").unwrap();
-        let mut open = typed(Card::Marker, &opened, &[("time", "soon")]);
+        let mut open = typed(Card::Marker, &opened, &[("time", "focus")]);
         let said = forms::read(Card::Marker, "marker:color", &red.to_string(), &[]);
         let Some(Said::Field(field, text)) = said else {
             panic!("a color is a field: {said:?}");
@@ -313,8 +307,8 @@ mod tests {
         );
     }
 
-    /// **A time not changed is kept**, not read back from the milliseconds
-    /// it was shown in: a marker between two of them stays where it is.
+    /// **A time not changed is kept**: a marker between two milliseconds
+    /// stays where it is.
     #[test]
     fn a_time_not_changed_is_kept_exactly() {
         let opened = marker("a", 1.234_56, None);
@@ -324,7 +318,7 @@ mod tests {
         let open = typed(Card::Section, &opened, &[("end", "3")]);
         assert_eq!(
             section_said(&open, &opened, (1.234_56, 2.0)),
-            ("s".into(), None, Some(3.0))
+            Ok(("s".into(), None, Some(3.0)))
         );
     }
 
@@ -347,23 +341,12 @@ mod tests {
     #[test]
     fn a_section_never_ends_before_it_starts() {
         let opened = section("s", 1.0, 2.0);
-        let open = typed(Card::Section, &opened, &[("start", "3"), ("end", "4,5")]);
+        let open = typed(Card::Section, &opened, &[("start", "3"), ("end", "4.5")]);
         assert_eq!(
             section_said(&open, &opened, (1.0, 2.0)),
-            ("s".into(), Some(3.0), Some(4.5))
+            Ok(("s".into(), Some(3.0), Some(4.5)))
         );
         let open = typed(Card::Section, &opened, &[("start", "5")]);
-        assert_eq!(
-            section_said(&open, &opened, (1.0, 2.0)),
-            ("s".into(), None, None)
-        );
-    }
-
-    #[test]
-    fn a_time_is_seconds_or_minutes_and_seconds() {
-        assert_eq!(seconds("12.5"), Some(12.5));
-        assert_eq!(seconds(" 1:02.5 "), Some(62.5));
-        assert_eq!(seconds("-1"), None);
-        assert_eq!(seconds("x"), None);
+        assert!(section_said(&open, &opened, (1.0, 2.0)).is_err());
     }
 }

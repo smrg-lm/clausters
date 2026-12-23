@@ -256,7 +256,7 @@ impl Notes {
         };
         let (b0, b1) = (beat(nav.start), beat(nav.start + nav.len));
         let (mesh, m, theme) = d.parts();
-        let bars = crate::host::ruler::bars_in(runs, b0, b1);
+        let bars = clausters_core::timing::counting::bars_in(runs, b0, b1);
         // a line where they stand far enough apart to read as bars
         let x_of = |b: f64| grid.x as f64 + (units(b) - nav.start) / nav.len * grid.w as f64;
         let narrowest = bars
@@ -331,20 +331,9 @@ impl Notes {
         }
         let row = self.axis(m).pitch(cy as f32, grid);
         let s = nav.start + nav.len * ((cx - grid.x as f64) / grid.w.max(1.0) as f64);
-        let time = match self.editor.ruler {
-            Ruler::Samples => ruler::readout_samples(s),
-            Ruler::Timecode(frames) => ruler::readout_timecode(s, rate, frames),
-            Ruler::Beats => ruler::readout_beats(
-                s,
-                rate,
-                self.editor.tempo,
-                self.editor.beat_at,
-                self.editor.quant,
-                self.editor.tempo_map.as_deref(),
-                nav.len / rate / grid.w.max(1.0) as f64,
-            ),
-            _ => ruler::readout_time(s, rate, nav.len / rate / grid.w.max(1.0) as f64),
-        };
+        let per_px = nav.len / rate / grid.w.max(1.0) as f64;
+        let unit = crate::host::frame::time_unit(&self.editor);
+        let time = ruler::readout(s, rate, unit, per_px);
         let pitch_name = |pitch: f32| {
             if self.hz() {
                 format!("{:.1} Hz", self.value_of(pitch))

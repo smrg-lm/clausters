@@ -10,6 +10,7 @@
 //! files shows the mark and the name; the multitrack's sources show them
 //! all and are dragged onto the tracks.
 
+use clausters_core::timing::counting;
 use serde_json::{Value, json};
 
 /// How wide the mark column is.
@@ -72,17 +73,12 @@ pub fn channels(channels: u32) -> String {
 /// A length in frames at `rate` as minutes, seconds and milliseconds,
 /// hours in front past one.
 pub fn duration(frames: u64, rate: f64) -> String {
-    let ms = if rate > 0.0 {
-        (frames as f64 / rate * 1000.0).round() as u64
+    let secs = if rate > 0.0 {
+        frames as f64 / rate
     } else {
-        0
+        0.0
     };
-    let (h, m, s, ms) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
-    if h > 0 {
-        format!("{h}:{m:02}:{s:02}.{ms:03}")
-    } else {
-        format!("{m}:{s:02}.{ms:03}")
-    }
+    counting::clock(secs, 3, true)
 }
 
 /// **One file of a list.**

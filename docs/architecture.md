@@ -261,6 +261,7 @@ third column is empty is a concept with one implementation.
 | What a curve of the multitrack drives: an owner inside its holder and a port | `clausters_document::multitrack::target`, which a hand's menu and a script's `add` ask for a port's curve through (`add_curve`) | |
 | OSC over TCP and WebSocket | `clausters-net` | |
 | Seconds and samples | `clausters_core::timing::tempoclock` | |
+| A time written, read and turned in a ruler's unit: clock time, bars and beats, samples, a timecode; a place or a length | `clausters_core::timing::counting`, which a ruler's labels, a view's reading at the pointer and the time field (`host::elements::number`, a `number` that names its ruler) all use; the field is told the unit by `Host::sync_times` | |
 | A file dialog, and a page's storage managed (the same dialog choosing nothing, the host's `opfs` verb) | `host::file_dialog` | |
 | What a reader deletes on the disk, moved to the desktop's trash or left where it is | `host::trash` (the `trash` crate on Linux and macOS, the shell's own operation on Windows), which a chooser's `remove` and the code editor's environments go through | a program's own files (a render no list names, a working folder, a cache), which each owner removes |
 | Type-ahead over a list | `host::type_ahead` | |

@@ -397,6 +397,14 @@ impl Host {
         if is_timeline {
             self.set_timeline_props(id, &props, effects);
         }
+        // **what an axis counts in is what every time written by it reads**,
+        // and a time told another ruler reads that one's
+        if fresh
+            .iter()
+            .any(|k| widget::TimeCount::KEYS.contains(&k.as_str()))
+        {
+            self.sync_times(effects);
+        }
         // **an application's window says the file it holds**: what the
         // project's entry keeps of it, as it opens and as it is saved as
         #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
@@ -441,6 +449,43 @@ impl Host {
 }
 
 impl Host {
+    /// **Every time field told what the ruler it names counts in**
+    /// ([`Element::counts_by`](widget::Element::counts_by)): as windows are
+    /// defined, and when the unit, the tempo or the bars of an axis move.
+    pub(super) fn sync_times(&mut self, effects: &mut Vec<HostEffect>) {
+        let mut asked: Vec<(i32, i32, i32)> = Vec::new();
+        for (def, tree) in &self.window_defs {
+            for widget in tree.descendants() {
+                if let (Some(id), Some(el)) = (widget.id, widget.kind.as_element())
+                    && let Some(ruler) = el.counts_by()
+                {
+                    asked.push((*def, id, ruler));
+                }
+            }
+        }
+        for (def, id, ruler) in asked {
+            let count = self
+                .registry
+                .root_of(ruler)
+                .and_then(|root| self.window_defs.get(&root))
+                .and_then(|tree| tree.find(ruler))
+                .and_then(|widget| widget.kind.editor())
+                .map(widget::EditorProps::count)
+                .unwrap_or_default();
+            let news = self
+                .window_defs
+                .get_mut(&def)
+                .and_then(|tree| tree.find_mut(id))
+                .and_then(|widget| widget.kind.as_element_mut())
+                .is_some_and(|el| el.count_in(&count));
+            if news {
+                // the figures of another unit take another room
+                self.damage_whole(def);
+                effects.push(HostEffect::Redraw(def));
+            }
+        }
+    }
+
     /// **Where widget `id` stands**: the props its document was last set
     /// to, under what a hand has since left it at (`live_props`).
     fn stands(&self, id: i32) -> serde_json::Map<String, Value> {

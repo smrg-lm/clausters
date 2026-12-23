@@ -4,6 +4,7 @@ use super::*;
 use crate::host::values::RulerY;
 use crate::spectrogram::FreqScale;
 use crate::waveform::AMP_MARGIN;
+use clausters_core::timing::counting::bars_in;
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font;
@@ -711,50 +712,49 @@ fn beat_offset_shifts_the_grid() {
     assert!(l.contains(&"2:1"), "{l:?}");
 }
 
+/// Two beats a second, in bars of `quant`.
+fn bars_of(quant: f64) -> TimeUnit<'static> {
+    TimeUnit::Beats {
+        tempo: 2.0,
+        beat_at: 0.0,
+        quant,
+        map: None,
+        bars: &[],
+    }
+}
+
 #[test]
 fn readout_beats_reads_bar_beat() {
     // 48k samples at 2 beats/s = 2 beats in; quant 4 -> bar 1, beat 3.
-    assert_eq!(
-        readout_beats(48_000.0, 48_000.0, 2.0, 0.0, 4.0, None, 0.005),
-        "1:3.00"
-    );
-    assert_eq!(
-        readout_beats(48_000.0, 48_000.0, 2.0, 0.0, 0.0, None, 0.005),
-        "2.00"
-    );
-    assert_eq!(
-        readout_beats(48_000.0, 0.0, 2.0, 0.0, 4.0, None, 0.005),
-        "48000"
-    );
+    assert_eq!(readout(48_000.0, 48_000.0, bars_of(4.0), 0.005), "1:3.00");
+    assert_eq!(readout(48_000.0, 48_000.0, bars_of(0.0), 0.005), "2.00");
+    assert_eq!(readout(48_000.0, 0.0, bars_of(4.0), 0.005), "48000");
     // Deep zoom (a pixel spans well under a hundredth of a beat): the
     // decimals refine with the view, up to the ruler's four-decimal cap.
-    assert_eq!(
-        readout_beats(48_000.0, 48_000.0, 2.0, 0.0, 4.0, None, 5e-4),
-        "1:3.000"
-    );
-    assert_eq!(
-        readout_beats(48_000.0, 48_000.0, 2.0, 0.0, 4.0, None, 5e-7),
-        "1:3.0000"
-    );
+    assert_eq!(readout(48_000.0, 48_000.0, bars_of(4.0), 5e-4), "1:3.000");
+    assert_eq!(readout(48_000.0, 48_000.0, bars_of(4.0), 5e-7), "1:3.0000");
     // No pixel resolution known: the two-decimal floor.
-    assert_eq!(
-        readout_beats(48_000.0, 48_000.0, 2.0, 0.0, 4.0, None, 0.0),
-        "1:3.00"
-    );
+    assert_eq!(readout(48_000.0, 48_000.0, bars_of(4.0), 0.0), "1:3.00");
 }
 
 #[test]
 fn readout_time_refines_with_the_pixel_resolution() {
     // Normal zoom (a pixel spans >= 1 ms): millisecond precision.
-    assert_eq!(readout_time(24_000.0, 48_000.0, 0.01), "0.500");
+    assert_eq!(
+        readout(24_000.0, 48_000.0, TimeUnit::Seconds, 0.01),
+        "0.500"
+    );
     // Deep zoom (one 440 Hz cycle over ~600 px): finer than the ruler's
     // 4-decimal labels, never coarser.
     let secs_per_px = (1.0 / 440.0) / 600.0;
-    assert_eq!(readout_time(48.0, 48_000.0, secs_per_px), "0.001000");
+    assert_eq!(
+        readout(48.0, 48_000.0, TimeUnit::Seconds, secs_per_px),
+        "0.001000"
+    );
     // No pixel resolution known: the millisecond floor.
-    assert_eq!(readout_time(24_000.0, 48_000.0, 0.0), "0.500");
+    assert_eq!(readout(24_000.0, 48_000.0, TimeUnit::Seconds, 0.0), "0.500");
     // No rate known: the sample count.
-    assert_eq!(readout_time(24_000.0, 0.0, 0.01), "24000");
+    assert_eq!(readout(24_000.0, 0.0, TimeUnit::Seconds, 0.01), "24000");
 }
 
 #[test]
@@ -1548,7 +1548,10 @@ fn a_timecode_ruler_labels_whole_frames_at_its_rate() {
     );
     assert!(labels.contains(&"00:01:00;02"), "{labels:?}");
     // a second of the clock is 29.97 frames: still the 29th
-    assert_eq!(readout_timecode(rate, rate, ntsc), "00:00:00;29");
+    assert_eq!(
+        readout(rate, rate, TimeUnit::Timecode(ntsc), 0.0),
+        "00:00:00;29"
+    );
 }
 
 /// **A label is written as finely as the ladder it is on**: two ticks never

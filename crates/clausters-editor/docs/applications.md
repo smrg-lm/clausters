@@ -180,7 +180,43 @@ Its Start**, then the multitrack's verbs over that section; anywhere else,
 **Add a Marker Here** and **Move the Cursor Here**. Every one of them ends
 with the units of View → Ruler, the Timecode submenu, Follow and Zoom to Fit.
 
-**Zoom.** `R` (View → Zoom to fit) shows everything, and `Shift+R` (View →
+### Times
+
+A time in a field (a marker's in its card, a box's or a note's in the
+inspector, a render's tail) is written and typed in the unit the window's ruler
+counts in, and follows it when the unit changes:
+
+| The ruler counts | A place | A length |
+|---|---|---|
+| Bars and beats | `3:2.500`: bar 3, halfway through beat 2 | `1:0.500`: a bar and half a beat |
+| Minutes and seconds | `1:02.500` | `1:02.500` |
+| Samples | `204000` | `204000` |
+| Timecode | `00:01:02:12` | `00:01:02:12` |
+
+A place is counted from bar 1, beat 1, and a length from zero. Where the tempo
+changes, a length's bars and beats are the ones it covers where it lies: a fade
+in from the start of its box, a fade out up to its end.
+
+- **The whole time**: `Tab` to the field and type it, in full (`3:2.5`) or only
+  its first part (`3`, the start of bar 3); in minutes and seconds, `62.5` is
+  `1:02.500`. `Enter`, or a click elsewhere, sets it, and in a card `Enter` is
+  also its `OK`. What is not a time sets nothing.
+- **One part of it**: a click on a part (the bar, the beat, its thousandths; the
+  minutes, the seconds) marks it, and what is typed replaces that part alone.
+  `:`, `.`, `←` and `→` go on to the next, `Home` and `End` to the first and the
+  last; the time is set at the end, by `Enter` or a click elsewhere. `Delete`
+  empties the marked part. `Escape` gives up what is typed, in every part, then
+  the mark.
+- **Turning a part**: `↑` and `↓` and the field's arrows move the marked part by
+  one, `Shift` by ten; a drag up or down from a part turns it, faster with
+  `Shift` and finer with `Alt`; and the wheel turns the part under the pointer.
+  A bar turned keeps its beat.
+
+`Ctrl+C` copies the time as it is shown and `Ctrl+V` reads one.
+
+### Zoom
+
+`R` (View → Zoom to fit) shows everything, and `Shift+R` (View →
 Zoom to the selection) the time selected. The wheel over the view zooms the
 time around the pointer, and `Shift` with a drag pans it.
 

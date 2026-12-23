@@ -1265,8 +1265,10 @@ fn a_locate_places_the_cursor_and_edits_nothing() {
     assert_eq!(out.locate, Some(4.0));
     assert_eq!(ed.cursor(), 4.0);
     assert!(!out.changed);
+    let mut ruler = ed.props(41);
+    assert!(ruler.remove("tempo_map").is_some() && ruler.remove("bars").is_some());
     assert_eq!(
-        Value::Object(ed.props(41)),
+        Value::Object(ruler),
         json!({ "cursor": 4.0 * SR, "ruler": "beats", "follow": "off", "markers": [], "spans": [] }),
         "the ruler reports the editor's own copy, and what the multitrack names"
     );

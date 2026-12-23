@@ -1241,6 +1241,8 @@ pub struct Events {
     select: Option<SelectRequest>,
     /// See [`Events::and_let_go_range`].
     let_go_range: bool,
+    /// See [`Events::at_once`].
+    at_once: bool,
     /// Boxed, as the carry is: an `Events` rides in every press's claim.
     popup: Option<Box<PopupRequest>>,
     command: Option<String>,
@@ -1486,6 +1488,14 @@ impl Events {
         self
     }
 
+    /// **A value given whole**, as a figure typed is: a gesture of its own,
+    /// neither joined to the run of steps before it nor taking the ones after
+    /// it, so each is one entry of its owner's history.
+    pub fn at_once(mut self) -> Self {
+        self.at_once = true;
+        self
+    }
+
     /// Asks the machine to let go of the **container's time range**, for a
     /// click an element took that still lets go of it, as one on what the
     /// element leaves to the axis does.
@@ -1596,6 +1606,7 @@ impl Events {
         self.voices.extend(other.voices);
         self.select = other.select.or(self.select);
         self.let_go_range |= other.let_go_range;
+        self.at_once |= other.at_once;
         self.popup = other.popup.or(self.popup);
         self.command = other.command.or(self.command);
         self.carry = other.carry.or(self.carry);
@@ -1655,6 +1666,11 @@ impl Events {
     /// The list asked for, for the machine that opens it.
     pub(crate) fn take_popup(&mut self) -> Option<PopupRequest> {
         self.popup.take().map(|popup| *popup)
+    }
+
+    /// Whether what it says is a gesture of its own.
+    pub(crate) fn is_at_once(&self) -> bool {
+        self.at_once
     }
 
     /// Whether the element asked for the time range to go.
@@ -1878,6 +1894,8 @@ pub enum Held<'a> {
     Nothing,
     Switch(bool),
     Number(f64),
+    /// A number as its control writes it: a time, in its ruler's unit.
+    Written(&'a str),
     Option(&'a str),
 }
 
@@ -1978,6 +1996,22 @@ pub trait Element: fmt::Debug {
     /// is the view's vertical gesture, as it is on the view's own strip.
     fn rules_y(&self) -> Option<(i32, super::RulerDir)> {
         None
+    }
+
+    /// **The widget whose time axis this element writes its times by**, by id:
+    /// a time field's answer, `None` (the default) for everything else.
+    ///
+    /// The host hands it what that axis counts in ([`Self::count_in`]), so the
+    /// unit, the tempo and the bars are stated once, on the ruler, and a field
+    /// anywhere follows them.
+    fn counts_by(&self) -> Option<i32> {
+        None
+    }
+
+    /// **Told what the axis it names counts in** ([`Self::counts_by`]); whether
+    /// it writes its times another way from here on.
+    fn count_in(&mut self, _count: &super::TimeCount) -> bool {
+        false
     }
 
     /// Draws into the window's one mesh, inside `ctx.rect`. `d` carries the

@@ -14,13 +14,18 @@
 //! What the inspector shows of the selection is one value a field when the
 //! notes agree, and the first note's value with its label saying `varies`
 //! when they do not (`worths`): a parameter the window declares, which the
-//! field names ([`crate::parameters`]), so a drag of it is one entry. The panel's widgets are named here ([`names`]) and
-//! numbered by the caller with the dialog's, so a window composed without
-//! them has no panel.
+//! field names ([`crate::parameters`]), so a drag of it is one entry. A note's
+//! time and length are beats and their fields seconds, as every time's is,
+//! written as the roll's ruler counts: what the notes share is asked in beats,
+//! and what is typed lands on one.
+//!
+//! The panel's widgets are named here ([`names`]) and numbered by the caller
+//! with the dialog's, so a window composed without them has no panel.
 
 use serde_json::{Map, Value, json};
 
 use clausters_core::analysis::scale::note_name;
+use clausters_core::timing::counting;
 use clausters_document::EventSequence;
 use clausters_editing::conversation::Correction;
 use clausters_editing::events::label_of;
@@ -45,17 +50,19 @@ pub const LIST: &str = "events:list";
 const FIELDS: [Field; 5] = [
     Field {
         name: "at",
-        label: "Time (beats)",
+        label: "Time",
         min: 0.0,
         max: 1.0e6,
         step: 0.25,
+        time: true,
     },
     Field {
         name: "length",
-        label: "Length (beats)",
+        label: "Length",
         min: 0.0,
         max: 1.0e4,
         step: 0.25,
+        time: true,
     },
     Field {
         name: "pitch",
@@ -63,6 +70,7 @@ const FIELDS: [Field; 5] = [
         min: 0.0,
         max: 127.0,
         step: 1.0,
+        time: false,
     },
     Field {
         name: "velocity",
@@ -70,6 +78,7 @@ const FIELDS: [Field; 5] = [
         min: 1.0,
         max: 127.0,
         step: 1.0,
+        time: false,
     },
     Field {
         name: "channel",
@@ -77,6 +86,7 @@ const FIELDS: [Field; 5] = [
         min: 1.0,
         max: 16.0,
         step: 1.0,
+        time: false,
     },
 ];
 
@@ -140,20 +150,15 @@ fn shown(notes: &[Drawn], marked: &[u64]) -> Option<[(f64, bool); 5]> {
     )
 }
 
-/// **Where a beat is, as a reader counts it**: `bar:beat`, the bar and the
-/// beat in it counted from 1, through the sequence's bars (`notes::bars`,
-/// `beat length number` runs), or bars of four with none.
-fn bar_beat(runs: &[f64], beat: f64) -> String {
-    let mut bar_at = 0.0;
-    let (mut length, mut number) = (4.0, 1.0);
-    for [at, len, first] in runs.as_chunks::<3>().0 {
-        if *at <= beat + 1e-9 {
-            (bar_at, length, number) = (*at, len.max(1e-6), *first);
-        }
+/// **What the field `name` shows of its value `shown`**, the first note
+/// starting at beat `at`: seconds where it is a time, else the value rounded.
+fn worth(name: &str, shown: f64, at: f64, axis: &Axis) -> f64 {
+    let secs = |beat: f64| axis.map.secs_at(beat);
+    match name {
+        "at" => secs(shown),
+        "length" => secs(at + shown) - secs(at),
+        _ => round(shown),
     }
-    let bars = ((beat - bar_at) / length + 1e-9).floor();
-    let inside = beat - bar_at - bars * length + 1.0;
-    format!("{}:{:.2}", (number + bars) as i64, inside)
 }
 
 /// **The list's rows**: every event of the sequence in order, a note with its
@@ -167,7 +172,8 @@ fn rows(sequence: &EventSequence, editing: &Editing) -> (Vec<Value>, Vec<u64>) {
     let mut ids = Vec::new();
     for event in &sequence.events {
         let keys = event.keys();
-        let at = bar_beat(&runs, event.at.0);
+        // bars of four where the sequence states none
+        let at = counting::bar_beat(event.at.0, 4.0, runs.as_chunks::<3>().0, 2);
         let row = if let Some(label) = label_of(&event.data.0) {
             let mut row = vec![json!(at), json!("marker"), json!(label)];
             row.extend((0..if notation { 4 } else { 3 }).map(|_| json!("")));
@@ -246,7 +252,12 @@ fn props(
             continue;
         };
         let shown = fields.map(|f| f[i]);
-        out.push((*id, fields::props(field.label, shown, shows(field.name))));
+        let mut props = fields::props(field.label, shown, shows(field.name));
+        if field.name == "length" {
+            let at = fields.map_or(0.0, |f| f[0].0);
+            props.insert("start".into(), json!(axis.map.secs_at(at)));
+        }
+        out.push((*id, props));
     }
     if let Some(id) = ids.get(LIST) {
         let (rows, row_ids) = rows(sequence, editing);
@@ -266,9 +277,12 @@ fn props(
 }
 
 /// **What the panel shows**, its widgets showing the sequence and the notes
-/// `marked`, or `None` when the caller numbered none of them.
+/// `marked`, its times written by the ruler of the widget `roll`; or `None`
+/// when the caller numbered none of them.
 #[must_use]
+#[allow(clippy::too_many_arguments)] // what the props read, and the roll
 pub fn panel(
+    roll: i32,
     sequence: &EventSequence,
     domain: &YDomain,
     axis: &Axis,
@@ -301,7 +315,7 @@ pub fn panel(
                 let Some(field) = FIELDS.iter().find(|f| Some(f.name) == named) else {
                     continue;
                 };
-                fields.push(crate::fields::widget(*id, field, props));
+                fields.push(crate::fields::widget(*id, field, props, roll));
             }
             None => {}
         }
@@ -334,11 +348,12 @@ pub(crate) fn worths(
     marked: &[u64],
 ) -> Vec<(&'static str, f64)> {
     let shown = shown(&drawn(sequence, domain, axis, editing), marked);
-    FIELDS
-        .iter()
-        .enumerate()
-        .map(|(i, field)| (field.name, shown.map_or(0.0, |s| round(s[i].0))))
-        .collect()
+    let at = shown.map_or(0.0, |s| s[0].0);
+    let of = |(i, field): (usize, &Field)| {
+        let worth = shown.map_or(0.0, |s| worth(field.name, s[i].0, at, axis));
+        (field.name, worth)
+    };
+    FIELDS.iter().enumerate().map(of).collect()
 }
 
 /// **The ids of the events the rows `rows` show**, as the list numbers them.
@@ -350,8 +365,8 @@ pub fn ids_of_rows(sequence: &EventSequence, rows: &[usize]) -> Vec<u64> {
         .collect()
 }
 
-/// **The roll's report with the field `name` set to `value` on every note of
-/// `marked`**: the `notes` sextuples the roll's reading takes, every other
+/// **The roll's report with the field `name` set to `value`, as its field
+/// shows it ([`worths`]), on every note of `marked`**: the `notes` sextuples the roll's reading takes, every other
 /// note as it is drawn. `None` for a name that is no field, or nothing
 /// marked that the roll draws.
 #[must_use]
@@ -365,9 +380,14 @@ pub fn report(
     value: f64,
 ) -> Option<Vec<Value>> {
     let notes = drawn(sequence, domain, axis, editing);
-    if !notes.iter().any(|n| marked.contains(&n.id)) {
-        return None;
-    }
+    let first = notes.iter().find(|n| marked.contains(&n.id))?.values[0];
+    // a time in beats: a length's are those it has from the first note's
+    // start, which every note then takes
+    let value = match name {
+        "at" => axis.beat(value.max(0.0) * axis.rate),
+        "length" => axis.beat((axis.map.secs_at(first) + value) * axis.rate) - first,
+        _ => value,
+    };
     let mut out = Vec::new();
     for note in notes {
         let mut q = note.report;
@@ -375,8 +395,8 @@ pub fn report(
             let at = note.values[0];
             match name {
                 "at" => {
-                    let start = axis.units(value.max(0.0));
-                    let end = axis.units(value.max(0.0) + note.values[1]);
+                    let start = axis.units(value);
+                    let end = axis.units(value + note.values[1]);
                     q[1] = start;
                     q[2] = end - start;
                 }
@@ -426,7 +446,7 @@ mod tests {
         let field = |i: i64| shown.iter().find(|c| c.widget == i).unwrap().props.clone();
         assert_eq!(worth[1], ("length", 1.0), "both last a beat");
         assert!(field(101).get("value").is_none(), "its parameter says it");
-        assert_eq!(field(101)["label"], json!("Length (beats)"));
+        assert_eq!(field(101)["label"], json!("Length"));
         assert_eq!(field(102)["label"], json!("Pitch (varies)"));
         assert_eq!(worth[2], ("pitch", 60.0), "the first's");
         let list = field(105);
@@ -468,10 +488,30 @@ mod tests {
         );
     }
 
+    /// **A time is seconds in its field and beats in the sequence**: over a
+    /// map that doubles its tempo two notes of a beat still share a length,
+    /// which says where it starts, and the length typed is as many beats on
+    /// each.
     #[test]
-    fn a_beat_is_read_as_bar_and_beat() {
-        assert_eq!(bar_beat(&[], 5.5), "2:2.50");
-        // a run of 3/4 from the start
-        assert_eq!(bar_beat(&[0.0, 3.0, 1.0], 4.0), "2:2.00");
+    fn a_time_is_shown_in_seconds_and_written_in_beats() {
+        let mut map = clausters_core::timing::tempomap::TempoMap::new(1.0);
+        map.push(1.0, 2.0).unwrap();
+        let axis = Axis { map, rate: 100.0 };
+        let s = sequence();
+        let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
+        let (domain, editing) = (YDomain::midi(), Editing::default());
+        let worth = worths(&s, &domain, &axis, &editing, &ids[1..2]);
+        assert_eq!(worth[..2], [("at", 1.0), ("length", 0.5)]);
+        let shows = |_: &str| Value::Null;
+        let marked = &ids[..2];
+        let shown = corrections(&s, &domain, &axis, &editing, marked, &numbered(), &shows);
+        let length = &shown.iter().find(|c| c.widget == 101).unwrap().props;
+        assert_eq!(length["label"], "Length", "a beat each");
+        assert_eq!(length["start"], 0.0);
+        // a second and a half from the first note is two beats of it
+        let said = report(&s, &domain, &axis, &editing, marked, "length", 1.5).unwrap();
+        assert_eq!((&said[2], &said[8]), (&json!(150.0), &json!(100.0)));
+        let said = report(&s, &domain, &axis, &editing, &ids[..1], "at", 1.5).unwrap();
+        assert_eq!((&said[1], &said[2]), (&json!(150.0), &json!(50.0)));
     }
 }

@@ -80,7 +80,7 @@ from it down the roll, and its name, if it has one, after the tag. A name
 cut short by the next marker shows whole on a tab while the pointer is on
 it; zoomed out, the tags overlap and keep their size. Drag a marker's tag to move it. `Ctrl`+click on the
 ruler adds a marker there, with no text, or removes the one under the
-pointer, and a double click on one opens its card where it was clicked: its name, its time (seconds, or minutes:seconds) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were: each is one step of
+pointer, and a double click on one opens its card where it was clicked: its name, its [time](applications.md#times) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were: each is one step of
 the history.
 A marker stands on a beat, so it keeps its place in the music when the tempo
 changes.
@@ -131,9 +131,10 @@ The divider over the lane is dragged to make it taller or shorter, as a
 panel's is, and the lane keeps that height as the window is resized.
 
 **View → Events and inspector** shows a [panel](applications.md#panels) beside the roll: the inspector
-of the selected notes (each value, or that it varies among them), where a
-value typed is written on every selected note (a drag of a field is one step
-of the history), and the list of every event, its time as bar and beat. A row chosen in the list selects its note.
+of the selected notes (each value, or that it varies among them; the time and
+the length are [times](applications.md#times), written as the ruler counts), where a
+value typed is written on every selected note (a drag of a field, or a value typed, is
+one step of the history), and the list of every event, its time as bar and beat. A row chosen in the list selects its note.
 
 **View → Display settings** shows a panel that chooses how the roll draws what is beyond its
 boxes: the slurs, a note's marks, the line of the pitch it sounds, the notes'

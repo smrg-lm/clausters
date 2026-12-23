@@ -2,6 +2,7 @@
 //! owner's answers, unasked pushes, a bus, another owner
 //! (`crate::host::parameters`).
 
+use crate::host::widget::element::Mods;
 use serde_json::{Value, json};
 
 use super::*;
@@ -736,4 +737,54 @@ fn a_parameter_read_back_where_it_stands_draws_nothing() {
     assert_eq!(host.read_back(&node_has(0.25)), Some(vec![1]));
     near(&shown(&host, 10, "value"), 0.25);
     assert_eq!(host.read_back(&node_has(0.25)), Some(vec![]));
+}
+
+/// **A figure typed is a gesture of its own**, so two typed one after the
+/// other are two entries of the history; the steps of the arrow keys are bare
+/// values, a run.
+#[test]
+fn a_figure_typed_is_a_gesture_of_its_own() {
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","params":[{LEVEL}],"children":[
+            {{"id":10,"type":"number","value":{{"param":50}}}}]}}"#
+    ));
+    let mut g = Gestures::default();
+    host.focus(ctx().def_id, 10);
+    let mut press = |host: &mut Host, key| g.press_key(host, &ctx(), key, None).unwrap_or_default();
+    for figure in ['1', '0'] {
+        press(&mut host, Key::Char(figure));
+        let out = press(&mut host, Key::Enter);
+        assert_eq!(words(&out, 50), ["begin", "value", "end"]);
+    }
+    let out = press(&mut host, Key::Up);
+    assert_eq!(words(&out, 50), ["value"]);
+}
+
+/// **A chord is the window's over a part of a time in hand**, where a letter
+/// is not.
+#[test]
+fn a_chord_passes_a_part_of_a_time_in_hand() {
+    let mut host = host_from(
+        r#"{"type":"window","children":[{"id":10,"type":"number","ruler":9,"value":4.5}]}"#,
+    );
+    let mut take = |key, mods| {
+        let mut clip = crate::host::clipboard::Clip::default();
+        let mut input = crate::host::widget::element::KeyInput {
+            mods,
+            clipboard: &mut clip,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        let widget = host.widget_mut(ctx().def_id, 10).unwrap();
+        let element = widget.kind.as_element_mut().unwrap();
+        element.key(&key, &mut input).is_some()
+    };
+    let ctrl = Mods {
+        ctrl: true,
+        ..Mods::default()
+    };
+    assert!(take(Key::Home, Mods::default()), "the first part, in hand");
+    assert!(take(Key::Char('z'), Mods::default()));
+    assert!(!take(Key::Char('z'), ctrl));
+    assert!(!take(Key::Char(' '), Mods::default()), "the space plays");
 }

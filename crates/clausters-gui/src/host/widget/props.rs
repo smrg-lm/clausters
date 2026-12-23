@@ -21,6 +21,7 @@ use crate::host::held::{Hold, Thing};
 use std::sync::Arc;
 
 use clausters_core::math::warp;
+use clausters_core::timing::counting::TimeUnit;
 use clausters_core::timing::tempomap::TempoMap;
 use serde_json::Value;
 
@@ -412,6 +413,73 @@ pub fn markers_json(markers: &[Marker]) -> Value {
     Value::Array(out)
 }
 
+/// **What a time axis counts in**: the unit of its ruler, its rate and its
+/// tempo and bars, taken off an axis ([`EditorProps::count`]) for a time that
+/// is written elsewhere as it writes one.
+#[derive(Debug, Clone, Default)]
+pub struct TimeCount {
+    pub ruler: Ruler,
+    pub sample_rate: f64,
+    pub tempo: f64,
+    pub tempo_map: Option<Arc<TempoMap>>,
+    pub beat_at: f64,
+    pub quant: f64,
+    pub bars: Arc<Vec<[f64; 3]>>,
+}
+
+/// A map is another by its entries: its count of edits is a cache's to read.
+impl PartialEq for TimeCount {
+    fn eq(&self, other: &Self) -> bool {
+        let map = |count: &Self| count.tempo_map.as_ref().map(|map| map.breakpoints());
+        self.ruler == other.ruler
+            && self.sample_rate == other.sample_rate
+            && self.tempo == other.tempo
+            && self.beat_at == other.beat_at
+            && self.quant == other.quant
+            && self.bars == other.bars
+            && map(self) == map(other)
+    }
+}
+
+impl TimeCount {
+    /// The props of an axis it is made of.
+    pub const KEYS: [&str; 7] = [
+        "ruler",
+        "sample_rate",
+        "tempo",
+        "tempo_map",
+        "beat_at",
+        "quant",
+        "bars",
+    ];
+
+    /// The unit as a time is written in it: clock time for an axis with no
+    /// ruler.
+    pub fn unit(&self) -> TimeUnit<'_> {
+        let beats = TimeUnit::Beats {
+            tempo: self.tempo,
+            beat_at: self.beat_at,
+            quant: self.quant,
+            map: self.tempo_map.as_deref(),
+            bars: &self.bars,
+        };
+        self.ruler.unit(beats)
+    }
+}
+
+impl Ruler {
+    /// The unit this ruler counts in, `beats` being its axis' own: clock time
+    /// for an axis with no ruler.
+    pub(crate) fn unit(self, beats: TimeUnit<'_>) -> TimeUnit<'_> {
+        match self {
+            Ruler::Samples => TimeUnit::Samples,
+            Ruler::Timecode(rate) => TimeUnit::Timecode(rate),
+            Ruler::Beats => beats,
+            Ruler::Time | Ruler::Off => TimeUnit::Seconds,
+        }
+    }
+}
+
 /// The editor chrome both heavy views share: the time-ruler (x) mode and the
 /// vertical (y) ruler unit -- each independently switchable off, each drawn in
 /// its own strip beside the body -- the sample rate placing the time labels
@@ -504,7 +572,7 @@ pub struct EditorProps {
     pub beat_at: f64,
     pub quant: f64,
     /// **The page's bars**, where the axis has them: runs of bars of one
-    /// length, `[beat, length, number]` each ([`crate::host::ruler::bars_in`]).
+    /// length, `[beat, length, number]` each ([`clausters_core::timing::counting::bars_in`]).
     /// Empty, every bar is `quant` beats.
     pub bars: Arc<Vec<[f64; 3]>>,
     /// **The grid a placement lands on, in beats** -- a quarter for a
@@ -900,6 +968,20 @@ impl EditorProps {
 
     pub fn x_view(&self) -> (f64, f64) {
         normalized_window(self.x_start, self.x_len, 1.0)
+    }
+
+    /// **What this axis counts in**, for a time written by it.
+    #[must_use]
+    pub fn count(&self) -> TimeCount {
+        TimeCount {
+            ruler: self.ruler,
+            sample_rate: self.sample_rate,
+            tempo: self.tempo,
+            tempo_map: self.tempo_map.clone(),
+            beat_at: self.beat_at,
+            quant: self.quant,
+            bars: self.bars.clone(),
+        }
     }
 
     pub(crate) fn apply(&mut self, key: &str, v: &Value) -> bool {

@@ -47,6 +47,15 @@
               "min": 0.0,
               "max": 1.0,
               "value": 0.2
+            },
+            {
+              "type": "number",
+              "id": 11,
+              "label": "fade",
+              "value": 0.5,
+              "ruler": 12,
+              "start": 2.0,
+              "stepper": 1
             }
           ]
         },

@@ -725,16 +725,29 @@ pub fn scroll_content(widget: &Widget, area: Rect, metrics: &Metrics) -> (f32, f
     let along = |wanted: Option<f32>, visible: f32, flows: bool| {
         wanted.filter(|_| flows).map(|w| w.max(visible))
     };
+    let along_w = along(flow_w, visible_w, layout == Layout::Row);
+    let along_h = along(flow_h, visible_h, layout == Layout::Col);
+    // **What it flows is never under its bar**: where one shows, the children
+    // leave it the room their margin does not, across the flow.
+    let beside = |content: Option<f32>, visible: f32| {
+        let barred = view.bars && content.is_some_and(|c| c > visible + 0.5);
+        if barred {
+            (metrics.scrollbar_w / natural - margin).max(0.0)
+        } else {
+            0.0
+        }
+    };
+    let (under_y, under_x) = (beside(along_h, visible_h), beside(along_w, visible_w));
     (
         view.content_w
             .or_else(|| free.then(|| extent(|p| p.x, |p| p.w)).flatten())
-            .or_else(|| along(flow_w, visible_w, layout == Layout::Row))
-            .unwrap_or(visible_w)
+            .or(along_w)
+            .unwrap_or(visible_w - under_y)
             .max(1.0),
         view.content_h
             .or_else(|| free.then(|| extent(|p| p.y, |p| p.h)).flatten())
-            .or_else(|| along(flow_h, visible_h, layout == Layout::Col))
-            .unwrap_or(visible_h)
+            .or(along_h)
+            .unwrap_or(visible_h - under_x)
             .max(1.0),
     )
 }
@@ -2288,6 +2301,31 @@ mod tests {
             scroll_content(s.widget, s.rect, &Metrics::default()),
             (s.rect.w, s.rect.h)
         );
+    }
+
+    /// **What a plane flows is never under its bar**: with a margin narrower
+    /// than the bar, the fields end where it begins, and take the whole width
+    /// where nothing scrolls.
+    #[test]
+    fn a_flowed_plane_leaves_its_bar_room() {
+        let m = Metrics::default();
+        let right = |fields: usize| {
+            let rows: Vec<String> = (0..fields)
+                .map(|i| format!(r#"{{"id":{},"type":"number","h":60}}"#, i + 1))
+                .collect();
+            let w = tree(&format!(
+                r#"{{"type":"window","margin":0,"children":[
+                {{"id":99,"type":"plane","flow":"col","axis":"y","zoom":false,"bars":true,
+                 "margin":0,"children":[{}]}}]}}"#,
+                rows.join(",")
+            ));
+            let (area, children) = scrolled(&w);
+            let field = children[0].0;
+            assert_eq!(field.x, area.x);
+            area.x + area.w - (field.x + field.w)
+        };
+        assert_eq!(right(1), 0.0);
+        assert_eq!(right(40), m.scrollbar_w);
     }
 
     #[test]

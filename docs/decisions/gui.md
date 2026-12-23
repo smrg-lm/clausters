@@ -4041,3 +4041,42 @@ bookkeeping of it, its drawing, the field drawn on its owner's ground
 (`FieldLook::on`) and the in-place driver's marker branch. Any client can ask
 for a popover with `dialog(..., popover=True)`, and any application's form
 can be one.
+
+## A time field names its ruler, and a length says where it lies (2026-12-23)
+
+**Context.** A time was typed as decimal seconds in the multitrack's inspector,
+as beats in the roll's and as seconds or minutes and seconds in a marker's
+card, each read by its own code, under a ruler that counted something else. The
+field wanted writes a time as its window's ruler does. Two things were open:
+where the field learns the unit, and what a length in bars and beats is under a
+tempo that changes.
+
+**Decision.** A time is a `number` that **names its ruler** (`ruler`, a widget's
+id, as a value ruler names the view it rules), and its value is seconds in an
+`f64`. The host reads the unit, the tempo and the bars off that ruler as it
+stands and hands them to the field (`Element::counts_by`,
+`Element::count_in`, `Host::sync_times`), so an application states the unit
+once, on the ruler, and corrects nothing in its fields when it changes. How a
+time is written, read and turned is one module of the core,
+`timing::counting`, which the ruler's labels and the readings at the pointer
+use too.
+
+**A length is counted where it lies**: it says where it starts or where it ends
+(`start`, `end`, in seconds), and its bars and beats are the ones it covers
+there. A field with neither is a place. A place is counted from one and a length
+from zero, the field's convention.
+
+*The alternative, a length at the tempo of the start of the axis, or in
+seconds whatever the ruler counts*: a box of two bars over a faster passage
+would read as less than two, or the inspector would answer in a unit the ruler
+beside it does not show.
+
+*The alternative, the unit as props of the field*: every application would
+state the unit, the tempo map and the bars of its ruler again on each field and
+correct all of them at every change of any.
+
+**Consequence.** The parts of a time are counted from the last, since a time
+that passes the hour gains one in front; and an `f32` never carries a time: at
+ten minutes it is off by samples. A note's time is a beat in its sequence and
+seconds in its field, and what several notes share is asked in beats, where a
+quarter is a quarter at any tempo.

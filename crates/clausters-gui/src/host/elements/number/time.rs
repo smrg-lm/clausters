@@ -1,0 +1,482 @@
+//! **A `number` that is a time**: its value is seconds, shown, typed, dragged
+//! and turned in the unit a time ruler counts in -- bars and beats, clock
+//! time, samples or a timecode.
+//!
+//! It names the ruler it is written by (the `ruler` prop, a widget's id) and
+//! the host hands it what that one counts in ([`Counting`]'s unit, rate, tempo
+//! and bars), at once and whenever it changes, so a field and the ruler over
+//! it never read one place in two ways and no window states the unit twice.
+//! How a time is written and read is `clausters_core::timing::counting`, the
+//! rulers' own; what is here is the hand on it.
+//!
+//! **Each part is a figure of its own**: the bar, the beat and its
+//! thousandths; the minutes, the seconds and the milliseconds. A press takes
+//! the one under it, which is then the one typed, stepped and dragged; the
+//! wheel turns the one under the pointer. With none in hand what is typed is
+//! the whole time. A length says where it lies, `start` or `end` in seconds,
+//! since under a changing tempo its bars and beats depend on it.
+//!
+//! The value is an `f64` and is reported as one: a time in an `f32` is off by
+//! a sample before a minute of audio.
+
+use std::ops::Range as Span;
+
+use serde_json::{Map, Value};
+
+use clausters_core::timing::counting::{Counting, Place};
+use clausters_core::wire::osc::OscType;
+
+use crate::host::widget::TimeCount;
+use crate::host::widget::element::{Events, Key, Mods};
+use crate::host::widget::parse::{number_f64, set_f64};
+
+/// How many logical pixels a drag travels to turn a whole part -- a bar, a
+/// beat, a second, a frame -- by one. A fine part takes one a pixel.
+const WHOLE_PX: f64 = 8.0;
+
+/// What a time with no `max` is as wide as, in seconds: the last under ten
+/// hours.
+const WIDE: f64 = 35_999.999;
+
+/// A drag under way: where it is counted from, and the time there.
+#[derive(Debug, Clone, Copy)]
+struct Held {
+    y: f64,
+    secs: f64,
+    mods: Mods,
+}
+
+/// The time a `number` is.
+#[derive(Debug, Clone)]
+pub(super) struct Time {
+    /// The widget whose time axis it is written by.
+    ruler: i32,
+    secs: f64,
+    min: f64,
+    max: f64,
+    step: f64,
+    default: Option<f64>,
+    /// Where a length starts or ends, in seconds; neither for a place.
+    start: Option<f64>,
+    end: Option<f64>,
+    /// What its ruler counts in.
+    count: TimeCount,
+    /// The time as it is written, kept with what it is written from.
+    text: String,
+    /// Whether `text` holds parts typed and not set yet ([`Self::draft`]).
+    drafted: bool,
+    /// The part in hand, counted back from the last: a time that passes the
+    /// hour gains one before the rest.
+    hand: Option<usize>,
+    held: Option<Held>,
+    /// What the wheel has turned short of one.
+    turned: f64,
+}
+
+/// **Whether a character is one typed**, which a figure being written keeps
+/// from the window: not a chord, nor the space, which plays.
+pub(super) fn is_letter(c: char, mods: Mods) -> bool {
+    c != ' ' && !mods.ctrl && !mods.alt
+}
+
+/// The widget `v` names, by its id.
+fn named(v: &Value) -> Option<i32> {
+    let id = v.as_f64().filter(|id| id.fract() == 0.0)?;
+    i32::try_from(id as i64).ok()
+}
+
+/// The seconds prop `v` states, or that it states none.
+fn stated(slot: &mut Option<f64>, v: &Value) -> bool {
+    *slot = v.as_f64();
+    v.is_null() || slot.is_some()
+}
+
+impl Time {
+    /// The time `props` say, for a number that names a ruler.
+    pub(super) fn from_props(props: &Map<String, Value>) -> Option<Time> {
+        let ruler = named(props.get("ruler")?)?;
+        let min = number_f64(props, "min", 0.0);
+        let mut time = Time {
+            ruler,
+            secs: number_f64(props, "value", min),
+            min,
+            max: number_f64(props, "max", f64::INFINITY),
+            step: number_f64(props, "step", 0.0),
+            default: props.get("default").and_then(Value::as_f64),
+            start: props.get("start").and_then(Value::as_f64),
+            end: props.get("end").and_then(Value::as_f64),
+            count: TimeCount::default(),
+            text: String::new(),
+            drafted: false,
+            hand: None,
+            held: None,
+            turned: 0.0,
+        };
+        time.secs = time.within(time.secs);
+        time.rewrite();
+        Some(time)
+    }
+
+    /// The value, its range and where it lies; `false` for a key it does not
+    /// read.
+    pub(super) fn set(&mut self, key: &str, v: &Value) -> bool {
+        let applied = match key {
+            "ruler" => named(v).map(|id| self.ruler = id).is_some(),
+            "value" => set_f64(&mut self.secs, v),
+            "min" => set_f64(&mut self.min, v),
+            "max" => set_f64(&mut self.max, v),
+            "step" => set_f64(&mut self.step, v),
+            "default" => stated(&mut self.default, v),
+            "start" => stated(&mut self.start, v),
+            "end" => stated(&mut self.end, v),
+            _ => return false,
+        };
+        self.rewrite();
+        applied
+    }
+
+    pub(super) fn ruler(&self) -> i32 {
+        self.ruler
+    }
+
+    pub(super) fn secs(&self) -> f64 {
+        self.secs
+    }
+
+    pub(super) fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// **Told what its ruler counts in**; whether that is news.
+    pub(super) fn count_in(&mut self, count: &TimeCount) -> bool {
+        if self.count == *count {
+            return false;
+        }
+        self.count = count.clone();
+        self.hand = None;
+        self.held = None;
+        self.rewrite();
+        true
+    }
+
+    /// The hand a window defined again finds on it: the part and the drag.
+    pub(super) fn carry(&mut self, from: &Time) {
+        self.hand = from.hand;
+        self.held = from.held;
+        if self.ruler == from.ruler {
+            self.count = from.count.clone();
+            self.rewrite();
+        }
+    }
+
+    fn counting(&self) -> Counting<'_> {
+        let place = match (self.start, self.end) {
+            (Some(start), _) => Place::From(start),
+            (None, Some(end)) => Place::UpTo(end),
+            (None, None) => Place::At,
+        };
+        Counting {
+            unit: self.count.unit(),
+            sample_rate: self.count.sample_rate,
+            place,
+        }
+    }
+
+    /// The time written as it is, whatever was being typed over it.
+    pub(super) fn rewrite(&mut self) {
+        self.drafted = false;
+        self.text = self.counting().write(self.secs);
+    }
+
+    fn within(&self, secs: f64) -> f64 {
+        secs.clamp(self.min.min(self.max), self.min.max(self.max))
+    }
+
+    /// Takes the time `secs`, within the range, and reports it where it is
+    /// another.
+    fn take(&mut self, secs: f64) -> Events {
+        let secs = self.within(secs);
+        let same = secs == self.secs || !secs.is_finite();
+        if !same {
+            self.secs = secs;
+        }
+        self.rewrite();
+        if same {
+            return Events::none();
+        }
+        Events::value(OscType::Double(secs))
+    }
+
+    /// Back at its default, for one that has one.
+    pub(super) fn reset(&mut self) -> Option<Events> {
+        let default = self.default?;
+        self.hand = None;
+        Some(self.take(default))
+    }
+
+    /// Where the part `back` parts before the last is in the time written:
+    /// the first for one it has not.
+    fn part(&self, back: usize) -> Span<usize> {
+        let parts = Counting::parts(&self.text);
+        let i = parts.len().saturating_sub(back + 1);
+        parts.get(i).cloned().unwrap_or(0..0)
+    }
+
+    /// **The part under `x`**, counted back from the last, `at` answering
+    /// where a byte of the text is drawn: the one it is on, or the nearest.
+    pub(super) fn part_at(&self, x: f32, at: impl Fn(usize) -> f32) -> usize {
+        let parts = Counting::parts(&self.text);
+        let off = |part: &Span<usize>| {
+            let (x0, x1) = (at(part.start), at(part.end));
+            (x0 - x).max(x - x1).max(0.0)
+        };
+        let nearest = (0..parts.len()).min_by(|a, b| off(&parts[*a]).total_cmp(&off(&parts[*b])));
+        nearest.map_or(0, |i| parts.len() - 1 - i)
+    }
+
+    /// The hand takes the part `back`, a drag of it anchored at `y`.
+    pub(super) fn press(&mut self, back: usize, y: f64, mods: Mods) {
+        self.hand = Some(back);
+        self.held = Some(Held {
+            y,
+            secs: self.secs,
+            mods,
+        });
+    }
+
+    /// **One step of a drag up or down**: the time the press found with its
+    /// part turned by the travel, Shift ten times as far and Alt a tenth. A
+    /// modifier pressed or let go counts on from where the time is.
+    pub(super) fn drag(&mut self, y: f64, scale: f32, mods: Mods) -> Events {
+        let (Some(mut held), Some(back)) = (self.held, self.hand) else {
+            return Events::none();
+        };
+        if held.mods != mods {
+            held = Held {
+                y,
+                secs: self.secs,
+                mods,
+            };
+            self.held = Some(held);
+        }
+        let each = if self.counting().fine(back) {
+            1.0
+        } else {
+            WHOLE_PX
+        };
+        let rate = match (mods.shift, mods.alt) {
+            (true, false) => 10.0,
+            (false, true) => 0.1,
+            _ => 1.0,
+        };
+        let pixels = (held.y - y) / f64::from(scale.max(f32::MIN_POSITIVE));
+        let by = (pixels / each * rate).trunc() as i64;
+        let to = self.counting().turn(held.secs, back, by);
+        self.take(to)
+    }
+
+    pub(super) fn release(&mut self) {
+        self.held = None;
+    }
+
+    /// **A step up or down**: of the part in hand; with none, of the control's
+    /// own `step` in clock time and else of a beat, a frame or a sample.
+    pub(super) fn step(&mut self, by: i64) -> Events {
+        let count = self.counting();
+        let to = match self.hand {
+            Some(back) => count.turn(self.secs, back, by),
+            None if count.is_clock() && self.step > 0.0 => {
+                let to = self.secs + by as f64 * self.step;
+                (to * 1e9).round() / 1e9
+            }
+            None => count.turn(self.secs, count.step_part(), by),
+        };
+        self.take(to)
+    }
+
+    /// The wheel over the part `back`: a notch a step, ten with Shift. A
+    /// touchpad's fractions add up to one.
+    pub(super) fn wheel(
+        &mut self,
+        typed: Option<String>,
+        back: usize,
+        steps: f64,
+        mods: Mods,
+    ) -> Events {
+        self.turned += steps * if mods.shift { 10.0 } else { 1.0 };
+        let by = self.turned.trunc();
+        self.turned -= by;
+        self.set_and(typed, |time| {
+            let to = time.counting().turn(time.secs, back, by as i64);
+            time.take(to)
+        })
+    }
+
+    /// **The time as it stands with `typed` in it**: over the part in hand,
+    /// or instead of all of it; and where what was typed is.
+    pub(super) fn with(&self, typed: &str) -> (String, Span<usize>) {
+        let over = match self.hand {
+            Some(back) => self.part(back),
+            None => 0..self.text.len(),
+        };
+        let text = format!(
+            "{}{typed}{}",
+            &self.text[..over.start],
+            &self.text[over.end..]
+        );
+        (text, over.start..over.start + typed.len())
+    }
+
+    /// Where the part in hand is in the text.
+    pub(super) fn in_hand(&self) -> Option<Span<usize>> {
+        self.hand.map(|back| self.part(back))
+    }
+
+    /// What a Backspace begins from: the part in hand, or the whole.
+    fn figure(&self) -> String {
+        self.text[self.in_hand().unwrap_or(0..self.text.len())].to_string()
+    }
+
+    /// **Sets the time typed**: nothing for text that is not one, and one
+    /// typed as it was shown keeps what is finer than it shows.
+    pub(super) fn commit(&mut self, typed: Option<String>) -> Events {
+        if typed.is_none() && !self.drafted {
+            return Events::none();
+        }
+        self.draft(typed);
+        let text = std::mem::take(&mut self.text);
+        self.rewrite();
+        if text == self.text {
+            return Events::none();
+        }
+        let read = self.counting().read(&text);
+        let set = read.map_or_else(Events::none, |secs| self.take(secs));
+        if set.is_empty() { set } else { set.at_once() }
+    }
+
+    /// **What was typed, left in the text and not set yet**: a time typed part
+    /// by part is one time, set at its end and given up whole. A part left
+    /// empty is as it was.
+    fn draft(&mut self, typed: Option<String>) {
+        if let Some(typed) = typed.filter(|typed| !typed.is_empty()) {
+            self.text = self.with(&typed).0;
+            self.drafted = true;
+        }
+    }
+
+    /// Whether parts typed wait to be set.
+    pub(super) fn drafted(&self) -> bool {
+        self.drafted
+    }
+
+    /// What was typed set, and then the time moved by `turn`: one report, of
+    /// where it lands.
+    fn set_and(&mut self, typed: Option<String>, turn: impl FnOnce(&mut Self) -> Events) -> Events {
+        let set = self.commit(typed);
+        let moved = turn(self);
+        if moved.is_empty() { set } else { moved }
+    }
+
+    /// Whether `text` is a time it can take.
+    pub(super) fn reads(&self, text: &str) -> bool {
+        self.counting().read(text).is_some()
+    }
+
+    /// The time `text` says, pasted.
+    pub(super) fn paste(&mut self, text: &str) -> Events {
+        let read = self.counting().read(text);
+        read.map_or_else(Events::none, |secs| self.take(secs))
+    }
+
+    /// The hand off it: none of its parts is the one typed.
+    pub(super) fn let_go(&mut self) {
+        self.hand = None;
+        self.turned = 0.0;
+    }
+
+    /// The part in hand moved `by` places, from none to the end it moves from.
+    fn walk(&mut self, by: i64) {
+        let last = Counting::parts(&self.text).len().saturating_sub(1);
+        self.hand = Some(match self.hand {
+            Some(back) if by > 0 => back.min(last).saturating_sub(1),
+            Some(back) => (back + 1).min(last),
+            None if by > 0 => last,
+            None => 0,
+        });
+    }
+
+    /// **The keys**: a figure over the part in hand, or the whole time with
+    /// its separators where none is; a separator, Left and Right go to the
+    /// next part, Home and End to the first and the last, Up and Down step.
+    /// Escape gives up what is typed, in every part, then the part.
+    pub(super) fn key(
+        &mut self,
+        key: &Key,
+        typed: &mut Option<String>,
+        mods: Mods,
+    ) -> Option<Events> {
+        let first = |time: &Time| Counting::parts(&time.text).len().saturating_sub(1);
+        Some(match key {
+            Key::Char(c) if c.is_ascii_digit() => {
+                typed.get_or_insert_with(String::new).push(*c);
+                Events::none()
+            }
+            Key::Char('.' | ',' | ':' | ';') if self.hand.is_some() => {
+                self.draft(typed.take());
+                self.walk(1);
+                Events::none()
+            }
+            Key::Char(c @ ('.' | ',' | ':' | ';' | '-')) => {
+                let c = if *c == ',' { '.' } else { *c };
+                typed.get_or_insert_with(String::new).push(c);
+                Events::none()
+            }
+            Key::Backspace => {
+                typed.get_or_insert_with(|| self.figure()).pop();
+                Events::none()
+            }
+            Key::Enter => self.commit(typed.take()),
+            // a letter is no part of a time, and no key of the window's while
+            // one is being written
+            Key::Char(c)
+                if is_letter(*c, mods)
+                    && (typed.is_some() || self.drafted || self.hand.is_some()) =>
+            {
+                Events::none()
+            }
+            Key::Escape if typed.is_some() || self.drafted => {
+                *typed = None;
+                self.rewrite();
+                Events::none()
+            }
+            Key::Escape if self.hand.is_some() => {
+                self.hand = None;
+                Events::none()
+            }
+            Key::Left | Key::Right => {
+                self.draft(typed.take());
+                self.walk(if *key == Key::Right { 1 } else { -1 });
+                Events::none()
+            }
+            Key::Home | Key::End => {
+                self.draft(typed.take());
+                self.hand = Some(if *key == Key::End { 0 } else { first(self) });
+                Events::none()
+            }
+            Key::Up | Key::Down => {
+                let by = if mods.shift { 10 } else { 1 };
+                let by = if *key == Key::Up { by } else { -by };
+                self.set_and(typed.take(), |time| time.step(by))
+            }
+            _ => return None,
+        })
+    }
+
+    /// **The times it can be, as wide as they are written**: its ends, each
+    /// digit standing for any other. Never the value, so the field keeps one
+    /// width while it is turned.
+    pub(super) fn ends(&self) -> [String; 2] {
+        let count = self.counting();
+        [self.min, self.max].map(|end| count.write(if end.is_finite() { end } else { WIDE }))
+    }
+}

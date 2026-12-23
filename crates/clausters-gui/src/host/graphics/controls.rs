@@ -28,9 +28,10 @@ use clausters_gui_draw::theme::{Color, with_alpha};
 /// terser. Every geometry here goes through this, so the strip that is not
 /// reserved is also not drawn.
 pub fn label_height(rect_h: f32, has_label: bool, text_size: f32, m: &Metrics) -> f32 {
-    // The pad is above the line and the descent below it: a caption clears what
-    // it sits over by the same distance whether or not it happens to contain a
-    // `p` ([`font::descent`]).
+    // The line, its descent and a pad: a caption clears what it sits over by
+    // the same distance whether or not it happens to contain a `p`
+    // ([`font::descent`]). Which side the pad is on is the drawing's
+    // ([`label_strip_at`]).
     let strip = font::height(text_size) + font::descent(text_size) + m.pad;
     if has_label && rect_h - strip - 2.0 * m.pad >= font::height(text_size) {
         strip
@@ -159,7 +160,9 @@ pub(crate) fn caption_w(text: &str, size: f32, m: &Metrics) -> f32 {
 /// **A control's label strip**, as the design system's label: the medium
 /// weight, its start `inset` in from the cell's -- where the control's body
 /// starts, so the caption stands flush with what it names (a field's box
-/// is flush with its cell, a slider's track a pad in).
+/// is flush with its cell, a slider's track a pad in). The strip's own pad
+/// follows the body's: above the caption where the body stands a pad in, and
+/// under it where the body is flush, or the caption would touch the box.
 pub(crate) fn label_strip_at(d: &mut Draw, label: Option<&str>, rect: Rect, size: f32, inset: f32) {
     let (mesh, m, theme) = d.parts();
     if label_height(rect.h, label.is_some(), size, m) <= 0.0 {
@@ -171,7 +174,7 @@ pub(crate) fn label_strip_at(d: &mut Draw, label: Option<&str>, rect: Rect, size
             Family::UiMedium,
             text,
             rect.x + inset,
-            rect.y + m.pad,
+            rect.y + inset,
             (rect.w - inset - m.pad).max(0.0),
             size,
             theme.text,
@@ -331,50 +334,70 @@ pub fn stepper_cells(body: Rect, size: f32, m: &Metrics) -> (Rect, Rect) {
     )
 }
 
-pub fn number(d: &mut Draw, r: &Range, rect: Rect, size: f32, stepper: bool, typed: Option<&str>) {
-    label_strip(d, r.label.as_deref(), rect, size);
-    let whole = body_rect_at(rect, r.label.is_some(), size, d.m);
+/// **What a number's field shows**: the figure, the caret in it while it is
+/// typed into (after which byte), and the part of it that is in hand.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Figure<'a> {
+    pub text: std::borrow::Cow<'a, str>,
+    pub caret: Option<usize>,
+    pub hand: Option<std::ops::Range<usize>>,
+}
+
+/// The run of a number's field its figure is centred in: `body` without the
+/// cells of its `stepper`.
+pub fn figure_run(body: Rect, size: f32, stepper: bool, m: &Metrics) -> Rect {
+    let cells = if stepper {
+        stepper_cells(body, size, m).0.w
+    } else {
+        0.0
+    };
+    Rect::new(body.x, body.y, (body.w - cells).max(0.0), body.h)
+}
+
+/// Where byte `at` of `text`, centred in `run`, is drawn. One function for the
+/// drawing and the press.
+pub fn figure_x(run: Rect, text: &str, at: usize, size: f32) -> f32 {
+    run.x + (run.w - font::width(text, size)) * 0.5 + font::width(&text[..at], size)
+}
+
+pub fn number(d: &mut Draw, r: &Range, rect: Rect, size: f32, stepper: bool, figure: &Figure) {
+    label_strip_at(d, r.label.as_deref(), rect, size, 0.0);
+    let whole = field_box(rect, r.label.is_some(), size, d.m);
+    let typed = figure.caret.is_some() || figure.hand.is_some();
+    // The figure alone in a field's own box: a number is read, so nothing
+    // behind it draws a level the way a meter or a slider would.
+    field_box_look(d, whole, false, typed);
     // The arrows take their cells off the field, so the value is centred in
     // what is left of it rather than under them.
     let cells = stepper.then(|| stepper_cells(whole, size, d.m));
-    let body = match cells {
-        Some((up, _)) => Rect::new(whole.x, whole.y, (whole.w - up.w).max(0.0), whole.h),
-        None => whole,
-    };
+    let body = figure_run(whole, size, stepper, d.m);
     if let Some((up, down)) = cells {
-        let (mesh, m, theme) = d.parts();
-        mesh.rect(Rect::new(up.x, up.y, up.w, up.h + down.h), theme.track);
+        let (mesh, _, theme) = d.parts();
         // The arrows are half a field tall each, so they draw a size down.
         let small = font::quantize_size(size * 0.5).max(1.0);
         for (cell, glyph) in [
             (up, font::symbol::POINT_UP),
             (down, font::symbol::POINT_DOWN),
         ] {
-            font::text_centered(mesh, &glyph.to_string(), cell, small, theme.accent);
+            font::text_centered(mesh, &glyph.to_string(), cell, small, theme.text_dim);
         }
-        mesh.rect(
-            Rect::new(up.x, up.y + up.h, up.w, m.divider_w),
-            theme.separator,
-        );
     }
     let (mesh, m, theme) = d.parts();
-    // The figure alone in a framed field: a number is read, so nothing
-    // behind it draws a level the way a meter or a slider would.
-    mesh.rect(body, theme.field);
-    border(mesh, body, m.divider_w, theme.accent);
-    match typed {
-        // what is being typed, with the caret after it
-        Some(typed) => {
-            let w = font::width(typed, size);
-            let x = body.x + (body.w - w) * 0.5;
-            let ty = body.y + (body.h - font::height(size)) * 0.5;
-            font::text(mesh, typed, x, ty, size, theme.text);
-            mesh.rect(
-                Rect::new(x + w, ty, m.divider_w.max(1.0), font::height(size)),
-                theme.text,
-            );
-        }
-        None => font::text_centered(mesh, &fmt(r.value), body, size, theme.text),
+    let Figure { text, caret, hand } = figure;
+    if caret.is_none() && hand.is_none() {
+        return font::text_centered(mesh, text, body, size, theme.text);
+    }
+    let x = |at: usize| figure_x(body, text, at, size);
+    let ty = body.y + (body.h - font::height(size)) * 0.5;
+    if let Some(hand) = hand {
+        let (x0, x1) = (x(hand.start), x(hand.end));
+        let part = Rect::new(x0, ty, x1 - x0, font::height(size)).grown(2.0 * m.divider_w);
+        mesh.rect(part, with_alpha(theme.selection, 0.6));
+    }
+    font::text(mesh, text, x(0), ty, size, theme.text);
+    if let Some(at) = caret {
+        let caret = Rect::new(x(*at), ty, m.divider_w.max(1.0), font::height(size));
+        mesh.rect(caret, theme.text);
     }
 }
 
@@ -571,14 +594,6 @@ fn align_x(align: Align, left: f32, avail: f32, tw: f32) -> f32 {
         Align::End => left + avail - tw,
     }
     .max(left)
-}
-
-/// A 1-color outline of `rect`, `w` pixels thick (four thin rects).
-fn border(mesh: &mut Mesh, rect: Rect, w: f32, color: Color) {
-    mesh.rect(Rect::new(rect.x, rect.y, rect.w, w), color);
-    mesh.rect(Rect::new(rect.x, rect.y + rect.h - w, rect.w, w), color);
-    mesh.rect(Rect::new(rect.x, rect.y, w, rect.h), color);
-    mesh.rect(Rect::new(rect.x + rect.w - w, rect.y, w, rect.h), color);
 }
 
 /// **A button's variant**, the design system's: what it is for, read in
@@ -1536,6 +1551,20 @@ pub(crate) fn readout_w(r: &Range, size: f32, m: &Metrics) -> f32 {
     widest_reading(r, size) + 3.0 * m.pad
 }
 
+/// [`readout_w`] of a value written as `ends` at the ends of its range: the
+/// wider of them, each of its digits as wide as the widest of the face's.
+pub(crate) fn figures_w(ends: &[String], size: f32, m: &Metrics) -> f32 {
+    let digit = font::widest_digit(size);
+    let wide = |text: &String| {
+        let text: String = text
+            .chars()
+            .map(|c| if c.is_ascii_digit() { digit } else { c })
+            .collect();
+        font::width(&text, size)
+    };
+    ends.iter().map(wide).fold(0.0, f32::max) + 3.0 * m.pad
+}
+
 /// **How wide the widest reading of `r` is**: its ends as [`fmt`] writes
 /// them, and, where a value between them can be fractional, a reading with
 /// [`DECIMALS`] decimals and as many whole digits as the wider end has, each
@@ -1607,13 +1636,11 @@ pub fn label_give(r: &Range, m: &Metrics, scale: f32) -> f32 {
     metrics::label_strip(r.label.is_some(), r.text_size * scale, m)
 }
 
-/// A labelled field's height: its label strip, its body inset and one control
-/// line (the read-out row).
+/// A number's height, in the field's box a text one is drawn in: its label
+/// strip and the box.
 pub fn field_h(r: &Range, m: &Metrics, scale: f32) -> f32 {
     let size = r.text_size * scale;
-    metrics::label_strip(r.label.is_some(), size, m)
-        + metrics::body_inset(m)
-        + metrics::control_box(size, m)
+    metrics::label_strip(r.label.is_some(), size, m) + m.field_h.max(metrics::control_box(size, m))
 }
 
 /// A horizontal slider's thickness: the label strip, the body inset, the

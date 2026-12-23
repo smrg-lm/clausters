@@ -89,6 +89,12 @@ fn a_selection_is_set_and_queried_by_the_notes_ids() {
     );
     assert!(r.set("selected", &Value::from("[]")));
     assert_eq!(selected(&r), serde_json::json!([]));
+    let mut stated = roll(
+        r#"{"notes": [0, 1, 60, 100, 0, 1, 1, 62, 100, 0],
+                "note_ids": [7, 8], "selected": [8], "tell_marks": 1}"#,
+    );
+    assert_eq!(selected(&stated), serde_json::json!([8]), "from the def");
+    assert!(stated.take_marks().is_empty(), "and not told back");
     let mut bare = roll(r#"{"notes": [0, 1, 60, 100, 0, 1, 1, 62, 100, 0]}"#);
     assert!(bare.set("selected", &Value::from("[1]")));
     assert_eq!(

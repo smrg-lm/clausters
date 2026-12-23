@@ -166,11 +166,15 @@ impl Line {
     /// one could only repeat the owner's tag and its payload, which tells
     /// whoever uses the window nothing *(found 2026-12-10: the line read
     /// `menu open_recent <90 characters>`, `value 1`, `focus 1`)*.
+    ///
+    /// `written` is the value as its control writes it, for one that does not
+    /// show the plain number: a time, in its ruler's unit.
     pub fn of_event(
         widget: i32,
         kind: &str,
         props: &serde_json::Map<String, serde_json::Value>,
         args: &[OscType],
+        written: Option<&str>,
     ) -> Option<Line> {
         let tag = match args.first() {
             Some(OscType::String(s)) => s.as_str(),
@@ -215,7 +219,10 @@ impl Line {
                 held(Held::Option(options.get(number? as usize)?.as_str()?))?
             }
             ("toggle", "") => held(Held::Switch(number? != 0.0))?,
-            ("slider" | "knob" | "number", "") => held(Held::Number(number?))?,
+            ("slider" | "knob" | "number", "") => {
+                let number = number?;
+                held(written.map_or(Held::Number(number), Held::Written))?
+            }
             _ => return None,
         };
         Some(Line {
@@ -302,6 +309,7 @@ pub fn control_said(name: Option<&str>, held: Held) -> Option<String> {
         Held::Nothing => name?.to_string(),
         Held::Switch(on) => format!("{} {}", name?, if on { "on" } else { "off" }),
         Held::Number(v) => format!("{} {}", name?, trim_zeros(&format!("{v:.3}"))),
+        Held::Written(text) => format!("{} {text}", name?),
         Held::Option(chosen) => {
             name.map_or_else(|| chosen.to_string(), |n| format!("{n}: {chosen}"))
         }
@@ -926,7 +934,7 @@ mod tests {
             OscType::String("draw".into()),
             OscType::String("zoom in to draw: one pixel is 431 samples".into()),
         ];
-        let l = Line::of_event(7, "", &serde_json::Map::new(), &args).expect("a refusal");
+        let l = Line::of_event(7, "", &serde_json::Map::new(), &args, None).expect("a refusal");
         assert_eq!(l.kind, Kind::Refused);
         assert_eq!(
             l.text,
@@ -944,7 +952,7 @@ mod tests {
     /// The line an event from a widget of `kind` with `props` leaves.
     fn said(kind: &str, props: &str, args: &[OscType]) -> Option<String> {
         let props = serde_json::from_str(props).unwrap();
-        Line::of_event(4, kind, &props, args).map(|l| l.text)
+        Line::of_event(4, kind, &props, args, None).map(|l| l.text)
     }
 
     /// **A line says what the hand did in the window's words**: a verb by its

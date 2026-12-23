@@ -12,8 +12,11 @@
 //!   end mark) beside its position.
 //! - [`timeline`] -- a timeline's plan and the line it draws.
 //! - [`timecode`] -- hours, minutes, seconds and frames of a frame rate.
+//! - [`counting`] -- a time written, read back and turned by its parts in the
+//!   unit a ruler counts in: clock time, samples, bars and beats, a timecode.
 
 pub mod clocksync;
+pub mod counting;
 pub mod tempoclock;
 pub mod tempomap;
 pub mod time;

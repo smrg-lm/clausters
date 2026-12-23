@@ -11,7 +11,7 @@
 use serde_json::{Map, Value, json};
 
 /// **One field**: its name among the panel's widgets, its label, the least
-/// and the most it takes, and its step.
+/// and the most it takes, its step, and whether it is a time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Field {
     /// Its name, after the inspector's prefix.
@@ -24,6 +24,9 @@ pub struct Field {
     pub max: f64,
     /// How far a step moves it.
     pub step: f64,
+    /// Whether it is a time: its value is seconds, written as the window's
+    /// ruler counts.
+    pub time: bool,
 }
 
 /// What each field shows of `things`, each its values in the fields' order:
@@ -53,7 +56,8 @@ pub fn label(own: &str, varies: bool) -> String {
     }
 }
 
-/// A shown value, rounded to what a field draws.
+/// A shown value, rounded to what a field draws: never a time, whose field
+/// draws it in a unit of its own.
 pub fn round(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
@@ -71,8 +75,8 @@ pub fn props(own: &str, shown: Option<(f64, bool)>, shows: Value) -> Map<String,
 }
 
 /// **A field's widget**: a number with a stepper over its range, numbered
-/// `id` and showing `props`.
-pub fn widget(id: i32, field: &Field, props: &Map<String, Value>) -> Value {
+/// `id` and showing `props`; a time is written by the widget `ruler`.
+pub fn widget(id: i32, field: &Field, props: &Map<String, Value>, ruler: i32) -> Value {
     let mut widget = props.clone();
     widget.insert("id".into(), json!(id));
     widget.extend(
@@ -82,6 +86,9 @@ pub fn widget(id: i32, field: &Field, props: &Map<String, Value>) -> Value {
         .cloned()
         .unwrap_or_default(),
     );
+    if field.time {
+        widget.insert("ruler".into(), json!(ruler));
+    }
     Value::Object(widget)
 }
 

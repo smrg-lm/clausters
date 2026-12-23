@@ -264,12 +264,14 @@ code that keeps it lives.
   unfolded every section beside the tracks, scrolled their column to its
   top and put the mixer back at the master.)*
 - **What the hand holds outlives a window composed again.** The boxes and
-  the tracks held are the host's, told to the owner as they change (the
-  tracks at the press that changed them, ahead of any edit the gesture
-  makes), and the owner states them back with every window it composes, so
-  opening a panel or reordering the tracks keeps them held. *(Found
-  2026-12-10: the tracks held by their headers were let go of when the
-  mixer opened, and a group made then had no tracks.)*
+  the tracks held, and the notes marked on a roll, are the host's, told to
+  the owner as they change (the tracks at the press that changed them, ahead
+  of any edit the gesture makes), and the owner states them back with every
+  window it composes, so opening a panel or reordering the tracks keeps them
+  held. *(Found 2026-12-10: the tracks held by their headers were let go of
+  when the mixer opened, and a group made then had no tracks; 2026-12-23: the
+  roll told its marks only while its inspector was shown, so opening the
+  inspector over the notes marked let go of them.)*
 - **One parameter is one value in every view.** A parameter is one port
   of one object (a track's volume, a send's level, the master's pan, an
   effect's control), and every view of it (a header's dial, a strip's
@@ -693,6 +695,12 @@ code that keeps it lives.
   box's source registered as the multitrack's extent, and Zoom to Fit
   showed three times the boxes' length and left the tracks as tall as
   they were.)*
+- **A time in a field is written as the window's ruler counts.** An
+  inspector, a marker's card and a form name their window's time ruler, so
+  bars and beats, seconds, samples or timecode are typed and read there in
+  the unit chosen under View > Ruler, and change with it; an application
+  states no unit of its own and rounds no time. A place counts from one, and
+  a length from zero over the bars it covers where it lies.
 - **A view that follows the cursor is moved by the host, and a hand takes
   it back.** View > Follow states on a window's time ruler how the group's
   view follows the play cursor (`follow`: off, a page at a time, or
@@ -1449,8 +1457,15 @@ code that keeps it lives.
   document behind it is not reached while it holds the focus.
 - **A number being typed keeps the editing verbs.** From the first figure
   until Enter, Escape or the focus going elsewhere, Ctrl+Z gives the figure
-  up, and a select all, a cut and a delete reach nothing behind the field.
-  With no figure typed they are the document's.
+  up, and a letter, a select all, a cut and a delete reach nothing behind the
+  field. The same holds of a time while one of its parts is in hand, where a
+  cut and a delete empty that part. With neither, they are the document's.
+  What was typed is a gesture of its own, one step of the history however
+  soon the next follows.
+- **What a dialog refuses stays in it.** A dialog accepted with values that
+  cannot be (a section that ends before it starts) stays open with what was
+  typed and the status line says why; it is never closed with the values
+  dropped.
 - **A name typed in place is a text field, whole.** Where a view opens a
   field over a label (a track's name on its header, an entry of the file
   list, a text of an engraved page, which the page draws as its own

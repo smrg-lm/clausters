@@ -273,8 +273,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 1. **Time, read and typed.**
-   - ⬜ "A time field: a `number` that is written in the ruler's unit" (GUI),
-     which the rest of the group and the lists of group 5 use.
    - ⬜ "A clock, and the selection's start, end and length".
    - ⬜ "The markers as a list".
 2. **Moving along the time axis**, the two designed together.

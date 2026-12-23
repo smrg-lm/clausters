@@ -39,6 +39,13 @@ in **beats**. They agree exactly at every corner and part between them -- on thi
 envelope by at most 1.2 BPM out of a 25 BPM excursion -- so the corners, and the
 ruler above them, are right, and the line between two corners is close.
 
+**The two fields under the curve are times written by that ruler** (``number``
+with ``ruler``, the ruler's id): a place, halfway through the minute, and the
+ten seconds that follow it. They hold seconds, 30 and 10, and show bars and
+beats, so a drag of the curve renumbers them without moving either. Click a part
+of one and type it, drag it or turn the wheel over it; the console prints the
+seconds it lands on, and the length starts where the place is.
+
 Two corners cannot be dragged onto one instant (an envelope needs every extent
 positive), and the first corner stays at zero: the map is written from there.
 Both are refused quietly -- the ruler simply does not move.
@@ -53,7 +60,7 @@ import sys
 
 from clausters import Session
 from clausters.base import TempoMap
-from clausters.gui import bpf, label, timeruler, view
+from clausters.gui import bpf, label, number, panel, timeruler, view
 
 SR = 48_000.0
 QUANT = 1.0                  # what the top ruler counts on: one mark, one beat
@@ -71,6 +78,7 @@ SECONDS = sum(EXTENTS)
 SPAN = SECONDS * SR                                    # the axis, in samples
 CORNERS = [sum(EXTENTS[:i]) for i in range(len(BPM))]  # 0, 60
 BPM_LO, BPM_HI = 30.0, 90.0
+RULER = 40                   # the top ruler's id, which the fields name
 
 
 def tempo_of(corners, bpm, shapes) -> TempoMap:
@@ -118,12 +126,17 @@ points = [(secs * SR, value, shape)
 
 win = view(
 label("tempo (BPM)"),
-timeruler(name="beats", ruler="beats", h=24.0, link=1,
+timeruler(id=RULER, name="beats", ruler="beats", h=24.0, link=1,
           sample_rate=SR, tempo=BPM[0] / 60.0, tempo_map=tempo, quant=QUANT),
 bpf(name="tempo", points=points, min=BPM_LO, max=BPM_HI, duration=SPAN,
     weight=1.0,
     axes={"x": {"unit": "time", "sample_rate": SR, "link": 1},
           "y": {"unit": "value"}}),
+panel(number(name="place", label="Place", ruler=RULER, stepper=True,
+             max=SECONDS, value=30.0, w=160.0),
+      number(name="length", label="Length", ruler=RULER, stepper=True,
+             max=SECONDS, value=10.0, start=30.0, w=160.0),
+      layout="row", hug=True),
 title="A tempo envelope, and the beat ruler it makes", w=1000, h=460,
 ).open()
 print(f"opened window {win} -- drag a corner and watch the top ruler")
@@ -166,6 +179,21 @@ def on_points(tag, *payload):
 
 
 win["tempo"].on_event(on_points)
+
+# %% [markdown]
+# ## The times, in seconds
+# A field reports seconds whatever its ruler counts. A length's bars and beats
+# depend on where it lies, so it is told where the place went.
+
+# %%
+def on_place(secs):
+    """The place moved: the length starts there."""
+    win["length"].set(start=secs)
+    print(f"the place is at {secs:.3f} s")
+
+
+win["place"].on_event(on_place)
+win["length"].on_event(lambda secs: print(f"the length is {secs:.3f} s"))
 
 # %%
 if __name__ == "__main__" and not hasattr(sys, "ps1"):

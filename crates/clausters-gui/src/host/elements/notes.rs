@@ -503,6 +503,11 @@ pub(crate) fn from_props(props: &Map<String, Value>) -> Notes {
             roll.max = roll.row_of(f64::from(roll.max));
         }
     }
+    // The notes marked, as the owner states them: a window composed again
+    // keeps them, and they are not told back.
+    if let Some(v) = props.get("selected") {
+        roll.set("selected", v);
+    }
     roll
 }
 

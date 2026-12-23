@@ -8,8 +8,8 @@
 //! candidate steps -- a 1-2-5 decimal progression (time in seconds or
 //! samples; amplitude in normalized/percent/integer sample units; zoomed-in
 //! frequency spans), a binary/bar ladder on the musical `beats` axis (labels
-//! `bar:beat` off the client's quant grid, via the shared
-//! `clausters_core::timing::tempoclock::bar`/`beat_in_bar`), a fixed mirrored dB rung
+//! `bar:beat` off the client's quant grid, written by the shared
+//! `clausters_core::timing::counting`, as a time field is), a fixed mirrored dB rung
 //! list on the dBFS amplitude axis, a regular step in decibels on a meter's,
 //! and decade ticks on the wide frequency axis -- and the layout picks the
 //! smallest step whose **measured labels fit**: each candidate is tried
@@ -33,7 +33,7 @@
 use clausters_core::analysis::scale::{
     bark_to_hz, hz_to_bark, hz_to_mel, hz_to_midi_tuned, mel_to_hz, midi_to_hz_tuned, note_name,
 };
-use clausters_core::timing::tempoclock;
+use clausters_core::timing::counting::{self, TimeUnit, bars_in};
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::timing::timecode::{self, FrameRate};
 
@@ -51,69 +51,6 @@ use clausters_gui_draw::metrics::Metrics;
 pub(crate) struct Tick {
     pub frac: f64,
     pub label: Option<String>,
-}
-
-/// How the time ruler labels its ticks.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum TimeUnit<'a> {
-    /// `h:mm:ss.mmm`-style clock time (needs the sample rate).
-    Seconds,
-    /// Plain sample counts (the fallback when no rate is known).
-    Samples,
-    /// Musical time on the client's beat grid: `tempo` in beats per second
-    /// (the client `Clock` convention), `beat_at` the beat position of sample
-    /// 0, `quant` the beats per bar (`<= 0` = no bar grid). Falls back to
-    /// sample counts when the rate or tempo is unknown.
-    ///
-    /// **A beat is not a length of time**, and `map` is what says where each
-    /// one falls. With no map the axis is one tempo, so beats are evenly
-    /// spaced and `tempo`/`beat_at` are the whole answer. With one, they are
-    /// not: the multitrack's [`TempoMap`] places every tick through `secs_at`, so
-    /// the marks crowd where it is fast and spread where it is slow, over an
-    /// axis that never stopped measuring samples. The map also supplies its
-    /// own anchoring, so `beat_at` says nothing where it is present.
-    ///
-    /// **`bars` are the page's**, where the axis has them: runs of bars of
-    /// one length (`beat length number`, [`bars_in`]), so a meter that
-    /// changes, an anacrusis and a bar of another length are counted as a
-    /// page counts them. Empty, `quant` is the length of every bar.
-    Beats {
-        tempo: f64,
-        beat_at: f64,
-        quant: f64,
-        map: Option<&'a TempoMap>,
-        bars: &'a [[f64; 3]],
-    },
-    /// Timecode at a frame rate, `HH:MM:SS:FF` (needs the sample rate;
-    /// falls back to sample counts without one).
-    Timecode(FrameRate),
-}
-
-/// **The bars a run list puts on `[b0, b1]`**, in beats: `(beat, length,
-/// number)` of each bar that starts there, and of the one `b0` is inside.
-/// A run is `[beat, length, number]`: bars of `length` beats from `beat`,
-/// the first numbered `number`, until the next run begins; the last goes on.
-pub(crate) fn bars_in(runs: &[[f64; 3]], b0: f64, b1: f64) -> Vec<(f64, f64, i64)> {
-    let mut out = Vec::new();
-    for (k, &[from, len, number]) in runs.iter().enumerate() {
-        if len <= 0.0 {
-            continue;
-        }
-        let until = runs.get(k + 1).map_or(f64::INFINITY, |next| next[0]);
-        if until <= b0 || from > b1 {
-            continue;
-        }
-        let mut i = ((b0 - from) / len).floor().max(0.0) as i64;
-        loop {
-            let at = from + i as f64 * len;
-            if at >= until - 1e-9 || at > b1 || out.len() > 20_000 {
-                break;
-            }
-            out.push((at, len, number as i64 + i));
-            i += 1;
-        }
-    }
-    out
 }
 
 /// The ruler's own reading of the host's size roles: the `caption_scale` its
@@ -721,12 +658,7 @@ pub(super) fn fmt_bar_beat(beats: f64, quant: f64, step: f64) -> String {
     let decimals = (0..=4)
         .find(|d| (step * 10f64.powi(*d)).fract().abs() < 1e-9)
         .unwrap_or(4) as usize;
-    if quant <= 0.0 {
-        return format!("{beats:.decimals$}");
-    }
-    let bar = tempoclock::bar(beats, quant) + 1.0;
-    let beat = tempoclock::beat_in_bar(beats, quant) + 1.0;
-    format!("{}:{beat:.decimals$}", bar as i64)
+    counting::bar_beat(beats, quant, &[], decimals)
 }
 
 /// `secs` as clock time: `h:mm:ss` / `m:ss` above a minute, plain seconds
@@ -739,23 +671,7 @@ pub(super) fn fmt_time(secs: f64, step: f64) -> String {
     } else {
         (-step.log10()).ceil().clamp(3.0, 6.0) as usize
     };
-    let total = secs.max(0.0);
-    let h = (total / 3600.0).floor() as u64;
-    let m = ((total % 3600.0) / 60.0).floor() as u64;
-    let s = total % 60.0;
-    if h > 0 {
-        format!(
-            "{h}:{m:02}:{s:0width$.decimals$}",
-            width = decimals + if decimals > 0 { 3 } else { 2 }
-        )
-    } else if m > 0 {
-        format!(
-            "{m}:{s:0width$.decimals$}",
-            width = decimals + if decimals > 0 { 3 } else { 2 }
-        )
-    } else {
-        format!("{s:.decimals$}")
-    }
+    counting::clock(secs.max(0.0), decimals, false)
 }
 
 /// A sample count, compacted with K/M above the thousands.
@@ -893,36 +809,49 @@ fn decimals_for(step: f64) -> usize {
         .unwrap_or(6)
 }
 
-/// The cursor-readout form of a sample position in clock time -- millisecond
-/// precision, refined to the view's pixel resolution (`secs_per_px`) when a
-/// pixel spans less than a millisecond, so at deep zoom the readout never
-/// shows fewer decimals than the ruler labels -- falling back to a sample
-/// count when no rate is known.
-pub(crate) fn readout_time(sample: f64, sample_rate: f64, secs_per_px: f64) -> String {
-    if sample_rate > 0.0 {
-        let step = if secs_per_px > 0.0 {
-            secs_per_px.min(1e-3)
-        } else {
-            1e-3
-        };
-        fmt_time(sample.max(0.0) / sample_rate, step)
-    } else {
-        readout_samples(sample)
+/// **A sample position as a cursor's reading of the time axis**, in the unit
+/// the axis is ruled in, falling back to the sample count when the rate or the
+/// tempo is unknown.
+///
+/// Clock time is read to the millisecond and a beat to its hundredth, refined
+/// to the view's pixel resolution (`secs_per_px`) under a deeper zoom -- a
+/// beat up to the ruler labels' own four-decimal cap -- so the reading never
+/// shows fewer decimals than the ruler. It takes seconds per pixel for beats
+/// too because **under a tempo map a beat's worth of pixels is local**: it
+/// depends on the tempo where the cursor is, not on an average of the axis.
+pub(crate) fn readout(
+    sample: f64,
+    sample_rate: f64,
+    unit: TimeUnit<'_>,
+    secs_per_px: f64,
+) -> String {
+    let secs = sample.max(0.0) / sample_rate;
+    match unit {
+        _ if sample_rate <= 0.0 => {}
+        TimeUnit::Samples => {}
+        TimeUnit::Seconds => {
+            let step = if secs_per_px > 0.0 {
+                secs_per_px.min(1e-3)
+            } else {
+                1e-3
+            };
+            return fmt_time(secs, step);
+        }
+        TimeUnit::Timecode(frames) => return timecode::timecode(secs, frames),
+        TimeUnit::Beats {
+            tempo,
+            beat_at,
+            quant,
+            map,
+            bars,
+        } if tempo > 0.0 || map.is_some() => {
+            let beats = map.map_or(beat_at + secs * tempo, |m| m.beats_at(secs));
+            let here = map.map_or(tempo, |m| m.tempo_at(beats));
+            let decimals = readout_decimals(secs_per_px * here, 2, 4);
+            return counting::bar_beat(beats, quant, bars, decimals);
+        }
+        TimeUnit::Beats { .. } => {}
     }
-}
-
-/// The cursor-readout form of a sample position as a timecode at `frames`,
-/// the label of the frame it is in; a sample count when no rate is known.
-pub(crate) fn readout_timecode(sample: f64, sample_rate: f64, frames: FrameRate) -> String {
-    if sample_rate > 0.0 {
-        timecode::timecode(sample.max(0.0) / sample_rate, frames)
-    } else {
-        readout_samples(sample)
-    }
-}
-
-/// The cursor-readout form of a sample position as a plain sample count.
-pub(crate) fn readout_samples(sample: f64) -> String {
     format!("{}", sample.max(0.0).round() as i64)
 }
 
@@ -936,46 +865,6 @@ pub(super) fn readout_decimals(step: f64, floor: usize, cap: usize) -> usize {
     } else {
         floor
     }
-}
-
-/// The cursor-readout form of a sample position on the beat grid:
-/// `bar:beat` (plain beats without a grid) with two decimals, refined to the
-/// view's pixel resolution up to the ruler labels' own four-decimal cap,
-/// falling back to the sample count when the rate or tempo is unknown.
-///
-/// It reads the axis' `map` where there is one, for the reason the ticks do:
-/// a read-out naming a different beat from the tick under it would be two
-/// answers about one pixel. It takes `secs_per_px` rather than beats per
-/// pixel because **under a map that is a local rate** -- how much of a beat a
-/// pixel is worth depends on the tempo where the cursor is, not on an average
-/// of the multitrack -- and deriving it here is what keeps the two read-outs (the
-/// waveform's and the roll's) from each doing that conversion their own way.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn readout_beats(
-    sample: f64,
-    sample_rate: f64,
-    tempo: f64,
-    beat_at: f64,
-    quant: f64,
-    map: Option<&TempoMap>,
-    secs_per_px: f64,
-) -> String {
-    if sample_rate <= 0.0 || (tempo <= 0.0 && map.is_none()) {
-        return readout_samples(sample);
-    }
-    let secs = sample.max(0.0) / sample_rate;
-    let beats = match map {
-        Some(m) => m.beats_at(secs),
-        None => beat_at + secs * tempo,
-    };
-    let here = map.map_or(tempo, |m| m.tempo_at(beats));
-    let decimals = readout_decimals(secs_per_px * here, 2, 4);
-    if quant <= 0.0 {
-        return format!("{beats:.decimals$}");
-    }
-    let bar = tempoclock::bar(beats, quant) + 1.0;
-    let beat = tempoclock::beat_in_bar(beats, quant) + 1.0;
-    format!("{}:{beat:.decimals$}", bar as i64)
 }
 
 /// The cursor-readout form of a normalized amplitude in the vertical-ruler

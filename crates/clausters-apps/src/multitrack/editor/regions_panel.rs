@@ -5,8 +5,8 @@
 //! held share, or the first's with `varies`; a value typed moves every one
 //! of them by what the shown value moved (*Relative*, on by default, as the
 //! field edits several things) or, with the switch off, is set on each, in
-//! one entry of the history. Where the box is and how long
-//! (seconds), its level (dB), its pan, its two fades (seconds), its
+//! one entry of the history. Where the box is and how long, its two fades
+//! (times, written as the window's ruler counts), its level (dB), its pan, its
 //! transposition (semitones), its mute, whether it keeps its pitch and its
 //! formants, and its color. The window tells which boxes the hand holds (`"marked"`, the
 //! roll's report), so the inspector follows a click, a marquee and a
@@ -49,17 +49,19 @@ const FLOOR_DB: f64 = -96.0;
 const NUMBERS: [fields::Field; 7] = [
     fields::Field {
         name: "position",
-        label: "Position (s)",
+        label: "Position",
         min: 0.0,
         max: 1.0e6,
         step: 0.1,
+        time: true,
     },
     fields::Field {
         name: "length",
-        label: "Length (s)",
+        label: "Length",
         min: 0.001,
         max: 1.0e6,
         step: 0.1,
+        time: true,
     },
     fields::Field {
         name: "level",
@@ -67,6 +69,7 @@ const NUMBERS: [fields::Field; 7] = [
         min: FLOOR_DB,
         max: 24.0,
         step: 0.5,
+        time: false,
     },
     fields::Field {
         name: "pan",
@@ -74,20 +77,23 @@ const NUMBERS: [fields::Field; 7] = [
         min: -1.0,
         max: 1.0,
         step: 0.05,
+        time: false,
     },
     fields::Field {
         name: "fade_in",
-        label: "Fade in (s)",
+        label: "Fade in",
         min: 0.0,
         max: 1.0e4,
         step: 0.01,
+        time: true,
     },
     fields::Field {
         name: "fade_out",
-        label: "Fade out (s)",
+        label: "Fade out",
         min: 0.0,
         max: 1.0e4,
         step: 0.01,
+        time: true,
     },
     fields::Field {
         name: "pitch",
@@ -95,6 +101,7 @@ const NUMBERS: [fields::Field; 7] = [
         min: -48.0,
         max: 48.0,
         step: 1.0,
+        time: false,
     },
 ];
 
@@ -219,7 +226,11 @@ impl MultitrackEditor {
             .held_curve(field)
             .flatten()
             .and_then(|parameter| self.reads(&parameter));
-        (fields::round(first), bus)
+        let time = matches!(
+            field,
+            Field::Position | Field::Length | Field::FadeIn | Field::FadeOut
+        );
+        (if time { first } else { fields::round(first) }, bus)
     }
 
     /// **What a value written on `field` makes of a box that had `own`**: the
@@ -254,6 +265,20 @@ impl MultitrackEditor {
             .collect()
     }
 
+    /// **Where the length `field` shows lies**, as its props say it: a fade in
+    /// from where the first box starts, a fade out up to where it ends. Its
+    /// bars and beats depend on it under a tempo that changes.
+    fn lies(&self, field: Field) -> Option<(String, Value)> {
+        let multitrack = self.multitrack();
+        let region = self.held.first().and_then(|id| multitrack.locate(*id));
+        let (from, to) = region.map_or((0.0, 0.0), |(_, _, r)| (r.position.0, r.end().0));
+        match field {
+            Field::Length | Field::FadeIn => Some(("start".into(), json!(from))),
+            Field::FadeOut => Some(("end".into(), json!(to))),
+            _ => None,
+        }
+    }
+
     /// **What each of the inspector's widgets shows**, by its id: each field the
     /// view of its parameter, which says its value; its label says whether the
     /// boxes differ or a curve drives it, and it is disabled where a hand on it
@@ -273,6 +298,7 @@ impl MultitrackEditor {
             let shown = fields::shown(self.held_numbers(field).iter().map(|(_, v)| [*v]));
             let shows = self.shows(&Named::Held(field));
             let mut props = fields::props(label, shown.map(|[one]| one), shows);
+            props.extend(self.lies(field));
             if let Some(curve) = self.held_curve(field) {
                 let said = props["label"].as_str().unwrap_or_default().to_string();
                 props.insert("label".into(), json!(format!("{said}{BY_CURVE}")));
@@ -298,7 +324,7 @@ impl MultitrackEditor {
 
     /// **What the inspector shows**, its widgets showing the boxes held, or
     /// `None` when it is hidden or the holder numbered none of its widgets.
-    fn inspector_contents(&self) -> Option<Vec<Value>> {
+    fn inspector_contents(&self, ruler: i32) -> Option<Vec<Value>> {
         if !self.inspector_panel || !self.has_document() {
             return None;
         }
@@ -326,7 +352,7 @@ impl MultitrackEditor {
             }
             let field = name.strip_prefix(PREFIX).and_then(|n| n.strip_prefix(':'));
             if let Some(number) = field.and_then(number) {
-                numbers.push(fields::widget(*id, number, props));
+                numbers.push(fields::widget(*id, number, props, ruler));
                 continue;
             }
             if widget.contains_key("index") {
@@ -385,7 +411,7 @@ impl MultitrackEditor {
             .fixed()
             .showing(self.sources_contents()),
             Panel::beside(INSPECTOR_PANEL, "Inspector", Edge::Right, width)
-                .showing(self.inspector_contents()),
+                .showing(self.inspector_contents(ruler)),
             Panel::beside(EFFECTS_PANEL, "Effects", Edge::Right, width)
                 .showing(self.effects_contents()),
             Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, width)

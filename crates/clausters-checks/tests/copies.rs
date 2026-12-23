@@ -65,16 +65,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ),
     (
         "crates/clausters-gui/src/host/elements/knob.rs",
-        "crates/clausters-gui/src/host/elements/number.rs",
-        CONFORMANCE,
-    ),
-    (
-        "crates/clausters-gui/src/host/elements/knob.rs",
-        "crates/clausters-gui/src/host/elements/slider.rs",
-        CONFORMANCE,
-    ),
-    (
-        "crates/clausters-gui/src/host/elements/number.rs",
         "crates/clausters-gui/src/host/elements/slider.rs",
         CONFORMANCE,
     ),

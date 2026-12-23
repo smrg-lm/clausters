@@ -337,12 +337,33 @@ pub(super) fn report(
     id: i32,
     events: Events,
 ) {
-    reported(host, out, ctx, id, events);
+    if events.is_at_once() && !host.parameters.is_held(id) {
+        report_whole(host, out, ctx, id, events);
+    } else {
+        reported(host, out, ctx, id, events);
+    }
     // **an owner that answers nothing has the edit as it is told it**: what
     // the hand left is no longer the hand's
     if !host.answers(id) {
         host.hand_answered(ctx.def_id, id);
     }
+}
+
+/// **What an element did as a gesture of its own** (a paste, a figure
+/// typed): one entry of the window's order, neither merged into a run of keys
+/// before it nor taking the steps after it.
+pub(super) fn report_whole(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    ctx: &GestureCtx,
+    id: i32,
+    events: Events,
+) {
+    host.panel_close(ctx.def_id);
+    host.parameters.hold(id);
+    reported(host, out, ctx, id, events);
+    super::effects::let_go(host, out, ctx.def_id, id);
+    host.panel_close(ctx.def_id);
 }
 
 /// The sending itself ([`report`]).

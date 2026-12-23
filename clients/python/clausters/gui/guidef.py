@@ -1808,6 +1808,8 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
            warp: str | None = None, value: float | None = None,
            default: float | None = None,
            stepper: bool | None = None,
+           ruler: int | None = None, start: float | None = None,
+           end: float | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A draggable numeric read-out over a range. ``text_size`` scales its
@@ -1819,10 +1821,28 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
     it a whole-number entry; ``curve`` bends its drag, as on `slider`.
     ``stepper`` adds a pair of arrows at the field's right edge that move the
     value one ``step`` each -- the same step the arrow keys take when the field
-    holds the focus."""
+    holds the focus.
+
+    **``ruler`` makes it a time**: the id of a `timeruler`, or of any view with
+    a time axis, whose unit, tempo and bars it is written in -- ``3:2.500``,
+    ``1:02.500``, a sample count, a timecode -- and follows as they change.
+    Its value is **seconds** whatever the unit, from ``min`` (0) with no upper
+    end unless ``max`` gives one. Each part of it (the bar, the beat, the
+    milliseconds) is clicked, typed, dragged and turned with the wheel by
+    itself; with none in hand what is typed is the whole time. ``step`` is then
+    the arrows' in clock time.
+
+    A **length** says where it lies, in seconds: ``start`` where it begins or
+    ``end`` where it ends, since its bars and beats depend on it under a tempo
+    that changes. It is counted from zero, a place from one::
+
+        view(timeruler(id=1, ruler="beats", sample_rate=sr, tempo=2.0),
+             number(name="at", ruler=1, value=4.75),              # 3:2.500
+             number(name="length", ruler=1, value=2.0, start=4.75))  # 1:0.000
+    """
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
-                       warp=warp, value=value, default=default,
-                       text_size=text_size, color=color)
+                       warp=warp, value=value, default=default, ruler=ruler,
+                       start=start, end=end, text_size=text_size, color=color)
     if stepper is not None:
         extra["stepper"] = 1 if stepper else 0
     if control is not None:

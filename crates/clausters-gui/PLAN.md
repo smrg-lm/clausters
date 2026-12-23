@@ -1493,18 +1493,6 @@ holds what is open.
   the overview above still shows the horizontal bar, and whether zooms are
   kept by name.
 
-- ⬜ **A time field: a `number` that is written in the ruler's unit** *(found
-  2026-12-14)*. A time is typed as decimal seconds in the inspector and as
-  seconds or minutes and seconds in a marker's card
-  (`crates/clausters-apps/src/ruler/card.rs`), while the ruler counts bars
-  and beats, seconds, samples or timecode. The field wanted shows and reads
-  a time in the unit of its window's ruler, each segment (bar, beat; hours,
-  minutes, seconds, frames) typed, dragged or turned with the wheel by
-  itself. It is a format of the `number`, not another element, and its rule
-  is the ruler's, in `clausters-core`; the cards' own reading is replaced by
-  it in the same change. To settle: how a length is written in bars and
-  beats under a tempo that changes, since it depends on where it starts.
-
 - ⬜ **A fader's law and its scale in decibels** *(found 2026-12-14)*. The
   mixer's fader is a vertical `slider` even over linear gain, which leaves
   the low levels a sliver at the foot, and it has no scale beside it. What it needs is a
