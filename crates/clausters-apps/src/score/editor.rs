@@ -531,14 +531,18 @@ impl ScoreEditor {
     }
 
     /// Reads the page again where the sequence it is over is no longer the
-    /// one it agreed with.
+    /// one it agreed with: whoever changed it, an undo in another window as
+    /// much as this one's, the cursor goes back where it stood with the page
+    /// it now is.
     pub fn follow(&mut self) {
         let moved = self.over.as_ref().is_some_and(|over| {
             *over.sequence.lock().unwrap_or_else(|e| e.into_inner()) != over.seen
         });
         if moved {
+            self.stand();
             // a sequence that will not read leaves the page as it was
             let _ = self.read_again();
+            self.stand_again();
         }
     }
 
@@ -820,7 +824,8 @@ impl ScoreEditor {
         };
         let shown = {
             let held = self.held();
-            held.sheet().and_then(|sheet| entry::shown_by(sheet, place))
+            held.sheet()
+                .and_then(|sheet| entry::shown_by(sheet, place, &self.drawn))
         };
         let staff = place.staff;
         match shown {
@@ -830,6 +835,12 @@ impl ScoreEditor {
             }
             Some(entry::Shown::Past(item)) => {
                 json!({"at": self.elements_of(&[item]).last(), "staff": staff, "end": true})
+            }
+            Some(entry::Shown::Rest(element, Some(into))) => {
+                json!({"at": element, "staff": staff, "end": false, "into": into})
+            }
+            Some(entry::Shown::Rest(element, None)) => {
+                json!({"at": element, "staff": staff, "end": true})
             }
             Some(entry::Shown::Into(item, part, into)) => {
                 let parts = self.elements_of(&[item]);
@@ -1329,6 +1340,21 @@ impl ScoreEditor {
         })
     }
 
+    /// The measure note entry's cursor stands in, or the last one where it is
+    /// at its end; `None` outside the mode.
+    fn cursor_measure(&self) -> Option<verbs::Measures> {
+        let place = self.place.filter(|_| self.entry)?;
+        let held = self.held();
+        let sheet = held.sheet()?;
+        let count = clausters_notation::measure_count(sheet);
+        let measure = (sheet.grid.position(place.at).0 + 1).min(count);
+        Some(verbs::Measures {
+            first: measure,
+            last: measure,
+            staves: Vec::new(),
+        })
+    }
+
     /// **The pitches of a chord the selection holds alone**, `(item, pitch)`
     /// with the pitch by its place among the item's pitches, from 0: those
     /// pressed on their noteheads, where the selection does not also name the
@@ -1410,17 +1436,21 @@ impl ScoreEditor {
         }
         if let (true, Some(place)) = (self.entry, self.place) {
             let (measure, into) = sheet.grid.position(place.at);
+            let at = if measure < clausters_notation::measure_count(sheet) {
+                format!("bar {} + {into}", measure + 1)
+            } else {
+                format!("the end of bar {measure}")
+            };
             let inside: String =
                 clausters_notation::around(sheet, place.staff, place.voice, place.at)
                     .iter()
                     .map(|t| format!(", tuplet {}:{}", t.num, t.numbase))
                     .collect();
             return format!(
-                "note entry: staff {} voice {}, bar {} + {into}{inside} -- a to g write, Shift adds \
+                "note entry: staff {} voice {}, {at}{inside} -- a to g write, Shift adds \
                  to the chord, 0 a rest, Esc leaves",
                 place.staff + 1,
                 place.voice + 1,
-                measure + 1,
             );
         }
         // something written beside the notes: what it is, in the model
@@ -1607,9 +1637,7 @@ impl ScoreEditor {
                 let mut sequence = over.sequence.lock().unwrap_or_else(|e| e.into_inner());
                 crate::notes::editor::step_of(&mut sequence, payloads)
             };
-            self.stand();
             self.follow();
-            self.stand_again();
             return (applied, Kept::Over(done));
         }
         let before = Kept::Page(self.held().mei());
@@ -1663,22 +1691,32 @@ impl ScoreEditor {
     }
 
     /// **What the page has in its voices**, as one number: each item's value
-    /// and pitches, and no id, which a page read again gives anew.
+    /// and pitches, and no id, which a page read again gives anew. Over a
+    /// sequence it is each note and where it starts: silence is no event of
+    /// it, and is divided anew at each reading.
     fn contents(&self) -> Option<u64> {
         use std::hash::{Hash, Hasher};
         let held = self.held();
         let mut hash = std::hash::DefaultHasher::new();
         for staff in &held.sheet()?.staves {
             for voice in &staff.voices {
+                let mut onset = Ratio::ZERO;
+                let mut said = 0_usize;
                 for item in &voice.items {
-                    let dur = item.dur();
+                    let (at, dur) = (onset, item.dur());
+                    onset = onset + dur;
+                    if self.is_over() && !item.sounds() {
+                        continue;
+                    }
+                    said += 1;
+                    (at.numer(), at.denom()).hash(&mut hash);
                     (dur.numer(), dur.denom()).hash(&mut hash);
                     for pitch in item.pitches() {
                         pitch.midi().hash(&mut hash);
                     }
                     item.pitches().len().hash(&mut hash);
                 }
-                voice.items.len().hash(&mut hash);
+                said.hash(&mut hash);
             }
         }
         Some(hash.finish())
@@ -1755,11 +1793,19 @@ impl ScoreEditor {
                 // and not its notes; any other verb, with nothing but what is
                 // written beside the notes selected, reads the notes it is
                 // attached to.
-                let items = self.items();
-                let scope = verbs::Scope {
+                let mut items = self.items();
+                let mut scope = verbs::Scope {
                     measures: self.measures(),
                     pitches: self.chord_pitches(),
                 };
+                // in note entry measures are added at the cursor's, as a
+                // paste goes where it stands
+                if action.adds_measures()
+                    && let Some(measure) = self.cursor_measure()
+                {
+                    items.clear();
+                    scope.measures = Some(measure);
+                }
                 let attached = selection::attached(&self.selection);
                 let planned = {
                     let held = self.held();

@@ -490,7 +490,8 @@ class ScoreEditor(SequenceHandler):
 
     def insert_measures(self, count: int = 1, *, after: bool = False) -> bool:
         """Open ``count`` empty measures before the first selected measure, or
-        after the last with ``after``; the music past them moves along."""
+        after the last with ``after``; the music past them moves along. In
+        note entry it is the cursor's measure, and not the selection's."""
         return self._act({"action": "measures",
                           "edit": "insert_after" if after else "insert_before",
                           "count": int(count)})

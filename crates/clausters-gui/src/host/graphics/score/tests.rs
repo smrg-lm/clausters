@@ -671,6 +671,10 @@ fn the_edit_cursor_stands_on_its_column_over_its_staff() {
     data.edit_cursor.as_mut().unwrap().end = true;
     let past = data.edit_cursor_box().expect("a box");
     assert!(past.x0 > on.x1 - 90.0, "past the note: {past:?}");
+    assert!(
+        more.x0 < past.x0 && past.x1 < 10400.0,
+        "against the barline: {past:?}"
+    );
 }
 
 /// The measurement follows the page fit, exactly as hit testing does: the same

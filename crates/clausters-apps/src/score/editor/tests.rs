@@ -654,6 +654,7 @@ fn a_press_in_note_entry_writes_over_a_rest_and_chords_a_note() {
 #[test]
 fn a_note_written_after_a_gap_is_what_is_selected() {
     let mut editor = with_tools();
+    add_measures(&mut editor, 1);
     call_json(&mut editor, r#"{"verb": "sync", "entry": true}"#);
     editor.place = Some(Place {
         staff: 0,
@@ -872,6 +873,15 @@ fn line(editor: &ScoreEditor) -> Vec<(Option<i32>, Ratio)> {
         .iter()
         .map(|item| (item.pitches().first().map(Pitch::midi), item.dur()))
         .collect()
+}
+
+/// Adds `count` empty measures after the first, which no entry does.
+fn add_measures(editor: &mut ScoreEditor, count: usize) {
+    let op = Op::InsertMeasures { at: 2, count };
+    let mut out = Outcome::default();
+    editor
+        .edit(&[op], "insert measures", &mut out)
+        .expect("adds them");
 }
 
 /// A key pressed over the score as it now stands.
@@ -1577,6 +1587,7 @@ fn the_window_has_the_toolbar_when_its_tools_are_numbered() {
 #[test]
 fn the_input_state_is_what_the_next_press_writes() {
     let mut editor = with_tools();
+    add_measures(&mut editor, 1);
     // an eighth, dotted: the chrome is corrected and no page is engraved
     let out = editor.event(&tool("value", json!(3)), 1);
     assert!(
@@ -1619,7 +1630,8 @@ fn the_input_state_is_what_the_next_press_writes() {
     editor.event(&stamped(tool("rest", json!(1)), 2), 2);
     let silenced = editor.act(&json!({"action": "silence"}), 2);
     assert!(silenced.changed);
-    let out = editor.event(&pressed("enter", &[json!("n5"), json!(-3), json!(0)], 3), 3);
+    let on = json!(format!("n{}", written(&editor).id()));
+    let out = editor.event(&pressed("enter", &[on, json!(-3), json!(0)], 3), 3);
     assert_eq!(out.record.expect("an entry").label, "write a rest");
     assert!(!written(&editor).sounds());
     assert_eq!(written(&editor).dur(), Ratio::new(3, 16));
@@ -1628,6 +1640,7 @@ fn the_input_state_is_what_the_next_press_writes() {
 #[test]
 fn an_accidental_is_the_selections_or_armed_for_the_next_note() {
     let mut editor = with_tools();
+    add_measures(&mut editor, 1);
     // nothing selected: a sharp is armed, and the note written takes it
     let out = editor.event(&tool("accidental", json!(4)), 1);
     assert!(!out.changed);
@@ -3072,9 +3085,36 @@ fn the_page_reads_back_what_it_wrote(sequence: EventSequence) {
         &mut editor,
         r#"{"verb": "sync", "window": 1, "entry": true}"#,
     );
-    for _ in 0..8 {
+    // a page over an empty sequence has one measure, and typing adds none
+    for _ in 0..4 {
+        editor.event(&key("pitch_c"), 1);
+    }
+    let out = editor.event(&key("pitch_c"), 1);
+    assert!(!out.changed, "past the last measure nothing is written");
+    assert!(editor.describe().contains("the end of bar 1"));
+    // one is added at the cursor, whatever is selected, and typing goes on
+    editor.selection.clear();
+    let out = editor.act(&json!({"action": "measures", "edit": "insert_after"}), 1);
+    assert!(out.changed);
+    editor.read_again().expect("reads");
+    assert!(editor.describe().contains("bar 2 + 0"));
+    for _ in 0..4 {
+        let before = editor.describe();
         let out = editor.event(&key("pitch_c"), 1);
         assert!(out.changed, "{:?}", out.answer);
+        // undone and redone, the cursor goes with the note
+        let (after, leg) = (editor.describe(), &out.record.expect("an entry").legs[0]);
+        editor.apply_step(&[Opaque(leg.backward.clone())]);
+        assert_eq!(editor.describe(), before);
+        editor.apply_step(&[Opaque(leg.forward.clone())]);
+        assert_eq!(editor.describe(), after);
+        // and as much where another window over the sequence walks them
+        for (walked, there) in [(&leg.backward, &before), (&leg.forward, &after)] {
+            let step = [Opaque(walked.clone())];
+            crate::notes::editor::step_of(&mut sequence.lock().unwrap(), &step);
+            editor.follow();
+            assert_eq!(&editor.describe(), there);
+        }
     }
     assert_eq!(music(&editor).len(), 8);
     read_again_is_the_same(&mut editor, "notes written");

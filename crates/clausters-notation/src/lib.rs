@@ -75,8 +75,9 @@ pub use model::{
     Control, Grid, Group, Header, Item, Marks, Meter, Pitch, Sheet, Spanner, Staff, Step, Voice,
 };
 pub use operators::{
-    concat, insert_measures, invert, invert_pitch, remove_measures, repeat, retrograde, set_ending,
-    set_key, set_mark, set_meter, set_multirests, set_repeat, stack, stretch,
+    concat, fill_measures, insert_measures, invert, invert_pitch, remove_measures, repeat,
+    retrograde, set_ending, set_key, set_mark, set_meter, set_multirests, set_repeat, stack,
+    stretch,
 };
 pub use ops::{Op, OpSpec, Span, apply, apply_all, catalog, default_steps, transpose_pitch};
 pub use outlines::{glyph_char, specimen};

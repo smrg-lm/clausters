@@ -717,7 +717,8 @@ export function insert(
  * `dur` is what the value lasts where it starts -- `[1, 12]` for an eighth of a
  * triplet -- and it is distributed over what follows: past the end of a
  * {@link tuplet} it goes on as a tied item, in the proportion there. What
- * passes the end of the last measure is not written.
+ * passes the end of the last measure is not written, and no measure is added:
+ * {@link insertMeasures} is what adds one.
  */
 export function enter(
     sheet: Sheet,

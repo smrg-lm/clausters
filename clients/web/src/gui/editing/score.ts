@@ -589,7 +589,8 @@ export class ScoreEditor extends SequenceHandler {
 
     /**
      * Open `count` empty measures before the first selected measure, or after
-     * the last with `after`; the music past them moves along.
+     * the last with `after`; the music past them moves along. In note entry
+     * it is the cursor's measure, and not the selection's.
      */
     insertMeasures(count = 1, options: { after?: boolean } = {}): Promise<boolean> {
         return this.#act({

@@ -110,7 +110,7 @@ pub fn insert(
 /// distributed over what follows** ([`spread`](super::spread)): past the end of
 /// a tuplet it goes on as a tied item in the proportion there. A barline cuts
 /// no item, the page writing one across it as tied parts; what would pass the
-/// end of the last measure is not written.
+/// end of the last measure is not written, and no measure is added.
 ///
 /// An empty `pitches` is a rest.
 ///
@@ -1102,10 +1102,14 @@ mod tests {
     #[test]
     fn an_entry_past_the_end_pads_and_a_new_voice_is_made() {
         let q = Ratio::new(1, 4);
-        let out = enter(three(), 0, 0, Ratio::ONE, vec![d4()], q).unwrap();
-        // a rest fills the gap from the end of the voice to the entry
-        assert_eq!(shape(&out, 0).last().copied(), Some((Ratio::ONE, q, true)));
-        assert_eq!(out.len(), Ratio::ONE + q);
+        // past the last measure nothing is written, and no measure is added
+        let past = enter(three(), 0, 0, Ratio::ONE, vec![d4()], q).unwrap();
+        assert_eq!(shape(&past, 0), shape(&three(), 0));
+        // in one that was added, a rest fills the gap from the end of the voice
+        let two = super::super::operators::insert_measures(three(), 2, 1).unwrap();
+        let out = enter(two, 0, 0, Ratio::ONE, vec![d4()], q).unwrap();
+        assert_eq!(out.staves[0].voices[0].items[4].dur(), q);
+        assert!(shape(&out, 0).contains(&(Ratio::ONE, q, true)));
         // a second voice is written against the first, which does not move
         let out = enter(three(), 0, 1, Ratio::new(1, 2), vec![d4()], q).unwrap();
         assert_eq!(items(&out).len(), 3);

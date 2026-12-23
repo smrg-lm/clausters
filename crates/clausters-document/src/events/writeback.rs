@@ -330,7 +330,9 @@ pub fn write_back(
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    for part in ["grid", "key", "staves", "header", "page", "groups"] {
+    for part in [
+        "grid", "key", "measures", "staves", "header", "page", "groups",
+    ] {
         if was_said.get(part) != is_said.get(part) {
             match is_said.get(part) {
                 Some(value) => said.insert(part.into(), value.clone()),

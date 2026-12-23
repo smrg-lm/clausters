@@ -73,7 +73,8 @@ stands on a staff, in a voice, at a time: on what was selected, where it was
 last left, or at the first beat. What is written goes there, **over what was
 there**: nothing after it moves, and a value longer than what is left of the
 bar goes on into the next one, tied. What passes the end of the last bar is not
-written.
+written, and the cursor stops there: writing adds no bars. To go on, add them
+with Measures → Insert after, which in note entry adds one after the cursor's.
 
 | Key | What it does |
 |---|---|

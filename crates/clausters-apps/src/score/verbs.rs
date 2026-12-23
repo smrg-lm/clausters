@@ -246,6 +246,11 @@ fn first_verse() -> usize {
 pub const TRANSFORMS: &[&str] = &["transpose", "invert", "retrograde", "stretch", "repeat"];
 
 impl Action {
+    /// Whether it opens measures, before or after.
+    pub fn adds_measures(&self) -> bool {
+        matches!(self, Action::Measures { edit, .. } if edit != "remove")
+    }
+
     /// What an undo menu calls it.
     pub fn label(&self) -> String {
         match self {

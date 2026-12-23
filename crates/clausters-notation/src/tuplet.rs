@@ -303,8 +303,8 @@ pub fn scale_at(sheet: &Sheet, staff: usize, voice: usize, at: Ratio) -> Ratio {
 /// is that eighth and one more: a plain one, or the first of the next triplet.
 ///
 /// A barline ends no space, since the page cuts a value there by itself. The
-/// last measure does: what does not fit in it is not written. A value that
-/// starts past it is in a measure of its own, which is then the last.
+/// last measure does: what does not fit in it is not written, and past it
+/// nothing is, since a measure is added by adding measures and by nothing else.
 pub fn spread(
     sheet: &Sheet,
     staff: usize,
@@ -312,9 +312,9 @@ pub fn spread(
     at: Ratio,
     written: Ratio,
 ) -> Vec<(Ratio, Ratio)> {
-    let grid = &sheet.grid;
-    let last = super::interp::measure_count(sheet).max(grid.position(at).0 + 1);
-    let limit = grid.measure_start(last);
+    let limit = sheet
+        .grid
+        .measure_start(super::interp::measure_count(sheet));
     let spans = spans(sheet, staff, voice);
     let mut out = Vec::new();
     let (mut at, mut left) = (at, written);
@@ -985,8 +985,8 @@ mod tests {
         assert_eq!(sounds(&rest)[2..4], [false, false]);
     }
 
-    /// What does not fit in the last measure is not written, and a value from
-    /// past it opens one measure and no more.
+    /// What does not fit in the last measure is not written, and past it
+    /// nothing is.
     #[test]
     fn a_value_ends_where_the_last_measure_does() {
         let q = r(1, 4);
@@ -995,7 +995,8 @@ mod tests {
         assert_eq!(durs(&sheet), [q; 4]);
         assert_eq!(ties(&sheet), [false; 4]);
         let (sheet, at) = type_in(sheet, at, r(3, 2), 72);
-        assert_eq!((at, sheet.len()), (r(2, 1), r(2, 1)));
+        assert_eq!((at, sheet.len()), (Ratio::ONE, Ratio::ONE));
+        assert_eq!(durs(&sheet), [q; 4]);
         // and out of a tuplet that ends there
         let last = divided(quarters(4), 4, 3);
         let (sheet, at) = type_in(last, r(11, 12), r(1, 2), 72);

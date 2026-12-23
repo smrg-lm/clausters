@@ -280,6 +280,9 @@ pub fn render(sheet: &Sheet, interp: &Interpretation) -> Result<EventSequence, S
     let mut notation = Map::new();
     notation.insert("grid".into(), json!(sheet.grid));
     notation.insert("key".into(), json!(sheet.key));
+    // the measures the page has, since no event says an empty one
+    let measures = clausters_notation::measure_count(&sheet);
+    notation.insert("measures".into(), json!(measures));
     notation.insert(
         "staves".into(),
         sheet

@@ -476,6 +476,10 @@ code that keeps it lives.
   part in the proportion of its place and tied to the next; what passes the end
   of the last measure is lost, as in a paste. The parts are one note to the
   keys that follow: an accidental, a chord's pitch and a move go to all of them.
+- **Writing adds no measure**: neither a note typed nor a paste does, and the
+  cursor stops at the end of the last one. Adding measures is an action of its
+  own, which in note entry acts at the cursor, and a page over a sequence keeps the empty ones it was given
+  (`measures`, in the sequence's `notation` section).
 - **Only a click on an item selects it.** A click anywhere else on a view
   (below the last row, in the gap between two) lands on nothing and lets
   go of the selection; it is a marquee of no size, and a marquee takes the

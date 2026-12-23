@@ -81,6 +81,13 @@ pub fn written_from(sheet: &Sheet, place: Place, note: bool, known: &[u64]) -> V
         .collect()
 }
 
+/// Where the last measure ends, which is as far as the cursor goes: nothing is
+/// written past it.
+fn end(sheet: &Sheet) -> Ratio {
+    let count = clausters_notation::measure_count(sheet);
+    sheet.grid.measure_start(count)
+}
+
 /// The cursor **one item back**: to where the item before it in its voice
 /// starts, or by `value` where the voice holds nothing before it -- never
 /// before the start.
@@ -95,21 +102,22 @@ pub fn back(sheet: &Sheet, place: Place, value: Ratio) -> Place {
 }
 
 /// The cursor **one item on**: to where the next item of its voice starts,
-/// or the voice's end, or -- past it -- by `value`.
+/// or the voice's end, or -- past it -- by `value`, up to the end of the last
+/// measure.
 pub fn on(sheet: &Sheet, place: Place, value: Ratio) -> Place {
     let items = onsets(sheet, place.staff, place.voice);
-    let end = items
+    let ends = items
         .last()
         .map(|(at, item)| *at + item.dur())
         .unwrap_or(Ratio::ZERO);
     let next = items
         .iter()
         .map(|(at, _)| *at)
-        .chain([end])
+        .chain([ends])
         .filter(|at| *at > place.at)
         .min();
     Place {
-        at: next.unwrap_or(place.at + value),
+        at: next.unwrap_or(place.at + value).min(end(sheet)),
         ..place
     }
 }
@@ -129,11 +137,12 @@ pub fn bar_back(sheet: &Sheet, place: Place) -> Place {
     }
 }
 
-/// The cursor **a bar on**: to the start of the next measure.
+/// The cursor **a bar on**: to the start of the next measure, or the end of
+/// the last one.
 pub fn bar_on(sheet: &Sheet, place: Place) -> Place {
     let (measure, _) = sheet.grid.position(place.at);
     Place {
-        at: sheet.grid.measure_start(measure + 1),
+        at: sheet.grid.measure_start(measure + 1).min(end(sheet)),
         ..place
     }
 }
@@ -211,7 +220,7 @@ pub fn first_rest(sheet: &Sheet, place: Place, to: Ratio) -> Place {
 }
 
 /// **What of the page shows the cursor** ([`shown_by`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Shown {
     /// The item that starts where the cursor stands.
     On(u64),
@@ -220,16 +229,47 @@ pub enum Shown {
     Into(u64, usize, f64),
     /// The last item that has ended by then: the cursor is just after it.
     Past(u64),
+    /// A rest the page completes a measure with, by its element: how far into
+    /// it the cursor stands, or `None` just after it.
+    Rest(String, Option<f64>),
+}
+
+/// The rests a page completes the voices of `staff` with, of the elements
+/// `drawn`: the element, its voice, and the time it starts and ends at. One
+/// lasts to the next of its voice, or to the end of its measure.
+fn completing(sheet: &Sheet, staff: usize, drawn: &[String]) -> Vec<(String, usize, [Ratio; 2])> {
+    let starts: Vec<(&String, usize, Ratio)> = drawn
+        .iter()
+        .filter(|id| clausters_notation::item_id(id).is_none())
+        .filter_map(|id| {
+            let (on, voice, at) = clausters_notation::element_place(sheet, id)?;
+            (on == staff).then_some((id, voice, at))
+        })
+        .collect();
+    starts
+        .iter()
+        .map(|&(id, voice, at)| {
+            let measure = sheet.grid.position(at).0;
+            let end = starts
+                .iter()
+                .filter(|(_, v, next)| *v == voice && *next > at)
+                .map(|(_, _, next)| *next)
+                .chain([sheet.grid.measure_start(measure + 1)])
+                .min()
+                .unwrap_or(at);
+            (id.clone(), voice, [at, end])
+        })
+        .collect()
 }
 
 /// **Which item shows the cursor, and where on it**: the item of its voice
 /// that starts at its time; else any item of its staff, then of any staff,
 /// that starts there -- the column is a time, and every voice and staff draws
 /// the same one; else the item of its voice it stands inside, as far into it
-/// as the time is; else, past what is written, the last item that has ended
-/// by then -- of its own voice first, of its staff's others after -- the
-/// cursor standing just after that.
-pub fn shown_by(sheet: &Sheet, place: Place) -> Option<Shown> {
+/// as the time is; else, past what is written, the rest the page completes the
+/// measure with there, of the elements `drawn`; else what ended last by then on
+/// its staff, its own voice's first, the cursor standing just after that.
+pub fn shown_by(sheet: &Sheet, place: Place, drawn: &[String]) -> Option<Shown> {
     if let Some(item) = item_at(sheet, place) {
         return Some(Shown::On(item.id()));
     }
@@ -258,21 +298,30 @@ pub fn shown_by(sheet: &Sheet, place: Place) -> Option<Shown> {
     {
         return Some(shown);
     }
-    let ended = |voice: usize| {
+    let rests = completing(sheet, place.staff, drawn);
+    if let Some((id, _, [from, to])) = rests
+        .iter()
+        .filter(|(_, _, [from, to])| *from <= place.at && place.at < *to)
+        .max_by_key(|(_, voice, _)| *voice == place.voice)
+    {
+        let into = (place.at - *from).to_f64() / (*to - *from).to_f64();
+        return Some(Shown::Rest(id.clone(), Some(into)));
+    }
+    let voices = sheet.staves.get(place.staff).map_or(0, |s| s.voices.len());
+    let items = (0..voices).flat_map(|voice| {
         onsets(sheet, place.staff, voice)
             .into_iter()
-            .filter(|(at, item)| *at + item.dur() <= place.at)
-            .max_by_key(|(at, item)| *at + item.dur())
-    };
-    let voices = sheet.staves.get(place.staff).map_or(0, |s| s.voices.len());
-    ended(place.voice)
-        .or_else(|| {
-            (0..voices)
-                .filter(|v| *v != place.voice)
-                .filter_map(ended)
-                .max_by_key(|(at, item)| *at + item.dur())
-        })
-        .map(|(_, item)| Shown::Past(item.id()))
+            .map(move |(at, item)| (at + item.dur(), voice, Shown::Past(item.id())))
+    });
+    items
+        .chain(
+            rests
+                .iter()
+                .map(|(id, voice, [_, to])| (*to, *voice, Shown::Rest(id.clone(), None))),
+        )
+        .filter(|(end, ..)| *end <= place.at)
+        .max_by_key(|(end, voice, _)| (*end, *voice == place.voice))
+        .map(|(.., shown)| shown)
 }
 
 #[cfg(test)]
@@ -312,6 +361,8 @@ mod tests {
         assert_eq!(on(&sheet, at(0, 1), q), at(1, 4));
         assert_eq!(on(&sheet, at(1, 1), q), at(3, 2), "over the half");
         assert_eq!(on(&sheet, at(3, 2), q), at(7, 4), "past the end");
+        assert_eq!(on(&sheet, at(15, 8), q), at(2, 1), "and no further");
+        assert_eq!(on(&sheet, at(2, 1), q), at(2, 1));
         assert_eq!(back(&sheet, at(3, 2), q), at(1, 1));
         assert_eq!(back(&sheet, at(1, 8), q), at(0, 1), "into an item");
         assert_eq!(back(&sheet, at(0, 1), q), at(0, 1), "never before");
@@ -327,9 +378,16 @@ mod tests {
     fn a_bar_key_goes_to_a_measure_start() {
         let sheet = tune();
         assert_eq!(bar_on(&sheet, at(1, 4)), at(1, 1));
+        assert_eq!(bar_on(&sheet, at(5, 4)), at(2, 1));
+        assert_eq!(bar_on(&sheet, at(2, 1)), at(2, 1), "the end");
         assert_eq!(bar_back(&sheet, at(5, 4)), at(1, 1));
         assert_eq!(bar_back(&sheet, at(1, 1)), at(0, 1));
         assert_eq!(bar_back(&sheet, at(0, 1)), at(0, 1));
+    }
+
+    /// [`super::shown_by`] on a page that completes no measure.
+    fn shown_by(sheet: &Sheet, place: Place) -> Option<Shown> {
+        super::shown_by(sheet, place, &[])
     }
 
     #[test]
@@ -342,8 +400,15 @@ mod tests {
             ..at(1, 2)
         };
         assert_eq!(shown_by(&sheet, second), Some(Shown::On(3)));
-        // past the end, just after the last item
+        // past what is written, just after the last item
         assert_eq!(shown_by(&sheet, at(3, 2)), Some(Shown::Past(5)));
+        // or on the rest the page completes the measure with, and after it
+        let drawn = ["n5".to_string(), "pad-1-1-2-64".to_string()];
+        let on = |place| super::shown_by(&sheet, place, &drawn);
+        let rest = |into| Some(Shown::Rest(drawn[1].clone(), into));
+        assert_eq!(on(at(3, 2)), rest(Some(0.0)));
+        assert_eq!(on(at(7, 4)), rest(Some(0.5)));
+        assert_eq!(on(at(2, 1)), rest(None), "the end of the last measure");
         // inside an item no column starts: that item
         assert_eq!(shown_by(&sheet, at(5, 4)), Some(Shown::Into(5, 1, 0.5)));
         // and past the end of a second voice, its own last item, though the
@@ -360,6 +425,12 @@ mod tests {
             ..at(23, 16)
         };
         assert_eq!(shown_by(&two, second), Some(Shown::Past(9)));
+        // and past the first voice's too, what ended last
+        let second = Place {
+            voice: 1,
+            ..at(2, 1)
+        };
+        assert_eq!(shown_by(&two, second), Some(Shown::Past(5)));
     }
 
     #[test]

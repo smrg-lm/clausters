@@ -766,10 +766,13 @@ pub fn insert_measures(mut sheet: Sheet, at: usize, count: usize) -> Result<Shee
         next += 1;
         next - 1
     };
+    let had = super::interp::measure_count(&sheet);
     for voice in sheet.staves.iter_mut().flat_map(|s| s.voices.iter_mut()) {
         let items = std::mem::take(&mut voice.items);
         let (head, tail) = split_at(&items, start, &mut mint);
-        if tail.is_empty() && head.is_empty() {
+        // a voice that has ended by then has nothing to move
+        if tail.is_empty() {
+            voice.items = head;
             continue;
         }
         let mut out = head;
@@ -796,8 +799,30 @@ pub fn insert_measures(mut sheet: Sheet, at: usize, count: usize) -> Result<Shee
         }
     }
     tidy(&mut sheet.grid);
+    fill_measures(&mut sheet, had.max(index) + count, &mut mint);
     sheet.next_id = mint();
     Ok(sheet)
+}
+
+/// **The score is at least `count` measures long**: silence to the end of the
+/// last of them, in the first voice, where what is written ends before.
+pub fn fill_measures(sheet: &mut Sheet, count: usize, mint: &mut impl FnMut() -> u64) {
+    if super::interp::measure_count(sheet) >= count {
+        return;
+    }
+    let end = sheet.grid.measure_start(count);
+    let Some(staff) = sheet.staves.first_mut() else {
+        return;
+    };
+    if staff.voices.is_empty() {
+        staff.voices.push(Voice::default());
+    }
+    let items = &mut staff.voices[0].items;
+    let written = items.iter().fold(Ratio::ZERO, |at, item| at + item.dur());
+    items.push(Item::Rest {
+        id: mint(),
+        dur: end - written,
+    });
 }
 
 /// Take measures `first` to `last` out, with whatever was written in them.

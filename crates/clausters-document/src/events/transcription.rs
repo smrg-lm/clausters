@@ -780,6 +780,11 @@ pub fn read(
                 }
             }
             "page" => sheet.page = serde_json::from_value(value.clone()).ok(),
+            // the last ones may have no event in them
+            "measures" => {
+                let count = value.as_u64().and_then(|n| usize::try_from(n).ok());
+                clausters_notation::fill_measures(&mut sheet, count.unwrap_or(0), &mut mint);
+            }
             "groups" => {
                 if let Ok(groups) = serde_json::from_value(value.clone()) {
                     sheet.groups = groups;
@@ -1985,6 +1990,27 @@ mod tests {
                     "seed {seed}, {polyphony}: {events:?}"
                 );
             }
+        }
+    }
+
+    /// **The empty measures of a page come back**, after its music and with no
+    /// music at all, and a page that has the notes to fill them gains none.
+    #[test]
+    fn a_page_keeps_its_empty_measures() {
+        let heard = json!([{"at": 0.0, "data": {"midinote": 60, "dur": 1.0}}]);
+        for events in [json!([]), heard] {
+            let page = read_plain(&sequence(events), json!({})).sheet;
+            let page = clausters_notation::insert_measures(page, 2, 3).expect("inserts");
+            let mut seq = render(&page, &Interpretation::default()).expect("renders");
+            let count = |seq: &EventSequence| {
+                let back = read_plain(seq, json!({})).sheet;
+                clausters_notation::measure_count(&back)
+            };
+            assert_eq!(count(&seq), 4);
+            let late = json!({"at": 14.0, "data": {"midinote": 60, "dur": 1.0}});
+            seq.events
+                .push(serde_json::from_value(late).expect("an event"));
+            assert_eq!(count(&seq), 4);
         }
     }
 

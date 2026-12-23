@@ -206,7 +206,8 @@ where the selection starts.
 
 ## Measures, staves and transformations
 
-These act on the measures or the staves the selection covers:
+These act on the measures or the staves the selection covers, except that in
+note entry `insert_measures` adds them at the cursor's:
 
 ```python
 editor.insert_measures(2, after=True)

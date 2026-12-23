@@ -1161,8 +1161,12 @@ first of the next triplet. It is one rule with no case for where the value
 starts, so one typed at a tuplet's start fills the tuplet and goes on, and the
 tuplet stays. A bar differs in one thing, that its end cuts no item: the page
 writes the tied parts. The end of the last measure is where a value ends, as a
-paste does. Refusing a value too long for its tuplet, as was done, left a key
-that did nothing.
+paste does, and past it nothing is written: adding measures is an action of its
+own, never what an entry does on the way. So a page over a sequence says how
+many measures it has, in the sequence's `notation` section, since an empty one
+at its end has no event to say it and would be gone at the next reading.
+Refusing a value too long for its tuplet, as was done, left a key that did
+nothing.
 
 **What was considered and left**: dividing an item into plain durations and
 scaling them as they are typed, with nothing stored. It fills a triplet and

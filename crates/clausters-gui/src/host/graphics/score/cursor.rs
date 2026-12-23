@@ -336,8 +336,9 @@ impl ScoreData {
     }
 
     /// **The rectangle the edit cursor covers**, in page units: the column of
-    /// its element (or a notehead's width past it, at the end of a voice, or
-    /// part of the way to what is drawn next, inside a long rest), over the
+    /// its element (or, at the end of a voice, past it and against what is
+    /// drawn next, a barline as a rule, or part of the way there, inside a
+    /// long rest), over the
     /// staff it names in that element's system, a step beyond its lines.
     pub fn edit_cursor_box(&self) -> Option<super::Bounds> {
         let cursor = self.edit_cursor.as_ref()?;
@@ -363,11 +364,16 @@ impl ScoreData {
         };
         let staff = staves.get(cursor.staff).copied().unwrap_or(own);
         let width = (column.x1 - column.x0).max(2.0 * self.step);
+        // its dots are the element's too
+        let past = self.boxes_of(&cursor.at).map(|h| h.bounds.x1);
+        let past = past.fold(column.x1, f32::max);
         let x0 = if cursor.end {
-            column.x1 + self.step
+            let next = self.after(mid, past);
+            let against = next.map(|x| x - width - self.step);
+            against.unwrap_or(f32::MIN).max(past + self.step)
         } else {
             let from = column.x0 - 0.25 * self.step;
-            let to = self.after(mid, column.x1).unwrap_or(from + width) - width;
+            let to = self.after(mid, past).unwrap_or(from + width) - width;
             from + cursor.into * (to - from).max(0.0)
         };
         Some(super::Bounds {
