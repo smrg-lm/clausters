@@ -306,6 +306,57 @@ mod tests {
         assert_eq!(seq.markers, said);
     }
 
+    /// **A velocity is read as the dynamic it is, and comes back near it**:
+    /// a MIDI file's notes at the usual velocities of four dynamics are
+    /// written so, and the page as MIDI is struck within half a step of each;
+    /// a line all at one is unmarked, and comes back an `mf`.
+    #[test]
+    fn a_velocity_converted_is_its_dynamic_there_and_back() {
+        use crate::events::MidiSpec;
+        let struck = |velocities: &[f64]| {
+            let events: Vec<_> = velocities
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    json!({"at": i, "data": {"midinote": 60 + i, "sustain": 1.0, "velocity": v}})
+                })
+                .collect();
+            let mut seq: EventSequence =
+                serde_json::from_value(json!({"events": events, "midi": "1.0"})).unwrap();
+            seq.edit(EventsIntent::ToNotation {
+                reading: None,
+                writing: None,
+                interpretation: None,
+            })
+            .unwrap();
+            let said: Vec<_> = seq
+                .events
+                .iter()
+                .map(|e| e.keys().get("dynamic").cloned())
+                .collect();
+            let back = seq.as_midi(MidiSpec::Midi1).unwrap();
+            let back: Vec<f64> = back
+                .events
+                .iter()
+                .map(|e| e.keys()["velocity"].as_f64().unwrap())
+                .collect();
+            (said, back)
+        };
+        let played = [20.0, 50.0, 94.0, 110.0];
+        let (said, back) = struck(&played);
+        assert_eq!(
+            said,
+            ["ppp", "p", "f", "ff"].map(|name| Some(json!(name))),
+            "{back:?}"
+        );
+        for (was, is) in played.iter().zip(&back) {
+            assert!((was - is).abs() <= 8.0, "{was} came back as {is}");
+        }
+        let (said, back) = struck(&[71.0; 4]);
+        assert_eq!(said, [None, None, None, None]);
+        assert!(back.iter().all(|v| (v - 80.0).abs() <= 8.0), "{back:?}");
+    }
+
     /// **A performance converted is the page it reads as**: its notes stand
     /// where they are written and say their staff, voice and value; what
     /// plays them and the tempo map are kept; the reading is stored; and it

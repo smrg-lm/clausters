@@ -551,9 +551,20 @@ impl EventSequence {
         self.midi_within(ppq, &midi::bend_ranges(events))
     }
 
+    /// The sequence with its levels as a MIDI file says them: a page's as
+    /// velocities ([`Self::levels_struck`]), any other as it stands.
+    fn said_struck(&self) -> std::borrow::Cow<'_, Self> {
+        if !self.page {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut copy = self.clone();
+        copy.levels_struck();
+        std::borrow::Cow::Owned(copy)
+    }
+
     fn midi_within(&self, ppq: u16, ranges: &std::collections::HashMap<u8, f64>) -> Midi {
         let tick = |beat: f64| (beat * f64::from(ppq)).round().max(0.0) as u32;
-        let events: Vec<(u32, Vec<u8>)> = midi::write(self, ranges)
+        let events: Vec<(u32, Vec<u8>)> = midi::write(&self.said_struck(), ranges)
             .into_iter()
             .map(|(at, bytes)| (tick(at), bytes))
             .collect();
@@ -679,7 +690,7 @@ impl EventSequence {
             })
             .unwrap_or_default();
         packets.extend(
-            midi::write_ump(self)
+            midi::write_ump(&self.said_struck())
                 .into_iter()
                 .map(|(at, words)| (tick(at), words)),
         );

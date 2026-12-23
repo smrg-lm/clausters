@@ -403,13 +403,15 @@ fn dynamics(
     channel_of: &BTreeMap<(usize, usize), usize>,
 ) -> Result<Vec<Automation<Beat>>, String> {
     let mut lanes = Vec::new();
+    // the curve of a controller, so on the scale of a velocity
+    let scale = interp.velocities();
     for level in levels(sheet.clone(), interp)? {
         // each point where it is heard: a repeated stretch twice
         let mut heard: Vec<(f64, f64, bool)> = level
             .points
             .iter()
             .flat_map(|point| {
-                let value = (point.amp * 127.0).clamp(0.0, 127.0);
+                let value = scale.velocity_of(point.amp);
                 heard_beats(sheet, interp.beat_unit, point.t)
                     .into_iter()
                     .map(move |at| (at, value, point.ramps))
@@ -802,9 +804,9 @@ mod tests {
             assert_eq!(CurveKind::of(target), CurveKind::Cc(11));
             assert_eq!(target["channel"], channel);
             assert_eq!(target["group"], "staff 1");
-            // a ramp from p to f: 0.05 and 0.17 of full scale
+            // a ramp from p to f, at the velocities of the two
             let said: Vec<(f64, f64)> = lane.points.iter().map(|p| (p.at.0, p.value)).collect();
-            assert_eq!(said, vec![(0.0, 0.05 * 127.0), (2.0, 0.17 * 127.0)]);
+            assert_eq!(said, vec![(0.0, 49.0), (2.0, 96.0)]);
             assert!(lane.points[0].data.is_empty(), "the first stretch ramps");
             assert_ne!(lane.id.0, 0, "a lane has an identity of the sequence's");
         }

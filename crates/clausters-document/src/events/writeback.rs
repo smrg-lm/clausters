@@ -35,6 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 
+use clausters_core::events::event::dynamics::Scale;
 use clausters_core::events::event::render as keys_of;
 use clausters_notation::{Interpretation, Sheet};
 
@@ -173,10 +174,22 @@ pub fn write_back(
     let mut gone: BTreeSet<u64> = BTreeSet::new();
     let mut added: Vec<(u64, Event)> = Vec::new();
     let midi = matches!(sequence.format(), Format::Midi(_));
+    // where the others say their level as a velocity, so does a new one
+    let scale = interp.velocities();
+    let struck = midi
+        || out
+            .events
+            .iter()
+            .any(|event| event.keys().contains_key("velocity"));
     let fresh = |event: &Event, instrument: &Option<Value>| {
         let mut keys = event.keys().clone();
         if midi {
             keys.remove("dur");
+        }
+        if struck {
+            super::format::struck(&mut keys, &scale);
+            // at that velocity alone, as the others are played
+            keys.remove("amp");
         }
         // a render's joins name the render's events: the sequence's are
         // derived from its slurs below
@@ -233,7 +246,7 @@ pub fn write_back(
                 .unwrap_or(0);
             let i = free.remove(pick);
             let had_dur = out.events[at].keys().contains_key("dur");
-            change(&mut out.events[at], before[i], sounded[i]);
+            change(&mut out.events[at], before[i], sounded[i], &scale);
             if midi
                 && !had_dur
                 && let Value::Object(keys) = &mut out.events[at].data.0
@@ -449,7 +462,7 @@ fn translated(
 /// the two renders differ in, written with their families' coherence -- the
 /// written pitch last, so it is the one that stands -- a move in time added
 /// to where the event is, and its curves where they differ.
-fn change(event: &mut Event, before: &Event, after: &Event) {
+fn change(event: &mut Event, before: &Event, after: &Event, scale: &Scale) {
     let (was, is) = (before.keys(), after.keys());
     let mut keys = event.keys().clone();
     // a render's joins name the render's events, not the sequence's: they are
@@ -475,6 +488,16 @@ fn change(event: &mut Event, before: &Event, after: &Event) {
     }
     differing.sort_by_key(|key| key.as_str() == "pitches");
     for key in differing {
+        // the page's level is an amplitude, and an event struck at a velocity
+        // is struck at that level's
+        if key == "amp"
+            && keys.contains_key("velocity")
+            && let Some(amp) = is[key].as_f64()
+        {
+            let velocity = scale.velocity_of(amp).round().max(1.0);
+            keys_of::set_key(&mut keys, "velocity", json!(velocity));
+            continue;
+        }
         keys_of::set_key(&mut keys, key, is[key].clone());
     }
     event.data = Opaque(Value::Object(keys));
@@ -751,7 +774,9 @@ mod tests {
         // keep theirs
         assert_eq!(got.sequence.events[0], seq.events[0]);
         assert_eq!(got.sequence.events[2].keys()["dynamic"], "ff");
-        assert!(got.sequence.events[2].keys()["amp"].as_f64().unwrap() > 0.2);
+        // struck as an `ff` is, stressed by its place in the bar
+        let struck = got.sequence.events[2].keys()["velocity"].as_f64().unwrap();
+        assert!((108.0..=116.0).contains(&struck), "{struck}");
         assert_eq!(got.sequence.events[2].at.0, 1.98);
         assert_eq!(got.sequence.events[3].at.0, 3.02);
         // the dynamics' lane is the page's, and the curve drawn by hand stays

@@ -207,7 +207,6 @@ fn rows(sequence: &EventSequence, editing: &Editing) -> (Vec<Value>, Vec<u64>) {
         } else {
             let pitch = clausters_core::events::event::render::pitch_of(keys)
                 .midinote(&clausters_core::events::event::render::scale_of(keys));
-            let level = clausters_core::events::event::render::level_of(keys);
             let channel = keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0);
             let held = clausters_core::events::event::render::sustain_of(keys);
             let mut row = vec![
@@ -219,7 +218,7 @@ fn rows(sequence: &EventSequence, editing: &Editing) -> (Vec<Value>, Vec<u64>) {
                     round(pitch)
                 )),
                 json!(round(held)),
-                json!(level.velocity().round() as i64),
+                json!(sequence.velocity_of(keys).round() as i64),
                 json!(channel as i64 + 1),
             ];
             if notation {

@@ -161,6 +161,7 @@ third column is empty is a concept with one implementation.
 | A PCM sound file (WAV, RF64, W64) read and written | `clausters_core::formats::pcm` | |
 | A compressed sound file decoded | `dsp::decode` (symphonia, one door: `Probed` for a header, `Decoded` for a buffer and a stream) | |
 | A MIDI 1.0 message taken apart | `clausters_core::wire::midi::Message` (`parse`, and `played` for a note-on of velocity 0; the clients through `clausters_core_midi_parse` / `midiParse`) | |
+| What a dynamic is worth, as an amplitude and as a velocity, and the way from one to the other | `clausters_core::events::event::dynamics` (`DYNAMICS`, `Scale`); a reading's own amplitudes through `Interpretation::velocities` | |
 | OSC encoded and decoded | `clausters_core::wire::osc` (`decode_packet`, the encoders and `bundle_of`; the C ABI's typed flat doors and the wasm ones over them) | |
 | An OSC score file | `clausters_core::wire::osc::score` (`read`, `write`, and `frame` for bundles already encoded) | |
 | The platform's folders (configuration, data, cache, home) | `clausters_core::platform::folders` (over `dirs`; the Python client asks for its configuration file through `clausters_core_config_user_path`) | |

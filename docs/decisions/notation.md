@@ -1232,3 +1232,22 @@ marks, and a value is written. An item between the first and the last that was
 not selected is a rest, so the passage keeps its shape, and a tuplet is taken
 whole, since part of one is no value; one inside it that nothing was selected of is a rest
 as long.
+
+## A dynamic has a velocity and an amplitude, and one is not the other over 127 (2026-12-23)
+
+A level is said on two scales. A page's dynamics are amplitudes a synth is
+played at, where an `f` is 0.17, since the notes of a page add up; a MIDI
+velocity is a keyboard's scale, where an `f` is 96. `velocity / 127` is how a
+note-on is heard as an amplitude, and reading a velocity as a dynamic through it
+made every note of a MIDI file an `f` or more, and every page saved as MIDI
+nearly silent.
+
+So the dynamics are one table with both values
+(`clausters_core::events::event::dynamics`), and what lies between two of them
+on one scale lies between them on the other. A reading with amplitudes of its
+own keeps the velocities, which are nobody's to choose: other programs read
+them. The table is crossed where a level passes between a page and MIDI: a
+velocity or the dynamics' controller read into a page, a page's level written as
+either, a page's edit written back to a note that states a velocity, and the
+velocity a roll shows of a page. `velocity / 127` stays what it was everywhere
+else, a performance's events and the server's own MIDI among them.

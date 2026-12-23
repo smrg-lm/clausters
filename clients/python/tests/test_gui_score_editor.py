@@ -162,7 +162,8 @@ def test_a_sequence_is_edited_on_its_page_and_only_what_was_edited_moves(score, 
     # the entry is the sequence's: its history walks it back, and the page follows
     assert take.history.undo()
     assert take.to_rows("articulations")[2] == (None,)
-    assert "marks" not in _items(editor.score)[2]
+    # what is left there is the dynamic its velocity is read as
+    assert _items(editor.score)[2]["marks"] == {"dynamic": "mf"}
 
 
 def test_a_roll_and_a_page_over_one_sequence_follow_each_other(score, gui_host):

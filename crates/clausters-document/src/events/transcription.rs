@@ -44,7 +44,8 @@
 //!   controller, where it is made of steps and straight ramps -- a step a
 //!   dynamic, a ramp a hairpin -- and otherwise the levels of the notes, a
 //!   dynamic where the level changes: a line at one level is written with
-//!   none. A level the interpreter gives a note by where it is in the bar or
+//!   none. A level stated as a velocity, and a controller's, is read on the
+//!   velocities' scale (`clausters_core::events::event::dynamics`). A level the interpreter gives a note by where it is in the bar or
 //!   by its articulations is no dynamic: it is the one it was stressed from. A
 //!   curve of any other shape was drawn by hand and is no hairpin: it
 //!   stays a curve of the sequence.
@@ -1240,6 +1241,15 @@ fn levels_read(
 ) {
     let staves: BTreeSet<usize> = placed.iter().map(|(staff, ..)| *staff).collect();
     let stresses = stresses(sheet, interp);
+    let scale = interp.velocities();
+    // a note that states a velocity says its level on that scale, and any
+    // other the amplitude it is played at
+    let level_of = |note: &Heard| {
+        let level = render::level_of(&note.keys);
+        level
+            .velocity
+            .map_or_else(|| level.amp(), |velocity| scale.amp_of(velocity))
+    };
     for staff in staves {
         let on: Vec<&Heard> = notes.iter().filter(|note| note.staff == staff).collect();
         if on.iter().any(|note| note.keys.contains_key("dynamic")) {
@@ -1307,7 +1317,7 @@ fn levels_read(
                 };
                 let mut written: Option<String> = None;
                 for (i, point) in lane.points.iter().enumerate() {
-                    let name = dynamic_near(interp, point.value / 127.0).map(str::to_owned);
+                    let name = dynamic_near(interp, scale.amp_of(point.value)).map(str::to_owned);
                     if let (Some(name), Some(id)) = (name, at_or_after(whole(point.at.0)))
                         && written.as_deref() != Some(name.as_str())
                     {
@@ -1356,14 +1366,14 @@ fn levels_read(
                 let mut heard: BTreeMap<u64, f64> = BTreeMap::new();
                 let mut played: BTreeSet<u64> = BTreeSet::new();
                 for note in &on {
-                    let amp = render::level_of(&note.keys).amp().to_bits();
+                    let amp = level_of(note).to_bits();
                     let stress = stress_of(note);
                     if (*heard.entry(amp).or_insert(stress) - stress).abs() > 1e-9 {
                         played.insert(amp);
                     }
                 }
                 let level = |note: &Heard| {
-                    let amp = render::level_of(&note.keys).amp();
+                    let amp = level_of(note);
                     if played.contains(&amp.to_bits()) {
                         return amp;
                     }
@@ -1625,8 +1635,8 @@ mod tests {
         let mut seq: EventSequence = serde_json::from_value(json!({
             "events": notes,
             "automation": [{"id": 0, "target": {"cc": 11, "channel": 0}, "points": [
-                {"at": 0.0, "value": 0.05 * 127.0},
-                {"at": 2.0, "value": 0.17 * 127.0, "data": {"shape": SHAPE_HOLD}},
+                {"at": 0.0, "value": 49.0},
+                {"at": 2.0, "value": 96.0, "data": {"shape": SHAPE_HOLD}},
             ]}],
         }))
         .unwrap();

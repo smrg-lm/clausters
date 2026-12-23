@@ -18,6 +18,7 @@
 //! note on to the note off. A conversion keeps every length the format it goes
 //! to can hold, and an edit writes the lengths of the format it is made in.
 
+use clausters_core::events::event::dynamics::Scale;
 use clausters_core::events::event::render::{self, Type};
 use serde_json::{Map, Value};
 
@@ -62,6 +63,16 @@ const WRITTEN_LENGTH: [&str; 2] = ["dur", "value"];
 /// The keys a note's `sustain` is derived from where it states none.
 const DERIVING_LENGTH: [&str; 3] = ["dur", "legato", "stretch"];
 
+/// **A note's level said as the velocity it is struck at** on `scale`, beside
+/// the amplitude it is played at. One that states a velocity keeps it.
+pub(super) fn struck(keys: &mut Map<String, Value>, scale: &Scale) {
+    if keys.contains_key("velocity") {
+        return;
+    }
+    let velocity = scale.velocity_of(render::level_of(keys).amp());
+    keys.insert("velocity".into(), velocity.round().clamp(1.0, 127.0).into());
+}
+
 impl EventSequence {
     /// **The format the sequence states**: notation when it is written as a
     /// page, else the MIDI spec it is written for, else [`Format::Events`].
@@ -80,14 +91,19 @@ impl EventSequence {
     /// that sounded its written pitch states it as a `midinote`, and its
     /// length is its `sustain` alone, stated where its `dur` said it. MIDI has no
     /// join, so a join into the same pitch is one note and every other join
-    /// is an attack (`super::articulation::said_in_midi`). This sequence is
-    /// not changed.
+    /// is an attack (`super::articulation::said_in_midi`). A page's level is
+    /// the velocity of the dynamic it is at
+    /// (`clausters_core::events::event::dynamics`). This sequence is not
+    /// changed.
     ///
     /// # Errors
     /// When a curve the sequence holds has no spelling in `spec`, as
     /// [`super::EventsIntent::Midi`] refuses one.
     pub fn as_midi(&self, spec: MidiSpec) -> Result<Self, String> {
         let mut copy = self.performed();
+        if self.page {
+            copy.levels_struck();
+        }
         copy.lengths_in_midi();
         super::articulation::said_in_midi(&mut copy);
         if let Some(why) = copy.unsayable(spec) {
@@ -118,6 +134,34 @@ impl EventSequence {
                 keys.remove(key);
             }
         }
+    }
+
+    /// **Each note's level as MIDI says it**, for a page: the velocity of the
+    /// dynamic it is at, where the note states none.
+    pub(super) fn levels_struck(&mut self) {
+        let scale = Scale::default();
+        for event in &mut self.events {
+            if Type::of(event.keys()) == Type::Note
+                && let Value::Object(keys) = &mut event.data.0
+            {
+                struck(keys, &scale);
+            }
+        }
+    }
+
+    /// **The velocity a note of this sequence is struck at**, as a view shows
+    /// it: what the note states, else its level's -- on a page the velocity of
+    /// the dynamic it is at, and on any other `amp * 127`.
+    #[must_use]
+    pub fn velocity_of(&self, keys: &Map<String, Value>) -> f64 {
+        let level = render::level_of(keys);
+        if self.page && level.velocity.is_none() {
+            return Scale::default()
+                .velocity_of(level.amp())
+                .round()
+                .clamp(1.0, 127.0);
+        }
+        level.velocity()
     }
 
     /// **Each note's length as MIDI says it**: what it sounds, stated, and the
@@ -254,6 +298,11 @@ mod tests {
         let first = midi.events[0].keys();
         assert_eq!(first.get("midinote"), Some(&json!(64.0)));
         assert_eq!(first.get("amp"), Some(&json!(0.2)));
+        // struck between an `f` and an `ff`, as 0.2 is
+        assert_eq!(first.get("velocity"), Some(&json!(103.0)));
+        // the file says the same, from the page and from its performance
+        let struck = |sequence: &EventSequence| sequence.to_midi(480).0[0].1[2];
+        assert_eq!((struck(&page), struck(&midi)), (103, 103));
         for key in ["value", "staff", "voice", "pitches"] {
             assert!(!first.contains_key(key), "{key} was kept");
         }

@@ -36,6 +36,7 @@
 //! [`crate::analysis::scale::midi_to_hz`] / [`crate::analysis::scale::hz_to_midi`] (exact inverses, which is what
 //! coherence needs), and the `ampdb` / `dbamp` unary operators the server runs.
 
+pub mod dynamics;
 pub mod notation;
 pub mod render;
 

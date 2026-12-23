@@ -44,6 +44,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::model::{Item, Marks, Pitch, Sheet};
+use clausters_core::events::event::dynamics::{DYNAMICS, Scale};
 use clausters_core::math::ratio::Ratio;
 
 mod levels;
@@ -371,24 +372,25 @@ fn default_diminuendo() -> f64 {
     0.625
 }
 
-/// The dynamics, a factor of about 1.45 apart, centred so that an unmarked
-/// score and an `mf` one sound the same -- an unmarked page is not silent and
-/// not loud, and saying which of the named levels it is keeps the two readings
-/// from drifting apart.
+/// The dynamics' amplitudes, from the one table of them ([`DYNAMICS`]).
 fn default_dynamics() -> BTreeMap<String, f64> {
-    [
-        ("ppp", 0.02),
-        ("pp", 0.035),
-        ("p", 0.05),
-        ("mp", 0.08),
-        ("mf", 0.12),
-        ("f", 0.17),
-        ("ff", 0.25),
-        ("fff", 0.36),
-    ]
-    .into_iter()
-    .map(|(k, v)| (k.to_string(), v))
-    .collect()
+    DYNAMICS
+        .iter()
+        .map(|(name, amp, _)| (name.to_string(), *amp))
+        .collect()
+}
+
+impl Interpretation {
+    /// **This reading's levels beside the MIDI velocities** of the same
+    /// dynamics: what a velocity is worth on a page read so, and back.
+    #[must_use]
+    pub fn velocities(&self) -> Scale {
+        Scale::of(
+            self.dynamics
+                .iter()
+                .map(|(name, amp)| (name.as_str(), *amp)),
+        )
+    }
 }
 
 /// The articulations, by their MEI names. A tenuto is held whole and unstressed

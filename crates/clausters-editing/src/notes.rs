@@ -692,14 +692,14 @@ fn point_values<T: TimeAxis>(
 
 /// **A note as the roll draws it**, `start dur y velocity channel`: at `y`, as
 /// long as `length` beats.
-fn row_of(event: &Event, y: f64, length: f64, axis: &Axis) -> [f64; 5] {
+fn row_of(sequence: &EventSequence, event: &Event, y: f64, length: f64, axis: &Axis) -> [f64; 5] {
     let keys = event.keys();
     let start = axis.units(event.at.0);
     [
         start,
         axis.units(event.at.0 + length) - start,
         y,
-        render::level_of(keys).velocity(),
+        sequence.velocity_of(keys),
         keys.get("channel").and_then(Value::as_f64).unwrap_or(0.0),
     ]
 }
@@ -765,7 +765,7 @@ pub fn project(
         } else {
             sounding
         };
-        let row = row_of(event, y, length, axis);
+        let row = row_of(sequence, event, y, length, axis);
         let start = row[0];
         if notation {
             out.held
@@ -1343,7 +1343,7 @@ fn notes(
         let held = first.or_else(|| said.get(&id).copied());
         let was = held.map(|e| {
             let y = domain.value(e.keys()).unwrap_or(0.0);
-            row_of(e, y, e.sustain().max(0.0), axis)
+            row_of(sequence, e, y, e.sustain().max(0.0), axis)
         });
         let stays = |i: usize| was.is_some_and(|row| reported_as(&sextuple[i + 1], row[i]));
         if let Some(event) = first {
@@ -1376,7 +1376,7 @@ fn notes(
                     // pattern's or a page's to state, and MIDI holds none
                     sequence.sound_for(&mut keys, length);
                 }
-                if render::level_of(&keys).velocity() != velocity {
+                if sequence.velocity_of(&keys) != velocity {
                     // The velocity joins the keys the event holds, so the
                     // level family keeps the amplitude in step with it.
                     keys.entry("velocity").or_insert(json!(velocity));

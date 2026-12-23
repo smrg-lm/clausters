@@ -204,7 +204,7 @@ mod gated {
 
     /// The dynamic whose level is nearest `velocity`.
     fn dynamic_near(interp: &Interpretation, velocity: f64) -> Option<String> {
-        let amp = clausters_core::events::event::amp_of_velocity(velocity).max(1e-9);
+        let amp = interp.velocities().amp_of(velocity).max(1e-9);
         interp
             .dynamics
             .iter()
@@ -299,7 +299,7 @@ mod gated {
                         keys.insert("dur".into(), json!(beats));
                         keys.insert("value".into(), value);
                     }
-                    if render::level_of(&keys).velocity() != velocity
+                    if sequence.velocity_of(&keys) != velocity
                         && let Some(name) = dynamic_near(interp, velocity)
                     {
                         keys.insert("dynamic".into(), json!(name));

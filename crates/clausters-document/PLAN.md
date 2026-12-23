@@ -1395,15 +1395,3 @@ finished work, where a pending item reads as done.
   controls, its release are messages, its identity and its pairing are not),
   and so whether a sequence read back from one is the one that was written;
   `O38`'s answers for ids and for writing are the starting point.
-
-- ⬜ **A MIDI velocity is read as a dynamic far louder than it is**
-  *(2026-12-23, trying what each of the roll's files keeps)*. A MIDI file of
-  two notes at velocities 20 and 110, converted to notation, is written `f`
-  and `fff`; a line of notes all at 71 is written with no dynamic, as an
-  unmarked page is, and a copy of it converted back to MIDI plays at about
-  18. Cause: `levels_read` (`src/events/transcription.rs:1232`) compares the
-  velocity over 127 with the interpretation's levels for the dynamics, which
-  are amplitudes for a synth (an `f` is 0.17). A design error: one scale
-  stands for two. Missing test: a velocity in the usual range of a dynamic
-  reads as that dynamic, and comes back near where it was. **To design:** the
-  scale from a velocity to a dynamic and back.
