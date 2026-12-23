@@ -80,17 +80,6 @@ pub fn group_key(widget_id: i32, link: Option<i32>) -> GroupKey {
     }
 }
 
-/// The samples a sweep from `a` to `b` (any order) covers, as `(start, len)` --
-/// the one rounding every write goes through.
-///
-/// **The samples the sweep has passed over, not the ones it is nearest.** The
-/// edges are `ceil` and `floor` rather than a rounding, so a sample joins the
-/// selection when the cursor actually reaches it: rounding to the nearest would
-/// take in a sample half a sample-width before the cursor gets there and drop
-/// one it has already passed, which reads as the selection disagreeing with the
-/// hand. `len` is a **count**: `start .. start + len` are the selected indices,
-/// and a sweep that has not reached a sample yet selects nothing at all -- it is
-/// still the click it started as.
 /// The value range a sweep from `a` to `b` (any order) covers on an axis whose
 /// domain is `(min, max)` -- the second axis' door, beside [`snap_selection`].
 ///
@@ -108,9 +97,21 @@ pub fn value_span(a: f64, b: f64, domain: (f64, f64)) -> (f64, f64) {
     (a.min(b).clamp(lo, hi), a.max(b).clamp(lo, hi))
 }
 
+/// The samples a sweep from `a` to `b` (any order) covers, as `(start, len)` --
+/// the one rounding every write goes through.
+///
+/// **The samples the sweep has passed over, not the ones it is nearest.** The
+/// edges are `ceil` and `floor` rather than a rounding, so a sample joins the
+/// selection when the cursor actually reaches it: rounding to the nearest would
+/// take in a sample half a sample-width before the cursor gets there and drop
+/// one it has already passed, which reads as the selection disagreeing with the
+/// hand. `len` is a **count**: `start .. start + len` are the selected indices,
+/// and a sweep that has not reached a sample yet selects nothing at all -- it is
+/// still the click it started as, and so is one with no length, on a sample or
+/// between two.
 pub fn snap_selection(a: f64, b: f64) -> (f64, f64) {
     let (lo, hi) = (a.min(b).ceil(), a.max(b).floor());
-    if hi < lo {
+    if hi < lo || a == b {
         return (lo, 0.0);
     }
     (lo, hi - lo + 1.0)

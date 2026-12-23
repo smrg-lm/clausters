@@ -14193,3 +14193,16 @@ module of its own.
   **Fixed 2026-12-23:** the value the list says after its paths is the last of
   them, and only a file that is not among them is a selection of its own. The
   audio editor's Open is the same element.
+
+- ✅ **A click on a whole sample selects it, and Delete removes it**
+  *(2026-12-23, exploring the applications without a screen)*. With the view
+  at a whole number of samples to a pixel, as a take of four minutes opens, a
+  plain click lights Cut, Copy and Delete with nothing drawn as selected, and
+  Delete takes one sample out. Steps (scene `audio`): `click 500 200`,
+  `key Delete`. Cause: `snap_selection` (`src/host/timeline.rs:111`) answers a
+  length of 1 for two equal ends on a whole sample. A programming error.
+  Missing test: beside the ones of `src/host/concerns/timeline.rs`, whose ends
+  are fractions, two equal whole ends select nothing.
+  **Fixed 2026-12-23:** `snap_selection` answers no length for a sweep with
+  none, on a whole sample as between two. Tested beside the fractions, in the
+  function and through the group's selection.

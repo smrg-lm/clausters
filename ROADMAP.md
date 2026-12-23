@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **A click on a whole sample selects it, and Delete removes it**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A box of 24 pixels has no middle** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Ctrl+D twice puts the second copy under the first**
   *(`crates/clausters-apps/PLAN.md`)*.

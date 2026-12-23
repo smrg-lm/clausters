@@ -1226,6 +1226,10 @@ mod tests {
         assert_eq!(snap_selection(2.2, 5.7), (3.0, 3.0));
         assert_eq!(snap_selection(5.7, 2.2), (3.0, 3.0));
         assert_eq!(snap_selection(2.2, 2.8), (3.0, 0.0));
+        // A click is no sweep, on a whole sample as between two; one that
+        // leaves the sample it started on has passed over it.
+        assert_eq!(snap_selection(4.0, 4.0), (4.0, 0.0));
+        assert_eq!(snap_selection(4.0, 4.5), (4.0, 1.0));
         // Value: ordered, and never a value the axis does not have.
         assert_eq!(value_span(0.2, 0.8, (-1.0, 1.0)), (0.2, 0.8));
         assert_eq!(value_span(0.8, 0.2, (-1.0, 1.0)), (0.2, 0.8));
@@ -1536,6 +1540,8 @@ mod tests {
         // started as.
         let (_, len, _) = host.select_timeline(10, 2.1, 2.9).unwrap();
         assert_eq!(len, 0.0);
+        let (_, len, _) = host.select_timeline(10, 2.0, 2.0).unwrap();
+        assert_eq!(len, 0.0, "a click on a whole sample");
         assert_eq!(chrome_of(&host, 10).selection(), None, "nothing selected");
         // The wire's own numbers obey the same rule: a script cannot set a
         // selection the host could not have swept.
