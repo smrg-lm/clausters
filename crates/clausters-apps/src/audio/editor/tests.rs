@@ -1806,6 +1806,33 @@ fn the_take_s_markers_are_on_its_ruler_and_follow_its_time() {
     );
 }
 
+/// **A history step tells the strip the markers it leaves**: the widget that
+/// shows them answers its props with the ones the take holds now, the
+/// window's ruler or, where it has none, the take's view; no other does.
+#[test]
+fn a_step_tells_the_strip_the_markers_it_leaves() {
+    for (window, strip) in [
+        (json!({"verb": "window", "widget": 12, "ruler": 13}), 13),
+        (json!({"verb": "window", "widget": 12}), 12),
+    ] {
+        let mut editor = opened(1);
+        call(&mut editor, window);
+        let shown = |editor: &mut AudioEditor, widget: i32| {
+            call(editor, json!({"verb": "props", "widget": widget}))["markers"].clone()
+        };
+        let out = event(&mut editor, json!([strip, 1, 0, "markers", 30.0, "1", ""]));
+        let leg = &out["record"]["legs"][0];
+        assert_eq!(shown(&mut editor, strip), json!([30.0, "1", ""]));
+        assert!(editor.apply(&leg["backward"]));
+        assert_eq!(shown(&mut editor, strip), json!([]), "undone");
+        assert!(editor.apply(&leg["forward"]["edit"]));
+        assert_eq!(shown(&mut editor, strip), json!([30.0, "1", ""]), "redone");
+        if strip == 13 {
+            assert_eq!(shown(&mut editor, 12), Value::Null);
+        }
+    }
+}
+
 /// **A file's cue points open as the take's markers.**
 #[test]
 fn a_file_s_cue_points_open_as_the_take_s_markers() {

@@ -1434,6 +1434,59 @@ fn an_undo_puts_the_cursor_back_where_the_edit_found_it() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **An undo takes the marker off the ruler, and the next one put down is
+/// alone**: the ruler reports its whole list, so one left drawn after its
+/// undo came back into the take with the marker after it. A redo draws it.
+#[test]
+fn a_marker_undone_leaves_the_ruler_and_the_next_one_is_alone() {
+    use crate::host::markers;
+    use crate::host::widget::Marker;
+
+    let path = take("undo-marker", 24_000);
+    let mut host = host();
+    let def_id = opened(&mut host, &path);
+    let ruler = |host: &Host| -> Option<(i32, Vec<Marker>)> {
+        host.window_def(def_id)?
+            .descendants()
+            .find_map(|w| Some((w.id?, w.kind.editor()?.markers.clone()?)))
+    };
+    let (widget, none) = ruler(&host).expect("a strip of markers");
+    assert!(none.is_empty());
+    let shown = |host: &Host| ruler(host).map_or(0, |(_, marks)| marks.len());
+    // the strip's own report: what it draws, and one more
+    let put = |host: &mut Host, seq: i32, at: f64| {
+        let mut marks = ruler(host).unwrap().1;
+        marks.push(Marker {
+            time: at,
+            label: "m".into(),
+            color: None,
+        });
+        let message = host.event_message(widget, seq, markers::report(&marks));
+        assert!(host.deliver(def_id, &message));
+    };
+    let step = |host: &mut Host, seq: i32, verb: &str| {
+        let message = host.event_message(def_id, seq, vec![OscType::String(verb.into())]);
+        assert!(host.deliver(def_id, &message));
+    };
+    put(&mut host, 1, 4_800.0);
+    until(&mut host, "the marker was never drawn", |h| shown(h) == 1);
+    step(&mut host, 2, "undo");
+    until(&mut host, "the marker undone stayed", |h| shown(h) == 0);
+    step(&mut host, 3, "redo");
+    until(&mut host, "the marker redone is not drawn", |h| {
+        shown(h) == 1
+    });
+    step(&mut host, 4, "undo");
+    until(&mut host, "the marker undone stayed", |h| shown(h) == 0);
+    put(&mut host, 5, 9_600.0);
+    until(&mut host, "the second marker was never drawn", |h| {
+        shown(h) == 1
+    });
+    let held = ask(&mut host, def_id, json!({"member": {"verb": "markers"}}));
+    assert_eq!(held["markers"], json!([[0.2, "m", null]]));
+    let _ = std::fs::remove_file(&path);
+}
+
 /// **The working folder is on disk, and goes with its window**: under the
 /// user's cache rather than the temporary directory, which is memory on
 /// many machines, and removed when the window closes or the host ends.

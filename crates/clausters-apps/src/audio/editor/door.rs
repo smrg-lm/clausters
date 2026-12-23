@@ -476,11 +476,19 @@ pub(crate) fn call_value(editor: &mut AudioEditor, request: Value) -> Value {
         // **a picture of the take is told the list again**, which it draws
         // from its files, and the band a history step may have moved onto
         // the take; any other widget is told no list, which it would hold
-        // and name long after the host let go of it
+        // and name long after the host let go of it. **The strip that shows
+        // the markers is told them**, which the step may have moved too
         "props" if editor.open_files.open => {
             let mut props = editor.band_of(widget).unwrap_or_default();
             if editor.pictures().any(|w| w == widget) {
                 props.insert("segments".into(), editor.segments());
+            }
+            for told in editor.marker_corrections() {
+                if let Value::Object(markers) = told.props
+                    && told.widget == i64::from(widget)
+                {
+                    props.extend(markers);
+                }
             }
             Value::Object(props)
         }

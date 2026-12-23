@@ -7162,3 +7162,28 @@ spectrogram's settings or a roll's display were remade in each window.
   `docs/app-behavior.md` asks of an owner; the host's rule, that a definition
   says where the cursor is, is unchanged. Tested in `src/audio/editor.rs`, a
   window drawn again states it.
+
+- ✅ **Undo and redo leave a file's markers on screen, and a save can write an
+  undone one** *(2026-12-23, exploring the applications without a screen)*. In
+  the audio editor an undone marker stays drawn, and after undoing a cut the
+  markers stay where the cut pulled them. The next marker added writes the
+  stale list back: `click 380 465 ctrl`, `key z ctrl`, `click 500 465 ctrl`
+  and Save As (scene `audio`) give a file with both cue points. A redo is not
+  shown either: a marker's time typed on its card, undone and redone leaves
+  the ruler as the hand left it. Cause: the
+  `props` verb of `src/audio/editor/door.rs` (about 480) states nothing for
+  the time ruler, the host makes the window again from it after a step
+  (`crates/clausters-gui/src/host/audio_app.rs:2298`), the step's own
+  corrections, which do carry the markers, are dropped in
+  `src/editing/coordinator/driver.rs:182`, and
+  `src/audio/editor/markers.rs:86` takes the ruler's whole list from the next
+  gesture. A programming error. The Python client restates through the same
+  `props`, so it is to be checked with the fix. Missing tests:
+  `src/audio/editor/tests.rs`, the ruler's `props` state the markers held; and
+  in the host, add, undo and add leave one marker.
+  **Fixed 2026-12-23:** the `props` verb answers the strip that shows the
+  markers (the window's ruler, or the view that carries it) with the ones the
+  take holds, which is what the host and the Python client both read after a
+  step. Tested in `src/audio/editor/tests.rs` and, through the host's
+  application, with a marker put down, undone, redone, undone and another put
+  down.
