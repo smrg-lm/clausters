@@ -30,8 +30,9 @@ use serde_json::Value;
 
 use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
+use crate::host::values::Warp;
 use crate::host::widget::element::{
-    Claim, Control, Events, Input, Key, KeyInput, Mods, Needs, Verb,
+    Claim, Control, Events, Held, Input, Key, KeyInput, Mods, Needs, Verb,
 };
 use crate::host::widget::{Range, parse};
 use clausters_gui_draw::rect::Rect;
@@ -43,7 +44,7 @@ pub(super) fn set(r: &mut Range, key: &str, v: &Value) -> bool {
         "min" => parse::set_f(&mut r.min, v),
         "max" => parse::set_f(&mut r.max, v),
         "curve" => parse::set_f(&mut r.curve, v),
-        "warp" => v.as_str().map(|s| r.exponential = s == "exp").is_some(),
+        "warp" => v.as_str().map(|s| r.warp = Warp::from_name(s)).is_some(),
         "step" => parse::set_f(&mut r.step, v),
         "default" => {
             r.default = v.as_f64().map(|d| d as f32);
@@ -92,6 +93,15 @@ pub(super) fn needs_of(reads: Option<i32>) -> Needs {
         buses: reads.into_iter().collect(),
         live: reads.is_some(),
         ..Needs::default()
+    }
+}
+
+/// What the status bar says a ranged control holds: a level on a fader, else
+/// its number.
+pub(super) fn held(r: &Range) -> Held<'static> {
+    match r.law() {
+        Warp::Fader => Held::Level(r.value),
+        _ => Held::Number(f64::from(r.value)),
     }
 }
 
@@ -338,7 +348,7 @@ pub(super) fn clip_state(
     match verb.name {
         "copy" => {}
         "paste" => {
-            if let Err(why) = pasted(clip) {
+            if let Err(why) = pasted_text(clip, "number").and_then(number_in) {
                 state.refuse(&why);
             }
         }
@@ -365,11 +375,14 @@ pub(super) fn pasted_text<'a>(clip: &'a Clip, what: &str) -> Result<&'a str, Str
 pub(super) fn clip_verb(r: &mut Range, verb: Verb, input: &mut KeyInput) -> Option<Events> {
     match verb {
         Verb::Copy => {
-            input.clipboard.set_text(&copied(r.value));
+            input.clipboard.set_text(&match r.law() {
+                Warp::Fader => controls::decibels(r.value),
+                _ => copied(r.value),
+            });
             Some(Events::none())
         }
         Verb::Paste if r.reads.is_some() => Some(Events::refused("paste", DRIVEN)),
-        Verb::Paste => Some(match pasted(input.clipboard) {
+        Verb::Paste => Some(match pasted(r, input.clipboard) {
             Ok(v) => {
                 r.set_value(v);
                 Events::value(OscType::Float(r.value))
@@ -397,14 +410,22 @@ fn copied(v: f32) -> String {
 }
 
 /// The number a paste would land, or why there is none.
-fn pasted(clip: &Clip) -> Result<f32, String> {
-    let text = pasted_text(clip, "number")?;
-    text.parse::<f32>()
-        .or_else(|_| text.replace(',', ".").parse::<f32>())
-        .ok()
-        .filter(|v| v.is_finite())
-        .ok_or_else(|| "the clipboard holds text that is not a number".into())
+fn pasted(r: &Range, clip: &Clip) -> Result<f32, String> {
+    let text = number_in(pasted_text(clip, "number")?)?;
+    r.typed(&text).ok_or_else(|| NO_NUMBER.into())
 }
+
+/// The number `text` is, its decimal comma written as a point.
+fn number_in(text: &str) -> Result<String, String> {
+    let text = text.replace(',', ".");
+    match text.parse::<f32>() {
+        Ok(v) if !v.is_nan() => Ok(text),
+        _ => Err(NO_NUMBER.into()),
+    }
+}
+
+/// Why a paste of a text that is no number lands nothing.
+const NO_NUMBER: &str = "the clipboard holds text that is not a number";
 
 #[cfg(test)]
 mod tests {
@@ -416,7 +437,7 @@ mod tests {
             min,
             max,
             curve,
-            exponential: false,
+            warp: Warp::Curve,
             step,
             default: None,
             reads: None,
@@ -430,7 +451,7 @@ mod tests {
     #[test]
     fn exponential_travel_uses_equal_ratios_and_draws_its_inverse() {
         let mut r = range(20.0, 20000.0, 0.0, 0.0);
-        r.exponential = true;
+        r.warp = Warp::Ratios;
         r.set_fraction(0.5);
         assert!((r.value - (20.0_f32 * 20000.0).sqrt()).abs() < 0.001);
         assert!((r.fraction() - 0.5).abs() < 1e-6);

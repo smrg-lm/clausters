@@ -3388,6 +3388,27 @@ fn a_mute_curve_steps_and_a_box_takes_its_track_s_color() {
     );
 }
 
+/// **A level stands at one place wherever it is shown**: a point of a gain's
+/// curve is as far up its row as the header's dial and a fader of the same
+/// value are turned, and a pan's curve is read evenly.
+#[test]
+fn a_gain_curve_is_read_by_the_fader_s_law() {
+    let mut mt = from_props(&props(
+        r##"{"tracks": ["noise", "", 100, 1],
+            "curves": ["5", "noise", "gain", 0.0, 1.9952623, 40, "6", "noise", "pan", -1.0, 1.0, 40],
+            "points": ["5", 0, 0.5, 1, 0.0, "6", 0, 0.5, 1, 0.0]}"##,
+    ));
+    assert!(mt.set("targets", &serde_json::json!(["5", "gain", "6", "pan"])));
+    let level = mt.bodies["5"].law();
+    assert_eq!(level, crate::host::values::Warp::Fader);
+    assert_eq!(
+        level.unit(0.5, 0.0, rows::port_range("gain").1, 0.0),
+        rows::dial_fraction("gain", 0.5)
+    );
+    assert!(rows::dial_fraction("gain", 1.0) > 0.8, "unity near the top");
+    assert_eq!(mt.bodies["6"].law(), crate::host::values::Warp::Curve);
+}
+
 /// **The pan dial turns the track's pan**, over the strip's `-1..1`, and
 /// reports which control it is.
 #[test]

@@ -156,7 +156,7 @@ const TAPS: [(&str, Tap); 3] = [
 
 /// The parts of a strip, by the name its widget ends in.
 const PARTS: &[&str] = &[
-    "name", "input", "fx", "send", "pan", "level", "meter", "point", "mute", "solo", "safe",
+    "name", "input", "fx", "send", "pan", "level", "db", "meter", "point", "mute", "solo", "safe",
     "output",
 ];
 
@@ -188,7 +188,7 @@ fn cell_name(n: usize, c: usize) -> String {
 pub fn mixer_names() -> Vec<String> {
     let mut names = vec![PAGE.to_string()];
     names.extend(super::links_panel::names());
-    for part in ["fx", "width", "pan", "level", "meter"]
+    for part in ["fx", "width", "pan", "level", "db", "meter"]
         .into_iter()
         .chain(LOUDNESS.map(|(part, ..)| part))
     {
@@ -305,6 +305,29 @@ fn bus_labels(buses: &[Bus]) -> Vec<String> {
 /// A fader's or a knob's range, as the strip's table states it.
 fn range(port: &str) -> (f64, f64) {
     strip_port(port).map_or((0.0, 1.0), |p| (p.min, p.max))
+}
+
+/// **What a level's control is declared with**: the strip's range, turned by
+/// a fader's law and read in decibels, over `value`.
+fn level(value: Value) -> Map<String, Value> {
+    let (min, max) = range(GAIN);
+    props(&[
+        ("tip", json!("Level")),
+        ("min", json!(min)),
+        ("max", json!(max)),
+        ("warp", json!("fader")),
+        ("value", value),
+    ])
+}
+
+/// **A strip's fader**: its scale at its left, and its level read and typed in
+/// the field under it.
+fn fader(value: Value) -> Map<String, Value> {
+    let mut fader = level(value);
+    fader.insert("vertical".into(), json!(1));
+    fader.insert("readout".into(), json!(0));
+    fader.insert("ruler".into(), json!("left"));
+    fader
 }
 
 impl MultitrackEditor {
@@ -511,16 +534,12 @@ impl MultitrackEditor {
         out.push((
             format!("{MASTER}:level"),
             "slider",
-            props(&[
-                ("vertical", json!(1)),
-                ("tip", json!("Level")),
-                ("min", json!(gain_min)),
-                ("max", json!(gain_max)),
-                (
-                    "value",
-                    self.shows_port(Parameter::strip(ChainOwner::Master, GAIN)),
-                ),
-            ]),
+            fader(self.shows_port(Parameter::strip(ChainOwner::Master, GAIN))),
+        ));
+        out.push((
+            format!("{MASTER}:db"),
+            "number",
+            level(self.shows_port(Parameter::strip(ChainOwner::Master, GAIN))),
         ));
         let (bus, channels) = self.meter_of(super::super::MASTER_METER);
         out.push((format!("{MASTER}:meter"), "meter", meter(bus, channels)));
@@ -594,16 +613,12 @@ impl MultitrackEditor {
                 out.push((
                     at("level"),
                     "slider",
-                    props(&[
-                        ("vertical", json!(1)),
-                        ("tip", json!("Level")),
-                        ("min", json!(gain_min)),
-                        ("max", json!(gain_max)),
-                        (
-                            "value",
-                            self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN)),
-                        ),
-                    ]),
+                    fader(self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN))),
+                ));
+                out.push((
+                    at("db"),
+                    "number",
+                    level(self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN))),
                 ));
                 out.extend(SWITCHES[..2].iter().map(|switch| switched(&track, switch)));
                 continue;
@@ -636,6 +651,7 @@ impl MultitrackEditor {
                         ("label", json!(format!("To {to}"))),
                         ("min", json!(gain_min)),
                         ("max", json!(gain_max)),
+                        ("warp", json!("fader")),
                         (
                             "value",
                             self.shows_port(Parameter::send(track.id, send.id, GAIN)),
@@ -669,16 +685,12 @@ impl MultitrackEditor {
             out.push((
                 at("level"),
                 "slider",
-                props(&[
-                    ("vertical", json!(1)),
-                    ("tip", json!("Level")),
-                    ("min", json!(gain_min)),
-                    ("max", json!(gain_max)),
-                    (
-                        "value",
-                        self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN)),
-                    ),
-                ]),
+                fader(self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN))),
+            ));
+            out.push((
+                at("db"),
+                "number",
+                level(self.shows_port(Parameter::strip(ChainOwner::Track(track.id), GAIN))),
             ));
             let (bus, channels) = self.meter_of(track.id.0);
             out.push((at("meter"), "meter", meter(bus, channels)));
@@ -827,6 +839,7 @@ impl MultitrackEditor {
                     Some(fader(master("level"), master("meter"))),
                     lufs,
                 ])),
+                master("db"),
             ],
         )];
         let page = self.mixer_page();
@@ -840,6 +853,7 @@ impl MultitrackEditor {
                         Some(json!({"type": "label", "text": "VCA", "muted": 1})),
                         Some(row(vec![at("mute"), at("solo")])),
                         Some(fader(at("level"), None)),
+                        at("db"),
                     ],
                 ));
                 continue;
@@ -863,6 +877,7 @@ impl MultitrackEditor {
                     ),
                 ])),
                 Some(fader(at("level"), at("meter"))),
+                at("db"),
                 at("point"),
                 at("output"),
             ]);

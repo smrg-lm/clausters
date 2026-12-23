@@ -14,6 +14,7 @@
 
 pub mod builtins;
 pub mod envshape;
+pub mod fader;
 pub mod numeric;
 pub mod ratio;
 pub mod rng;

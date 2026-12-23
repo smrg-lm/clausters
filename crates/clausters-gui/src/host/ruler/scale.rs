@@ -42,6 +42,7 @@ use crate::waveform::AMP_MARGIN;
 
 use super::Along;
 use crate::host::values::RulerY;
+use crate::host::values::Warp;
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 
@@ -1475,6 +1476,46 @@ pub(super) fn db_ticks(g: Gaps, floor_db: f64, height_px: f64) -> Vec<Tick> {
     out
 }
 
+/// **The scale of a fader** whose top is the gain `max`, over `length_px`
+/// device pixels: unity first, then its two ends, then the levels a console
+/// marks, each one written where its label does not reach another's. The law
+/// spaces them, so the marks crowd towards the foot and are thinned there.
+pub(super) fn fader_ticks(g: Gaps, max: f32, length_px: f64) -> Vec<Tick> {
+    use crate::host::graphics::{controls::SILENCE, meters::db_of};
+    use clausters_core::{analysis::measure::amplitude_of_db, math::fader::fader_unit};
+    const MARKS: [f32; 11] = [
+        -10.0, -20.0, -30.0, -40.0, -60.0, -5.0, 5.0, 10.0, -15.0, -25.0, -50.0,
+    ];
+    let top = db_of(max);
+    let level = |db: f32| {
+        let frac = f64::from(fader_unit(amplitude_of_db(db), max));
+        (frac, format!("{}", db.round() as i64))
+    };
+    let mut wanted = Vec::new();
+    if top >= 0.0 {
+        wanted.push(level(0.0));
+    }
+    wanted.push((0.0, SILENCE.to_string()));
+    wanted.push((1.0, format!("{}", top.round() as i64)));
+    wanted.extend(MARKS.into_iter().filter(|db| *db < top).map(level));
+    let mut out: Vec<Tick> = Vec::new();
+    for (frac, label) in wanted {
+        let room = g.room(&label);
+        if length_px > 0.0
+            && out
+                .iter()
+                .all(|t| (t.frac - frac).abs() * length_px >= room)
+        {
+            out.push(Tick {
+                frac,
+                label: Some(label),
+            });
+        }
+    }
+    out.sort_by(|a, b| a.frac.total_cmp(&b.frac));
+    out
+}
+
 /// **What a ruler shows**: one of the project's scales, with what each needs
 /// to know about its axis. Every ruler is one of these drawn on a side
 /// ([`super::Ruler`]); a view, a plot, a scope and a meter name theirs and
@@ -1509,9 +1550,25 @@ pub(crate) enum Scale<'a> {
     /// **A meter's decibels**, linear in decibels from `floor` up to full
     /// scale ([`db_ticks`]). Its window is a fraction of the range.
     Decibels { floor: f64 },
+    /// **A fader's levels**, in decibels along its law
+    /// ([`clausters_core::math::fader`]) from silence up to the gain `max`
+    /// ([`fader_ticks`]). Its window is the whole of it.
+    Fader { max: f32 },
 }
 
 impl Scale<'_> {
+    /// **The scale of a value over `lo..hi` read by `warp`**: a fader's
+    /// levels in decibels, or the plain values.
+    pub(crate) fn of_law(warp: Warp, lo: f32, hi: f32) -> Scale<'static> {
+        match warp.over(lo, hi) {
+            Warp::Fader => Scale::Fader { max: hi },
+            _ => Scale::Value {
+                lo: f64::from(lo),
+                hi: f64::from(hi),
+            },
+        }
+    }
+
     /// **The ticks of this scale over `window` of its axis**, laid `along`
     /// an axis `length_px` device pixels long -- the fractions the drawing
     /// places, `0` at the window's start (its left, or its bottom).
@@ -1552,6 +1609,7 @@ impl Scale<'_> {
                     hz_ticks_h(nyquist, scale, f_lo, length_px, start, len, metrics)
                 }
             },
+            Scale::Fader { max } => fader_ticks(g, max, length_px),
             Scale::Decibels { floor } => {
                 // the whole ladder at the zoomed length, then the window of it
                 if len <= 0.0 {

@@ -81,6 +81,15 @@
  },
  {
   "builder": "bpf",
+  "option": "warp",
+  "value": "q",
+  "tree": {
+   "type": "curve",
+   "warp": "q"
+  }
+ },
+ {
+  "builder": "bpf",
   "option": "label",
   "value": "q",
   "tree": {
@@ -541,6 +550,15 @@
   "tree": {
    "type": "curve",
    "exp": 1
+  }
+ },
+ {
+  "builder": "curve",
+  "option": "warp",
+  "value": "q",
+  "tree": {
+   "type": "curve",
+   "warp": "q"
   }
  },
  {
@@ -3590,6 +3608,24 @@
   "tree": {
    "type": "slider",
    "vertical": true
+  }
+ },
+ {
+  "builder": "slider",
+  "option": "ruler",
+  "value": "beats",
+  "tree": {
+   "type": "slider",
+   "ruler": "beats"
+  }
+ },
+ {
+  "builder": "slider",
+  "option": "readout",
+  "value": true,
+  "tree": {
+   "type": "slider",
+   "readout": true
   }
  },
  {

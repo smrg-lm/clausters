@@ -102,7 +102,7 @@ use std::collections::VecDeque;
 use clausters_core::wire::osc::OscType;
 
 use super::protocol::string_arg;
-use super::widget::{Widget, WidgetKind};
+use super::widget::{Range, Warp, Widget, WidgetKind};
 use clausters_gui_draw::font;
 use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
@@ -226,6 +226,7 @@ impl Line {
                     .and_then(crate::host::widget::parse::truthy);
                 let plain = match change {
                     Some(true) => Held::Change(number),
+                    _ if Range::parse(props).law() == Warp::Fader => Held::Level(number as f32),
                     _ => Held::Number(number),
                 };
                 held(written.map_or(plain, Held::Written))?
@@ -377,6 +378,11 @@ pub fn control_said(name: Option<&str>, held: Held) -> Option<String> {
         Held::Nothing => name?.to_string(),
         Held::Switch(on) => format!("{} {}", name?, if on { "on" } else { "off" }),
         Held::Number(v) => format!("{} {}", name?, trim_zeros(&format!("{v:.3}"))),
+        Held::Level(gain) => format!(
+            "{} {} dB",
+            name?,
+            crate::host::graphics::controls::decibels(gain)
+        ),
         Held::Change(v) => format!("{} {:+}", name?, (v * 1000.0).round() / 1000.0 + 0.0),
         Held::Written(text) => format!("{} {text}", name?),
         Held::Option(chosen) => {

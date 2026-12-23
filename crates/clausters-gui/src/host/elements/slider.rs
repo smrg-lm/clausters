@@ -14,16 +14,19 @@ use crate::host::clipboard::Clip;
 use crate::host::graphics::controls;
 use crate::host::graphics::controls::{slider_across, slider_thick};
 use crate::host::pointer::Pointer;
+use crate::host::ruler::{Ruler, Scale, Shared};
 use crate::host::widget::element::{
     Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
-use crate::host::widget::{Range, parse};
+use crate::host::widget::{Range, RulerDir, Warp, parse};
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
+use clausters_gui_draw::rect::Rect;
 
 use super::control::{self, Track};
+use super::meter::side_of;
 
 /// A continuous value over `min`..`max`, dragged along its groove -- across the
 /// cell, or up it when `vertical`.
@@ -35,6 +38,9 @@ pub struct Slider {
     /// default). Off gives its strip back -- for a slider whose value is read
     /// elsewhere, as a generic node editor shows it as the server's text.
     pub readout: bool,
+    /// The `ruler` prop: the way the scale beside the groove faces it, and
+    /// `None` for none, the default.
+    ruler: Option<RulerDir>,
     drag: Track,
 }
 
@@ -53,11 +59,35 @@ fn from_props(props: &Map<String, Value>) -> Slider {
             .and_then(parse::truthy)
             .unwrap_or(false),
         readout: props.get("readout").and_then(parse::truthy).unwrap_or(true),
+        ruler: props.get("ruler").and_then(|v| side_of(v, None)),
         drag: Track::default(),
     }
 }
 
 impl Slider {
+    /// **The scale beside the groove**, along the axis the slider turns on: a
+    /// fader's levels, or the plain value of a linear range. A travel that is
+    /// neither has no scale here.
+    fn scale(&self) -> Option<Ruler<'static>> {
+        let dir = match (self.ruler?, self.vertical) {
+            (dir @ (RulerDir::Left | RulerDir::Right), true) => dir,
+            (dir @ (RulerDir::Up | RulerDir::Down), false) => dir,
+            _ => return None,
+        };
+        let r = &self.range;
+        // a bent travel or one by ratios has no scale of its own
+        if r.law() == Warp::Ratios || (r.law() == Warp::Curve && r.curve != 0.0) {
+            return None;
+        }
+        let scale = Scale::of_law(r.warp, r.min, r.max);
+        Some(Ruler::new(scale, dir))
+    }
+
+    /// How much of the cell the scale takes across the groove.
+    fn scale_across(&self, m: &Metrics) -> f32 {
+        self.scale().map_or(0.0, |ruler| ruler.thickness(m))
+    }
+
     /// **How wide a vertical slider is**: its grip, or its read-out where
     /// that is wider -- the widest of its ends and of a value with two
     /// decimals inside them, which is how a value between them is written.
@@ -76,24 +106,39 @@ impl Slider {
 
     /// The groove, not the whole body: the grab has to agree with what the
     /// renderer drew, at the placement's own size table.
-    fn track(&self, input: &Input) -> clausters_gui_draw::rect::Rect {
-        controls::slider_track(
-            input.rect,
+    fn track(&self, input: &Input) -> Rect {
+        self.placed(input.rect, input.scale, input.metrics).0
+    }
+
+    /// Where the groove goes in the cell `rect`, and the strip of its scale
+    /// beside it where it has one.
+    fn placed(&self, rect: Rect, scale: f32, m: &Metrics) -> (Rect, Option<Rect>) {
+        let mut track = controls::slider_track(
+            rect,
             self.range.label.is_some(),
             self.readout,
-            self.range.text_size * input.scale,
-            input.metrics,
-        )
+            self.range.text_size * scale,
+            m,
+        );
+        let strip = self
+            .scale()
+            .map(|ruler| ruler.reserve(&mut track, ruler.thickness(m)));
+        (track, strip)
     }
 }
 
 impl Slider {
     /// **The whole control**, in whichever pass draws it (`draw`, `draw_live`).
     fn paint(&self, d: &mut Draw, ctx: &Ctx) {
+        let (track, strip) = self.placed(ctx.rect, ctx.scale, d.m);
+        if let (Some(ruler), Some(strip)) = (self.scale(), strip) {
+            ruler.draw(d, strip, track, (0.0, 1.0), Shared::default());
+        }
         controls::slider(
             d,
             &self.range,
             ctx.rect,
+            track,
             self.vertical,
             self.readout,
             self.range.text_size * ctx.scale,
@@ -104,10 +149,7 @@ impl Slider {
 impl Element for Slider {
     /// The control under the pointer says its name and value.
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
-        Some((
-            self.range.label.as_deref(),
-            crate::host::widget::Held::Number(f64::from(self.range.value)),
-        ))
+        Some((self.range.label.as_deref(), control::held(&self.range)))
     }
 
     fn kept(&self) -> &'static [&'static str] {
@@ -141,6 +183,10 @@ impl Element for Slider {
         match key {
             "vertical" => parse::truthy(v).map(|b| self.vertical = b).is_some(),
             "readout" => parse::truthy(v).map(|b| self.readout = b).is_some(),
+            "ruler" => {
+                self.ruler = side_of(v, None);
+                true
+            }
             _ => control::set(&mut self.range, key, v),
         }
     }
@@ -164,11 +210,11 @@ impl Element for Slider {
     /// whatever width the column it stands in would have given it.
     fn natural(&self, m: &Metrics, scale: f32) -> Natural {
         if self.vertical {
-            (Some(self.across(m, scale)), None)
+            (Some(self.across(m, scale) + self.scale_across(m)), None)
         } else {
             (
                 None,
-                Some(slider_thick(&self.range, self.readout, m, scale)),
+                Some(slider_thick(&self.range, self.readout, m, scale) + self.scale_across(m)),
             )
         }
     }
@@ -193,12 +239,15 @@ impl Element for Slider {
                 } else {
                     0.0
                 };
-            (Some(self.across(m, scale)), Some(along + strip))
+            (
+                Some(self.across(m, scale) + self.scale_across(m)),
+                Some(along + strip),
+            )
         } else {
             (
                 Some(along),
                 Some(
-                    slider_thick(&self.range, self.readout, m, scale)
+                    slider_thick(&self.range, self.readout, m, scale) + self.scale_across(m)
                         - controls::label_give(&self.range, m, scale),
                 ),
             )
@@ -429,5 +478,49 @@ mod tests {
             s.wheel((20.0, 20.0), (0.0, 1.0), &input(&m, rect))
                 .is_some()
         );
+    }
+
+    /// **A fader's press lands on its law, and its scale takes room beside
+    /// the groove**: the marks stand where a press gives their level.
+    #[test]
+    fn a_fader_rules_its_levels_beside_the_groove() {
+        let m = Metrics::default();
+        let plain = r#"{"min":0,"max":1.9952623,"warp":"fader","vertical":1,"readout":0}"#;
+        let ruled = plain.replace("}", r#","ruler":"left"}"#);
+        let (bare, mut s) = (from_props(&props(plain)), from_props(&props(&ruled)));
+        let wide = |s: &Slider| s.natural(&m, 1.0).0.unwrap();
+        assert_eq!(wide(&s), wide(&bare) + m.ruler_w);
+        let rect = Rect::new(0.0, 0.0, wide(&s), 200.0);
+        let input = input(&m, rect);
+        let track = s.track(&input);
+        assert_eq!(track.x, bare.track(&input).x + m.ruler_w);
+        let ticks = s.scale().unwrap().ticks((0.0, 1.0), f64::from(track.h), &m);
+        let labels: Vec<&str> = ticks.iter().filter_map(|t| t.label.as_deref()).collect();
+        assert_eq!((labels[0], *labels.last().unwrap()), ("-INF", "6"));
+        assert!(labels.contains(&"0") && labels.contains(&"-10"));
+        for tick in &ticks {
+            let y = f64::from(track.y + track.h) - tick.frac * f64::from(track.h);
+            s.press((f64::from(track.x + track.w * 0.5), y), &input);
+            let read = controls::decibels(s.range.value);
+            let label = tick.label.as_deref().unwrap();
+            let same = read == label || read == format!("{label}.0");
+            assert!(same, "{label} gives {read}");
+        }
+        assert!(matches!(
+            s.held(),
+            Some((_, crate::host::widget::Held::Level(_)))
+        ));
+    }
+
+    /// A plain slider rules its values, and one by ratios has no scale.
+    #[test]
+    fn a_plain_slider_rules_its_values() {
+        let of = |json: &str| from_props(&props(json)).scale().is_some();
+        assert!(of(r#"{"ruler":"bottom"}"#));
+        assert!(!of(r#"{"ruler":"left"}"#), "the side is the other axis'");
+        assert!(!of("{}"));
+        assert!(!of(
+            r#"{"ruler":"bottom","min":20,"max":2000,"warp":"exp"}"#
+        ));
     }
 }

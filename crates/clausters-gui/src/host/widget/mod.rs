@@ -71,7 +71,7 @@ pub use element::{Claim, Element, Held, Needs};
 pub use props::{
     Align, Anchor, Axis, DockEdge, EditorProps, Flow, GestureMap, GesturePlan, GestureStep, Group,
     Layout, Marker, MenuShown, Place, Range, Rate, Ruler, RulerDir, RulerY, ScrollView,
-    SourceWindow, Span, TimeCount, YMeasure, markers_json,
+    SourceWindow, Span, TimeCount, Warp, YMeasure, markers_json,
 };
 pub use section::{Section, Side, sections_of};
 pub use size::Natural;

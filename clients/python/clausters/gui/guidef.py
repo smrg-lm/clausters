@@ -1768,6 +1768,7 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
            warp: str | None = None, value: float | None = None,
            default: float | None = None,
            vertical: bool = False,
+           ruler: str | None = None, readout: bool | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A continuous ``slider`` over a range. ``vertical=True`` lays it out along
@@ -1787,7 +1788,17 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
 
     ``warp="exp"`` travels by **ratios** instead -- halfway between 20 and
     20000 is 632, what a frequency or a time wants -- over a positive range,
-    and wins over ``curve``.
+    and wins over ``curve``. ``warp="fader"`` makes it a **fader** over a gain
+    from 0 up to ``max``: a decibel takes the same travel around unity and less
+    towards the foot, which is silence, and the value is read in decibels while
+    it stays a gain in what it sends::
+
+        slider(level, min=0.0, max=2.0, warp="fader", vertical=True, ruler="left")
+
+    ``ruler`` stands a scale beside the groove, ``"left"`` or ``"right"`` of a
+    vertical slider and ``"top"`` or ``"bottom"`` of a horizontal one: a fader's
+    levels in decibels, or the values of a plain range. ``readout=False`` draws
+    no value under the groove.
 
     ``step`` is the grid a **drag** lands on, in the value's own units --
     ``step=1.0`` over ``0..127`` is the integers a MIDI note number wants, and
@@ -1804,6 +1815,7 @@ def slider(control=None, *, label: str | None = None, min: float | None = None,
     it is the control's default. Without one, a double click is a press."""
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default,
+                       ruler=ruler, readout=readout,
                        text_size=text_size, color=color)
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
@@ -3215,7 +3227,8 @@ def nodetree(*, group: int = 0, controls: bool | None = None, label: str | None 
 
 
 def bpf(*, points=None, min: float | None = None, max: float | None = None,
-        duration: float | None = None, exp: bool | None = None, label: str | None = None,
+        duration: float | None = None, exp: bool | None = None,
+        warp: str | None = None, label: str | None = None,
         color: str | None = None, axes: dict | None = None, id: int | None = None, **props) -> View:
     """A drawable ``bpf`` break-point function -- the envelope editor.
 
@@ -3237,7 +3250,8 @@ def bpf(*, points=None, min: float | None = None, max: float | None = None,
     SuperCollider semantics, instead jumps to the *target* level at segment
     start, so a step segment shows the next point's value);
     ``exp=True`` gives frequency-like ranges a geometric display scale
-    (requires ``0 < min < max``). Times span ``[0, duration]`` (omitting
+    (requires ``0 < min < max``), and ``warp="fader"`` reads a gain from 0 up
+    by a `slider`'s fader, in decibels. Times span ``[0, duration]`` (omitting
     ``duration`` fits the last point).
 
     It is a **view** as well as a picture. Given an axis pair it draws its own
@@ -3260,7 +3274,7 @@ def bpf(*, points=None, min: float | None = None, max: float | None = None,
     if isinstance(points, Param):
         points._written_as(_flat_points)
     extra = _drop_none(points=_held(points, _flat_points),
-                       duration=duration, label=label, color=color)
+                       duration=duration, warp=warp, label=label, color=color)
     extra.update(_axes(axes, min=min, max=max))
     if exp is not None:
         extra["exp"] = 1 if exp else 0

@@ -8,6 +8,7 @@
 //! and what a box's edges may reach.
 
 use super::*;
+use crate::host::values::{Range, Warp};
 
 impl Multitrack {
     /// The axis this draws against: the navigation group's window when it is on
@@ -330,7 +331,12 @@ impl Multitrack {
             track::HeaderPart::Dial(dial) => {
                 let port = header.dials.get(dial)?.port;
                 let value = track.port(port)?.shown();
-                (context::port_label(port), Held::Number(f64::from(value)))
+                let held = if is_level(port) {
+                    Held::Level(value)
+                } else {
+                    Held::Number(f64::from(value))
+                };
+                (context::port_label(port), held)
             }
             track::HeaderPart::Curves => ("Automation", Held::Switch(header.curves?)),
             track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
@@ -495,19 +501,22 @@ impl Multitrack {
         self.resting.iter().any(|o| o == name)
     }
 
-    /// **Every curve over a port that only steps edits as steps** (a mute's):
-    /// the body of each curve the `targets` prop names a toggle or a stepped
-    /// port of, by the strip's table.
-    pub(super) fn mark_steps(&mut self) {
+    /// **Every curve is edited and drawn as the port it drives is**, by the
+    /// strip's table: a toggle's or a stepped port's (a mute's) as steps, and
+    /// a level's by the fader's law, so its point stands where the dial and
+    /// the fader of the same value do.
+    pub(super) fn mark_ports(&mut self) {
         for (name, body) in &mut self.bodies {
-            let steps = self
+            let port = self
                 .targets
                 .get(name)
-                .and_then(|port| clausters_core::graphs::mixer::ports::strip_port(port))
-                .is_some_and(|port| {
-                    port.domain != clausters_core::graphs::mixer::ports::Domain::Continuous
-                });
+                .and_then(|port| clausters_core::graphs::mixer::ports::strip_port(port));
+            let steps = port.is_some_and(|port| {
+                port.domain != clausters_core::graphs::mixer::ports::Domain::Continuous
+            });
+            let level = port.is_some_and(|port| port.is_level());
             body.set("steps", &Value::from(steps));
+            body.set("warp", &Value::from(if level { "fader" } else { "linear" }));
         }
     }
 
@@ -729,18 +738,28 @@ pub(super) fn port_range(port: &str) -> (f32, f32) {
         .map_or((0.0, 1.0), |spec| (spec.min as f32, spec.max as f32))
 }
 
+/// **Whether `port` is a level**, which every control turns by a fader's law
+/// and reads in decibels: one whose unit in the strip's table is a gain.
+fn is_level(port: &str) -> bool {
+    clausters_core::graphs::mixer::ports::strip_port(port).is_some_and(|spec| spec.is_level())
+}
+
 /// **A dial of `port` as a control's range**: the strip's table's ends,
 /// read by the rule a knob and a slider read theirs by
-/// ([`crate::host::values::Range`]), so one value stands at one place on a
+/// ([`Range`]), so one value stands at one place on a
 /// header's dial and on a strip's fader.
-fn dial_range(port: &str) -> crate::host::values::Range {
+fn dial_range(port: &str) -> Range {
     let (min, max) = port_range(port);
-    crate::host::values::Range {
+    Range {
         value: min,
         min,
         max,
         curve: 0.0,
-        exponential: false,
+        warp: if is_level(port) {
+            Warp::Fader
+        } else {
+            Warp::Curve
+        },
         step: 0.0,
         default: None,
         reads: None,

@@ -20,7 +20,7 @@ use crate::host::diag;
 use crate::host::held::{Hold, Thing};
 use std::sync::Arc;
 
-use clausters_core::math::warp;
+use clausters_core::analysis::measure::amplitude_of_db;
 use clausters_core::timing::counting::TimeUnit;
 use clausters_core::timing::tempomap::TempoMap;
 use serde_json::Value;
@@ -28,7 +28,7 @@ use serde_json::Value;
 use super::WidgetKind;
 use super::parse::*;
 use crate::host::structures::boxes::Grid;
-pub use crate::host::values::{Align, Range, Ruler, RulerDir, RulerY, SourceWindow};
+pub use crate::host::values::{Align, Range, Ruler, RulerDir, RulerY, SourceWindow, Warp};
 
 /// How a container arranges its children.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1999,7 +1999,10 @@ impl Range {
             min,
             max,
             curve: number(props, "curve", 0.0),
-            exponential: props.get("warp").and_then(Value::as_str) == Some("exp"),
+            warp: props
+                .get("warp")
+                .and_then(Value::as_str)
+                .map_or(Warp::Curve, Warp::from_name),
             step: number(props, "step", 0.0),
             default: props
                 .get("default")
@@ -2020,27 +2023,33 @@ impl Range {
     /// this read the value off a normalized axis while the write read it off
     /// the declared ends, and the handle came out mirrored.
     pub fn fraction(&self) -> f32 {
-        if self.ratios() {
-            warp::exp_unit(self.value, self.min, self.max).clamp(0.0, 1.0)
-        } else {
-            warp::curve_unit(self.value, self.min, self.max, self.curve).clamp(0.0, 1.0)
-        }
+        self.warp.unit(self.value, self.min, self.max, self.curve)
     }
 
-    /// Whether it travels by ratios: exponential, over a positive range.
-    fn ratios(&self) -> bool {
-        self.exponential && self.min > 0.0 && self.max > 0.0
+    /// **The law it travels by**: its `warp` where its range has that one
+    /// (ratios over a positive range, a fader's from zero up), else its
+    /// `curve`.
+    pub fn law(&self) -> Warp {
+        self.warp.over(self.min, self.max)
     }
 
     /// Sets the value from a 0..1 fraction of the range (for interaction):
     /// along the curve, then onto the step's grid.
     pub fn set_fraction(&mut self, t: f32) {
-        let v = if self.ratios() {
-            warp::exp_value(t.clamp(0.0, 1.0), self.min, self.max)
-        } else {
-            warp::curve_value(t.clamp(0.0, 1.0), self.min, self.max, self.curve)
-        };
+        let v = self.warp.value(t, self.min, self.max, self.curve);
         self.value = self.snap(v);
+    }
+
+    /// **The number `text` types into it**: the value itself, or, on a fader,
+    /// the level in decibels it is read as (`-inf` for silence). `None` for
+    /// what is no number.
+    pub fn typed(&self, text: &str) -> Option<f32> {
+        let v = text.trim().parse::<f32>().ok().filter(|v| !v.is_nan())?;
+        match self.law() {
+            Warp::Fader if v == f32::NEG_INFINITY => Some(0.0),
+            Warp::Fader => Some(amplitude_of_db(v)),
+            _ => v.is_finite().then_some(v),
+        }
     }
 
     /// Sets the value from a number given whole (a paste): inside the range,

@@ -189,7 +189,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         stretched: HashMap::new(),
         fading: None,
     };
-    made.mark_steps();
+    made.mark_ports();
     if let Some(lists) = props.get("lists") {
         made.set_lists(parse_lists(lists));
     }
@@ -841,14 +841,14 @@ impl Multitrack {
                 // to the next point somebody drags.
                 self.zoom_rows();
                 self.bodies = self.rebuilt(&self.curves, &self.layers);
-                self.mark_steps();
+                self.mark_ports();
                 true
             }
             // **The clip envelopes**: layers inside the boxes they name.
             "layers" => {
                 self.layers = parse_layers(&parse::as_array_props("layers", v));
                 self.bodies = self.rebuilt(&self.curves, &self.layers);
-                self.mark_steps();
+                self.mark_ports();
                 true
             }
             // The break-points of every curve there is, in one list: a curve
@@ -927,7 +927,7 @@ impl Multitrack {
             }
             "targets" => {
                 self.targets = parse_targets(Some(v));
-                self.mark_steps();
+                self.mark_ports();
                 true
             }
             "folders" => {

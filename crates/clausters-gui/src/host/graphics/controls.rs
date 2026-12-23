@@ -9,8 +9,9 @@
 //! interaction *state* (what is pressed, drag anchors) lives in the windowed
 //! front, which calls these.
 
+use super::meters::db_of;
 use super::textedit;
-use crate::host::values::{Align, Range};
+use crate::host::values::{Align, Range, Warp};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics;
@@ -182,11 +183,22 @@ pub(crate) fn label_strip_at(d: &mut Draw, label: Option<&str>, rect: Rect, size
     }
 }
 
-pub fn slider(d: &mut Draw, r: &Range, rect: Rect, vertical: bool, readout: bool, size: f32) {
+///
+/// `body` is the groove's area in the cell `rect` ([`slider_track`], less the
+/// scale beside it where the slider has one).
+pub fn slider(
+    d: &mut Draw,
+    r: &Range,
+    rect: Rect,
+    body: Rect,
+    vertical: bool,
+    readout: bool,
+    size: f32,
+) {
     label_strip(d, r.label.as_deref(), rect, size);
     // The groove lives in the track area, the number in the strip under it (the
     // knob's posture): the read-out is beside what it reads, never over it.
-    let body = slider_track(rect, r.label.is_some(), readout, size, d.m);
+    let whole = slider_track(rect, r.label.is_some(), readout, size, d.m);
     let (mesh, m, theme) = d.parts();
     // The track's groove, the value riding it and the handle's grip across the
     // axis: the handle is a short grip, **not** the full body span.
@@ -242,8 +254,8 @@ pub fn slider(d: &mut Draw, r: &Range, rect: Rect, vertical: bool, readout: bool
         );
     }
     if readout {
-        let strip = Rect::new(body.x, body.y + body.h, body.w, readout_h(size, m));
-        value_text(d, r.value, strip, size);
+        let strip = Rect::new(whole.x, whole.y + whole.h, whole.w, readout_h(size, m));
+        value_text(d, r, strip, size);
     }
 }
 
@@ -301,7 +313,7 @@ pub fn knob(d: &mut Draw, r: &Range, rect: Rect, size: f32) {
     let text_h = readout_h(size, d.m);
     knob_dial(d, cx, cy, radius, r.fraction());
     let readout = Rect::new(body.x, body.y + body.h - text_h, body.w, text_h);
-    value_text(d, r.value, readout, size);
+    value_text(d, r, readout, size);
 }
 
 /// **The dial itself** -- the ring, the face and the pointer at `fraction` of a
@@ -1534,10 +1546,10 @@ pub fn caret_at(
 /// the number draws it shorter, never cut**: with fewer decimals, down to
 /// none, and only a whole number that still does not fit ends in an
 /// ellipsis.
-fn value_text(d: &mut Draw, v: f32, body: Rect, size: f32) {
+fn value_text(d: &mut Draw, r: &Range, body: Rect, size: f32) {
     let (mesh, m, theme) = d.parts();
     let avail = (body.w - m.pad).max(0.0);
-    let s = shortest_fitting(v, avail, size);
+    let s = shortest_fitting(r, avail, size);
     let s = s.as_str();
     let w = font::width(s, size).min(avail);
     let x = (body.x + body.w - w - m.pad).max(body.x);
@@ -1576,13 +1588,18 @@ pub(crate) fn figures_w(ends: &[String], size: f32, m: &Metrics) -> f32 {
 /// digit as wide as the widest of the face's. Measured from the props alone,
 /// never from the value, as [`readout_w`] says.
 fn widest_reading(r: &Range, size: f32) -> f32 {
+    let digit = font::widest_digit(size);
+    if r.law() == Warp::Fader {
+        // two figures and a tenth, and the silence under them
+        let level = format!("-{digit}{digit}.{digit}");
+        return font::width(&level, size).max(font::width(SILENCE, size));
+    }
     let ends = font::width(&fmt(r.min), size).max(font::width(&fmt(r.max), size));
     // every value a whole number: what a whole step from a whole end reaches
     let whole = r.step >= 1.0 && r.step.fract() == 0.0 && r.min.fract() == 0.0;
     if whole {
         return ends;
     }
-    let digit = font::widest_digit(size);
     let places = |v: f32| format!("{:.0}", v.abs().trunc()).len();
     let sign = if r.min < 0.0 || r.max < 0.0 { "-" } else { "" };
     let whole_part = digit.to_string().repeat(places(r.min).max(places(r.max)));
@@ -1592,6 +1609,29 @@ fn widest_reading(r: &Range, size: f32) -> f32 {
 
 /// How many decimals a fractional control value is written with ([`fmt`]).
 const DECIMALS: usize = 2;
+
+/// How silence is written in decibels.
+pub(crate) const SILENCE: &str = "-INF";
+
+/// **A gain read as a level in decibels**, to a tenth, and silence as
+/// [`SILENCE`].
+pub(crate) fn decibels(gain: f32) -> String {
+    if gain <= 0.0 {
+        return SILENCE.to_string();
+    }
+    // `+ 0.0` so that unity is never a negative zero
+    let tenths = (db_of(gain) * 10.0).round() + 0.0;
+    format!("{:.1}", tenths / 10.0)
+}
+
+/// **A control's value as it is read**: a level in decibels on a fader, else
+/// the value itself ([`fmt`]).
+pub(crate) fn reading(r: &Range) -> String {
+    match r.law() {
+        Warp::Fader => decibels(r.value),
+        _ => fmt(r.value),
+    }
+}
 
 /// Formats a control value compactly: a whole number with no decimals, any
 /// other with [`DECIMALS`].
@@ -1603,14 +1643,18 @@ pub(crate) fn fmt(v: f32) -> String {
     }
 }
 
-/// **`v` as the widest reading that fits in `avail`**: [`fmt`]'s, else with
+/// **The widest reading of `r` that fits in `avail`**: [`reading`]'s, else with
 /// one decimal fewer at a time, down to the whole number, which is drawn
 /// whatever its width.
-fn shortest_fitting(v: f32, avail: f32, size: f32) -> String {
-    let full = fmt(v);
+fn shortest_fitting(r: &Range, avail: f32, size: f32) -> String {
+    let full = reading(r);
     if font::width(&full, size) <= avail || !full.contains('.') {
         return full;
     }
+    let v = match r.law() {
+        Warp::Fader => db_of(r.value),
+        _ => r.value,
+    };
     (0..DECIMALS)
         .rev()
         .map(|places| format!("{v:.places$}"))
@@ -1983,6 +2027,22 @@ mod tests {
         assert_ne!(theme.toggled, theme.secondary);
     }
 
+    /// A control's range at rest, from `min` to `max`.
+    fn range(min: f32, max: f32) -> Range {
+        Range {
+            value: min,
+            min,
+            max,
+            curve: 0.0,
+            warp: Warp::Curve,
+            step: 0.0,
+            default: None,
+            reads: None,
+            label: None,
+            text_size: font::DEFAULT_SIZE,
+        }
+    }
+
     /// **A read-out has room for every reading of its range**: a fader
     /// over `0..2` reads `0.46`, wider than either end, and the room it asks
     /// for holds it; a range of whole steps reads whole numbers only, and
@@ -1996,7 +2056,7 @@ mod tests {
             min,
             max,
             curve: 0.0,
-            exponential: false,
+            warp: Default::default(),
             step,
             default: None,
             reads: None,
@@ -2026,14 +2086,44 @@ mod tests {
     fn a_readout_with_too_little_room_drops_decimals_not_digits() {
         let size = font::DEFAULT_SIZE;
         let w = |s: &str| font::width(s, size);
-        assert_eq!(shortest_fitting(0.462, w("0.46"), size), "0.46");
-        assert_eq!(shortest_fitting(0.462, w("0.5"), size), "0.5");
-        assert_eq!(shortest_fitting(0.462, w("0"), size), "0");
+        let at = |v: f32| Range {
+            value: v,
+            ..range(0.0, 2.0)
+        };
+        assert_eq!(shortest_fitting(&at(0.462), w("0.46"), size), "0.46");
+        assert_eq!(shortest_fitting(&at(0.462), w("0.5"), size), "0.5");
+        assert_eq!(shortest_fitting(&at(0.462), w("0"), size), "0");
         assert_eq!(
-            shortest_fitting(2.0, 0.0, size),
+            shortest_fitting(&at(2.0), 0.0, size),
             "2",
             "a whole number whole"
         );
+        let fader = Range {
+            warp: Warp::Fader,
+            ..at(0.5)
+        };
+        assert_eq!(shortest_fitting(&fader, w("-6.0"), size), "-6.0");
+        assert_eq!(shortest_fitting(&fader, 0.0, size), "-6");
+    }
+
+    /// **A fader is read in decibels**: unity is `0.0`, never a negative
+    /// zero, silence is written, and the room asked for holds the lowest.
+    #[test]
+    fn a_fader_reads_in_decibels() {
+        assert_eq!(decibels(1.0), "0.0");
+        assert_eq!(decibels(0.9999), "0.0");
+        assert_eq!(decibels(1.995_262_3), "6.0");
+        assert_eq!(decibels(0.5), "-6.0");
+        assert_eq!(decibels(0.0), SILENCE);
+        let size = font::DEFAULT_SIZE;
+        let m = Metrics::default();
+        let fader = Range {
+            warp: Warp::Fader,
+            ..range(0.0, 2.0)
+        };
+        for v in [0.0, 0.0011, 0.07, 1.0, 2.0] {
+            assert!(font::width(&decibels(v), size) + 3.0 * m.pad <= readout_w(&fader, size, &m));
+        }
     }
 
     #[test]
@@ -2048,7 +2138,7 @@ mod tests {
             min: 20.0,
             max: 20000.0,
             curve: 0.0,
-            exponential: false,
+            warp: Default::default(),
             step: 0.0,
             default: None,
             reads: None,

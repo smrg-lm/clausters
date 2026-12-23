@@ -1909,6 +1909,8 @@ pub enum Held<'a> {
     Nothing,
     Switch(bool),
     Number(f64),
+    /// A gain, said as the level in decibels it is.
+    Level(f32),
     /// How far something is moved, said with its sign.
     Change(f64),
     /// A number as its control writes it: a time, in its ruler's unit.

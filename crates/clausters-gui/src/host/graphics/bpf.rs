@@ -26,9 +26,8 @@
 //! float.
 
 use crate::host::graphics::shape;
-use crate::host::structures::points::{
-    BpfPoint, discontinuities, fraction_to_value, insert_point, value_at, value_fraction,
-};
+use crate::host::structures::points::{BpfPoint, discontinuities, insert_point, value_at};
+use crate::host::values::Warp;
 use crate::viewport::View;
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
@@ -53,10 +52,10 @@ pub struct Axes {
     pub view: View,
     /// The full time domain, whatever part of it is on screen.
     pub dom: f64,
-    /// The value range, and whether it is read geometrically.
+    /// The value range, and the law it is read by.
     pub lo: f32,
     pub hi: f32,
-    pub exp: bool,
+    pub warp: Warp,
     /// **Pixels kept free above `hi` and below `lo`**: the range is laid
     /// over the field inset by this much, so a point at either end of it is
     /// drawn whole rather than cut in half by the field's edge. A fresh gain
@@ -69,7 +68,7 @@ pub struct Axes {
 
 impl Axes {
     /// The whole domain across `body` -- a curve standing on its own.
-    pub fn spanning(body: Rect, dom: f64, lo: f32, hi: f32, exp: bool) -> Self {
+    pub fn spanning(body: Rect, dom: f64, lo: f32, hi: f32, warp: Warp) -> Self {
         Self {
             body,
             view: View {
@@ -79,7 +78,7 @@ impl Axes {
             dom,
             lo,
             hi,
-            exp,
+            warp,
             pad: 0.0,
             frames: false,
         }
@@ -117,7 +116,7 @@ impl Axes {
     /// The y pixel `value` falls on.
     pub fn y(&self, value: f32) -> f32 {
         let span = self.span();
-        span.y + span.h * (1.0 - value_fraction(value, self.lo, self.hi, self.exp))
+        span.y + span.h * (1.0 - self.warp.unit(value, self.lo, self.hi, 0.0))
     }
 
     /// The value y pixel `y` falls on, clamped into the field -- the inverse of
@@ -125,7 +124,7 @@ impl Axes {
     pub fn value(&self, y: f64) -> f32 {
         let span = self.span();
         let frac = 1.0 - ((y - span.y as f64) / span.h.max(1.0) as f64).clamp(0.0, 1.0);
-        fraction_to_value(frac as f32, self.lo, self.hi, self.exp)
+        self.warp.value(frac as f32, self.lo, self.hi, 0.0)
     }
 
     /// The index of the breakpoint under `(cx, cy)`, within a device-pixel
@@ -358,7 +357,7 @@ mod tests {
             domain(&pts(), 0.0),
             0.0,
             1.0,
-            false,
+            Warp::Curve,
         )
     }
 
@@ -419,7 +418,7 @@ mod tests {
             dom: 2.0,
             lo: 0.0,
             hi: 1.0,
-            exp: false,
+            warp: Warp::Curve,
             pad: 0.0,
             frames: false,
         };
@@ -452,7 +451,7 @@ mod tests {
             domain(&pts(), 0.0),
             0.0,
             1.0,
-            false,
+            Warp::Curve,
         );
         let drawn = |clip: Option<Rect>| {
             let mut mesh = Mesh::new();

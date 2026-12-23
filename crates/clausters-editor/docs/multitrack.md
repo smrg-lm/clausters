@@ -380,8 +380,14 @@ pan or a send's level puts it back at its default: unity, or the centre.
   A strip says what it reads (*In: regions*, or a bus's track *In:* its
   bus) and where it goes (*Out: Master*, or a bus).
 - **Pan**, **M** (mute), **S** (solo) and **Safe** (a solo elsewhere never
-  silences it), and the **fader** beside the **meter**. The choice under
-  them is where the meter reads the track, at the taps a send reads at:
+  silences it), and the **fader** beside the **meter**. The fader goes from
+  silence at its foot to 6 dB over unity, with its scale in decibels at its
+  left: around unity a decibel takes the same travel all along, and less the
+  further down it is. The field under it says the level and is typed into:
+  click it, type a level in decibels (`-6`, `0`, `-inf` for silence) and
+  press `Enter`. A send's level and a header's volume dial turn the same way
+  and read in decibels too.
+  The choice under them is where the meter reads the track, at the taps a send reads at:
   *Post fader* (the default, what the track gives the mix), *Pre fader*
   (what its fader is given, whatever the fader says) or *Pre effects*
   (what its regions or its bus give it). It changes what is read, never
@@ -408,7 +414,8 @@ pan or a send's level puts it back at its default: unity, or the centre.
 
 **A parameter is one value wherever it is shown.** A track's volume is
 its header's dial, its strip's fader and the curve in its lane, and all
-three stand at one value. However long you drag one, **one Undo puts it
+three stand at one value, a point of the curve as far up its lane as the
+fader is up its groove. However long you drag one, **one Undo puts it
 back** where the drag began, with the tracks a link moved along. Where a
 curve moves the parameter, the dial and the fader follow the curve as it
 plays; a hand on either holds the parameter at its value, the other
@@ -425,7 +432,7 @@ the transport stopped it is refused, and the status line says why.
 **Every control of a strip names itself**: resting the pointer on one shows
 what it is (*Mute*, *Level*, *Meter point*, a routing cell's *Track 1 to
 Master*), and the status line says what was just done to it by that name
-and its value: *Mute on*, *Level 0.5*, *Meter point: Pre fader*.
+and its value: *Mute on*, *Level -6.0 dB*, *Meter point: Pre fader*.
 
 **A solo keeps the path**: the soloed track is heard through the bus tracks
 it reaches, and a bus track soloed is heard with the tracks that feed it.

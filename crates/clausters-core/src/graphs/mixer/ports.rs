@@ -68,7 +68,20 @@ pub struct Port {
     pub values: &'static [f64],
 }
 
+/// The unit of a port that is a level, a linear gain.
+const LEVEL_UNIT: &str = "gain";
+
+/// **The loudest a level turns to**: 6 dB over unity, the headroom a mixing
+/// fader has over the mark it rests at.
+pub const LEVEL_MAX: f64 = 1.995_262_314_968_879_5;
+
 impl Port {
+    /// **Whether it is a level**, which a control turns by a fader's law
+    /// ([`crate::math::fader`]) and reads in decibels.
+    pub fn is_level(&self) -> bool {
+        self.unit == LEVEL_UNIT
+    }
+
     /// **Whether a curve's segment may have `shape`**: any on a continuous
     /// port, and a step or a hold (`envshape`'s two that jump) on the others.
     pub fn admits_shape(&self, shape: i32) -> bool {
@@ -137,9 +150,9 @@ pub const STRIP: [Port; 4] = [
     Port {
         name: super::GAIN,
         domain: Domain::Continuous,
-        unit: "gain",
+        unit: LEVEL_UNIT,
         min: 0.0,
-        max: 1.0,
+        max: LEVEL_MAX,
         initial: 1.0,
         values: &[],
     },

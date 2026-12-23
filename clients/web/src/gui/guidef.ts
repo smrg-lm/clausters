@@ -2215,9 +2215,12 @@ export interface RangeOptions extends WidgetOptions {
     /**
      * `"exp"` travels by **ratios** instead -- halfway between 20 and 20000 is
      * 632, what a frequency or a time wants -- over a positive range, and wins
-     * over `curve`.
+     * over `curve`. `"fader"` makes it a **fader** over a gain from 0 up to
+     * `max`: a decibel takes the same travel around unity and less towards the
+     * foot, which is silence, and the value is read and typed in decibels
+     * while it stays a gain in what it sends.
      */
-    warp?: "linear" | "exp";
+    warp?: "linear" | "exp" | "fader";
     /**
      * The grid a **drag** lands on, in the value's own units: `1` over
      * `0..127` is the integers a MIDI note number wants, and a FaustDef's
@@ -2415,6 +2418,20 @@ export function knob(control?: ControlLike | Param | RangeOptions, options?: Ran
     return node("knob", built).setControl(source_);
 }
 
+/** A `slider`'s options: a range's, and how it is laid out. */
+export interface SliderOptions extends RangeOptions {
+    /** Along the y axis, min at the bottom, instead of horizontally. */
+    vertical?: boolean;
+    /**
+     * Stands a scale beside the groove, `"left"` or `"right"` of a vertical
+     * slider and `"top"` or `"bottom"` of a horizontal one: a fader's levels
+     * in decibels, or the values of a plain range.
+     */
+    ruler?: "left" | "right" | "top" | "bottom" | "off";
+    /** `false` draws no value under the groove. */
+    readout?: boolean;
+}
+
 /**
  * A continuous `slider`. `vertical` lays it out along the y axis (min at the
  * bottom) instead of horizontally.
@@ -2422,11 +2439,11 @@ export function knob(control?: ControlLike | Param | RangeOptions, options?: Ran
  * Takes a def's control first, like {@link knob}.
  */
 export function slider(
-    control?: ControlLike | Param | (RangeOptions & { vertical?: boolean }),
-    options?: RangeOptions & { vertical?: boolean },
+    control?: ControlLike | Param | SliderOptions,
+    options?: SliderOptions,
 ): View {
-    const [source_, opts] = controlArgs<RangeOptions & { vertical?: boolean }>(control, options);
-    const { vertical, ...plain } = opts;
+    const [source_, opts] = controlArgs<SliderOptions>(control, options);
+    const { vertical, ruler, readout, ...plain } = opts;
     const [rest, props] = rangeProps(plain);
     const built = source_ === null
         ? { ...rest, ...props }
@@ -2434,7 +2451,9 @@ export function slider(
     // Only a vertical slider says so: the host reads the prop's absence as
     // horizontal, and the Python builder emits nothing for a false one.
     return node("slider", {
-        ...built, ...drop([["vertical", vertical || undefined]]),
+        ...built, ...drop([
+            ["vertical", vertical || undefined], ["ruler", ruler], ["readout", readout],
+        ]),
     }).setControl(source_);
 }
 
@@ -4275,6 +4294,11 @@ export function bpf(
         max?: number | Param;
         duration?: number;
         exp?: boolean;
+        /**
+         * The law the values are read by, by a control's names: `"fader"`
+         * reads a gain from 0 up as a {@link slider}'s fader, in decibels.
+         */
+        warp?: "linear" | "exp" | "fader";
         label?: string;
         /**
          * The axis pair written the long way, merged over the flat chrome
@@ -4284,7 +4308,7 @@ export function bpf(
     } = {},
 ): View {
     const {
-        points, min, max, duration, exp, label: text, axes: pair, ...rest
+        points, min, max, duration, exp, warp, label: text, axes: pair, ...rest
     } = options;
     if (points instanceof Param) points.writtenAs((v) => flatPoints(v as PointSpec));
     return node("curve", {
@@ -4294,6 +4318,7 @@ export function bpf(
             ["points", points instanceof Param ? points : held(points, flatPoints)],
             ["duration", duration],
             ["exp", flag(exp)],
+            ["warp", warp],
             ["label", text],
         ]),
     });

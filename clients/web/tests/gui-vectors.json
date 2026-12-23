@@ -41,6 +41,17 @@
               "vertical": true
             },
             {
+              "type": "slider",
+              "id": 13,
+              "min": 0.0,
+              "max": 2.0,
+              "warp": "fader",
+              "value": 1.0,
+              "ruler": "left",
+              "readout": false,
+              "vertical": true
+            },
+            {
               "type": "number",
               "id": 5,
               "label": "amp",

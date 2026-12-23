@@ -1627,7 +1627,7 @@ impl MeterAxis {
             MeterAxis::Decibels { floor_db } => {
                 let db = db_of(value);
                 if db <= floor_db {
-                    "-INF".to_string()
+                    super::controls::SILENCE.to_string()
                 } else {
                     format!("{db:.1}")
                 }
@@ -1646,7 +1646,10 @@ impl MeterAxis {
     pub fn widest_readouts(self) -> Vec<String> {
         match self {
             MeterAxis::Decibels { floor_db } => {
-                vec!["-INF".to_string(), format!("{floor_db:.1}")]
+                vec![
+                    super::controls::SILENCE.to_string(),
+                    format!("{floor_db:.1}"),
+                ]
             }
             // the ends a hair inside, so each is written with its decimals
             MeterAxis::Linear { min, max } => {

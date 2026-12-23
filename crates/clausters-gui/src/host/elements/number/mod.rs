@@ -35,7 +35,7 @@ use crate::host::widget::element::{
     Claim, Control, ControlPart, Ctx, Element, Events, HitArea, Input, Key, KeyInput, Needs, Verb,
 };
 use crate::host::widget::size::Natural;
-use crate::host::widget::{Held, Range, TimeCount};
+use crate::host::widget::{Held, Range, TimeCount, Warp};
 use clausters_editing::verbs::{ActionState, ActionTarget, Verb as ActionVerb};
 use clausters_gui_draw::draw::Draw;
 use clausters_gui_draw::metrics::Metrics;
@@ -116,7 +116,7 @@ impl Number {
         let Some(typed) = self.typed.take() else {
             return Events::none();
         };
-        let Ok(value) = typed.parse::<f32>() else {
+        let Some(value) = self.range.typed(&typed) else {
             return Events::none();
         };
         let (lo, hi) = (
@@ -175,7 +175,7 @@ impl Number {
 
     /// The value as it is shown: a change with its sign, and none of several.
     fn reading(&self) -> String {
-        let value = controls::fmt(self.range.value);
+        let value = controls::reading(&self.range);
         match (self.mixed, self.change) {
             (true, _) => time::MIXED.to_string(),
             (_, true) if !value.starts_with('-') => format!("+{value}"),
@@ -269,7 +269,7 @@ impl Element for Number {
             Some(time) => Held::Written(time.text()),
             None if self.mixed => Held::Written(time::MIXED),
             None if self.change => Held::Change(value),
-            None => Held::Number(value),
+            None => control::held(&self.range),
         };
         Some((self.range.label.as_deref(), held))
     }
@@ -490,6 +490,9 @@ impl Element for Number {
             Key::Char(c)
                 if c.is_ascii_digit()
                     || matches!(c, '.' | ',' | '-')
+                    || (self.range.law() == Warp::Fader
+                        && c.is_ascii()
+                        && "infINF".contains(*c))
                     || (*c == '+' && self.change) =>
             {
                 let c = if *c == ',' { '.' } else { *c };
@@ -1084,5 +1087,32 @@ mod tests {
             Events::value(OscType::Double(-2.0)).at_once()
         );
         assert_eq!(n.figure().text, "-1:0.000");
+    }
+
+    /// **A fader's field is typed in decibels**: the figure is a level, what
+    /// it reports a gain, and `-inf` is silence.
+    #[test]
+    fn a_level_is_typed_in_decibels() {
+        let json = r#"{"min":0,"max":1.9952623,"value":0.5,"warp":"fader"}"#;
+        let mut n = from_props(&props(json));
+        assert_eq!(n.figure().text, "-6.0");
+        let enter = |n: &mut Number, text: &str| {
+            n.typed = Some(text.into());
+            n.commit();
+            n.range.value
+        };
+        assert!((enter(&mut n, "-20") - 0.1).abs() < 1e-6);
+        assert_eq!(enter(&mut n, "0"), 1.0);
+        assert_eq!(enter(&mut n, "-inf"), 0.0);
+        assert_eq!(n.figure().text, controls::SILENCE);
+        assert_eq!(enter(&mut n, "40"), 1.995_262_3, "no louder than its top");
+        let keys = [
+            Key::Char('-'),
+            Key::Char('i'),
+            Key::Char('n'),
+            Key::Char('f'),
+        ];
+        typed(&mut n, &keys);
+        assert_eq!(n.typed.as_deref(), Some("-inf"));
     }
 }

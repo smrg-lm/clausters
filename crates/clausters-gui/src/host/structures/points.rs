@@ -9,7 +9,7 @@
 //! split, remove one, bend the segment either side of it.
 //!
 //! The **value** axis is part of the structure and not of the picture: a curve
-//! is read in a range, linearly or geometrically ([`value_fraction`] and its
+//! is read in a range, linearly or geometrically ([`Warp::unit`](crate::host::values::Warp::unit) and its
 //! inverse), because that is what the numbers *mean* -- a gain curve read in
 //! decibels is not the same curve read in amplitude, whoever draws it. Where
 //! those fractions land in pixels is `graphics::bpf`'s, and the two meet at the
@@ -18,8 +18,6 @@
 use clausters_core::math::envshape::{SHAPE_CURVE, SHAPE_LINEAR, shape_value};
 use clausters_core::wire::osc::OscType;
 use serde_json::Value;
-
-use crate::viewport::{Axis, Unit};
 
 /// The custom-curvature clamp -- past this the segment is visually a step.
 const CURVE_LIMIT: f32 = 32.0;
@@ -140,30 +138,6 @@ pub fn value_at(points: &[BpfPoint], t: f64) -> f32 {
             shape_value(p.shape, p.curve, p.value, q.value, frac)
         }
         _ => points.last().map_or(0.0, |p| p.value),
-    }
-}
-
-/// The 0..1 display fraction of `value` in `[lo, hi]` -- linear, or geometric
-/// when `exp` (frequency-like ranges; requires `0 < lo < hi`, falling back to
-/// linear otherwise). Inverse of [`fraction_to_value`].
-pub fn value_fraction(value: f32, lo: f32, hi: f32, exp: bool) -> f32 {
-    if exp && lo > 0.0 && hi > lo {
-        ((value.max(lo) / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0)
-    } else {
-        // The linear branch is the shared value axis; only the geometric one
-        // above is this widget's own.
-        Axis::ranged(lo as f64, hi as f64, Unit::Norm).fraction_clamped(value as f64) as f32
-    }
-}
-
-/// A 0..1 display fraction back to a value in `[lo, hi]` (see
-/// [`value_fraction`]).
-pub fn fraction_to_value(t: f32, lo: f32, hi: f32, exp: bool) -> f32 {
-    let t = t.clamp(0.0, 1.0);
-    if exp && lo > 0.0 && hi > lo {
-        lo * (hi / lo).powf(t)
-    } else {
-        lo + t * (hi - lo)
     }
 }
 
@@ -382,13 +356,14 @@ mod tests {
 
     #[test]
     fn exp_scale_maps_geometrically_and_round_trips() {
+        use crate::host::values::Warp::Ratios;
         // 20..20k: the geometric midpoint is ~632.5 Hz.
-        let mid = fraction_to_value(0.5, 20.0, 20_000.0, true);
+        let mid = Ratios.value(0.5, 20.0, 20_000.0, 0.0);
         assert!((mid - 632.455).abs() < 0.01);
-        let t = value_fraction(mid, 20.0, 20_000.0, true);
+        let t = Ratios.unit(mid, 20.0, 20_000.0, 0.0);
         assert!((t - 0.5).abs() < 1e-6);
         // A non-positive range degrades to linear rather than NaN.
-        assert_eq!(fraction_to_value(0.5, -1.0, 1.0, true), 0.0);
+        assert_eq!(Ratios.value(0.5, -1.0, 1.0, 0.0), 0.0);
     }
 
     #[test]

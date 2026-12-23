@@ -1236,7 +1236,7 @@ pub(super) fn lane_axes(
         dom: span.max(nav.start + nav.len),
         lo: lo as f32,
         hi: hi as f32,
-        exp: false,
+        warp: Default::default(),
         pad: m.point_radius,
         frames: false,
     }

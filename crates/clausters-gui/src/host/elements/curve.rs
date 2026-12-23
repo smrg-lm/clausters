@@ -24,6 +24,7 @@ use crate::host::held::{self, Hold};
 use crate::host::pointer::Pointer;
 use crate::host::ruler;
 use crate::host::structures::points::{self, BpfPoint};
+use crate::host::values::Warp;
 use crate::host::widget::element::{
     BodyRole, Claim, Control, Ctx, Element, Events, Input, OnAxis, Take, TimeSpace,
 };
@@ -49,7 +50,9 @@ pub struct Curve {
     /// The time domain when the element spans its own (0 = fit the last point);
     /// a body spans its container's instead.
     duration: f64,
-    exp: bool,
+    /// The law its values are read by: `exp`, a frequency's ratios, or
+    /// `warp`, by the name a control's law has.
+    warp: Warp,
     label: Option<String>,
     /// The grab in flight -- the state that used to be two `Drag` variants,
     /// because the widget could not hold it.
@@ -155,6 +158,11 @@ impl Grip {
     }
 }
 
+/// The law the `exp` prop names.
+fn ratios(on: bool) -> Warp {
+    if on { Warp::Ratios } else { Warp::Curve }
+}
+
 pub(super) fn build(
     props: &Map<String, Value>,
     _blobs: &[Vec<u8>],
@@ -192,7 +200,10 @@ fn from_props(props: &Map<String, Value>) -> Curve {
         min: lo,
         max: hi,
         duration: number_f64(props, "duration", 0.0),
-        exp: props.get("exp").and_then(truthy).unwrap_or(false),
+        warp: match props.get("warp").and_then(Value::as_str) {
+            Some(name) => Warp::from_name(name),
+            None => ratios(props.get("exp").and_then(truthy).unwrap_or(false)),
+        },
         label: label(props),
         grab: None,
         hold: Hold::default(),
@@ -246,6 +257,12 @@ impl Curve {
             frames: true,
             ..self
         }
+    }
+
+    /// The law its values are read by.
+    #[cfg(test)]
+    pub(crate) fn law(&self) -> Warp {
+        self.warp
     }
 
     /// Whether the curve only steps ([`Curve::steps`]).
@@ -402,7 +419,7 @@ impl Curve {
                 dom: t.span,
                 lo: self.min,
                 hi: self.max,
-                exp: self.exp,
+                warp: self.warp,
                 pad: 0.0,
                 frames: false,
             },
@@ -411,7 +428,7 @@ impl Curve {
                 points::domain(&self.points, self.duration),
                 self.min,
                 self.max,
-                self.exp,
+                self.warp,
             ),
         };
         // **A point at either end of the range is drawn whole**: the range is
@@ -530,10 +547,7 @@ impl Curve {
     /// draws, standing left of the field.
     fn value_ruler(&self) -> ruler::Ruler<'static> {
         ruler::Ruler::new(
-            ruler::Scale::Value {
-                lo: self.min as f64,
-                hi: self.max as f64,
-            },
+            ruler::Scale::of_law(self.warp, self.min, self.max),
             RulerDir::Right,
         )
     }
@@ -635,7 +649,10 @@ impl Curve {
             }
         };
         let (lo, hi) = (f64::from(self.min), f64::from(self.max));
-        let read = |v: f64| bpf::readout_value(v, lo, hi);
+        let read = |v: f64| match self.warp.over(self.min, self.max) {
+            Warp::Fader => format!("{} dB", controls::decibels(v as f32)),
+            _ => bpf::readout_value(v, lo, hi),
+        };
         let shape = segment
             .and_then(|i| self.points.get(i))
             .map(|p| match p.shape {
@@ -715,7 +732,11 @@ impl Element for Curve {
             "min" => set_f(&mut self.min, v),
             "max" => set_f(&mut self.max, v),
             "duration" => set_f64(&mut self.duration, v),
-            "exp" => truthy(v).map(|b| self.exp = b).is_some(),
+            "exp" => truthy(v).map(|b| self.warp = ratios(b)).is_some(),
+            "warp" => v
+                .as_str()
+                .map(|name| self.warp = Warp::from_name(name))
+                .is_some(),
             "steps" => truthy(v).map(|b| self.steps = b).is_some(),
             "label" => set_label(&mut self.label, v),
             // The selected segment, by the point that starts it; a negative

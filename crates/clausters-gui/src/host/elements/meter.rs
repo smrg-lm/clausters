@@ -249,10 +249,14 @@ fn ruler_of(props: &Map<String, Value>, axis: MeterAxis) -> Option<RulerDir> {
 
 /// The wire names the side the ladder **stands on**; the drawing is told
 /// which way it **faces**, which is the other one.
-fn side_of(v: &Value, default: Option<RulerDir>) -> Option<RulerDir> {
+///
+/// A horizontal control names `"top"` or `"bottom"`.
+pub(super) fn side_of(v: &Value, default: Option<RulerDir>) -> Option<RulerDir> {
     match v.as_str() {
         Some("left") => Some(RulerDir::Right),
         Some("right") => Some(RulerDir::Left),
+        Some("top") => Some(RulerDir::Down),
+        Some("bottom") => Some(RulerDir::Up),
         Some("off") | Some("none") => None,
         Some(_) => default,
         None => match parse::truthy(v) {

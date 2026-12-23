@@ -4,6 +4,8 @@
 //! contents. Reading them from a props map is the tree's (`host::widget`'s
 //! props); what they are is here, below every view that draws with one.
 
+use clausters_core::math::{fader, warp};
+
 /// Horizontal alignment of a `label`'s text inside its rect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
@@ -92,6 +94,65 @@ pub enum RulerY {
     Value,
 }
 
+/// **The law a control's travel follows** (the `warp` prop).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Warp {
+    /// The bend of `curve`, linear at zero. The default.
+    #[default]
+    Curve,
+    /// `"exp"`: equal travel is an equal **ratio**, what a frequency or a
+    /// time wants, through the core's `exp_unit`/`exp_value` pair. It holds
+    /// only over a positive range: one that touches zero has no ratios.
+    Ratios,
+    /// `"fader"`: a gain, travelled by a mixing fader's law
+    /// ([`clausters_core::math::fader`]) and **read and typed in decibels**.
+    /// It holds over a range from silence, zero, up to a gain.
+    Fader,
+}
+
+impl Warp {
+    /// The law a `warp` prop names; any other name is the plain travel.
+    pub(crate) fn from_name(name: &str) -> Warp {
+        match name {
+            "exp" => Warp::Ratios,
+            "fader" => Warp::Fader,
+            _ => Warp::Curve,
+        }
+    }
+
+    /// **The law as `lo..hi` has it**: ratios over a positive range, a
+    /// fader's from zero up, and the plain travel for a range with neither.
+    pub(crate) fn over(self, lo: f32, hi: f32) -> Warp {
+        match self {
+            Warp::Ratios if lo > 0.0 && hi > 0.0 => Warp::Ratios,
+            Warp::Fader if lo == 0.0 && hi > 0.0 => Warp::Fader,
+            _ => Warp::Curve,
+        }
+    }
+
+    /// Where `value` stands in `lo..hi`, from 0 to 1: a control's handle and
+    /// a curve's point alike. `curve` bends the plain travel.
+    pub(crate) fn unit(self, value: f32, lo: f32, hi: f32, curve: f32) -> f32 {
+        match self.over(lo, hi) {
+            Warp::Ratios => warp::exp_unit(value, lo, hi),
+            Warp::Fader => fader::fader_unit(value, hi),
+            Warp::Curve => warp::curve_unit(value, lo, hi, curve),
+        }
+        .clamp(0.0, 1.0)
+    }
+
+    /// The value at `t` of the way along `lo..hi`, the inverse of
+    /// [`unit`](Self::unit).
+    pub(crate) fn value(self, t: f32, lo: f32, hi: f32, curve: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        match self.over(lo, hi) {
+            Warp::Ratios => warp::exp_value(t, lo, hi),
+            Warp::Fader => fader::fader_value(t, hi),
+            Warp::Curve => warp::curve_value(t, lo, hi, curve),
+        }
+    }
+}
+
 /// The shared payload of the continuous controls (`slider`/`knob`/`number`): a
 /// value clamped to a range, with an optional label -- plus the two rules that
 /// say *how* the handle's travel becomes that value, the **curve** it is read
@@ -109,11 +170,9 @@ pub struct Range {
     /// a client's `lincurve` run -- so a control does not feel one way here and
     /// another where the value was computed.
     pub curve: f32,
-    /// The `warp` prop is `"exp"`: equal travel is an equal **ratio**, what a
-    /// frequency or a time wants, through the core's `exp_unit`/`exp_value`
-    /// pair. It wins over `curve`, and holds only over a positive range -- one
-    /// that touches zero has no ratios and travels by `curve`.
-    pub exponential: bool,
+    /// The law of the travel (the `warp` prop), which wins over `curve` where
+    /// the range has it.
+    pub warp: Warp,
     /// The grid a **drag** lands on, in the value's own units: `0` is
     /// continuous, `1` over `0..127` is the integers `\midinote` wants, and a
     /// Faust parameter arrives with the one its `hslider` declared. A value the
