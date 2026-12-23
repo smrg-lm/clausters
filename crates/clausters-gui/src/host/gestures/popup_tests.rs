@@ -2604,10 +2604,10 @@ fn a_planes_scroll_bar_is_as_thick_as_the_role() {
     );
     let placed = host.layout_window(1, ctx.fb_w, ctx.fb_h).unwrap();
     let plane = placed.iter().find(|p| p.widget.id == Some(2)).unwrap();
-    let bars = crate::host::chrome::bars(plane, &m);
+    let bars = crate::host::chrome::bars(&placed, plane, &m);
     assert_eq!(bars.len(), 1);
-    assert_eq!(bars[0].track.w, m.scrollbar_w);
-    assert_eq!(bars[0].thumb.w, m.scrollbar_w);
+    assert_eq!(bars[0].bar.track.w, m.scrollbar_w);
+    assert_eq!(bars[0].bar.thumb.w, m.scrollbar_w);
 }
 
 /// **The dock's bar shows the menu of the application on the page shown**:

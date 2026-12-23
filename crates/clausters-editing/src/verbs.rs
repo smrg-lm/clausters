@@ -292,6 +292,12 @@ pub const WINDOW: &[Verb] = &[
     verb("close", &[], "Close"),
     verb("view_all", &["R"], "Zoom to fit"),
     verb("view_selection", &["Shift+R"], "Zoom to the selection"),
+    // **both axes by a step**: Ctrl for the time, Alt for the vertical (the
+    // tracks' heights, an amplitude, the pitches)
+    verb("zoom_time_in", &["Ctrl++", "Ctrl+="], "Zoom in"),
+    verb("zoom_time_out", &["Ctrl+-"], "Zoom out"),
+    verb("zoom_height_in", &["Alt++", "Alt+="], "Zoom in vertically"),
+    verb("zoom_height_out", &["Alt+-"], "Zoom out vertically"),
     verb("play", &["Space"], "Play or stop"),
     // **the transport's two buttons**: play or pause where it stands, and
     // stop, which goes back to the position cursor

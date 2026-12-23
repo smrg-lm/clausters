@@ -11,6 +11,8 @@
 
 use super::graphics::bar;
 use super::layout::{self, Placed};
+use super::scroll::Span;
+use super::widget::element::StackSeen;
 use super::widget::{Axis, Flow, Group, Layout, WidgetKind};
 use clausters_gui_draw::font::{self, Family};
 use clausters_gui_draw::metrics::{Metrics, snap_px};
@@ -325,11 +327,22 @@ pub fn split(a: f32, b: f32, travel: f32, least: f32) -> (f32, f32) {
 /// content in its own units.
 pub type Bar = super::graphics::controls::ScrollBar;
 
-/// The scroll bars of plane `p`: one along each axis it pans on which the
-/// content is larger than the view. Empty for a plane without `bars`.
-pub fn bars(p: &Placed, metrics: &Metrics) -> Vec<Bar> {
+/// **A bar where its widget shows it**: the area scrolled, and how far the
+/// view stands along it, in the bar's own units.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shown {
+    pub bar: Bar,
+    pub area: Rect,
+    pub at: f32,
+}
+
+/// The scroll bars of placement `p`: a plane's, one along each axis it pans
+/// on which the content is larger than the view (none without `bars`), and
+/// **a view's over its vertical**, when that holds more than it shows
+/// ([`vertical_bar`]).
+pub fn bars(placed: &[Placed], p: &Placed, metrics: &Metrics) -> Vec<Shown> {
     let WidgetKind::Scroll { view, .. } = &p.widget.kind else {
-        return Vec::new();
+        return vertical_bar(placed, p).into_iter().collect();
     };
     if !view.bars {
         return Vec::new();
@@ -358,6 +371,11 @@ pub fn bars(p: &Placed, metrics: &Metrics) -> Vec<Bar> {
             at as f32,
             metrics,
         )
+        .map(|bar| Shown {
+            bar,
+            area,
+            at: at as f32,
+        })
     };
     let mut out = Vec::new();
     if wants_y {
@@ -374,16 +392,53 @@ pub fn bars(p: &Placed, metrics: &Metrics) -> Vec<Bar> {
     out
 }
 
-/// The scroll bar under `(x, y)`: the plane's id, its area, and the bar.
-pub fn bar_at(placed: &[Placed], metrics: &Metrics, x: f64, y: f64) -> Option<(i32, Rect, Bar)> {
+/// **The bar over the vertical of a view on a time axis**, at its right
+/// edge, over what it scrolls: the tracks of a multitrack, the channel rows
+/// of a take ([`Element::stack_seen`](super::widget::Element::stack_seen)),
+/// or the pitches of a roll, whose vertical is a window over all of them.
+/// It is what the wheel scrolls over the view's strip, so a view whose
+/// vertical is only zoomed (an amplitude) has none. Of a pane's bodies the
+/// one that rules its vertical shows it.
+fn vertical_bar(placed: &[Placed], p: &Placed) -> Option<Shown> {
+    let el = p.widget.kind.as_element()?;
+    if p.pane(placed)
+        .is_some_and(|(owner, index)| !super::layers::child_rules_y(owner, index))
+    {
+        return None;
+    }
+    let m = &p.metrics;
+    let seen = el.stack_seen(p.rect, p.indent, m).or_else(|| {
+        let axis = el.on_axis().filter(|axis| axis.wheel_pans_y())?;
+        let (body, _) = axis.axis_body(p.rect, p.indent, m)?;
+        let (start, len) = axis.editor()?.y_view();
+        let content = body.h / len.max(f64::EPSILON) as f32;
+        Some(StackSeen {
+            body,
+            span: Span::new(content, body.h),
+            at: (1.0 - start - len).max(0.0) as f32 * content,
+        })
+    })?;
+    let area = seen.body;
+    let thick = m.scrollbar_w.min(area.w);
+    let track = Rect::new(area.x + area.w - thick, area.y, thick, area.h);
+    let bar = Bar::new(true, track, area.h, seen.span.most(), seen.at, m)?;
+    Some(Shown {
+        bar,
+        area,
+        at: seen.at,
+    })
+}
+
+/// The scroll bar under `(x, y)`, with the id of the widget that shows it.
+pub fn bar_at(placed: &[Placed], metrics: &Metrics, x: f64, y: f64) -> Option<(i32, Shown)> {
     placed.iter().rev().find_map(|p| {
         if !p.widget.live || !p.clip.is_none_or(|c| c.contains(x, y)) {
             return None;
         }
-        let bar = bars(p, metrics)
+        let shown = bars(placed, p, metrics)
             .into_iter()
-            .find(|b| b.track.contains(x, y))?;
-        Some((p.widget.id?, p.rect, bar))
+            .find(|b| b.bar.track.contains(x, y))?;
+        Some((p.widget.id?, shown))
     })
 }
 
@@ -555,17 +610,20 @@ mod tests {
         );
         let placed = layout::layout(area(), &t, &m);
         let plane = placed.iter().find(|p| p.widget.id == Some(2)).unwrap();
-        let b = bars(plane, &m);
+        let b = bars(&placed, plane, &m);
         assert_eq!(b.len(), 1, "only the axis that overflows");
-        assert!(b[0].vertical);
-        assert_eq!(b[0].thumb.y, b[0].track.y, "the view starts at the top");
-        assert!((b[0].thumb.h - 300.0 * 300.0 / 1200.0).abs() < 1.0);
+        assert!(b[0].bar.vertical);
+        assert_eq!(
+            b[0].bar.thumb.y, b[0].bar.track.y,
+            "the view starts at the top"
+        );
+        assert!((b[0].bar.thumb.h - 300.0 * 300.0 / 1200.0).abs() < 1.0);
         // The thumb's whole travel is the content the view cannot see.
-        let travel = f64::from(b[0].track.h - b[0].thumb.h);
-        let x = f64::from(b[0].track.x + 1.0);
-        let top = f64::from(b[0].thumb.y + 1.0);
-        let (grip, _) = b[0].press((x, top), 0.0).expect("on the thumb");
-        assert!((b[0].drag(grip, (x, top + travel)) - 900.0).abs() < 1.0);
+        let travel = f64::from(b[0].bar.track.h - b[0].bar.thumb.h);
+        let x = f64::from(b[0].bar.track.x + 1.0);
+        let top = f64::from(b[0].bar.thumb.y + 1.0);
+        let (grip, _) = b[0].bar.press((x, top), 0.0).expect("on the thumb");
+        assert!((b[0].bar.drag(grip, (x, top + travel)) - 900.0).abs() < 1.0);
         assert!(bar_at(&placed, &m, 398.0, 100.0).is_some());
         assert!(bar_at(&placed, &m, 200.0, 100.0).is_none());
     }

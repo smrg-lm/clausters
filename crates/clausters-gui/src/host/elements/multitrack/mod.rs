@@ -38,8 +38,8 @@ use crate::host::structures::boxes::{self, Bounds, Contents, Part, Placement, Pl
 use crate::host::structures::clips::{self as model, Clip, LaneRow, TrackRow};
 use crate::host::widget::element::{
     Carry, Claim, ControlPart, Ctx, Element, Events, Input, KeyInput, Loaded, Needs, OnAxis, Read,
-    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, Swept, Take, TimeSpace,
-    Verb,
+    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, SlotKind, Slotted, StackSeen, Swept, Take,
+    TimeSpace, Verb,
 };
 use crate::host::widget::in_place::InPlaceField;
 use crate::host::widget::parse::{self, label, number, number_f64, truthy};
@@ -740,6 +740,32 @@ impl Element for Multitrack {
     /// and its name are held inside the part of it in sight, so near either
     /// end of the lanes they are pinned there, as far in as the longest name
     /// and a grip reach.
+    fn set_lane_scroll(&mut self, px: f32, m: &Metrics) -> bool {
+        // kept logical, as the wire states it
+        let to = px.max(0.0) / m.ui_scale;
+        let moved = (to - self.scroll).abs() > f32::EPSILON;
+        self.scroll = to;
+        moved
+    }
+
+    fn stack_seen(&self, rect: Rect, _indent: f32, m: &Metrics) -> Option<StackSeen> {
+        Some(StackSeen {
+            body: rect,
+            span: crate::host::scroll::Span::new(self.stack(m).content_height(), rect.h),
+            at: self.clamped_scroll(rect, m, self.scroll) * m.ui_scale,
+        })
+    }
+
+    /// The rows seen at the top stay there.
+    fn zoom_rows(&mut self, factor: f32, m: &Metrics) -> bool {
+        let was = self.stack(m).content_height();
+        self.scale_rows(factor);
+        let now = self.stack(m).content_height();
+        let over = (now / m.ui_scale - self.drawn_h.get()).max(0.0);
+        self.scroll = (self.scroll * now / was.max(1.0)).clamp(0.0, over);
+        true
+    }
+
     fn scrolls(&self, ctx: &Ctx) -> Option<Scrolls> {
         let m = ctx.metrics;
         let body = track::track_body(ctx.rect, false, ctx.indent, m);

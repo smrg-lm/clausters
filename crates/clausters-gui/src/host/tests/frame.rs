@@ -403,7 +403,7 @@ const SCROLLING: &str = r#"{"type":"window","children":[
          "axes":{"x":{"link":1,"unit":"seconds","sample_rate":48000,"follow":"continuous",
                       "markers":[[24000,"one"],[110000,"two"]]}}},
         {"id":5,"type":"multitrack","link":1,"sample_rate":48000,"weight":3,
-         "tracks":["one","",100,0, "two","",100,0],
+         "tracks":["one","",100,0, "two","",100,0, "more","",400,0],
          "clips":["a","one",0,96000,0,"the first take",-1,
                   "b","two",60000,200000,0,"second",-1,
                   "c","one",150000,30000,0,"c",-1]},
@@ -422,7 +422,8 @@ const SCROLLING: &str = r#"{"type":"window","children":[
 /// cursor, moved by the host on each tick, keeps its picture and moves it,
 /// drawing only the strips the move uncovered -- and the picture that comes
 /// of it reads back as the window drawn whole at the view where it stands.
-/// Skipped, and said so, where no adapter answers.
+/// The multitrack holds more than it shows, so its bar stands still over what
+/// moves. Skipped, and said so, where no adapter answers.
 #[test]
 #[cfg(not(target_arch = "wasm32"))]
 fn a_scrolled_frame_is_the_whole_frame() {

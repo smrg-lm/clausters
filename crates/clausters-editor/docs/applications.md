@@ -247,6 +247,25 @@ its label instead, and what is chosen there is every one's.
 Zoom to the selection) the time selected. The wheel over the view zooms the
 time around the pointer, and `Shift` with a drag pans it.
 
+Both axes zoom by steps too, from the View menu, the last four buttons of the
+toolbar and the keys:
+
+| | In | Out |
+|---|---|---|
+| the time | `Ctrl++` | `Ctrl+-` |
+| down the view | `Alt++` | `Alt+-` |
+
+A step in time stays on the position cursor where it is in view, and on the
+middle of the view otherwise. Down the view, the multitrack's tracks grow and
+shrink together, a sound's amplitude is enlarged around its zero, a
+spectrogram shows fewer frequencies and the roll fewer pitches. Every view of
+the window takes the step.
+
+**A bar on the right edge** says that a view holds more than it shows from top
+to bottom: the multitrack's tracks, a sound's channels, the roll's pitches.
+Drag it, press beside it to bring it there, or turn the wheel over it. With
+everything in view there is no bar.
+
 **The overview**, the strip over the views of the multitrack, the roll and the
 audio editor, shows everything there is from the start to the end, in small: a
 sound's outline, the multitrack's boxes with a row for each track, the roll's

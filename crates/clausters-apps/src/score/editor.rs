@@ -477,6 +477,9 @@ impl ScoreEditor {
                     "snap" | "quantize" | "split" | "join" => {
                         state.refuse_absent("a page has no grid: its notes are written values");
                     }
+                    "zoom_time_in" | "zoom_time_out" | "zoom_height_in" | "zoom_height_out" => {
+                        state.refuse_absent("a page has no axis to zoom");
+                    }
                     "mix" => state.refuse_absent("a page mixes nothing"),
                     "paste" if selected || entry => {
                         state.paste = Some(clausters_editing::verbs::PasteTarget::Score);

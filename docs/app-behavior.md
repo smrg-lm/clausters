@@ -697,6 +697,14 @@ code that keeps it lives.
   host from the bars an element shows (`Element::bars`), never by the
   element. A list that scrolls makes room for its bar beside its rows, and
   says it holds more with the bar, not with an arrow of its own.
+- **A view on a time axis has a bar over its vertical, and its overview along
+  its time.** What the wheel scrolls down a view (the tracks of a multitrack,
+  the channel rows of a take, the pitches of a roll) shows the host's bar at
+  its right edge while it holds more than it shows (`chrome::bars`), drawn
+  over the view, which gives it no room of its own: a view is as wide with it
+  as without. A vertical that is only zoomed, an amplitude, has none. Across,
+  the overview is the bar: it scrolls and zooms, and no second one is drawn
+  under a window that hides it.
 
 ## The time axis
 

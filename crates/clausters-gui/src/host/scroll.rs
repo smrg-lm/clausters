@@ -35,6 +35,10 @@ use clausters_gui_draw::rect::Rect;
 /// than the lines the view shows ([`Span::notch_lines`]).
 pub const NOTCH_LINES: f32 = 3.0;
 
+/// **What one notch of a zoom multiplies a row's height by**, under the wheel
+/// and by a verb.
+pub const ROW_ZOOM: f32 = 1.1;
+
 /// **What one notch of the wheel asks of a scrolled view.**
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Notch {

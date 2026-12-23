@@ -31,7 +31,8 @@ use crate::host::graphics::signal::{phasescope, plot, spectrum};
 use crate::host::widget::element::BodyRole;
 use crate::host::widget::element::{
     Ctx, Element, FreqAxis, Input, Live, Loaded, Measured, Needs, OnAxis, Read, SampleBlock,
-    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, Slotted, TextureLook, TimeSpace, ValueAxis,
+    Samples, Scrolls, SlotFill, SlotFrame, SlotKey, Slotted, StackSeen, TextureLook, TimeSpace,
+    ValueAxis,
 };
 use crate::host::widget::{EditorProps, GestureMap};
 use clausters_gui_draw::draw::Draw;
@@ -211,7 +212,17 @@ impl Element for SignalElement {
         ))
     }
 
-    fn set_lane_scroll(&mut self, px: f32) -> bool {
+    fn stack_seen(&self, rect: Rect, indent: f32, m: &Metrics) -> Option<StackSeen> {
+        let (body, _) = OnAxis::axis_body(self, rect, indent, m)?;
+        let (lanes, rows) = (self.lanes(m), self.rows(self.channels()));
+        Some(StackSeen {
+            body,
+            span: crate::host::scroll::Span::new(body.h + lanes.overflow(rows, body.h), body.h),
+            at: lanes.clamped(rows, body.h),
+        })
+    }
+
+    fn set_lane_scroll(&mut self, px: f32, _m: &Metrics) -> bool {
         let px = px.max(0.0);
         let moved = (px - self.lane_scroll).abs() > 0.5;
         self.lane_scroll = px;

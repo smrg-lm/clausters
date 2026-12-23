@@ -53,6 +53,10 @@ The verdict is one of three:
 | `window` | `close` | `Editor.close` | `Editor.close` | **api** |
 | `window` | `view_all` | `Editor.view_all` | `Editor.viewAll` | **api** |
 | `window` | `view_selection` | `Editor.view_selection` | `Editor.viewSelection` | **api** |
+| `window` | `zoom_time_in` | `Editor.zoom_time_in` | `Editor.zoomTimeIn` | **api** |
+| `window` | `zoom_time_out` | `Editor.zoom_time_out` | `Editor.zoomTimeOut` | **api** |
+| `window` | `zoom_height_in` | `Editor.zoom_height_in` | `Editor.zoomHeightIn` | **api** |
+| `window` | `zoom_height_out` | `Editor.zoom_height_out` | `Editor.zoomHeightOut` | **api** |
 | `window` | `play` | `MultitrackTransport.play` `NotesEditor.play` `ScoreEditor.play` | `MultitrackTransport.play` `NotesEditor.play` `ScoreEditor.play` | **api** |
 | `window` | `pause` | `MultitrackTransport.pause` `AudioTransport.pause` `NotesEditor.pause` `ScoreEditor.pause` | `MultitrackTransport.pause` `AudioTransport.pause` `NotesEditor.pause` `ScoreEditor.pause` | **api** — the play tool plays or pauses; a script says which it means, and `play` after a pause goes on from there |
 | `window` | `stop` | `MultitrackTransport.stop` `AudioTransport.stop` `NotesEditor.stop` `ScoreEditor.stop` | `MultitrackTransport.stop` `AudioTransport.stop` `NotesEditor.stop` `ScoreEditor.stop` | **api** |

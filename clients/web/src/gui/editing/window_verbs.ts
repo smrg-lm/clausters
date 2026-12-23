@@ -23,6 +23,32 @@ export abstract class WindowVerbs {
         return this.verb("view_selection");
     }
 
+    /**
+     * Every view a step closer in time, about the position cursor where it is
+     * in view: the window's `zoom_time_in`.
+     */
+    zoomTimeIn(): Promise<boolean> {
+        return this.verb("zoom_time_in");
+    }
+
+    /** Every view a step farther in time: the window's `zoom_time_out`. */
+    zoomTimeOut(): Promise<boolean> {
+        return this.verb("zoom_time_out");
+    }
+
+    /**
+     * Every view's vertical a step closer, with taller tracks, a larger
+     * amplitude, fewer pitches: the window's `zoom_height_in`.
+     */
+    zoomHeightIn(): Promise<boolean> {
+        return this.verb("zoom_height_in");
+    }
+
+    /** Every view's vertical a step farther: the window's `zoom_height_out`. */
+    zoomHeightOut(): Promise<boolean> {
+        return this.verb("zoom_height_out");
+    }
+
     /** Cut what is selected: the window's `cut`. */
     cut(): Promise<boolean> {
         return this.verb("cut");

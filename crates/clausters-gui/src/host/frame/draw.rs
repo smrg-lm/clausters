@@ -1474,9 +1474,9 @@ pub(super) fn draw_dividers(
     mesh.set_clip(None);
 }
 
-/// Draws the **scroll bars** of every plane among `placed` that carries
-/// `bars`, into the overlay: over what the plane holds, which is what they
-/// measure.
+/// Draws the **scroll bars** of every widget among `placed` that shows one
+/// ([`chrome::bars`]), into the overlay: over what it holds, which is what
+/// they measure.
 pub(super) fn draw_bars(
     over: &mut Mesh,
     placed: &[layout::Placed],
@@ -1484,7 +1484,7 @@ pub(super) fn draw_bars(
     theme: &Theme,
 ) {
     for p in placed.iter().filter(|p| !cut_away(p)) {
-        let bars = chrome::bars(p, inputs.metrics);
+        let bars = chrome::bars(placed, p, inputs.metrics);
         if bars.is_empty() {
             continue;
         }
@@ -1492,7 +1492,7 @@ pub(super) fn draw_bars(
         over.set_clip(Some(p.clip.map_or(p.rect, |c| c.intersect(p.rect))));
         over.set_ink(super::ink_of(p));
         for bar in bars {
-            controls::scroll_thumb(over, bar.thumb, inputs.metrics, th);
+            controls::scroll_thumb(over, bar.bar.thumb, inputs.metrics, th);
         }
     }
     over.set_clip(None);

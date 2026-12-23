@@ -428,9 +428,15 @@ pub(super) fn collect_widgets(
                 {
                     // what it shows of its body: its clip cuts it, as it
                     // cuts what it draws
+                    // ...and its bar stands still over what moves
+                    let bar = if chrome::bars(placed, p, m).is_empty() {
+                        0.0
+                    } else {
+                        m.scrollbar_w
+                    };
                     let scrolls = el.scrolls(&ctx).map(|s| Scrolls {
                         body: p.clip.map_or(s.body, |c| c.intersect(s.body)),
-                        ..s
+                        margin: s.margin.max(bar),
                     });
                     moving.push((group_key(id, editor.link), scrolls));
                     moving_at.push(i);

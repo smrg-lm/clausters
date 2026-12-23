@@ -80,6 +80,15 @@ const COPY: &str = "copy";
 const PASTE: &str = "clipboard-paste";
 const DELETE: &str = "trash";
 
+/// **The views' zoom, on every application's bar**: each verb with its icon,
+/// the time's and the vertical's.
+const ZOOM: [(&str, &str); 4] = [
+    ("zoom_time_out", "zoom-out"),
+    ("zoom_time_in", "zoom-in"),
+    ("zoom_height_out", "fold-vertical"),
+    ("zoom_height_in", "unfold-vertical"),
+];
+
 /// The host's own symbols the tools use.
 pub(crate) const PLAY: &str = "\u{25B6}";
 
@@ -787,6 +796,10 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     let mut view = vec![
         entry(app, "view_all"),
         entry(app, "view_selection"),
+        entry(app, "zoom_time_in"),
+        entry(app, "zoom_time_out"),
+        entry(app, "zoom_height_in"),
+        entry(app, "zoom_height_out"),
         ruler_menu(app),
     ];
     // how the views follow the playing cursor over that ruler
@@ -1010,6 +1023,8 @@ pub fn toolbar(app: App, lead: Option<Vec<Value>>) -> Value {
         children.push(json!({"type": "separator"}));
     }
     children.extend(edits(app));
+    children.push(json!({"type": "separator"}));
+    children.extend(ZOOM.map(|(verb, icon)| icon_tool(app, verb, icon)));
     json!({
         "type": "layout",
         "flow": "row",

@@ -179,6 +179,27 @@ class WindowVerbs:
         nothing is selected."""
         return self.verb("view_selection")
 
+    def zoom_time_in(self) -> bool:
+        """Every view a step closer in time, about the position cursor where
+        it is in view -- the window's ``zoom_time_in`` (`verb`)."""
+        return self.verb("zoom_time_in")
+
+    def zoom_time_out(self) -> bool:
+        """Every view a step farther in time -- the window's
+        ``zoom_time_out`` (`verb`)."""
+        return self.verb("zoom_time_out")
+
+    def zoom_height_in(self) -> bool:
+        """Every view's vertical a step closer: taller tracks, a larger
+        amplitude, fewer pitches -- the window's ``zoom_height_in``
+        (`verb`)."""
+        return self.verb("zoom_height_in")
+
+    def zoom_height_out(self) -> bool:
+        """Every view's vertical a step farther -- the window's
+        ``zoom_height_out`` (`verb`)."""
+        return self.verb("zoom_height_out")
+
     def cut(self) -> bool:
         """Cut what is selected -- the window's ``cut`` (`verb`)."""
         return self.verb("cut")

@@ -1113,6 +1113,50 @@ pub(super) fn zoom_timeline_y(
     set_y_view(host, out, def_id, id, start, len);
 }
 
+/// **Scrolls the vertical of view `id` to `to`** pixels from its top, seen
+/// through `area`: where its bar was dragged (`chrome::bars`). A stack of
+/// rows is the element's own scroll; a roll's pitches are its vertical
+/// window, reported as every move of it is.
+pub(super) fn scroll_vertical(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    area: Rect,
+    to: f64,
+) {
+    let pitches = host
+        .widget_kind(def_id, id)
+        .filter(|kind| kind.wheel_pans_y())
+        .and_then(WidgetKind::editor)
+        .map(|e| e.y_view());
+    if let Some((_, len)) = pitches {
+        let start = 1.0 - len - to * len / f64::from(area.h.max(1.0));
+        set_y_view(host, out, def_id, id, start, len);
+        return;
+    }
+    set_lanes(host, out, def_id, id, to as f32);
+}
+
+/// Scrolls the stack of rows view `id` holds to `to` pixels from its top.
+pub(super) fn set_lanes(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    to: f32,
+) {
+    let m = *host.metrics_for(def_id);
+    let moved = host
+        .window_def_mut(def_id)
+        .and_then(|t| t.find_mut(id))
+        .and_then(|w| w.kind.as_element_mut())
+        .is_some_and(|el| el.set_lane_scroll(to, &m));
+    if moved {
+        out.push(GestureEffect::Redraw(def_id));
+    }
+}
+
 /// **Scrolls a view's vertical window** by `fraction` of its own length, up
 /// for a positive one, clamped into the axis like every move of it.
 pub(super) fn pan_timeline_y(
@@ -1133,6 +1177,12 @@ pub(super) fn pan_timeline_y(
     set_y_view(host, out, def_id, id, start, ylen);
 }
 
+/// **What `steps` notches of the wheel multiply the span seen by**: up is
+/// closer, on either axis.
+pub(super) fn wheel_zoom(steps: f64) -> f64 {
+    0.85f64.powf(steps)
+}
+
 pub(super) fn zoom_timeline(
     host: &mut Host,
     out: &mut Vec<GestureEffect>,
@@ -1143,6 +1193,19 @@ pub(super) fn zoom_timeline(
     factor: f64,
 ) {
     let anchor = ((cx - body.x as f64) / body.w.max(1.0) as f64).clamp(0.0, 1.0);
+    zoom_group(host, out, def_id, id, factor, anchor);
+}
+
+/// The zoom of view `id`'s group about `anchor`, a fraction of what it shows,
+/// reported when it moved.
+pub(super) fn zoom_group(
+    host: &mut Host,
+    out: &mut Vec<GestureEffect>,
+    def_id: i32,
+    id: i32,
+    factor: f64,
+    anchor: f64,
+) {
     let before = group_view(host, id);
     let roots = host.zoom_timeline(id, factor, anchor);
     if !group_view_moved(host, id, before) {

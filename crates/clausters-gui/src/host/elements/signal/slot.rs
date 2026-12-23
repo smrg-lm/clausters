@@ -392,9 +392,12 @@ mod tests {
         assert_eq!(take.lanes(&m).folded, 1);
         assert!(take.set("folded", &serde_json::json!([])));
         assert_eq!(take.lanes(&m).folded, 0);
-        assert!(take.set_lane_scroll(40.0));
+        assert!(take.set_lane_scroll(40.0, &clausters_gui_draw::metrics::Metrics::default()));
         assert_eq!(take.lanes(&m).scroll, 40.0);
-        assert!(!take.set_lane_scroll(40.2), "under half a pixel is no move");
+        assert!(
+            !take.set_lane_scroll(40.2, &clausters_gui_draw::metrics::Metrics::default()),
+            "under half a pixel is no move"
+        );
         let overlaid = element(
             r#"{"id":1,"type":"signal","view":"trace","buffer":7,"overlay":1,"folded":[1]}"#,
         );

@@ -1916,6 +1916,17 @@ pub enum Held<'a> {
     Option(&'a str),
 }
 
+/// **A stack of rows seen through a rectangle** ([`Element::stack_seen`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StackSeen {
+    /// The rectangle the rows are seen through.
+    pub body: Rect,
+    /// The rows' height, and how much of it the rectangle shows.
+    pub span: crate::host::scroll::Span,
+    /// How far down the rows it stands.
+    pub at: f32,
+}
+
 /// A leaf the renderer draws without knowing what it is.
 ///
 /// Object-safe and single-threaded on purpose (see the module docs).
@@ -1935,7 +1946,25 @@ pub trait Element: fmt::Debug {
     /// **Scrolls a stack of rows to `px`** from its top -- what a wheel over a
     /// stacked view taller than its body does, the reader's own state and no
     /// edit of anything. `false` for an element with no such stack.
-    fn set_lane_scroll(&mut self, _px: f32) -> bool {
+    fn set_lane_scroll(&mut self, _px: f32, _m: &Metrics) -> bool {
+        false
+    }
+
+    /// **The stack of rows [`set_lane_scroll`](Element::set_lane_scroll)
+    /// scrolls**, as the bar the host draws over it needs it: the rectangle
+    /// the rows are seen through, how tall they are against how much of them
+    /// that shows, and how far down they are seen, in the window's pixels.
+    /// `None`, the default, for an element with no such stack.
+    fn stack_seen(&self, _rect: Rect, _indent: f32, _m: &Metrics) -> Option<StackSeen> {
+        None
+    }
+
+    /// **Every row it stacks taller by `factor`**, or shorter: the vertical
+    /// zoom of an element whose vertical is its rows. `false`, the default,
+    /// for one whose vertical is a window over a value
+    /// ([`EditorProps::y_view`](super::EditorProps::y_view)), which the host
+    /// zooms itself.
+    fn zoom_rows(&mut self, _factor: f32, _m: &Metrics) -> bool {
         false
     }
 

@@ -44,6 +44,15 @@ pub enum Verb {
     ViewAll,
     /// Every navigable view that has a time selection zoomed to it.
     ViewSelection,
+    /// Every navigable view a step closer in time.
+    ZoomTimeIn,
+    /// ...and a step farther.
+    ZoomTimeOut,
+    /// Every view's vertical a step closer: its rows taller, or less of its
+    /// range seen.
+    ZoomHeightIn,
+    /// ...and a step farther.
+    ZoomHeightOut,
     /// Play what is under the pointer, or stop what is playing.
     Play,
     /// Switch the take monitor's loop.
@@ -77,9 +86,13 @@ pub enum Verb {
 
 impl Verb {
     /// Every host verb, with the name the table and the wire spell it with.
-    pub const ALL: [(Verb, &'static str); 17] = [
+    pub const ALL: [(Verb, &'static str); 21] = [
         (Verb::ViewAll, "view_all"),
         (Verb::ViewSelection, "view_selection"),
+        (Verb::ZoomTimeIn, "zoom_time_in"),
+        (Verb::ZoomTimeOut, "zoom_time_out"),
+        (Verb::ZoomHeightIn, "zoom_height_in"),
+        (Verb::ZoomHeightOut, "zoom_height_out"),
         (Verb::Play, "play"),
         (Verb::Loop, "loop"),
         (Verb::ToStart, "to_start"),

@@ -983,6 +983,11 @@ impl ScrollBar {
         })
     }
 
+    /// The most the view's offset goes to.
+    pub fn span(&self) -> f32 {
+        self.span
+    }
+
     fn along(&self, (x, y): (f64, f64)) -> f32 {
         if self.vertical { y as f32 } else { x as f32 }
     }

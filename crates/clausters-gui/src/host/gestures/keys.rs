@@ -30,7 +30,10 @@ use super::super::keymap::Verb;
 use super::super::status::Line;
 use super::super::widget::element::{Key, KeyInput, Mods, SampleBlock, refusal};
 use super::effects::{emit, emit_view, redraw_all, tell};
-use super::nav::{cursor_of, freq_nav_ids, hit, range_of, set_x_view, set_y_view, timeline_ids};
+use super::nav::{
+    cursor_of, freq_nav_ids, hit, range_of, set_x_view, set_y_view, timeline_ids, wheel_zoom,
+    zoom_group, zoom_timeline_y,
+};
 use super::{CALL_OFF, GestureCtx, GestureEffect, Gestures, element, focus};
 
 impl Gestures {
@@ -634,6 +637,10 @@ impl Gestures {
         match verb {
             Verb::ViewAll => Some(self.reset_timelines(host, ctx)),
             Verb::ViewSelection => Some(self.view_selections(host, ctx)),
+            Verb::ZoomTimeIn => Some(zoom_time(host, ctx, ZOOM_NOTCHES)),
+            Verb::ZoomTimeOut => Some(zoom_time(host, ctx, -ZOOM_NOTCHES)),
+            Verb::ZoomHeightIn => Some(zoom_height(host, ctx, ZOOM_NOTCHES)),
+            Verb::ZoomHeightOut => Some(zoom_height(host, ctx, -ZOOM_NOTCHES)),
             // **A multitrack is the window's, not the pointer's.** Its readers
             // are resident and follow the transport, so with no take to play
             // the window is told, and whoever edits the multitrack answers:
@@ -1106,6 +1113,74 @@ impl Gestures {
         out.push(GestureEffect::Redraw(def_id));
         out
     }
+}
+
+/// **How many notches of the wheel a zoom's verb is**: a step seen at once,
+/// about twice as close in time.
+const ZOOM_NOTCHES: f64 = 4.0;
+
+/// **Every navigable view `notches` closer in time**, one zoom a group: about
+/// the position cursor where the view shows it, which is where the work is,
+/// and about its middle otherwise. One that follows the playing cursor keeps
+/// it where it stands, as under the wheel.
+fn zoom_time(host: &mut Host, ctx: &GestureCtx, notches: f64) -> Vec<GestureEffect> {
+    let mut out = Vec::new();
+    let mut done = Vec::new();
+    let ids = host.window_def(ctx.def_id).map(timeline_ids);
+    for id in ids.unwrap_or_default() {
+        let Some(key) = host.timeline_key(id).filter(|key| !done.contains(key)) else {
+            continue;
+        };
+        done.push(key);
+        let anchor = host
+            .timelines()
+            .state(key)
+            .map(|state| (state.cursor - state.nav.start) / state.nav.len.max(1.0))
+            .filter(|at| (0.0..=1.0).contains(at))
+            .unwrap_or(0.5);
+        zoom_group(host, &mut out, ctx.def_id, id, wheel_zoom(notches), anchor);
+    }
+    out
+}
+
+/// **Every view's vertical `notches` closer**: the rows of one that stacks
+/// them taller ([`Element::zoom_rows`]), and the window over the range of any
+/// other about its middle, which is the zero of an amplitude. Of a pane's
+/// bodies, the one that rules its vertical.
+///
+/// [`Element::zoom_rows`]: crate::host::widget::Element::zoom_rows
+fn zoom_height(host: &mut Host, ctx: &GestureCtx, notches: f64) -> Vec<GestureEffect> {
+    /// The views under `widget` with a vertical of their own.
+    fn views(widget: &crate::host::widget::Widget, out: &mut Vec<i32>) {
+        let pane = matches!(widget.kind, crate::host::widget::WidgetKind::Pane { .. });
+        if widget.is_timeline() && widget.kind.as_element().is_some() {
+            out.extend(widget.id);
+        }
+        for (i, child) in widget.children.iter().enumerate() {
+            if !pane || crate::host::layers::child_rules_y(widget, i) {
+                views(child, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let def_id = ctx.def_id;
+    let mut ids = Vec::new();
+    if let Some(tree) = host.window_def(def_id) {
+        views(tree, &mut ids);
+    }
+    let m = *host.metrics_for(def_id);
+    for id in ids {
+        let rows = host
+            .window_def_mut(def_id)
+            .and_then(|tree| tree.find_mut(id))
+            .and_then(|w| w.kind.as_element_mut())
+            .is_some_and(|el| el.zoom_rows(crate::host::scroll::ROW_ZOOM.powf(notches as f32), &m));
+        if !rows {
+            zoom_timeline_y(host, &mut out, def_id, id, wheel_zoom(notches), 0.5);
+        }
+    }
+    out.push(GestureEffect::Redraw(def_id));
+    out
 }
 
 /// Which of the clipboard verbs a key asked for.

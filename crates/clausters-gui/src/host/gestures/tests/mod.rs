@@ -14,6 +14,7 @@ use crate::host::graphics::patch;
 use crate::host::graphics::piano;
 use clausters_gui_draw::metrics::Metrics;
 
+mod bars;
 mod bounds;
 mod carry;
 mod clicks;
@@ -37,6 +38,7 @@ mod status_bar;
 mod table;
 mod take;
 mod value_ruler;
+mod zoom;
 
 fn from() -> ClientId {
     ClientId::Udp(std::net::SocketAddr::from((

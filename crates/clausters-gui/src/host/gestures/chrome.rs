@@ -16,7 +16,7 @@ use super::super::chrome;
 use super::super::graphics::overview::Part;
 use super::super::pointer::Pointer;
 use super::effects::{emit, redraws};
-use super::nav::{scroll_view, set_scroll_view};
+use super::nav::{scroll_vertical, scroll_view, set_scroll_view};
 use super::{Drag, GestureCtx, GestureEffect, Gestures};
 use clausters_gui_draw::rect::Rect;
 
@@ -59,7 +59,7 @@ pub(super) struct Split {
     pub least: f32,
 }
 
-/// What a scroll-bar drag holds from its press: the plane, its area, and
+/// What a scroll-bar drag holds from its press: the widget, its area, and
 /// the bar with its thumb in hand, as every bar is held
 /// ([`ScrollBar::press`](crate::host::graphics::controls::ScrollBar::press)).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -169,18 +169,14 @@ pub(super) fn found_at(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<
     if overview.is_some() {
         return overview;
     }
-    if let Some((id, area, bar)) = chrome::bar_at(mine, &metrics, x, y) {
-        let start = scroll_view(host, ctx.def_id, id)
-            .map_or(0.0, |v| if bar.vertical { v.view_y } else { v.view_x });
-        if let Some((grip, _)) = bar.press((x, y), start as f32) {
-            return Some(Found::Bar(BarDrag {
-                id,
-                area,
-                bar,
-                grip,
-            }));
-        }
-        return None;
+    if let Some((id, chrome::Shown { bar, area, at })) = chrome::bar_at(mine, &metrics, x, y) {
+        let (grip, _) = bar.press((x, y), at)?;
+        return Some(Found::Bar(BarDrag {
+            id,
+            area,
+            bar,
+            grip,
+        }));
     }
     let d = chrome::divider_at(&placed, x, y, metrics.hit_slop).filter(|d| d.container >= from)?;
     let kids = chrome::flow_children(&placed, d.container);
@@ -434,10 +430,11 @@ impl Gestures {
         at: (f64, f64),
         out: &mut Vec<GestureEffect>,
     ) {
+        let to = f64::from(bar.bar.drag(bar.grip, at));
         let Some(view) = scroll_view(host, ctx.def_id, bar.id) else {
+            scroll_vertical(host, out, ctx.def_id, bar.id, bar.area, to);
             return;
         };
-        let to = f64::from(bar.bar.drag(bar.grip, at));
         let zoom = view.zoom(host.metrics_for(ctx.def_id));
         let next = if bar.bar.vertical {
             (view.view_x, to, zoom)

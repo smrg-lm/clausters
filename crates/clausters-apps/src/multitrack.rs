@@ -562,7 +562,11 @@ mod tests {
                 "to_end",
                 "loop",
                 "stop_at_end",
-                "snap"
+                "snap",
+                "zoom_time_out",
+                "zoom_time_in",
+                "zoom_height_out",
+                "zoom_height_in",
             ]
         );
         assert!(

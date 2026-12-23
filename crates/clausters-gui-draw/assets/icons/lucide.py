@@ -29,8 +29,10 @@ from pathlib import Path
 # edit tools (the roll's, which its pointer is drawn from too:
 # mouse-pointer-2, pencil, eraser, scissors, unfold-horizontal; the snap
 # switch, magnet; the audio editor's clipboard, scissors, copy,
-# clipboard-paste, trash; the file dialog's tools, folder-plus, pencil,
-# trash, upload, folder-up and download, and a tree's new file,
+# clipboard-paste, trash; the views' zoom, zoom-in and zoom-out over the
+# time, unfold-vertical and fold-vertical over the rows; the file dialog's
+# tools, folder-plus, pencil, trash, upload, folder-up and download, and a
+# tree's new file,
 # file-plus; its hidden files' switch, eye and
 # eye-off; the status bar's switch between light and dark, sun-moon; a
 # locked box's mark, lock).
@@ -39,12 +41,14 @@ SUBSET = [
     "audio-waveform",
     "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
     "circle", "clipboard-paste", "copy", "download", "ellipsis-vertical",
-    "eraser", "eye", "eye-off", "file-plus", "file-text", "folder", "folder-open", "folder-plus", "folder-up",
+    "eraser", "eye", "eye-off", "file-plus", "file-text",
+    "fold-vertical", "folder", "folder-open", "folder-plus", "folder-up",
     "grip-vertical", "house",
     "keyboard-music", "layers", "list-video", "lock", "magnet", "menu", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
     "refresh-cw", "repeat", "rotate-ccw", "scissors", "search", "skip-back",
-    "skip-forward", "square", "sun-moon", "trash", "unfold-horizontal", "upload", "x",
+    "skip-forward", "square", "sun-moon", "trash", "unfold-horizontal", "unfold-vertical",
+    "upload", "x", "zoom-in", "zoom-out",
 ]
 
 TOKEN = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?")

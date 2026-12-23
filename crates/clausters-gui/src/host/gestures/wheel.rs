@@ -164,6 +164,21 @@ impl Gestures {
         {
             return out;
         }
+        // **Over the bar of a view the wheel scrolls what the bar does**, a
+        // tenth of what is seen a notch, up for up
+        let bar = host
+            .layout_window(def_id, ctx.fb_w, ctx.fb_h)
+            .and_then(|placed| {
+                let from = crate::host::chrome::modal_start(&placed).unwrap_or(0);
+                let metrics = host.metrics_for(def_id);
+                crate::host::chrome::bar_at(&placed[from..], metrics, cx, cy)
+            })
+            .filter(|(id, _)| scroll_view(host, def_id, *id).is_none());
+        if let Some((id, shown)) = bar {
+            let to = (shown.at - steps as f32 * shown.area.h * 0.1).clamp(0.0, shown.bar.span());
+            scroll_vertical(host, &mut out, def_id, id, shown.area, f64::from(to));
+            return out;
+        }
         // **Over an overview the wheel is its view's**: it zooms about the
         // middle of the window, and Shift scrolls it, as over the view.
         let over = host
@@ -178,7 +193,7 @@ impl Gestures {
             } else {
                 let strip = over.strip;
                 let middle = f64::from(strip.x + strip.w * 0.5);
-                let factor = 0.85f64.powf(steps);
+                let factor = wheel_zoom(steps);
                 zoom_timeline(host, &mut out, def_id, view, strip, middle, factor);
             }
             return out;
@@ -192,7 +207,7 @@ impl Gestures {
         // Over its decibel strip the wheel zooms the decibels instead, as over
         // a trace's value strip, holding the level under the cursor.
         if let Some(axis) = freq_axis(host, ctx, &found) {
-            let factor = 0.85f64.powf(steps);
+            let factor = wheel_zoom(steps);
             if axis.db_strip.is_some_and(|s| s.contains(cx, cy)) {
                 let anchor = db_anchor(&axis, cy);
                 zoom_timeline_y(host, &mut out, def_id, found.id, factor, anchor);
@@ -243,7 +258,7 @@ impl Gestures {
         // chain: over the vertical strip it zooms the display window, anywhere
         // else the shared time axis, both anchored at the cursor.
         if let Some((tid, axis)) = interact::time_of(&chain) {
-            let factor = 0.85f64.powf(steps);
+            let factor = wheel_zoom(steps);
             match axis.y.filter(|y| y.strip.contains(cx, cy)) {
                 // The vertical anchor depends on what the axis *measures*, and
                 // the widget is what knows ([`WidgetKind::centres_y_zoom`]):
@@ -267,14 +282,7 @@ impl Gestures {
                     let h = y.body_h as f32;
                     let to = (y.lanes.clamped(rows, h) - steps as f32 * y.lanes.min)
                         .clamp(0.0, y.lanes.overflow(rows, h));
-                    if host
-                        .window_def_mut(def_id)
-                        .and_then(|t| t.find_mut(tid))
-                        .and_then(|w| w.kind.as_element_mut())
-                        .is_some_and(|el| el.set_lane_scroll(to))
-                    {
-                        out.push(GestureEffect::Redraw(def_id));
-                    }
+                    set_lanes(host, &mut out, def_id, tid, to);
                 }
                 Some(y) => {
                     let anchor = if kind.centres_y_zoom() {
@@ -310,7 +318,7 @@ impl Gestures {
         if let Some((id, area, view)) = interact::plane_of(&chain) {
             let zoom = view.zoom(host.metrics_for(def_id));
             let next = if view.zoom_enabled && (!view.zoom_ctrl || ctx.ctrl) {
-                let factor = 0.85f64.powf(-steps); // wheel up zooms in
+                let factor = wheel_zoom(-steps); // wheel up zooms in
                 scroll::zoom_at((view.view_x, view.view_y, zoom), area, (cx, cy), factor)
             } else {
                 // Shift turns the wheel sideways where the plane scrolls
@@ -368,7 +376,7 @@ impl Gestures {
             return out;
         }
         if let Some(sole) = sole(host) {
-            let factor = 0.85f64.powf(steps);
+            let factor = wheel_zoom(steps);
             zoom_timeline(host, &mut out, def_id, sole.id, sole.axis.body, cx, factor);
         }
         out

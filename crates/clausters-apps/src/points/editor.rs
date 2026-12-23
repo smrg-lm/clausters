@@ -169,7 +169,10 @@ impl PointsEditor {
                     "play" | "pause" | "stop" | "loop" | "to_start" | "to_end" => {
                         state.refuse_absent("a curve does not play here");
                     }
-                    "view_all" => state.refuse_absent("a curve's window shows all of it"),
+                    "view_all" | "zoom_time_in" | "zoom_time_out" | "zoom_height_in"
+                    | "zoom_height_out" => {
+                        state.refuse_absent("a curve's window shows all of it");
+                    }
                     "copy" | "cut" | "paste" | "delete" | "select_all" => {
                         state.refuse_absent(
                             "a curve's points are drawn by hand: they have no clipboard",

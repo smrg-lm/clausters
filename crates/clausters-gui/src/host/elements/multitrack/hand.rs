@@ -1093,7 +1093,7 @@ impl Multitrack {
             return None;
         }
         // Up zooms in, which is the direction every other zoom here takes.
-        let factor = 1.1f32.powf(steps as f32);
+        let factor = crate::host::scroll::ROW_ZOOM.powf(steps as f32);
         // **The rows' wheel is the headers'** *(asked by the user
         // 2026-12-10 and 2026-12-12)*: the headers are a vertical strip, the
         // one place a hand looks for the tracks' scroll and their heights.
