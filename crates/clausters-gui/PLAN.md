@@ -1134,6 +1134,10 @@ Whatever symbols the model itself needs owe their rows either way
   at its page breaks, and changes rhythms by hand -- so a stored page break
   is now laid out as a page turn whoever chose it, and the beams that stop suiting an edited
   rhythm are what a hand meets first. The decision is the same.)*
+  *(2026-12-23, decided with the user for the beams: a file does not tell a
+  beam an engraver chose from one a writer chose, and what is written is what
+  is read. The breaks are what is left to decide. See "The page writes no
+  beams", under "Found by use".)*
 
 - ✅ **N8 — Which element admits which edit**. *(Closed 2026-10-05 as
   `X5.0`, the score editor's first step, in `crates/clausters-apps/PLAN.md`:
@@ -1595,16 +1599,15 @@ finished work, where a pending item reads as done.
   (`value_range`, in `src/host/elements/multitrack/hand.rs:1136`, 1159 and
   1178, and `mod.rs:843`), which the ruler's range never sets; `hand.rs:1126`
   gives Delete to the track held before any thought of a range; and
-  `take_span_key` (`src/host/gestures/keys.rs:674`) sends the key to the
-  ruler, which the application does not listen to for it. A design error. The
-  test that covers it, `with_no_box_held_the_verbs_ask_for_the_area`, sets the
-  old area by hand. Missing tests: `src/host/gestures/tests/multitrack.rs`, a
-  range swept on the ruler with a track held, then each verb by the key, over
-  the ruler and over the tracks, and by the range's menu, reaches the owner as
-  the range's. **The question:** what the Delete key removes with both a range
-  and a track held. The manual says each in a different place. The range, and
-  the key does what the menu that shows it does; or the track, and the two
-  differ.
+  `take_span_key` (`src/host/gestures/keys.rs:674`) sends the key to the ruler,
+  which the application does not listen to for it. A design error. The test
+  that covers it, `with_no_box_held_the_verbs_ask_for_the_area`, sets the old
+  area by hand. Missing tests: `src/host/gestures/tests/multitrack.rs`, a range
+  swept on the ruler with a track held, then each verb by the key, over the
+  ruler and over the tracks, and by the range's menu, reaches the owner as the
+  range's. **Decided with the user, 2026-12-23:** the range. With one swept,
+  the Delete key, Copy and Cut act on it, as its menu does, whatever track is
+  held, and the manual says it in one place.
 
 - ⬜ **Several files chosen in a dialog, and only the last one is opened**
   *(2026-12-23, exploring the applications without a screen)*. Files chosen
@@ -1691,10 +1694,10 @@ finished work, where a pending item reads as done.
   and nothing is reported.
 
 - ⬜ **The status line keeps a refusal, or another command's name, after an
-  edit** *(2026-12-23, exploring the applications without a screen)*. Delete
-  on a box and Track > Add Track leave the line of the command before them,
-  though `docs/gui-protocol.md` ("The status bar") gives a verb its label, and
-  a refusal in red stays over the edits that succeed after it. Steps (scene
+  edit** *(2026-12-23, exploring the applications without a screen)*. Delete on
+  a box and Track > Add Track leave the line of the command before them, though
+  `docs/gui-protocol.md` ("The status bar") gives a verb its label, and a
+  refusal in red stays over the edits that succeed after it. Steps (scene
   `multitrack`): `click 610 215`, `key m`, `key Delete`; and `key v ctrl`,
   `click 610 215`, `key c ctrl`, `click 720 124`, `key v ctrl`. Cause:
   `Line::of_event` (`src/host/status.rs:169`) names only what arrives as a
@@ -1702,9 +1705,8 @@ finished work, where a pending item reads as done.
   programming error for the two verbs and a design error for the refusal.
   Missing tests: `src/host/gestures/tests/status_bar.rs`, Delete and Add Track
   write their labels, and a paste that lands after one refused leaves no
-  refusal. **The question:** whether every edit writes its line, as the
-  manual's "the last thing done" says, or an edit with no line of its own only
-  takes away a refusal.
+  refusal. **Decided with the user, 2026-12-23:** every edit writes its line,
+  as the manual says, and so replaces a refusal.
 
 - ⬜ **Remove the Point is offered on a curve that cannot lose one**
   *(2026-12-23, exploring the applications without a screen)*. On a curve of
@@ -1724,25 +1726,37 @@ finished work, where a pending item reads as done.
   `drag 331 124 442 124 shift`, `context 380 440`. Cause: `item_at`
   (`src/host/elements/multitrack/context.rs:107`) asks `track_at`, which
   answers only for a track's own row. Missing test:
-  `src/host/elements/multitrack/tests.rs`, the menu there, as decided. **The
-  question:** the manual says both that inside the range the menu is the
-  range's and that over a curve's row it starts with that curve. The range
-  everywhere, one rule, and the curve's menu asks for the range to be let go;
-  or the row keeps its menu, the manual says so, and opening it still holds
-  nothing.
+  `src/host/elements/multitrack/tests.rs`, the menu over the row and over a
+  point of it, inside the range. **Decided with the user, 2026-12-23:** over
+  the row the menu is the range's, as everywhere inside it; over a control
+  point of the curve it is the curve's, which starts with Remove the Point. The
+  manual says both.
 
-- ⬜ **The page writes no beams** *(2026-12-23, exploring the applications
-  without a screen)*. Two eighths in a beat, or four sixteenths, are written
-  with a flag each, on every page. Steps (scene `notes`): `window 1049789`,
+- ⬜ **The page writes no beams** *(2026-12-23, exploring the applications without
+  a screen)*. Two eighths in a beat, or four sixteenths, are written with a
+  flag each, on every page. Steps (scene `notes`): `window 1049789`,
   `click 497 183`, `key n`, `key 4`, `key c`, `key d`. Cause: the emitter
   (`crates/clausters-notation/src/mei.rs:445`) writes the beams somebody chose
   and leaves the others to the engraver, which draws none for a document that
-  states none. A design error, and not `N7`, which is about the beams of a
-  foreign file. Missing test: `clausters-notation`, two eighths of one beat
-  are emitted under one beam and none crosses a beat. **The question:** how
-  notes are grouped (by beat, by the meter), and whether an automatic beam is
-  told apart from a chosen one when the document is read again, which is where
-  it meets `N7`.
+  states none. A design error: laying out the beams is left to the engraver,
+  and it is the application's. **Decided with the user, 2026-12-23:** the
+  grouping is what the application does by default as notes are entered, and
+  its result is written in the document like any other; an edit changes what is
+  written, and the file says nothing of who wrote a beam. So a hand may break a
+  beam, join one or write a passage with every note loose, as is common in
+  classical vocal music, and the file has that. Beams are notation's alone: a
+  sequence of events and a MIDI one hold none, and a conversion to notation
+  groups what it writes by the default, once. The default is a setting, the
+  lengths of the groups of a measure in order: quarters or halves where the
+  meter divides evenly, 3 and 2 eighths or 2 and 3 in a 5/8, and whatever else
+  is asked, since a meter does not settle its groups. The emitter goes on
+  writing only the beams the document holds. Missing tests: a sequence of
+  events converted to notation has its beams; notes entered in a 4/4 by
+  quarters and by halves, and in a 5/8 as 3 and 2 and as 2 and 3, are beamed so
+  in the document; a beam broken by hand is still broken after a save and a
+  reading. **To design:** which groups each meter starts with and where the
+  setting is kept; and what an edit of a rhythm does to the beams already
+  written there.
 
 - ⬜ **A panel resized by hand grows each time another is hidden**
   *(2026-12-23, exploring the applications without a screen)*. In the audio
@@ -1799,13 +1813,23 @@ finished work, where a pending item reads as done.
   places for one value. Missing test: `src/host/elements/notes/tests.rs`, the
   labels of a lane stand at the heights its values are drawn at.
 
-- ⬜ **Two behaviors no document settles** *(2026-12-23, exploring the
-  applications without a screen)*. Neither is counted as a fault. After a
-  click in the audio editor's list of files, the letter keys (S, B, L) do
-  nothing until the take is clicked, since a table with the keyboard takes
-  every letter as a name being typed (`src/host/elements/table.rs:473`). And a
-  note moved by Ctrl+Up out of the roll's visible pitches is not followed, nor
-  is it said where it went (`src/host/elements/notes.rs:1917`). **The
-  question:** whether that list takes no typed names, lets through the letters
-  that match none, or keeps them and the manual says so; and whether the roll
-  scrolls to the note, or says on the status line that it is out of sight.
+- ⬜ **A note moved out of the roll's visible pitches is not followed**
+  *(2026-12-23, exploring the applications without a screen)*. A note moved by
+  Ctrl+Up past the top of the view goes out of sight, and nothing says where it
+  went. Cause: the move (`src/host/elements/notes.rs:1917`) leaves the view
+  where it is. A design error: no document said what the view does. Missing
+  test: the notes element's, a selection moved past either end of the visible
+  pitches is in view afterwards. **Decided with the user, 2026-12-23:** the
+  roll follows the note.
+
+- ⬜ **The letter keys do nothing after a click in the list of files**
+  *(2026-12-23, exploring the applications without a screen)*. No document said
+  what a letter does there. In the audio editor, after a click in the list, W,
+  S, B (the views) and L (the loop) do nothing until the take is clicked: a table with the keyboard takes every letter as a name being typed,
+  also one that no row starts with (`src/host/elements/table.rs:473`).
+  **Decided with the user, 2026-12-23:** the list of files takes no typed
+  names, so the letters are the window's shortcuts there too; the arrows, Home,
+  End and Enter stay the list's. The table's other lists keep the search.
+  Missing test: the table's, one that takes no typed names leaves a letter
+  unanswered; and the audio editor's, S after a click in the list shows the
+  spectrogram.

@@ -4106,10 +4106,9 @@ finished work, where a pending item reads as done.
   `src/multitrack/editor/region_verbs.rs:270` repeats the boxes held and
   nothing holds the new ones. A design error: no document says what is held
   afterwards. Missing test: the region verbs' tests, two duplicates of one box
-  give three boxes at three starts. **The question:** whether the copy is held
-  after a duplicate, so that a second one follows on and the next verb acts on
-  the copy, or the original stays held and a duplicate lands after the last
-  copy.
+  give three boxes at three starts. **Decided with the user, 2026-12-23:** the
+  copy is what is held after a duplicate, so a second one follows on from it
+  and the next verb acts on the copy.
 
 - ⬜ **A successful edit says it was refused** *(2026-12-23, exploring the
   applications without a screen)*. "refused: the data changed since this edit"
@@ -4157,8 +4156,8 @@ finished work, where a pending item reads as done.
   exploring the applications without a screen)*. The same notes are written in
   two ways: a note a quarter of a beat late, on a page read in eighths, moves
   on the page when an unrelated note is edited on the roll after a sixteenth
-  was typed in another bar, and undoing that edit does not bring the page
-  back. Steps (scene `notes`): `window 1049576`, `drag 320 260 370 260`,
+  was typed in another bar, and undoing that edit does not bring the page back.
+  Steps (scene `notes`): `window 1049576`, `drag 320 260 370 260`,
   `window 1049789`, `click 497 183`, `key n`, `key 3`, `key c`,
   `window 1049576`, `click 720 172`, `key Down`, `key z ctrl`. Cause: a value
   stated in one bar refines the grid of the other beats of its staff (`grids`,
@@ -4166,11 +4165,10 @@ finished work, where a pending item reads as done.
   `written_back` (`src/score/editor.rs:564`) keeps the page it edited instead
   of reading it again. A design error, against `docs/app-behavior.md` ("the
   page after the edit is the page read again"). Missing test:
-  `read_again_is_the_same` (`src/score/editor/tests.rs`) over a sequence with
-  a note off the page's grid. **The question:** whether the page is read again
-  after each edit of its own, always right while other bars may change as one
-  types, or a stated value refines only its own beat, so bars stay still and
-  that note keeps its coarse place.
+  `read_again_is_the_same` (`src/score/editor/tests.rs`) over a sequence with a
+  note off the page's grid. **Decided with the user, 2026-12-23:** the page is
+  read again after each edit of its own, as `docs/app-behavior.md` says; that
+  other bars may be written differently as one types is accepted.
 
 - ⬜ **Insert After refuses the rest that completes a bar** *(2026-12-23,
   exploring the applications without a screen)*. With the rest that fills a
@@ -4204,12 +4202,27 @@ finished work, where a pending item reads as done.
   programming error. Missing test: the host's actions tests, Paste is disabled
   in a multitrack while the clipboard is empty or holds something else.
 
-- ⬜ **Reverse with nothing selected: the manual and the program disagree**
-  *(2026-12-23, exploring the applications without a screen)*.
-  `crates/clausters-editor/docs/audio.md` says that Process > Reverse reverses
-  the whole take when nothing is selected; the program disables it
-  (`src/audio/editor/actions.rs`, about 125) and refuses it
-  (`src/audio/editor/gestures.rs:571`). Steps (scene `audio`): `click 245 16`.
-  A programming error in one of the two. Missing test:
-  `src/audio/editor/tests.rs`, Reverse with no selection does what is decided.
-  **The question:** which of the two is right.
+- ⬜ **A process acts on the whole take when nothing is selected** *(2026-12-23,
+  exploring the applications without a screen)*.
+  `crates/clausters-editor/docs/audio.md` says so of Process > Reverse, which
+  the program disables and refuses (`src/audio/editor/actions.rs`, about 115,
+  and `src/audio/editor/gestures.rs:571`); Process > Apply processes does it,
+  by the manual and by the code (`process`, `src/audio/editor/process.rs`).
+  Steps (scene `audio`): `click 245 16`. **Decided with the user, 2026-12-23:**
+  no process is applied to what was not selected; for the whole take, it is
+  selected first. So Reverse is right and its sentence in the manual is wrong,
+  and Apply processes is a design error: it is disabled with nothing selected,
+  as Reverse is, and a script's `process()` is refused the same way, in both
+  clients. Their chapters (`audio.md`, `audio-script.md`) change with it. The
+  gain curve is read as not being one of these, since it is drawn over the
+  whole take and changes nothing where it is at unity. Missing tests:
+  `src/audio/editor/tests.rs`, Reverse and Apply processes with no selection
+  are disabled, and refused to a script.
+
+- ⬜ **A double click on the take does not select all of it** *(2026-12-23, asked
+  for by the user)*. Edit > Select all is the only way, and a process needs a
+  selection. A double click on the waveform or on the spectrogram selects the
+  whole take, across every channel, by the verb the menu calls (`select_all`);
+  one on a marker's tag goes on opening its card. The gestures' table of
+  `crates/clausters-editor/docs/audio.md` gains its row. Missing test: a double
+  click over the take in each view leaves the selection that Select all leaves.

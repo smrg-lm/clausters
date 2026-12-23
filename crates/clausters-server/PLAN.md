@@ -1230,17 +1230,17 @@ finished work, where a pending item reads as done.
   A port that has not passed these ships no workers by default, and
   `--workers` is the opt-in.
 
-- ⬜ **A 16-bit file saved again is not the file that was opened**
-  *(2026-12-23, exploring the applications without a screen)*. With no edit
-  made, every sample at half of full scale or above comes back one step nearer
-  to zero, and it adds up: three rounds of opening and saving take three
-  steps. It is not heard, and it is in the reader's file. Steps (scene
-  `audio`): Save As, and compare the two files. Cause:
-  `crates/clausters-core/src/formats/pcm.rs` reads by 1/32768 (`decode`, 117)
-  and writes by 32767 (`quantize`, 899); 24 bits is written the same way. A
-  design error, two halves of one codec with two scales, which two tests of
-  `tests/buffers.rs` hold as it is. Missing test: `pcm.rs`, every 16-bit value
-  decoded and encoded is itself. **The question:** writing by 32768, with +1.0
-  clamped to 32767, gives back an untouched file exactly and changes what the
-  server and the page write; keeping 32767 lowers the loud samples at each
-  save.
+- ⬜ **A 16-bit file saved again is not the file that was opened** *(2026-12-23,
+  exploring the applications without a screen)*. With no edit made, every
+  sample at half of full scale or above comes back one step nearer to zero, and
+  it adds up: three rounds of opening and saving take three steps. It is not
+  heard, and it is in the reader's file. Steps (scene `audio`): Save As, and
+  compare the two files. Cause: `crates/clausters-core/src/formats/pcm.rs`
+  reads by 1/32768 (`decode`, 117) and writes by 32767 (`quantize`, 899); 24
+  bits is written the same way. A design error, two halves of one codec with
+  two scales, which two tests of `tests/buffers.rs` hold as it is. Missing
+  test: `pcm.rs`, every 16-bit value decoded and encoded is itself. **Decided
+  with the user, 2026-12-23:** the integer depths are written by the scale they
+  are read with (32768 at 16 bits), and +1.0 is clamped to the largest value.
+  An untouched file comes back exactly; what the server and the page write
+  changes with it, and so do the two tests.
