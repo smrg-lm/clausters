@@ -7187,3 +7187,20 @@ spectrogram's settings or a roll's display were remade in each window.
   step. Tested in `src/audio/editor/tests.rs` and, through the host's
   application, with a marker put down, undone, redone, undone and another put
   down.
+
+- ✅ **Ctrl+D twice puts the second copy under the first** *(2026-12-23,
+  exploring the applications without a screen)*. The original stays selected,
+  so the second copy lands exactly on the first and only shows when one is
+  dragged away. Steps (scene `multitrack_new`, with one sound imported):
+  `click 268 210`, `key d ctrl`, `key d ctrl`. Cause:
+  `src/multitrack/editor/region_verbs.rs:270` repeats the boxes held and
+  nothing holds the new ones. A design error: no document says what is held
+  afterwards. Missing test: the region verbs' tests, two duplicates of one box
+  give three boxes at three starts. **Decided with the user, 2026-12-23:** the
+  copy is what is held after a duplicate, so a second one follows on from it
+  and the next verb acts on the copy.
+  **Fixed 2026-12-23:** `regions::repeat` and `fill` answer the copies they
+  made, and the window holds them after a duplicate, a repeat or a fill, and is
+  told. A script that names its regions leaves the hand's hold as it is. Tested
+  in `src/multitrack/editor/tests.rs`, two duplicates of one box are three
+  boxes at three starts.

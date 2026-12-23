@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **Ctrl+D twice puts the second copy under the first**
-  *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **Undoing a paste leaves the track's width changed and the multitrack
   unsaved** *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **Cut cuts nothing in the multitrack or on the page**

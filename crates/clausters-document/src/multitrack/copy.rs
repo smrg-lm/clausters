@@ -210,6 +210,8 @@ pub struct Landing {
 pub struct Pasted {
     /// The edits.
     pub intents: Vec<MultitrackIntent>,
+    /// The regions pasted, by the identities they were given.
+    pub regions: Vec<NodeId>,
     /// Each curve row that landed nowhere: a curve row is written onto the
     /// curve of the same port and never onto another.
     pub dropped: Vec<String>,
@@ -332,6 +334,7 @@ pub fn paste(
     // **the copies of a group are a group of their own**, and a copy is
     // independent of what it copies: linking is asked for (`regions::link`)
     let mut groups = super::regions::Groups::new(multitrack);
+    let mut regions = Vec::new();
     for row in rows {
         let Some(lane) = after.tracks[onto + row.track].active_take_lane_mut() else {
             return Err("a track to paste on has no take lane".into());
@@ -345,6 +348,7 @@ pub fn paste(
                 }
             }
             pasted.id = mint.next();
+            regions.push(pasted.id);
             for curve in &mut pasted.automation {
                 curve.id = mint.next();
             }
@@ -373,6 +377,7 @@ pub fn paste(
     };
     Ok(Pasted {
         intents: area::settle(multitrack, placed, &settled),
+        regions,
         dropped,
     })
 }

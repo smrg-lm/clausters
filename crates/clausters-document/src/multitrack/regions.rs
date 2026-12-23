@@ -39,6 +39,16 @@ use crate::{NodeId, SourceId, SourceRef};
 /// What a verb answers: the edits that make it, or why it cannot be done.
 pub type Edits = Result<Vec<MultitrackIntent>, String>;
 
+/// **What a verb that copies regions answers**: the edits, and the copies
+/// they make, by their new identities.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Copies {
+    /// The edits.
+    pub intents: Vec<MultitrackIntent>,
+    /// The copies, in the order they were made.
+    pub regions: Vec<NodeId>,
+}
+
 /// **Numbers past every one a multitrack's regions use** for a relation, a
 /// region group or a set of linked copies, handed out in order.
 pub struct Groups {
@@ -285,9 +295,9 @@ pub fn repeat(
     times: usize,
     linked_copies: bool,
     policies: &Policies,
-) -> Edits {
+) -> Result<Copies, String> {
     let all = reach(multitrack, ids, Held::Rest, false)?;
-    repeated(multitrack, &all, times, linked_copies, policies).map(|(intents, _)| intents)
+    repeated(multitrack, &all, times, linked_copies, policies).map(|(copies, _)| copies)
 }
 
 /// [`repeat`], answering too what it made of the multitrack.
@@ -297,7 +307,7 @@ fn repeated(
     times: usize,
     linked_copies: bool,
     policies: &Policies,
-) -> Result<(Vec<MultitrackIntent>, Multitrack), String> {
+) -> Result<(Copies, Multitrack), String> {
     let (start, end) =
         span(multitrack, ids).ok_or("none of these is a region of the multitrack")?;
     let length = end - start;
@@ -306,7 +316,7 @@ fn repeated(
     }
     let copied = super::copy::copy(multitrack, ids, "", &|_| None, policies.follows)
         .ok_or("none of these is a region of the multitrack")?;
-    let mut out = Vec::new();
+    let mut out = Copies::default();
     let mut work = multitrack.clone();
     for k in 1..=times {
         let landing = super::copy::Landing {
@@ -322,7 +332,8 @@ fn repeated(
                 &crate::intent::Rules::none(),
             );
         }
-        out.extend(pasted.intents);
+        out.intents.extend(pasted.intents);
+        out.regions.extend(pasted.regions);
     }
     if linked_copies {
         let before = work.clone();
@@ -354,14 +365,19 @@ fn repeated(
                 }
             }
         }
-        out.extend(area::stated(&before, &work));
+        out.intents.extend(area::stated(&before, &work));
     }
     Ok((out, work))
 }
 
 /// **The regions copied one after the other until `until`**, the last copy
 /// cut where the range ends.
-pub fn fill(multitrack: &Multitrack, ids: &[NodeId], until: Second, policies: &Policies) -> Edits {
+pub fn fill(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+    until: Second,
+    policies: &Policies,
+) -> Result<Copies, String> {
     let all = reach(multitrack, ids, Held::Rest, false)?;
     let (start, end) =
         span(multitrack, &all).ok_or("none of these is a region of the multitrack")?;
@@ -387,7 +403,7 @@ pub fn fill(multitrack: &Multitrack, ids: &[NodeId], until: Second, policies: &P
             r.length = until - r.position;
         }
     }
-    out.extend(area::stated(&work, &cut));
+    out.intents.extend(area::stated(&work, &cut));
     Ok(out)
 }
 

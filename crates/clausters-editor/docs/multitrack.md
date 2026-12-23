@@ -175,7 +175,8 @@ a box. A verb that finds nothing to change says so in the status bar.
   time reference, counted from a timeline that starts at midnight.
 - **Duplicate** (`Ctrl+D`) puts a copy right after the boxes; **Repeat...**
   asks how many copies, and whether they are linked to the boxes; **Fill the
-  range** repeats them up to the end of the time range.
+  range** repeats them up to the end of the time range. The copies are what is
+  selected afterwards, so a second `Ctrl+D` goes on from the first.
 - **Mute or unmute** (`M`).
 - **Lock** holds a box's position, its length, or everything: a locked box
   shows a padlock before its name, refuses what would change what it holds,

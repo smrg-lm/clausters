@@ -206,7 +206,15 @@ impl MultitrackEditor {
             Some(named) => named.iter().copied().map(NodeId).collect(),
             None => self.held.clone(),
         };
-        let done = self.region_edits(tag, &ids, args);
+        // the copies a verb makes, which are what the hand holds after it
+        let mut copies = Vec::new();
+        let done = match self.copies(tag, &ids, args) {
+            Some(made) => made.map(|(made, label)| {
+                copies = made.regions;
+                (made.intents, label)
+            }),
+            None => self.region_edits(tag, &ids, args),
+        };
         Some(match done {
             // **a verb that changes nothing says so**, as a refusal does: a
             // menu entry that silently does nothing reads as broken
@@ -218,13 +226,43 @@ impl MultitrackEditor {
                     .iter()
                     .map(|i| serde_json::to_value(i).unwrap_or_default())
                     .collect();
-                let answer = self.edited(payloads, label.into(), out);
+                let (reason, mut corrections) = self.edited(payloads, label.into(), out);
                 if tag == "ungroup" {
                     self.ungrouped = ids;
                 }
-                answer
+                // a script that names its regions leaves the hand's hold as
+                // it is
+                if reason.is_none() && args.regions.is_none() && !copies.is_empty() {
+                    corrections.extend(self.hold_boxes(copies));
+                }
+                (reason, corrections)
             }
             Err(why) => (Some(why), self.resync(widget)),
+        })
+    }
+
+    /// **The verbs that copy the boxes held**, and the words the entry of each
+    /// has: `None` for a verb that copies none.
+    fn copies(
+        &self,
+        tag: &str,
+        ids: &[NodeId],
+        args: &Args,
+    ) -> Option<Result<(regions::Copies, &'static str), String>> {
+        let multitrack = self.multitrack();
+        let m = &*multitrack;
+        let repeat = |times, linked| regions::repeat(m, ids, times, linked, &self.policies);
+        Some(match tag {
+            "duplicate" => repeat(1, false).map(|made| (made, "duplicate")),
+            "repeat" => {
+                repeat(args.times.unwrap_or(1).max(1), args.linked).map(|made| (made, "repeat"))
+            }
+            "fill" => match self.range {
+                Some((_, end)) => regions::fill(m, ids, Second(end), &self.policies)
+                    .map(|made| (made, "fill the range")),
+                None => Err("no time range is selected to fill".into()),
+            },
+            _ => return None,
         })
     }
 
@@ -265,21 +303,6 @@ impl MultitrackEditor {
                 (
                     regions::spot_stamped(m, ids, &stamp, &policies)?,
                     "spot to the original time",
-                )
-            }
-            "duplicate" => (regions::repeat(m, ids, 1, false, &policies)?, "duplicate"),
-            "repeat" => {
-                let times = args.times.unwrap_or(1).max(1);
-                (
-                    regions::repeat(m, ids, times, args.linked, &policies)?,
-                    "repeat",
-                )
-            }
-            "fill" => {
-                let (_, end) = self.range.ok_or("no time range is selected to fill")?;
-                (
-                    regions::fill(m, ids, Second(end), &policies)?,
-                    "fill the range",
                 )
             }
             "mute_regions" => (regions::mute(m, ids, None)?, "mute"),

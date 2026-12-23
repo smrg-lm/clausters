@@ -4132,18 +4132,6 @@ finished work, where a pending item reads as done.
   `crates/clausters-app-engine/tests/multitrack.rs`, that paste and its undo
   leave the multitrack equal to the one opened and unmodified.
 
-- ⬜ **Ctrl+D twice puts the second copy under the first** *(2026-12-23,
-  exploring the applications without a screen)*. The original stays selected,
-  so the second copy lands exactly on the first and only shows when one is
-  dragged away. Steps (scene `multitrack_new`, with one sound imported):
-  `click 268 210`, `key d ctrl`, `key d ctrl`. Cause:
-  `src/multitrack/editor/region_verbs.rs:270` repeats the boxes held and
-  nothing holds the new ones. A design error: no document says what is held
-  afterwards. Missing test: the region verbs' tests, two duplicates of one box
-  give three boxes at three starts. **Decided with the user, 2026-12-23:** the
-  copy is what is held after a duplicate, so a second one follows on from it
-  and the next verb acts on the copy.
-
 - ⬜ **A successful edit says it was refused** *(2026-12-23, exploring the
   applications without a screen)*. "refused: the data changed since this edit"
   stands in red after an act that worked, in two cases. A sound imported into

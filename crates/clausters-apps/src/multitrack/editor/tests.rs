@@ -1684,6 +1684,45 @@ fn a_verb_with_nothing_held_is_refused() {
     assert!(refused(&ed).is_empty());
 }
 
+/// **The copy is what is held after a duplicate**, and the window is told:
+/// a second one follows on from it, so two of one box are three boxes at
+/// three starts. Regions a script names leave the hold as it is.
+#[test]
+fn a_duplicate_holds_its_copy_and_a_second_one_follows_it() {
+    let mut ed = editor();
+    let starts = |ed: &MultitrackEditor| {
+        let mt = ed.multitrack();
+        let mut at: Vec<f64> = mt.tracks[0].take_lanes[0]
+            .regions
+            .iter()
+            .map(|r| r.position.0)
+            .collect();
+        at.sort_by(f64::total_cmp);
+        at
+    };
+    let held = |out: &Outcome| {
+        let told = serde_json::to_value(&out.answer).unwrap().to_string();
+        told.contains("\"selected\"")
+    };
+    ed.multitrack().tracks[0].take_lanes[0]
+        .regions
+        .retain(|r| r.id == NodeId(13));
+    let (first, length) = {
+        let mt = ed.multitrack();
+        let r = &mt.tracks[0].take_lanes[0].regions[0];
+        (r.position.0, r.length.0)
+    };
+    ed.held = vec![NodeId(13)];
+    for seq in 1..=2 {
+        let before = ed.held.clone();
+        let out = ed.event(&event(39, seq, seq, "duplicate", vec![]), seq);
+        assert!(out.record.is_some() && held(&out), "{:?}", out.answer);
+        assert_eq!(ed.held.len(), 1);
+        assert_ne!(ed.held, before, "the copy is held");
+    }
+    assert_eq!(starts(&ed), [first, first + length, first + 2.0 * length]);
+}
+
 /// **A file closed takes with it what the window showed of its own**: the
 /// cursor at the start, no range and nothing held, and the window told.
 #[test]

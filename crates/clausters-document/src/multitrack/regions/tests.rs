@@ -191,12 +191,18 @@ fn a_snap_point_follows_its_material() {
 #[test]
 fn a_repeat_lays_copies_end_to_end_and_links_them_when_asked() {
     let m = holding();
-    let after = run(&m, repeat(&m, &ids(&[11]), 2, false, &plain()));
+    let after = run(
+        &m,
+        repeat(&m, &ids(&[11]), 2, false, &plain()).map(|c| c.intents),
+    );
     let lane = &after.tracks[0].take_lanes[0].regions;
     let at: Vec<f64> = lane.iter().map(|r| r.position.get()).collect();
     assert_eq!(at, vec![0.0, 4.0, 6.0, 8.0]);
     assert!(lane.iter().all(|r| r.link.is_none()), "independent");
-    let linked_copies = run(&m, repeat(&m, &ids(&[11]), 2, true, &plain()));
+    let linked_copies = run(
+        &m,
+        repeat(&m, &ids(&[11]), 2, true, &plain()).map(|c| c.intents),
+    );
     let links: Vec<Option<u64>> = linked_copies.tracks[0].take_lanes[0]
         .regions
         .iter()
@@ -240,7 +246,10 @@ fn a_repeat_lays_copies_end_to_end_and_links_them_when_asked() {
 #[test]
 fn a_fill_cuts_the_last_copy_at_the_range_end() {
     let m = holding();
-    let after = run(&m, fill(&m, &ids(&[11]), Second(9.0), &plain()));
+    let after = run(
+        &m,
+        fill(&m, &ids(&[11]), Second(9.0), &plain()).map(|c| c.intents),
+    );
     let lane = &after.tracks[0].take_lanes[0].regions;
     let spans: Vec<(f64, f64)> = lane
         .iter()

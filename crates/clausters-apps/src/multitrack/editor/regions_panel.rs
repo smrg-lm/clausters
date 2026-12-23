@@ -512,18 +512,27 @@ impl MultitrackEditor {
             &whole,
             self.quick.as_ref(),
         );
-        let mut corrections = Vec::new();
-        if whole.len() > told.len()
-            && let Some(widget) = self.widget
-        {
-            let names: Vec<String> = whole.iter().map(|id| id.0.to_string()).collect();
-            corrections.push(Correction {
+        if whole.len() > told.len() {
+            return (None, self.hold_boxes(whole));
+        }
+        (None, self.fields_of(|editor| editor.held = whole))
+    }
+
+    /// **The boxes `held` are what the hand holds from here on**, by an edit
+    /// of the window's own: what tells the window, the inspector's fields of
+    /// them among it.
+    pub(super) fn hold_boxes(&mut self, held: Vec<NodeId>) -> Vec<Correction> {
+        let names: Vec<String> = held.iter().map(|id| id.0.to_string()).collect();
+        let mut corrections: Vec<Correction> = self
+            .widget
+            .map(|widget| Correction {
                 widget: i64::from(widget),
                 props: serde_json::json!({ "selected": names }),
-            });
-        }
-        corrections.extend(self.fields_of(|editor| editor.held = whole));
-        (None, corrections)
+            })
+            .into_iter()
+            .collect();
+        corrections.extend(self.fields_of(|editor| editor.held = held));
+        corrections
     }
 
     /// **The fields are of something else from here on**, which `changed`
