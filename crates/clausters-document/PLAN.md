@@ -1396,15 +1396,6 @@ finished work, where a pending item reads as done.
   and so whether a sequence read back from one is the one that was written;
   `O38`'s answers for ids and for writing are the starting point.
 
-- ⬜ **A conversion to notation loses the sequence's markers** *(2026-12-23,
-  trying what each of the roll's files keeps)*. A sequence with a marker
-  converted to notation has none, and nothing says so. Cause: `to_notation`
-  (`src/events/conversion.rs:90`) starts from the page rendered and carries
-  over what plays each note, the tempo map, the parts and the curves, and not
-  `markers`. A programming error, against its own rule that what a page does
-  not hold is kept. Missing test: the conversion's, a sequence's markers are
-  the converted one's.
-
 - ⬜ **A MIDI velocity is read as a dynamic far louder than it is**
   *(2026-12-23, trying what each of the roll's files keeps)*. A MIDI file of
   two notes at velocities 20 and 110, converted to notation, is written `f`

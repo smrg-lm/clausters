@@ -2104,6 +2104,17 @@ one before made.
   (`PluginReference::def_send`). `docs/decisions/apps.md`, "A plugin's
   state is read at a save and a render, and given to a node once".
 
+- ✅ **A conversion to notation loses the sequence's markers** *(2026-12-23,
+  trying what each of the roll's files keeps)*. A sequence with a marker
+  converted to notation has none, and nothing says so. Cause: `to_notation`
+  (`src/events/conversion.rs:90`) starts from the page rendered and carries
+  over what plays each note, the tempo map, the parts and the curves, and not
+  `markers`. A programming error, against its own rule that what a page does
+  not hold is kept. Missing test: the conversion's, a sequence's markers are
+  the converted one's.
+  **Fixed 2026-12-23:** `to_notation` carries the markers over, as it does the
+  tempo map and the parts.
+
 ## Open decisions: the entries that were dropped
 
 - ✅ **What is the second document: the application, and not the arrangement?**

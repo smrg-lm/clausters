@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **A conversion to notation loses the sequence's markers**
-  *(`crates/clausters-document/PLAN.md`)*.
 - ⬜ **A MIDI velocity is read as a dynamic far louder than it is**
   *(`crates/clausters-document/PLAN.md`)*.
 - ⬜ **Another view of a take puts its position cursor at 0, and a paste lands

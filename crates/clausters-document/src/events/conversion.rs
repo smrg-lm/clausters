@@ -184,12 +184,13 @@ pub fn to_notation(
         }
     }
 
-    // what the page does not hold: the tempo map, the parts, the curves the
-    // page does not write, the specification
+    // what the page does not hold: the tempo map, the parts, the markers, the
+    // curves the page does not write, the specification
     // the times are the sequence's beats, so its tempo map is what plays
     // them: a performance with none is played at a beat a second, as before
     out.tempo_map.clone_from(&sequence.tempo_map);
     out.parts = parts;
+    out.markers.clone_from(&sequence.markers);
     number_as_the_sequence(&mut out, sequence, &was);
     let written: BTreeSet<String> = out.automation.iter().map(lane_of).collect();
     for curve in &sequence.automation {
@@ -281,6 +282,28 @@ mod tests {
             {"at": 2.0, "data": {"midinote": 67, "dur": 2.03, "instrument": "bell"}},
         ], "tempo_map": [{"beats": 0.0, "tempo": 2.0}]}))
         .expect("a sequence")
+    }
+
+    /// **The markers are the sequence's before and after**: a page holds
+    /// none, and the conversion keeps them where they stand.
+    #[test]
+    fn the_markers_are_kept_through_a_conversion() {
+        let mut seq = take();
+        seq.edit(EventsIntent::Markers {
+            markers: serde_json::from_value(json!([[1.0, "verse", null], [2.5, "", "blue"]]))
+                .unwrap(),
+        })
+        .unwrap();
+        let said = seq.markers.clone();
+        assert_eq!(said.len(), 2);
+        seq.edit(EventsIntent::ToNotation {
+            reading: None,
+            writing: None,
+            interpretation: None,
+        })
+        .unwrap();
+        assert!(seq.page);
+        assert_eq!(seq.markers, said);
     }
 
     /// **A performance converted is the page it reads as**: its notes stand
