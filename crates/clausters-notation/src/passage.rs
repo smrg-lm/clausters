@@ -9,7 +9,8 @@
 //! **A paste is an entry, of many items at once** ([`paste`]): it writes over
 //! what is there and moves nothing, in measures that already are. Its values
 //! are written values, so inside a tuplet they last what its proportion makes
-//! of them, as a value typed there does ([`lasting`](super::lasting)).
+//! of them, as a value typed there does ([`lasting`](super::lasting)). What has
+//! no room there is left out ([`pasted`]).
 
 use super::model::{Item, Sheet, Spanner, Staff, Voice};
 use super::tuplet::{self, TUPLET, TupletSpan, placed};
@@ -172,14 +173,149 @@ pub fn excerpt(mut sheet: Sheet, ids: &[u64]) -> Result<Sheet, String> {
     Ok(out)
 }
 
+/// **What a paste writes**: how far it reaches, and what had no room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pasted {
+    /// Where what is written ends, in whole notes from the start of the score.
+    pub end: Ratio,
+    /// How many notes of the passage are left out.
+    pub left_out: usize,
+}
+
+/// A voice of a passage where it is written: the voice it goes in, what a
+/// value lasts there, and what of it fits.
+struct Landing {
+    to: (usize, usize),
+    scale: Ratio,
+    items: Vec<Item>,
+}
+
+/// **The items of a voice that fit in `room`**, in the passage's own time: the
+/// ones that end inside it. A tuplet fits whole or not at all, since part of
+/// one is not a value; a silence is written as far as there is room for it.
+fn fitting(items: &[Item], spanners: &[Spanner], room: Ratio) -> Vec<Item> {
+    let mut onsets = vec![Ratio::ZERO];
+    for item in items {
+        onsets.push(onsets[onsets.len() - 1] + item.dur());
+    }
+    let whole = onsets[1..].iter().take_while(|end| **end <= room).count();
+    if whole == items.len() {
+        return items.to_vec();
+    }
+    let tuplets = placed(items, spanners);
+    let cut = tuplets
+        .iter()
+        .filter(|p| p.first < whole && p.last >= whole)
+        .map(|p| p.first)
+        .min()
+        .unwrap_or(whole);
+    let mut out = items[..cut].to_vec();
+    let alone = !tuplets.iter().any(|p| p.first <= cut && cut <= p.last);
+    if let rest @ Item::Rest { .. } = &items[cut]
+        && alone
+        && onsets[cut] < room
+    {
+        out.push(rest.with_dur(room - onsets[cut]));
+    }
+    out
+}
+
+/// Where each voice of `passage` is written and what of it fits there: up to
+/// the end of the last measure, or of the tuplet it is pasted in, on the
+/// staves there are.
+fn landings(
+    sheet: &Sheet,
+    passage: &Sheet,
+    at: Ratio,
+    staff: usize,
+    voice: usize,
+) -> Result<(Vec<Landing>, Pasted), String> {
+    let rows: Vec<(usize, usize)> = passage
+        .staves
+        .iter()
+        .enumerate()
+        .flat_map(|(si, staff)| (0..staff.voices.len()).map(move |vi| (si, vi)))
+        .filter(|&(si, vi)| !passage.staves[si].voices[vi].is_empty())
+        .collect();
+    if rows.is_empty() {
+        return Err("there is nothing in that passage to paste".into());
+    }
+    let line = rows.len() == 1;
+    let last = sheet
+        .grid
+        .measure_start(super::interp::measure_count(sheet));
+    let notes = |items: &[Item]| items.iter().filter(|item| item.sounds()).count();
+    let mut out: Vec<Landing> = Vec::new();
+    let mut pasted = Pasted {
+        end: at,
+        left_out: 0,
+    };
+    let mut speed: Option<Ratio> = None;
+    let mut inside = None;
+    for (si, vi) in rows {
+        let from = &passage.staves[si].voices[vi];
+        pasted.left_out += notes(&from.items);
+        let to = (staff + si, if line { voice } else { vi });
+        if to.0 >= sheet.staves.len() {
+            continue;
+        }
+        let (scale, tuplet) = tuplet::room(sheet, to.0, to.1, at, from.len());
+        // the staves of a passage go together: one that would be written at
+        // another speed than the first, inside a tuplet the other is not in,
+        // has no place beside it
+        if *speed.get_or_insert(scale) != scale {
+            continue;
+        }
+        inside = inside.or(tuplet);
+        let end = tuplet.map_or(last, |t| t.end.min(last));
+        let items = fitting(&from.items, &passage.spanners, (end - at) / scale);
+        if items.is_empty() {
+            continue;
+        }
+        pasted.left_out -= notes(&items);
+        let len = items.iter().fold(Ratio::ZERO, |len, item| len + item.dur());
+        pasted.end = pasted.end.max(at + len * scale);
+        out.push(Landing { to, scale, items });
+    }
+    if out.is_empty() {
+        return Err(match inside {
+            Some(t) => format!(
+                "nothing of that passage fits in what is left of the tuplet of {} in the time of {}",
+                t.num, t.numbase
+            ),
+            None if staff >= sheet.staves.len() => format!("this score has no staff {staff}"),
+            None => "nothing of that passage fits in the measures that are left: insert some first"
+                .into(),
+        });
+    }
+    Ok((out, pasted))
+}
+
+/// **What [`paste`] would write there**, with nothing written.
+///
+/// # Errors
+/// As [`paste`].
+pub fn pasted(
+    sheet: &Sheet,
+    passage: &Sheet,
+    at: Ratio,
+    staff: usize,
+    voice: usize,
+) -> Result<Pasted, String> {
+    landings(sheet, passage, at, staff, voice).map(|(_, pasted)| pasted)
+}
+
 /// **Writes `passage` over the score from `at`**, in `voice` of `staff` and
 /// the staves under it, as an entry writes one item: what is there is
 /// replaced, and nothing else moves. A passage of one line goes in the voice
 /// it is pasted in; one of several keeps the voices it was copied from.
 ///
+/// **What fits is written and the rest is left out**: it goes up to the end
+/// of the last measure, or of the tuplet it is pasted in, and on the staves
+/// there are ([`pasted`] says how much that is). No measure is added.
+///
 /// # Errors
-/// When the passage is empty, is taller than the staves there are, or does not
-/// fit in what is left of a tuplet.
+/// When the passage is empty, or nothing of it fits.
 pub fn paste(
     mut sheet: Sheet,
     passage: &Sheet,
@@ -190,39 +326,10 @@ pub fn paste(
     sheet.assign_ids();
     let mut passage = passage.clone();
     passage.assign_ids();
-    let rows: Vec<(usize, usize)> = passage
-        .staves
-        .iter()
-        .enumerate()
-        .flat_map(|(si, staff)| (0..staff.voices.len()).map(move |vi| (si, vi)))
-        .filter(|&(si, vi)| !passage.staves[si].voices[vi].is_empty())
-        .collect();
-    let Some(&(last, _)) = rows.last() else {
-        return Err("there is nothing in that passage to paste".into());
-    };
-    if staff + last >= sheet.staves.len() {
-        return Err(format!(
-            "this passage is {} staves tall, and there are {} from the one it is pasted on",
-            last + 1,
-            sheet.staves.len().saturating_sub(staff)
-        ));
-    }
     sheet.next_id = super::operators::renumber(&mut passage, sheet.next_id);
-    let line = rows.len() == 1;
-    let mut share: Option<Ratio> = None;
-    for (si, vi) in rows {
-        let to = (staff + si, if line { voice } else { vi });
-        let items = &passage.staves[si].voices[vi].items;
-        let len = passage.staves[si].voices[vi].len();
-        let scale = tuplet::lasting(&sheet, to.0, to.1, at, len)? / len;
-        if *share.get_or_insert(scale) != scale {
-            return Err(
-                "the staves of this passage would be written at different speeds there: \
-                 one of them is inside a tuplet and another is not"
-                    .into(),
-            );
-        }
-        let inner: Vec<TupletSpan> = placed(items, &passage.spanners)
+    let (rows, _) = landings(&sheet, &passage, at, staff, voice)?;
+    for Landing { to, scale, items } in rows {
+        let inner: Vec<TupletSpan> = placed(&items, &passage.spanners)
             .into_iter()
             .map(|p| TupletSpan {
                 start: at + p.span.start * scale,
@@ -234,7 +341,7 @@ pub fn paste(
             .iter()
             .map(|item| item.with_dur(item.dur() * scale))
             .collect();
-        // a tie out of what was copied tied into what was not
+        // a tie out of what is written tied into what is not
         if let Some(Item::Note { tie, .. }) = new.last_mut() {
             *tie = false;
         }
@@ -337,8 +444,74 @@ mod tests {
         );
         assert_eq!(said(&passage, 1, 0), [(None, q), (Some(41), q), (None, q)]);
         assert!(excerpt(duo(), &[]).is_err());
-        let low = paste(duo(), &passage, Ratio::ZERO, 1, 0).unwrap_err();
-        assert!(low.contains("staves tall"), "{low}");
+    }
+
+    /// **What fits is pasted and the rest is left out**: at the end of the
+    /// last measure, with no measure added; on the staves there are; and
+    /// inside a tuplet, up to its end. Nothing that fits is a refusal.
+    #[test]
+    fn what_does_not_fit_is_left_out() {
+        let q = r(1, 4);
+        let passage = excerpt(duo(), &[1, 2, 3]).unwrap();
+        let at = r(3, 2);
+        assert_eq!(
+            pasted(&duo(), &passage, at, 0, 0).unwrap(),
+            Pasted {
+                end: r(2, 1),
+                left_out: 1
+            }
+        );
+        let out = written(&paste(duo(), &passage, at, 0, 0).unwrap());
+        assert_eq!(out.len(), r(2, 1), "no measure is added");
+        assert_eq!(said(&out, 0, 0)[6..], [(Some(60), q), (Some(61), q)]);
+        // a note goes whole or not at all, and a silence as far as it can
+        let mut wide = duo();
+        wide.staves[0].voices[0] = voice(&[60, 61], r(1, 2));
+        wide.assign_ids();
+        let half = wide.staves[0].voices[0].items[0].id();
+        let one = excerpt(wide.clone(), &[half]).unwrap();
+        let why = paste(duo(), &one, r(7, 4), 0, 0).unwrap_err();
+        assert!(why.contains("insert some first"), "{why}");
+        let quiet = excerpt(silence(wide, half).unwrap(), &[half]).unwrap();
+        let out = paste(duo(), &quiet, r(7, 4), 0, 0).unwrap();
+        assert_eq!(said(&out, 0, 0)[7], (None, q));
+        assert_eq!(out.len(), r(2, 1));
+        // two staves on the last one: its own alone
+        let both = excerpt(duo(), &[1, 10]).unwrap();
+        let fit = pasted(&duo(), &both, Ratio::ZERO, 1, 0).unwrap();
+        assert_eq!(fit.left_out, 1);
+        let out = paste(duo(), &both, Ratio::ZERO, 1, 0).unwrap();
+        assert_eq!(said(&out, 1, 0)[..2], [(Some(60), q), (None, q)]);
+        assert_eq!(said(&out, 0, 0), said(&duo(), 0, 0));
+        // from the second note of a triplet, its two last
+        let t = r(1, 12);
+        let third = divide(duo(), 1, 3, None).unwrap();
+        let mut eighths = duo();
+        eighths.staves[0].voices[0] = voice(&[72, 74, 76], r(1, 8));
+        eighths.staves.truncate(1);
+        eighths.assign_ids();
+        let out = written(&paste(third.clone(), &eighths, t, 0, 0).unwrap());
+        assert_eq!(
+            said(&out, 0, 0)[..4],
+            [(Some(60), t), (Some(72), t), (Some(74), t), (Some(61), q)]
+        );
+        // a tuplet has no half: one that does not fit is left out whole
+        let tail = excerpt(third, &[1, 2]).unwrap();
+        let why = paste(duo(), &tail, r(15, 8), 0, 0).unwrap_err();
+        assert!(why.contains("insert some first"), "{why}");
+        // staves written at another speed than the first go no further
+        let third = divide(duo(), 9, 3, None).unwrap();
+        let fit = pasted(&third, &both, Ratio::ZERO, 0, 0).unwrap();
+        assert_eq!(
+            fit.left_out, 0,
+            "longer than the tuplet, it takes its place"
+        );
+        let mut two = Sheet::default();
+        two.staves[0].voices = vec![voice(&[72], r(1, 8))];
+        two.staves.push(two.staves[0].clone());
+        two.assign_ids();
+        let fit = pasted(&third, &two, Ratio::ZERO, 0, 0).unwrap();
+        assert_eq!(fit.left_out, 1);
     }
 
     /// One note of a triplet that holds a quintuplet: the triplet goes with

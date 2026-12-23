@@ -773,6 +773,10 @@ export function excerpt(sheet: Sheet, ids: number[]): Sheet {
  * one; a passage of one line goes in `voice`, and one of several keeps the
  * voices it was taken from. Inside a {@link tuplet} its values last what the
  * tuplet makes of them.
+ *
+ * **What fits is written and the rest is left out**, up to the end of the last
+ * measure or of the tuplet it is in, and on the staves there are; a note goes
+ * whole or not at all. Where nothing fits it is refused.
  */
 export function paste(
     sheet: Sheet,

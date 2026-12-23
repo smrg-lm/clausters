@@ -1275,7 +1275,11 @@ code that keeps it lives.
   its measures, which are there before anything is written in them, so a
   passage is pasted as a note is entered (`clausters_notation::paste`, over
   `tuplet::overwrite`): what it covers is replaced and nothing else moves, at
-  the cursor in note entry, else where the selection starts. Making room is a
+  the cursor in note entry, else where the selection starts. What fits is
+  written and the rest is left out, up to the end of the last measure or of
+  the tuplet it is in and on the staves there are, and the status line says
+  how many notes were left; it is refused only where nothing fits
+  (`clausters_notation::pasted`). Making room is a
   verb of its own, the measures inserted. A cut leaves rests. What was pasted
   is selected.
 - **A block keeps its rate.** A block pasted from a file at another rate is

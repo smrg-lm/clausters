@@ -16,9 +16,9 @@ use clausters_document::events::writeback::write_back;
 use clausters_document::events::{self, EventSequence};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_notation::{
-    AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Score, Sheet, View, element_place,
-    field_of, item_id, layout_options, measure_count, measure_id, pitch_index, pitch_near,
-    sheet_to_mei,
+    AnyEngraver, Item, NOTE, Op, PAPERS, Page, PageSetup, Pages, Pasted, Score, Sheet, View,
+    element_place, field_of, item_id, layout_options, measure_count, measure_id, pitch_index,
+    pitch_near, sheet_to_mei,
 };
 use clausters_notation::{Interpretation, default_interpretation, performance};
 
@@ -934,17 +934,20 @@ impl ScoreEditor {
     /// **A passage pasted**, over what is there and moving nothing, as an
     /// entry writes one item: at the cursor in note entry, which goes on past
     /// it, else where what is selected starts. What was pasted is selected.
-    fn paste(&mut self, document: &str, out: &mut Outcome) -> Option<String> {
+    ///
+    /// What does not fit is left out, and the answer is what the status line
+    /// says of it; the error is why nothing was pasted.
+    fn paste(&mut self, document: &str, out: &mut Outcome) -> Result<Option<String>, String> {
         let doc = Clipboard::parse(document);
         let Content::Score { sheet } = &doc.content else {
-            return Some(format!(
+            return Err(format!(
                 "the clipboard holds {}, not a passage of a score",
                 doc.kind()
             ));
         };
         let passage: Sheet = match serde_json::from_value(sheet.clone()) {
             Ok(passage) => passage,
-            Err(why) => return Some(format!("the passage on the clipboard does not read: {why}")),
+            Err(why) => return Err(format!("the passage on the clipboard does not read: {why}")),
         };
         let place = if self.entry {
             self.place
@@ -952,24 +955,12 @@ impl ScoreEditor {
             self.starts_at()
         };
         let Some(place) = place else {
-            return Some("select where to paste: a note, a rest or a measure".into());
+            return Err("select where to paste: a note, a rest or a measure".into());
         };
-        let written = passage
-            .voices()
-            .map(clausters_notation::Voice::len)
-            .max()
-            .unwrap_or(Ratio::ZERO);
-        let lasts = {
-            let held = self.held();
-            held.sheet().map(|sheet| {
-                clausters_notation::lasting(sheet, place.staff, place.voice, place.at, written)
-            })
-        };
-        let end = match lasts {
-            Some(Ok(lasts)) => place.at + lasts,
-            Some(Err(why)) => return Some(why),
-            None => return Some("this document has no model to edit".into()),
-        };
+        let Pasted { end, left_out } = self.held().sheet().map_or_else(
+            || Err("this document has no model to edit".into()),
+            |sheet| clausters_notation::pasted(sheet, &passage, place.at, place.staff, place.voice),
+        )?;
         let known = self.known_items();
         let op = Op::Paste {
             sheet: passage,
@@ -978,9 +969,7 @@ impl ScoreEditor {
             staff: place.staff,
             voice: place.voice,
         };
-        if let Err(why) = self.edit(&[op], "paste", out) {
-            return Some(why);
-        }
+        self.edit(&[op], "paste", out)?;
         let now = self.known_items();
         let new: Vec<u64> = {
             let held = self.held();
@@ -1003,7 +992,10 @@ impl ScoreEditor {
             self.entered = None;
             self.place = Some(Place { at: end, ..place });
         }
-        None
+        Ok((left_out > 0).then(|| {
+            let notes = if left_out == 1 { "note" } else { "notes" };
+            format!("pasted what fits: {left_out} {notes} left out")
+        }))
     }
 
     /// **A pass is about to play, and playing leaves note entry**: what the
@@ -1450,10 +1442,18 @@ impl ScoreEditor {
         }
         match items.as_slice() {
             [] if self.selection.is_empty() => HINT.into(),
-            [] => format!(
-                "{} is the page's own, and no verb is its",
-                self.selection[0]
-            ),
+            // a rest completing a voice is written over like any other
+            [] => match element_place(sheet, &self.selection[0]) {
+                Some((_, voice, at)) => format!(
+                    "rest, measure {}, voice {} -- a paste or a note writes over it",
+                    sheet.grid.position(at).0 + 1,
+                    voice + 1
+                ),
+                None => format!(
+                    "{} is the page's own, and no verb is its",
+                    self.selection[0]
+                ),
+            },
             [one] => match verbs::locate(sheet, *one) {
                 Some(at) => {
                     let mut line = selection::item_named(sheet, *one);
@@ -2447,8 +2447,17 @@ impl ScoreEditor {
             }
             "paste" => {
                 let document = values.first().map(text).unwrap_or_default();
-                let reason = self.paste(&document, out);
-                (reason, self.corrections())
+                let pasted = self.paste(&document, out);
+                let mut corrections = self.corrections();
+                if let (Ok(Some(said)), Some(status)) =
+                    (&pasted, self.ids.and_then(|ids| ids.status))
+                {
+                    corrections.push(Correction {
+                        widget: i64::from(status),
+                        props: json!({"text": said}),
+                    });
+                }
+                (pasted.err(), corrections)
             }
             // A drag named the staff position a note reaches.
             "transpose" => {

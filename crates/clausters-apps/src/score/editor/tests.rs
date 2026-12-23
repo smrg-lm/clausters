@@ -683,8 +683,11 @@ fn a_note_written_after_a_gap_is_what_is_selected() {
 fn a_press_on_a_rest_the_page_made_up_writes_at_its_time() {
     let mut editor = ScoreEditor::new(holding((1..=7).map(note).collect()), 1);
     editor.window(IDS, Chrome::default());
-    call_json(&mut editor, r#"{"verb": "sync", "entry": true}"#);
     let last = "pad-1-1-2-96";
+    editor.selection = vec![last.into()];
+    assert!(editor.describe().starts_with("rest, measure 2, voice 1"));
+    editor.selection.clear();
+    call_json(&mut editor, r#"{"verb": "sync", "entry": true}"#);
     assert!(editor.held().mei().contains(last), "the eighth beat's rest");
     let out = editor.event(&pressed("enter", &[json!(last), json!(-3), json!(0)], 1), 1);
     assert_eq!(out.record.expect("an entry").label, "write a note");
@@ -1043,6 +1046,50 @@ fn a_passage_is_copied_and_pasted_over_what_is_there() {
     assert!(!out.changed);
     let said = serde_json::to_string(&out.answer).unwrap();
     assert!(said.contains("not a passage of a score"), "{said}");
+}
+
+/// **What has no room is left out of a paste, and the status line says so**:
+/// two notes at the last beat are one, and the page has no more measures.
+#[test]
+fn a_paste_with_no_room_for_all_of_it_says_what_it_left_out() {
+    let mut editor = with_tools();
+    typed(&mut editor, "entry");
+    for name in ["a", "b", "c", "d"] {
+        typed(&mut editor, &format!("pitch_{name}"));
+    }
+    typed(&mut editor, "entry_off");
+    let on = |editor: &ScoreEditor, n: usize| {
+        let held = editor.held();
+        let id = held.sheet().unwrap().staves[0].voices[0].items[n].id();
+        json!(format!("n{id}"))
+    };
+    let (a, b) = (on(&editor, 0), on(&editor, 1));
+    editor.event(&stamped(gesture("element", &[a]), 1000), 1000);
+    editor.event(
+        &stamped(gesture("element", &[b, json!("toggle")]), 1000),
+        1000,
+    );
+    let passage = copied(editor.event(&stamped(gesture("copy", &[]), 1000), 1000));
+    let long = editor.held().sheet().unwrap().len();
+    typed(&mut editor, "entry");
+    editor.place = Some(Place {
+        at: long - Ratio::new(1, 4),
+        ..Place::default()
+    });
+    let out = editor.event(
+        &stamped(gesture("paste", std::slice::from_ref(&passage)), 1000),
+        1000,
+    );
+    assert!(out.changed);
+    let said = serde_json::to_string(&out.answer).unwrap();
+    assert!(said.contains("1 note left out"), "{said}");
+    assert_eq!(editor.held().sheet().unwrap().len(), long);
+    assert_eq!(editor.place.unwrap().at, long);
+    // past the last measure there is room for none of it
+    let out = editor.event(&stamped(gesture("paste", &[passage]), 1000), 1000);
+    assert!(!out.changed);
+    let said = serde_json::to_string(&out.answer).unwrap();
+    assert!(said.contains("insert some first"), "{said}");
 }
 
 /// **A passage pasted inside a tuplet lasts what the tuplet makes of it**, as

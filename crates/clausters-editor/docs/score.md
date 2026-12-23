@@ -136,12 +136,17 @@ already on the page, and what is pasted fills them without moving anything
 after it. To make room for something instead, insert the measures first
 (Measures → Insert before or Insert after) and paste into them.
 
+**What fits is pasted and the rest is left out**, and the status line says how
+many notes that was. A paste goes up to the end of the last measure, or of the
+tuplet it is pasted in, and on the staves there are from the one it is pasted
+on down. A note goes in whole or not at all, and so does a tuplet; no measure
+is added.
+
 What is copied is the stretch from the first note selected to the last, with
 the slurs, the marks and the lyrics of its notes. A note in the middle that is
 not selected is pasted as a rest, and a tuplet is copied whole. Notes of one
 voice go into the voice the cursor is in; a passage of several voices or
-staves keeps them, from the staff it is pasted on down, and is refused where
-there are not enough staves. Pasted inside a tuplet, the values take the
+staves keeps them, from the staff it is pasted on down. Pasted inside a tuplet, the values take the
 tuplet's proportion. In note entry the cursor goes on past what was pasted.
 
 ## Menus

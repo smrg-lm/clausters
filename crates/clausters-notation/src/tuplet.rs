@@ -271,23 +271,39 @@ pub fn lasting(
     at: Ratio,
     written: Ratio,
 ) -> Result<Ratio, String> {
+    let (scale, inside) = room(sheet, staff, voice, at, written);
+    let dur = written * scale;
+    match inside {
+        Some(inner) if at + dur > inner.end => Err(format!(
+            "{} is longer than what is left of the tuplet of {} in the time of {}",
+            super::said::value_name(written),
+            inner.num,
+            inner.numbase
+        )),
+        _ => Ok(dur),
+    }
+}
+
+/// **Where `written` goes at the time `at` of a voice**: the share of itself
+/// it lasts there, and the tuplet whose end it cannot pass, if it is written
+/// inside one. What is longer than a tuplet and starts where it starts takes
+/// its place, so it is written in what is around it.
+pub(super) fn room(
+    sheet: &Sheet,
+    staff: usize,
+    voice: usize,
+    at: Ratio,
+    written: Ratio,
+) -> (Ratio, Option<TupletSpan>) {
     let around = around(sheet, staff, voice, at);
     for depth in (1..=around.len()).rev() {
         let inner = around[depth - 1];
-        let dur = written * scale_of(&around[..depth]);
-        if at + dur <= inner.end {
-            return Ok(dur);
-        }
-        if at != inner.start {
-            return Err(format!(
-                "{} is longer than what is left of the tuplet of {} in the time of {}",
-                super::said::value_name(written),
-                inner.num,
-                inner.numbase
-            ));
+        let scale = scale_of(&around[..depth]);
+        if at + written * scale <= inner.end || at != inner.start {
+            return (scale, Some(inner));
         }
     }
-    Ok(written)
+    (Ratio::ONE, None)
 }
 
 /// `item` as the values it is written in where a value lasts `scale` of

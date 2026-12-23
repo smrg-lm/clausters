@@ -238,6 +238,9 @@ test("an edit names its item, and deleting is not silencing", () => {
     const passage = excerpt(three, [items(three)[0].id as number, id]);
     assert.equal(items(passage).length, 2);
     assert.deepEqual(items(paste(three, passage, { at: [1, 4] })).map((i) => i.dur), items(three).map((i) => i.dur));
+    // what has no room is left out, and nothing at all is a refusal
+    assert.equal(items(paste(three, passage, { at: [3, 4] })).length, 4);
+    assert.throws(() => paste(three, passage, { at: [1, 1] }));
     // and every verb refuses an item that is not there, saying which
     assert.throws(() => del(three, 999), /999/);
 });

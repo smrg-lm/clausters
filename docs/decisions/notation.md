@@ -1178,6 +1178,14 @@ would have to choose between pushing notes across barlines, which rewrites
 every bar after it, and opening measures nobody asked for; opening them is a
 verb the writer already has, and pasting into empty measures is the same paste.
 
+So a paste has an edge, the end of the last measure or of the tuplet it is in,
+and **what passes it is left out rather than the paste refused**: the writer
+gets what they can use and is told how many notes are missing. A note is not
+shortened to fit, which would write a value nobody copied, and part of a tuplet
+is no value; only a silence is cut to the room there is. The staves of a
+passage sound together, so one that would last another length than the first,
+the one being inside a tuplet and the other not, is left out too.
+
 The clipboard carries a **sheet**, the passage as a small score of its own,
 rather than notes in time as the roll's does: a pitch has a spelling, a note its
 marks, and a value is written. An item between the first and the last that was

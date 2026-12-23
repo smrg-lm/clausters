@@ -557,6 +557,10 @@ def paste(sheet: dict, passage: dict, *, at=None, item: int | None = None,
     its top one; a passage of one line goes in ``voice``, and one of several
     keeps the voices it was taken from. Inside a `tuplet` its values last what
     the tuplet makes of them.
+
+    **What fits is written and the rest is left out**, up to the end of the
+    last measure or of the tuplet it is in, and on the staves there are; a note
+    goes whole or not at all. Where nothing fits it is refused.
     """
     op = {"op": "paste", "sheet": passage, "staff": staff, "voice": voice}
     if at is not None:
