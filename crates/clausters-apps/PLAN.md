@@ -4104,21 +4104,6 @@ finished work, where a pending item reads as done.
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
 
-- ⬜ **Cut cuts nothing in the multitrack or on the page** *(2026-12-23,
-  exploring the applications without a screen)*. A box or a note stays,
-  nothing is said and nothing reaches the clipboard, by the key, by the Edit
-  menu and by the item's own menu; the roll cuts, since its element does it
-  itself. Steps (scene `multitrack`): `click 610 215`, `key x ctrl`; on the
-  page (scene `notes`), `window 1049789`, `click 363 201`, `key x ctrl`.
-  Cause: `src/editing/exchange.rs:24` renames every application's `cut` to
-  `copy_cut`, which only the audio editor reads; the multitrack
-  (`src/multitrack/editor/gestures.rs:422`) and the score
-  (`src/score/editor.rs:2525`) wait for `cut`. A programming error. Missing
-  test: `crates/clausters-app-engine/tests/coordinator.rs`, a `cut` through
-  `exchange_event` takes the contents out of a multitrack and of a score,
-  fills the clipboard and leaves one entry; today's tests give `cut` straight
-  to the editor and miss the rename.
-
 - ⬜ **Undoing a paste leaves the track's width changed and the multitrack
   unsaved** *(2026-12-23, exploring the applications without a screen)*. A
   mono box pasted on an empty stereo track and undone leaves the track with

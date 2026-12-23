@@ -53,7 +53,16 @@ impl Session {
             {
                 vec![Task::Effect(Said::CallOff)]
             }
-            AudioAction::Event { addr, args, lease } => {
+            AudioAction::Event {
+                addr,
+                mut args,
+                lease,
+            } => {
+                // **a cut is a copy until its copy is published**: what is
+                // copied of a take is rendered, and the frames go once it is
+                if args.get(3).and_then(Value::as_str) == Some("cut") {
+                    args[3] = json!("copy_cut");
+                }
                 let event = Event { addr, args };
                 let turned = editing
                     .prepare_audio_event(member, &event)

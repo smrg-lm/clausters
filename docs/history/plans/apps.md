@@ -7204,3 +7204,23 @@ spectrogram's settings or a roll's display were remade in each window.
   told. A script that names its regions leaves the hand's hold as it is. Tested
   in `src/multitrack/editor/tests.rs`, two duplicates of one box are three
   boxes at three starts.
+
+- ✅ **Cut cuts nothing in the multitrack or on the page** *(2026-12-23,
+  exploring the applications without a screen)*. A box or a note stays,
+  nothing is said and nothing reaches the clipboard, by the key, by the Edit
+  menu and by the item's own menu; the roll cuts, since its element does it
+  itself. Steps (scene `multitrack`): `click 610 215`, `key x ctrl`; on the
+  page (scene `notes`), `window 1049789`, `click 363 201`, `key x ctrl`.
+  Cause: `src/editing/exchange.rs:24` renames every application's `cut` to
+  `copy_cut`, which only the audio editor reads; the multitrack
+  (`src/multitrack/editor/gestures.rs:422`) and the score
+  (`src/score/editor.rs:2525`) wait for `cut`. A programming error. Missing
+  test: `crates/clausters-app-engine/tests/coordinator.rs`, a `cut` through
+  `exchange_event` takes the contents out of a multitrack and of a score,
+  fills the clipboard and leaves one entry; today's tests give `cut` straight
+  to the editor and miss the rename.
+  **Fixed 2026-12-23:** the rename to `copy_cut` is the audio coordinator's
+  (`src/editing/coordinator/actions.rs`), whose cut waits for a copy to be
+  rendered, and the clipboard's exchange hands every application the gesture it
+  was sent. Tested in `src/editing/coordinator/tests.rs`, a cut prepared as the
+  host prepares it, in a multitrack and in a score.

@@ -1369,6 +1369,82 @@ fn saves_of_different_applications_land_each_on_its_own() {
     std::fs::remove_dir_all(&folder).unwrap();
 }
 
+/// **A cut from the window cuts in every application**: prepared as the host
+/// prepares a gesture, it takes the box or the note out as one entry and
+/// puts it on the clipboard.
+#[test]
+fn a_cut_from_the_window_cuts_in_a_multitrack_and_in_a_score() {
+    let mut editing = Editing::new();
+    let mut client = Client::new();
+    let cut = |client: &mut Client, editing: &mut Editing, member, values: Vec<Value>| {
+        let mut args = vec![json!(40), json!(1), json!(editing.version()), json!("cut")];
+        args.extend(values);
+        let (args, lease) = editing.exchange_event(args, Default::default());
+        assert!(lease.is_none(), "a cut reads no clipboard");
+        client.effects.clear();
+        let ran = client.run(
+            editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event", "window": true, "args": args}),
+        );
+        assert!(ran["error"].is_null(), "{ran}");
+        let copied: Vec<Value> = client
+            .effects
+            .iter()
+            .filter(|e| e["kind"] == "clipboard")
+            .cloned()
+            .collect();
+        assert_eq!(copied.len(), 1, "{:?}", client.effects);
+        let state = client.call(editing, json!({"verb": "state", "member": member}));
+        assert_eq!(state["canUndo"], true, "{state}");
+        client.run(editing, member, json!({"verb": "undo"}));
+        let state = client.call(editing, json!({"verb": "state", "member": member}));
+        assert_eq!(state["canUndo"], false, "one entry: {state}");
+    };
+
+    let song = json!({"tracks": [{"id": 10, "active": 11, "take_lanes": [{"id": 11, "regions": [
+        {"id": 12, "position": 0.0, "length": 1.0, "content": {"fill": "window", "window":
+            {"source": {"source": 1}, "start": 0.0, "duration": 1.0}}}]}]}]});
+    let multitrack = client.call(
+        &mut editing,
+        json!({"verb": "openMultitrack", "key": "song", "multitrack": song}),
+    )["member"]
+        .as_u64()
+        .unwrap() as MemberId;
+    client.call(
+        &mut editing,
+        json!({"verb": "member", "member": multitrack,
+            "call": {"verb": "window", "widget": 40, "ruler": 41}}),
+    );
+    cut(&mut client, &mut editing, multitrack, vec![json!("12")]);
+
+    #[cfg(feature = "notation")]
+    {
+        use clausters_notation::{AnyEngraver, Score, Slot, sheet_to_mei, voice_to_sheet};
+        let line = [Slot::note(vec![60], 4), Slot::note(vec![62], 4)];
+        let mei = sheet_to_mei(&voice_to_sheet(&line, "4/4", "G2", "C")).unwrap();
+        let engraver = AnyEngraver::new(crate::editing::tests::Kept(Mutex::new(String::new())));
+        let score = Arc::new(Mutex::new(Score::open(engraver, &mei).unwrap()));
+        let opened: Value =
+            serde_json::from_str(&editing.open_score("score:one", score.clone(), "{}")).unwrap();
+        let member = opened["member"].as_u64().unwrap() as MemberId;
+        client.call(
+            &mut editing,
+            json!({"verb": "member", "member": member,
+                "call": {"verb": "window", "widget": 40, "scroll": 41, "status": 42}}),
+        );
+        let note = score.lock().unwrap().sheet().unwrap().staves[0].voices[0].items[0].id();
+        let version = editing.version();
+        client.run(
+            &mut editing,
+            member,
+            json!({"verb": "event", "addr": "/gui_event", "window": true,
+                "args": [40, 0, version, "element", format!("n{note}")]}),
+        );
+        cut(&mut client, &mut editing, member, Vec::new());
+    }
+}
+
 /// **The close form's Save goes down at the answer**, as the other
 /// applications' does: the write runs with the window usable, a failure keeps
 /// the window with its work, and the form can be asked for again. An edit made

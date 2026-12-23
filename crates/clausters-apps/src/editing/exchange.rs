@@ -8,8 +8,7 @@ use clausters_document::clipboard::Clipboard;
 impl Editing {
     /// **A gesture prepared against the clipboard**: a paste or a mix takes
     /// a lease on the document it reads (`args[6]`), or is refused in its own
-    /// arguments when it cannot; a cut is a copy until its copy is
-    /// published. Answers the arguments the member reads, and the lease
+    /// arguments when it cannot. Answers the arguments the member reads, and the lease
     /// taken, if any.
     pub fn exchange_event(
         &mut self,
@@ -21,9 +20,6 @@ impl Editing {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        if tag == "cut" {
-            args[3] = json!("copy_cut");
-        }
         let mut lease = None;
         if matches!(tag.as_str(), "paste" | "mix") {
             let doc = Clipboard::parse(args.get(6).and_then(Value::as_str).unwrap_or_default());

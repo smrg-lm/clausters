@@ -114,8 +114,6 @@ result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **Undoing a paste leaves the track's width changed and the multitrack
   unsaved** *(`crates/clausters-apps/PLAN.md`)*.
-- ⬜ **Cut cuts nothing in the multitrack or on the page**
-  *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **A freehand stroke over the samples is lost in the application**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Insert After refuses the rest that completes a bar**
