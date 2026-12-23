@@ -191,8 +191,8 @@ and a file opened brings its cue points as markers.
 
 ## Processes
 
-A list of effects renders over the selection, or the whole take with nothing
-selected, offline and as one step of the history: the render a multitrack's
+A list of effects renders over the selection, and is refused with nothing
+selected (`select_all()` first, for the whole take), offline and as one step of the history: the render a multitrack's
 region is processed by. The list given becomes the one the processes' panel
 shows; called with none, the panel's list is rendered. A def the engine does
 not hold is refused.

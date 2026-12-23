@@ -112,7 +112,7 @@ impl AudioEditor {
                 }
                 // Last: an empty selection is the one objection a host reads
                 // for itself, so it must not hide another.
-                if matches!(name, "cut" | "copy" | "delete" | "reverse") && !selected {
+                if matches!(name, "cut" | "copy" | "delete" | "reverse" | "process") && !selected {
                     state.refuse_unselected();
                 }
                 if matches!(name, "paste" | "mix") {

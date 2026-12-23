@@ -138,6 +138,7 @@ editor.show_effects(box, processes=True)   # the box's processes, as the hand ch
 
 # %%
 audio = open_app(SoundFile.open(MIX), title="mixdown")
+audio.select_all()                         # a process acts on what is selected
 audio.process([Effect("darken")])
 audio.show_panel("processes")
 

@@ -51,6 +51,7 @@ the wheel over the take zooms it, and with `Shift` scrolls it.
 |---|---|
 | Click | places the position cursor |
 | Drag | selects a time range, across every channel |
+| Double click | selects the whole take, as **Select all** does |
 | `Alt` and a drag | draws the samples, freehand |
 | `Ctrl` and a drag on a sample | moves that one sample up or down |
 
@@ -103,8 +104,9 @@ The curve changes nothing until it is applied, by the panel's **Apply** or
 the curve back at unity, hidden, its panel with it. One undo brings the curve
 back.
 
-**Process → Reverse** reverses the selection, or the whole take when nothing is
-selected.
+**Process → Reverse** reverses the selection. A process acts on what is
+selected and on nothing else: for the whole take, select it first, with a double
+click on it or **Edit → Select all**.
 
 ## Processes
 
@@ -112,8 +114,7 @@ selected.
 browser and chain the multitrack's effects panel shows, over a list of effects
 in your hand. Insert, reorder, bypass and set them there; the list changes
 nothing in the take until **Process → Apply processes**, which renders the
-selection through it (the whole take when nothing is selected) into a new file
-the take then reads, as one undo step. The list stays, so the same processes
+selection through it into a new file the take then reads, as one undo step. The list stays, so the same processes
 can be applied to another selection. A region of the multitrack is processed
 by the same render.
 

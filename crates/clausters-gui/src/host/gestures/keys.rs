@@ -681,7 +681,7 @@ impl Gestures {
     /// verbs are: the view under the pointer, else the window's last
     /// selection, else its one take. `tag` is what the owner is asked; `None`
     /// is the sweep.
-    fn take_span_key(
+    pub(super) fn take_span_key(
         &self,
         host: &mut Host,
         ctx: &GestureCtx,

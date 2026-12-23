@@ -1,5 +1,5 @@
 //! **An offline process of the take**: a list of effects rendered over the
-//! selection, or the whole take with none, into a file the list then names
+//! selection, which is what says where, into a file the list then names
 //! -- through the module a multitrack's region is processed by
 //! ([`clausters_document::multitrack::render::processing`], made a score by
 //! [`clausters_editing::render`]), so the take sounds through the effects
@@ -31,15 +31,15 @@ pub struct Process {
 }
 
 impl AudioEditor {
-    /// **`process` rendered over the selection**, or the whole take with
-    /// none, in place of what it read.
+    /// **`process` rendered over the selection**, in place of what it read;
+    /// with nothing selected it is refused, as every process is.
     pub(super) fn process(&mut self, process: &Process) -> Result<Edited, String> {
         if process.processes.is_empty() {
             return Err("a process names its effects".into());
         }
         let (start, end) = match self.file.presentation.selection {
             Some((a, b)) if b > a => (a, b),
-            _ => (0, self.length()),
+            _ => return Err("select the span to process".into()),
         };
         let end = end.min(self.length());
         if end <= start {
@@ -276,11 +276,36 @@ mod tests {
         assert_eq!(flat[1].source.range.map(|r| r.end - r.start), Some(12_000));
     }
 
+    /// **No process acts on what is not selected**: with no selection Reverse
+    /// and Apply processes are offered as neither, and asked for all the same
+    /// they say why.
+    #[test]
+    fn a_process_with_nothing_selected_is_refused() {
+        let mut e = editor();
+        e.window_state.processes = halving().processes;
+        let states =
+            |e: &AudioEditor| e.actions(0, ServerInstance::default(), false, false, false, false);
+        for verb in ["reverse", "process"] {
+            let state = &states(&e)[verb];
+            assert!(!state.enabled && state.unselected, "{verb}: {state:?}");
+        }
+        assert_eq!(
+            e.process(&halving()).unwrap_err(),
+            "select the span to process"
+        );
+        assert_eq!(e.reverse(&[]).unwrap_err(), "select the span to reverse");
+        e.file.presentation.selection = Some((0, 48_000));
+        for verb in ["reverse", "process"] {
+            assert!(states(&e)[verb].enabled, "{verb}");
+        }
+    }
+
     /// **A def nobody knows is refused**, and nothing is rendered; with no
     /// engine, an editing context knows none.
     #[test]
     fn a_process_over_a_def_nobody_knows_is_refused() {
         let mut e = editor();
+        e.file.presentation.selection = Some((0, 48_000));
         let mut process = halving();
         process.defs.clear();
         let why = e.process(&process).unwrap_err();

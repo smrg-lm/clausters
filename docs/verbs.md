@@ -108,7 +108,7 @@ The verdict is one of three:
 | `audio` | `apply_envelope` | `AudioEditor.apply_envelope` | `AudioEditor.applyEnvelope` | **api** |
 | `audio` | `reverse` | `AudioEditor.reverse` | `AudioEditor.reverse` | **api** |
 | `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over the list in hand |
-| `audio` | `process` | `AudioEditor.process` | `AudioEditor.process` | **api** — the list in hand rendered over the selection, or the whole take; a script passes the list, which the panel then shows |
+| `audio` | `process` | `AudioEditor.process` | `AudioEditor.process` | **api** — the list in hand rendered over the selection, refused with none; a script passes the list, which the panel then shows |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `delete_time` | `MultitrackEditor.delete_time` | `MultitrackEditor.deleteTime` | **api**: over the time range and the rows a sweep left; on the structure, `Multitrack.delete(area, ripple=)` |

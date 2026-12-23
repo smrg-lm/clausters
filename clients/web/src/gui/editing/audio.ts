@@ -266,8 +266,8 @@ export class AudioEditor extends HostedEditor {
     mix(): Promise<boolean> { return this.verb("mix"); }
 
     /**
-     * Play the selection backwards, or the whole take with nothing selected,
-     * rendered into a file the list then names: the window's `reverse`.
+     * Play the selection backwards, rendered into a file the list then
+     * names: the window's `reverse`. Refused with nothing selected.
      */
     reverse(): Promise<boolean> { return this.verb("reverse"); }
 
@@ -727,8 +727,8 @@ export class AudioEditor extends HostedEditor {
     }
 
     /**
-     * **`processes` rendered over the selection**, or the whole take with
-     * nothing selected, into a file the list then names: a list of effects
+     * **`processes` rendered over the selection**, refused with nothing
+     * selected (`selectAll`), into a file the list then names: a list of effects
      * (`Effect`, or def names), rendered offline as a multitrack's region
      * renders its processes. The list becomes the one the processes' panel
      * shows; with none, the panel's list is rendered. One undo step. Rejects

@@ -167,6 +167,7 @@ press Process &gt; Apply processes.</div>
         // The same filter, applied to the whole take from the editor's own
         // list of processes, which its panel shows.
         const audio = await gui.openApp(await SoundFile.open(MIX), { title: "mixdown", stage: $("audio") });
+        await audio.selectAll(); // a process acts on what is selected
         await audio.process([new Effect("darken")]);
         await audio.showPanel("processes");
 

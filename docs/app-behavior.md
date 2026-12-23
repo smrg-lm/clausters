@@ -1408,6 +1408,13 @@ code that keeps it lives.
   what the addressed view holds (a take's span, a roll's notes, a
   multitrack's clips) and the owner refuses it when nothing is selected on
   arrival.
+- **A process acts on what is selected, and on nothing else.** Reverse and
+  Apply processes are not offered with no selection, and asked for by a script
+  they are refused with why; the whole take is processed by selecting it,
+  which a double click on it does as Select all does. The gain curve is no
+  process of a span: it is drawn over the whole take and changes nothing
+  where it is at unity. *(Decided 2026-12-23: Apply processes took the whole
+  take where nothing was selected.)*
 - **An editor always has a position cursor.** The audio and multitrack
   editors hold it as a place, never as "none": a file opens with it at the
   start, a click, a selection let go, a locate or an edit landing moves it,

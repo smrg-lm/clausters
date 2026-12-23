@@ -194,9 +194,9 @@ class AudioEditor(HostedEditor):
         return self.verb("mix")
 
     def reverse(self) -> bool:
-        """Play the selection backwards, or the whole take with nothing
-        selected, rendered into a file the list then names: the window's
-        ``reverse`` (`verb`)."""
+        """Play the selection backwards, rendered into a file the list then
+        names: the window's ``reverse`` (`verb`). Refused with nothing
+        selected."""
         return self.verb("reverse")
 
     # ---- the history: the order of the file in focus ----
@@ -591,8 +591,8 @@ class AudioEditor(HostedEditor):
         return self._edit("apply_envelope")
 
     def process(self, processes=None) -> bool:
-        """**``processes`` rendered over the selection**, or the whole take
-        with nothing selected, into a file the list then names: a list of
+        """**``processes`` rendered over the selection**, refused with nothing
+        selected (`select_all`), into a file the list then names: a list of
         effects (`clausters.document.Effect`, or def names), rendered offline
         as a multitrack's region renders its processes. The list becomes the
         one the processes' panel shows; with none, the panel's list is

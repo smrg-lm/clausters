@@ -113,9 +113,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A process acts on the whole take when nothing is selected**
-  *(`crates/clausters-apps/PLAN.md`)*, with **A double click on the take does
-  not select all of it** *(the same)*.
 - ⬜ **The letter keys do nothing after a click in the list of files**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A folder's path typed in the file dialog is taken for a file**

@@ -398,6 +398,47 @@ fn select_all_from_the_menu_sweeps_the_take_in_a_pane() {
     assert_eq!(state.selection(), Some((0.0, 4.0)), "{out:?}");
 }
 
+/// **A double click on a take selects all of it**, over its waveform and over
+/// its spectrogram, standing alone or in a pane, reported as Select all is.
+/// One on its ruler places the cursor, as a click there does.
+#[test]
+fn a_double_click_on_a_take_selects_all_of_it() {
+    let pane = |view: &str| {
+        format!(
+            r#"{{"id":10,"type":"pane","layer":"take","axes":{{"x":{{"unit":"samples"}}}},
+            "children":[{{"id":11,"type":"signal","view":"{view}",
+                "data":[0.0,0.5,-0.5,1.0],"base_bucket":2}},
+            {{"id":12,"type":"curve","min":0,"max":1,"points":[0,1,1,0,3,1,1,0]}}]}}"#
+        )
+    };
+    let alone = r#"{"id":11,"type":"signal","view":"trace","ruler":"samples",
+        "data":[0.0,0.5,-0.5,1.0],"base_bucket":2}"#;
+    for take in [pane("trace"), pane("spectrogram"), alone.to_string()] {
+        let mut host = host_from(&format!(
+            r#"{{"type":"window","margin":0,"children":[{take}]}}"#
+        ));
+        host.set_timeline_total(11, 4);
+        let mut ctx = GestureCtx::new(1, 600, 400);
+        ctx.now_ms = 1000.0;
+        let key = host.timeline_key(11).unwrap();
+        let selected = |host: &Host| host.timelines().state(key).unwrap().selection();
+        let twice = |host: &mut Host, y: f64| {
+            let mut g = Gestures::default();
+            g.press(host, &ctx, 300.0, y);
+            g.release(host, &ctx, 300.0, y);
+            assert_eq!(selected(host), None, "one click selects nothing");
+            g.press(host, &ctx, 300.0, y);
+            g.release(host, &ctx, 300.0, y)
+        };
+        let out = twice(&mut host, 150.0);
+        assert_eq!(selected(&host), Some((0.0, 4.0)), "{take}: {out:?}");
+        assert!(has_emit_tag(&out, 11, "selection") || has_emit_tag(&out, 10, "selection"));
+        let bottom = f64::from(host.content_area(1, 600, 400).h) - 4.0;
+        twice(&mut host, bottom);
+        assert_eq!(selected(&host), None, "{take}: the ruler");
+    }
+}
+
 /// **The work over a window is called off from it**: the work-in-progress
 /// panel's button, and Escape while the panel is up, report `"call_off"`
 /// from the window to its owner, whose work it is; with no work running,

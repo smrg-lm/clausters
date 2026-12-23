@@ -7355,3 +7355,34 @@ spectrogram's settings or a roll's display were remade in each window.
   `src/audio/editor/tests.rs`, a curve with two points at one time is taken.
   **Fixed 2026-12-23:** `set_envelope` refuses only times that decrease, and
   both clients' docs say so.
+
+- ✅ **A process acts on the whole take when nothing is selected** *(2026-12-23,
+  exploring the applications without a screen)*.
+  `crates/clausters-editor/docs/audio.md` says so of Process > Reverse, which
+  the program disables and refuses (`src/audio/editor/actions.rs`, about 115,
+  and `src/audio/editor/gestures.rs:571`); Process > Apply processes does it,
+  by the manual and by the code (`process`, `src/audio/editor/process.rs`).
+  Steps (scene `audio`): `click 245 16`. **Decided with the user, 2026-12-23:**
+  no process is applied to what was not selected; for the whole take, it is
+  selected first. So Reverse is right and its sentence in the manual is wrong,
+  and Apply processes is a design error: it is disabled with nothing selected,
+  as Reverse is, and a script's `process()` is refused the same way, in both
+  clients. Their chapters (`audio.md`, `audio-script.md`) change with it. The
+  gain curve is read as not being one of these, since it is drawn over the
+  whole take and changes nothing where it is at unity. Missing tests:
+  `src/audio/editor/tests.rs`, Reverse and Apply processes with no selection
+  are disabled, and refused to a script.
+  **Fixed 2026-12-23:** `process` is refused with nothing selected and its
+  action says so, as Reverse's does; the manual, both clients' docs and the
+  example of the mixdown select the take first.
+
+- ✅ **A double click on the take does not select all of it** *(2026-12-23, asked
+  for by the user)*. Edit > Select all is the only way, and a process needs a
+  selection. A double click on the waveform or on the spectrogram selects the
+  whole take, across every channel, by the verb the menu calls (`select_all`);
+  one on a marker's tag goes on opening its card. The gestures' table of
+  `crates/clausters-editor/docs/audio.md` gains its row. Missing test: a double
+  click over the take in each view leaves the selection that Select all leaves.
+  **Fixed 2026-12-23:** the release of a double click off the ruler does what
+  Select all does (`release_inner`, `src/host/gestures/drag.rs`), over a take
+  in any view. Tested in `gestures/tests/pane.rs`.

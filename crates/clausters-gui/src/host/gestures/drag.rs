@@ -499,6 +499,14 @@ impl Gestures {
                     host.open_ruler_card(ctx.def_id, c.id, true, i);
                     out.push(GestureEffect::Redraw(ctx.def_id));
                 }
+                // **A double click on a take selects all of it**, as Select
+                // all does; the first click placed the cursor
+                None if self.clicks() >= 2
+                    && c.ruler.is_none()
+                    && let Some(all) = self.take_span_key(host, ctx, cx, cy, None) =>
+                {
+                    out.extend(all);
+                }
                 None => locate_timeline(host, &mut out, ctx, c.id, c.body, cx),
             }
         }
