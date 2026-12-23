@@ -420,6 +420,12 @@ impl Multitrack {
             })
     }
 
+    /// The box curve `name` is drawn over, for one that is no row of its own.
+    fn box_of(&self, name: &str) -> Option<usize> {
+        let layer = self.layers.iter().find(|layer| layer.name == name)?;
+        self.clips.iter().position(|clip| clip.name == layer.owner)
+    }
+
     /// A press the curves answered, or `None` for one none of them wanted.
     ///
     /// The layer moves to whatever was pressed and is reported once; the edit
@@ -427,8 +433,14 @@ impl Multitrack {
     /// reports for itself is dropped: its payload is its own points, and the
     /// payload here is **every** curve's, so forwarding one would hand an owner
     /// a list that is not the multitrack.
+    ///
+    /// Shift over a curve drawn on a box takes the range of boxes to it, as
+    /// anywhere on the box: it is nothing to a curve.
     pub(super) fn press_curve(&mut self, at: (f64, f64), input: &Input) -> Option<Claim> {
         let name = self.curve_at(at, input)?;
+        if input.mods.shift && self.box_of(&name).is_some() {
+            return None;
+        }
         let (rect, mut space) = self.curve_place(&name, input)?;
         let moved = self.layer.as_deref() != Some(name.as_str());
         // The press is read as the active layer's, since that is what it just
@@ -441,7 +453,7 @@ impl Multitrack {
         let Claim::Take(take) = claim else {
             // The curve wanted none of it after all: the press goes on to the
             // box, and the layer it moved to stays where it moved.
-            return moved.then(|| Claim::events(Events::message(self.layer_args())));
+            return None;
         };
         self.holding = Some(name.clone());
         let mut events = Events::none();
@@ -578,9 +590,26 @@ impl Multitrack {
         // is its own points and the line between them -- never the rectangle it
         // shares with the box under it. So an envelope drawn across a box
         // leaves that box draggable by every pixel the line is not on.
+        let layer = self.layer.clone();
         if let Some(claim) = self.press_curve(at, input) {
             return claim;
         }
+        let claim = self.press_under(at, input);
+        if self.layer == layer {
+            return claim;
+        }
+        // the layer moved to a curve that left the press to what is under it
+        let mut take = match claim {
+            Claim::Take(take) => take,
+            Claim::Decline => Take::default(),
+        };
+        take.events = take.events.and(self.layer_args());
+        Claim::Take(take)
+    }
+
+    /// **A press on the tracks that no curve took**: a take lane's, a box's,
+    /// or nobody's.
+    fn press_under(&mut self, at: (f64, f64), input: &Input) -> Claim {
         // **A press on a take lane sweeps a span of it** to promote into
         // the comp, which is what a hand does on a lane: its boxes are a
         // take to choose from, never held or moved
@@ -932,6 +961,26 @@ impl Multitrack {
 }
 
 impl Multitrack {
+    /// **A press that moved nothing is a click, and a click selects the box it
+    /// landed on** -- alone, whatever was held before, which is what makes a
+    /// hand able to point at one clip and then act on it (place the cursor,
+    /// split it, delete it). Ctrl and Shift are the additive ones, and they
+    /// answered at the press.
+    ///
+    /// It is decided at the release because a press is not yet a gesture: the
+    /// same movement is a click or a drag depending on what happens next, and
+    /// collapsing the selection at the press would let go of a block the hand
+    /// was about to move.
+    ///
+    /// Nothing leaves: a selection is the hand's, not the document's. A time
+    /// range goes, as any click lets go of it; the axis is the machine's, so
+    /// it is asked to.
+    fn clicked(&mut self, clip: usize) -> Events {
+        self.selected = vec![clip];
+        self.let_go_tracks();
+        Events::none().and_let_go_range()
+    }
+
     /// **A gesture that changed nothing is not an edit.** A press and a release
     /// with nothing in between is a click, and a drag that came back to where
     /// it began is the same thing by another road: reporting it would hand the
@@ -948,10 +997,17 @@ impl Multitrack {
             };
             // what it reports is its own points, and every curve's leave here
             let said = body.release(at, inside, &sub);
-            return if said.is_empty() || said.is_refusal() {
-                said
-            } else {
-                self.points_event()
+            if said.is_refusal() {
+                return said;
+            }
+            if !said.is_empty() {
+                return self.points_event();
+            }
+            // a line pressed and not moved is a click on the box it is over;
+            // with Ctrl it was the curve's, answered at the press
+            return match self.box_of(&name).filter(|_| !input.mods.ctrl) {
+                Some(clip) => self.clicked(clip),
+                None => said,
             };
         }
         if let Some(comping) = self.comping.take() {
@@ -991,23 +1047,7 @@ impl Multitrack {
             *on = false;
         }
         if !moved {
-            // **A press that moved nothing is a click, and a click selects the
-            // box it landed on** -- alone, whatever was held before, which is
-            // what makes a hand able to point at one clip and then act on it
-            // (place the cursor, split it, delete it). Ctrl and Shift are the
-            // additive ones, and they answered at the press.
-            //
-            // It is decided here rather than at the press because a press is
-            // not yet a gesture: the same movement is a click or a drag
-            // depending on what happens next, and collapsing the selection at
-            // the press would let go of a block the hand was about to move.
-            //
-            // Nothing leaves: a selection is the hand's, not the document's. A
-            // time range goes, as any click lets go of it; the axis is the
-            // machine's, so it is asked to.
-            self.selected = vec![clip];
-            self.let_go_tracks();
-            return Events::none().and_let_go_range();
+            return self.clicked(clip);
         }
         // **a stretch is stated, not differenced**: a box whose edge moved
         // over the same window reads as a trim, so the owner is told which

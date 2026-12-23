@@ -14398,3 +14398,21 @@ module of its own.
   **Fixed 2026-12-23:** a row that is gone keeps its height in the view's table
   (`zoom_rows`), so the track is as tall as it was left when it comes back
   under its id.
+
+- ✅ **A click on a box's level or fade line does not select the box**
+  *(2026-12-23, exploring the applications without a screen)*. The line takes
+  the press and the box stays unselected, with nothing said. And with a box
+  selected, the first Ctrl+click on that line does nothing. Steps (scene
+  `multitrack_tempo`): `key r`, `click 250 142`, a click on the line at the
+  top of the first box. Cause: `released`
+  (`src/host/elements/multitrack/hand.rs:935`) answers for the curve held and
+  returns before the rule of a click on a box; and `press_curve` (the same
+  file, 442) answers a press the curve did not want with the layer's report
+  alone, so the press never goes on to the box as its comment says. A
+  programming error. Missing tests: `src/host/elements/multitrack/tests.rs`, a
+  click on a box's line that moves nothing selects the box, and the first
+  Ctrl+click on it does what the second does.
+  **Fixed 2026-12-23:** a line pressed and not moved ends as a click on its box
+  (`clicked`), and a press the line leaves goes on to what is under it with the
+  layer's report added (`press_under`). Shift over a line takes the range of
+  boxes, which it did not either.

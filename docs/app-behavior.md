@@ -943,6 +943,10 @@ code that keeps it lives.
   beside its header at every density, and a hand's drag is made logical before
   it changes one. A row taken out keeps the height a hand gave it, so an
   undo brings it back as tall as it was.
+- **A click on what is drawn over a box is a click on the box.** The line of
+  its level, its fades and its curves take a drag, and a press that moves
+  none of them selects the box, as anywhere on it, with Shift and with Ctrl
+  too where the line has no use for the key.
 - **A box's rows are its view's rows, with no scroll.** A box of samples lays
   its channels out by the audio editor's own layout (`Lanes::placed`): the
   view's folds and strips, an open row never thinner than one control, and no

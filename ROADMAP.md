@@ -113,8 +113,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A click on a box's level or fade line does not select the box**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **The 0 of a lane's scale is not where 0 is drawn**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Two labels of a ruler overlap at the end of a row**

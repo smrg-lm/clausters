@@ -5421,3 +5421,70 @@ fn a_track_put_back_keeps_its_height() {
     say(&mut again, &["a", "b"]);
     assert_eq!(height(&again, "b"), 37.0);
 }
+
+/// **A click on the line of a box's level or fade is a click on the box**: it
+/// selects it alone, and with Ctrl or Shift does what it does beside the
+/// line, the first time as the second. A drag of the line goes on being the
+/// line's.
+#[test]
+fn a_click_on_a_box_s_line_is_a_click_on_the_box() {
+    let made = || {
+        from_props(&props(
+            r#"{"tracks": ["one", "", 100, 1],
+                "clips": ["a", "one", 0, 200, 0, "", 0, "b", "one", 300, 200, 0, "", 0],
+                "layers": ["fade:a", "a", "fade", 0, 1],
+                "points": ["fade:a", 0, 0, 1, 0, "fade:a", 20, 0.5, 1, 0,
+                           "fade:a", 180, 0.5, 1, 0, "fade:a", 200, 0, 1, 0]}"#,
+        ))
+    };
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let with = |mods: Mods| Input {
+        time: mt_time(500.0),
+        mods,
+        ..input(&m, rect, 500.0)
+    };
+    let (none, ctrl, shift) = (
+        Mods::default(),
+        Mods {
+            ctrl: true,
+            ..Mods::default()
+        },
+        Mods {
+            shift: true,
+            ..Mods::default()
+        },
+    );
+    let mut mt = made();
+    let (_, drawn, _) = mt.curves_on_screen(rect, 100.0, &m, mt_time(500.0))[0];
+    let line = (
+        f64::from(drawn.x + drawn.w * 0.5),
+        f64::from(drawn.y + drawn.h * 0.5),
+    );
+    assert_eq!(mt.curve_at(line, &with(none)).as_deref(), Some("fade:a"));
+    let click = |mt: &mut Multitrack, mods: Mods| {
+        assert!(matches!(mt.press(line, &with(mods)), Claim::Take(_)));
+        mt.release(line, true, &with(mods)).into_messages()
+    };
+    mt.selected = vec![1];
+    assert!(click(&mut mt, none).is_empty(), "nothing was edited");
+    assert_eq!(mt.selected, [0]);
+    let mut mt = made();
+    mt.selected = vec![1];
+    click(&mut mt, ctrl);
+    assert_eq!(mt.selected, [1, 0], "the first adds it");
+    click(&mut mt, ctrl);
+    assert_eq!(mt.selected, [1], "and the second takes it out");
+    let mut mt = made();
+    mt.selected = vec![1];
+    click(&mut mt, shift);
+    assert_eq!(mt.selected.len(), 2, "the range to it");
+    let mut mt = made();
+    mt.selected = vec![1];
+    assert!(matches!(mt.press(line, &with(none)), Claim::Take(_)));
+    let to = (line.0, line.1 - 20.0);
+    mt.drag(to, &with(none));
+    let said = mt.release(to, true, &with(none)).into_messages();
+    assert_eq!(said[0][0], OscType::String("points".into()));
+    assert_eq!(mt.selected, [1], "a drag selects nothing");
+}
