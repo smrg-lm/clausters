@@ -74,6 +74,46 @@ def notes_vel(host, files):
     return _id(roll)
 
 
+def audio(host, files):
+    """A stereo take of four minutes from its file, as File > Open leaves it."""
+    path = files / "take.wav"
+    if not path.exists():
+        _record(path)
+    return host.open_app("audio", {"path": str(path)})
+
+
+def _record(path, minutes=4, rate=48000):
+    """A take with what a take needs cleaned: five plucked phrases with room
+    noise between them, a hum under all of it, clicks, one passage too quiet,
+    the right channel lower than the left, and dead air at both ends."""
+    import wave
+    import numpy
+    rng = numpy.random.default_rng(7)
+    n = minutes * 60 * rate
+    take = rng.normal(0.0, 0.0015, (n, 2))
+    t = numpy.arange(n) / rate
+    take += (0.004 * numpy.sin(2 * numpy.pi * 100.0 * t))[:, None]
+    tone = numpy.arange(int(1.5 * rate)) / rate
+    phrases = [(8.0, 0.30), (52.0, 0.26), (98.0, 0.05), (142.0, 0.32), (190.0, 0.28)]
+    for start, level in phrases:
+        for k in range(64):
+            at = int((start + k * 0.5) * rate)
+            f = 440.0 * 2 ** (float(rng.choice([0, 2, 4, 7, 9, 12])) / 12)
+            pluck = sum(numpy.sin(2 * numpy.pi * f * h * tone) * numpy.exp(-tone * 3 * h) / h
+                        for h in (1, 2, 3))
+            pan = 0.5 + 0.2 * numpy.sin(k)
+            take[at:at + len(tone), 0] += level * (1.0 - 0.4 * pan) * pluck
+            take[at:at + len(tone), 1] += level * (0.4 + 0.4 * pan) * pluck
+    for second in (21.37, 47.2, 110.81, 160.05):  # the clicks
+        at = int(second * rate)
+        take[at:at + 24] += 0.6 * numpy.hanning(24)[:, None]
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(2)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes((take.clip(-1.0, 1.0) * 32767).astype("<i2").tobytes())
+
+
 KEEP = []
 
 

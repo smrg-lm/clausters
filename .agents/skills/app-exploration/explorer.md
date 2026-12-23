@@ -12,6 +12,10 @@ From the root of the repository, with E for `.agents/skills/app-exploration`:
     E/do.sh NAME "STEP" ...     take steps; prints a picture's path per window after each
     E/do.sh NAME stop           end it, always, when you are done
 
+**One session open at a time**: stop the one you have before you start another.
+Each holds half a gigabyte of the machine's memory, and four are allowed among
+everybody working; `up.sh` refuses past that (wait a minute and try again).
+
 A NAME is used once: add -2, -3 for more fresh sessions. Its folder is
 `target/explore/NAME/`, and the only one you may write in.
 

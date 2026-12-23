@@ -27,6 +27,8 @@ The explorers and verifiers are subagents, which spend the reader's plan: start 
 
 `setup.sh` builds the host and the client's library into build folders of its own, a small multitrack to work on, and a stand-in for the sound card (`pace.c`: a null card on a real clock). Everything is under the git-ignored `target/explore/`. A session has its own home, its own copy of the material and its own ports, runs `--headless` and **opens no window on the reader's screen**: keep it so.
 
+**Sessions left open take the machine down.** Each holds about half a gigabyte, most of it graphics memory that no process list shows, so agents that open a session per check and stop none exhaust the memory and the reader's desktop goes with it. `up.sh` refuses a fifth session, or any with less than 8 GB free; tell every agent to stop one before starting the next, and run two agents at a time. The walks start their hosts without `up.sh`: count them in.
+
 - **Look at a session yourself first.** If the material is wrong, the waveforms are missing or the window is not the one the reader sees, every explorer reports that and nothing else.
 - **Name the build.** A session takes any host in `target/explore/bin/`, and `setup.sh NAME` leaves this tree's there under that name. For another commit's, build it in a worktree with the cargo line of `setup.sh` and copy it in beside. Which build a fault is in is then a fact, not a guess. Never replace a host that sessions are running on.
 - **A scene is a function in `scenes.py`**: what is open when the session starts. Add one per situation worth exploring (one document in two windows, a script's own editor, a format, a long take). A scene that opens a document in a way no user could makes false findings.
@@ -59,7 +61,7 @@ $PY $E/shrink.py target/explore/walk-1/steps.json picture       # the rule that 
 
 A walk takes random gestures, keys and verbs on the multitrack from a seed, and checks the invariants its docstring lists. Run seeds two or three at a time (each has a host and an engine), and count how many edits a walk really made: a walk whose presses miss passes everything.
 
-- **An invariant compares two things that are made by different routes.** The document against itself passes while the window shows something else. The strongest one compares the edited window with a new window over the file it would save.
+- **An invariant compares two things that are made by different routes.** The document against itself passes while the window shows something else. The strongest one compares the edited window with a new window over the file it would save. It compares the tracks and not their headers, which hold what is the view's: a header that stopped answering is an explorer's to find.
 - **A failure is first a fault of the rule.** What is a view's (a scroll, a selection, a row's height, a meter that decays) differs legitimately: put it in a known state before comparing (`plain` in `walk.py`), and never widen the tolerance to make a failure pass.
 - **Shorten before reading.** `shrink.py` replays the walk without runs of its steps until every one left is needed. Two or three steps name the fault by themselves.
 - **Another application** needs what `walk.py` has for the multitrack: how its document is read as data, how it is put in a plain state, and the verbs that leave the window (`AVOID`). Take them out as parameters rather than copying the script.

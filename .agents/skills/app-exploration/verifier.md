@@ -33,4 +33,4 @@ rule), **known** (cite the entry), **not reproduced**, or **opinion**. For the
 confirmed ones: severity for a user (loses work / wrong result / misleading /
 cosmetic), the shortest steps, the two pictures, the cause with its place, and
 the test that would have caught it (which suite, what it would assert).
-Stop every session you start.
+Stop each session before you start the next: one open at a time.

@@ -59,7 +59,8 @@ AVOID = ("close", "quit", "open", "save", "new", "import", "export", "record", "
          "analy", "help", "about", "preferences", "template", "dialog", "strip_silence",
          "repeat", "snapshot", "keys", "docs", "manual", "file", "recent", "project",
          "process", "panel", "ruler", "theme", "view_", "zoom", "follow", "rewind", "locate",
-         "flatten", "crop_to", "collect")
+         "flatten", "crop_to", "collect",
+         "header_")  # which controls a header shows is the view's, not the file's
 KEYS = [("e", ""), ("j", ""), ("q", ""), ("m", ""), ("Delete", ""), ("c", "ctrl"), ("v", "ctrl"),
         ("x", "ctrl"), ("d", "ctrl"), ("a", "ctrl"), ("Left", "alt"), ("Right", "alt"),
         ("g", "ctrl"), ("g", "ctrl+shift"), ("g", ""), ("z", "ctrl"),
@@ -173,6 +174,7 @@ def plain(e, w: int, name: str):
             e.verb("stop")
         except (ValueError, RuntimeError):
             pass
+    e.click(SIZE[0] - 8, 120)  # a press on the ruler lets a time range go
     for verb in ("unselect", "to_start", "reset_heights", "view_all"):
         try:
             getattr(e, verb)()
@@ -210,12 +212,16 @@ def compare() -> str:
     if a.shape != b.shape:
         fail("picture", f"sizes {a.shape} {b.shape}")
     else:
-        d = numpy.abs(a - b).max(axis=2)[95:-26, 220:] > 12
+        # the cursor is at the start: its column is where the headers end,
+        # wherever a drag left that edge
+        r, g, blue = a[137:-26].transpose(2, 0, 1)
+        left = int(((r > 200) & (g > 110) & (g < 190) & (blue < 130)).sum(axis=0).argmax()) + 1
+        d = numpy.abs(a - b).max(axis=2)[95:-26, left:] > 12
         if d.sum() > 30:
             ys, xs = numpy.where(d)
             for n in ("edited", "reopened"):
                 shutil.copy(OUT / f"{n}.png", OUT / f"differs-{len(steps):03d}-{n}.png")
-            fail("picture", f"{d.sum()} px, x {xs.min()+220}..{xs.max()+220} y {ys.min()+95}..{ys.max()+95}")
+            fail("picture", f"{d.sum()} px, x {xs.min()+left}..{xs.max()+left} y {ys.min()+95}..{ys.max()+95}")
     answer = model(other)
     other.close()
     return answer
