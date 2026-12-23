@@ -3978,6 +3978,87 @@ holds what is open.
   strip. `Track` has no field for it, so it starts in the document crate and
   reaches both clients.
 
+- ⬜ **A file is edited in one format and written back by rules: the sequence is
+  the pivot** *(decided with the user, 2026-12-23)*. Every editor of notes
+  takes a file through three formats: the one it was in, the one it is edited
+  in, and the one it is saved or handed back in. `EventSequence` is the general
+  one, which holds what MIDI and MEI say, so the rules of conversion are
+  between it and each of them.
+
+  | Editor | Opened from | Edited as | Written as |
+  |---|---|---|---|
+  | Score | MEI | MEI | MEI |
+  | Score, over a sequence | sequence | MEI | the sequence, after each edit |
+  | Roll | MIDI | sequence | MIDI, MEI or sequence |
+  | Roll | MEI | sequence | MEI, sequence or MIDI |
+  | Roll | sequence | sequence | sequence, MIDI or MEI |
+  | Roll, as MIDI | MIDI | MIDI | MIDI, MEI or sequence |
+  | Roll, as MIDI | MEI | MIDI | MIDI, MEI or sequence |
+  | Roll, as MIDI | sequence | MIDI | MIDI, MEI or sequence |
+
+  The score editor's rows are what it does now. The roll's are what changes.
+  Edited as a sequence, nothing is refused for what MIDI or MEI cannot say: the
+  rules apply as the file is written. Edited as MIDI, as a sequencer does, the
+  roll offers only what the specification says, which is what a sequence with a
+  MIDI spec stated does today. So one roll is saved in any of the three, where
+  today each format has its one file and another is a conversion into a copy.
+
+  **What a file opens as, and what Save writes.** A MIDI file opens as MIDI and
+  is saved as MIDI, in its own file. A MEI opens as a sequence and is saved as
+  one: its first Save asks for a name, with the sequence's own file as the
+  type, so a reader knows the format changed and the MEI is left as it was.
+  The score editor does the same with a MusicXML file. MEI and MIDI are written
+  from a sequence by choosing them.
+
+  **Going from one way of editing to the other is a conversion a hand asks
+  for**, never what opening, editing or saving does on the way: a MIDI file is
+  converted to a sequence to add what only a sequence holds, and a MEI or a
+  sequence is converted to MIDI to be edited as MIDI, which leaves behind what
+  MIDI does not say (the notation, the defs and their keys, the joins between
+  pitches). It is a copy in a roll of its own, untitled, as the *Convert to*
+  entries make now.
+
+  **The notation mode goes with what is edited, not with the file it came
+  from**: every sequence has it, whatever it was opened or converted from, and
+  no roll that edits MIDI does, so one is converted to a sequence first. The
+  mode is the window's choice, and changing it changes nothing in the sequence.
+
+  **Turning it on asks for what the page needs and the sequence does not say**,
+  each thing by itself (the meter, the key, the shortest value, the writing of
+  the voices), with the program's guess filled in, and asks nothing where all
+  of it is said. The answer is kept in the sequence, so it is asked once. No
+  origin is a case of its own: a file that states its meter is not asked for
+  it, whichever kind it is.
+
+  **The menus and the dialogs say it**, the mode as much as the opening and the
+  saving. The window says which of the two it edits; the notation mode and its
+  menu are disabled over MIDI, with the conversion they need as the reason; a
+  verb that MIDI has no word for is refused naming the conversion that gives
+  it; and the save dialog names each type with what it keeps, and what of this
+  roll it would leave out before it is written.
+
+  It takes the place of part of "A sequence states its format, and each format
+  says which length it holds" (`docs/decisions/notation.md`): that a sequence
+  is a page or a performance, and that the roll's mode follows. What that
+  settled holds: no edit changes how a roll is edited, and each length is
+  written where the format has it.
+
+  **What the rules lack**, tried on 2026-12-23. Written as MEI, the curves, the
+  markers and each note's def and its keys are left out and nothing says so; a
+  write that loses something says what, first. A sequence holds no rests, so of
+  a page read into one and written again two rests in a row come back as one,
+  and a beam that ends on a rest is gone: the rests written are kept in its
+  `notation` section. The time and key signatures of a MIDI file are not read
+  (`read_smf`, `crates/clausters-midi/src/lib.rs:193`), so its page would be
+  asked for a meter the file states: they are read into the sequence. The two
+  entries of `crates/clausters-document/PLAN.md` on the conversion to notation
+  (the markers, the velocities) come before.
+
+  **Acceptance:** each row of the table, opened, edited and written, in both
+  clients and the standalone host; a page opened in the roll and written as MEI
+  with no edit is the page it was; and the manual's chapter says what each kind
+  of file opens as and is saved as.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

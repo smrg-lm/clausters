@@ -1744,19 +1744,20 @@ finished work, where a pending item reads as done.
   its result is written in the document like any other; an edit changes what is
   written, and the file says nothing of who wrote a beam. So a hand may break a
   beam, join one or write a passage with every note loose, as is common in
-  classical vocal music, and the file has that. Beams are notation's alone: a
-  sequence of events and a MIDI one hold none, and a conversion to notation
-  groups what it writes by the default, once. The default is a setting, the
-  lengths of the groups of a measure in order: quarters or halves where the
-  meter divides evenly, 3 and 2 eighths or 2 and 3 in a 5/8, and whatever else
-  is asked, since a meter does not settle its groups. The emitter goes on
-  writing only the beams the document holds. Missing tests: a sequence of
-  events converted to notation has its beams; notes entered in a 4/4 by
+  classical vocal music, and the file has that. MIDI has no beams; a sequence
+  keeps those of a page in its `notation` section, as it keeps a slur, and a
+  page made from one that has none is grouped by the default. The default is a
+  setting, the lengths of the groups of a measure in order: quarters or halves
+  where the meter divides evenly, 3 and 2 eighths or 2 and 3 in a 5/8, and
+  whatever else is asked, since a meter does not settle its groups. The emitter
+  goes on writing only the beams the document holds. Missing tests: a sequence
+  of events converted to notation has its beams; notes entered in a 4/4 by
   quarters and by halves, and in a 5/8 as 3 and 2 and as 2 and 3, are beamed so
   in the document; a beam broken by hand is still broken after a save and a
   reading. **To design:** which groups each meter starts with and where the
-  setting is kept; and what an edit of a rhythm does to the beams already
-  written there.
+  setting is kept; what an edit of a rhythm does to the beams already written
+  there; and how a sequence says that a note was left loose by hand, so that
+  the page made from it again does not group it.
 
 - ⬜ **A panel resized by hand grows each time another is hidden**
   *(2026-12-23, exploring the applications without a screen)*. In the audio

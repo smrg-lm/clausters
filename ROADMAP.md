@@ -332,6 +332,11 @@ partial redraw leaves) is said in the report, not taken as checked.
 
 ### The near work
 
+- ⬜ **A file is edited in one format and written back by rules: the sequence is
+  the pivot** *(`crates/clausters-apps/PLAN.md`, Future directions)*. The
+  roll's files, decided with the user; the two fixes of the conversion to
+  notation come before it.
+
 - ⬜ **`multitrack-editor.html` fails once in a while under Firefox**
   *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
   one a reader of the page meets.
