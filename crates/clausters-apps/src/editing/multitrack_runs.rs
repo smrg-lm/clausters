@@ -388,6 +388,8 @@ impl Editing {
             }
         };
         self.stop_multitrack(member, tracks, ids);
+        // the position cursor goes to the start, and the play cursor with it
+        tracks.playback.cue(0);
         if change != FileChange::Close {
             self.sound(member, tracks, Reach::ALL, ids);
         }

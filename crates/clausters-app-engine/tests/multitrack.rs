@@ -497,6 +497,53 @@ fn a_track_s_width_is_the_document_s_whatever_it_plays() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// **Another multitrack in the window starts at the start**: the transport
+/// goes back with the position cursor on New, Close and Open, whatever place
+/// the last one left it at.
+#[test]
+fn another_multitrack_takes_the_transport_to_the_start() {
+    use clausters_app_engine::app::App;
+    use clausters_apps::editing::Editing;
+    use serde_json::json;
+
+    let multitrack = multitrack(region(0.0, 0.5, 0.0, 1.0, false));
+    let folder = std::env::temp_dir().join(format!("clausters-restart-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("restart.json");
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app_engine = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let mut app = App::new(Arc::clone(&app_engine));
+    let mut editing = Editing::new();
+    app.hold(&mut editing);
+    let opened = app.call(
+        &mut editing,
+        &json!({"verb": "openMultitrack", "key": "mt",
+            "multitrack": serde_json::to_value(&multitrack).unwrap(), "rate": SR}),
+    );
+    let member = opened["member"].as_u64().expect("opened") as u32;
+    let mut act = |action: serde_json::Value| {
+        let ran = app.act(&mut editing, member, action, 1, None);
+        assert!(!matches!(ran.end, Some(Err(_))), "{:?}", ran.end);
+        let _ = blocks(&mut engine, &app_engine, &mut app, &mut editing, 4_096);
+        let transport = app.query(&mut editing, member, "transport")["transport"]
+            .as_u64()
+            .expect("a transport") as usize;
+        app_engine.lock().unwrap().transport_position(transport)
+    };
+    act(json!({"verb": "open"}));
+    act(json!({"verb": "save", "path": path}));
+    for change in [
+        json!({"verb": "new_file"}),
+        json!({"verb": "open", "path": path}),
+        json!({"verb": "close_file"}),
+    ] {
+        assert_ne!(act(json!({"verb": "locate", "at": 0.25})), 0);
+        assert_eq!(act(change.clone()), 0, "{change}");
+    }
+    std::fs::remove_file(&path).unwrap();
+    let _ = std::fs::remove_dir(&folder);
+}
+
 /// Blocks of the engine, the application's turn and the readers' fill
 /// after each: the left side.
 fn blocks(

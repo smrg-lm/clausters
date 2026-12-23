@@ -4104,18 +4104,6 @@ finished work, where a pending item reads as done.
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
 
-- ⬜ **Another multitrack opened leaves the play cursor where the last one had
-  it** *(2026-12-23, exploring the applications without a screen)*. After New,
-  Open or Close File the orange cursor stays at the old place and the white
-  one goes to the start; play begins at the start. Steps (scene
-  `multitrack_new`, with one sound imported): `click 512 124`, `key n ctrl`.
-  Cause: `change_file` (`src/editing/multitrack_runs.rs:390`) puts the
-  position cursor at 0 and never cues the playback, as a locate does. A
-  programming error, against `docs/app-behavior.md` (the play cursor follows
-  the position cursor, whatever moved it). Missing test: the multitrack
-  operations' tests, locate and then New, Close and Open leave the transport
-  at 0.
-
 - ⬜ **A gain curve refuses two points at one time** *(2026-12-23, exploring
   the applications without a screen)*. A point dragged past its neighbor stops
   at it and, let go, jumps back with "envelope times must increase and shapes

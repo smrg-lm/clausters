@@ -7325,3 +7325,19 @@ spectrogram's settings or a roll's display were remade in each window.
   the element does it for a track added by hand. Holding what was made was
   tried and left out: a folder made after an import would then take the import
   in. The rule is in `docs/app-behavior.md`.
+
+- ✅ **Another multitrack opened leaves the play cursor where the last one had
+  it** *(2026-12-23, exploring the applications without a screen)*. After New,
+  Open or Close File the orange cursor stays at the old place and the white
+  one goes to the start; play begins at the start. Steps (scene
+  `multitrack_new`, with one sound imported): `click 512 124`, `key n ctrl`.
+  Cause: `change_file` (`src/editing/multitrack_runs.rs:390`) puts the
+  position cursor at 0 and never cues the playback, as a locate does. A
+  programming error, against `docs/app-behavior.md` (the play cursor follows
+  the position cursor, whatever moved it). Missing test: the multitrack
+  operations' tests, locate and then New, Close and Open leave the transport
+  at 0.
+  **Fixed 2026-12-23:** `change_file` cues the playback at the start. The roll
+  and the score stop at the start already. Tested in
+  `crates/clausters-app-engine/tests/multitrack.rs` over New, Open and Close
+  File.
