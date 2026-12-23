@@ -64,7 +64,12 @@ fn emit_as(
             Some((_, crate::host::widget::Held::Written(text))) => Some(text),
             _ => None,
         });
-    if let Some(line) = status::Line::of_event(widget_id, kind, props, &args, written) {
+    let window = host.registry.get(def_id).map_or(&empty, |w| &w.props);
+    let line = host
+        .performing()
+        .and_then(|verb| status::Line::of_edit(widget_id, &verb, window, &args))
+        .or_else(|| status::Line::of_event(widget_id, kind, props, &args, written));
+    if let Some(line) = line {
         host.say(def_id, line);
     }
     // a parameter's report is answered whatever becomes of the window

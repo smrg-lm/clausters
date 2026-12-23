@@ -740,3 +740,46 @@ fn a_press_on_the_server_opens_its_figures() {
         "said again while open"
     );
 }
+
+/// **An edit is said by what made it, over whatever was said before**: a
+/// verb's by its label, the hand's own in words, and a refusal before either
+/// is no longer the last thing said.
+#[test]
+fn every_edit_leaves_its_line() {
+    let mut host = Host::new();
+    host.handle_packet(
+        OscPacket::Message(OscMessage {
+            addr: GUI_DEF.into(),
+            args: vec![
+                OscType::Int(1),
+                OscType::String(
+                    r#"{"type":"window","children":[
+            {"id":70,"type":"multitrack","snap":0,"h":200,
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 1],
+             "clips":["a","one",0,1000,0,"",-1]}]}"#
+                        .into(),
+                ),
+            ],
+        }),
+        from(),
+    );
+    let ctx = GestureCtx::new(1, 800, 400);
+    let mut g = Gestures::default();
+    let last = |host: &Host| {
+        let statuses = host.statuses();
+        let line = statuses.get(&1).and_then(|s| s.last()).expect("a line");
+        (line.kind, line.text.clone())
+    };
+    let refuse = |host: &Host| host.say(1, crate::host::status::Line::of_reason(None, "no"));
+    host.set_focused(70, true, &mut Vec::new());
+    g.command(&mut host, &ctx, "select_all");
+    refuse(&host);
+    let effects = g.command(&mut host, &ctx, "delete");
+    assert!(!emitted(&effects, 70).is_empty(), "{effects:?}");
+    assert_eq!(last(&host), (Kind::Did, "Delete".into()));
+    refuse(&host);
+    let effects = g.context_command(&mut host, &ctx, 70, "add_track:1");
+    assert!(!emitted(&effects, 70).is_empty(), "{effects:?}");
+    assert_eq!(last(&host), (Kind::Did, "Add track".into()));
+}

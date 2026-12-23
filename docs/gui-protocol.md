@@ -585,10 +585,13 @@ an event is stamped and **written in the window's words**: a menu entry or a
 key's verb by its label, a button by its label, a choice by the option chosen, a
 toggle as on or off and a knob, a slider or a number with its value, each named
 by its `tip` where it has one and by its `label` otherwise (a strip's mute,
-drawn `M`, says "Mute on"). What an element reports of its own structure (a
-multitrack's tracks, the boxes held), the focus, a press or a release, and a
-control with neither a tip nor a label leave no line, since a line of one could
-only repeat the owner's tag and its payload. Beside them goes every value that
+drawn `M`, says "Mute on"). **An element's edit of its own structure is said
+too**, by the label of the verb that made it ("Delete") or, where the hand made
+it in the picture, in words ("Boxes edited", "Curve edited"), and never by its
+tag and its payload. So the line is always the last edit's, and a refusal does
+not stand over one that came after it. What is held or folded, the focus, a
+press or a release, and a control with neither a tip nor a label leave no
+line. Beside them goes every value that
 leaves by a
 **binding** instead — the one road that never passes through an event, so the
 most direct control in a window used to be the one with no history — plus every

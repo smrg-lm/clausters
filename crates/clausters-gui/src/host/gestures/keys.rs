@@ -281,16 +281,15 @@ impl Gestures {
         name: &str,
     ) -> Vec<GestureEffect> {
         with_clipboard(host, |host, clip| {
-            if let Some(out) = self.command_to(host, ctx, id, name, clip) {
-                return out;
-            }
-            if let Some(verb) = Verb::named(name)
-                && let Some(at) = super::popups::at_widget(host, ctx, id)
-                && let Some(out) = self.verb_to(host, ctx, verb, id, at, clip)
-            {
-                return out;
-            }
-            self.perform(host, ctx, name, None, clip)
+            let held = host.as_verb(name, |host| {
+                if let Some(out) = self.command_to(host, ctx, id, name, clip) {
+                    return Some(out);
+                }
+                let verb = Verb::named(name)?;
+                let at = super::popups::at_widget(host, ctx, id)?;
+                self.verb_to(host, ctx, verb, id, at, clip)
+            });
+            held.unwrap_or_else(|| self.perform(host, ctx, name, None, clip))
         })
     }
 
@@ -304,6 +303,20 @@ impl Gestures {
     /// has an entry for it (the entry and its key are one command) and as the
     /// bare `<verb>` otherwise.
     fn perform(
+        &mut self,
+        host: &mut Host,
+        ctx: &GestureCtx,
+        name: &str,
+        pointer: Option<(f64, f64)>,
+        clipboard: &mut Clip,
+    ) -> Vec<GestureEffect> {
+        host.as_verb(name, |host| {
+            self.performed(host, ctx, name, pointer, clipboard)
+        })
+    }
+
+    /// [`Self::perform`], its edits named by the verb.
+    fn performed(
         &mut self,
         host: &mut Host,
         ctx: &GestureCtx,

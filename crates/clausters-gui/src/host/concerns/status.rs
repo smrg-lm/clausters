@@ -35,6 +35,20 @@ impl Host {
             .say(line);
     }
 
+    /// The verb being performed, if one is.
+    pub(crate) fn performing(&self) -> Option<String> {
+        self.performing.borrow().clone()
+    }
+
+    /// **Does `act` as the verb `name` performed**: every edit it reports is
+    /// said by the verb's label.
+    pub(crate) fn as_verb<T>(&mut self, name: &str, act: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.performing.replace(Some(name.to_string()));
+        let out = act(self);
+        self.performing.replace(before);
+        out
+    }
+
     /// Every window's status, for a front about to draw one. The `Ref` is held
     /// by the caller for the length of the frame it feeds.
     pub(crate) fn statuses(&self) -> std::cell::Ref<'_, HashMap<i32, Status>> {

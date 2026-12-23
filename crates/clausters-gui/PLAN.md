@@ -1571,21 +1571,6 @@ finished work, where a pending item reads as done.
   Missing test: `src/host/file_dialog/tests.rs`, a typed folder is gone into
   and nothing is reported.
 
-- ⬜ **The status line keeps a refusal, or another command's name, after an
-  edit** *(2026-12-23, exploring the applications without a screen)*. Delete on
-  a box and Track > Add Track leave the line of the command before them, though
-  `docs/gui-protocol.md` ("The status bar") gives a verb its label, and a
-  refusal in red stays over the edits that succeed after it. Steps (scene
-  `multitrack`): `click 610 215`, `key m`, `key Delete`; and `key v ctrl`,
-  `click 610 215`, `key c ctrl`, `click 720 124`, `key v ctrl`. Cause:
-  `Line::of_event` (`src/host/status.rs:169`) names only what arrives as a
-  menu's verb, and an element's report of an edit of its own leaves no line. A
-  programming error for the two verbs and a design error for the refusal.
-  Missing tests: `src/host/gestures/tests/status_bar.rs`, Delete and Add Track
-  write their labels, and a paste that lands after one refused leaves no
-  refusal. **Decided with the user, 2026-12-23:** every edit writes its line,
-  as the manual says, and so replaces a refusal.
-
 - ⬜ **Remove the Point is offered on a curve that cannot lose one**
   *(2026-12-23, exploring the applications without a screen)*. On a curve of
   two points the menu's entry answers "this window has no such verb", and Ctrl

@@ -159,13 +159,13 @@ impl Line {
     /// its label and value. **A control's `tip` names it before its label
     /// does**: a strip's mute is drawn `M` and its fader with no label at
     /// all, and the tip is where the window already says what each is.
-    /// **What an element reports of its own structure leaves no line** -- a
-    /// multitrack's tracks, its boxes held, a curve's
-    /// points -- nor does the focus moving, a press or a release, nor a
-    /// control with no label: the picture says each of those, and a line of
-    /// one could only repeat the owner's tag and its payload, which tells
-    /// whoever uses the window nothing *(found 2026-12-10: the line read
-    /// `menu open_recent <90 characters>`, `value 1`, `focus 1`)*.
+    /// **An element's edit of its own structure is said in words** ([`EDITS`]),
+    /// never by its tag and its payload; one a verb made is named by the verb
+    /// ([`Self::of_edit`]). So the line is always of the last edit, and a
+    /// refusal does not stand over one that came after it. What is no edit
+    /// leaves no line: what is held or folded, the focus moving, a press or a
+    /// release, nor does a control with no label, since the picture says each
+    /// of those.
     ///
     /// `written` is the value as its control writes it, for one that does not
     /// show the plain number: a time, in its ruler's unit.
@@ -230,13 +230,49 @@ impl Line {
                 };
                 held(written.map_or(plain, Held::Written))?
             }
-            _ => return None,
+            // what is typed in a field is its tag, whatever it spells
+            ("text" | "code", _) => return None,
+            _ => edit_said(tag)?.to_string(),
         };
         Some(Line {
             kind: Kind::Did,
             widget: Some(widget),
             verb: if tag.is_empty() { "value" } else { tag }.to_string(),
             text,
+        })
+    }
+
+    /// **An edit the verb `verb` made**, by the verb's label: its entry's in
+    /// the window's `props`, or the verb table's. `None` for a report that
+    /// says no edit was made.
+    pub fn of_edit(
+        widget: i32,
+        verb: &str,
+        props: &serde_json::Map<String, serde_json::Value>,
+        args: &[OscType],
+    ) -> Option<Line> {
+        const NO_EDIT: &[&str] = &["refused", "menu", "marked", "tracks_marked", "focus"];
+        let tag = args.first().and_then(|a| match a {
+            OscType::String(s) => Some(s.as_str()),
+            _ => None,
+        })?;
+        if NO_EDIT.contains(&tag) {
+            return None;
+        }
+        let label = props.get("menu").and_then(|menu| entry_label(menu, verb));
+        Some(Line {
+            kind: Kind::Did,
+            widget: Some(widget),
+            verb: verb.to_string(),
+            // an entry of an element's menu carries what it is over after its
+            // name (`add_track:1`)
+            text: label.map_or_else(
+                || {
+                    let bare = verb.strip_prefix("beside:").unwrap_or(verb);
+                    crate::host::keymap::describe(bare.split(':').next().unwrap_or(bare))
+                },
+                str::to_string,
+            ),
         })
     }
 
@@ -292,6 +328,31 @@ impl Line {
         }
     }
 }
+
+/// What the edit reported as `tag` is called ([`EDITS`]).
+fn edit_said(tag: &str) -> Option<&'static str> {
+    EDITS.iter().find(|(t, _)| *t == tag).map(|(_, said)| *said)
+}
+
+/// **What an element's own edit is called**, by the tag it reports it with:
+/// the hand moved, drew or wrote it in the picture, and no verb names it.
+const EDITS: &[(&str, &str)] = &[
+    ("clips", "Boxes edited"),
+    ("stretch", "Box stretched"),
+    ("promote", "Take promoted"),
+    ("tracks", "Tracks edited"),
+    ("rename_track", "Track renamed"),
+    ("notes", "Notes edited"),
+    ("points", "Curve edited"),
+    ("draw", "Samples drawn"),
+    ("sample", "Sample moved"),
+    ("enter", "Note written"),
+    ("transpose", "Note moved"),
+    ("text", "Text written"),
+    ("cut", "Cut"),
+    ("paste", "Paste"),
+    ("join", "Join"),
+];
 
 /// The label of the entry of `menu` that names `verb`, in it or in a menu
 /// inside it.
@@ -1031,7 +1092,14 @@ mod tests {
             OscType::String("one".into()),
             OscType::Float(100.0),
         ];
-        assert_eq!(said("multitrack", "{}", &tracks), None);
+        assert_eq!(
+            said("multitrack", "{}", &tracks),
+            Some("Tracks edited".into()),
+            "words, and none of the payload"
+        );
+        assert_eq!(said("text", "{}", &tracks), None, "a field that says so");
+        let held = [OscType::String("tracks_marked".into())];
+        assert_eq!(said("multitrack", "{}", &held), None);
         let focus = [OscType::String("focus".into()), OscType::Int(1)];
         assert_eq!(said("slider", r#"{"label":"Gain"}"#, &focus), None);
         let press = [OscType::String("press".into())];

@@ -35,6 +35,10 @@ The keys are a table you can change, in the `[gui.keys]` section of the
 configuration (see the server book's
 [configuration](https://clausters.readthedocs.io/en/latest/configuration.html)).
 
+The status line says the last thing done, by the name its menu gives it, or in
+a few words for what you did with the pointer. A refusal is written there in
+red with its reason, until the next edit.
+
 The status line also says what is under the pointer, in every application:
 the time and the value (or the frequency, over a spectrogram) in the audio
 editor, a note's pitch, velocity and channel in the notes editor, the value

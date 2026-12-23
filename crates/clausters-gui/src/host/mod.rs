@@ -694,6 +694,9 @@ pub struct Host {
     /// they are fed by the same two events: an edit going out, and the
     /// acknowledgement coming back.
     status: std::cell::RefCell<HashMap<i32, status::Status>>,
+    /// **The verb being performed**, while it is: what an edit it makes is
+    /// called on the status bar ([`status::Line::of_edit`]).
+    performing: std::cell::RefCell<Option<String>>,
     /// **The verb a script asked of each window, while it is out**: who
     /// asked, and the first refusal the window said meanwhile, which is the
     /// verb's answer ([`protocol::GUI_PERFORMED`]). Behind a `RefCell`
@@ -1023,6 +1026,7 @@ impl Host {
             instance: instance::Playing::default(),
             owns_transport: false,
             outbox: Default::default(),
+            performing: Default::default(),
             parameters: Default::default(),
             definers: HashMap::new(),
             questions: Default::default(),
