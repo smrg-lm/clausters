@@ -14178,3 +14178,18 @@ module of its own.
   shows its parameter.
   **Fixed 2026-12-23:** `props` states what the window itself is told, the
   parameters it declares, before its widgets, as the applications do.
+
+- ✅ **Several files chosen in a dialog, and only the last one is opened**
+  *(2026-12-23, exploring the applications without a screen)*. Files chosen
+  together with Ctrl, Shift or Ctrl+A are all highlighted, and only the last
+  one arrives, with nothing said. Steps (scene `multitrack_new`):
+  `key i ctrl+shift`, two files clicked, the second with `ctrl`, and Choose.
+  Cause: the list reports every path and then its value, the last one, and
+  `src/host/file_dialog/mod.rs:1400` takes that value for a new selection of
+  one. A programming error; the audio editor opens through the same dialog and
+  is to be checked with it. Missing test: `src/host/file_dialog/tests.rs`,
+  what the list really sends for a selection of several, in its order, chooses
+  them all.
+  **Fixed 2026-12-23:** the value the list says after its paths is the last of
+  them, and only a file that is not among them is a selection of its own. The
+  audio editor's Open is the same element.

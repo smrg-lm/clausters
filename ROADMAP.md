@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **Several files chosen in a dialog, and only the last one is opened**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A conversion to notation loses the sequence's markers**
   *(`crates/clausters-document/PLAN.md`)*.
 - ⬜ **A MIDI velocity is read as a dynamic far louder than it is**

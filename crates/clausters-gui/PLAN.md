@@ -1550,18 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **Several files chosen in a dialog, and only the last one is opened**
-  *(2026-12-23, exploring the applications without a screen)*. Files chosen
-  together with Ctrl, Shift or Ctrl+A are all highlighted, and only the last
-  one arrives, with nothing said. Steps (scene `multitrack_new`):
-  `key i ctrl+shift`, two files clicked, the second with `ctrl`, and Choose.
-  Cause: the list reports every path and then its value, the last one, and
-  `src/host/file_dialog/mod.rs:1400` takes that value for a new selection of
-  one. A programming error; the audio editor opens through the same dialog and
-  is to be checked with it. Missing test: `src/host/file_dialog/tests.rs`,
-  what the list really sends for a selection of several, in its order, chooses
-  them all.
-
 - ⬜ **A box of 24 pixels has no middle** *(2026-12-23, exploring the
   applications without a screen)*. Dragged by its middle, a box about 24
   pixels wide is trimmed at its start or stretched at its end instead of

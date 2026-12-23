@@ -157,6 +157,34 @@ fn an_open_opens_the_selection_or_the_path_typed() {
     );
 }
 
+/// **Several files selected in the chooser are all chosen**: what the list
+/// says of a selection, its paths and then its value, which is the last of
+/// them, is read as it is sent; a file selected alone after it is that one.
+#[test]
+fn several_files_selected_are_all_chosen() {
+    let mut d = drawn(json!({"kinds": [["WAV", ["wav"]]], "multiple": true, "path": "/takes"}));
+    let select = |d: &mut Drawn, files: &[&str]| {
+        let paths: Vec<OscType> = files.iter().map(|f| s(f)).collect();
+        let last = *files.last().unwrap();
+        d.event(1001, "select", &paths);
+        d.event(1001, "entry", &[s(last)]);
+        d.event(1001, last, &[]);
+    };
+    select(&mut d, &["/takes/a.wav"]);
+    select(&mut d, &["/takes/a.wav", "/takes/b.wav"]);
+    assert_eq!(
+        report(&d.event(1006, "click", &[])).unwrap()[2..],
+        ["/takes/a.wav", "/takes/b.wav"]
+    );
+    d.open();
+    select(&mut d, &["/takes/a.wav", "/takes/b.wav"]);
+    select(&mut d, &["/takes/b.wav"]);
+    assert_eq!(
+        report(&d.event(1006, "click", &[])).unwrap()[2..],
+        ["/takes/b.wav"]
+    );
+}
+
 /// **It opens again where the hand left it**, and a file chosen in a folder
 /// left behind is forgotten.
 #[test]

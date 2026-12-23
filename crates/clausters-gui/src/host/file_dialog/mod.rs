@@ -1397,9 +1397,12 @@ impl Presenter for Drawn {
                     let why = paths(args).into_iter().next().unwrap_or_default();
                     self.say(&why)
                 }
-                // its value: the file selected, one at a time
+                // its value: the last file selected, one of those its
+                // selection said, or the one there is
                 path if args.is_empty() && !path.is_empty() => {
-                    self.selected = vec![path.to_string()];
+                    if !self.selected.iter().any(|p| p == path) {
+                        self.selected = vec![path.to_string()];
+                    }
                     let mut answer = Answer::default();
                     self.name_is(path.to_string(), &mut answer);
                     answer
