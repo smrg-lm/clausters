@@ -1774,6 +1774,31 @@ finished work, where a pending item reads as done.
   compares it with the one above. A programming error. Missing test:
   `src/host/ruler/tests.rs`, no two labels of a row overlap at its ends.
 
+- ⬜ **A click on a box's level or fade line does not select the box**
+  *(2026-12-23, exploring the applications without a screen)*. The line takes
+  the press and the box stays unselected, with nothing said. And with a box
+  selected, the first Ctrl+click on that line does nothing. Steps (scene
+  `multitrack_tempo`): `key r`, `click 250 142`, a click on the line at the
+  top of the first box. Cause: `released`
+  (`src/host/elements/multitrack/hand.rs:935`) answers for the curve held and
+  returns before the rule of a click on a box; and `press_curve` (the same
+  file, 442) answers a press the curve did not want with the layer's report
+  alone, so the press never goes on to the box as its comment says. A
+  programming error. Missing tests: `src/host/elements/multitrack/tests.rs`, a
+  click on a box's line that moves nothing selects the box, and the first
+  Ctrl+click on it does what the second does.
+
+- ⬜ **The 0 of a lane's scale is not where 0 is drawn** *(2026-12-23,
+  exploring the applications without a screen)*. In the roll's velocity lane
+  the bars and the points stop short of the label's line, and in a
+  controller's lane too. Steps (scene `notes`): any note's velocity taken to
+  its least. Cause: the lane's values are drawn inside a margin of
+  `point_radius` (`velocity_axes`,
+  `src/host/elements/notes/curves.rs`), and `value_ruler` (the same file,
+  1232) writes the two labels at the cell's edges. A programming error, two
+  places for one value. Missing test: `src/host/elements/notes/tests.rs`, the
+  labels of a lane stand at the heights its values are drawn at.
+
 - ⬜ **Two behaviors no document settles** *(2026-12-23, exploring the
   applications without a screen)*. Neither is counted as a fault. After a
   click in the audio editor's list of files, the letter keys (S, B, L) do

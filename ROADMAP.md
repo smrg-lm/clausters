@@ -157,6 +157,10 @@ result, what blocks a task, what misleads, what is only seen.
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A track brought back by an undo has lost its height**
   *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A click on a box's level or fade line does not select the box**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **The 0 of a lane's scale is not where 0 is drawn**
+  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Two labels of a ruler overlap at the end of a row**
   *(`crates/clausters-gui/PLAN.md`)*.
 
@@ -197,6 +201,10 @@ Each is owned by its plan:
   - "A curve's row inside the time range opens the curve's menu"
     *(`crates/clausters-gui/PLAN.md`)*;
   - "Reverse with nothing selected: the manual and the program disagree"
+    *(`crates/clausters-apps/PLAN.md`)*;
+  - "Several boxes moved by a bar typed move by the same seconds"
+    *(`crates/clausters-apps/PLAN.md`)*;
+  - "A step of the time of several notes puts them all at one time"
     *(`crates/clausters-apps/PLAN.md`)*;
   - "Two behaviors no document settles" *(`crates/clausters-gui/PLAN.md`)*.
 

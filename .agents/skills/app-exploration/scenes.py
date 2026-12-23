@@ -15,6 +15,21 @@ def multitrack(host, files):
     return host.open_app("multitrack", {"path": str(files / "multitrack/edit_multitrack.clmt")})
 
 
+def multitrack_tempo(host, files):
+    """The multitrack over a tempo that slows down and a meter that changes,
+    from its file."""
+    from clausters.document import Meter, Tempo
+    from clausters.gui.editing import MultitrackFile
+    path = files / "multitrack/edit_multitrack.clmt"
+    held = MultitrackFile.open(str(path))
+    for entry in (Tempo(0.0, 2.0), Tempo(8.0, 1.25)):
+        held.multitrack.set_tempo(entry)
+    for entry in (Meter(0.0, 4, 4), Meter(8.0, 3, 4)):
+        held.multitrack.set_meter(entry)
+    held.save(str(path))
+    return host.open_app("multitrack", {"path": str(path)})
+
+
 def multitrack_new(host, files):
     """The multitrack editor with nothing in it."""
     return host.open_app("multitrack", {})

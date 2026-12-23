@@ -4070,7 +4070,9 @@ finished work, where a pending item reads as done.
   the audio editor an undone marker stays drawn, and after undoing a cut the
   markers stay where the cut pulled them. The next marker added writes the
   stale list back: `click 380 465 ctrl`, `key z ctrl`, `click 500 465 ctrl`
-  and Save As (scene `audio`) give a file with both cue points. Cause: the
+  and Save As (scene `audio`) give a file with both cue points. A redo is not
+  shown either: a marker's time typed on its card, undone and redone leaves
+  the ruler as the hand left it. Cause: the
   `props` verb of `src/audio/editor/door.rs` (about 480) states nothing for
   the time ruler, the host makes the window again from it after a step
   (`crates/clausters-gui/src/host/audio_app.rs:2298`), the step's own
@@ -4084,7 +4086,7 @@ finished work, where a pending item reads as done.
 
 - ⬜ **Another view of a take puts its position cursor at 0, and a paste lands
   there** *(2026-12-23, exploring the applications without a screen)*. Showing
-  both views, or a panel, draws the white cursor at the start while play goes
+  both views or a panel, or choosing another unit of the ruler, draws the white cursor at the start while play goes
   on from where it was, and a paste goes in at 0. Steps (scene `audio`):
   `drag 610 200 710 200`, `key c ctrl`, `click 500 200`, `key b`, `wait 2`,
   `key v ctrl`. Cause: `src/samples.rs:159` always composes the window with
@@ -4211,3 +4213,31 @@ finished work, where a pending item reads as done.
   A programming error in one of the two. Missing test:
   `src/audio/editor/tests.rs`, Reverse with no selection does what is decided.
   **The question:** which of the two is right.
+
+- ⬜ **Several boxes moved by a bar typed move by the same seconds**
+  *(2026-12-23, exploring the applications without a screen)*. With the tempo
+  changing along the multitrack, two boxes held and Relative on, typing the
+  next bar in Position puts the first box on it and the others off the grid:
+  each moves by the seconds the first one moved. Steps (scene
+  `multitrack_tempo`): two boxes held on either side of a change of tempo,
+  `key r`, a bar typed in Position. Cause: `fields::applied`
+  (`src/fields.rs:97`) adds a difference in seconds, and `taken`
+  (`src/multitrack/editor/regions_panel.rs:242`) calls it for a time as for a
+  level. A design error: no document says what Relative means for a time under
+  bars. Missing test: `src/multitrack/editor/tests.rs`, two boxes moved by a
+  bar over a change of tempo. **The question:** whether a relative time
+  written in bars moves each box by the same bars and beats, or by the same
+  seconds, which keeps the boxes' distance in what is heard.
+
+- ⬜ **A step of the time of several notes puts them all at one time**
+  *(2026-12-23, exploring the applications without a screen)*. The roll's
+  inspector says "varies" and its value is written on every note, so an
+  arrow, the wheel or a drag of Time, Pitch or Velocity gathers a phrase on
+  one point where the hand asked for a nudge. Steps (scene `notes`): `key a
+  ctrl`, View > Events and inspector, an arrow of Time. Cause: `report`
+  (`src/notes/panel.rs`) writes the value whatever made it, and the panel has
+  no Relative as the multitrack's inspector does. A design error. Missing
+  test: `src/notes/editor/tests.rs`, a step over several notes keeps what is
+  between them. **The question:** whether the roll's inspector gets the
+  multitrack's Relative, or a step is always relative and a figure typed
+  always the value.
