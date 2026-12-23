@@ -4103,3 +4103,37 @@ finished work, where a pending item reads as done.
   a lane, its notes named by an id the lane does not have today, or the data
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
+- ⬜ **A copy made by Duplicate is held by the application and not by its
+  window** *(2026-12-23, exploring the overview without a screen)*. The copy has no frame and Delete does nothing, though the
+  status line says "Delete", until the copy is clicked; a second Duplicate does
+  go on from it. Steps (scene `multitrack_long`): `click 250 240`,
+  `key d ctrl`, `key Delete`. Cause: `hold_boxes`
+  (`src/multitrack/editor/region_verbs.rs`, about 236) states `selected` with
+  the new ids in the first answer, the boxes come in the second (`settle`,
+  `src/editing/multitrack_runs.rs`, about 1250), and the host drops the names
+  it has no box for. A programming error; Repeat and Fill the range share the
+  code. Missing test: `src/multitrack/editor/tests.rs`, `selected` is stated
+  with the boxes that carry those ids or after them.
+
+- ⬜ **After a split the application holds only the first half** *(2026-12-23, exploring the overview without a screen)*. Both
+  halves are framed, but Duplicate copies the first one, over the second, and
+  Mute mutes only it. Steps (scene `multitrack_long`): `drag 997 100 200 100`,
+  `click 326 340`, `click 326 525`, `key e`, `key d ctrl`. Cause: the host
+  names the new half itself and reports it held by that name, `marked`
+  (`src/multitrack/editor/regions_panel.rs`, about 504) drops a name that is no
+  number, and nothing tells the application once `settle` gives the half its
+  id. A design error, two copies of what is held with no step that joins them
+  after a rename, and the same root as the entry before: `settle` states what
+  is held. Missing test: `src/multitrack/editor/tests.rs`, a box the host named
+  is reported held, and after `settle` the editor holds both ids.
+
+- ⬜ **The roll and the page disagree on how loud a note with only an
+  amplitude is** *(2026-12-23, exploring the overview without a screen)*. A note with no velocity and the default amplitude, 0.1, is
+  a velocity of 13 in the roll and an `mf` on the page beside it, which is
+  written as soon as another note has a level of its own. Steps (scene
+  `notes`): in the roll, `key 2` and a note drawn past the end. Both follow what
+  is written ("A dynamic has a velocity and an amplitude, and one is not the
+  other over 127", in `docs/decisions/notation.md`): the page reads the table
+  and a performance's event stays at 127 times its amplitude. **The question:**
+  whether the roll shows an amplitude by the table too, which makes the two
+  windows agree and changes the velocity an amplitude is shown and sent as.

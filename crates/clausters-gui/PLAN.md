@@ -1474,26 +1474,6 @@ holds what is open.
   `docs/history/plans/gui.md`), whose design changes what a box is on the
   wire: an id there, and `host::held` for what is in the hand.
 
-- ⬜ **An overview of the whole time axis** *(found 2026-12-14, comparing the
-  applications with the field's editors)*. A strip that draws everything in
-  small (a take's peaks; the multitrack's boxes, a thin row per track in its
-  color) with a rectangle over the span in view: dragging it scrolls,
-  dragging an edge zooms, a click outside it goes there. Only the `piano`
-  has one, over its pitches (`src/host/elements/keys.rs`); the time views
-  have none, so nothing says how much there is on either side of the view.
-  The rectangle and its gestures are the `piano`'s, extended to the time axis
-  that a `link` shares, never written beside it. To settle: whether it is an
-  element the document places, as the `timeruler` is, or a part of the views;
-  and where each application shows it and which verb hides it.
-  **Settled 2026-12-23:** it is an element the document places, a `field` that
-  names its view (`axes.x.overviews`), and no member of the view's group: the
-  view draws itself whole into it, from what it holds. It exists in the host
-  and in both clients (`overview`). **The applications show it since
-  2026-12-23**: the multitrack, the roll and the audio editor over their
-  views (`clausters_apps::overview`), with one window verb, `overview`, that
-  hides it, a preference it starts by and its section of the manual
-  ("Zoom", in the applications' chapter). Open: its exploration.
-
 - ⬜ **Scroll bars and zoom controls on the time views** *(found
   2026-12-14)*. The `waveform`, the `spectrogram`, the roll and the
   `multitrack` move by the wheel, a drag and two keys (`R`, `Shift+R`), and
@@ -1596,3 +1576,23 @@ finished work, where a pending item reads as done.
   setting is kept; what an edit of a rhythm does to the beams already written
   there; and how a sequence says that a note was left loose by hand, so that
   the page made from it again does not group it.
+- ⬜ **A box dragged without being selected leaves another one selected** *(2026-12-23, exploring the overview without a screen)*.
+  The box moves, the one selected before keeps its frame, and the next command
+  (Duplicate, Delete) acts on that one. Steps (scene `multitrack_long`):
+  `drag 997 100 200 100`, `click 370 240`, `drag 285 430 700 430`,
+  `key Delete`: "glide" moved and "pink" is deleted. Cause: `released`
+  (`src/host/elements/multitrack/hand.rs`, about 987) sets `selected` only for
+  a press that moved nothing. A programming error: the roll selects the note it
+  grabs. Missing test: `a_block_moves_as_one_and_an_unselected_grab_moves_alone`
+  (`src/host/elements/multitrack/tests.rs`) also reads that the box grabbed is
+  the one selected.
+
+- ⬜ **Compact Tracks does not fit every track in the window** *(2026-12-23, exploring the overview without a screen)*. The manual
+  (`crates/clausters-editor/docs/multitrack.md`) says the tracks end "all small
+  enough to fit the window"; with nine tracks and three curves in a window 560
+  pixels tall, two are out of sight. Cause: every row stops at its floor
+  (`compact_heights`, `src/host/elements/multitrack/context.rs`, about 697),
+  which keeps a header usable. Read as the sentence's fault and not the
+  floor's: the manual and the comment there say as small as they can be used.
+  That there is more below is shown by the bar of "Scroll bars and zoom
+  controls on the time views".

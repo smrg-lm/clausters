@@ -27,6 +27,9 @@ X and Y are pixels of the picture. MODS is `shift`, `ctrl`, `alt`, joined by `+`
 Open a picture with the Read tool. A detail too small to judge: crop and enlarge
 it with `target/explore/venv/bin/python` and Pillow into your session's folder.
 
+A very faint line at the foot that names a widget by its number ("... widget 12
+did not take it") is a note of the build you use, not the program's: ignore it.
+
 Hands you do not have: the mouse wheel, and the ear (the sound goes nowhere).
 
 ## The rules

@@ -8420,6 +8420,35 @@ of `Y11` is worth doing. `Y12` depends on neither.
   its own beside the text fields of the same form, and is drawn in the
   design system's field now, and a caption touched the box under it.
 
+- ✅ **An overview of the whole time axis** *(found 2026-12-14, comparing the
+  applications with the field's editors)*. A strip that draws everything in
+  small (a take's peaks; the multitrack's boxes, a thin row per track in its
+  color) with a rectangle over the span in view: dragging it scrolls,
+  dragging an edge zooms, a click outside it goes there. Only the `piano`
+  has one, over its pitches (`src/host/elements/keys.rs`); the time views
+  have none, so nothing says how much there is on either side of the view.
+  The rectangle and its gestures are the `piano`'s, extended to the time axis
+  that a `link` shares, never written beside it. To settle: whether it is an
+  element the document places, as the `timeruler` is, or a part of the views;
+  and where each application shows it and which verb hides it.
+  **Settled 2026-12-23:** it is an element the document places, a `field` that
+  names its view (`axes.x.overviews`), and no member of the view's group: the
+  view draws itself whole into it, from what it holds. It exists in the host
+  and in both clients (`overview`). **The applications show it since
+  2026-12-23**: the multitrack, the roll and the audio editor over their
+  views (`clausters_apps::overview`), with one window verb, `overview`, that
+  hides it, a preference it starts by and its section of the manual
+  ("Zoom", in the applications' chapter). **Explored 2026-12-23** by
+  two explorers and checked by others, over a multitrack of three minutes and
+  nine tracks, a take of four minutes and a tune on a roll and a page. Fixed
+  before it closed: the strip showed only the part in view after the window was
+  sent again with a zoom, the edge of the rectangle beside a panel was the
+  panel's divider's, an edge carried past the other left one sample in view,
+  and a view that follows went back to the cursor with the transport stopped.
+  What was there before it is in "Found by use" of this plan and of the
+  applications'. Not looked at: the wheel over the strip, a page in a browser,
+  and playing with a page turning by itself.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

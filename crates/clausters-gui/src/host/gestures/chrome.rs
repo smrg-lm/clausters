@@ -146,9 +146,17 @@ pub(super) fn found_at(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<
     let placed = host.layout_window(ctx.def_id, ctx.fb_w, ctx.fb_h)?;
     let from = chrome::modal_start(&placed).unwrap_or(0);
     let mine = &placed[from..];
-    // a dock's chrome, unless a dialog is up over it
+    let overview = overview_under(host, &placed, from, (x, y)).map(|(view, over)| {
+        let grip = over.press(x, &metrics);
+        Found::Overview(OverviewDrag { view, grip })
+    });
+    // a dock's chrome, unless a dialog is up over it. An upright divider
+    // reaches a slop into what stands beside it, and over an overview that is
+    // where the window's edge is held: the strip keeps what is inside it, and
+    // the divider is held along the rest of its height
     if from == 0
         && let Some((id, divider)) = super::dock::chrome_at(host, ctx, x, y)
+        && !(divider == Some(true) && overview.is_some())
     {
         return Some(Found::Dock { id, divider });
     }
@@ -158,9 +166,8 @@ pub(super) fn found_at(host: &Host, ctx: &GestureCtx, x: f64, y: f64) -> Option<
     if let Some((id, folded)) = chrome::fold_at(mine, x, y) {
         return Some(Found::Fold(id, folded));
     }
-    if let Some((view, over)) = overview_under(host, &placed, from, (x, y)) {
-        let grip = over.press(x, &metrics);
-        return Some(Found::Overview(OverviewDrag { view, grip }));
+    if overview.is_some() {
+        return overview;
     }
     if let Some((id, area, bar)) = chrome::bar_at(mine, &metrics, x, y) {
         let start = scroll_view(host, ctx.def_id, id)

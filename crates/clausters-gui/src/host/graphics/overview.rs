@@ -67,13 +67,12 @@ impl Overview {
     }
 
     /// The part of the rectangle at pixel `x`, or `None` outside it. An edge
-    /// answers a slop to its outside and twice that inside, where the slop of
-    /// a divider beside the strip covers the first, and inside it no more than
-    /// a quarter of the rectangle, so its middle can always be held.
+    /// answers a slop to either side, and inside it no more than a quarter of
+    /// the rectangle, so its middle can always be held.
     pub fn part_at(&self, x: f64, m: &Metrics) -> Option<Part> {
         let w = self.window();
         let (x, x0, x1) = (x as f32, w.x, w.x + w.w);
-        let inner = (m.hit_slop * 2.0).min(w.w * 0.25);
+        let inner = m.hit_slop.min(w.w * 0.25);
         if x < x0 - m.hit_slop || x > x1 + m.hit_slop {
             None
         } else if x < x0 + inner {
@@ -121,14 +120,16 @@ impl Overview {
 impl Grip {
     /// **What the view shows with the pointer at pixel `x`**, as a start and
     /// a length: the axis' ends stop it, and an edge stops `least` short of
-    /// the other.
+    /// the other, or where the rectangle is as narrow as it is drawn: what a
+    /// hand cannot see on the strip is the wheel's to zoom to.
     pub fn drag(&self, x: f64, least: f64) -> (f64, f64) {
         let Overview {
             total, start, len, ..
         } = self.from;
         let end = start + len;
         let by = self.from.at(x) - self.anchor;
-        let least = least.min(len);
+        let drawn = total * f64::from(LEAST_W) / f64::from(self.from.strip.w.max(1.0));
+        let least = least.max(drawn).min(len);
         match self.part {
             Part::Window => ((start + by).clamp(0.0, (total - len).max(0.0)), len),
             Part::Start => {

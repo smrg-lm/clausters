@@ -239,7 +239,11 @@ fn chrome_for(
 ) -> GroupState {
     match inputs.world.timelines.state(group_key(id, editor.link)) {
         Some(state) => state,
-        None => GroupState::seed(editor, fallback()),
+        None => {
+            let nav = fallback();
+            let total = nav.len.max(0.0) as usize;
+            GroupState::seed(editor, nav, total)
+        }
     }
 }
 

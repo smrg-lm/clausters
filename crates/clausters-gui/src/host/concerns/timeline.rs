@@ -1006,7 +1006,7 @@ impl Host {
                         }
                         _ => View::full(total),
                     };
-                    let mut state = GroupState::seed(&editor, nav);
+                    let mut state = GroupState::seed(&editor, nav, total);
                     // The **sweep** is screen state by the same argument as the
                     // window, and over the same axis: a selection is a span of
                     // time, so it goes on meaning what it meant when the clips

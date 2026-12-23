@@ -115,6 +115,15 @@ result, what blocks a task, what misleads, what is only seen.
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
   picture before** *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A box dragged without being selected leaves another one selected**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A copy made by Duplicate is held by the application and not by its
+  window** *(`crates/clausters-apps/PLAN.md`)*, with **After a split the
+  application holds only the first half** *(the same)*, which shares its root.
+- ⬜ **Compact Tracks does not fit every track in the window**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **The roll and the page disagree on how loud a note with only an
+  amplitude is** *(`crates/clausters-apps/PLAN.md`)*: a question first.
 
 ## Tests and reviews pending
 
@@ -212,7 +221,6 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "A clock, and the selection's start, end and length".
    - ⬜ "The markers as a list".
 2. **Moving along the time axis**, the two designed together.
-   - ⬜ "An overview of the whole time axis" (GUI).
    - ⬜ "Scroll bars and zoom controls on the time views" (GUI).
 3. **Editing choices only a script has.**
    - ⬜ "The grid chosen from the toolbar".

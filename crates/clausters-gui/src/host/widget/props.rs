@@ -2369,8 +2369,9 @@ pub enum MenuShown {
 /// beside the props it reads, so the groups' model names no widget.
 impl crate::host::timeline::GroupState {
     /// A fresh group seeded from a member's editor props -- the def-time
-    /// selection and playhead -- over the window `nav`.
-    pub(crate) fn seed(editor: &EditorProps, nav: crate::viewport::View) -> Self {
+    /// selection and playhead -- over the window `nav` of an axis `total` long,
+    /// which is what the group holds and never the window's length.
+    pub(crate) fn seed(editor: &EditorProps, nav: crate::viewport::View, total: usize) -> Self {
         Self {
             nav,
             // Whole samples from the def's own numbers too: the seed is a
@@ -2386,7 +2387,7 @@ impl crate::host::timeline::GroupState {
             },
             playhead_loop_start: editor.playhead_loop_start,
             playhead_loop_len: editor.playhead_loop_len,
-            total: nav.len.max(0.0) as usize,
+            total,
         }
     }
 }
