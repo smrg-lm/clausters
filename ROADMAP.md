@@ -128,6 +128,12 @@ result, what blocks a task, what misleads, what is only seen.
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Nothing says which channel a row of a take is**
   *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A click on one of several selected notes leaves them all selected**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A fade too short to be seen takes the drag of a box's edge**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Split and Paste land on the grid and not at the cursor**
+  *(`crates/clausters-gui/PLAN.md`)*: a question first.
 - ⬜ **The last tracks stay under an open band**
   *(`crates/clausters-gui/PLAN.md`)*: a question first.
 - ⬜ **The roll and the page disagree on how loud a note with only an
@@ -229,8 +235,8 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "A clock, and the selection's start, end and length".
    - ⬜ "The markers as a list".
 2. **Editing choices only a script has.**
-   - ⬜ "The grid chosen from the toolbar".
    - ⬜ "A fade's shape chosen by hand".
+   - ⬜ "Tuplets when a roll is converted to notation by hand".
 3. **The mixer's strip.**
    - ⬜ "A track's instrument chosen by hand".
    - ⬜ "A track's send to its parent, turned off".

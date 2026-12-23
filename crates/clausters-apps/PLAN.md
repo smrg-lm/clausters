@@ -3815,14 +3815,6 @@ holds what is open.
   as data over the wire, read back as a value of its own), whose window
   shows it, and what becomes of a section whose script is gone.
 
-- ⬜ **The grid chosen from the toolbar** *(found 2026-12-20, by the user
-  while deciding `X82`)*. The grid and the snap are preferences now, and the
-  snap is a tool of the multitrack's and the roll's toolbars, but the grid's
-  step has no control in any window: only a script's `grid` sets it. A
-  chooser beside the snap tool, and the same steps as a View > Grid submenu
-  of choice verbs, is what a hand uses while it works; the preference is
-  only where a new window starts.
-
 - ⬜ **The chain of sections played live** *(left out of `X66`,
   2026-12-09)*. A chain is heard by flattening it into the timeline, one
   edit. Playing the timeline in the chain's order without writing it needs
@@ -4059,6 +4051,13 @@ holds what is open.
   with no edit is the page it was; and the manual's chapter says what each kind
   of file opens as and is saved as.
 
+- ⬜ **Tuplets when a roll is converted to notation by hand** *(2026-12-23,
+  exploring the grid without a screen)*. The grid writes triplets in a roll,
+  and a page reads them only where a script passes `tuplets`: File > Convert to
+  Notation has no field for it, so a bar of eighth triplets comes out as
+  sixteenths. To settle: whether the form asks which tuplets are read, or the
+  reading finds them (`clausters-notate`).
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what
@@ -4125,7 +4124,16 @@ finished work, where a pending item reads as done.
   id. A design error, two copies of what is held with no step that joins them
   after a rename, and the same root as the entry before: `settle` states what
   is held. Missing test: `src/multitrack/editor/tests.rs`, a box the host named
-  is reported held, and after `settle` the editor holds both ids.
+  is reported held, and after `settle` the editor holds both ids. The
+  inspector shows it too: with it open, the fields hold the first half's values
+  and not `+0`. **The roll has the same fault** *(2026-12-23, exploring the
+  grid)*: a note drawn with the pencil is selected, and the inspector stays
+  empty until it is clicked. The note has no id when the hand lets go, and what
+  is held is told at the end of a gesture (`tell_marks`,
+  `src/host/gestures/effects.rs` of the GUI host) and never after the answer
+  that names it. Steps (scene `notes`): `click 100 16`, `click 186 404`,
+  `key 2`, `drag 540 262 590 262`. Missing test:
+  `src/notes/editor/tests.rs`, the panel follows a note that was drawn.
 
 - ⬜ **The roll and the page disagree on how loud a note with only an
   amplitude is** *(2026-12-23, exploring the overview without a screen)*. A note with no velocity and the default amplitude, 0.1, is
@@ -4137,3 +4145,6 @@ finished work, where a pending item reads as done.
   and a performance's event stays at 127 times its amplitude. **The question:**
   whether the roll shows an amplitude by the table too, which makes the two
   windows agree and changes the velocity an amplitude is shown and sent as.
+  Leaving it as it is gives a wrong result and not only two readings: one of
+  those notes made louder by hand, from 13 to 40, goes from `mf` to `pp` on the
+  page.

@@ -3481,6 +3481,24 @@ spectrogram's settings or a roll's display were remade in each window.
   copies differed, so nothing was settled apart.
 
 
+- ✅ **The grid chosen from the toolbar** *(found 2026-12-20, by the user
+  while deciding `X82`)*. The grid and the snap are preferences now, and the
+  snap is a tool of the multitrack's and the roll's toolbars, but the grid's
+  step has no control in any window: only a script's `grid` sets it. A
+  chooser beside the snap tool, and the same steps as a View > Grid submenu
+  of choice verbs, is what a hand uses while it works; the preference is
+  only where a new window starts.
+  **Done 2026-12-23.** Nine verbs, a step each from a whole note to a
+  sixteenth triplet, in View > Grid and in a chooser beside the snap tool, in
+  the multitrack and the roll; the preference reads the same table
+  (`clausters_apps::grid`). The chooser shows the step in force, by a rule of
+  the host for any button whose menu is a choice. A script's step that is none
+  of them leaves none checked. **Explored 2026-12-23** by an explorer who
+  arranged boxes on six grids and wrote sixteenths and triplets in a roll, and
+  checked by another agent: nothing was found in the chooser, and what was
+  there before is in "Found by use" here and in the GUI plan. Not looked at:
+  the wheel, the sound, and a page in a browser.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

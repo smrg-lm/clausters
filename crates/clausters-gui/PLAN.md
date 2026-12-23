@@ -1614,3 +1614,43 @@ finished work, where a pending item reads as done.
   number at the start of each row, where the vertical ruler or the rows
   themselves have room for it, and whether it is what a press folds a channel
   by.
+
+- ⬜ **Split and Paste land on the grid and not at the cursor** *(2026-12-23,
+  exploring the grid without a screen)*. With the snap on and the cursor
+  between two lines, both take the line nearest the cursor, in the multitrack
+  and in the roll. Where that line is outside the box, Split is refused with
+  "the cursor is not inside a held box" while the cursor is seen inside it.
+  Steps (scene `multitrack`): `click 612 57`, `click 660 127` (the half note),
+  `click 365 163`, `click 400 440`, `key e`. Cause: the cursor is snapped before
+  it is read (`src/host/elements/multitrack/hand.rs`, about 1174 and 1220;
+  `src/host/elements/notes.rs`, about 1884 and 1945). A design error, two
+  records that disagree: `docs/gui-protocol.md` says of the roll that a cut and
+  a paste fall on the cursor snapped, and `docs/app-behavior.md` lists the paste
+  with the spot, the trim and the align, which read the cursor as it stands; the
+  manual says "at the position cursor" of both. **The question:** whether the
+  verbs at the cursor go by the grid. If they do not, Split and Paste stop
+  snapping; if they do, the other three snap too and the refusal names the line.
+  Missing tests: a split and a paste in each element with the cursor off the
+  grid.
+
+- ⬜ **A click on one of several selected notes leaves them all selected**
+  *(2026-12-23, exploring the grid without a screen)*. A click selects a note
+  alone (`docs/app-behavior.md`), and here the next Delete takes all of them.
+  The same release reports an edit that was not made, so any click on a note
+  writes "Notes edited" on the status bar, over the line that was there. Steps
+  (scene `notes`): `click 300 281`, `click 500 252 ctrl`, `click 300 281`.
+  Cause: `release` (`src/host/elements/notes.rs`, about 1783) answers a press
+  that did not move as one that did. A programming error. Missing test:
+  `src/host/elements/notes/tests.rs`, a press and a release on one of two
+  selected notes leaves that one alone and reports no notes.
+
+- ⬜ **A fade too short to be seen takes the drag of a box's edge**
+  *(2026-12-23, exploring the grid without a screen)*. At some heights of a
+  box's left edge a sideways drag does nothing and a vertical one bends the
+  fade every region starts with, ten milliseconds, some two pixels wide there.
+  Steps (scene `multitrack`): `click 400 440`, `key r`, `click 331 163`,
+  `click 722 57`, `drag 330 360 390 360`. Cause: the fade's line is asked before
+  the edge (`press_curve`, `src/host/elements/multitrack/hand.rs`, about 581)
+  and takes what is within the slop of its foot. A design error. Missing test:
+  `src/host/elements/multitrack/tests.rs`, with the default fades every height
+  of the edge under the corner's handle trims.
