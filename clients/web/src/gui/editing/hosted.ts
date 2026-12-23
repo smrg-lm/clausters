@@ -27,6 +27,7 @@
 import { sentPath } from "../../base/files.ts";
 import type { GuiHost, Stage, WindowActivity, WindowProfile } from "../host.ts";
 import type { WindowHandle } from "../handle.ts";
+import { WindowVerbs } from "./window_verbs.ts";
 
 /** One leg of a page's block: the change, and the edit that puts it back. */
 /**
@@ -129,7 +130,7 @@ export interface HostedEditorOptions {
  * is, how it opens, what is the window's once it opens, what it takes back when
  * a window goes, and how the copy this page holds follows the window's.
  */
-export abstract class HostedEditor {
+export abstract class HostedEditor extends WindowVerbs {
     /** The window's title. */
     readonly title: string;
     /** Whether the window carries the application's chrome. */
@@ -164,6 +165,7 @@ export abstract class HostedEditor {
     private blockLabel = "edit";
 
     protected constructor(fallback: string, { title, width, height, chrome = true }: HostedEditorOptions) {
+        super();
         this.title = title !== undefined ? String(title) : fallback;
         this.size = [width, height];
         this.chrome = Boolean(chrome);
@@ -757,45 +759,6 @@ export abstract class HostedEditor {
         return (this.hostOf as GuiHost).profile(this.opened(), seconds, timeout);
     }
 
-    /** The whole of what the window's view holds, in view: its `view_all`. */
-    viewAll(): Promise<boolean> {
-        return this.verb("view_all");
-    }
-
-    /** Cut what is selected: the window's `cut`. */
-    cut(): Promise<boolean> {
-        return this.verb("cut");
-    }
-
-    /** Copy what is selected: the window's `copy`. */
-    copy(): Promise<boolean> {
-        return this.verb("copy");
-    }
-
-    /** Paste at the cursor: the window's `paste`. */
-    paste(): Promise<boolean> {
-        return this.verb("paste");
-    }
-
-    /** Select everything the view holds: the window's `select_all`. */
-    selectAll(): Promise<boolean> {
-        return this.verb("select_all");
-    }
-
-    /** The position cursor to the start: the window's `to_start`. */
-    toStart(): Promise<boolean> {
-        return this.verb("to_start");
-    }
-
-    /** The position cursor to the end: the window's `to_end`. */
-    toEnd(): Promise<boolean> {
-        return this.verb("to_end");
-    }
-
-    /** The loop switch, on or off: the window's `loop`. */
-    loop(): Promise<boolean> {
-        return this.verb("loop");
-    }
 }
 
 /** **The transport a roll or a page plays on**, as a script plays it, in beats: its window's own, each verb one call to the application. */

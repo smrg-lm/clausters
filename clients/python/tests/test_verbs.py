@@ -95,7 +95,11 @@ def class_body(path: pathlib.Path, name: str) -> str:
     assert start, f"no class {name} in {path.name}"
     rest = source[start.end():]
     end = re.search(r"^(?:export )?(?:abstract )?(?:class|function|const|interface) ", rest, re.M)
-    return rest[: end.start()] if end else rest
+    body = rest[: end.start()] if end else rest
+    # the verbs every window answers are a base of both handles, as in Python
+    if re.match(r"[^{]*\bextends WindowVerbs\b", rest):
+        body += class_body(path.with_name("window_verbs.ts"), "WindowVerbs")
+    return body
 
 
 def test_the_manifest_is_the_verb_table_row_for_row():

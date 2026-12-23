@@ -478,11 +478,6 @@ export class NotesEditor extends SequenceHandler {
         return this.verb("quantize");
     }
 
-    /** Delete what is selected: the window's `delete`. */
-    delete(): Promise<boolean> {
-        return this.verb("delete");
-    }
-
     /**
      * **The grid a note lands on, in beats** -- `0.25` for a sixteenth, its
      * default, and `0` for none: what a drag snaps to and `quantize` writes into

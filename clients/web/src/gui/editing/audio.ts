@@ -259,9 +259,6 @@ export class AudioEditor extends HostedEditor {
 
     // ---- the window's verbs ----
 
-    /** Delete what is selected: the window's `delete`. */
-    delete(): Promise<boolean> { return this.verb("delete"); }
-
     /** Paste onto what is there, mixed with it: the window's `mix`. */
     mix(): Promise<boolean> { return this.verb("mix"); }
 

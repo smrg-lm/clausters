@@ -47,6 +47,7 @@ import { Application, BASE_ID } from "./application.ts";
 import { Echo } from "./echo.ts";
 import { log } from "./trace.ts";
 import type { View } from "./view.ts";
+import { WindowVerbs } from "./window_verbs.ts";
 
 let notAnEditHeld: readonly string[] = [];
 
@@ -184,7 +185,7 @@ export interface ActionState {
 }
 
 /** One structure on screen, editable back into it. */
-export class Editor<S = unknown> implements Adopting {
+export class Editor<S = unknown> extends WindowVerbs implements Adopting {
     /**
      * What is edited. A view over a `form` element calls it `element`, which
      * is form's word for the same slot.
@@ -322,6 +323,7 @@ export class Editor<S = unknown> implements Adopting {
             chrome = true,
         }: GenericEditorOptions<S>,
     ) {
+        super();
         this.structure = structure;
         this.sampleRate = Number(sampleRate);
         this.title = title;
@@ -1283,60 +1285,6 @@ export class Editor<S = unknown> implements Adopting {
             throw new Error("profile() needs the editor's window open");
         }
         return this.host.profile(this.windowId, seconds, timeout);
-    }
-
-    /** The whole of what the window's view holds, in view -- the window's `view_all` ({@link Editor.verb}). */
-    viewAll(): Promise<boolean> {
-        return this.verb("view_all");
-    }
-
-    /**
-     * The time selection, in view: every view with one zoomed to it -- the
-     * window's `view_selection` ({@link Editor.verb}). Rejects with a
-     * `RangeError` where nothing is selected.
-     */
-    viewSelection(): Promise<boolean> {
-        return this.verb("view_selection");
-    }
-
-    /** Cut what is selected -- the window's `cut` ({@link Editor.verb}). */
-    cut(): Promise<boolean> {
-        return this.verb("cut");
-    }
-
-    /** Copy what is selected -- the window's `copy` ({@link Editor.verb}). */
-    copy(): Promise<boolean> {
-        return this.verb("copy");
-    }
-
-    /** Paste at the cursor -- the window's `paste` ({@link Editor.verb}). */
-    paste(): Promise<boolean> {
-        return this.verb("paste");
-    }
-
-    /** Delete what is selected -- the window's `delete` ({@link Editor.verb}). */
-    delete(): Promise<boolean> {
-        return this.verb("delete");
-    }
-
-    /** Select everything the view holds -- the window's `select_all` ({@link Editor.verb}). */
-    selectAll(): Promise<boolean> {
-        return this.verb("select_all");
-    }
-
-    /** The position cursor to the start -- the window's `to_start` ({@link Editor.verb}). */
-    toStart(): Promise<boolean> {
-        return this.verb("to_start");
-    }
-
-    /** The position cursor to the end -- the window's `to_end` ({@link Editor.verb}). */
-    toEnd(): Promise<boolean> {
-        return this.verb("to_end");
-    }
-
-    /** The loop switch, on or off -- the window's `loop` ({@link Editor.verb}). */
-    loop(): Promise<boolean> {
-        return this.verb("loop");
     }
 
     // ---- the history walk ----
