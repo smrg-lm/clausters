@@ -547,9 +547,11 @@ impl ScoreEditor {
     }
 
     /// **The edit the page just took, written back to the sequence it is
-    /// over**, as the leg of the sequence's history -- or `None` for an edit
-    /// that cannot be written back, which the page then gives up: it is read
-    /// again from the sequence as it stands.
+    /// over**, as the leg of the sequence's history -- or `None` for one the
+    /// sequence is the same after (an accidental written twice, a rest over a
+    /// rest), which is no entry of it, and for one that cannot be written
+    /// back, which the page then gives up: it is read again from the sequence
+    /// as it stands.
     fn written_back(&mut self) -> Option<Leg> {
         let after = self.held().sheet().cloned()?;
         let over = self.over.as_mut()?;
@@ -563,7 +565,9 @@ impl ScoreEditor {
                 over.items = written.items;
                 over.sheet = after;
                 over.seen = sequence.clone();
-                Some(crate::notes::editor::leg_of(&change))
+                change
+                    .applied
+                    .then(|| crate::notes::editor::leg_of(&change))
             }
             Err(_) => {
                 drop(sequence);

@@ -4104,20 +4104,6 @@ finished work, where a pending item reads as done.
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
 
-- ⬜ **An undo stops for good at a page's command that changed nothing**
-  *(2026-12-23, exploring the applications without a screen)*. On a page over
-  a sequence, a command that leaves the notes as they were (the same
-  accidental twice, the value a note already has, a rest over a rest) is
-  recorded, and undoing it answers "nothing here can put that edit back" every
-  time, from either window: every edit before it is out of reach. Steps (scene
-  `notes`): `window 1049789`, `click 424 181`, `click 439 57`, `click 439 57`,
-  `key z ctrl`. Cause: `ScoreEditor::written_back` (`src/score/editor.rs:561`)
-  makes a history entry without asking `change.applied`, as the roll does
-  (`src/notes/editor.rs:765`); the undo then applies nothing and
-  `src/editing.rs:1862` puts the history back where it was. A programming
-  error. Missing test: `src/score/editor/tests.rs`, each of the three commands
-  after an edit adds no entry and one undo gives back the edit.
-
 - ⬜ **Cut cuts nothing in the multitrack or on the page** *(2026-12-23,
   exploring the applications without a screen)*. A box or a note stays,
   nothing is said and nothing reaches the clipboard, by the key, by the Edit

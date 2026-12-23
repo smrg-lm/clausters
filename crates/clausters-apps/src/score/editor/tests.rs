@@ -3065,6 +3065,46 @@ fn an_edit_on_the_page_of_a_sequence_is_an_edit_of_the_sequence() {
     assert!(articulations(&editor, 2).is_empty());
 }
 
+/// **A command that leaves the sequence as it was is no entry of its
+/// history**, so an undo after it puts back the edit before it: the value a
+/// note has already, the accidental it has already, a rest over a rest.
+#[test]
+fn a_command_that_changes_nothing_in_the_sequence_is_no_entry() {
+    let again = [
+        (2, json!({"action": "value", "value": [1, 4]})),
+        (2, json!({"action": "accidental", "alter": 1})),
+        (
+            0,
+            json!({"action": "op", "op": {
+                "op": "enter", "at": [3, 4], "dur": [1, 4], "pitches": [],
+                "staff": 0, "voice": 0,
+            }}),
+        ),
+    ];
+    for (n, request) in again {
+        let sequence = played();
+        let mut editor = ScoreEditor::over(
+            holding(Vec::new()),
+            Arc::clone(&sequence),
+            json!({}),
+            clausters_notation::default_interpretation(),
+            1,
+        )
+        .expect("reads");
+        editor.window(IDS, Chrome::default());
+        for turn in 0..3 {
+            let before = sequence.lock().unwrap().clone();
+            let id = nth(&editor, n);
+            editor.event(&gesture("element", &[json!(id)]), 1);
+            let out = editor.act(&request, 1);
+            assert_eq!(out.refused, None, "{request}");
+            let changed = *sequence.lock().unwrap() != before;
+            assert_eq!(out.record.is_some(), changed, "{request}, turn {turn}");
+            assert!(turn == 0 || !changed, "{request}, turn {turn}");
+        }
+    }
+}
+
 /// The music of a page alone: one read again numbers its items anew.
 fn music(
     editor: &ScoreEditor,

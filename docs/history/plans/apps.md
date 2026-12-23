@@ -7126,3 +7126,20 @@ spectrogram's settings or a roll's display were remade in each window.
   *Relative* off, which the roll's has now, the field shows none and the
   value typed is every one's (`src/fields.rs`; `docs/decisions.md`, "A field
   over several things says how far they are moved").
+
+- ✅ **An undo stops for good at a page's command that changed nothing**
+  *(2026-12-23, exploring the applications without a screen)*. On a page over
+  a sequence, a command that leaves the notes as they were (the same
+  accidental twice, the value a note already has, a rest over a rest) is
+  recorded, and undoing it answers "nothing here can put that edit back" every
+  time, from either window: every edit before it is out of reach. Steps (scene
+  `notes`): `window 1049789`, `click 424 181`, `click 439 57`, `click 439 57`,
+  `key z ctrl`. Cause: `ScoreEditor::written_back` (`src/score/editor.rs:561`)
+  makes a history entry without asking `change.applied`, as the roll does
+  (`src/notes/editor.rs:765`); the undo then applies nothing and
+  `src/editing.rs:1862` puts the history back where it was. A programming
+  error. Missing test: `src/score/editor/tests.rs`, each of the three commands
+  after an edit adds no entry and one undo gives back the edit.
+  **Fixed 2026-12-23:** `ScoreEditor::written_back` answers no entry where the
+  sequence is the same after the edit, as the roll does. The page keeps what it
+  shows until its sequence changes.
