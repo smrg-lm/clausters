@@ -3954,3 +3954,192 @@ finished work, where a pending item reads as done.
   a lane, its notes named by an id the lane does not have today, or the data
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
+
+- ⬜ **An undo stops for good at a page's command that changed nothing**
+  *(2026-12-23, exploring the applications without a screen)*. On a page over
+  a sequence, a command that leaves the notes as they were (the same
+  accidental twice, the value a note already has, a rest over a rest) is
+  recorded, and undoing it answers "nothing here can put that edit back" every
+  time, from either window: every edit before it is out of reach. Steps (scene
+  `notes`): `window 1049789`, `click 424 181`, `click 439 57`, `click 439 57`,
+  `key z ctrl`. Cause: `ScoreEditor::written_back` (`src/score/editor.rs:561`)
+  makes a history entry without asking `change.applied`, as the roll does
+  (`src/notes/editor.rs:765`); the undo then applies nothing and
+  `src/editing.rs:1862` puts the history back where it was. A programming
+  error. Missing test: `src/score/editor/tests.rs`, each of the three commands
+  after an edit adds no entry and one undo gives back the edit.
+
+- ⬜ **Cut cuts nothing in the multitrack or on the page** *(2026-12-23,
+  exploring the applications without a screen)*. A box or a note stays,
+  nothing is said and nothing reaches the clipboard, by the key, by the Edit
+  menu and by the item's own menu; the roll cuts, since its element does it
+  itself. Steps (scene `multitrack`): `click 610 215`, `key x ctrl`; on the
+  page (scene `notes`), `window 1049789`, `click 363 201`, `key x ctrl`.
+  Cause: `src/editing/exchange.rs:24` renames every application's `cut` to
+  `copy_cut`, which only the audio editor reads; the multitrack
+  (`src/multitrack/editor/gestures.rs:422`) and the score
+  (`src/score/editor.rs:2525`) wait for `cut`. A programming error. Missing
+  test: `crates/clausters-app-engine/tests/coordinator.rs`, a `cut` through
+  `exchange_event` takes the contents out of a multitrack and of a score,
+  fills the clipboard and leaves one entry; today's tests give `cut` straight
+  to the editor and miss the rename.
+
+- ⬜ **Undoing a paste leaves the track's width changed and the multitrack
+  unsaved** *(2026-12-23, exploring the applications without a screen)*. A
+  mono box pasted on an empty stereo track and undone leaves the track with
+  one channel and the title with its `*`, with nothing more to undo: undo does
+  not give back the multitrack that was opened. Steps (scene `multitrack`):
+  `key r`, `click 400 335`, `key c ctrl`, `click 130 520`, `click 550 124`,
+  `key v ctrl`, `key z ctrl`. Cause: `src/editing/multitrack_runs.rs:1365`
+  writes `track.channels`, which is derived from what the track holds, into
+  the document outside its history, and only while the track holds regions. A
+  design error. Missing test:
+  `crates/clausters-app-engine/tests/multitrack.rs`, that paste and its undo
+  leave the multitrack equal to the one opened and unmodified.
+
+- ⬜ **Undo and redo leave a file's markers on screen, and a save can write an
+  undone one** *(2026-12-23, exploring the applications without a screen)*. In
+  the audio editor an undone marker stays drawn, and after undoing a cut the
+  markers stay where the cut pulled them. The next marker added writes the
+  stale list back: `click 380 465 ctrl`, `key z ctrl`, `click 500 465 ctrl`
+  and Save As (scene `audio`) give a file with both cue points. Cause: the
+  `props` verb of `src/audio/editor/door.rs` (about 480) states nothing for
+  the time ruler, the host makes the window again from it after a step
+  (`crates/clausters-gui/src/host/audio_app.rs:2298`), the step's own
+  corrections, which do carry the markers, are dropped in
+  `src/editing/coordinator/driver.rs:182`, and
+  `src/audio/editor/markers.rs:86` takes the ruler's whole list from the next
+  gesture. A programming error. The Python client restates through the same
+  `props`, so it is to be checked with the fix. Missing tests:
+  `src/audio/editor/tests.rs`, the ruler's `props` state the markers held; and
+  in the host, add, undo and add leave one marker.
+
+- ⬜ **Another view of a take puts its position cursor at 0, and a paste lands
+  there** *(2026-12-23, exploring the applications without a screen)*. Showing
+  both views, or a panel, draws the white cursor at the start while play goes
+  on from where it was, and a paste goes in at 0. Steps (scene `audio`):
+  `drag 610 200 710 200`, `key c ctrl`, `click 500 200`, `key b`, `wait 2`,
+  `key v ctrl`. Cause: `src/samples.rs:159` always composes the window with
+  the cursor at 0, and a definition sent again keeps the zoom and the
+  selection but takes the cursor from it
+  (`crates/clausters-gui/src/host/concerns/timeline.rs`, about 996). A
+  programming error, against `docs/app-behavior.md` ("What the hand holds
+  outlives a window composed again"). Missing tests: `concerns/timeline.rs`, a
+  definition sent again keeps the cursor; and a paste after the view changes
+  lands at it.
+
+- ⬜ **Ctrl+D twice puts the second copy under the first** *(2026-12-23,
+  exploring the applications without a screen)*. The original stays selected,
+  so the second copy lands exactly on the first and only shows when one is
+  dragged away. Steps (scene `multitrack_new`, with one sound imported):
+  `click 268 210`, `key d ctrl`, `key d ctrl`. Cause:
+  `src/multitrack/editor/region_verbs.rs:270` repeats the boxes held and
+  nothing holds the new ones. A design error: no document says what is held
+  afterwards. Missing test: the region verbs' tests, two duplicates of one box
+  give three boxes at three starts. **The question:** whether the copy is held
+  after a duplicate, so that a second one follows on and the next verb acts on
+  the copy, or the original stays held and a duplicate lands after the last
+  copy.
+
+- ⬜ **A successful edit says it was refused** *(2026-12-23, exploring the
+  applications without a screen)*. "refused: the data changed since this edit"
+  stands in red after an act that worked, in two cases. A sound imported into
+  a saved multitrack (scene `multitrack_new`; import one, `key s ctrl` with a
+  name, `key i ctrl+shift`, a file, and the options accepted): the button
+  sends its value after its `click`
+  (`crates/clausters-gui/src/host/elements/button.rs:386`), the click has made
+  the import (`src/editing/multitrack_imports.rs:262`), and the value names
+  the version before it. A redo that changes which tracks are held (scene
+  `multitrack`: `click 237 16`, `click 257 52`, `key r`, `click 130 500`,
+  `key z ctrl`, `key z ctrl+shift`): the marks are told after the key
+  (`crates/clausters-gui/src/host/gestures/keys.rs:204`) with the version
+  before it. Both end in `src/turn.rs:460`. A design error with one rule
+  missing: what follows from one act is not judged against that act's own
+  change, and a report of what is held is no edit. Missing tests: the import's
+  test (`multitrack_operations/tests.rs`) goes on to the button's value, and
+  `src/multitrack/editor/tests.rs` takes a `tracks_marked` that names an older
+  version; neither refuses.
+
+- ⬜ **A track made below the window is not shown** *(2026-12-23, exploring the
+  applications without a screen)*. With the window full of tracks, Track > Add
+  Track and an import change nothing on screen: the track is there, under the
+  edge, and nothing scrolls to it or says so. Steps (scene `multitrack_new`):
+  `click 237 16`, `click 257 52`, five times. Cause: `add_track`
+  (`src/multitrack/editor/mixer_panel.rs:1409`) and the import change only the
+  tracks, and the rows scroll by hand alone. A design error: no rule says that
+  what a verb makes is brought into view. Missing test: the multitrack
+  element's (`crates/clausters-gui/src/host/elements/multitrack/tests.rs`), a
+  track made outside the view is scrolled to.
+
+- ⬜ **Another multitrack opened leaves the play cursor where the last one had
+  it** *(2026-12-23, exploring the applications without a screen)*. After New,
+  Open or Close File the orange cursor stays at the old place and the white
+  one goes to the start; play begins at the start. Steps (scene
+  `multitrack_new`, with one sound imported): `click 512 124`, `key n ctrl`.
+  Cause: `change_file` (`src/editing/multitrack_runs.rs:390`) puts the
+  position cursor at 0 and never cues the playback, as a locate does. A
+  programming error, against `docs/app-behavior.md` (the play cursor follows
+  the position cursor, whatever moved it). Missing test: the multitrack
+  operations' tests, locate and then New, Close and Open leave the transport
+  at 0.
+
+- ⬜ **A page over a sequence depends on the order of its edits** *(2026-12-23,
+  exploring the applications without a screen)*. The same notes are written in
+  two ways: a note a quarter of a beat late, on a page read in eighths, moves
+  on the page when an unrelated note is edited on the roll after a sixteenth
+  was typed in another bar, and undoing that edit does not bring the page
+  back. Steps (scene `notes`): `window 1049576`, `drag 320 260 370 260`,
+  `window 1049789`, `click 497 183`, `key n`, `key 3`, `key c`,
+  `window 1049576`, `click 720 172`, `key Down`, `key z ctrl`. Cause: a value
+  stated in one bar refines the grid of the other beats of its staff (`grids`,
+  `crates/clausters-document/src/events/transcription.rs:292`), and
+  `written_back` (`src/score/editor.rs:564`) keeps the page it edited instead
+  of reading it again. A design error, against `docs/app-behavior.md` ("the
+  page after the edit is the page read again"). Missing test:
+  `read_again_is_the_same` (`src/score/editor/tests.rs`) over a sequence with
+  a note off the page's grid. **The question:** whether the page is read again
+  after each edit of its own, always right while other bars may change as one
+  types, or a stated value refines only its own beat, so bars stay still and
+  that note keeps its coarse place.
+
+- ⬜ **Insert After refuses the rest that completes a bar** *(2026-12-23,
+  exploring the applications without a screen)*. With the rest that fills a
+  bar selected on the page, Measures > Insert After says "select a note
+  first", though the status line names its measure; a rest a hand wrote works.
+  Steps (scene `notes`): `window 1049789`, `click 497 183`, `click 380 16`,
+  `click 390 84`. Cause: that rest is the emitter's and has no id, so the
+  scope is empty (`src/score/editor.rs:1796`) and `src/score/verbs.rs:606`
+  refuses. A programming error. Missing test: `src/score/editor/tests.rs`,
+  with such a rest selected the measure verbs act on its measure.
+
+- ⬜ **A gain curve refuses two points at one time** *(2026-12-23, exploring
+  the applications without a screen)*. A point dragged past its neighbor stops
+  at it and, let go, jumps back with "envelope times must increase and shapes
+  must be 0 through 8". Steps (scene `audio`, with the gain envelope shown):
+  `click 350 150 ctrl`, `drag 350 150 611 150`. Cause: the host holds the
+  point at its neighbor's own time
+  (`crates/clausters-gui/src/host/structures/points.rs:175`) and
+  `src/audio/editor/envelope.rs:281` refuses equal times. A programming error,
+  two rules for one curve; the host draws equal times as a jump, so accepting
+  them is the one that agrees with the picture. Missing test:
+  `src/audio/editor/tests.rs`, a curve with two points at one time is taken.
+
+- ⬜ **Paste is offered with nothing to paste** *(2026-12-23, exploring the
+  applications without a screen)*. In a multitrack just opened, with an empty
+  clipboard, Edit > Paste is enabled, where `docs/app-behavior.md` disables
+  what cannot be done now. Steps (scene `multitrack`): `click 60 16`. Cause:
+  the host's `paste_fits` (`crates/clausters-gui/src/host/actions.rs:123`)
+  runs only for a paste target, samples being the only kind there is, and the
+  multitrack's `actions` (`src/multitrack/editor/picture.rs`) names none. A
+  programming error. Missing test: the host's actions tests, Paste is disabled
+  in a multitrack while the clipboard is empty or holds something else.
+
+- ⬜ **Reverse with nothing selected: the manual and the program disagree**
+  *(2026-12-23, exploring the applications without a screen)*.
+  `crates/clausters-editor/docs/audio.md` says that Process > Reverse reverses
+  the whole take when nothing is selected; the program disables it
+  (`src/audio/editor/actions.rs`, about 125) and refuses it
+  (`src/audio/editor/gestures.rs:571`). Steps (scene `audio`): `click 245 16`.
+  A programming error in one of the two. Missing test:
+  `src/audio/editor/tests.rs`, Reverse with no selection does what is decided.
+  **The question:** which of the two is right.

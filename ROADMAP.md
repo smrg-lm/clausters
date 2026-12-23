@@ -104,13 +104,71 @@ number, so one coming or going moves none of the others.
   checked, or built, on the one the project runs on, and it is taken with the
   rest of that port rather than alone.
 
+## Fixes
+
+What the exploration of the applications of 2026-12-23 confirmed, each entry
+with its steps, its cause and the test it lacks in the plan named, under
+"Found by use". The gravest first: what loses the way back or gives a wrong
+result, what blocks a task, what misleads, what is only seen.
+
+- ⬜ **An undo stops for good at a page's command that changed nothing**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **A press near the edge of the view scrolls it and moves what it is on**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **The controls of a track brought back by an undo change nothing**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Several files chosen in a dialog, and only the last one is opened**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Another view of a take puts its position cursor at 0, and a paste lands
+  there** *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **Undo and redo leave a file's markers on screen, and a save can write an
+  undone one** *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **A click on a whole sample selects it, and Delete removes it**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A box of 24 pixels has no middle** *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Undoing a paste leaves the track's width changed and the multitrack
+  unsaved** *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **Cut cuts nothing in the multitrack or on the page**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **A freehand stroke over the samples is lost in the application**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Insert After refuses the rest that completes a bar**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **The spectrogram of a cut shows what was cut**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A successful edit says it was refused**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **A track made below the window is not shown**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **Another multitrack opened leaves the play cursor where the last one had
+  it** *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **A drag that changes nothing on a curve is an edit**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A gain curve refuses two points at one time**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **Remove the Point is offered on a curve that cannot lose one**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A folder's path typed in the file dialog is taken for a file**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Paste is offered with nothing to paste**
+  *(`crates/clausters-apps/PLAN.md`)*.
+- ⬜ **A panel resized by hand grows each time another is hidden**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **A track brought back by an undo has lost its height**
+  *(`crates/clausters-gui/PLAN.md`)*.
+- ⬜ **Two labels of a ruler overlap at the end of a row**
+  *(`crates/clausters-gui/PLAN.md`)*.
+
 ## Tests and reviews pending
 
-- ⬜ **What the exploration of 2026-12-22 did not reach**: the audio
-  editor, the server, the clients' own surface, the pages in a browser, what is
-  heard, the wheel, which `/gui_pointer` does not send, and what a partial
-  redraw leaves behind, which a capture cannot show since it draws the window
-  whole.
+- ⬜ **What the explorations of the applications have not reached**: the
+  processes of the audio editor (the effects' list was empty in the sessions
+  explored), its spectrogram's settings and its other files; the multitrack's
+  groups, folders, links, take lanes, routing, effects and stems; the roll's
+  curves, channels and notation mode; a score opened from its own file; the
+  server, the clients' own surface, the pages in a browser, what is heard, the
+  wheel, which `/gui_pointer` does not send, and what a partial redraw leaves
+  behind, which a capture cannot show since it draws the window whole.
 
 ## Milestones left hanging
 
@@ -120,6 +178,26 @@ its plan; the plan is where its acceptance is read.
 ### Waiting on a decision
 
 Each is owned by its plan:
+
+- ⬜ **What the exploration of 2026-12-23 left to decide**, each a fault with
+  its question written in its entry, under "Found by use", but for the last,
+  which is two questions and no fault:
+  - "A 16-bit file saved again is not the file that was opened"
+    *(`crates/clausters-server/PLAN.md`)*;
+  - "The time range swept on the ruler is not what Delete, Copy and Cut act
+    on" *(`crates/clausters-gui/PLAN.md`)*;
+  - "Ctrl+D twice puts the second copy under the first"
+    *(`crates/clausters-apps/PLAN.md`)*;
+  - "A page over a sequence depends on the order of its edits"
+    *(`crates/clausters-apps/PLAN.md`)*;
+  - "The page writes no beams" *(`crates/clausters-gui/PLAN.md`)*;
+  - "The status line keeps a refusal, or another command's name, after an
+    edit" *(`crates/clausters-gui/PLAN.md`)*;
+  - "A curve's row inside the time range opens the curve's menu"
+    *(`crates/clausters-gui/PLAN.md`)*;
+  - "Reverse with nothing selected: the manual and the program disagree"
+    *(`crates/clausters-apps/PLAN.md`)*;
+  - "Two behaviors no document settles" *(`crates/clausters-gui/PLAN.md`)*.
 
 - ⬜ **`S24` — a buffer's summary is read like its samples** *(`crates/clausters-server/PLAN.md`, S track)*. A stateless `/buffer_summary` read beside
   `/buffer_getRange`, for a host that cannot map the engine's memory (a page,

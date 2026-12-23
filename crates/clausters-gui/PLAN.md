@@ -1495,3 +1495,242 @@ finished work, where a pending item reads as done.
   reader has"), before either platform is supported: a disk with a trash, and
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
+
+- ⬜ **The controls of a track brought back by an undo change nothing**
+  *(2026-12-23, exploring the applications without a screen)*. A track deleted
+  and undone, or added, undone and redone, comes back with a header that
+  lights and turns and changes nothing: its solo, mute and level never reach
+  the multitrack, nor the mixer, which goes on showing the true values, and
+  its pan stands at the center whatever its curve says. Steps (scene
+  `multitrack`): `click 120 385`, `key Delete`, `key z ctrl`, `click 97 356`.
+  Cause: `props` (`src/host/audio_app.rs:2298`) states the widgets by number
+  first and the window's declared parameters last, so the header's parts are
+  joined while the parameters do not exist (`Parameters::join_parts`,
+  `src/host/parameters.rs:318`) and `set_params`
+  (`src/host/concerns/parameters.rs:211`) never joins them again. The
+  applications state the parameters first on purpose
+  (`crates/clausters-apps/src/multitrack/editor/picture.rs:276`). A
+  programming error. Missing test: a host test through `audio_app`, after each
+  of those undos and redos a press on the solo reaches the owner and the pan
+  shows its parameter.
+
+- ⬜ **A press near the edge of the view scrolls it and moves what it is on**
+  *(2026-12-23, exploring the applications without a screen)*. A press within
+  28 pixels inside the edge scrolls at once, with the hand still, and the drag
+  step that comes with the scroll is an edit. A click on a note of a roll
+  moves it a quarter of a beat (scene `notes`: `window 1049576`,
+  `click 985 183`), and more the longer it is held; a click on a box moves it
+  half a beat (scene `multitrack`: `key r`, `click 980 505`); and after Zoom
+  to Fit the last box's fade and end, which that zoom puts there, run away
+  from the hand that takes them (`key r`, `drag 998 142 950 142` with the last
+  box ending at the edge). Cause: `edge_direction`
+  (`src/host/gestures/mod.rs:526`) asks only where the pointer is, and `tick`
+  (`src/host/gestures/drag.rs:34`) pans and applies a step. A design error:
+  the manual says "dragged past the edge", and `docs/decisions/gui.md` "held
+  against the edge". Missing tests: `src/host/gestures/tests/roll.rs` and
+  `multitrack.rs`, a press inside the margin, a tick and a release report
+  nothing and leave the view, a drag inward too, and a drag held outward still
+  scrolls.
+
+- ⬜ **The time range swept on the ruler is not what Delete, Copy and Cut act
+  on** *(2026-12-23, exploring the applications without a screen)*. With a
+  range swept, Copy and Cut are refused ("this source has no samples the host
+  can read"), the Delete key does nothing while the pointer is on the ruler,
+  where the sweep leaves it, and Delete in the range's own menu removes the
+  track held by its header, with everything on it, and leaves what is in the
+  range. Steps (scene `multitrack`): `drag 554 124 665 124 shift`,
+  `key c ctrl`; `drag 320 124 460 124 shift`, `key Delete`; `click 120 385`,
+  `drag 545 124 675 124 shift`, `context 600 200`, `click 640 221`. Cause: the
+  element still asks for the area that a sweep over its rows used to leave
+  (`value_range`, in `src/host/elements/multitrack/hand.rs:1136`, 1159 and
+  1178, and `mod.rs:843`), which the ruler's range never sets; `hand.rs:1126`
+  gives Delete to the track held before any thought of a range; and
+  `take_span_key` (`src/host/gestures/keys.rs:674`) sends the key to the
+  ruler, which the application does not listen to for it. A design error. The
+  test that covers it, `with_no_box_held_the_verbs_ask_for_the_area`, sets the
+  old area by hand. Missing tests: `src/host/gestures/tests/multitrack.rs`, a
+  range swept on the ruler with a track held, then each verb by the key, over
+  the ruler and over the tracks, and by the range's menu, reaches the owner as
+  the range's. **The question:** what the Delete key removes with both a range
+  and a track held. The manual says each in a different place. The range, and
+  the key does what the menu that shows it does; or the track, and the two
+  differ.
+
+- ⬜ **Several files chosen in a dialog, and only the last one is opened**
+  *(2026-12-23, exploring the applications without a screen)*. Files chosen
+  together with Ctrl, Shift or Ctrl+A are all highlighted, and only the last
+  one arrives, with nothing said. Steps (scene `multitrack_new`):
+  `key i ctrl+shift`, two files clicked, the second with `ctrl`, and Choose.
+  Cause: the list reports every path and then its value, the last one, and
+  `src/host/file_dialog/mod.rs:1400` takes that value for a new selection of
+  one. A programming error; the audio editor opens through the same dialog and
+  is to be checked with it. Missing test: `src/host/file_dialog/tests.rs`,
+  what the list really sends for a selection of several, in its order, chooses
+  them all.
+
+- ⬜ **A box of 24 pixels has no middle** *(2026-12-23, exploring the
+  applications without a screen)*. Dragged by its middle, a box about 24
+  pixels wide is trimmed at its start or stretched at its end instead of
+  moved: with eight bars in view that is a box of a beat. Steps (scene
+  `multitrack_new`, with one sound imported): `drag 268 210 463 210`,
+  `drag 511 200 438 200`, `drag 422 200 600 200`. Cause: `clip_grips`
+  (`src/host/graphics/track.rs:848`) gives two grips of 12 pixels from 24 up,
+  and one that is the whole box below 12. A design error: the rule of the
+  roll's boxes keeps a body (`part_at`, `src/host/structures/boxes.rs:347`)
+  and this is a second one. Missing test:
+  `src/host/elements/multitrack/tests.rs`, from 12 to 48 pixels a press in the
+  middle takes the body.
+
+- ⬜ **A freehand stroke over the samples is lost in the application**
+  *(2026-12-23, exploring the applications without a screen)*. In the audio
+  editor Alt and a drag with every sample a dot draws its stroke while it is
+  held and leaves nothing when it is let go, with no word; Ctrl and a drag of
+  one sample works. Steps (scene `audio`): zoom in with a selection and
+  `key r shift` until the samples are dots, then `drag 400 150 700 220 alt`.
+  Cause: the stroke travels as blobs (`src/host/gestures/drag.rs:575`), and
+  `atom` (`src/host/document.rs:8`), by which the host hands an event to an
+  application it owns, makes a blob null; the run is read as empty and
+  `crates/clausters-apps/src/audio/editor/gestures.rs:245` makes no edit of
+  it. Both clients read the blob. A programming error. Missing test: a host
+  test through `audio_app`, the stroke the gesture emits changes the samples;
+  today's tests give it arrays.
+
+- ⬜ **A click on a whole sample selects it, and Delete removes it**
+  *(2026-12-23, exploring the applications without a screen)*. With the view
+  at a whole number of samples to a pixel, as a take of four minutes opens, a
+  plain click lights Cut, Copy and Delete with nothing drawn as selected, and
+  Delete takes one sample out. Steps (scene `audio`): `click 500 200`,
+  `key Delete`. Cause: `snap_selection` (`src/host/timeline.rs:111`) answers a
+  length of 1 for two equal ends on a whole sample. A programming error.
+  Missing test: beside the ones of `src/host/concerns/timeline.rs`, whose ends
+  are fractions, two equal whole ends select nothing.
+
+- ⬜ **The spectrogram of a cut shows what was cut** *(2026-12-23, exploring
+  the applications without a screen)*. A click cut out closely is gone from
+  the waveform and is still a bright mark in the spectrogram, in the view of
+  both and at times in the spectrogram alone, until the file is saved. Steps
+  (scene `audio`): `key s`, `wait 8`, `key w`, zoom to about 30 ms around 47.2
+  s, select the click, `key Delete`, `key s`. Cause: with an analysis of the
+  file kept, `column_of` (`src/host/disk/answer.rs`, about 962) takes its
+  columns by their middle and does not leave out a window that reaches past
+  the cut into the samples removed; `one_window`, which reads through the
+  list, is not asked. A programming error, against `docs/decisions/gui.md` ("A
+  list's spectrogram is analyzed where it is looked at"). Missing test:
+  `src/host/disk/tests.rs`, with an analysis kept, the columns beside a cut
+  are those analyzed through the list.
+
+- ⬜ **A drag that changes nothing on a curve is an edit** *(2026-12-23,
+  exploring the applications without a screen)*. A drag along a curve's
+  segment with no height to it, and a press on a point off its center let go
+  in place, mark the file changed and add an undo that gives nothing back.
+  Steps (scene `multitrack`): `drag 275 176 331 176`; `drag 442 429 442 429`.
+  Cause: `bend_curve` (`src/host/structures/points.rs:244`) sets the custom
+  shape whatever the distance, and the curve's drag of a point
+  (`src/host/elements/curve.rs`) puts it at the pointer and not at the
+  distance from the press. A programming error. Missing test:
+  `src/host/elements/curve.rs`, both report nothing.
+
+- ⬜ **A folder's path typed in the file dialog is taken for a file**
+  *(2026-12-23, exploring the applications without a screen)*. Typed in the
+  Name field and accepted, it closes the dialog with a refusal whose reason is
+  cut off, where a folder selected in the list is gone into. Steps (scene
+  `multitrack_new`): `key i ctrl+shift`, `click 500 364`, the path of a folder
+  typed, `key Enter`. Cause: `accept` (`src/host/file_dialog/mod.rs:837`)
+  hands back any typed path. A programming error, a case that is missing.
+  Missing test: `src/host/file_dialog/tests.rs`, a typed folder is gone into
+  and nothing is reported.
+
+- ⬜ **The status line keeps a refusal, or another command's name, after an
+  edit** *(2026-12-23, exploring the applications without a screen)*. Delete
+  on a box and Track > Add Track leave the line of the command before them,
+  though `docs/gui-protocol.md` ("The status bar") gives a verb its label, and
+  a refusal in red stays over the edits that succeed after it. Steps (scene
+  `multitrack`): `click 610 215`, `key m`, `key Delete`; and `key v ctrl`,
+  `click 610 215`, `key c ctrl`, `click 720 124`, `key v ctrl`. Cause:
+  `Line::of_event` (`src/host/status.rs:169`) names only what arrives as a
+  menu's verb, and an element's report of an edit of its own leaves no line. A
+  programming error for the two verbs and a design error for the refusal.
+  Missing tests: `src/host/gestures/tests/status_bar.rs`, Delete and Add Track
+  write their labels, and a paste that lands after one refused leaves no
+  refusal. **The question:** whether every edit writes its line, as the
+  manual's "the last thing done" says, or an edit with no line of its own only
+  takes away a refusal.
+
+- ⬜ **Remove the Point is offered on a curve that cannot lose one**
+  *(2026-12-23, exploring the applications without a screen)*. On a curve of
+  two points the menu's entry answers "this window has no such verb", and Ctrl
+  and a click does nothing and says nothing. Steps (scene `multitrack`):
+  `context 665 266`, `click 400 52`. Cause: `remove_point`
+  (`src/host/structures/points.rs:213`) keeps two points, and the menu's arm
+  (`src/host/elements/multitrack/context.rs:585`) turns that into a verb that
+  is not its own. A programming error; the minimum is not in the manual
+  either. Missing test: `src/host/elements/multitrack/tests.rs`, over a point
+  of such a curve the entry is disabled, or refuses and says why.
+
+- ⬜ **A curve's row inside the time range opens the curve's menu**
+  *(2026-12-23, exploring the applications without a screen)*. Over a box or a
+  track in the range the menu is the range's; over a curve's row in it, it is
+  the curve's, and its track becomes held. Steps (scene `multitrack`):
+  `drag 331 124 442 124 shift`, `context 380 440`. Cause: `item_at`
+  (`src/host/elements/multitrack/context.rs:107`) asks `track_at`, which
+  answers only for a track's own row. Missing test:
+  `src/host/elements/multitrack/tests.rs`, the menu there, as decided. **The
+  question:** the manual says both that inside the range the menu is the
+  range's and that over a curve's row it starts with that curve. The range
+  everywhere, one rule, and the curve's menu asks for the range to be let go;
+  or the row keeps its menu, the manual says so, and opening it still holds
+  nothing.
+
+- ⬜ **The page writes no beams** *(2026-12-23, exploring the applications
+  without a screen)*. Two eighths in a beat, or four sixteenths, are written
+  with a flag each, on every page. Steps (scene `notes`): `window 1049789`,
+  `click 497 183`, `key n`, `key 4`, `key c`, `key d`. Cause: the emitter
+  (`crates/clausters-notation/src/mei.rs:445`) writes the beams somebody chose
+  and leaves the others to the engraver, which draws none for a document that
+  states none. A design error, and not `N7`, which is about the beams of a
+  foreign file. Missing test: `clausters-notation`, two eighths of one beat
+  are emitted under one beam and none crosses a beat. **The question:** how
+  notes are grouped (by beat, by the meter), and whether an automatic beam is
+  told apart from a chosen one when the document is read again, which is where
+  it meets `N7`.
+
+- ⬜ **A panel resized by hand grows each time another is hidden**
+  *(2026-12-23, exploring the applications without a screen)*. In the audio
+  editor, with the Files panel resized once, each showing and hiding of a
+  panel on the right leaves it wider (242, 322, 430 pixels) and the take
+  narrower. Steps (scene `audio`): `drag 262 200 282 200`, then Process > Gain
+  Envelope several times. Cause: `hide_leaf` (`src/host/dock/within.rs:257`)
+  shares the room freed among every part and `restore_share` (417) takes it
+  back from the neighbor alone. A programming error, against
+  `docs/app-behavior.md` ("A panel keeps the width it is given"). Missing
+  test: `src/host/dock/tests.rs`, a panel resized by hand keeps its length
+  through several hides and shows of another.
+
+- ⬜ **A track brought back by an undo has lost its height** *(2026-12-23,
+  exploring the applications without a screen)*. Made shorter, deleted and
+  undone, it comes back at the default height. Steps (scene `multitrack`):
+  `drag 120 420 120 370`, `click 120 340`, `key Delete`, `key z ctrl`. Cause:
+  `zoom_rows` (`src/host/elements/multitrack/rows.rs:364`) drops the height of
+  a row that is gone. A design error, against `docs/app-behavior.md` (a row
+  stays as tall as the reader left it). Missing test:
+  `src/host/elements/multitrack/tests.rs`, a track taken out and put back
+  keeps its height.
+
+- ⬜ **Two labels of a ruler overlap at the end of a row** *(2026-12-23,
+  exploring the applications without a screen)*. With both views of a take
+  shown, `5K` and `0` are drawn one over the other, and so are the last two of
+  the gain curve's ruler. Steps (scene `audio`): `key b`. Cause: `label_tops`
+  (`src/host/ruler/draw.rs:215`) pushes the last label into the row and never
+  compares it with the one above. A programming error. Missing test:
+  `src/host/ruler/tests.rs`, no two labels of a row overlap at its ends.
+
+- ⬜ **Two behaviors no document settles** *(2026-12-23, exploring the
+  applications without a screen)*. Neither is counted as a fault. After a
+  click in the audio editor's list of files, the letter keys (S, B, L) do
+  nothing until the take is clicked, since a table with the keyboard takes
+  every letter as a name being typed (`src/host/elements/table.rs:473`). And a
+  note moved by Ctrl+Up out of the roll's visible pitches is not followed, nor
+  is it said where it went (`src/host/elements/notes.rs:1917`). **The
+  question:** whether that list takes no typed names, lets through the letters
+  that match none, or keeps them and the manual says so; and whether the roll
+  scrolls to the note, or says on the status line that it is out of sight.
