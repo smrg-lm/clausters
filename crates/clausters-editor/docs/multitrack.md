@@ -140,14 +140,16 @@ The Edit menu acts on the selected boxes:
 
 `Shift` and a drag on the ruler sweeps a **time range**. It is over every
 track, its boxes and its curves alike, and over every track added while it
-lasts: that is the **area** the Edit menu's time verbs act on when no box is
-selected. A drag on the tracks never sweeps one: it selects boxes.
+lasts: that is the **area** the Edit menu's time verbs act on. `Delete`,
+`Ctrl+X` and `Ctrl+C` act on it too when no box is selected, whatever track is
+held, and the range's own menu always does. A drag on the tracks never sweeps
+one: it selects boxes.
 
 - **Delete time** takes the area out and closes the gap on every track and
   its curves, and on the markers too with **Ripple all tracks**.
 - **Insert time** opens as much time as the area is long at its start.
 - **Crop to selection** keeps only what is inside it.
-- **Delete** (with no box selected) takes out what is in it; with **No
+- **Delete** takes out what is in it; with **No
   ripple** the gap stays.
 - **Cut**, **Copy** and **Paste**: a copy of an area takes its boxes cut at
   its edges and the stretch of each curve, and a paste writes each curve onto
@@ -234,7 +236,8 @@ a box. A verb that finds nothing to change says so in the status bar.
 - A click on the space beside a header's controls holds the track, and lets
   go of the boxes held; `Ctrl` and a click adds a track to the ones held, or
   lets go of it. A click on a box lets go of the tracks. `Delete` with no box
-  held removes the tracks held, with everything on them.
+  held and no time range removes the tracks held, with everything on them;
+  **Delete** in the menu over a header removes them with a range there too.
 - A drag from that space carries the track up or down the stack, and lands
   it where it is let go, one step of the history.
 - A double click there holds the track and opens its name in a field over

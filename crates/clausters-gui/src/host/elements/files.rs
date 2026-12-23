@@ -1868,6 +1868,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         let picked = f.command("action:hear", &mut keys).unwrap();
@@ -2214,6 +2215,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         let e = f.key(&Key::Char('n'), &mut keys).expect("answered");
@@ -2328,6 +2330,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         assert_eq!(
@@ -2503,6 +2506,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         super::super::in_place::key(f, key, &mut input)
@@ -2585,6 +2589,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         assert_eq!(f.command("delete", &mut keys), None, "nothing is selected");
@@ -2744,6 +2749,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         f.verb(verb, &mut input)

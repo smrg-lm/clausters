@@ -14130,3 +14130,31 @@ module of its own.
   and in that direction (`Drag::Element` keeps the stretch of the press that is
   still a click), so a hand that clicks, holds or draws inward inside the
   margin leaves the view alone.
+
+- ✅ **The time range swept on the ruler is not what Delete, Copy and Cut act
+  on** *(2026-12-23, exploring the applications without a screen)*. With a
+  range swept, Copy and Cut are refused ("this source has no samples the host
+  can read"), the Delete key does nothing while the pointer is on the ruler,
+  where the sweep leaves it, and Delete in the range's own menu removes the
+  track held by its header, with everything on it, and leaves what is in the
+  range. Steps (scene `multitrack`): `drag 554 124 665 124 shift`,
+  `key c ctrl`; `drag 320 124 460 124 shift`, `key Delete`; `click 120 385`,
+  `drag 545 124 675 124 shift`, `context 600 200`, `click 640 221`. Cause: the
+  element still asks for the area that a sweep over its rows used to leave
+  (`value_range`, in `src/host/elements/multitrack/hand.rs:1136`, 1159 and
+  1178, and `mod.rs:843`), which the ruler's range never sets; `hand.rs:1126`
+  gives Delete to the track held before any thought of a range; and
+  `take_span_key` (`src/host/gestures/keys.rs:674`) sends the key to the ruler,
+  which the application does not listen to for it. A design error. The test
+  that covers it, `with_no_box_held_the_verbs_ask_for_the_area`, sets the old
+  area by hand. Missing tests: `src/host/gestures/tests/multitrack.rs`, a range
+  swept on the ruler with a track held, then each verb by the key, over the
+  ruler and over the tracks, and by the range's menu, reaches the owner as the
+  range's. **Decided with the user, 2026-12-23:** the range. With one swept,
+  the Delete key, Copy and Cut act on it, as its menu does, whatever track is
+  held, and the manual says it in one place.
+  **Fixed 2026-12-23:** a key carries the range of the axis
+  (`KeyInput::range`), so the multitrack asks its owner for the copy, the cut
+  or the delete of it from wherever the pointer is, before the track held; and
+  the menus over the range and over a track say which of the two they mean
+  (`delete:range`, `delete:track`), a box held or not.

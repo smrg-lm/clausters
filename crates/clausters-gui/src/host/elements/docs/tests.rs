@@ -62,6 +62,7 @@ fn keys(v: &mut DocsView, clip: &mut Clip, mods: Mods, keys: &[Key]) {
             mods,
             clipboard: &mut *clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         v.key(k, &mut input);
@@ -279,6 +280,7 @@ fn a_code_block_is_copied() {
         mods: Mods::default(),
         clipboard: &mut clip,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     v.verb(Verb::Copy, &mut ki);
@@ -523,6 +525,7 @@ fn copied(v: &mut DocsView) -> String {
         mods: Mods::default(),
         clipboard: &mut clip,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     v.verb(Verb::Copy, &mut ki);
@@ -570,6 +573,7 @@ fn the_pages_text_is_selected_and_copied() {
         mods: Mods::default(),
         clipboard: &mut clip,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     v.verb(Verb::SelectAll, &mut ki);

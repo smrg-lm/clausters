@@ -708,6 +708,12 @@ pub(super) fn cursor_of(host: &Host, ctx: &GestureCtx, id: i32) -> Option<f64> {
     state.head_at(ctx.clocks.at(Some(id)))
 }
 
+/// The time range swept on the axis widget `id` is on, `(start, length)` in
+/// its units: what a verb over a range acts on, read as the cursor is.
+pub(super) fn range_of(host: &Host, id: i32) -> Option<(f64, f64)> {
+    host.timelines().state(host.timeline_key(id)?)?.selection()
+}
+
 /// The transport's cursor at an **exact** position, rather than at the one a
 /// pixel names: what a click on a marker means, since a marker is the moment it
 /// was placed at and not the pixel it is drawn on.

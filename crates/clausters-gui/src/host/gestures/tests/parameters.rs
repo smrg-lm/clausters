@@ -773,6 +773,7 @@ fn a_chord_passes_a_part_of_a_time_in_hand() {
             mods,
             clipboard: &mut clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         let widget = host.widget_mut(ctx().def_id, 10).unwrap();

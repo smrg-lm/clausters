@@ -1218,6 +1218,10 @@ pub struct KeyInput<'a> {
     /// from. It is read once, where it is known, rather than looked up by every
     /// element that has an anchored key.
     pub cursor: Option<f64>,
+    /// **The time range swept on that axis**, `(start, length)` in its units,
+    /// or `None` with none: what a verb acts on where the element answers for
+    /// a range, which the ruler sweeps and its group holds.
+    pub range: Option<(f64, f64)>,
     /// **When the key came**, in the front's milliseconds: what tells the
     /// letters of one typed name from a new one ([`TypeAhead`]).
     ///
@@ -1862,8 +1866,9 @@ impl Claim {
 pub struct Holding {
     /// What it holds one by one: notes, boxes, a span of samples.
     pub things: bool,
-    /// The area a sweep left over its rows: what a copy, a cut and a delete
-    /// act on with nothing held one by one.
+    /// The time range over its axis: what a copy, a cut and a delete act on
+    /// with nothing held one by one. An element says here whether they do,
+    /// and the host whether there is a range.
     pub area: bool,
     /// A track in hand, which a delete removes.
     pub track: bool,
@@ -1880,6 +1885,7 @@ impl Holding {
 
     /// Whether there is something in it for action `name`.
     pub fn serves(self, name: &str) -> bool {
+        let name = name.split(':').next().unwrap_or(name);
         self.things
             || (self.area && matches!(name, "copy" | "cut" | "delete"))
             || (self.track && name == "delete")
@@ -4126,6 +4132,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         assert_eq!(

@@ -707,6 +707,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         n.key(&Key::Char('7'), &mut input);
@@ -783,6 +784,7 @@ mod tests {
                 mods: Mods::default(),
                 clipboard: &mut clip,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             };
             keys.iter().map(|k| n.key(k, &mut input)).last().flatten()
@@ -838,6 +840,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         keys.iter().map(|k| n.key(k, &mut input)).collect()
@@ -926,6 +929,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         assert_eq!(n.verb(Verb::Cut, &mut input), Some(Events::none()));
@@ -988,6 +992,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         n.verb(Verb::Copy, &mut input);
@@ -1006,6 +1011,7 @@ mod tests {
             mods: Mods::default(),
             clipboard: &mut clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         for c in keys.chars() {

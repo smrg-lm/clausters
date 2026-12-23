@@ -1919,7 +1919,10 @@ code that keeps it lives.
   ruler's table, `GestureMap::of_kind`); a drag on the tracks or the grid
   selects what it covers and never sweeps one. On a multitrack it names no
   rows: it is over every track, those added while it lasts included, and
-  is drawn down the whole stack (`MultitrackEditor::area`). The audio
+  is drawn down the whole stack (`MultitrackEditor::area`). A delete, a cut
+  and a copy act on the boxes held, then on the range, then (the delete) on
+  the tracks held; one picked from the menu over a range or over a track is
+  that item's, whatever else is held. The audio
   editor, whose view holds samples and nothing placed, keeps its plain drag
   on the take for the range. *(Decided 2026-12-12: a range swept with Alt
   on the tracks covered the rows it crossed.)*

@@ -1302,6 +1302,7 @@ fn a_copy_and_a_cut_name_the_held_boxes_for_the_owner() {
                     mods: Mods::default(),
                     clipboard: &mut clipboard,
                     cursor: None,
+                    range: None,
                     now_ms: 0.0,
                 },
             )
@@ -1336,6 +1337,7 @@ fn a_paste_names_where_the_block_lands() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: Some(0.0),
+                range: None,
                 now_ms: 0.0,
             },
         )
@@ -1386,6 +1388,7 @@ fn a_paste_that_runs_past_the_last_track_says_so() {
                 mods: Mods::default(),
                 clipboard,
                 cursor: Some(100.0),
+                range: None,
                 now_ms: 0.0,
             },
         )
@@ -1667,6 +1670,7 @@ fn a_drag_meets_the_box_beside_it_and_j_joins_the_two() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             },
         )),
@@ -1823,6 +1827,7 @@ fn the_header_selects_a_track_and_delete_takes_it_away() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             },
         )
@@ -2106,6 +2111,7 @@ fn the_key_verbs_act_on_the_held_set_and_report_the_multitrack() {
             mods: Mods::default(),
             clipboard: clip,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         }
     }
@@ -2147,6 +2153,7 @@ fn a_clip_splits_at_the_cursor_and_joins_back() {
             mods: Mods::default(),
             clipboard: clip,
             cursor,
+            range: None,
             now_ms: 0.0,
         }
     }
@@ -2226,6 +2233,7 @@ fn a_split_survives_the_correction_that_renames_its_half_and_joins() {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: Some(200.0),
+            range: None,
             now_ms: 0.0,
         },
     )
@@ -2256,6 +2264,7 @@ fn a_split_survives_the_correction_that_renames_its_half_and_joins() {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         },
     ));
@@ -2284,6 +2293,7 @@ fn a_verb_that_acts_on_nothing_says_why_rather_than_nothing() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: Some(200.0),
+                range: None,
                 now_ms: 0.0,
             },
         ))
@@ -2323,6 +2333,7 @@ fn a_half_left_by_a_split_still_changes_tracks() {
             mods: Mods::default(),
             clipboard: &mut clipboard,
             cursor: Some(200.0),
+            range: None,
             now_ms: 0.0,
         },
     )
@@ -3979,36 +3990,39 @@ fn a_box_takes_the_color_its_region_states() {
     assert!(!mt.colors.contains_key(&b));
 }
 
-/// **With no box held, a time range is the area**: Delete, Copy and Cut ask
-/// the owner, which acts on the area the sweep left; with neither, nothing.
+/// **With no box held, a copy, a cut and a delete are the time range's**,
+/// whatever track is held, and the owner is asked; with neither, a copy is
+/// nothing and a delete is the track's.
 #[test]
-fn with_no_box_held_the_verbs_ask_for_the_area() {
+fn with_no_box_held_the_verbs_ask_for_the_range() {
     let mut mt = multitrack();
     let mut clip = crate::host::clipboard::Clip::default();
-    let mut key = |mt: &mut Multitrack, verb| {
+    let mut key = |mt: &mut Multitrack, verb, range| {
         let mut input = crate::host::widget::element::KeyInput {
             mods: Default::default(),
             clipboard: &mut clip,
             cursor: None,
+            range,
             now_ms: 0.0,
         };
         mt.verb(verb, &mut input).map(|e| e.into_messages())
     };
-    assert_eq!(key(&mut mt, Verb::Copy), None, "no area, no box: nothing");
-    mt.editor.sel_min = 0.0;
-    mt.editor.sel_max = 2.0;
-    let tag = |msgs: Option<Vec<Vec<OscType>>>| {
-        msgs.and_then(|m| m.first().cloned())
-            .and_then(|m| m.first().cloned())
-    };
-    assert_eq!(
-        tag(key(&mut mt, Verb::Delete)),
-        Some(OscType::String("delete".into()))
-    );
-    assert_eq!(
-        tag(key(&mut mt, Verb::Copy)),
-        Some(OscType::String("copy".into()))
-    );
+    assert_eq!(key(&mut mt, Verb::Copy, None), None, "no range, no box");
+    mt.track = Some(0);
+    let tracks = mt.tracks.len();
+    for (verb, tag) in [
+        (Verb::Copy, "copy"),
+        (Verb::Cut, "cut"),
+        (Verb::Delete, "delete"),
+    ] {
+        assert_eq!(
+            key(&mut mt, verb, Some((100.0, 50.0))),
+            Some(vec![vec![OscType::String(tag.into())]]),
+        );
+    }
+    assert_eq!(mt.tracks.len(), tracks, "the track held stays");
+    key(&mut mt, Verb::Delete, None).expect("the track's");
+    assert_eq!(mt.tracks.len(), tracks - 1);
 }
 
 /// **Freeze and Unfreeze are a track's menu's**, offered when the owner
@@ -4902,6 +4916,7 @@ fn a_double_click_on_a_header_names_its_track() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             },
         )
@@ -5024,7 +5039,8 @@ fn the_range_and_a_dial_have_menus_of_their_own() {
     );
     mt.set(
         "area_menu",
-        &serde_json::json!([{"label": "Delete Time", "verb": "delete_time"}]),
+        &serde_json::json!([{"label": "Delete", "verb": "delete"},
+                            {"label": "Delete Time", "verb": "delete_time"}]),
     );
     let mut inp = input(&m, rect, len);
     inp.time = inp.time.map(|t| TimeSpace {
@@ -5036,6 +5052,13 @@ fn the_range_and_a_dial_have_menus_of_their_own() {
     let menu = mt.context_held(xy(&mt, &m, rect, 600.0, len, 1), &inp);
     assert_eq!(last(&menu).as_deref(), Some("delete_time"));
     assert_eq!(mt.selected, [0], "what was held stays held");
+    let delete = menu[menu.len() - 2].verb.clone().unwrap_or_default();
+    assert_eq!(
+        mt.commanded(&delete).map(|e| e.into_messages()),
+        Some(vec![vec![OscType::String("delete".into())]]),
+        "the range's, with a box held"
+    );
+    assert_eq!(mt.selected, [0]);
     let menu = mt.context_held(xy(&mt, &m, rect, 100.0, len, 0), &inp);
     assert_eq!(last(&menu).as_deref(), Some("nudge_later"), "outside it");
 

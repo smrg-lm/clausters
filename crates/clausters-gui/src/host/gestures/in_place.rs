@@ -57,6 +57,7 @@ fn key_input<'a>(ctx: &GestureCtx, clipboard: &'a mut Clip) -> KeyInput<'a> {
         },
         clipboard,
         cursor: None,
+        range: None,
         now_ms: ctx.now_ms,
     }
 }

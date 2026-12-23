@@ -413,6 +413,12 @@ pub fn edit_entries(selected: bool, has_text: bool) -> Vec<Entry> {
     ]
 }
 
+/// **What a menu over the time range, or over a track, puts after a verb of
+/// the clipboard's**: which of the two it acts on, since a key's `delete` with
+/// both there is the range's.
+pub(crate) const ON_RANGE: &str = ":range";
+pub(crate) const ON_TRACK: &str = ":track";
+
 /// **Writes the chord bound to each entry's verb** beside it, at every depth --
 /// what a list shows at the right of a row, so a reader finds the key by
 /// opening the menu. `chord` answers a verb's chord, or `None` for one no key
@@ -422,7 +428,14 @@ pub fn show_keys(entries: &mut [Entry], chord: &dyn Fn(&str) -> Option<String>) 
         match &mut e.kind {
             EntryKind::Submenu(sub) => show_keys(sub, chord),
             EntryKind::Separator | EntryKind::Heading | EntryKind::Note => {}
-            _ => e.key = e.verb.as_deref().and_then(chord),
+            _ => {
+                let bare = |v| {
+                    [ON_RANGE, ON_TRACK]
+                        .iter()
+                        .find_map(|on| str::strip_suffix(v, *on))
+                };
+                e.key = e.verb.as_deref().and_then(|v| chord(bare(v).unwrap_or(v)));
+            }
         }
     }
 }

@@ -108,6 +108,7 @@ fn a_panel_shown_beside_a_multitrack_keeps_its_rows() {
         mods: Mods::default(),
         clipboard: &mut clip,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     let compacted = host

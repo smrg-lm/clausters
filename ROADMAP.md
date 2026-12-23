@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **The time range swept on the ruler is not what Delete, Copy and Cut act
-  on** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **The controls of a track brought back by an undo change nothing**
   *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **Several files chosen in a dialog, and only the last one is opened**

@@ -305,6 +305,7 @@ fn a_velocity_bar_is_dragged_and_a_ramp_drawn_across_the_lane() {
         mods: Mods::default(),
         clipboard: &mut clipboard,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     let refused = r
@@ -1065,6 +1066,7 @@ fn the_block_keys_quantize_delete_and_travel_through_the_clipboard() {
             },
             clipboard: clip,
             cursor,
+            range: None,
             now_ms: 0.0,
         }
     }
@@ -1435,6 +1437,7 @@ fn a_verb_that_acts_on_nothing_says_why_rather_than_nothing() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: Some(100.0),
+                range: None,
                 now_ms: 0.0,
             },
         ))
@@ -1578,6 +1581,7 @@ fn a_roll_that_speaks_joins_asks_its_owner_to_join_the_selection() {
         mods: Mods::default(),
         clipboard: &mut clipboard,
         cursor: Some(100.0),
+        range: None,
         now_ms: 0.0,
     };
     assert!(
@@ -1638,6 +1642,7 @@ fn a_roll_that_speaks_joins_asks_its_owner_to_split_the_selection() {
                 mods: Mods::default(),
                 clipboard: &mut clipboard,
                 cursor: Some(cursor),
+                range: None,
                 now_ms: 0.0,
             },
         )
@@ -1671,6 +1676,7 @@ fn a_roll_asks_its_owner_to_transpose_the_selection_or_every_note() {
         mods: Mods::default(),
         clipboard: &mut clipboard,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     let said = |events: Option<Events>| events.unwrap().into_messages().remove(0);
@@ -1699,6 +1705,7 @@ fn a_roll_asks_its_owner_to_select_by_what_the_selection_holds() {
         mods: Mods::default(),
         clipboard: &mut clipboard,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     assert!(refusal(r.command("select_pitch", &mut input)).is_some());
@@ -1793,6 +1800,7 @@ fn a_beat_grid_quantizes_through_the_tempo_map() {
         mods: Mods::default(),
         clipboard: &mut clipboard,
         cursor: None,
+        range: None,
         now_ms: 0.0,
     };
     assert!(r.verb(Verb::Quantize, input).is_some());

@@ -30,7 +30,7 @@ use super::super::keymap::Verb;
 use super::super::status::Line;
 use super::super::widget::element::{Key, KeyInput, Mods, SampleBlock, refusal};
 use super::effects::{emit, emit_view, redraw_all, tell};
-use super::nav::{cursor_of, freq_nav_ids, hit, set_x_view, set_y_view, timeline_ids};
+use super::nav::{cursor_of, freq_nav_ids, hit, range_of, set_x_view, set_y_view, timeline_ids};
 use super::{CALL_OFF, GestureCtx, GestureEffect, Gestures, element, focus};
 
 impl Gestures {
@@ -137,6 +137,7 @@ impl Gestures {
             },
             clipboard,
             cursor: cursor_of(host, ctx, id),
+            range: range_of(host, id),
             now_ms: ctx.now_ms,
         };
         let at = element::At::widget(id, rect, scale, indent);
@@ -518,6 +519,7 @@ impl Gestures {
             mods: Mods::default(),
             clipboard,
             cursor: cursor_of(host, ctx, id),
+            range: range_of(host, id),
             now_ms: ctx.now_ms,
         };
         let events =
@@ -589,6 +591,7 @@ impl Gestures {
             },
             clipboard,
             cursor: cursor_of(host, ctx, id),
+            range: range_of(host, id),
             now_ms: ctx.now_ms,
         };
         let events = element::with(host, ctx, at, |el, _| el.verb(verb, &mut input)).flatten()?;

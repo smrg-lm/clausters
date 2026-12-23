@@ -17,7 +17,7 @@
 
 use super::*;
 use crate::host::elements::curve::POINT_REMOVE;
-use crate::host::menu::Entry;
+use crate::host::menu::{Entry, ON_RANGE, ON_TRACK};
 
 /// Shows or hides one curve: `show:<name>:<1|0>`.
 const SHOW: &str = "show";
@@ -64,6 +64,20 @@ const PORT_RESET: &str = "port_reset";
 /// Types a track's name over its header, as a double click on it does:
 /// `rename:<track>`.
 const RENAME: &str = "rename";
+
+/// `entries` with the copy, the cut and the delete said to be over `what`.
+fn addressed(mut entries: Vec<Entry>, what: &str) -> Vec<Entry> {
+    for entry in &mut entries {
+        if let Some(verb) = entry
+            .verb
+            .as_mut()
+            .filter(|v| matches!(v.as_str(), "copy" | "cut" | "delete"))
+        {
+            verb.push_str(what);
+        }
+    }
+    entries
+}
 
 /// **The props of the menus of the items' kinds**, each the owner's list
 /// the context menu over that kind ends with: a box's, a track's, a take
@@ -181,10 +195,10 @@ impl Multitrack {
                 } else {
                     Vec::new()
                 };
-                vec![row, menu(self, "track_menu")]
+                vec![row, addressed(menu(self, "track_menu"), ON_TRACK)]
             }
             // **the range stays as it is**, and so does what is held
-            Item::Area => vec![menu(self, "area_menu")],
+            Item::Area => vec![addressed(menu(self, "area_menu"), ON_RANGE)],
             Item::Stack => Vec::new(),
         };
         let mut out = self.under_hand(at, input);
@@ -499,6 +513,16 @@ impl Multitrack {
     /// **A command an entry named**: `None` for a word that is not this
     /// element's.
     pub(super) fn commanded(&mut self, name: &str) -> Option<Events> {
+        if let Some(asked) = name
+            .strip_suffix(ON_RANGE)
+            .and_then(Verb::named)
+            .and_then(Self::over_range)
+        {
+            return Some(asked);
+        }
+        if name.strip_suffix(ON_TRACK) == Some("delete") {
+            return self.remove_track();
+        }
         let (word, rest) = name.split_once(':').unwrap_or((name, ""));
         match word {
             SHOW => {

@@ -1098,12 +1098,26 @@ impl Multitrack {
 }
 
 impl Multitrack {
+    /// **A copy, a cut or a delete of the time range**, asked of the owner,
+    /// which holds the range and says what goes with it; `None` for any other
+    /// verb. The boxes held are not named, and stay held.
+    pub(super) fn over_range(verb: Verb) -> Option<Events> {
+        let tag = match verb {
+            Verb::Copy => "copy",
+            Verb::Cut => "cut",
+            Verb::Delete => "delete",
+            _ => return None,
+        };
+        Some(Events::message(vec![OscType::String(tag.into())]))
+    }
+
     /// The verbs a hand has over what it is holding.
     ///
     /// Quantize onto the track's own `snap` grid -- the grid a drag already
     /// lands on -- split at the window's cursor and join a touching run, delete
-    /// (the **selected track**, with everything on it, when no box is held),
-    /// and copy, cut and paste a block through the host-wide clipboard. All of them act on **the held set**, across the
+    /// (the **time range**, then the **selected track** with everything on it,
+    /// when no box is held), and copy, cut and paste a block through the
+    /// host-wide clipboard. All of them act on **the held set**, across the
     /// stack, and all of them report the clips as they now stand: there is one
     /// payload here and a verb does not get to invent a second.
     ///
@@ -1118,11 +1132,19 @@ impl Multitrack {
     /// by default the letters a clip already answered to on a track (`q`, `e`,
     /// `j`, Delete, Ctrl+C/X/V).
     pub(super) fn verbed(&mut self, verb: Verb, input: &mut KeyInput) -> Option<Events> {
+        // **With no box held, a copy, a cut and a delete are the time
+        // range's**, whatever track is held: the range was swept for it
+        if self.selected.is_empty()
+            && input.range.is_some()
+            && let Some(asked) = Self::over_range(verb)
+        {
+            return Some(asked);
+        }
         // **Delete acts on what is in hand, and a track can be in hand.** The
-        // header is what puts one there, so with a track selected Delete is the
-        // track's -- it and everything on it -- and with none it is the held
-        // boxes', which is what it has always been. The ordinary rule, and the
-        // reason the selected track is not merely decoration.
+        // header is what puts one there, so with a track selected and no range
+        // Delete is the track's -- it and everything on it -- and with none it
+        // is the held boxes', which is what it has always been. The ordinary
+        // rule, and the reason the selected track is not merely decoration.
         if verb == Verb::Delete && self.selected.is_empty() && self.track.is_some() {
             return self.remove_track();
         }
@@ -1131,11 +1153,8 @@ impl Multitrack {
             self.selected = (0..self.clips.len()).collect();
             return Some(Events::none());
         }
-        // with no box held, only a paste, or a verb over the area a sweep
-        // left (its rows are the value range), is this widget's
-        let area = self.editor.value_range().is_some()
-            && matches!(verb, Verb::Delete | Verb::Copy | Verb::Cut);
-        if self.selected.is_empty() && !matches!(verb, Verb::Paste | Verb::Mix) && !area {
+        // with no box held and no range, only a paste is this widget's
+        if self.selected.is_empty() && !matches!(verb, Verb::Paste | Verb::Mix) {
             return None;
         }
         match verb {
@@ -1154,11 +1173,6 @@ impl Multitrack {
                 })
             }
             Verb::Join => Some(self.join_event()),
-            // **With no box held, a time range is the area**: the owner
-            // deletes what is in it, as its policies say
-            Verb::Delete if self.selected.is_empty() && self.editor.value_range().is_some() => {
-                Some(Events::message(vec![OscType::String("delete".into())]))
-            }
             Verb::Delete => {
                 let held = std::mem::take(&mut self.selected);
                 boxes::discard(self, &held).then(|| self.clips_event())
@@ -1174,10 +1188,6 @@ impl Multitrack {
                     .filter_map(|&i| self.clips.get(i))
                     .map(|clip| OscType::String(clip.name.clone()))
                     .collect();
-                // no box held: the owner copies the area a sweep left
-                if names.is_empty() && self.editor.value_range().is_none() {
-                    return None;
-                }
                 if verb == Verb::Cut {
                     self.selected.clear();
                 }

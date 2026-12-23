@@ -958,6 +958,7 @@ mod tests {
                 mods,
                 clipboard: &mut clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             };
             last = super::super::in_place::key(score, key, &mut input);
@@ -1386,6 +1387,7 @@ mod tests {
                 mods: Default::default(),
                 clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             };
             score

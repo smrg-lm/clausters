@@ -41,10 +41,17 @@ impl Host {
             .find(view)
             .and_then(|w| w.kind.as_element())
             .and_then(|el| el.holds_selection());
-        held.or_else(|| {
-            let group = self.timelines().state(self.timeline_key(view)?)?;
-            Some(Holding::things(group.selection().is_some()))
-        })
+        let range = self
+            .timeline_key(view)
+            .and_then(|key| self.timelines().state(key))
+            .map(|group| group.selection().is_some());
+        match held {
+            Some(held) => Some(Holding {
+                area: held.area && range == Some(true),
+                ..held
+            }),
+            None => range.map(Holding::things),
+        }
     }
 
     /// **Whether window `def` offers verb `name`** of the host's own table.

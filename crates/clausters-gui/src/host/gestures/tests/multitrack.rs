@@ -462,3 +462,54 @@ fn a_box_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
     g.tick(&mut host, &ctx, right - 2.0, y, 0.5);
     assert!(view(&host) > 0.0, "carried out, the view goes with it");
 }
+
+/// **The range swept on the ruler is what Delete, Copy and Cut act on**,
+/// wherever the pointer is and whatever track is held: the owner is asked,
+/// and the track stays.
+#[test]
+fn the_verbs_over_a_swept_range_reach_the_owner() {
+    let mut host = host_from(
+        r#"{"type":"window","status":0,"margin":0,"layout":"col","main":70,"children":[
+            {"id":71,"type":"field","link":9,"sample_rate":48000},
+            {"id":70,"type":"multitrack","link":9,"h":200,"sample_rate":48000,
+             "tracks":["one", "", 120, 1],
+             "clips":["a","one",0,1000,0,"",-1, "b","one",9000,1000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    let mut ctx = GestureCtx::new(1, 800, 400);
+    let (stack, ruler) = (placed_rect(&host, &ctx, 70), placed_rect(&host, &ctx, 71));
+    let on_ruler = (
+        f64::from(ruler.x + ruler.w * 0.6),
+        f64::from(ruler.y + ruler.h * 0.5),
+    );
+    let on_track = (on_ruler.0, f64::from(stack.y) + 80.0);
+    let mut g = Gestures::default();
+    let header = (f64::from(stack.x) + 4.0, f64::from(stack.y) + 60.0);
+    g.press(&mut host, &ctx, header.0, header.1);
+    g.release(&mut host, &ctx, header.0, header.1);
+    ctx.shift = true;
+    g.press(&mut host, &ctx, on_ruler.0, on_ruler.1);
+    g.drag_to(&mut host, &ctx, on_ruler.0 + 90.0, on_ruler.1);
+    g.release(&mut host, &ctx, on_ruler.0 + 90.0, on_ruler.1);
+    ctx.shift = false;
+    let key = host.timeline_key(70).unwrap();
+    assert!(host.timelines().state(key).unwrap().sel_len > 0.0, "swept");
+    for at in [on_ruler, on_track] {
+        for (key, ctrl, tag) in [
+            (Key::Char('c'), true, "copy"),
+            (Key::Char('x'), true, "cut"),
+            (Key::Delete, false, "delete"),
+        ] {
+            ctx.ctrl = ctrl;
+            let effects = g
+                .press_key(&mut host, &ctx, key, Some(at))
+                .unwrap_or_default();
+            assert_eq!(
+                emitted_args(&effects, 70),
+                Some(vec![OscType::String(tag.into())]),
+                "{tag} at {at:?}: {effects:?}"
+            );
+            assert!(!has_emit_tag(&effects, 70, "tracks"));
+        }
+    }
+}

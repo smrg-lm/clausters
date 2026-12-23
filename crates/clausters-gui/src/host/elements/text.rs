@@ -689,6 +689,7 @@ mod tests {
                 mods,
                 clipboard: &mut clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             };
             last = field.key(key, &mut input);
@@ -776,6 +777,7 @@ mod tests {
                 mods: ctrl,
                 clipboard: &mut clipboard,
                 cursor: None,
+                range: None,
                 now_ms: 0.0,
             };
             field.key(&key, &mut input);
@@ -789,6 +791,7 @@ mod tests {
             mods: ctrl,
             clipboard: &mut clipboard,
             cursor: None,
+            range: None,
             now_ms: 0.0,
         };
         let events = other.key(&Key::Char('v'), &mut input);
