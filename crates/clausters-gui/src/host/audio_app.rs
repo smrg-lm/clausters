@@ -2315,6 +2315,10 @@ impl App {
             .filter_map(|c| Some((c["widget"].as_i64()?, c["props"].clone())))
             .collect();
         let mut props: Vec<Value> = Vec::with_capacity(widgets.len());
+        // **what the window itself is told goes first**, as the editor says
+        // it: the parameters it declares are what the views after it name
+        let window = i64::from(def_id);
+        props.extend(corrected.remove(&window).map(|said| json!([window, said])));
         for widget in &widgets {
             let own = self.member_call(member, json!({"verb": "props", "widget": widget}));
             let said = corrected.remove(&i64::from(*widget));

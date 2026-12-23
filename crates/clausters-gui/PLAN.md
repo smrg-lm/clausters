@@ -1550,24 +1550,6 @@ finished work, where a pending item reads as done.
   a network drive, a removable one, a Recycle Bin turned off and an item larger
   than its bin, where everything has to stay where it is.
 
-- ⬜ **The controls of a track brought back by an undo change nothing**
-  *(2026-12-23, exploring the applications without a screen)*. A track deleted
-  and undone, or added, undone and redone, comes back with a header that
-  lights and turns and changes nothing: its solo, mute and level never reach
-  the multitrack, nor the mixer, which goes on showing the true values, and
-  its pan stands at the center whatever its curve says. Steps (scene
-  `multitrack`): `click 120 385`, `key Delete`, `key z ctrl`, `click 97 356`.
-  Cause: `props` (`src/host/audio_app.rs:2298`) states the widgets by number
-  first and the window's declared parameters last, so the header's parts are
-  joined while the parameters do not exist (`Parameters::join_parts`,
-  `src/host/parameters.rs:318`) and `set_params`
-  (`src/host/concerns/parameters.rs:211`) never joins them again. The
-  applications state the parameters first on purpose
-  (`crates/clausters-apps/src/multitrack/editor/picture.rs:276`). A
-  programming error. Missing test: a host test through `audio_app`, after each
-  of those undos and redos a press on the solo reaches the owner and the pan
-  shows its parameter.
-
 - ⬜ **Several files chosen in a dialog, and only the last one is opened**
   *(2026-12-23, exploring the applications without a screen)*. Files chosen
   together with Ctrl, Shift or Ctrl+A are all highlighted, and only the last

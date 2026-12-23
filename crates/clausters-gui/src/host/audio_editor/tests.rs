@@ -5118,3 +5118,85 @@ fn a_multitrack_s_mixer_stands_over_the_tracks_and_takes_no_room() {
     let (beside, _) = placed(&host, tracks(&host)).unwrap();
     assert!(beside.w < alone.w, "{beside:?} beside the inspector");
 }
+
+/// **A track brought back by an undo comes back with its controls**: the
+/// parts of its header show the parameters the window declares again, after
+/// the undo of its deletion and after a redo of its making.
+#[test]
+fn a_track_brought_back_has_its_controls() {
+    use clausters_apps::multitrack::file::MultitrackFile;
+    use clausters_document::multitrack::{Multitrack, Track};
+    use clausters_document::{Document, NodeId};
+
+    let folder = std::env::temp_dir().join(format!("host-mt-back-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join("song.clmt");
+    let doc = MultitrackFile::new(Document::empty()).with_multitrack(Multitrack {
+        tracks: vec![Track::new(NodeId(2), NodeId(3))],
+        ..Multitrack::default()
+    });
+    std::fs::write(&path, serde_json::to_string(&doc).unwrap()).unwrap();
+    let mut host = host();
+    let def_id = host.open_multitrack(path.to_str(), "song").expect("opened");
+    until(&mut host, "the window was never drawn", |h| {
+        h.window_def(def_id).is_some()
+    });
+    let structure = host.audio.as_ref().unwrap().windows[&def_id].structure;
+    let widget = host.own_widget_id(structure, AUDIO, "widget").unwrap();
+    // the parts of every header drawn, and those that show a parameter
+    let controls = |host: &Host| {
+        let parts = host
+            .widget_kind(def_id, widget)
+            .and_then(|w| w.as_element())
+            .map(|el| el.parts())
+            .unwrap_or_default();
+        let joined = parts
+            .iter()
+            .filter(|(part, _)| host.parameters.part_shows(widget, part).is_some())
+            .count();
+        (parts.len(), joined)
+    };
+    let (parts, joined) = controls(&host);
+    assert!(parts > 0 && joined == parts, "{joined} of {parts}");
+    let said = |host: &mut Host, to: i32, seq: i32, args: Vec<OscType>| {
+        let message = host.event_message(to, seq, args);
+        assert!(host.deliver(def_id, &message));
+    };
+    let text = |s: &str| OscType::String(s.into());
+    said(&mut host, widget, 1, vec![text("tracks")]);
+    until(&mut host, "the track never went", |h| controls(h).0 == 0);
+    said(&mut host, def_id, 2, vec![text("undo")]);
+    until(&mut host, "the track never came back", |h| {
+        controls(h).0 == parts
+    });
+    assert_eq!(controls(&host), (parts, parts), "after the undo");
+    // one more row, under a name no track has, as a hand's new track is said
+    let rows = host
+        .widget_kind(def_id, widget)
+        .and_then(|w| w.as_element())
+        .and_then(|el| el.info().into_iter().find(|(key, _)| key == "tracks"))
+        .and_then(|(_, rows)| rows.as_array().cloned())
+        .expect("the rows");
+    let arg = |v: Value| match v {
+        Value::String(s) => OscType::String(s),
+        Value::Number(n) => OscType::Float(n.as_f64().unwrap_or_default() as f32),
+        other => panic!("a row holds {other}"),
+    };
+    let mut args = vec![text("tracks")];
+    args.extend(rows.iter().cloned().map(arg));
+    args.push(text("new"));
+    args.extend(rows[1..].iter().cloned().map(arg));
+    said(&mut host, widget, 3, args);
+    until(&mut host, "no track was made", |h| controls(h).0 > parts);
+    let two = controls(&host).0;
+    said(&mut host, def_id, 4, vec![text("undo")]);
+    until(&mut host, "the track made never went", |h| {
+        controls(h).0 == parts
+    });
+    said(&mut host, def_id, 5, vec![text("redo")]);
+    until(&mut host, "the redo made none", |h| controls(h).0 == two);
+    assert_eq!(controls(&host), (two, two), "after the redo");
+    host.close_audio(def_id);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir(&folder);
+}
