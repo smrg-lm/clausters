@@ -476,6 +476,12 @@ code that keeps it lives.
   part in the proportion of its place and tied to the next; what passes the end
   of the last measure is lost, as in a paste. The parts are one note to the
   keys that follow: an accidental, a chord's pitch and a move go to all of them.
+- **A note given another value is written again where it is**, as an entry is
+  (`clausters_notation::set_values`): a rest after a shorter one, what follows
+  replaced by a longer one, and nothing else moves. A value or the dot chosen
+  with something selected is the selection's, by the key, the toolbar and the
+  menu alike; in note entry it is the next note's. Moving what follows is what
+  a transformation does (augment, diminish, stretch), over a passage.
 - **Writing adds no measure**: neither a note typed nor a paste does, and the
   cursor stops at the end of the last one. Adding measures is an action of its
   own, which in note entry acts at the cursor, and a page over a sequence keeps the empty ones it was given

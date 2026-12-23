@@ -269,12 +269,18 @@ pub enum Op {
         /// The item.
         id: u64,
     },
-    /// Give an item a different written value.
+    /// Give an item a different length, written over what follows it.
     SetDur {
         /// The item.
         id: u64,
-        /// Its new value.
+        /// What it lasts where it is.
         dur: Ratio,
+    },
+    /// Give items other written values, each written again where it is:
+    /// nothing after them moves.
+    SetValues {
+        /// Each item and the value it is written as.
+        values: Vec<(u64, Ratio)>,
     },
     /// Give an item different pitches -- none makes it a rest.
     SetPitches {
@@ -637,6 +643,7 @@ fn applied(sheet: Sheet, op: &Op) -> Result<Sheet, String> {
         Op::Delete { id } => edit::delete(sheet, *id),
         Op::Silence { id } => edit::silence(sheet, *id),
         Op::SetDur { id, dur } => edit::set_dur(sheet, *id, *dur),
+        Op::SetValues { values } => edit::set_values(sheet, values),
         Op::SetPitches { id, pitches } => edit::set_pitches(sheet, *id, pitches.clone()),
         Op::Tie { id, tied } => edit::tie(sheet, *id, *tied),
         Op::SetMarks { id, marks } => edit::set_marks(sheet, *id, marks.clone()),
@@ -831,6 +838,11 @@ pub fn catalog() -> &'static [OpSpec] {
         OpSpec {
             op: "set_dur",
             required: &["id", "dur"],
+            optional: &[],
+        },
+        OpSpec {
+            op: "set_values",
+            required: &["values"],
             optional: &[],
         },
         OpSpec {

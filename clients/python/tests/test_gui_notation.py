@@ -488,6 +488,10 @@ def test_an_edit_names_its_item_and_deleting_is_not_silencing():
     assert len(_items(notation.silence(three, id))) == 3
     assert _items(notation.silence(three, id))[1]["id"] == id, "silencing keeps the item"
     assert _items(notation.set_dur(three, id, (1, 2)))[1]["dur"] == [1, 2]
+    # written again where it is: a rest after it, and nothing else moves
+    short = _items(notation.set_values(three, [(id, (1, 8))]))
+    assert [item["dur"] for item in short[1:3]] == [[1, 8], [1, 8]]
+    assert short[3:] == _items(three)[2:]
     assert len(_items(notation.insert(three, (1, 8), after=id))) == 4
     assert _items(notation.set_pitches(
         three, id, [notation.pitch("b", 3, 1)]))[1]["pitches"][0]["step"] == "b"

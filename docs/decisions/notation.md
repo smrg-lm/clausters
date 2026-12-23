@@ -1168,6 +1168,15 @@ at its end has no event to say it and would be gone at the next reading.
 Refusing a value too long for its tuplet, as was done, left a key that did
 nothing.
 
+**A value changed is an entry, and not a transformation** (`set_values`). It
+used to move everything after the note by the difference, so the notes after a
+shortened one fell off their beats and a longer one could add a measure. A note
+entered and then corrected is the same act as entering it right, so it goes
+through the same function. Several changed at once are written one after
+another, each where it was or where the one before it ends, since a first note
+that covered the second would lose one the hand had chosen. Making a passage
+slower with the music after it moving along is `stretch`.
+
 **What was considered and left**: dividing an item into plain durations and
 scaling them as they are typed, with nothing stored. It fills a triplet and
 fails at the second level, where what a typed eighth lasts depends on which of

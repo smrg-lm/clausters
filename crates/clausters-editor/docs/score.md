@@ -94,6 +94,22 @@ voice, it adds the pitch pressed to that chord. An accidental chosen with no
 note selected, as after a rest, applies to the next note written. An undo takes
 the note away and puts the cursor back where it was written.
 
+## Changing a value
+
+A note already written takes another value the way it was given its first: select
+it and press `1` to `7`, or `.` for the dot, or choose the value on the toolbar.
+Notes → Longer and Notes → Shorter double and halve it, and are how the note
+just written is changed without leaving note entry, where the digits choose the
+value of the next one.
+
+**It is written again where it is**, and nothing else moves. Made shorter, it
+leaves a rest after it; made longer, it takes the place of what follows, and
+what passes the end of the last bar is not written. Several notes selected are
+written one after another, so none of them covers the next.
+
+To make a whole passage slower or faster and have the rest of the music move
+along, use Transform → Augment, Diminish or Stretch....
+
 ## Tuplets
 
 A **tuplet** divides a length into another number of equal values: three

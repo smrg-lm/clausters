@@ -820,9 +820,19 @@ pub const SCORE: &[Verb] = &[
     verb("tuplet_7", &["Ctrl+7"], "Septuplet"),
     verb("tuplet_8", &["Ctrl+8"], "Octuplet"),
     verb("tuplet_9", &["Ctrl+9"], "Nonuplet"),
+    // the value of what is selected, or, in note entry, the one written next
+    choice("value", "value_64th", &["1"], "Sixty-fourth note"),
+    choice("value", "value_32nd", &["2"], "Thirty-second note"),
+    choice("value", "value_16th", &["3"], "Sixteenth note"),
+    choice("value", "value_eighth", &["4"], "Eighth note"),
+    choice("value", "value_quarter", &["5"], "Quarter note"),
+    choice("value", "value_half", &["6"], "Half note"),
+    choice("value", "value_whole", &["7"], "Whole note"),
+    toggle("dot", &["."], "Dotted"),
 ];
 
-/// **Note entry's keys**: the letters write, the digits choose the value.
+/// **Note entry's keys**: the letters write, and the window's digits choose
+/// the value.
 pub const NOTE_ENTRY: &[Verb] = &[
     toggle("entry", &["N"], "Note entry on or off"),
     verb("entry_off", &["Escape"], "Leave note entry"),
@@ -854,14 +864,6 @@ pub const NOTE_ENTRY: &[Verb] = &[
     choice("voice", "voice_2", &["Ctrl+Alt+2"], "Voice 2"),
     choice("voice", "voice_3", &["Ctrl+Alt+3"], "Voice 3"),
     choice("voice", "voice_4", &["Ctrl+Alt+4"], "Voice 4"),
-    choice("value", "value_64th", &["1"], "Sixty-fourth note"),
-    choice("value", "value_32nd", &["2"], "Thirty-second note"),
-    choice("value", "value_16th", &["3"], "Sixteenth note"),
-    choice("value", "value_eighth", &["4"], "Eighth note"),
-    choice("value", "value_quarter", &["5"], "Quarter note"),
-    choice("value", "value_half", &["6"], "Half note"),
-    choice("value", "value_whole", &["7"], "Whole note"),
-    toggle("dot", &["."], "Dotted"),
     verb("enter_rest", &["0"], "Rest"),
 ];
 

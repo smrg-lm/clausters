@@ -95,6 +95,7 @@ export {
     setPitches,
     setRepeat,
     setStaff,
+    setValues,
     silence,
     stack,
     stretch,

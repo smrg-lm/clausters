@@ -411,13 +411,37 @@ export class ScoreEditor extends SequenceHandler {
 
     /**
      * Scale the selected items' written values by `numerator / denominator`
-     * (`scale(2, 1)` is twice as long), against the barlines already there.
+     * (`scale(2, 1)` is twice as long), each written again where it is as
+     * {@link changeValue} does. {@link transform} with `"stretch"` moves the
+     * rest of the music along.
      */
     scale(numerator: number, denominator: number): Promise<boolean> {
         return this.#act({
             action: "scale",
             factor: [Math.trunc(numerator), Math.trunc(denominator)],
         });
+    }
+
+    /**
+     * Give the selected items the written value `numerator / denominator` of a
+     * whole note, `changeValue(1, 8)` an eighth: a longer one takes the place of
+     * what follows it, a shorter one leaves a rest, and nothing else moves.
+     * {@link setValue} is the one written next.
+     */
+    changeValue(numerator: number, denominator: number): Promise<boolean> {
+        return this.#act({
+            action: "value",
+            value: [Math.trunc(numerator), Math.trunc(denominator)],
+        });
+    }
+
+    /**
+     * Dot the selected items' written values, or take the dot off when all of
+     * them have it, as {@link changeValue} changes them. {@link setDotted} is of
+     * the value written next.
+     */
+    changeDot(): Promise<boolean> {
+        return this.#act({ action: "dot" });
     }
 
     /**

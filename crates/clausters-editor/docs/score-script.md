@@ -176,6 +176,7 @@ editor.dynamic("mf")
 editor.ornament("trill")
 editor.accidental(-1)           # a flat, printed whatever the key says
 editor.tie()
+editor.change_value(1, 8)       # an eighth, with a rest after it if it was longer
 editor.spanner("slur")
 editor.lyric("la-")
 editor.voice()                  # into the other voice of the staff
@@ -191,6 +192,7 @@ await editor.dynamic("mf");
 await editor.ornament("trill");
 await editor.accidental(-1);    // a flat, printed whatever the key says
 await editor.tie();
+await editor.changeValue(1, 8); // an eighth, with a rest after it if it was longer
 await editor.spanner("slur");
 await editor.lyric("la-");
 await editor.voice();           // into the other voice of the staff
@@ -199,7 +201,7 @@ if (!(await editor.delete())) {
 }
 ```
 
-Over the selection too: `scale`, `tuplet`, `grace`, `clear_marks`, `silence`,
+Over the selection too: `scale`, `change_dot`, `tuplet`, `grace`, `clear_marks`, `silence`,
 `mark`, `beat_repeat`, `control` and `set_clef`; and `copy`, `cut` and `paste`,
 which write what was copied over what is there, at the cursor in note entry or
 where the selection starts.
@@ -301,7 +303,7 @@ JavaScript:
 | `score`, `selected`, `select(items)`, `refused` | what the window edits, what is selected, and why the last verb was refused |
 | `entry`, `value`, `dotted`, `rest`, `next_accidental`, `write`, `chord`, `enter_rest`, `entry_voice` | note entry |
 | `cursor_left`, `cursor_right`, `bar_left`, `bar_right`, `staff_up`, `staff_down`, `select_left`, `select_right` | the cursor and the selection's moves |
-| `move`, `scale`, `articulation`, `dynamic`, `ornament`, `grace`, `accidental`, `clear_marks`, `tie`, `silence`, `delete`, `voice`, `mark`, `lyric`, `beat_repeat`, `control`, `set_clef`, `spanner` | over the selection |
+| `move`, `scale`, `change_value`, `change_dot`, `articulation`, `dynamic`, `ornament`, `grace`, `accidental`, `clear_marks`, `tie`, `silence`, `delete`, `voice`, `mark`, `lyric`, `beat_repeat`, `control`, `set_clef`, `spanner` | over the selection |
 | `insert_measures`, `remove_measures`, `set_barline`, `set_break`, `set_meter`, `set_key`, `set_ending`, `navigation`, `measure_repeat`, `multirests` | over the measures |
 | `set_staff`, `group` | over the staves |
 | `transform(name, ...)`, `operate(op)` | a transformation, and any operation of the model |

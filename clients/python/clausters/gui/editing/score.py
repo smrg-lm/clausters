@@ -351,9 +351,23 @@ class ScoreEditor(SequenceHandler):
 
     def scale(self, numerator: int, denominator: int) -> bool:
         """Scale the selected items' written values by ``numerator /
-        denominator`` (``scale(2, 1)`` is twice as long), against the barlines
-        already there."""
+        denominator`` (``scale(2, 1)`` is twice as long), each written again
+        where it is as `change_value` does. `transform` with ``"stretch"``
+        moves the rest of the music along."""
         return self._act({"action": "scale", "factor": [int(numerator), int(denominator)]})
+
+    def change_value(self, numerator: int, denominator: int) -> bool:
+        """Give the selected items the written value ``numerator /
+        denominator`` of a whole note, ``change_value(1, 8)`` an eighth: a
+        longer one takes the place of what follows it, a shorter one leaves a
+        rest, and nothing else moves. `value` is the one written next."""
+        return self._act({"action": "value", "value": [int(numerator), int(denominator)]})
+
+    def change_dot(self) -> bool:
+        """Dot the selected items' written values, or take the dot off when
+        all of them have it, as `change_value` changes them. `dotted` is of the
+        value written next."""
+        return self._act({"action": "dot"})
 
     def tuplet(self, count: int = 3, numbase: "int | None" = None) -> bool:
         """Divide each selected item into ``count`` in its own time -- three

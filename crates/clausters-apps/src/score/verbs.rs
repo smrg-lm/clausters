@@ -30,8 +30,16 @@ pub enum Action {
     /// letter it lands on.
     Move { steps: i32 },
     /// Scale the selected items' written values by `factor` (`[2, 1]` is twice
-    /// as long), against the barlines already there.
+    /// as long), each written again where it is as [`Action::Value`] does.
     Scale { factor: Ratio },
+    /// **Give the selected items the written value `value`**, each written
+    /// again where it is: a longer one over what follows it, a shorter one
+    /// leaving a rest, and nothing else moves
+    /// ([`clausters_notation::set_values`]).
+    Value { value: Ratio },
+    /// Dot the selected items' written values, or take the dot off when all of
+    /// them have it.
+    Dot,
     /// **Divide each selected item into `count` in its own time** -- a
     /// triplet is three: the first keeps its pitches and its marks, the others
     /// are rests to be written over, and nothing after it moves. `numbase` is
@@ -256,7 +264,7 @@ impl Action {
         match self {
             Action::Move { steps } if *steps > 0 => "move up".into(),
             Action::Move { .. } => "move down".into(),
-            Action::Scale { .. } => "change the length".into(),
+            Action::Scale { .. } | Action::Value { .. } | Action::Dot => "change the length".into(),
             Action::Tuplet { .. } => "tuplet".into(),
             Action::Articulation { name } => format!("articulation {name}"),
             Action::Dynamic { .. } => "dynamic".into(),
@@ -310,6 +318,59 @@ pub struct Located<'a> {
     pub voice: usize,
     pub onset: Ratio,
     pub item: &'a Item,
+}
+
+/// **The operations that give `ids` other written values**, `to` being told
+/// every value they have and answering what each becomes. A note written as
+/// several tied ones, all of them in `ids`, is one: its value is theirs
+/// together, and it is written again from the first.
+fn revalued<F: Fn(Ratio) -> Ratio>(
+    sheet: &Sheet,
+    ids: &[u64],
+    to: impl FnOnce(&[Ratio]) -> F,
+) -> Vec<Op> {
+    let mut at: Vec<Located<'_>> = ids.iter().filter_map(|&id| locate(sheet, id)).collect();
+    at.sort_by_key(|l| (l.staff, l.voice, l.onset));
+    let mut values: Vec<(u64, Ratio)> = Vec::new();
+    let mut joined: Vec<(usize, u64)> = Vec::new();
+    for (k, this) in at.iter().enumerate() {
+        let scale = clausters_notation::scale_at(sheet, this.staff, this.voice, this.onset);
+        let value = this.item.dur() / scale;
+        let goes_on = k.checked_sub(1).map(|k| &at[k]).is_some_and(|last| {
+            let pitches = this.item.pitches();
+            (last.staff, last.voice) == (this.staff, this.voice)
+                && last.onset + last.item.dur() == this.onset
+                && !pitches.is_empty()
+                && pitches.len() == last.item.pitches().len()
+                && pitches.iter().all(|p| last.item.holds(this.item, p))
+        });
+        match values.last_mut().filter(|_| goes_on) {
+            Some((_, whole)) => {
+                *whole = *whole + value;
+                joined.push((values.len() - 1, this.item.id()));
+            }
+            None => values.push((this.item.id(), value)),
+        }
+    }
+    let were: Vec<Ratio> = values.iter().map(|(_, value)| *value).collect();
+    let to = to(&were);
+    // one that stays as it is is not written again
+    let changes: Vec<bool> = were.iter().map(|value| to(*value) != *value).collect();
+    let mut ops: Vec<Op> = joined
+        .into_iter()
+        .filter(|(k, _)| changes[*k])
+        .map(|(_, id)| Op::Silence { id })
+        .collect();
+    let values: Vec<(u64, Ratio)> = values
+        .into_iter()
+        .zip(changes)
+        .filter(|(_, changes)| *changes)
+        .map(|((id, value), _)| (id, to(value)))
+        .collect();
+    if !values.is_empty() {
+        ops.push(Op::SetValues { values });
+    }
+    ops
 }
 
 /// **Where the item `id` sits** in `sheet`, or `None` when no item has it.
@@ -742,15 +803,25 @@ pub fn ops_over(
             if !factor.is_positive() {
                 return Err("a length is scaled by a positive factor".into());
             }
-            ids.iter()
-                .filter_map(|&id| {
-                    let dur = locate(sheet, id)?.item.dur();
-                    Some(Op::SetDur {
-                        id,
-                        dur: dur * *factor,
-                    })
-                })
-                .collect()
+            revalued(sheet, &ids, |_| |value| value * *factor)
+        }
+        Action::Value { value } => {
+            if !value.is_positive() {
+                return Err("a written value is positive".into());
+            }
+            revalued(sheet, &ids, |_| |_| *value)
+        }
+        Action::Dot => {
+            let half = Ratio::new(3, 2);
+            let dotted = |value: Ratio| super::entry::in_hand(value).is_some_and(|v| v.1);
+            revalued(sheet, &ids, |were| {
+                let all = were.iter().all(|value| dotted(*value));
+                move |value| match (all, dotted(value)) {
+                    (true, _) => value / half,
+                    (false, true) => value,
+                    (false, false) => value * half,
+                }
+            })
         }
         Action::Tuplet { count, numbase } => ids
             .iter()
@@ -1338,9 +1409,8 @@ mod tests {
                 }
             )
             .unwrap(),
-            vec![Op::SetDur {
-                id: 5,
-                dur: Ratio::new(1, 2)
+            vec![Op::SetValues {
+                values: vec![(5, Ratio::new(1, 2))]
             }]
         );
     }

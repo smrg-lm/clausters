@@ -875,6 +875,82 @@ fn line(editor: &ScoreEditor) -> Vec<(Option<i32>, Ratio)> {
         .collect()
 }
 
+/// **A note entered and then given another value** is written again where it
+/// is: the key, the tool and the menu's Longer do the same, nothing after it
+/// moves, and in note entry the cursor goes on from its end.
+#[test]
+fn a_value_chosen_is_the_selections_or_the_next_notes() {
+    let (e, q, h) = (Ratio::new(1, 8), Ratio::new(1, 4), Ratio::new(1, 2));
+    let durs = |editor: &ScoreEditor| -> Vec<(bool, Ratio)> {
+        let line = line(editor).into_iter();
+        line.map(|(pitch, dur)| (pitch.is_some(), dur)).collect()
+    };
+    let pick = |editor: &mut ScoreEditor, ids: &[&str]| {
+        editor.selection = ids.iter().map(ToString::to_string).collect();
+    };
+    let tuned = [(true, q); 4];
+    let mut editor = with_tools();
+    assert_eq!(durs(&editor), tuned);
+    // shorter: a rest after it, and the others on their beats
+    pick(&mut editor, &["n2"]);
+    let out = typed(&mut editor, "value_eighth");
+    assert_eq!(out.record.expect("one entry").label, "change the length");
+    let short = [(true, q), (true, e), (false, e), (true, q), (true, q)];
+    assert_eq!(durs(&editor), short);
+    assert_eq!(editor.selection, ["n2"]);
+    // dotted and not, by the tool, the value in hand left alone
+    editor.event(&stamped(tool("dot", json!(1)), 1000), 1000);
+    assert_eq!(durs(&editor)[1], (true, Ratio::new(3, 16)));
+    assert!(!editor.dotted);
+    typed(&mut editor, "dot");
+    assert_eq!(durs(&editor)[1], (true, e));
+    // longer: over what follows, which does not move
+    typed(&mut editor, "value_half");
+    assert_eq!(durs(&editor), [(true, q), (true, h), (true, q)]);
+    // the last note has nowhere to go on into, and no measure is added
+    pick(&mut editor, &["n4"]);
+    editor.act(&json!({"action": "scale", "factor": [2, 1]}), 1000);
+    assert_eq!(durs(&editor), [(true, q), (true, h), (true, q)]);
+    // several are written one after another
+    let mut editor = with_tools();
+    pick(&mut editor, &["n1", "n2"]);
+    editor.act(&json!({"action": "scale", "factor": [2, 1]}), 1000);
+    assert_eq!(durs(&editor), [(true, h); 2]);
+    assert_eq!(editor.selection, ["n1", "n2"]);
+
+    // in note entry a value is the next note's, and the note just written
+    // takes another by its verb, the cursor after it
+    let mut editor = with_tools();
+    typed(&mut editor, "entry");
+    editor.place = Some(Place::default());
+    typed(&mut editor, "tuplet_3");
+    for verb in ["pitch_d", "value_quarter", "pitch_e"] {
+        typed(&mut editor, verb);
+    }
+    // a quarter on the triplet's last eighth: two tied parts, one note
+    let third = Ratio::new(1, 12);
+    assert_eq!(
+        durs(&editor)[1..5],
+        [(true, third); 2]
+            .into_iter()
+            .chain([(true, e), (false, e)])
+            .collect::<Vec<_>>()
+    );
+    let stands = |editor: &ScoreEditor| editor.place.expect("a cursor").at;
+    // as long as an eighth, it is in the triplet alone, and silence after it
+    editor.act(&json!({"action": "scale", "factor": [1, 2]}), 1000);
+    assert_eq!(durs(&editor)[2..4], [(true, third), (false, e)]);
+    assert_eq!((editor.selection.len(), stands(&editor)), (1, q));
+    // and as long as a half, it goes on tied, and what is typed goes after it
+    for _ in 0..2 {
+        editor.act(&json!({"action": "scale", "factor": [2, 1]}), 1000);
+    }
+    let long = Ratio::new(3, 8);
+    assert_eq!(durs(&editor)[2..4], [(true, third), (true, long)]);
+    assert!(music(&editor)[2].2, "tied");
+    assert_eq!((editor.selection.len(), stands(&editor)), (2, q + long));
+}
+
 /// Adds `count` empty measures after the first, which no entry does.
 fn add_measures(editor: &mut ScoreEditor, count: usize) {
     let op = Op::InsertMeasures { at: 2, count };

@@ -813,13 +813,28 @@ export function silence(sheet: Sheet, id: number): Sheet {
 }
 
 /**
- * Give an item a different written value. What follows moves by the difference,
- * and the measures it now falls across are worked out when the page is written;
- * inside a {@link tuplet}, which has no more time than its own, it is written
- * over instead, as {@link enter} does.
+ * Give an item a different length, `dur` being what it lasts where it is:
+ * {@link setValues} of one item.
  */
 export function setDur(sheet: Sheet, id: number, dur: Ratio | number): Sheet {
     return apply(sheet, { op: "set_dur", id, dur: ratio(dur) });
+}
+
+/**
+ * Give items other written values, each written again where it is, as
+ * {@link enter} does: a longer one takes the place of what follows, up to the
+ * end of the last measure, a shorter one leaves a rest, and nothing else moves.
+ *
+ * `values` is `[id, value]` pairs, a value being as it is written: `[1, 8]` for
+ * an eighth of a triplet. Of several, each starts where it did, or where the one
+ * before it now ends when that is later. What moves the rest of the music along
+ * is {@link stretch}.
+ */
+export function setValues(sheet: Sheet, values: [number, Ratio | number][]): Sheet {
+    return apply(sheet, {
+        op: "set_values",
+        values: values.map(([id, value]) => [id, ratio(value)]),
+    });
 }
 
 /**

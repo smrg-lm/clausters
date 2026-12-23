@@ -49,7 +49,7 @@ from .sheet import (
     remove_measures,
     read_events, remove_control, remove_spanner, render_events, repeat, retrograde, set_barline, set_break,
     set_clef, set_dur, set_ending, set_groups, set_key, set_mark, set_multirests, set_repeat,
-    set_staff,
+    set_staff, set_values,
     set_header, set_marks, set_meter, set_page, set_pitches, silence, stack,
     stretch, tie,
     to_mei, to_notes, to_voice, transpose, tuplet,
@@ -59,6 +59,7 @@ from .sheet import from_voice as sheet_from_voice
 
 __all__ = [
     "set_staff",
+    "set_values",
     "set_repeat",
     "set_multirests",
     "set_mark",

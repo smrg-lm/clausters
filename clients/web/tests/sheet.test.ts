@@ -36,6 +36,7 @@ import {
     setBarline,
     setBreak,
     setDur,
+    setValues,
     setHeader,
     setMarks,
     setMeter,
@@ -221,6 +222,16 @@ test("an edit names its item, and deleting is not silencing", () => {
     assert.equal(items(silence(three, id)).length, 3);
     assert.equal(items(silence(three, id))[1].id, id, "silencing keeps the item");
     assert.deepEqual(items(setDur(three, id, [1, 2]))[1].dur, [1, 2]);
+    // written again where it is: a rest after it, and nothing else moves
+    const short = items(setValues(three, [[id, [1, 8]]]));
+    assert.deepEqual(
+        short.slice(1, 3).map((item) => item.dur),
+        [
+            [1, 8],
+            [1, 8],
+        ],
+    );
+    assert.deepEqual(short.slice(3), items(three).slice(2));
     assert.equal(items(insert(three, [1, 8], { after: id })).length, 4);
     assert.equal(items(setPitches(three, id, [pitch("b", 3, 1)]))[1].pitches[0].step, "b");
     assert.equal(items(tie(three, id))[1].tie, true);

@@ -549,6 +549,9 @@ composed = notation.setDur(composed, first, [1, 2]);         // a half note
 composed = notation.setPitches(composed, first, [notation.pitch("b", 3, 1)]);
 ```
 
+A longer value takes the place of what follows and a shorter one leaves a rest, so
+the other notes stay on their beats.
+
 Beside those: `insert` writes a new note, chord or rest; `tie` ties one into the
 next; `{{api to_voice}}` moves items to another voice on their staff, leaving rests
 where they were, which is how two lines written as one come apart.

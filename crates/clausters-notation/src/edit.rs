@@ -254,27 +254,69 @@ pub fn silence(mut sheet: Sheet, id: u64) -> Result<Sheet, String> {
     Ok(sheet)
 }
 
-/// Give an item a different written value. Everything after it in that voice
-/// moves by the difference, and the measures it now falls across are worked out
-/// when the page is written.
-///
-/// **An item inside a tuplet is written over what follows it**, as [`enter`]
-/// does, or leaves a rest where it is shorter: a tuplet has no more time than
-/// its own, as a measure has not.
+/// Give an item a different length, `dur` being what it lasts where it is:
+/// [`set_values`] of one item, in the score's time.
 pub fn set_dur(mut sheet: Sheet, id: u64, dur: Ratio) -> Result<Sheet, String> {
     if !dur.is_positive() {
         return Err(format!("{dur} is not a length a written item can have"));
     }
     sheet.assign_ids();
-    let (si, vi, ii) = sheet.locate(id).ok_or_else(|| missing(id))?;
+    let (staff, voice, _) = sheet.locate(id).ok_or_else(|| missing(id))?;
     let at = onset(&sheet, id).ok_or_else(|| missing(id))?;
-    if !super::tuplet::around(&sheet, si, vi, at).is_empty() {
-        let item = sheet.staves[si].voices[vi].items[ii].with_dur(dur);
-        super::tuplet::write_over(&mut sheet, (si, vi), at, item)?;
-        return Ok(sheet);
+    let scale = super::tuplet::scale_at(&sheet, staff, voice, at);
+    set_values(sheet, &[(id, dur / scale)])
+}
+
+/// **Give items other written values**, which is writing each again where it
+/// is, as [`enter`] does: a longer one takes the place of what follows, up to
+/// the end of the last measure, a shorter one leaves a rest, and nothing else
+/// moves. The ids, the pitches, the marks and the slurs stay.
+///
+/// Of several, each starts where it did, or where the one before it now ends
+/// when that is later: a run made longer goes on over what follows the run,
+/// and none of it is lost to its own first note.
+///
+/// A value is as it is written, `1/8` for an eighth of a triplet. What moves
+/// the rest of the music with it is a transformation, [`super::stretch`].
+///
+/// # Errors
+/// When a value is not positive, or no item has one of the ids.
+pub fn set_values(mut sheet: Sheet, values: &[(u64, Ratio)]) -> Result<Sheet, String> {
+    sheet.assign_ids();
+    let mut written = Vec::new();
+    for &(id, value) in values {
+        if !value.is_positive() {
+            return Err(format!("{value} is not a length a written item can have"));
+        }
+        let (staff, voice, index) = sheet.locate(id).ok_or_else(|| missing(id))?;
+        let at = onset(&sheet, id).ok_or_else(|| missing(id))?;
+        let item = sheet.staves[staff].voices[voice].items[index].clone();
+        written.push(((staff, voice), at, item, value));
     }
-    let item = &mut sheet.staves[si].voices[vi].items[ii];
-    *item = item.with_dur(dur);
+    written.sort_by_key(|(voice, at, ..)| (*voice, *at));
+    let (spanners, controls) = (sheet.spanners.clone(), sheet.controls.clone());
+    let mut ended = None;
+    for (place, at, item, value) in written {
+        let at = match ended {
+            Some((before, end)) if before == place => at.max(end),
+            _ => at,
+        };
+        let (staff, voice) = place;
+        let laid = super::tuplet::spread(&sheet, staff, voice, at, value);
+        // past the last measure there is nowhere to write it
+        let end = laid.last().map_or(at, |(from, dur)| *from + *dur);
+        ended = Some((place, end));
+        let dur = value * super::tuplet::scale_at(&sheet, staff, voice, at);
+        super::tuplet::write_over(&mut sheet, place, at, item.with_dur(dur))?;
+    }
+    // what was written on an item that one before it covered for a moment:
+    // the tuplets are the ones there now, and the others follow their items
+    let tuplet = |s: &super::Spanner| s.kind == super::tuplet::TUPLET;
+    let now = std::mem::replace(&mut sheet.spanners, spanners);
+    sheet.spanners.retain(|s| !tuplet(s));
+    sheet.spanners.extend(now.into_iter().filter(tuplet));
+    sheet.controls = controls;
+    super::operators::prune_spanners(&mut sheet);
     Ok(sheet)
 }
 
@@ -1160,6 +1202,48 @@ mod tests {
         assert_eq!((first.step, first.octave), (Step::A, 4));
     }
 
+    /// **A value changed is the note written again where it is**: a rest after
+    /// a shorter one, what follows replaced by a longer one, no measure added,
+    /// and several are written one after another.
+    #[test]
+    fn a_value_changed_moves_nothing_else() {
+        let (e, q, h) = (Ratio::new(1, 8), Ratio::new(1, 4), Ratio::new(1, 2));
+        let sheet = super::super::operators::concat(three(), &three()).unwrap();
+        let sheet = enter(sheet, 0, 0, Ratio::new(3, 4), vec![d4()], q).unwrap();
+        let ids: Vec<u64> = items(&sheet).iter().map(Item::id).collect();
+        let shape = |sheet: &Sheet| -> Vec<(u64, Ratio, bool)> {
+            let items = items(sheet).iter();
+            items.map(|i| (i.id(), i.dur(), i.sounds())).collect()
+        };
+        let was = shape(&sheet);
+        assert!(was.iter().take(4).all(|(_, dur, _)| *dur == q), "{was:?}");
+
+        let short = shape(&set_values(sheet.clone(), &[(ids[0], e)]).unwrap());
+        assert_eq!(short[0], (ids[0], e, true));
+        assert_eq!((short[1].1, short[1].2), (e, false));
+        assert_eq!(short[2..], was[1..]);
+
+        // two of a slur, longer: the second after the first, and slurred
+        let mut slurred = sheet.clone();
+        slurred.spanners.push(Spanner {
+            kind: "slur".into(),
+            from: ids[0],
+            to: ids[1],
+            join: None,
+            ratio: None,
+        });
+        let long = set_values(slurred, &[(ids[1], h), (ids[0], h)]).unwrap();
+        assert_eq!(shape(&long)[..2], [(ids[0], h, true), (ids[1], h, true)]);
+        assert_eq!(shape(&long)[2..], was[4..]);
+        assert_eq!(long.spanners.len(), 1);
+
+        // and past the last measure nothing is written
+        let last = *ids.last().unwrap();
+        let end = set_values(sheet.clone(), &[(last, Ratio::ONE * Ratio::new(4, 1))]).unwrap();
+        let count = super::super::measure_count;
+        assert_eq!(count(&end), count(&sheet));
+    }
+
     #[test]
     fn a_value_and_a_spelling_change_keep_the_item() {
         let sheet = three();
@@ -1167,6 +1251,9 @@ mod tests {
         let longer = set_dur(sheet.clone(), id, Ratio::new(1, 2)).unwrap();
         assert_eq!(items(&longer)[0].dur(), Ratio::new(1, 2));
         assert_eq!(items(&longer)[0].id(), id);
+        // over what follows, which does not move
+        assert_eq!(longer.len(), sheet.len());
+        assert_eq!(items(&longer)[1].id(), items(&sheet)[2].id());
 
         let respelled = set_pitches(
             sheet,

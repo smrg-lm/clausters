@@ -58,7 +58,7 @@ pub use edit::{
     At, CLEFS, add_control, add_spanner, add_to_chord, delete, enter, insert, move_steps, onset,
     pitch_at, pitch_near, pitch_when, remove_control, remove_spanner, set_barline, set_break,
     set_clef, set_dur, set_groups, set_header, set_marks, set_page, set_pitches, set_staff,
-    silence, tie, to_voice,
+    set_values, silence, tie, to_voice,
 };
 pub use interp::{
     Accent, Articulation, DynamicsAs, Interpretation, LevelPoint, Note, Performance, Played,

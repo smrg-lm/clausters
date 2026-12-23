@@ -1828,9 +1828,22 @@ impl ScoreEditor {
                         Some(sheet) => verbs::ops_over(sheet, &items, &scope, &action),
                     }
                 };
+                let known = self.known_items();
+                let revalued: Vec<u64> = planned
+                    .iter()
+                    .flatten()
+                    .filter_map(|op| match op {
+                        Op::SetValues { values } => Some(values.iter().map(|(id, _)| *id)),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect();
                 let reason = planned
                     .and_then(|ops| self.edit(&ops, &action.label(), out))
                     .err();
+                if reason.is_none() && !revalued.is_empty() {
+                    self.select_written(&revalued, &known, out);
+                }
                 // a pitch deleted from a chord leaves the chord selected,
                 // whose places have moved up
                 if reason.is_none() && action == Action::Delete && !scope.pitches.is_empty() {
@@ -2654,6 +2667,74 @@ impl ScoreEditor {
         }
     }
 
+    /// **A value chosen**, by its key, its tool or the menu: the one in hand,
+    /// which note entry writes next, and outside it what the items selected
+    /// are given.
+    fn choose_value(
+        &mut self,
+        value: Ratio,
+        out: &mut Outcome,
+    ) -> (Option<String>, Vec<Correction>) {
+        self.value = value;
+        if self.entry || self.items().is_empty() {
+            return (None, self.chrome());
+        }
+        let action = json!({"action": "value", "value": self.written()});
+        let reason = self.perform(&action, out);
+        (reason, self.corrections())
+    }
+
+    /// **The dot chosen**: whether the value in hand has it, and outside note
+    /// entry the items selected dotted or not, the one in hand left as it was.
+    fn choose_dot(&mut self, on: bool, out: &mut Outcome) -> (Option<String>, Vec<Correction>) {
+        if self.entry || self.items().is_empty() {
+            self.dotted = on;
+            return (None, self.chrome());
+        }
+        let reason = self.perform(&json!({"action": "dot"}), out);
+        (reason, self.corrections())
+    }
+
+    /// **What was written again with another value**, `ids`, selected with the
+    /// tied notes each goes on into, `known` being the items there were. The
+    /// note just entered is still that, and the cursor goes on from its end.
+    fn select_written(&mut self, ids: &[u64], known: &[u64], out: &mut Outcome) {
+        let just = self.entry && !ids.is_empty() && ids.iter().all(|id| self.entered.contains(id));
+        let (written, end) = {
+            let held = self.held();
+            let Some(sheet) = held.sheet() else {
+                return;
+            };
+            let mut written = Vec::new();
+            let mut end = None;
+            for at in ids.iter().filter_map(|&id| verbs::locate(sheet, id)) {
+                let place = Place {
+                    staff: at.staff,
+                    voice: at.voice,
+                    at: at.onset,
+                };
+                let others: Vec<u64> = known
+                    .iter()
+                    .copied()
+                    .filter(|id| *id != at.item.id())
+                    .collect();
+                written.extend(entry::written_from(sheet, place, at.item.sounds(), &others));
+                let last = written.last().and_then(|id| verbs::locate(sheet, *id));
+                end = last.map(|last| Place {
+                    at: last.onset + last.item.dur(),
+                    ..place
+                });
+            }
+            (written, end)
+        };
+        self.selection = written.iter().map(|id| format!("n{id}")).collect();
+        out.selected = Some(self.selection.clone());
+        if just {
+            self.entered = written;
+            self.place = end.or(self.place);
+        }
+    }
+
     /// **A key of note entry**, performed: a pitch written at the cursor or
     /// added to the chord, a rest, the cursor moved, the note just written
     /// moved, the voice or the value in hand changed. `None` for a verb that
@@ -2678,12 +2759,10 @@ impl ScoreEditor {
             return Some((None, shown));
         }
         if let Some(name) = verb.strip_prefix("value_") {
-            self.value = entry::value_of(name)?;
-            return Some((None, self.chrome()));
+            return Some(self.choose_value(entry::value_of(name)?, out));
         }
         if verb == "dot" {
-            self.dotted = !self.dotted;
-            return Some((None, self.chrome()));
+            return Some(self.choose_dot(!self.dotted, out));
         }
         let place = self.place.filter(|_| self.entry)?;
         let value = self.written();
@@ -2952,8 +3031,8 @@ impl ScoreEditor {
             return (None, Vec::new());
         };
         match tool {
-            tools::Tool::Value(value) => self.value = value,
-            tools::Tool::Dot(on) => self.dotted = on,
+            tools::Tool::Value(value) => return self.choose_value(value, out),
+            tools::Tool::Dot(on) => return self.choose_dot(on, out),
             tools::Tool::Rest(on) => self.rest = on,
             tools::Tool::Accidental(alter) => {
                 // with notes selected it is theirs, and nothing stays armed;
