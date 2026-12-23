@@ -735,16 +735,22 @@ code that keeps it lives.
   zoom keeps it: the play cursor stays where it stands on screen (at the
   middle, or where it was on the page; inside the axis at its ends), and
   the follow goes on over the new length, so the mode View > Follow ticks
-  is always the one the view keeps. **Only a hand down holds it**: a
-  press on what the group shows (a drag on the ruler, a pan, an edit)
-  holds the view while the button is down, so what it drags does not
+  is always the one the view keeps. **While it plays, only a hand down holds
+  it**: a press on what the group shows (a drag on the ruler, a pan, an
+  edit) holds the view while the button is down, so what it drags does not
   slide under it, and as it comes up the view follows again; a wheel, a
   key or a view an owner states again are followed over at the next tick
   (`Host::hold_follow_under`, `Host::let_go_follows`). A hold that outlived
   the hand left the menu ticking a mode the view no longer did. *(Found
   2026-12-18 with a zoom and 2026-12-20 with a drag on the ruler: each
   left View > Follow ticked over a view that had stopped following.)*
-  the view the pass left is told once, when the stop is set. It is window
+  **It follows only while the transport plays**: stopped, a mode chosen, a
+  locate, a zoom to everything and a scroll leave the view where they put it,
+  with the cursor in it or not. The host asks whether the transport runs
+  (`HeadClocks::runs`) and never whether it has a position, which it always
+  has. *(Found 2026-12-23: a stopped window went back to the cursor as soon as
+  a hand let go of the overview, and Zoom to Fit showed half of it past the
+  end.)* The view the pass left is told once, when it stops. It is window
   state: two windows over one take each follow their own axis, and nothing
   of it is recorded.
 - **The overview shows all there is, and its rectangle is the view.** The

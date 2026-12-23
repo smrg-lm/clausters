@@ -18,7 +18,7 @@
 //! which is both the no-transport case the fronts fall back to and what an
 //! element's own tests draw against.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use super::seams::BusSource;
@@ -65,6 +65,9 @@ pub struct HeadClocks {
     pub window: f64,
     /// The widgets that draw from another counter, with its reading.
     pub widgets: HashMap<i32, f64>,
+    /// The counters above that are a transport said to be stopped: the
+    /// widget's of `widgets`, or `None` for the window's.
+    pub stopped: HashSet<Option<i32>>,
 }
 
 impl HeadClocks {
@@ -73,8 +76,17 @@ impl HeadClocks {
     pub fn uniform(clock: f64) -> Self {
         Self {
             window: clock,
-            widgets: HashMap::new(),
+            ..Self::default()
         }
+    }
+
+    /// Whether the counter widget `id` reads runs: the device's always does,
+    /// and a transport unless it was published as stopped. Its position is
+    /// where it stands either way, so a reader that acts only while something
+    /// plays asks this and not the reading.
+    pub fn runs(&self, id: Option<i32>) -> bool {
+        let own = id.filter(|id| self.widgets.contains_key(id));
+        !self.stopped.contains(&own)
     }
 
     /// The clock widget `id` sweeps its playhead from; the window's for a

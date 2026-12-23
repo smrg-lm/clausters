@@ -3,7 +3,9 @@
 //! moving the group's view from the transport on each tick, read as a
 //! playhead is read, so no client sends the view on every frame.
 //!
-//! A pass is the stretch the transport plays. **A hand down on what the
+//! A pass is the stretch the transport plays, and **outside one the view is
+//! the hand's**: a mode chosen, a locate or a scroll while nothing plays moves
+//! no view to the cursor. **A hand down on what the
 //! group shows holds the follow while it is down, and only then**
 //! ([`Following::held`](crate::host::timeline::Following::held)): what it
 //! drags does not slide under it, and when it lets go the view follows
@@ -197,7 +199,12 @@ impl Host {
             let Some(state) = self.timelines.state(m.key) else {
                 continue;
             };
-            let Some(head) = state.swept_at(clocks.at(Some(m.id))) else {
+            // a transport stopped keeps its position, so it is asked whether
+            // it runs and not only where it stands
+            let head = state
+                .swept_at(clocks.at(Some(m.id)))
+                .filter(|_| clocks.runs(Some(m.id)));
+            let Some(head) = head else {
                 // stopped: a pass that moved the view tells where it left it
                 if tell && self.end_pass(m.key) {
                     emit_view(self, &mut out, def_id, m.id);
@@ -615,5 +622,31 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(start(&host), 0.0);
+    }
+
+    /// **A stopped transport moves no view**, though its position is still
+    /// read: the mode chosen with the cursor out of sight, and a view a hand
+    /// set, stay where they are until a pass starts.
+    #[test]
+    fn a_stopped_transport_leaves_the_view_where_it_is() {
+        let mut stopped = HeadClocks::uniform(20_000.0);
+        stopped.stopped.insert(None);
+        for mode in ["page", "continuous"] {
+            let mut host = host("");
+            set(&mut host, "playhead_at", OscType::Double(0.0));
+            set(&mut host, "follow", OscType::String(mode.into()));
+            assert!(host.follow_heads(1, &stopped).is_empty(), "{mode}");
+            assert_eq!(start(&host), 0.0, "{mode} chosen moves nothing");
+            host.follow_heads(1, &HeadClocks::uniform(20_000.0));
+            assert!(start(&host) > 0.0, "{mode} follows a pass");
+            assert!(
+                !host.follow_heads(1, &stopped).is_empty(),
+                "its end is told"
+            );
+            host.set_timeline_view(10, Some(1000.0), None);
+            assert!(host.follow_heads(1, &stopped).is_empty(), "{mode}");
+            host.follow_frame(1, &stopped);
+            assert_eq!(start(&host), 1000.0, "{mode} leaves the view set");
+        }
     }
 }

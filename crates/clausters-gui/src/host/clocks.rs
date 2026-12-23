@@ -159,11 +159,17 @@ impl Host {
                 ),
             },
         };
-        let window = self.window_head_clock(def_id);
-        let mut clocks = HeadClocks {
-            window: read(window),
-            widgets: HashMap::new(),
+        let stopped = |head: HeadClock| match head {
+            HeadClock::Device => false,
+            HeadClock::Transport(transport) => bus
+                .transport_reading(transport)
+                .is_some_and(|reading| !reading.pass.rolling),
         };
+        let window = self.window_head_clock(def_id);
+        let mut clocks = HeadClocks::uniform(read(window));
+        if stopped(window) {
+            clocks.stopped.insert(None);
+        }
         // **A view of a take reads a transport in its own frames.** A
         // transport counts the engine's samples, and a take recorded at
         // another rate is read faster or slower to sound at its pitch, so the
@@ -198,15 +204,19 @@ impl Host {
             above: HeadClock,
             window: HeadClock,
             named: &HashMap<i32, HeadClock>,
-            out: &mut HashMap<i32, f64>,
-            read: &dyn Fn(&Widget, HeadClock) -> f64,
+            out: &mut HeadClocks,
+            read: &dyn Fn(&Widget, HeadClock) -> (f64, bool),
             scale: &dyn Fn(&Widget, HeadClock) -> f64,
         ) {
             let here = w.id.and_then(|i| named.get(&i).copied()).unwrap_or(above);
             if let Some(id) = w.id
                 && (here != window || scale(w, here) != 1.0)
             {
-                out.insert(id, read(w, here));
+                let (at, stopped) = read(w, here);
+                out.widgets.insert(id, at);
+                if stopped {
+                    out.stopped.insert(Some(id));
+                }
             }
             for c in &w.children {
                 walk(c, here, window, named, out, read, scale);
@@ -218,14 +228,17 @@ impl Host {
                 window,
                 window,
                 &self.head_clocks,
-                &mut clocks.widgets,
-                &|w, head| match scale(w, head) {
-                    1.0 => read(head),
-                    // A whole frame: a locate sent the frame as the nearest
-                    // engine sample, so scaled back it lands up to half a
-                    // frame off, and at a zoom that draws samples the line
-                    // stands beside the one it was put on.
-                    s => (read(head) * s).round(),
+                &mut clocks,
+                &|w, head| {
+                    let at = match scale(w, head) {
+                        1.0 => read(head),
+                        // A whole frame: a locate sent the frame as the
+                        // nearest engine sample, so scaled back it lands up to
+                        // half a frame off, and at a zoom that draws samples
+                        // the line stands beside the one it was put on.
+                        s => (read(head) * s).round(),
+                    };
+                    (at, stopped(head))
                 },
                 &scale,
             );
