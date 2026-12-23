@@ -99,8 +99,7 @@ struct Reader {
     // [staff][voice] -> the items read so far, appended measure by measure.
     content: Vec<Vec<Vec<Item>>>,
     beams: Vec<(usize, usize, usize, usize)>,
-    /// The tuplets, `(staff, voice, first, last, num, numbase)` by position,
-    /// each before the ones inside it.
+    /// The tuplets, by staff and voice, each before the ones inside it.
     tuplets: Vec<(usize, usize, TupletRun)>,
     ftrems: Vec<(usize, usize, usize)>,
     clefs: Vec<(usize, usize, String)>,
@@ -391,16 +390,23 @@ impl Reader {
             }
         }
         apply_beams(&mut sheet, &self.beams);
-        for (si, vi, (first, last, num, numbase)) in &self.tuplets {
+        let mut whole = std::collections::HashSet::new();
+        for (si, vi, run) in &self.tuplets {
             let items = sheet.staves.get(*si).and_then(|s| s.voices.get(*vi));
             let id = |at: usize| Some(items?.items.get(at)?.id());
-            if let (Some(from), Some(to)) = (id(*first), id(*last)) {
+            let has = |id: u64| items.is_some_and(|v| v.items.iter().any(|i| i.id() == id));
+            let named = run.named.filter(|(from, to)| has(*from) && has(*to));
+            // the other sides of its barlines are the tuplet already read
+            if named.is_some_and(|ends| !whole.insert(ends)) {
+                continue;
+            }
+            if let Some((from, to)) = named.or_else(|| Some((id(run.first)?, id(run.last)?))) {
                 sheet.spanners.push(Spanner {
                     kind: TUPLET.to_string(),
                     from,
                     to,
                     join: None,
-                    ratio: Some((*num, *numbase)),
+                    ratio: Some(run.ratio),
                 });
             }
         }
@@ -746,7 +752,14 @@ fn read_meter(score_def: Node, measure: usize) -> Option<Meter> {
 
 /// A tuplet as a run of positions: its first item, its last, and its
 /// proportion.
-type TupletRun = (usize, usize, i64, i64);
+struct TupletRun {
+    first: usize,
+    last: usize,
+    ratio: (i64, i64),
+    /// The items its name says it goes from and to, where this layer named it:
+    /// one across a barline is several elements, each with this one name.
+    named: Option<(u64, u64)>,
+}
 
 /// What a layer says beside its items, by their positions in the voice: the
 /// beams and the two-note tremolos around them, the changes of clef before
@@ -772,6 +785,15 @@ fn foreign_id(node: Node) -> Option<String> {
         .then(|| node.attribute(("http://www.w3.org/XML/1998/namespace", "id")))
         .flatten()
         .map(str::to_string)
+}
+
+/// The items a tuplet of this layer's goes from and to, by its name.
+fn tuplet_ends(node: Node) -> Option<(u64, u64)> {
+    let id = node.attribute(("http://www.w3.org/XML/1998/namespace", "id"))?;
+    match super::attachment_id(id)? {
+        super::Attachment::Spanner { kind, from, to } if kind == TUPLET => Some((from, to)),
+        _ => None,
+    }
 }
 
 /// One layer's items, descending through the containers that are not items.
@@ -852,9 +874,13 @@ fn read_items(
                 );
                 // before the ones read inside it
                 if out.len() > first {
-                    facts
-                        .tuplets
-                        .insert(at, (first, out.len() - 1, num, numbase));
+                    let run = TupletRun {
+                        first,
+                        last: out.len() - 1,
+                        ratio: (num, numbase),
+                        named: tuplet_ends(child),
+                    };
+                    facts.tuplets.insert(at, run);
                 }
             }
             "chord" => {

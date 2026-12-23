@@ -326,9 +326,10 @@ pub fn voice_to_sheet(voice: &[Slot], meter: &str, clef: &str, key: &str) -> She
 /// pitches of a chord `n7-p1`, `n7-p2`, so every drawn thing maps back to the
 /// one item it belongs to.
 ///
-/// What it still refuses, by name: a tuplet that would cross a barline (which
-/// cannot be split without ceasing to be a tuplet), a group whose written
-/// values do not add up to a value at all, and an accidental past a double.
+/// A tuplet across a barline is written as one on each side of it, in the one
+/// proportion, with the note the barline cuts tied; it reads back as the one it
+/// is. What is refused, by name: a group whose written values do not add up to
+/// a value at all, and an accidental past a double.
 pub fn sheet_to_mei(sheet: &Sheet) -> Result<String, String> {
     Ok(documents(sheet, Cut::Whole)?.remove(0))
 }
@@ -967,24 +968,33 @@ fn project(
             Unit::Tuplet(group) => {
                 let lasts = onset - starts;
                 let total = filled(group, lasts)?;
-                if total > bar - pos {
-                    return Err(format!(
-                        "a tuplet of {} in the time of {} would cross the barline of \
-                         measure {}; a tuplet cannot be split, so move it or change \
-                         the meter",
-                        group.num,
-                        group.numbase,
-                        measure + 1
-                    ));
-                }
                 let mut inside = Inside {
                     items,
+                    grid,
+                    opens: (measure, value_ticks(pos)),
+                    first: group.first,
                     printed,
                     words,
                     tied_in: &mut tied_in,
                 };
-                measures[measure].push(inside.tuplet(group, Ratio::ONE)?);
                 pos += total;
+                // Verovio 6.4.1 reads a `<tupletSpan>` only where both its
+                // ends are in one layer. Once it draws one across a barline,
+                // that is what is written here and the cut goes.
+                loop {
+                    if let Some(side) = inside.tuplet(group, Ratio::ONE, measure)? {
+                        measures[measure].push(side);
+                    }
+                    if pos <= bar {
+                        break;
+                    }
+                    pos -= bar;
+                    measure += 1;
+                    if measure >= measures.len() {
+                        measures.push(Vec::new());
+                    }
+                    bar = bar_ticks(grid, measure)?;
+                }
             }
             // Silence has its own path, because **a measure of it is one
             // element**, not a run of values that adds up to a measure. MEI has
@@ -1124,6 +1134,11 @@ fn filled(group: &Group, lasts: Ratio) -> Result<i32, String> {
 /// [`element`] reads.
 struct Inside<'a> {
     items: &'a [Item],
+    grid: &'a Grid,
+    /// Where the outermost tuplet starts: its measure, and how far into it.
+    opens: (usize, Ratio),
+    /// The first item of the outermost tuplet.
+    first: usize,
     printed: &'a std::collections::HashSet<(u64, usize)>,
     words: &'a Words,
     /// The pitches the item before holds into the next one.
@@ -1131,12 +1146,50 @@ struct Inside<'a> {
 }
 
 impl Inside<'_> {
-    /// **One tuplet as MEI writes it**, and the ones inside it inside: each
-    /// item with the value it is written as, which is what it lasts over
-    /// every proportion around it. `scale` is what the tuplets around this one
-    /// make of a value.
-    fn tuplet(&mut self, group: &Group, scale: Ratio) -> Result<String, String> {
+    /// Where the item at `index` starts, from the start of the measure the
+    /// outermost tuplet does.
+    fn into(&self, index: usize) -> Ratio {
+        self.items[self.first..index]
+            .iter()
+            .fold(self.opens.1, |at, item| at + item.dur())
+    }
+
+    /// The parts the item at `index` is written in, where a value lasts
+    /// `scale` of itself.
+    fn parts(&self, index: usize, scale: Ratio) -> Result<Vec<InTuplet>, String> {
+        let at = (self.opens.0, self.into(index));
+        parts_in_tuplet(self.grid, at, self.items[index].dur(), scale)
+    }
+
+    /// The measure the item at `index` starts in.
+    fn opens_in(&self, index: usize) -> usize {
+        let (mut measure, mut into) = (self.opens.0, self.into(index));
+        while into >= self.grid.bar_len(measure) {
+            into = into - self.grid.bar_len(measure);
+            measure += 1;
+        }
+        measure
+    }
+
+    /// **One tuplet as MEI writes it in `measure`**, and the ones inside it
+    /// inside: each item with the value it is written as, which is what it
+    /// lasts over every proportion around it. `scale` is what the tuplets
+    /// around this one make of a value. `None` where nothing of it is in that
+    /// measure.
+    ///
+    /// The measures of one tuplet are asked for in order, so what is tied into
+    /// what is known.
+    fn tuplet(
+        &mut self,
+        group: &Group,
+        scale: Ratio,
+        measure: usize,
+    ) -> Result<Option<String>, String> {
         let scale = scale * Ratio::new(group.numbase, group.num);
+        // named after its two ends, as every line between items is, so a
+        // press on its bracket names it
+        let (from, to) = (self.items[group.first].id(), self.items[group.last].id());
+        let name = spanner_id(TUPLET, from, to);
         let mut inner = String::new();
         for unit in &group.units {
             match unit {
@@ -1145,41 +1198,143 @@ impl Inside<'_> {
                         .iter()
                         .fold(Ratio::ZERO, |sum, item| sum + item.dur());
                     filled(nested, lasts / scale)?;
-                    inner.push_str(&self.tuplet(nested, scale)?);
+                    if let Some(side) = self.tuplet(nested, scale, measure)? {
+                        inner.push_str(&side);
+                    }
                 }
                 Unit::Item(at) => {
                     let item = &self.items[*at];
-                    let written = item.dur() / scale;
-                    let (value, dots) = single_value(ticks(written)?).ok_or_else(|| {
-                        format!(
-                            "inside a tuplet, {written} is not a single written value; \
-                             every note of a group has to be one"
-                        )
-                    })?;
                     let next = self.items.get(at + 1);
-                    inner.push_str(&element(
-                        item,
-                        value,
-                        dots,
-                        &ties_of(item, next, self.tied_in, true, true),
-                        None,
-                        self.printed,
-                        self.words,
-                    )?);
-                    *self.tied_in = held_into(item, next);
+                    let parts = self.parts(*at, scale)?;
+                    for (k, part) in parts.iter().enumerate() {
+                        if part.measure != measure {
+                            continue;
+                        }
+                        let last = k + 1 == parts.len();
+                        let drawn = element(
+                            item,
+                            part.value.0,
+                            part.value.1,
+                            &ties_of(item, next, self.tied_in, k == 0, last),
+                            (k > 0).then_some(k + 1),
+                            self.printed,
+                            self.words,
+                        )?;
+                        inner.push_str(&match part.of {
+                            None => drawn,
+                            // named after the tuplet it is in, being none of
+                            // the score's
+                            Some((num, numbase)) => format!(
+                                "<tuplet xml:id=\"{name}-n{}-{}\" num=\"{num}\" \
+                                 numbase=\"{numbase}\">{drawn}</tuplet>",
+                                item.id(),
+                                k + 1
+                            ),
+                        });
+                        if last {
+                            *self.tied_in = held_into(item, next);
+                        }
+                    }
                 }
             }
         }
-        // named after its two ends, as every line between items is, so a
-        // press on its bracket names it
-        let (from, to) = (self.items[group.first].id(), self.items[group.last].id());
-        Ok(format!(
-            "<tuplet xml:id=\"{}\" num=\"{}\" numbase=\"{}\">{inner}</tuplet>",
-            spanner_id(TUPLET, from, to),
-            group.num,
-            group.numbase
-        ))
+        if inner.is_empty() {
+            return Ok(None);
+        }
+        // which side of its barlines this is, from one
+        let opens = self.opens_in(group.first);
+        let side = match measure - opens {
+            0 => String::new(),
+            k => format!("-{}", k + 1),
+        };
+        Ok(Some(format!(
+            "<tuplet xml:id=\"{name}{side}\" num=\"{}\" numbase=\"{}\">{inner}</tuplet>",
+            group.num, group.numbase
+        )))
     }
+}
+
+/// One written part of an item of a tuplet.
+struct InTuplet {
+    measure: usize,
+    /// How far into the item it starts, in whole notes.
+    into: Ratio,
+    /// Its value and its dots.
+    value: (i32, i32),
+    /// The tuplet it takes of its own, where a barline cuts the item at no
+    /// value of the one it is in.
+    of: Option<(i64, i64)>,
+}
+
+/// **The parts an item of a tuplet is written in**: one, or one or more on
+/// each side of every barline inside it. `at` is where it starts, as a measure
+/// and how far from its start, which may be past its end; `scale` is what a
+/// value lasts there.
+fn parts_in_tuplet(
+    grid: &Grid,
+    at: (usize, Ratio),
+    dur: Ratio,
+    scale: Ratio,
+) -> Result<Vec<InTuplet>, String> {
+    let (mut measure, mut offset) = at;
+    let mut out = Vec::new();
+    let mut into = Ratio::ZERO;
+    while into < dur {
+        let bar = grid.bar_len(measure);
+        if !bar.is_positive() {
+            return Err(format!("measure {} has no length", measure + 1));
+        }
+        if offset >= bar {
+            offset = offset - bar;
+            measure += 1;
+            continue;
+        }
+        let take = (dur - into).min(bar - offset);
+        let written = take / scale;
+        if take == dur {
+            let value = single_value(ticks(written)?).ok_or_else(|| {
+                format!(
+                    "inside a tuplet, {written} is not a single written value; \
+                     every note of a group has to be one"
+                )
+            })?;
+            return Ok(vec![InTuplet {
+                measure,
+                into,
+                value,
+                of: None,
+            }]);
+        }
+        let of = cut_of(written);
+        let share = of.map_or(Ratio::ONE, |(num, numbase)| Ratio::new(numbase, num));
+        for value in parts(ticks(written / share)?) {
+            out.push(InTuplet {
+                measure,
+                into,
+                value,
+                of,
+            });
+            into = into + value_ratio(value) * share * scale;
+        }
+        offset = offset + take;
+    }
+    Ok(out)
+}
+
+/// The proportion a length has to be written in for its values to be written
+/// ones, or `None` where they are: as many as its denominator asks for, in the
+/// time of the most of them that leaves whole ticks.
+fn cut_of(written: Ratio) -> Option<(i64, i64)> {
+    let whole = |r: Ratio| r.as_ticks(i64::from(TPW)).is_some();
+    if whole(written) {
+        return None;
+    }
+    let num = (written * Ratio::from(i64::from(TPW))).denom();
+    let mut numbase = 1;
+    while numbase * 2 < num && whole(written * Ratio::new(num, numbase * 2)) {
+        numbase *= 2;
+    }
+    Some((num, numbase))
 }
 
 /// **The `@tie` of each pitch of one part of `item`**: a pitch opens a tie
@@ -1457,9 +1612,10 @@ fn attachments(
                     here.push_str(&format!("<{kind}{}{at}/>", id("breath")));
                 }
                 if marks.ring
-                    && let Some(&(_, onset)) = times.get(&item.id())
+                    && let Some(&(vi, onset)) = times.get(&item.id())
                 {
-                    rings.extend(ring_xml(grid, voice, index, onset, si));
+                    let scale = scale_in(sheet, (si, vi), onset);
+                    rings.extend(ring_xml(grid, voice, index, onset, si, scale));
                 }
                 if let Some(fingering) = &marks.fingering {
                     here.push_str(&format!(
@@ -1676,10 +1832,11 @@ fn ring_xml(
     index: usize,
     onset: Ratio,
     si: usize,
+    scale: Option<Ratio>,
 ) -> Vec<(usize, String)> {
     let item = &voice.items[index];
     let pitches = item.pitches().len();
-    let (measure, part, from) = last_part(grid, onset, item);
+    let (measure, part, from) = last_part(grid, onset, item, scale);
     let (opens, closes) = grid.span(measure, measure);
     let unit = grid.meter_at(measure).unit;
     // where the next note of the voice sounds, if one does
@@ -1734,6 +1891,11 @@ pub(super) fn value_ratio((value, dots): (i32, i32)) -> Ratio {
     Ratio::from_ticks(i64::from(part_ticks(value, dots)), i64::from(TPW))
 }
 
+/// So many ticks, in whole notes.
+fn value_ticks(ticks: i32) -> Ratio {
+    Ratio::from_ticks(i64::from(ticks), i64::from(TPW))
+}
+
 /// The ticks a written value lasts: a dotted one is its value and half of it.
 fn part_ticks(value: i32, dots: i32) -> i32 {
     let plain = TPW / value;
@@ -1743,11 +1905,21 @@ fn part_ticks(value: i32, dots: i32) -> i32 {
 /// **The written parts of `item`**, which starts at `onset`: the measure each
 /// is in and where it starts. An item is one part unless a barline or its own
 /// value splits it, as [`project`] writes it, which draws a whole measure of
-/// silence as one. An item of a tuplet is one part, and its value or its place
-/// is no whole number of ticks.
-fn written_parts(grid: &Grid, onset: Ratio, item: &Item) -> Vec<(usize, Ratio)> {
+/// silence as one. Inside a tuplet a value lasts `scale` of itself, and only a
+/// barline splits it.
+fn written_parts(
+    grid: &Grid,
+    onset: Ratio,
+    item: &Item,
+    scale: Option<Ratio>,
+) -> Vec<(usize, Ratio)> {
     let (mut measure, offset) = grid.position(onset);
     let whole = vec![(measure, onset)];
+    if let Some(scale) = scale {
+        return parts_in_tuplet(grid, (measure, offset), item.dur(), scale)
+            .map(|parts| parts.iter().map(|p| (p.measure, onset + p.into)).collect())
+            .unwrap_or(whole);
+    }
     let (Ok(mut pos), Ok(mut remaining)) = (ticks(offset), ticks(item.dur())) else {
         return whole;
     };
@@ -1773,7 +1945,7 @@ fn written_parts(grid: &Grid, onset: Ratio, item: &Item) -> Vec<(usize, Ratio)> 
         };
         for length in lengths {
             out.push((measure, at));
-            at = at + Ratio::from_ticks(i64::from(length), i64::from(TPW));
+            at = at + value_ticks(length);
         }
         pos += take;
         remaining -= take;
@@ -1784,13 +1956,20 @@ fn written_parts(grid: &Grid, onset: Ratio, item: &Item) -> Vec<(usize, Ratio)> 
 /// **Which part of `item` is written at the time `at`**, and how far into
 /// that part it is: the part counted from one, as its `xml:id` counts it, and
 /// a share of the part's length, from 0 up to 1. `onset` is where the item
-/// starts; `None` for a time the item does not last to.
-pub fn part_at(grid: &Grid, onset: Ratio, item: &Item, at: Ratio) -> Option<(usize, f64)> {
+/// starts in its voice, `(staff, voice)`; `None` for a time the item does not
+/// last to.
+pub fn part_at(
+    sheet: &Sheet,
+    voice: (usize, usize),
+    onset: Ratio,
+    item: &Item,
+    at: Ratio,
+) -> Option<(usize, f64)> {
     let end = onset + item.dur();
     if at < onset || at >= end {
         return None;
     }
-    let parts = written_parts(grid, onset, item);
+    let parts = written_parts(&sheet.grid, onset, item, scale_in(sheet, voice, onset));
     let index = parts.iter().rposition(|(_, start)| *start <= at)?;
     let start = parts[index].1;
     let next = parts.get(index + 1).map_or(end, |(_, next)| *next);
@@ -1798,10 +1977,22 @@ pub fn part_at(grid: &Grid, onset: Ratio, item: &Item, at: Ratio) -> Option<(usi
     Some((index + 1, (at - start).to_f64() / len))
 }
 
+/// What a value lasts where an item of a tuplet starts, as a share of itself;
+/// `None` outside every tuplet.
+fn scale_in(sheet: &Sheet, (staff, voice): (usize, usize), onset: Ratio) -> Option<Ratio> {
+    let around = super::tuplet::around(sheet, staff, voice, onset);
+    (!around.is_empty()).then(|| super::tuplet::scale_of(&around))
+}
+
 /// The last written part of an item that starts at `onset`: the measure it
 /// is in, which part of the item it is (from one), and where it starts.
-fn last_part(grid: &Grid, onset: Ratio, item: &Item) -> (usize, usize, Ratio) {
-    let parts = written_parts(grid, onset, item);
+fn last_part(
+    grid: &Grid,
+    onset: Ratio,
+    item: &Item,
+    scale: Option<Ratio>,
+) -> (usize, usize, Ratio) {
+    let parts = written_parts(grid, onset, item, scale);
     let (measure, start) = parts[parts.len() - 1];
     (measure, parts.len(), start)
 }
@@ -1852,7 +2043,8 @@ pub fn element_place(sheet: &Sheet, element_id: &str) -> Option<(usize, usize, R
         .filter(|_| !item.sounds());
     let at = part
         .and_then(|n| {
-            let parts = written_parts(&sheet.grid, onset, item);
+            let scale = scale_in(sheet, (staff, voice), onset);
+            let parts = written_parts(&sheet.grid, onset, item, scale);
             parts.get(n.checked_sub(1)?).map(|(_, start)| *start)
         })
         .unwrap_or(onset);
@@ -1963,8 +2155,8 @@ fn control_id(kind: &str, on: u64) -> String {
 /// The emitter's own spelling, read back where it is written, as
 /// [`item_id`](super::item_id) reads an item's: a part of one line in another
 /// run of pages, the sign a pedal is let go with and the tie of a chord's
-/// second notehead carry the same name with something after it, and are the
-/// same line and the same mark.
+/// second notehead carry the same name with something after it, and so does
+/// a tuplet past a barline: they are the same line and the same mark.
 pub fn attachment_id(element_id: &str) -> Option<Attachment> {
     let mut parts = element_id.strip_prefix("a-")?.split('-');
     let kind = parts.next()?;
@@ -3335,24 +3527,92 @@ mod emission {
         assert!(mei.contains("num=\"5\" numbase=\"4\""), "{mei}");
     }
 
-    #[test]
-    fn a_tuplet_that_would_cross_a_barline_is_refused_and_says_so() {
-        // a 4/4 bar with a whole note in it, then a triplet: the group starts
-        // where the bar ends, so it cannot be written whole
-        let triplet = Ratio::new(1, 12);
+    /// A voice of `before`, then `num` values that last `each`, in 4/4.
+    fn across(before: Ratio, num: u64, each: Ratio) -> Sheet {
+        let mut items = vec![note(Step::C, before, 1)];
+        items.extend((0..num).map(|k| note(Step::D, each, k + 2)));
         let mut mine = sheet(vec![Staff {
             clef: "G2".into(),
-            voices: vec![voice(vec![
-                note(Step::C, Ratio::new(7, 8), 1),
-                note(Step::D, triplet, 2),
-                note(Step::E, triplet, 3),
-                note(Step::F, triplet, 4),
-            ])],
+            voices: vec![voice(items)],
             ..Staff::default()
         }]);
         mine.grid = Grid::uniform(4, 4);
-        let err = sheet_to_mei(&mine).expect_err("refuses to split a tuplet");
-        assert!(err.contains("cross the barline"), "{err}");
+        mine
+    }
+
+    /// The measures of a page, each what is inside its first layer.
+    fn layers(mei: &str) -> Vec<&str> {
+        mei.split("<layer n=\"1\">")
+            .skip(1)
+            .map(|rest| rest.split("</layer>").next().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_tuplet_across_a_barline_is_written_on_both_sides_of_it() {
+        // three quarters in the time of two from the fourth beat: the barline
+        // cuts the second, which is an eighth on each side
+        let mine = across(Ratio::new(3, 4), 3, Ratio::new(1, 6));
+        let mei = sheet_to_mei(&mine).expect("writes it");
+        let bars = layers(&mei);
+        assert_eq!(bars.len(), 2);
+        let head = "num=\"3\" numbase=\"2\">";
+        let (one, two) = (
+            bars[0].split(head).nth(1).unwrap(),
+            bars[1].split(head).nth(1).unwrap(),
+        );
+        assert!(bars[0].contains("a-tuplet-2-4\""), "{mei}");
+        assert!(bars[1].contains("a-tuplet-2-4-2\""), "{mei}");
+        assert!(one.contains("\"n2\" dur=\"4\""), "{one}");
+        assert!(one.contains("\"n3\" dur=\"8\"") && one.contains("tie=\"i\""));
+        assert!(two.contains("\"n3-2\" dur=\"8\"") && two.contains("tie=\"t\""));
+        assert!(two.contains("\"n4\" dur=\"4\""), "{two}");
+        // either side of it is the one tuplet
+        for name in ["a-tuplet-2-4", "a-tuplet-2-4-2"] {
+            let Some(Attachment::Spanner { from, to, .. }) = attachment_id(name) else {
+                panic!("{name} names no line");
+            };
+            assert_eq!((from, to), (2, 4));
+        }
+        // and a time in it is in the part drawn there
+        let items = &mine.staves[0].voices[0].items;
+        let onset = Ratio::new(11, 12);
+        let at = |at| part_at(&mine, (0, 0), onset, &items[2], at);
+        assert_eq!(at(onset), Some((1, 0.0)));
+        assert_eq!(at(Ratio::ONE), Some((2, 0.0)));
+    }
+
+    #[test]
+    fn a_tuplet_cut_at_no_value_of_its_own_is_still_written() {
+        // four in the time of three and five in that of three, over a dotted
+        // quarter from the last eighth, and a septuplet as long as two bars
+        for (before, num, base, each) in [
+            (Ratio::new(7, 8), 4, 3, Ratio::new(3, 32)),
+            (Ratio::new(7, 8), 5, 3, Ratio::new(3, 40)),
+            (Ratio::new(31, 32), 7, 4, Ratio::new(1, 28)),
+            (Ratio::new(3, 4), 7, 4, Ratio::new(2, 7)),
+        ] {
+            let mut mine = across(before, num, each);
+            mine.spanners.push(super::super::model::Spanner {
+                kind: TUPLET.into(),
+                from: 2,
+                to: num + 1,
+                join: None,
+                ratio: Some((num as i64, base)),
+            });
+            let mei = sheet_to_mei(&mine).unwrap_or_else(|e| panic!("{num}:{base}: {e}"));
+            let back = super::super::mei_to_sheet(&mei).unwrap();
+            let durs = |s: &Sheet| -> Vec<(u64, Ratio)> {
+                let items = s.staves[0].voices[0].items.iter();
+                items
+                    .map(|i| (i.id(), i.dur()))
+                    .take(num as usize + 1)
+                    .collect()
+            };
+            assert_eq!(durs(&back), durs(&mine), "{mei}");
+            assert_eq!(back.spanners, mine.spanners, "{mei}");
+            assert_eq!(sheet_to_mei(&back).unwrap(), mei);
+        }
     }
 
     #[test]

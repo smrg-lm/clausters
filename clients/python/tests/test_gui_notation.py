@@ -513,6 +513,14 @@ def test_an_edit_names_its_item_and_deleting_is_not_silencing():
     # and a tuplet under it goes, the passage keeping its own values
     over = notation.paste(third, passage, at=(1, 3))
     assert [i["dur"] for i in _items(over)] == [[1, 4]] * 3
+    # a tuplet across a barline is on both sides of it, and one when read back
+    wide = notation.tuplet(notation.set_dur(three, id, (1, 2)), id, 3)
+    triplet = notation.excerpt(wide, [id])
+    bars = notation.sheet_from_voice([{"midis": [60], "ticks": 8}] * 8)
+    crossed = notation.paste(bars, triplet, at=(3, 4))
+    mei = notation.to_mei(crossed)
+    assert mei.count("<tuplet ") == 2
+    assert notation.sheet_from_mei(mei)["spanners"] == crossed["spanners"]
     # and every verb refuses an item that is not there, saying which
     with pytest.raises(ValueError, match="999"):
         notation.delete(three, 999)

@@ -244,6 +244,14 @@ test("an edit names its item, and deleting is not silencing", () => {
     // and a tuplet under it goes, the passage keeping its own values
     const over = paste(third, passage, { at: [1, 3] });
     assert.deepEqual(items(over).map((i) => i.dur), [[1, 4], [1, 4], [1, 4]]);
+    // a tuplet across a barline is on both sides of it, and one when read back
+    const wide = tuplet(setDur(three, id, [1, 2]), id, 3);
+    const triplet = excerpt(wide, [id]);
+    const bars = sheetFromVoice(Array.from({ length: 8 }, () => ({ midis: [60], ticks: 8 })));
+    const crossed = paste(bars, triplet, { at: [3, 4] });
+    const mei = toMei(crossed);
+    assert.equal(mei.split("<tuplet ").length - 1, 2);
+    assert.deepEqual(sheetFromMei(mei).spanners, crossed.spanners);
     // and every verb refuses an item that is not there, saying which
     assert.throws(() => del(three, 999), /999/);
 });

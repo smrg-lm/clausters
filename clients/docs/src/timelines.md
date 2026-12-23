@@ -589,8 +589,9 @@ layers on one staff, as staves they take a brace and one barline through both.
 
 **Tuplets need nothing declared.** A duration whose denominator carries an odd
 factor is already inside one — a triplet eighth is `[1, 12]` — so three of them
-engrave as a bracketed triplet. A tuplet cannot be split, so a group that would
-cross a barline is refused by name rather than written into bars nobody meant.
+engrave as a bracketed triplet. One across a barline is drawn as a bracket on
+each side of it, with the note the barline cuts tied, and stays one tuplet in
+the sheet.
 
 **Accidentals are printed only where they are needed**: not where the key
 signature already implies them, and not twice in a bar. A natural is a *sign*

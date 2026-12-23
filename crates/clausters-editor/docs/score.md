@@ -117,8 +117,11 @@ Every tuplet follows one rule, whatever its number:
   eighth fill a triplet of eighths. A value longer than what is left of the
   tuplet is refused, and the status line says so, since nothing can be tied
   over its end.
-- **Its rests are written over** like any other rest, by typing, by a press on
-  the staff or by a paste, and nothing outside it moves.
+- **Its rests are written over** like any other rest, by typing or by a press on
+  the staff, and nothing outside it moves.
+- **It may cross a barline.** It is drawn as a bracket on each side, with the
+  note the barline cuts tied, and is still one tuplet: either bracket selects
+  it.
 - **It may hold another.** `Ctrl` and a number inside a tuplet divides the
   value in hand there, to any depth, and the cursor comes out of each where it
   ends. The status line names the tuplets the cursor is in.

@@ -234,7 +234,8 @@ pub fn shown_by(sheet: &Sheet, place: Place) -> Option<Shown> {
     if let Some(shown) = onsets(sheet, place.staff, place.voice)
         .into_iter()
         .find_map(|(at, item)| {
-            let (part, into) = clausters_notation::part_at(&sheet.grid, at, item, place.at)?;
+            let voice = (place.staff, place.voice);
+            let (part, into) = clausters_notation::part_at(sheet, voice, at, item, place.at)?;
             Some(Shown::Into(item.id(), part, into))
         })
     {

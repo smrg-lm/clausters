@@ -1165,6 +1165,16 @@ number clear of the notes for the outermost tuplet only (its
 `AdjustTupletsYFunctor` does not go into one), so an inner bracket stands at
 the staff's edge and may cross its notes. It is followed, not adapted.
 
+**A tuplet across a barline** is one in the model and is written as one on each
+side, in the same proportion, with the note the barline cuts tied. MEI has an
+element for the whole of it, `<tupletSpan>`, which Verovio 6.4.1 reads only
+where both ends are in one layer, so in one measure; once it draws one across a
+barline, that is what will be written. Refusing it, as was done, failed a paste
+or an entry for a reason that is the page's and not the writer's. Each side
+carries the tuplet's name, which is how a file is read back into one. Where the
+barline falls at no value of the tuplet, the cut note takes a proportion of its
+own on each side, so the time is always exact.
+
 Over a sequence, a tuplet whose two ends sound is kept in the sequence's
 `notation` section; a rest is no event, so one that ends on a rest is the
 page's while the page is open, and its notes keep their exact lengths.

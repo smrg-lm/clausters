@@ -241,7 +241,7 @@ pub fn around(sheet: &Sheet, staff: usize, voice: usize, at: Ratio) -> Vec<Tuple
 
 /// What a value lasts inside all of `around`, as a share of what it is
 /// written as.
-fn scale_of<'a>(around: impl IntoIterator<Item = &'a TupletSpan>) -> Ratio {
+pub(super) fn scale_of<'a>(around: impl IntoIterator<Item = &'a TupletSpan>) -> Ratio {
     around
         .into_iter()
         .fold(Ratio::ONE, |scale, span| scale * span.ratio())

@@ -467,7 +467,9 @@ code that keeps it lives.
   every way of writing a value there is (a letter, a press, a longer value),
   each value lasting what the proportions around it make of it
   (`clausters_notation::lasting`), at any depth of nesting; what does not fit
-  before its end is refused with that reason. One made in note entry divides
+  before its end is refused with that reason. One across a barline is never
+  refused: it is drawn on both sides of it and is one tuplet to every verb.
+  One made in note entry divides
   the value in hand at the cursor, and leaves the cursor on its first rest
   with the value of its members in hand.
 - **Only a click on an item selects it.** A click anywhere else on a view
