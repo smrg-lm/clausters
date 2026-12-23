@@ -30,6 +30,7 @@
 //!   and the click is refused with the reason.
 
 use super::*;
+use crate::fields::Own;
 use crate::parameters::{Began, Worth, answered, held_field, held_name};
 use clausters_core::graphs::mixer::ports::Domain;
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, WIDTH};
@@ -154,14 +155,21 @@ impl Began for What {
 pub(super) struct Start {
     /// The parameters it moves, linked members included, as they stood.
     values: Values,
-    /// For a field over the boxes held, what each box had and what the field
-    /// showed.
-    pub(super) held: Vec<(NodeId, f64)>,
-    pub(super) shown: f64,
+    /// For a field over the boxes held, what each box had and could be given,
+    /// and, where the field is a change, how far it had moved them.
+    pub(super) held: Vec<(NodeId, Own)>,
+    pub(super) moved: Option<f64>,
     /// For one written on the regions themselves, the multitrack as it was: a
     /// step states what it makes of that, so what an earlier one cut away under
     /// a box on its way comes back as the box goes on.
     pub(super) whole: Option<std::sync::Arc<Multitrack>>,
+}
+
+impl Start {
+    /// The boxes a field is over, as it writes on them.
+    pub(super) fn things(&self) -> Vec<Own> {
+        self.held.iter().map(|(_, own)| *own).collect()
+    }
 }
 
 /// The writer a plugin's own editor is, to a gesture: no widget of the host's.
@@ -310,7 +318,7 @@ impl MultitrackEditor {
         let id = self.parameter_id(named)?;
         let parameter = match named {
             Named::Held(field) => {
-                let (value, reads) = self.held_worth(*field);
+                let (value, reads) = self.held_worth(*field, id);
                 return Some(Worth {
                     id,
                     value,
@@ -416,6 +424,16 @@ impl MultitrackEditor {
             .zip(&after)
             .filter(|(was, now)| was != now)
             .map(|(_, now)| now.correction())
+            .chain(self.begun_again())
+            .collect()
+    }
+
+    /// **The inspector's changes that count from none again**, as they stand.
+    fn begun_again(&self) -> Vec<Correction> {
+        let shown = self.inspector_panel();
+        let ids = self.gestures.begun_again().iter().filter(|_| shown);
+        ids.filter_map(|id| self.worth(&self.named(i64::from(*id))?))
+            .map(|worth| worth.correction())
             .collect()
     }
 
@@ -564,13 +582,13 @@ impl MultitrackEditor {
             if let Some((payload, label)) = tracks {
                 let mut payloads: Vec<Value> = payload.into_iter().collect();
                 self.quick_mix(&mut payloads);
-                return self.run(id, payloads, label.into(), Drawn::Hand, out);
+                return self.run(id, payloads, label.into(), Drawn::Hand, None, out);
             }
         }
         let start = match start {
             Some(start) => start,
             None => {
-                let start = Box::new(self.started(named, value));
+                let start = Box::new(self.started(id, named, value));
                 if let Some(What::Edit(kept)) = self.gestures.open_on(id) {
                     *kept = Some(start.clone());
                 }
@@ -611,7 +629,8 @@ impl MultitrackEditor {
         };
         let payload =
             serde_json::to_value(MultitrackIntent::SetParameters { values }).unwrap_or_default();
-        self.run(id, vec![payload], label.into(), drawn, out)
+        let moved = self.moved_by(named, value, &start);
+        self.run(id, vec![payload], label.into(), drawn, moved, out)
     }
 
     /// **A field of the regions themselves set to `value`** on every box held, by
@@ -646,39 +665,60 @@ impl MultitrackEditor {
         if payloads.is_empty() {
             return (None, Vec::new());
         }
-        self.run(id, payloads, field.label().into(), Drawn::Owner, out)
+        let moved = self.moved_by(&Named::Held(field), value, start);
+        let label = field.label().into();
+        self.run(id, payloads, label, Drawn::Owner, moved, out)
     }
 
     /// **An edit of parameter `id`**, recorded as its gesture is: the entry
-    /// before it continued, where that is the same gesture's.
+    /// before it continued, where that is the same gesture's. `moved` is what
+    /// the change it is comes to, for a field that is one.
     fn run(
         &mut self,
         id: i32,
         payloads: Vec<Value>,
         label: String,
         drawn: Drawn,
+        moved: Option<f64>,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         // every other edit interrupts the runs: this one is theirs
-        let mut gestures = std::mem::take(&mut self.gestures);
-        let answered = self.landed(payloads, label, drawn, out);
-        if out.record.is_some() {
-            out.continuing = gestures.recorded(id);
+        let was = self.gestures.makes(id, moved);
+        let (reason, mut corrections) = self.landed(payloads, label, drawn, out);
+        self.gestures.made(id, reason.is_some(), was);
+        if reason.is_some() && moved.is_some() {
+            // what stands was said with the change it did not make
+            corrections.retain(|c| c.widget != i64::from(id));
         }
-        self.gestures = gestures;
-        answered
+        if out.record.is_some() {
+            out.continuing = self.gestures.recorded(id);
+        }
+        (reason, corrections)
+    }
+
+    /// What the change `named` is comes to at `value`, for a field that is
+    /// one.
+    fn moved_by(&self, named: &Named, value: f64, start: &Start) -> Option<f64> {
+        match named {
+            Named::Held(_) => crate::fields::written(&start.things(), start.moved, value).1,
+            Named::Port(_) => None,
+        }
     }
 
     /// **Where a gesture on `named` begins**: everything it moves, as it
     /// stands.
-    fn started(&self, named: &Named, value: f64) -> Start {
-        let (held, shown) = match named {
-            Named::Held(field) => (self.held_numbers(*field), self.held_worth(*field).0),
-            Named::Port(_) => (Vec::new(), 0.0),
+    fn started(&self, id: i32, named: &Named, value: f64) -> Start {
+        let (held, moved) = match named {
+            Named::Held(field) => {
+                let change = self.held_reading(*field) == Some(crate::fields::Reading::Change);
+                let moved = change.then(|| self.gestures.moved(id));
+                (self.held_things(*field), moved)
+            }
+            Named::Port(_) => (Vec::new(), None),
         };
         let mut start = Start {
             held,
-            shown,
+            moved,
             ..Start::default()
         };
         if let Named::Held(field) = named

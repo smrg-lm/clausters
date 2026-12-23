@@ -59,7 +59,7 @@ def cases():
                          value=800.0, vertical=True),
                 g.number(id=5, label="amp", min=0.0, max=1.0, value=0.2),
                 g.number(id=11, label="fade", ruler=12, start=2.0, value=0.5,
-                         stepper=True),
+                         stepper=True, change=True, mixed=False),
                 id=2, layout="row", gap=10.0,
             ),
             g.panel(

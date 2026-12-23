@@ -1643,6 +1643,24 @@
  },
  {
   "builder": "number",
+  "option": "change",
+  "value": true,
+  "tree": {
+   "type": "number",
+   "change": 1
+  }
+ },
+ {
+  "builder": "number",
+  "option": "mixed",
+  "value": true,
+  "tree": {
+   "type": "number",
+   "mixed": 1
+  }
+ },
+ {
+  "builder": "number",
   "option": "text_size",
   "value": 3.5,
   "tree": {

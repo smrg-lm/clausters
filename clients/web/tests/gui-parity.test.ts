@@ -105,7 +105,7 @@ const trees: Record<string, () => GuiNode> = {
                 number({ id: 5, label: "amp", min: 0.0, max: 1.0, value: 0.2 }),
                 number({
                     id: 11, label: "fade", ruler: 12, start: 2.0, value: 0.5,
-                    stepper: true,
+                    stepper: true, change: true, mixed: false,
                 }),
             ),
             panel(

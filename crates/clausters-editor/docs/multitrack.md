@@ -52,11 +52,9 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   fields (where they are and how long, their level in dB, pan, fades, their
   transposition in semitones, mute, whether they keep their pitch and their
   formants, and color). Where they are, how long and their fades are
-  [times](applications.md#times), written as the window's ruler counts. A field the boxes disagree on says *varies* and shows the
-  first's value. A value typed there moves every box held by what the shown
-  value moved (**Relative**, on by default), so boxes at -6 and -12 dB, shown
-  at -6, typed -3, end at -3 and -9; with Relative off, every box takes the
-  value typed. A value typed is one step of the history, and so is a whole
+  [times](applications.md#times), written as the window's ruler counts. Over several boxes a field
+  shows the value they share, or [how far they are
+  moved](applications.md#several-things-at-once). A value typed is one step of the history, and so is a whole
   drag of a field: the boxes are counted from what they had as the hand took
   it, so a box dragged past another leaves it as it was. Where a curve of the
   box drives its pan or its mute, the field follows the curve and says

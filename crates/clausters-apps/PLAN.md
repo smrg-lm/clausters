@@ -4213,31 +4213,3 @@ finished work, where a pending item reads as done.
   A programming error in one of the two. Missing test:
   `src/audio/editor/tests.rs`, Reverse with no selection does what is decided.
   **The question:** which of the two is right.
-
-- ⬜ **Several boxes moved by a bar typed move by the same seconds**
-  *(2026-12-23, exploring the applications without a screen)*. With the tempo
-  changing along the multitrack, two boxes held and Relative on, typing the
-  next bar in Position puts the first box on it and the others off the grid:
-  each moves by the seconds the first one moved. Steps (scene
-  `multitrack_tempo`): two boxes held on either side of a change of tempo,
-  `key r`, a bar typed in Position. Cause: `fields::applied`
-  (`src/fields.rs:97`) adds a difference in seconds, and `taken`
-  (`src/multitrack/editor/regions_panel.rs:242`) calls it for a time as for a
-  level. A design error: no document says what Relative means for a time under
-  bars. Missing test: `src/multitrack/editor/tests.rs`, two boxes moved by a
-  bar over a change of tempo. **The question:** whether a relative time
-  written in bars moves each box by the same bars and beats, or by the same
-  seconds, which keeps the boxes' distance in what is heard.
-
-- ⬜ **A step of the time of several notes puts them all at one time**
-  *(2026-12-23, exploring the applications without a screen)*. The roll's
-  inspector says "varies" and its value is written on every note, so an
-  arrow, the wheel or a drag of Time, Pitch or Velocity gathers a phrase on
-  one point where the hand asked for a nudge. Steps (scene `notes`): `key a
-  ctrl`, View > Events and inspector, an arrow of Time. Cause: `report`
-  (`src/notes/panel.rs`) writes the value whatever made it, and the panel has
-  no Relative as the multitrack's inspector does. A design error. Missing
-  test: `src/notes/editor/tests.rs`, a step over several notes keeps what is
-  between them. **The question:** whether the roll's inspector gets the
-  multitrack's Relative, or a step is always relative and a figure typed
-  always the value.

@@ -888,6 +888,33 @@ fn the_panel_follows_the_roll_and_edits_through_it() {
     let out = e.event(&list, 2);
     let told = serde_json::to_string(&out.answer).unwrap();
     assert!(told.contains("\"selected\":[2]"), "{told}");
+    // two notes that differ are moved together, and an undo begins again
+    e.event(&gesture("marked", vec![json!(1), json!(2)]), 2);
+    let pitches = |s: &Shared| -> Vec<Value> {
+        let held = s.lock().unwrap();
+        [1, 2]
+            .map(|id| held.get(id).unwrap().keys()["midinote"].clone())
+            .to_vec()
+    };
+    let was = pitches(&sequence);
+    let up = Event {
+        addr: "/gui_event".into(),
+        args: vec![
+            json!(e.field_id("pitch").unwrap()),
+            json!(4),
+            json!(2),
+            json!(2.0),
+        ],
+    };
+    let out = e.event(&up, 2);
+    assert!(out.record.is_some());
+    let now = pitches(&sequence);
+    for (was, now) in was.iter().zip(&now) {
+        assert_eq!(now.as_f64().unwrap() - was.as_f64().unwrap(), 2.0);
+    }
+    assert_eq!(e.moved_by("pitch"), 2.0);
+    e.interrupted();
+    assert_eq!(e.moved_by("pitch"), 0.0);
 }
 
 fn window_verb(verb: &str) -> Event {
@@ -1995,27 +2022,27 @@ fn a_drag_of_a_field_of_the_notes_is_one_entry() {
     let before = shared.lock().unwrap().clone();
     let velocity = field(&editing, "velocity");
     says(&mut editing, velocity, vec![json!("begin"), json!(7)]);
-    for value in [100.0, 110.0, 120.0] {
+    for value in [10.0, 20.0, 30.0] {
         let said = says(&mut editing, velocity, vec![json!(value)]);
         let answer = format!("{:?}", said.outcome);
         assert!(!answer.contains("reason: Some"), "{answer}");
     }
     says(&mut editing, velocity, vec![json!("end"), json!(7)]);
-    assert_eq!(velocities(), [120.0, 120.0]);
+    assert_eq!(velocities(), [110.0, 120.0], "moved together");
 
     // the hand still down as the notes marked are others: another's
     says(&mut editing, velocity, vec![json!("begin"), json!(7)]);
-    says(&mut editing, velocity, vec![json!(70.0)]);
+    says(&mut editing, velocity, vec![json!(20.0)]);
     says(&mut editing, 40, marked(&ids[1..]));
     says(&mut editing, velocity, vec![json!(60.0)]);
-    assert_eq!(velocities(), [70.0, 60.0]);
+    assert_eq!(velocities(), [100.0, 60.0]);
     let undone: Vec<Vec<f64>> = (0..3)
         .map(|_| {
             editing.step(clausters_document::history::Direction::Undo);
             velocities()
         })
         .collect();
-    assert_eq!(undone, [[70.0, 70.0], [120.0, 120.0], [80.0, 90.0]]);
+    assert_eq!(undone, [[100.0, 110.0], [110.0, 120.0], [80.0, 90.0]]);
     assert_eq!(*shared.lock().unwrap(), before, "where it began");
     assert!(editing.undo_label().is_none(), "one entry each");
 }

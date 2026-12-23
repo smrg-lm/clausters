@@ -7086,3 +7086,43 @@ spectrogram's settings or a roll's display were remade in each window.
   5000 notes: a note 0.51, 4.6 and 65.5 ms before and 0.28, 1.7 and 15.7
   after; its undo 2.1, 7.4 and 66.7 before and 0.25, 1.4 and 13.5 after. What
   puts it back is 175 bytes at any size.
+
+- ✅ **Several boxes moved by a bar typed move by the same seconds**
+  *(2026-12-23, exploring the applications without a screen)*. With the tempo
+  changing along the multitrack, two boxes held and Relative on, typing the
+  next bar in Position puts the first box on it and the others off the grid:
+  each moves by the seconds the first one moved. Steps (scene
+  `multitrack_tempo`): two boxes held on either side of a change of tempo,
+  `key r`, a bar typed in Position. Cause: `fields::applied`
+  (`src/fields.rs:97`) adds a difference in seconds, and `taken`
+  (`src/multitrack/editor/regions_panel.rs:242`) calls it for a time as for a
+  level. A design error: no document says what Relative means for a time under
+  bars. Missing test: `src/multitrack/editor/tests.rs`, two boxes moved by a
+  bar over a change of tempo. **The question:** whether a relative time
+  written in bars moves each box by the same bars and beats, or by the same
+  seconds, which keeps the boxes' distance in what is heard.
+  **Closed 2026-12-23: it is the behaviour.** A bar is a reference over what
+  was recorded and not its measure: a box lasts what it lasts in seconds, and
+  several moved together keep the seconds between them, as a drag of several
+  and a nudge already did. The rule is in `docs/app-behavior.md` ("Several
+  things held are moved together").
+
+- ✅ **A step of the time of several notes puts them all at one time**
+  *(2026-12-23, exploring the applications without a screen)*. The roll's
+  inspector says "varies" and its value is written on every note, so an
+  arrow, the wheel or a drag of Time, Pitch or Velocity gathers a phrase on
+  one point where the hand asked for a nudge. Steps (scene `notes`): `key a
+  ctrl`, View > Events and inspector, an arrow of Time. Cause: `report`
+  (`src/notes/panel.rs`) writes the value whatever made it, and the panel has
+  no Relative as the multitrack's inspector does. A design error. Missing
+  test: `src/notes/editor/tests.rs`, a step over several notes keeps what is
+  between them. **The question:** whether the roll's inspector gets the
+  multitrack's Relative, or a step is always relative and a figure typed
+  always the value.
+  **Fixed 2026-12-23.** It was no question: a field cannot show one note's
+  value as if it were every one's. Where the notes held differ, the roll's
+  inspector and the multitrack's show how far all of them are moved (`+0`),
+  and they move by the same and stop together at the first one's limit; with
+  *Relative* off, which the roll's has now, the field shows none and the
+  value typed is every one's (`src/fields.rs`; `docs/decisions.md`, "A field
+  over several things says how far they are moved").

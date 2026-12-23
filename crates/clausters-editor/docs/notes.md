@@ -131,9 +131,10 @@ The divider over the lane is dragged to make it taller or shorter, as a
 panel's is, and the lane keeps that height as the window is resized.
 
 **View → Events and inspector** shows a [panel](applications.md#panels) beside the roll: the inspector
-of the selected notes (each value, or that it varies among them; the time and
+of the selected notes (each value they share, or [how far they are
+moved](applications.md#several-things-at-once); the time and
 the length are [times](applications.md#times), written as the ruler counts), where a
-value typed is written on every selected note (a drag of a field, or a value typed, is
+value set reaches every selected note (a drag of a field, or a value typed, is
 one step of the history), and the list of every event, its time as bar and beat. A row chosen in the list selects its note.
 
 **View → Display settings** shows a panel that chooses how the roll draws what is beyond its

@@ -202,6 +202,14 @@ struct Told {
     beside: std::collections::BTreeMap<i64, Map<String, Value>>,
 }
 
+/// **Where a gesture on a field of the inspector began**: the sequence as it
+/// was, and how far the field had moved the notes, where it is a change.
+#[derive(Clone, Debug)]
+struct Taken {
+    sequence: EventSequence,
+    moved: Option<f64>,
+}
+
 /// **A notes editor**: a shared sequence, the domain its roll is drawn in,
 /// and its end of the conversation.
 #[derive(Clone, Debug)]
@@ -216,7 +224,11 @@ pub struct NotesEditor {
     structure: i64,
     /// **The gestures open on them**, each with the sequence as it was when it
     /// first moved something: a step states what it makes of that.
-    gestures: crate::parameters::Gestures<Option<Box<EventSequence>>>,
+    gestures: crate::parameters::Gestures<Option<Box<Taken>>>,
+    /// Whether the inspector's fields move the notes marked together where
+    /// they differ, rather than setting one value on each: on unless its
+    /// switch turned it off.
+    relative: bool,
     conversation: Conversation,
     window: Option<i32>,
     widget: Option<i32>,
@@ -439,6 +451,7 @@ impl NotesEditor {
             parameter_ids: crate::parameters::Ids::default(),
             structure: 0,
             gestures: crate::parameters::Gestures::default(),
+            relative: true,
             conversation: Conversation::new(version),
             window: None,
             widget: None,
@@ -1334,7 +1347,18 @@ impl NotesEditor {
             &self.marked,
             &self.dialogs.ids,
             &|name| self.shows(name),
+            &panel::Way {
+                relative: self.relative,
+                moved: &|name| self.moved_by(name),
+            },
         )
+    }
+
+    /// How far the inspector's field `name` has moved the notes marked, where
+    /// it is a change.
+    fn moved_by(&self, name: &str) -> f64 {
+        self.field_id(name)
+            .map_or(0.0, |id| self.gestures.moved(id))
     }
 
     /// **The ids its parameters have**, shared by the windows of its
@@ -1373,7 +1397,11 @@ impl NotesEditor {
         let held = self.held();
         let axis = Axis::of(&held, self.rate);
         let editing = self.editing_over(&held);
-        panel::worths(&held, &self.domain, &axis, &editing, &self.marked)
+        let way = panel::Way {
+            relative: self.relative,
+            moved: &|name| self.moved_by(name),
+        };
+        panel::worths(&held, &self.domain, &axis, &editing, &self.marked, &way)
             .into_iter()
             .filter_map(|(name, value)| {
                 Some(crate::parameters::Worth {
@@ -1422,33 +1450,54 @@ impl NotesEditor {
         let start = match self.gestures.open_on(id).cloned().flatten() {
             Some(start) => start,
             None => {
-                let start = Box::new(self.held().clone());
+                let sequence = self.held().clone();
+                let change = panel::is_change(
+                    &sequence,
+                    &self.domain,
+                    &Axis::of(&sequence, self.rate),
+                    &self.editing_over(&sequence),
+                    &self.marked,
+                    self.relative,
+                    name,
+                );
+                let start = Box::new(Taken {
+                    sequence,
+                    moved: change.then(|| self.gestures.moved(id)),
+                });
                 if let Some(kept) = self.gestures.open_on(id) {
                     *kept = Some(start.clone());
                 }
                 start
             }
         };
+        let from = &start.sequence;
         let report = panel::report(
-            &start,
+            from,
             &self.domain,
-            &Axis::of(&start, self.rate),
-            &self.editing_over(&start),
+            &Axis::of(from, self.rate),
+            &self.editing_over(from),
             &self.marked,
             name,
             value,
+            start.moved,
         );
         let (reason, mut corrections) = match report {
-            Some(report) => {
+            Some((report, moved)) => {
                 // every other edit interrupts the gestures: this one is theirs
-                let mut gestures = std::mem::take(&mut self.gestures);
+                let was = self.gestures.makes(id, moved);
                 let roll = self.widget.map_or(0, i64::from);
-                let answered = self.written(Some(&start), roll, "notes", &report, out);
-                if out.record.is_some() {
-                    out.continuing = gestures.recorded(id);
+                let (reason, mut corrections) =
+                    self.written(Some(from), roll, "notes", &report, out);
+                self.gestures
+                    .made(id, reason.is_some() && !out.changed, was);
+                if !out.changed {
+                    // what stands was said with the change it did not make
+                    corrections.retain(|c| c.widget != i64::from(id));
                 }
-                self.gestures = gestures;
-                answered
+                if out.record.is_some() {
+                    out.continuing = self.gestures.recorded(id);
+                }
+                (reason, corrections)
             }
             None => (Some("no note is selected".into()), self.panel_corrections()),
         };
@@ -1464,6 +1513,12 @@ impl NotesEditor {
             return;
         }
         self.marked = marked;
+        self.fields_begin_again();
+    }
+
+    /// The gestures on every field of the inspector are over, and how far each
+    /// moved the notes with them.
+    fn fields_begin_again(&mut self) {
         for name in panel::fields() {
             if let Some(id) = self.field_id(name) {
                 self.gestures.close(id);
@@ -1488,13 +1543,26 @@ impl NotesEditor {
             &self.marked,
             &self.dialogs.ids,
             &|name| self.shows(name),
+            &panel::Way {
+                relative: self.relative,
+                moved: &|name| self.moved_by(name),
+            },
         ));
         corrections
     }
 
-    /// **A report from the panel's list**: rows chosen, marked on the roll. A
+    /// **A report from the panel's list**, rows chosen, marked on the roll; or
+    /// from its switch, which says what the fields are. A
     /// field's is its parameter's ([`Self::field_event`]).
     fn panel_said(&mut self, name: &str, tag: &str, values: &[Value]) -> Vec<Correction> {
+        if name == panel::RELATIVE
+            && tag != "focus"
+            && let Some(value) = crate::turn::spoken_number(tag, values)
+        {
+            self.relative = value != 0.0;
+            self.fields_begin_again();
+            return self.panel_corrections();
+        }
         if name != panel::LIST || tag != "select" {
             return Vec::new();
         }

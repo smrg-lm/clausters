@@ -2,10 +2,9 @@
 //! facets as fields, right of the tracks (View > Inspector).
 //!
 //! It is [`crate::fields`] over regions: each field shows what the regions
-//! held share, or the first's with `varies`; a value typed moves every one
-//! of them by what the shown value moved (*Relative*, on by default, as the
-//! field edits several things) or, with the switch off, is set on each, in
-//! one entry of the history. Where the box is and how long, its two fades
+//! held share, or where they differ how far it moves all of them
+//! (*Relative*, on by default), in one entry of the history; with the switch
+//! off it shows none and the value typed is set on each. Where the box is and how long, its two fades
 //! (times, written as the window's ruler counts), its level (dB), its pan, its
 //! transposition (semitones), its mute, whether it keeps its pitch and its
 //! formants, and its color. The window tells which boxes the hand holds (`"marked"`, the
@@ -139,6 +138,12 @@ fn number(name: &str) -> Option<&'static fields::Field> {
     NUMBERS.iter().find(|f| f.name == name)
 }
 
+/// The number `field` is, for one that is a number.
+fn number_of(field: Field) -> Option<&'static fields::Field> {
+    let (_, name) = Field::ALL.iter().find(|(f, _)| *f == field)?;
+    number(name)
+}
+
 /// A gain as the level field shows it: the core's decibels, floored.
 fn level_db(gain: f64) -> f64 {
     clausters_core::analysis::statistics::db(gain).max(FLOOR_DB)
@@ -218,31 +223,58 @@ impl MultitrackEditor {
             .collect()
     }
 
-    /// **What `field` is worth**: the first box's, and the bus of the curve over
-    /// it where it can be read.
-    pub(super) fn held_worth(&self, field: Field) -> (f64, Option<i32>) {
-        let first = self.held_numbers(field).first().map_or(0.0, |(_, v)| *v);
+    /// **What `field` is over the boxes held**, for one that is a number.
+    pub(super) fn held_reading(&self, field: Field) -> Option<fields::Reading> {
+        number_of(field)?;
+        let values = self.held_numbers(field).into_iter().map(|(_, value)| value);
+        fields::reading(values, self.relative)
+    }
+
+    /// **What `field` writes on each box held**: what it has and can be given.
+    /// A fade is no longer than its box, and a box that is silent stays so
+    /// under the others' way down.
+    pub(super) fn held_things(&self, field: Field) -> Vec<(NodeId, fields::Own)> {
+        let (min, max) =
+            number_of(field).map_or((f64::NEG_INFINITY, f64::INFINITY), |n| (n.min, n.max));
+        let numbers = self.held_numbers(field);
+        let multitrack = self.multitrack();
+        numbers
+            .into_iter()
+            .map(|(id, value)| {
+                let max = match field {
+                    Field::FadeIn | Field::FadeOut => multitrack
+                        .locate(id)
+                        .map_or(max, |(_, _, region)| max.min(region.length.0)),
+                    _ => max,
+                };
+                let silent = field == Field::Level && value <= FLOOR_DB;
+                let min = if silent { f64::NEG_INFINITY } else { min };
+                (id, fields::Own { value, min, max })
+            })
+            .collect()
+    }
+
+    /// **What `field`, the parameter `id`, is worth**: what the boxes share, how
+    /// far it has moved them, or the first's where it shows none; and the bus
+    /// of the curve over it where it can be read.
+    pub(super) fn held_worth(&self, field: Field, id: i32) -> (f64, Option<i32>) {
+        let first = || self.held_numbers(field).first().map_or(0.0, |(_, v)| *v);
         let bus = self
             .held_curve(field)
             .flatten()
             .and_then(|parameter| self.reads(&parameter));
-        let time = matches!(
-            field,
-            Field::Position | Field::Length | Field::FadeIn | Field::FadeOut
-        );
-        (if time { first } else { fields::round(first) }, bus)
-    }
-
-    /// **What a value written on `field` makes of a box that had `own`**: the
-    /// value, or where the inspector is relative what it moved from what the
-    /// field showed, inside the field's range. A switch takes the value.
-    fn taken(&self, field: Field, value: f64, start: &Start, own: f64) -> f64 {
-        let name = Field::ALL.iter().find(|(f, _)| *f == field);
-        match name.and_then(|(_, name)| number(name)) {
-            Some(number) => fields::applied(own, start.shown, value, self.relative)
-                .clamp(number.min, number.max),
-            None => value,
-        }
+        let value = match self.held_reading(field) {
+            Some(fields::Reading::Change) => self.gestures.moved(id),
+            Some(fields::Reading::Shared(v) | fields::Reading::Mixed(v)) => {
+                if number_of(field).is_some_and(|n| n.time) {
+                    v
+                } else {
+                    fields::round(v)
+                }
+            }
+            None => first(),
+        };
+        (value, bus)
     }
 
     /// **`field`, a port of a box's strip, written at `value`** on every box it
@@ -251,14 +283,16 @@ impl MultitrackEditor {
         let Some(port) = field.port() else {
             return Values::new();
         };
+        let (to, _) = fields::written(&start.things(), start.moved, value);
         start
             .held
             .iter()
-            .map(|(id, own)| {
+            .zip(to)
+            .map(|((id, _), to)| {
                 let to = match field {
-                    Field::Level => gain(self.taken(field, value, start, *own)),
+                    Field::Level => gain(to),
                     Field::Mute => f64::from(u8::from(value != 0.0)),
-                    _ => self.taken(field, value, start, *own),
+                    _ => to,
                 };
                 (Parameter::strip(ChainOwner::Region(*id), port), Some(to))
             })
@@ -267,12 +301,28 @@ impl MultitrackEditor {
 
     /// **Where the length `field` shows lies**, as its props say it: a fade in
     /// from where the first box starts, a fade out up to where it ends. Its
-    /// bars and beats depend on it under a tempo that changes.
+    /// bars and beats depend on it under a tempo that changes. How far one is
+    /// moved lies where the first box's was before it moved.
     fn lies(&self, field: Field) -> Option<(String, Value)> {
-        let multitrack = self.multitrack();
-        let region = self.held.first().and_then(|id| multitrack.locate(*id));
-        let (from, to) = region.map_or((0.0, 0.0), |(_, _, r)| (r.position.0, r.end().0));
+        let (from, to) = {
+            let multitrack = self.multitrack();
+            let region = self.held.first().and_then(|id| multitrack.locate(*id));
+            region.map_or((0.0, 0.0), |(_, _, r)| (r.position.0, r.end().0))
+        };
+        if self.held_reading(field) == Some(fields::Reading::Change) {
+            let own = self.held_numbers(field).first().map_or(0.0, |(_, v)| *v);
+            let id = self.parameter_id(&Named::Held(field))?;
+            let moved = self.gestures.moved(id);
+            return match field {
+                Field::Position => Some(("start".into(), json!(from - moved))),
+                Field::Length => Some(("start".into(), json!(to - moved))),
+                Field::FadeIn => Some(("start".into(), json!(from + own - moved))),
+                Field::FadeOut => Some(("end".into(), json!(to - own + moved))),
+                _ => None,
+            };
+        }
         match field {
+            Field::Position => Some(("start".into(), Value::Null)),
             Field::Length | Field::FadeIn => Some(("start".into(), json!(from))),
             Field::FadeOut => Some(("end".into(), json!(to))),
             _ => None,
@@ -280,8 +330,9 @@ impl MultitrackEditor {
     }
 
     /// **What each of the inspector's widgets shows**, by its id: each field the
-    /// view of its parameter, which says its value; its label says whether the
-    /// boxes differ or a curve drives it, and it is disabled where a hand on it
+    /// view of its parameter, which says its value; what it is of the boxes
+    /// where they differ ([`fields::Reading`]; a switch says it in its label);
+    /// and whether a curve drives it, when it is disabled where a hand on it
     /// would be heard nowhere.
     fn inspector_props(&self) -> Vec<(i32, Map<String, Value>)> {
         let mut out = Vec::new();
@@ -289,15 +340,11 @@ impl MultitrackEditor {
             let Some(id) = self.dialogs.ids.get(&widget_name(name)) else {
                 continue;
             };
-            let label = SWITCHES
-                .iter()
-                .find(|(f, _)| *f == field)
-                .map(|(_, label)| *label)
-                .or_else(|| number(name).map(|n| n.label))
-                .unwrap_or_default();
-            let shown = fields::shown(self.held_numbers(field).iter().map(|(_, v)| [*v]));
             let shows = self.shows(&Named::Held(field));
-            let mut props = fields::props(label, shown.map(|[one]| one), shows);
+            let mut props = match number(name) {
+                Some(number) => fields::props(number, self.held_reading(field), shows),
+                None => self.switch_props(field, shows),
+            };
             props.extend(self.lies(field));
             if let Some(curve) = self.held_curve(field) {
                 let said = props["label"].as_str().unwrap_or_default().to_string();
@@ -320,6 +367,21 @@ impl MultitrackEditor {
             out.push((*id, props));
         }
         out
+    }
+
+    /// What the switch or the list `field` shows: its parameter, and in its
+    /// label whether the boxes differ.
+    fn switch_props(&self, field: Field, shows: Value) -> Map<String, Value> {
+        let label = SWITCHES.iter().find(|(f, _)| *f == field).map(|(_, l)| *l);
+        let values = self.held_numbers(field).into_iter().map(|(_, v)| v);
+        let reading = fields::reading(values, false);
+        let varies = matches!(reading, Some(fields::Reading::Mixed(_)));
+        let mut props = Map::new();
+        props.insert("value".into(), shows);
+        let label = fields::label(label.unwrap_or_default(), varies);
+        props.insert("label".into(), json!(label));
+        props.insert("enabled".into(), json!(reading.is_some()));
+        props
     }
 
     /// **What the inspector shows**, its widgets showing the boxes held, or
@@ -346,7 +408,7 @@ impl MultitrackEditor {
             widget.insert("id".into(), json!(id));
             if name == RELATIVE {
                 widget.insert("type".into(), json!("toggle"));
-                widget.insert("label".into(), json!("Relative"));
+                widget.insert("label".into(), json!(fields::RELATIVE));
                 numbers.insert(0, Value::Object(widget));
                 continue;
             }
@@ -460,22 +522,29 @@ impl MultitrackEditor {
                 props: serde_json::json!({ "selected": names }),
             });
         }
-        // who is held says what the fields are worth, and no port's value
+        corrections.extend(self.fields_of(|editor| editor.held = whole));
+        (None, corrections)
+    }
+
+    /// **The fields are of something else from here on**, which `changed`
+    /// says: other boxes, or the switch the other way. What the inspector is
+    /// corrected with.
+    fn fields_of(&mut self, changed: impl FnOnce(&mut Self)) -> Vec<Correction> {
+        // it says what the fields are worth, and no port's value
         let fields = Reach {
             properties: true,
             ..Reach::NONE
         };
         let before = self.worths(fields);
-        self.held = whole;
-        // a field over the boxes held is of others from here on
+        changed(self);
         for (field, _) in Field::ALL {
             if let Some(id) = self.parameter_id(&Named::Held(field)) {
                 self.gestures.close(id);
             }
         }
-        corrections.extend(self.parameters_moved(&before, fields));
+        let mut corrections = self.parameters_moved(&before, fields);
         corrections.extend(self.inspector_corrections());
-        (None, corrections)
+        corrections
     }
 
     /// **A widget of the inspector spoke**: the switch, which is the window's
@@ -492,7 +561,8 @@ impl MultitrackEditor {
             && tag != "focus"
             && let Some(value) = crate::turn::spoken_number(tag, values)
         {
-            self.relative = value != 0.0;
+            let on = value != 0.0;
+            return Some((None, self.fields_of(|editor| editor.relative = on)));
         }
         Some((None, Vec::new()))
     }
@@ -508,7 +578,8 @@ impl MultitrackEditor {
         start: &Start,
     ) -> Vec<MultitrackIntent> {
         let mut lanes: Vec<(NodeId, Vec<Region>)> = Vec::new();
-        for (id, own) in &start.held {
+        let (values, _) = fields::written(&start.things(), start.moved, value);
+        for ((id, _), to) in start.held.iter().zip(values) {
             let Some((_, lane, region)) = whole.locate(*id) else {
                 continue;
             };
@@ -523,7 +594,6 @@ impl MultitrackEditor {
                 continue;
             };
             let edges = || lane.edges(region, &whole.defaults);
-            let to = self.taken(field, value, start, *own);
             let fade = Second(to.min(slot.length.0));
             match field {
                 Field::Position => slot.position = Second(to),

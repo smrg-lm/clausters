@@ -221,7 +221,14 @@ impl Line {
             ("toggle", "") => held(Held::Switch(number? != 0.0))?,
             ("slider" | "knob" | "number", "") => {
                 let number = number?;
-                held(written.map_or(Held::Number(number), Held::Written))?
+                let change = props
+                    .get("change")
+                    .and_then(crate::host::widget::parse::truthy);
+                let plain = match change {
+                    Some(true) => Held::Change(number),
+                    _ => Held::Number(number),
+                };
+                held(written.map_or(plain, Held::Written))?
             }
             _ => return None,
         };
@@ -309,6 +316,7 @@ pub fn control_said(name: Option<&str>, held: Held) -> Option<String> {
         Held::Nothing => name?.to_string(),
         Held::Switch(on) => format!("{} {}", name?, if on { "on" } else { "off" }),
         Held::Number(v) => format!("{} {}", name?, trim_zeros(&format!("{v:.3}"))),
+        Held::Change(v) => format!("{} {:+}", name?, (v * 1000.0).round() / 1000.0 + 0.0),
         Held::Written(text) => format!("{} {text}", name?),
         Held::Option(chosen) => {
             name.map_or_else(|| chosen.to_string(), |n| format!("{n}: {chosen}"))

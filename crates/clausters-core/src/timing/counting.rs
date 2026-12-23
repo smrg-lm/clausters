@@ -15,6 +15,10 @@
 //! written from the place it starts at ([`Place::From`]) or up to the one it
 //! ends at ([`Place::UpTo`]): the whole bars it goes through, each taken from
 //! the same beat of its bar, and the beats left over.
+//!
+//! **A change is a length with a sign** ([`Counting::write_change`],
+//! [`Counting::read_change`], [`Counting::turn_change`]): how far a time is
+//! moved, `+1:0.000` a bar later, counted from where it is moved from.
 
 use std::ops::Range;
 
@@ -401,6 +405,59 @@ impl<'a> Counting<'a> {
         }
     }
 
+    /// **This count of a change `secs` long**: the length it goes through, on
+    /// the side of its place it goes to. A place that says no length counts
+    /// from where the axis begins.
+    fn toward(&self, secs: f64) -> Self {
+        let place = match self.place {
+            Place::At if secs < 0.0 => Place::UpTo(0.0),
+            Place::At => Place::From(0.0),
+            Place::From(at) if secs < 0.0 => Place::UpTo(at),
+            Place::UpTo(at) if secs < 0.0 => Place::From(at),
+            place => place,
+        };
+        Self { place, ..*self }
+    }
+
+    /// **The change `secs`, written**: its length after its sign, `+0:0.000`
+    /// for none.
+    #[must_use]
+    pub fn write_change(&self, secs: f64) -> String {
+        let text = self.toward(secs).write(secs.abs());
+        let none = !text.contains(|c: char| ('1'..='9').contains(&c));
+        let sign = if secs < 0.0 && !none { '-' } else { '+' };
+        format!("{sign}{text}")
+    }
+
+    /// **The change `text` says, in seconds**: a length as [`Self::read`]
+    /// reads one, later with `+` or no sign and earlier with `-`.
+    #[must_use]
+    pub fn read_change(&self, text: &str) -> Option<f64> {
+        let (negative, body) = signed(text);
+        let sign = if negative { -1.0 } else { 1.0 };
+        let body = body.strip_prefix('+').unwrap_or(body);
+        let length = self.toward(sign).read(body).filter(|secs| *secs >= 0.0)?;
+        Some(sign * length)
+    }
+
+    /// **The change `secs` with one of its parts turned by `by`**, as
+    /// [`Self::turn`] turns a time: through none and on to the other side.
+    #[must_use]
+    pub fn turn_change(&self, secs: f64, back: usize, by: i64) -> f64 {
+        let sign = if secs < 0.0 || (secs == 0.0 && by < 0) {
+            -1.0
+        } else {
+            1.0
+        };
+        let count = self.toward(sign);
+        let along = if sign < 0.0 { -by } else { by };
+        let step = count.turn(0.0, back, along.abs());
+        if along < 0 && step > secs.abs() + ON {
+            return sign * (secs.abs() - step);
+        }
+        sign * count.turn(secs.abs(), back, along)
+    }
+
     fn write_beats(&self, secs: f64, quant: f64, runs: &[[f64; 3]]) -> String {
         let (b0, b1) = match self.place {
             Place::At => return bar_beat(self.beat(secs), quant, runs, PLACES),
@@ -646,6 +703,66 @@ mod tests {
                 assert_eq!(under(unit, place).write(secs), "0:0.013", "{place:?}");
             }
         }
+    }
+
+    /// **A change is a length with a sign**, counted on the side it goes to,
+    /// and is read as it is written.
+    #[test]
+    fn a_change_is_written_with_its_sign_and_read_back() {
+        let count = under(beats(4.0), Place::From(4.0));
+        for (secs, text) in [
+            (0.0, "+0:0.000"),
+            (2.0, "+1:0.000"),
+            (-2.0, "-1:0.000"),
+            (0.75, "+0:1.500"),
+        ] {
+            assert_eq!(count.write_change(secs), text);
+            assert_eq!(count.read_change(text), Some(secs));
+        }
+        assert_eq!(count.read_change("1"), Some(2.0), "later with no sign");
+        assert_eq!(count.read_change("- 0:1"), Some(-0.5));
+        assert_eq!(count.read_change("--1"), None);
+        assert_eq!(count.write_change(-1e-9), "+0:0.000");
+        let clock = under(TimeUnit::Seconds, Place::At);
+        assert_eq!(clock.write_change(-62.5), "-1:02.500");
+        assert_eq!(clock.read_change("+1:02.5"), Some(62.5));
+    }
+
+    /// Under a tempo that changes, a bar later and a bar earlier are each the
+    /// bar that is there.
+    #[test]
+    fn a_change_counts_the_bars_it_goes_through() {
+        let map = TempoMap::from_changes(&[step(0.0, 2.0), step(8.0, 1.0)], 2.0).expect("a map");
+        let unit = TimeUnit::Beats {
+            tempo: 0.0,
+            beat_at: 0.0,
+            quant: 4.0,
+            map: Some(&map),
+            bars: &[],
+        };
+        let count = under(unit, Place::From(4.0));
+        assert_eq!(count.write_change(4.0), "+1:0.000");
+        assert_eq!(count.write_change(-2.0), "-1:0.000");
+    }
+
+    /// **A part of a change turned goes through none** and on to the other
+    /// side.
+    #[test]
+    fn a_change_turned_goes_through_none() {
+        let count = under(beats(4.0), Place::From(4.0));
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-9, "{a} for {b}");
+        near(count.turn_change(0.0, 2, 1), 2.0);
+        near(count.turn_change(0.0, 2, -1), -2.0);
+        near(count.turn_change(2.0, 2, -1), 0.0);
+        near(count.turn_change(0.5, 2, -1), -1.5);
+        near(count.turn_change(-0.5, 1, 1), 0.0);
+        near(count.turn_change(-0.5, 1, 2), 0.5);
+        let frames = under(
+            TimeUnit::Timecode(FrameRate::new(25.0, false).unwrap()),
+            Place::At,
+        );
+        near(frames.turn_change(0.04, 0, -2), -0.04);
+        near(frames.turn_change(0.0, 1, -1), -1.0);
     }
 
     /// Two beats a second, in bars of `quant`.

@@ -202,10 +202,6 @@ Each is owned by its plan:
     *(`crates/clausters-gui/PLAN.md`)*;
   - "Reverse with nothing selected: the manual and the program disagree"
     *(`crates/clausters-apps/PLAN.md`)*;
-  - "Several boxes moved by a bar typed move by the same seconds"
-    *(`crates/clausters-apps/PLAN.md`)*;
-  - "A step of the time of several notes puts them all at one time"
-    *(`crates/clausters-apps/PLAN.md`)*;
   - "Two behaviors no document settles" *(`crates/clausters-gui/PLAN.md`)*.
 
 - ⬜ **`S24` — a buffer's summary is read like its samples** *(`crates/clausters-server/PLAN.md`, S track)*. A stateless `/buffer_summary` read beside

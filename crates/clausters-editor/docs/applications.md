@@ -214,6 +214,29 @@ in from the start of its box, a fade out up to its end.
 
 `Ctrl+C` copies the time as it is shown and `Ctrl+V` reads one.
 
+### Several things at once
+
+An inspector over several boxes or notes has one field for each value. Where all
+of them have the same one, the field shows it. Where they differ, **Relative**
+at the top of the panel says what the field does:
+
+| Relative | The field shows | What is set there |
+|---|---|---|
+| On, as it starts | `+0`, how far they are moved | moves all of them by the same: notes at 60, 64 and 67 with `+1` are at 61, 65 and 68 |
+| Off | `--`, no value | is every one's: with `62`, all three are at 62 |
+
+- **A change is typed as an amount**, `5` or `+5` up and `-5` down, or stepped
+  and dragged as any value. It counts from where they were when they were
+  selected, so `0` puts them back. A time is moved by a length: `+1:0.000` is a
+  bar later.
+- **They stop together.** Velocities of 40, 90 and 120 moved by `+20` end at 47,
+  97 and 127, and the field shows `+7`: what is between them stays.
+- An undo, or an edit made elsewhere, starts the count at `+0` again.
+
+Boxes keep the seconds between them and notes the beats, where the tempo changes
+along the way. A switch or a list over several (a mute, a color) says *varies* in
+its label instead, and what is chosen there is every one's.
+
 ### Zoom
 
 `R` (View → Zoom to fit) shows everything, and `Shift+R` (View →

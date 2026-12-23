@@ -2456,6 +2456,20 @@ export interface NumberOptions extends RangeOptions {
     start?: number;
     /** Where a time that is a length ends, in seconds, in place of `start`. */
     end?: number;
+    /**
+     * Makes the value **how far several things are moved**, for a field over
+     * things that do not share one: it is shown with its sign, `+0` for none,
+     * over a range that goes both ways, and a time that is one is a length
+     * counted from `start` or `end` on the side it goes to (`+1:0.000`, a bar
+     * later).
+     */
+    change?: boolean;
+    /**
+     * Shows **no value** (`--`), for a field over things that have several:
+     * there is nothing to step or drag, and the figure typed is reported and
+     * shown from there on.
+     */
+    mixed?: boolean;
 }
 
 /**
@@ -2476,9 +2490,16 @@ export function number(
     options?: NumberOptions,
 ): View {
     const [source_, all] = controlArgs<NumberOptions>(control, options);
-    const { stepper, ...opts } = all;
+    const { stepper, change, mixed, ...opts } = all;
     const [rest, ranged] = rangeProps(opts);
-    const props = { ...ranged, ...drop([["stepper", flag(stepper)]]) };
+    const props = {
+        ...ranged,
+        ...drop([
+            ["stepper", flag(stepper)],
+            ["change", flag(change)],
+            ["mixed", flag(mixed)],
+        ]),
+    };
     const built = source_ === null
         ? { ...rest, ...props }
         : { ..._fromControl(source_, props, { needsRange: true }), ...rest };

@@ -3001,3 +3001,35 @@ the hand left. Two numbers are alike within a thousandth of a sample.
 **Consequence.** Making the picture still reads every note, and what plays the
 sequence takes its notes whole (`/lane_set`). Both grow with the sequence, at a
 fraction of what they were.
+
+## A field over several things says how far they are moved (2026-12-23)
+
+**Context.** An inspector over several boxes or notes has one field for each
+parameter. Where they differed it showed the first one's value, its label
+saying `varies`: the multitrack's added what that value moved to every box, and
+the roll's wrote it on every note, so a step of the pitch of a chord left one
+pitch.
+
+**Decision.** A field never shows the value of one of the things as if it were
+all's. Where they differ it is **how far all of them are moved** (`+0`,
+the `change` prop of a `number`), and with the switch *Relative* off it shows
+none (`--`, `mixed`) and the value typed is every one's. Things that share a
+value show it either way. **They stop together**, at the first one that reaches
+its limit, so what is between them stays. The amount counts from where they
+were when they were held, until something else moves them.
+
+**Why the amount stays** in the field and does not go back to none after each
+step: it is then a value as any parameter's is, stated and answered whole, so
+two notches of a wheel that cross the answer to the first land where they
+should, and `+0` typed puts them back.
+
+*The alternative, the first one's value in another color*, as the field's
+programs do: it is still read as the value of all of them, and it depends on
+which thing is first, which nothing on the screen says.
+
+*The alternative, each stopped at its own limit*: the loudest notes come
+together at the top, and going back down does not give the phrase back.
+
+**Consequence.** To take one of several to a place, it is held alone. Seconds
+are what boxes move by, whatever the tempo under each, and beats are what notes
+move by, since each is what its structure is placed in.

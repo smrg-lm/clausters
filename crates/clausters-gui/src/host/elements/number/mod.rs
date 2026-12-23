@@ -15,6 +15,11 @@
 //!
 //! **One that names a ruler is a time** ([`time`]): its value is seconds, and
 //! it is shown and edited in the unit that ruler counts in, part by part.
+//!
+//! **What several things held at once show in one field** is two props of any
+//! number. `change` is how far they are moved: the figure has its sign, `+0`
+//! for none. `mixed` is a value they do not share: the field shows no figure,
+//! has nothing to step or drag, and takes the one typed.
 
 mod time;
 
@@ -48,6 +53,11 @@ pub struct Number {
     /// The `stepper` prop: a pair of arrows at the field's right edge that
     /// move the value one step each.
     pub stepper: bool,
+    /// The `change` prop: the value is how far something is moved, shown with
+    /// its sign.
+    change: bool,
+    /// The `mixed` prop: what it is of has several values, so it shows none.
+    mixed: bool,
     drag: Scrub,
     /// The figure being typed, until Enter or the focus going elsewhere
     /// sets it.
@@ -71,6 +81,8 @@ fn from_props(props: &Map<String, Value>) -> Number {
             .get("stepper")
             .and_then(crate::host::widget::parse::truthy)
             .unwrap_or(false),
+        change: time::flag(props, "change"),
+        mixed: time::flag(props, "mixed"),
         drag: Scrub::default(),
         typed: None,
         time: Time::from_props(props),
@@ -80,7 +92,7 @@ fn from_props(props: &Map<String, Value>) -> Number {
 impl Number {
     /// The key an arrow of the stepper at `at` steps as, if one is there.
     fn step_at(&self, at: (f64, f64), input: &Input) -> Option<Key> {
-        if !self.stepper {
+        if !self.stepper || self.shows_none() {
             return None;
         }
         let size = self.range.text_size * input.scale;
@@ -113,9 +125,14 @@ impl Number {
         );
         let mut value = value.clamp(lo, hi);
         if self.range.step > 0.0 {
-            value = (lo + ((value - lo) / self.range.step).round() * self.range.step).min(hi);
+            // a change is so many steps from none
+            let from = if self.change { 0.0 } else { lo };
+            value =
+                (from + ((value - from) / self.range.step).round() * self.range.step).clamp(lo, hi);
         }
         self.range.value = value;
+        // the one value everything it is of takes
+        self.mixed = false;
         Events::value(OscType::Float(value)).at_once()
     }
 }
@@ -145,9 +162,24 @@ impl Number {
                 hand: None,
             },
             (None, None) => Figure {
-                text: controls::fmt(self.range.value).into(),
+                text: self.reading().into(),
                 ..Figure::default()
             },
+        }
+    }
+
+    /// Whether it shows no value, what it is of having several.
+    fn shows_none(&self) -> bool {
+        self.time.as_ref().map_or(self.mixed, Time::mixed)
+    }
+
+    /// The value as it is shown: a change with its sign, and none of several.
+    fn reading(&self) -> String {
+        let value = controls::fmt(self.range.value);
+        match (self.mixed, self.change) {
+            (true, _) => time::MIXED.to_string(),
+            (_, true) if !value.starts_with('-') => format!("+{value}"),
+            _ => value,
         }
     }
 
@@ -232,9 +264,12 @@ impl Number {
 impl Element for Number {
     /// The control under the pointer says its name and value.
     fn held(&self) -> Option<(Option<&str>, crate::host::widget::Held<'_>)> {
+        let value = f64::from(self.range.value);
         let held = match &self.time {
             Some(time) => Held::Written(time.text()),
-            None => Held::Number(f64::from(self.range.value)),
+            None if self.mixed => Held::Written(time::MIXED),
+            None if self.change => Held::Change(value),
+            None => Held::Number(value),
         };
         Some((self.range.label.as_deref(), held))
     }
@@ -286,6 +321,24 @@ impl Element for Number {
     }
 
     fn set(&mut self, key: &str, v: &Value) -> bool {
+        let own = match key {
+            "change" => Some(&mut self.change),
+            "mixed" => Some(&mut self.mixed),
+            _ => None,
+        };
+        if let Some(own) = own {
+            let Some(on) = crate::host::widget::parse::truthy(v) else {
+                return false;
+            };
+            // a drag of what it was is over
+            if std::mem::replace(own, on) != on {
+                self.drag.release();
+            }
+            if let Some(time) = &mut self.time {
+                time.set(key, v);
+            }
+            return true;
+        }
         if let Some(time) = &mut self.time
             && time.set(key, v)
         {
@@ -328,6 +381,12 @@ impl Element for Number {
         let size = self.range.text_size * scale;
         let reading = match &self.time {
             Some(time) => controls::figures_w(&time.ends(), size, m),
+            None if self.change => {
+                let far = self.range.min.abs().max(self.range.max.abs());
+                let whole = self.range.step >= 1.0 && self.range.step.fract() == 0.0;
+                let far = format!("+{}{}", controls::fmt(far), if whole { "" } else { ".00" });
+                controls::figures_w(&[far], size, m)
+            }
             None => controls::readout_w(&self.range, size, m),
         };
         (
@@ -370,6 +429,10 @@ impl Element for Number {
     fn press(&mut self, at: (f64, f64), input: &Input) -> Claim {
         if self.time.is_some() {
             return self.press_time(at, input);
+        }
+        if self.shows_none() {
+            // it has no value to drag: the press is the focus, to type one
+            return Claim::events(Events::none());
         }
         if let Some(reset) = control::reset(&mut self.range, input) {
             return reset;
@@ -424,7 +487,11 @@ impl Element for Number {
             return time.key(key, &mut self.typed, input.mods);
         }
         match key {
-            Key::Char(c) if c.is_ascii_digit() || matches!(c, '.' | ',' | '-') => {
+            Key::Char(c)
+                if c.is_ascii_digit()
+                    || matches!(c, '.' | ',' | '-')
+                    || (*c == '+' && self.change) =>
+            {
                 let c = if *c == ',' { '.' } else { *c };
                 self.typed.get_or_insert_with(String::new).push(c);
                 Some(Events::none())
@@ -434,13 +501,17 @@ impl Element for Number {
                 (time::is_letter(*c, input.mods) && self.typed.is_some()).then(Events::none)
             }
             Key::Backspace => {
-                let typed = self
-                    .typed
-                    .get_or_insert_with(|| controls::fmt(self.range.value));
+                let shown = if self.mixed {
+                    String::new()
+                } else {
+                    self.reading()
+                };
+                let typed = self.typed.get_or_insert(shown);
                 typed.pop();
                 Some(Events::none())
             }
             Key::Enter => Some(self.commit()),
+            Key::Up | Key::Down if self.mixed => Some(Events::none()),
             Key::Escape if self.typed.is_some() => {
                 self.typed = None;
                 Some(Events::none())
@@ -466,6 +537,9 @@ impl Element for Number {
     /// The wheel turns it, a notch a step, wherever the pointer is on it.
     /// Over a time, the part under it.
     fn wheel(&mut self, at: (f64, f64), delta: (f64, f64), input: &Input) -> Option<Events> {
+        if self.shows_none() {
+            return None;
+        }
         if let Some(time) = &self.time {
             if self.range.reads.is_some() {
                 return None;
@@ -490,6 +564,9 @@ impl Element for Number {
         clipboard: &Clip,
     ) -> Option<ActionState> {
         let mut clip = control::clip_state(verb, target.clone(), clipboard);
+        if let (true, "copy", Some(state)) = (self.shows_none(), verb.name, &mut clip) {
+            state.refuse("it shows no value: what it is of has several");
+        }
         if let (Some(time), "paste") = (&self.time, verb.name) {
             let mut state = ActionState::new(verb, target.clone());
             if let Err(why) = pasted_time(time, clipboard) {
@@ -526,8 +603,9 @@ impl Element for Number {
             }),
             _ => control::clip_verb(&mut self.range, verb, input),
         };
-        if done.is_some() && verb == Verb::Paste {
+        if let (Some(events), Verb::Paste) = (&done, verb) {
             self.typed = None;
+            self.mixed &= events.is_refusal();
         }
         if done.is_some() || !matches!(verb, Verb::Cut | Verb::Delete | Verb::SelectAll) {
             return done;
@@ -919,5 +997,86 @@ mod tests {
         input.clipboard.set_text("soon");
         let refused = n.verb(Verb::Paste, &mut input).expect("answered");
         assert!(refused.is_refusal());
+    }
+
+    /// Keys typed into `n`, the last one's events.
+    fn keys(n: &mut Number, keys: &str) -> Events {
+        let mut clip = crate::host::clipboard::Clip::default();
+        let mut input = KeyInput {
+            mods: Mods::default(),
+            clipboard: &mut clip,
+            cursor: None,
+            now_ms: 0.0,
+        };
+        for c in keys.chars() {
+            assert!(n.key(&Key::Char(c), &mut input).is_some(), "{c}");
+        }
+        n.key(&Key::Enter, &mut input).expect("taken")
+    }
+
+    /// **A change is shown with its sign**, `+0` for none, typed with one or
+    /// without, and lands so many steps from none whatever its range begins at.
+    #[test]
+    fn a_change_has_its_sign() {
+        let mut n = from_props(&props(
+            r#"{"change":1,"min":-7.3,"max":7.3,"step":0.5,"value":0}"#,
+        ));
+        assert_eq!(n.figure().text, "+0");
+        assert_eq!(
+            keys(&mut n, "+2.4"),
+            Events::value(OscType::Float(2.5)).at_once()
+        );
+        assert_eq!(n.figure().text, "+2.50");
+        keys(&mut n, "-1");
+        assert_eq!(n.figure().text, controls::fmt(-1.0));
+        keys(&mut n, "3");
+        assert_eq!(n.figure().text, format!("+{}", controls::fmt(3.0)));
+        assert_eq!(n.held().unwrap().1, Held::Change(3.0));
+    }
+
+    /// **Several values are shown as none**, with nothing to step, turn or
+    /// drag, and the one typed is what it shows from there on, the value it
+    /// held included.
+    #[test]
+    fn several_values_show_none_and_take_the_one_typed() {
+        let m = Metrics::default();
+        for json in [
+            r#"{"mixed":1,"min":0,"max":127,"step":1,"value":60,"stepper":1}"#,
+            r#"{"mixed":1,"ruler":9,"max":127,"value":60,"stepper":1}"#,
+        ] {
+            let mut n = from_props(&props(json));
+            assert_eq!(n.figure().text, "--");
+            let input = Input {
+                metrics: &m,
+                indent: 0.0,
+                rect: Rect::new(0.0, 0.0, 120.0, 24.0),
+                scale: 1.0,
+                mods: Mods::default(),
+                clicks: 1,
+                viewport: (400.0, 300.0),
+                time: None,
+                header: None,
+            };
+            assert!(n.wheel((10.0, 10.0), (0.0, 1.0), &input).is_none());
+            let _ = n.press((10.0, 10.0), &input);
+            assert!(n.drag((10.0, -90.0), &input).is_empty());
+            let _ = n.release((10.0, -90.0), true, &input);
+            assert_eq!(n.figure().text, "--");
+            let set = keys(&mut n, "60");
+            assert!(!set.is_empty(), "set, though it is the one it held");
+            assert_ne!(n.figure().text, "--");
+        }
+    }
+
+    /// A time that is a change counts from where it is moved from.
+    #[test]
+    fn a_time_changed_is_written_in_the_ruler_s_unit() {
+        let mut n = bars(r#","change":1,"min":-3600,"value":0,"start":4"#);
+        assert_eq!(n.figure().text, "+0:0.000");
+        assert_eq!(
+            keys(&mut n, "-1"),
+            Events::value(OscType::Double(-2.0)).at_once()
+        );
+        assert_eq!(n.figure().text, "-1:0.000");
     }
 }

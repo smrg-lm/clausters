@@ -55,7 +55,9 @@
               "value": 0.5,
               "ruler": 12,
               "start": 2.0,
-              "stepper": 1
+              "stepper": 1,
+              "change": 1,
+              "mixed": 0
             }
           ]
         },

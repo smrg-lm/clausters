@@ -357,6 +357,7 @@ quoted title lands here, on the link to the entry.
 - [A group is frozen by the tracks it holds (2026-12-12)](decisions/apps.md#a-group-is-frozen-by-the-tracks-it-holds-2026-12-12)
 - [A sequence has no version of its own, and a page follows it by the windows' (2026-12-20)](decisions/apps.md#a-sequence-has-no-version-of-its-own-and-a-page-follows-it-by-the-windows-2026-12-20)
 - [What an edit of a sequence changed is compared, not declared (2026-12-20)](decisions/apps.md#what-an-edit-of-a-sequence-changed-is-compared-not-declared-2026-12-20)
+- [A field over several things says how far they are moved (2026-12-23)](decisions/apps.md#a-field-over-several-things-says-how-far-they-are-moved-2026-12-23)
 
 ## [Notation](decisions/notation.md)
 

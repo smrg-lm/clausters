@@ -1455,6 +1455,18 @@ code that keeps it lives.
 - **A text field keeps its own history.** Ctrl+Z undoes its last change (a
   run of typing is one step), Ctrl+Shift+Z or Ctrl+Y redoes it, and the
   document behind it is not reached while it holds the focus.
+- **Several things held are moved together.** Where the boxes or the notes
+  held differ in what an inspector's field is of, the field shows how far all
+  of them are moved, `+0` until they are, and never one's value as if it were
+  all's. They move by the same amount and stop together, at the first one that
+  reaches its limit, so what is between them stays. With *Relative* off the
+  field shows none and the value typed is every one's. Boxes move by the same
+  seconds, as a drag of several and a nudge move them, whatever the tempo under
+  each, since the bars are a reference over what was recorded; notes move by
+  the same beats. What the field shows counts from none again once something
+  else moves them, an undo included, and the field says so at once. *(Found
+  2026-12-23: a step of the pitch of several notes gave all of them the first
+  one's.)*
 - **A number being typed keeps the editing verbs.** From the first figure
   until Enter, Escape or the focus going elsewhere, Ctrl+Z gives the figure
   up, and a letter, a select all, a cut and a delete reach nothing behind the
@@ -1979,7 +1991,7 @@ code that keeps it lives.
   | The channel edited: all, or 1 to 16 (the Edit menu's Channel) | what a press, a selection and the velocity lane take, and what a note drawn or pasted and a channel's curve added land on; the window's, recorded nowhere; every channel at first | refused: a page is edited a voice at a time | | under MPE, where a channel is one note's | `a_roll_in_midi_mode_edits_the_channel_chosen`, `the_midi_mode_edits_the_channel_chosen` |
 | Show system, part or staff; edit the staff above or below; voices 1 to 4 | refused: the sequence is not a page | what is shown and the voice edited, the window's, recorded nowhere | | past the top or the bottom staff | `the_notation_mode_shows_a_staff_and_edits_a_voice_of_it` |
   | Write polyphony in voices or with ties | refused | every part written so, one entry; nothing heard changes | | | `a_note_in_notation_mode_is_written_and_its_sound_derived` |
-  | The panel: the inspector and the list of events (View menu) | the selected notes' time, length, pitch, velocity and channel; every event, its time as bar and beat | the same, a row with its written value, staff and voice; a value typed lands as the mode writes it | as Draw, for a value typed | no note selected, for a value typed | `the_panel_follows_the_roll_and_edits_through_it`, `the_inspector_shows_what_the_selection_shares_and_says_what_varies`, `a_value_typed_is_reported_on_every_selected_note`, `a_roll_that_tells_its_marks_says_each_change_once` |
+  | The panel: the inspector and the list of events (View menu) | the selected notes' time, length, pitch, velocity and channel; every event, its time as bar and beat | the same, a row with its written value, staff and voice; a value typed lands as the mode writes it | as Draw, for a value typed | no note selected, for a value typed | `the_panel_follows_the_roll_and_edits_through_it`, `the_inspector_shows_what_the_selection_shares_and_a_change_of_what_it_does_not`, `a_change_moves_every_note_by_the_same`, `a_value_typed_is_reported_on_every_selected_note`, `a_roll_that_tells_its_marks_says_each_change_once` |
   | Convert to notation..., to MIDI 1.0, to MPE, to MIDI 2.0 (the File menu) | a copy in the format, in a roll of its own; the sequence unchanged | the same | | the format the sequence has; a meter that is not one; a curve the spec cannot say | `converting_a_take_to_notation_opens_a_copy_and_leaves_the_take`, `converting_a_page_to_midi_opens_a_copy_and_leaves_the_page`, `entering_notation_in_a_window_with_the_dialog_asks_how_first`, `a_meter_that_is_not_one_is_refused_in_the_dialog` |
 - **A freed list leaves no pending picture request.** Closing or rebinding
   the last view of a file list retires its summaries and reads. A new window's

@@ -3394,8 +3394,8 @@ fn analyze_measures_a_source_for_the_inspector() {
 
 /// **The inspector edits the boxes held, absolutely and relatively**: it
 /// follows what the window says the hand holds, a value typed is written on
-/// every box held in one entry, and with *Relative* on (the default) each box
-/// moves by what the shown value moved.
+/// every box held in one entry, and with *Relative* on (the default) boxes that
+/// differ show how far they are moved, all of them by the same.
 #[test]
 fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
     let mut f = Fixture::new();
@@ -3434,8 +3434,21 @@ fn the_inspector_edits_the_boxes_held_absolutely_and_relatively() {
     f.gesture(40, 7, "marked", json!(boxes));
     let said = json!(f.gesture(ids["region:relative"], 8, "1", json!([])).effects).to_string();
     assert!(!said.contains("\"reason\""), "{said}");
-    f.sets("held/40/level", 9, "-3", json!([]));
-    assert_eq!(levels(&f), [-3, -9], "each by what the shown one moved");
+    let value = |f: &Fixture| f.declares("held/40/level")["value"].clone();
+    assert_eq!(value(&f), json!(0.0), "not the level of either");
+    f.sets("held/40/level", 9, "3", json!([]));
+    assert_eq!(levels(&f), [-3, -9], "each by the same");
+    assert_eq!(value(&f), json!(3.0));
+    f.sets("held/40/level", 9, "60", json!([]));
+    assert_eq!(levels(&f), [24, 18], "as far as the first at its end");
+    f.sets("held/40/level", 9, "3", json!([]));
+    assert_eq!(levels(&f), [-3, -9], "counted from where they were");
+    let undone = f.import(json!({"verb":"undo"}));
+    assert_eq!(value(&f), json!(0.0), "from none again");
+    let level = f.editor().parameter("held/40/level");
+    let told = json!(undone.effects).to_string();
+    assert!(told.contains(&level.to_string()), "and told: {told}");
+    f.import(json!({"verb":"redo"}));
     f.sets("held/40/mute", 10, "1", json!([]));
     assert!(f.editor().multitrack().regions().all(|r| r.muted));
     f.import(json!({"verb":"undo"}));
@@ -3514,6 +3527,47 @@ fn a_drag_of_any_field_of_the_boxes_is_one_entry() {
         f.import(json!({"verb": "undo"}));
         seq += 2;
     }
+}
+
+/// **Boxes moved together keep the seconds between them**, on either side of a
+/// change of tempo: a bar is a reference over what was recorded.
+#[test]
+fn boxes_moved_by_their_field_move_by_the_same_seconds() {
+    let mut f = Fixture::at_rate(48_000.0);
+    let measured = f.open("tempos", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 1.0}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    f.gesture(39, 2, "toggle_panel:inspector", json!([]));
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    let lane = &mut tracks[0].take_lanes[0];
+    let mut copy = lane.regions[0].clone();
+    copy.id = clausters_document::NodeId(900);
+    copy.position = clausters_document::timebase::Second(20.0);
+    lane.regions.push(copy);
+    edit(&mut f, json!({"intent": "settracks", "tracks": tracks}));
+    // the second box lies where the tempo is twice the first's
+    let tempo = json!([{"at": 0.0, "tempo": 1.0}, {"at": 10.0, "tempo": 2.0}]);
+    edit(&mut f, json!({"intent": "settempomap", "tempo": tempo}));
+    let regions = |f: &Fixture| -> Vec<(String, f64)> {
+        let multitrack = f.editor().multitrack();
+        let regions = multitrack.tracks[0].take_lanes[0].regions.iter();
+        regions
+            .map(|r| (r.id.0.to_string(), r.position.0))
+            .collect()
+    };
+    let before = regions(&f);
+    let held: Vec<&String> = before.iter().map(|(id, _)| id).collect();
+    f.gesture(40, 3, "marked", json!(held));
+    f.sets("held/40/position", 4, "4", json!([]));
+    let went: Vec<f64> = regions(&f)
+        .iter()
+        .zip(&before)
+        .map(|(now, was)| now.1 - was.1)
+        .collect();
+    assert_eq!(went, [4.0, 4.0]);
+    assert_eq!(f.declares("held/40/position")["value"], json!(4.0));
 }
 
 /// **A box dragged over another by its field leaves it as it was**: with the

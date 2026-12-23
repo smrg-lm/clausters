@@ -208,6 +208,15 @@ pub struct Gestures<W> {
     open: HashMap<(i32, i64), Open<W>>,
     /// The parameter of the last entry, where a value alone left it.
     alone: Option<i32>,
+    /// **How far each field that is a change has moved what is held**, since
+    /// it was held or since something else moved it.
+    moved: HashMap<i32, f64>,
+    /// The ones that count from none again because something else moved it,
+    /// whose fields still show how far they went until they are told.
+    begun_again: Vec<i32>,
+    /// Whether what lands now is an edit of one of these gestures, which
+    /// interrupts none.
+    own: bool,
 }
 
 impl<W> Default for Gestures<W> {
@@ -215,6 +224,9 @@ impl<W> Default for Gestures<W> {
         Self {
             open: HashMap::new(),
             alone: None,
+            moved: HashMap::new(),
+            begun_again: Vec::new(),
+            own: false,
         }
     }
 }
@@ -239,6 +251,41 @@ impl<W> Gestures<W> {
     pub fn close(&mut self, parameter: i32) {
         self.open.retain(|(on, _), _| *on != parameter);
         self.alone = self.alone.filter(|alone| *alone != parameter);
+        self.moved.remove(&parameter);
+        self.begun_again.retain(|id| *id != parameter);
+    }
+
+    /// **The changes something else began again**, which no edit's own values
+    /// say: what a window is corrected with after one tells them too.
+    pub(crate) fn begun_again(&self) -> &[i32] {
+        &self.begun_again
+    }
+
+    /// How far the change `parameter` is has moved what is held.
+    pub fn moved(&self, parameter: i32) -> f64 {
+        self.moved.get(&parameter).copied().unwrap_or(0.0)
+    }
+
+    /// **An edit of `parameter` begins to land**, which makes the change it is,
+    /// for one that is, `moved`. Answers what it was, for [`Self::made`].
+    pub(crate) fn makes(&mut self, parameter: i32, moved: Option<f64>) -> Option<f64> {
+        self.own = true;
+        self.begun_again.retain(|id| *id != parameter);
+        match moved {
+            Some(moved) => self.moved.insert(parameter, moved),
+            None => self.moved.remove(&parameter),
+        }
+    }
+
+    /// **It landed, or was refused**: then the change is what it `was`.
+    pub(crate) fn made(&mut self, parameter: i32, refused: bool, was: Option<f64>) {
+        self.own = false;
+        if refused {
+            match was {
+                Some(was) => self.moved.insert(parameter, was),
+                None => self.moved.remove(&parameter),
+            };
+        }
     }
 
     /// **What the gesture open on `parameter` is**, whoever makes it: the
@@ -268,12 +315,18 @@ impl<W> Gestures<W> {
     }
 
     /// **Something else was recorded, or the history walked**: what comes next
-    /// is an entry of its own, counted from where that left things.
+    /// is an entry of its own, counted from where that left things. An edit of
+    /// one of these gestures ([`Self::makes`]) is not something else.
     pub(crate) fn interrupted(&mut self)
     where
         W: Began,
     {
+        if self.own {
+            return;
+        }
         self.alone = None;
+        let went = self.moved.drain().filter(|(_, moved)| *moved != 0.0);
+        self.begun_again.extend(went.map(|(id, _)| id));
         for gesture in self.open.values_mut() {
             gesture.recorded = false;
             gesture.what.restart();
@@ -323,5 +376,28 @@ mod tests {
         assert!(!gestures.recorded(1));
         gestures.interrupted();
         assert!(!gestures.recorded(1), "something came between");
+    }
+
+    /// **A change is counted until something else moves what it is of**: its
+    /// own edits keep it, one refused leaves it as it was, and an undo or
+    /// other things held begin it again.
+    #[test]
+    fn a_change_is_counted_until_something_else_moves_it() {
+        let mut gestures: Gestures<Option<()>> = Gestures::default();
+        let land = |gestures: &mut Gestures<Option<()>>, to: f64, refused: bool| {
+            let was = gestures.makes(1, Some(to));
+            gestures.interrupted();
+            gestures.made(1, refused, was);
+        };
+        land(&mut gestures, 2.0, false);
+        assert_eq!(gestures.moved(1), 2.0);
+        land(&mut gestures, 3.0, true);
+        assert_eq!(gestures.moved(1), 2.0, "refused");
+        gestures.interrupted();
+        assert_eq!(gestures.moved(1), 0.0, "an undo");
+        assert_eq!(gestures.begun_again(), [1], "to be told");
+        land(&mut gestures, 2.0, false);
+        gestures.close(1);
+        assert_eq!(gestures.moved(1), 0.0, "others held");
     }
 }

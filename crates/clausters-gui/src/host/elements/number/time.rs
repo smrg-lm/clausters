@@ -16,6 +16,11 @@
 //! the whole time. A length says where it lies, `start` or `end` in seconds,
 //! since under a changing tempo its bars and beats depend on it.
 //!
+//! **One that is a change** (`change`) is how far a time is moved: a length
+//! with its sign, counted from `start` or `end` on the side it goes to. **One
+//! that is `mixed`** shows no time, since the things it is of have several,
+//! and is typed whole.
+//!
 //! The value is an `f64` and is reported as one: a time in an `f32` is off by
 //! a sample before a minute of audio.
 
@@ -59,6 +64,10 @@ pub(super) struct Time {
     /// Where a length starts or ends, in seconds; neither for a place.
     start: Option<f64>,
     end: Option<f64>,
+    /// Whether it is a change, written with its sign.
+    change: bool,
+    /// Whether what it is of has several times: it shows none.
+    mixed: bool,
     /// What its ruler counts in.
     count: TimeCount,
     /// The time as it is written, kept with what it is written from.
@@ -71,6 +80,15 @@ pub(super) struct Time {
     held: Option<Held>,
     /// What the wheel has turned short of one.
     turned: f64,
+}
+
+/// What a field shows for a value that is several.
+pub(super) const MIXED: &str = "--";
+
+/// Whether the prop `key` of `props` is on.
+pub(super) fn flag(props: &Map<String, Value>, key: &str) -> bool {
+    let on = props.get(key).and_then(crate::host::widget::parse::truthy);
+    on.unwrap_or(false)
 }
 
 /// **Whether a character is one typed**, which a figure being written keeps
@@ -105,6 +123,8 @@ impl Time {
             default: props.get("default").and_then(Value::as_f64),
             start: props.get("start").and_then(Value::as_f64),
             end: props.get("end").and_then(Value::as_f64),
+            change: flag(props, "change"),
+            mixed: flag(props, "mixed"),
             count: TimeCount::default(),
             text: String::new(),
             drafted: false,
@@ -129,10 +149,30 @@ impl Time {
             "default" => stated(&mut self.default, v),
             "start" => stated(&mut self.start, v),
             "end" => stated(&mut self.end, v),
+            "change" => self.turned_into(v, |time| &mut time.change),
+            "mixed" => self.turned_into(v, |time| &mut time.mixed),
             _ => return false,
         };
         self.rewrite();
         applied
+    }
+
+    /// The switch `of` set to `v`: another one is another time, so the hand is
+    /// off it.
+    fn turned_into(&mut self, v: &Value, of: fn(&mut Self) -> &mut bool) -> bool {
+        let Some(on) = crate::host::widget::parse::truthy(v) else {
+            return false;
+        };
+        if std::mem::replace(of(self), on) != on {
+            self.hand = None;
+            self.held = None;
+        }
+        true
+    }
+
+    /// Whether it shows no time, what it is of having several.
+    pub(super) fn mixed(&self) -> bool {
+        self.mixed
     }
 
     pub(super) fn ruler(&self) -> i32 {
@@ -185,7 +225,38 @@ impl Time {
     /// The time written as it is, whatever was being typed over it.
     pub(super) fn rewrite(&mut self) {
         self.drafted = false;
-        self.text = self.counting().write(self.secs);
+        self.text = if self.mixed {
+            MIXED.to_string()
+        } else {
+            self.write(self.secs)
+        };
+    }
+
+    /// `secs` as it is written: a change with its sign.
+    fn write(&self, secs: f64) -> String {
+        if self.change {
+            self.counting().write_change(secs)
+        } else {
+            self.counting().write(secs)
+        }
+    }
+
+    /// The time `text` says.
+    fn read(&self, text: &str) -> Option<f64> {
+        if self.change {
+            self.counting().read_change(text)
+        } else {
+            self.counting().read(text)
+        }
+    }
+
+    /// `secs` with its part `back` turned by `by`.
+    fn turn(&self, secs: f64, back: usize, by: i64) -> f64 {
+        if self.change {
+            self.counting().turn_change(secs, back, by)
+        } else {
+            self.counting().turn(secs, back, by)
+        }
     }
 
     fn within(&self, secs: f64) -> f64 {
@@ -196,9 +267,12 @@ impl Time {
     /// another.
     fn take(&mut self, secs: f64) -> Events {
         let secs = self.within(secs);
-        let same = secs == self.secs || !secs.is_finite();
+        // what shows no time has none to be the same as
+        let same = (secs == self.secs && !self.mixed) || !secs.is_finite();
         if !same {
             self.secs = secs;
+            // the one value everything it is of takes
+            self.mixed = false;
         }
         self.rewrite();
         if same {
@@ -236,6 +310,9 @@ impl Time {
 
     /// The hand takes the part `back`, a drag of it anchored at `y`.
     pub(super) fn press(&mut self, back: usize, y: f64, mods: Mods) {
+        if self.mixed {
+            return;
+        }
         self.hand = Some(back);
         self.held = Some(Held {
             y,
@@ -271,7 +348,7 @@ impl Time {
         };
         let pixels = (held.y - y) / f64::from(scale.max(f32::MIN_POSITIVE));
         let by = (pixels / each * rate).trunc() as i64;
-        let to = self.counting().turn(held.secs, back, by);
+        let to = self.turn(held.secs, back, by);
         self.take(to)
     }
 
@@ -281,15 +358,19 @@ impl Time {
 
     /// **A step up or down**: of the part in hand; with none, of the control's
     /// own `step` in clock time and else of a beat, a frame or a sample.
+    /// One that shows no time has none to step from.
     pub(super) fn step(&mut self, by: i64) -> Events {
+        if self.mixed {
+            return Events::none();
+        }
         let count = self.counting();
         let to = match self.hand {
-            Some(back) => count.turn(self.secs, back, by),
+            Some(back) => self.turn(self.secs, back, by),
             None if count.is_clock() && self.step > 0.0 => {
                 let to = self.secs + by as f64 * self.step;
                 (to * 1e9).round() / 1e9
             }
-            None => count.turn(self.secs, count.step_part(), by),
+            None => self.turn(self.secs, count.step_part(), by),
         };
         self.take(to)
     }
@@ -307,7 +388,7 @@ impl Time {
         let by = self.turned.trunc();
         self.turned -= by;
         self.set_and(typed, |time| {
-            let to = time.counting().turn(time.secs, back, by as i64);
+            let to = time.turn(time.secs, back, by as i64);
             time.take(to)
         })
     }
@@ -334,6 +415,9 @@ impl Time {
 
     /// What a Backspace begins from: the part in hand, or the whole.
     fn figure(&self) -> String {
+        if self.mixed {
+            return String::new();
+        }
         self.text[self.in_hand().unwrap_or(0..self.text.len())].to_string()
     }
 
@@ -349,7 +433,7 @@ impl Time {
         if text == self.text {
             return Events::none();
         }
-        let read = self.counting().read(&text);
+        let read = self.read(&text);
         let set = read.map_or_else(Events::none, |secs| self.take(secs));
         if set.is_empty() { set } else { set.at_once() }
     }
@@ -379,12 +463,12 @@ impl Time {
 
     /// Whether `text` is a time it can take.
     pub(super) fn reads(&self, text: &str) -> bool {
-        self.counting().read(text).is_some()
+        self.read(text).is_some()
     }
 
     /// The time `text` says, pasted.
     pub(super) fn paste(&mut self, text: &str) -> Events {
-        let read = self.counting().read(text);
+        let read = self.read(text);
         read.map_or_else(Events::none, |secs| self.take(secs))
     }
 
@@ -396,6 +480,9 @@ impl Time {
 
     /// The part in hand moved `by` places, from none to the end it moves from.
     fn walk(&mut self, by: i64) {
+        if self.mixed {
+            return;
+        }
         let last = Counting::parts(&self.text).len().saturating_sub(1);
         self.hand = Some(match self.hand {
             Some(back) if by > 0 => back.min(last).saturating_sub(1),
@@ -426,7 +513,7 @@ impl Time {
                 self.walk(1);
                 Events::none()
             }
-            Key::Char(c @ ('.' | ',' | ':' | ';' | '-')) => {
+            Key::Char(c @ ('.' | ',' | ':' | ';' | '-' | '+')) if *c != '+' || self.change => {
                 let c = if *c == ',' { '.' } else { *c };
                 typed.get_or_insert_with(String::new).push(c);
                 Events::none()
@@ -458,6 +545,7 @@ impl Time {
                 self.walk(if *key == Key::Right { 1 } else { -1 });
                 Events::none()
             }
+            Key::Home | Key::End if self.mixed => Events::none(),
             Key::Home | Key::End => {
                 self.draft(typed.take());
                 self.hand = Some(if *key == Key::End { 0 } else { first(self) });
@@ -476,7 +564,6 @@ impl Time {
     /// digit standing for any other. Never the value, so the field keeps one
     /// width while it is turned.
     pub(super) fn ends(&self) -> [String; 2] {
-        let count = self.counting();
-        [self.min, self.max].map(|end| count.write(if end.is_finite() { end } else { WIDE }))
+        [self.min, self.max].map(|end| self.write(if end.is_finite() { end } else { WIDE }))
     }
 }

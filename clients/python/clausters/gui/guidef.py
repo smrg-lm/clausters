@@ -1810,6 +1810,7 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
            stepper: bool | None = None,
            ruler: int | None = None, start: float | None = None,
            end: float | None = None,
+           change: bool | None = None, mixed: bool | None = None,
            text_size: float | None = None, color: str | None = None,
            id: int | None = None, **props) -> View:
     """A draggable numeric read-out over a range. ``text_size`` scales its
@@ -1839,12 +1840,21 @@ def number(control=None, *, label: str | None = None, min: float | None = None,
         view(timeruler(id=1, ruler="beats", sample_rate=sr, tempo=2.0),
              number(name="at", ruler=1, value=4.75),              # 3:2.500
              number(name="length", ruler=1, value=2.0, start=4.75))  # 1:0.000
+
+    **A field over several things** that do not share a value says so with one
+    of two switches, live as every prop. ``change`` makes the value **how far
+    they are moved**: it is shown with its sign, ``+0`` for none, over a range
+    that goes both ways, and a time that is one is a length counted from
+    ``start`` or ``end`` on the side it goes to (``+1:0.000``, a bar later).
+    ``mixed`` shows **no value** (``--``): there is nothing to step or drag, and
+    the figure typed is reported and shown from there on.
     """
     extra = _drop_none(label=label, min=min, max=max, curve=curve, step=step,
                        warp=warp, value=value, default=default, ruler=ruler,
                        start=start, end=end, text_size=text_size, color=color)
-    if stepper is not None:
-        extra["stepper"] = 1 if stepper else 0
+    for name, on in (("stepper", stepper), ("change", change), ("mixed", mixed)):
+        if on is not None:
+            extra[name] = 1 if on else 0
     if control is not None:
         extra = _from_control(control, extra, props, needs_range=True)
     return _built_from(node("number", id=id, **extra, **props), control)

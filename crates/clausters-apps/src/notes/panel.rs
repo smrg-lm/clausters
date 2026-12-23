@@ -4,7 +4,7 @@
 //! Both show what the sequence holds and follow the roll's selection both
 //! ways: the roll tells what the hand marked (`marked`), the inspector shows
 //! those notes and the list selects their rows, and a row chosen in the list
-//! marks its note on the roll. A value typed in the inspector is written on
+//! marks its note on the roll. A value set in the inspector is written on
 //! every selected note **as the roll would write it**: the notes are reported
 //! to the roll's own reading (`clausters_editing::notes::intake`) with that
 //! value changed, so each mode keeps its rules -- a written value on the
@@ -12,8 +12,8 @@
 //! contradicts them -- and the edit is one entry of the sequence's history.
 //!
 //! What the inspector shows of the selection is one value a field when the
-//! notes agree, and the first note's value with its label saying `varies`
-//! when they do not (`worths`): a parameter the window declares, which the
+//! notes agree, and when they do not how far all of them are moved, or none
+//! with the switch *Relative* off ([`crate::fields`]): a parameter the window declares, which the
 //! field names ([`crate::parameters`]), so a drag of it is one entry. A note's
 //! time and length are beats and their fields seconds, as every time's is,
 //! written as the roll's ruler counts: what the notes share is asked in beats,
@@ -31,7 +31,7 @@ use clausters_editing::conversation::Correction;
 use clausters_editing::events::label_of;
 use clausters_editing::notes::{self as roll, Axis, Editing, Mode, YDomain};
 
-use crate::fields::{self, Field};
+use crate::fields::{self, Field, Own, Reading};
 
 /// How wide the panel's column is.
 pub const WIDTH: f64 = 360.0;
@@ -42,6 +42,9 @@ pub const TITLE: &str = "Inspector";
 
 /// The prefix the inspector's fields are named under.
 pub const INSPECT: &str = "inspect";
+
+/// The switch that says whether the fields move the notes together.
+pub const RELATIVE: &str = "inspect:relative";
 
 /// The name of the list of events.
 pub const LIST: &str = "events:list";
@@ -96,7 +99,7 @@ pub fn names() -> Vec<String> {
     FIELDS
         .iter()
         .map(|field| format!("{INSPECT}:{}", field.name))
-        .chain(std::iter::once(LIST.to_string()))
+        .chain([RELATIVE.to_string(), LIST.to_string()])
         .collect()
 }
 
@@ -139,15 +142,38 @@ fn drawn(sequence: &EventSequence, domain: &YDomain, axis: &Axis, editing: &Edit
         .collect()
 }
 
-/// What each field shows of the notes `marked`: the value they share, or the
-/// first's and `true` where they differ. `None` with nothing marked.
-fn shown(notes: &[Drawn], marked: &[u64]) -> Option<[(f64, bool); 5]> {
-    fields::shown(
-        notes
-            .iter()
-            .filter(|n| marked.contains(&n.id))
-            .map(|n| n.values),
-    )
+/// **How the inspector stands**: whether its fields move the notes together
+/// where they differ, and how far each has.
+pub struct Way<'a> {
+    pub relative: bool,
+    pub moved: &'a dyn Fn(&str) -> f64,
+}
+
+/// What each field is of the notes `marked`, and the first one's values.
+/// `None` with nothing marked.
+fn readings(notes: &[Drawn], marked: &[u64], relative: bool) -> Option<([Reading; 5], [f64; 5])> {
+    let held: Vec<[f64; 5]> = notes
+        .iter()
+        .filter(|n| marked.contains(&n.id))
+        .map(|n| n.values)
+        .collect();
+    let first = *held.first()?;
+    let of = |i: usize| fields::reading(held.iter().map(|v| v[i]), relative);
+    let mut out = [Reading::Change; 5];
+    for (i, reading) in out.iter_mut().enumerate() {
+        *reading = of(i)?;
+    }
+    Some((out, first))
+}
+
+/// **The beat the field `name` moves of the first note**: its start, or its
+/// end where the field is its length.
+fn edge(name: &str, first: [f64; 5]) -> f64 {
+    if name == "length" {
+        first[0] + first[1]
+    } else {
+        first[0]
+    }
 }
 
 /// **What the field `name` shows of its value `shown`**, the first note
@@ -235,6 +261,7 @@ fn columns(editing: &Editing) -> Value {
 
 /// **What the panel shows now**, for the sequence as it stands and the
 /// notes `marked`: each widget's props by its id.
+#[allow(clippy::too_many_arguments)] // what the props read
 fn props(
     sequence: &EventSequence,
     domain: &YDomain,
@@ -243,20 +270,35 @@ fn props(
     marked: &[u64],
     ids: &Ids,
     shows: &dyn Fn(&str) -> Value,
+    way: &Way,
 ) -> Vec<(i32, Map<String, Value>)> {
     let notes = drawn(sequence, domain, axis, editing);
-    let fields = shown(&notes, marked);
+    let read = readings(&notes, marked, way.relative);
     let mut out = Vec::new();
     for (i, field) in FIELDS.iter().enumerate() {
         let Some(id) = ids.get(&format!("{INSPECT}:{}", field.name)) else {
             continue;
         };
-        let shown = fields.map(|f| f[i]);
-        let mut props = fields::props(field.label, shown, shows(field.name));
-        if field.name == "length" {
-            let at = fields.map_or(0.0, |f| f[0].0);
-            props.insert("start".into(), json!(axis.map.secs_at(at)));
+        let reading = read.map(|(readings, _)| readings[i]);
+        let mut props = fields::props(field, reading, shows(field.name));
+        if field.time {
+            let first = read.map_or([0.0; 5], |(_, first)| first);
+            // how far a time is moved lies where the first one was before
+            let start = match reading {
+                Some(Reading::Change) => {
+                    let edge = axis.map.secs_at(edge(field.name, first));
+                    json!(edge - (way.moved)(field.name))
+                }
+                _ if field.name == "length" => json!(axis.map.secs_at(first[0])),
+                _ => Value::Null,
+            };
+            props.insert("start".into(), start);
         }
+        out.push((*id, props));
+    }
+    if let Some(id) = ids.get(RELATIVE) {
+        let mut props = Map::new();
+        props.insert("value".into(), json!(i32::from(way.relative)));
         out.push((*id, props));
     }
     if let Some(id) = ids.get(LIST) {
@@ -290,8 +332,9 @@ pub fn panel(
     marked: &[u64],
     ids: &Ids,
     shows: &dyn Fn(&str) -> Value,
+    way: &Way,
 ) -> Option<Vec<Value>> {
-    let shown = props(sequence, domain, axis, editing, marked, ids, shows);
+    let shown = props(sequence, domain, axis, editing, marked, ids, shows, way);
     let widget = |id: i32, props: &Map<String, Value>, kind: Value| {
         let mut widget = props.clone();
         widget.insert("id".into(), json!(id));
@@ -300,7 +343,7 @@ pub fn panel(
         }
         Value::Object(widget)
     };
-    let mut fields = Vec::new();
+    let mut numbers = Vec::new();
     let mut list = Vec::new();
     for (id, props) in &shown {
         let name = ids.iter().find(|(_, i)| *i == id).map(|(n, _)| n.as_str());
@@ -310,22 +353,27 @@ pub fn panel(
                 props,
                 json!({"type": "table", "multiple": true, "h": 320}),
             )),
+            Some(RELATIVE) => {
+                let kind = json!({"type": "toggle", "label": fields::RELATIVE});
+                numbers.insert(0, widget(*id, props, kind));
+            }
             Some(name) => {
                 let named = name.strip_prefix(INSPECT).and_then(|n| n.strip_prefix(':'));
                 let Some(field) = FIELDS.iter().find(|f| Some(f.name) == named) else {
                     continue;
                 };
-                fields.push(crate::fields::widget(*id, field, props, roll));
+                numbers.push(fields::widget(*id, field, props, roll));
             }
             None => {}
         }
     }
-    crate::panels::parted(vec![("Selection", fields), ("Events", list)])
+    crate::panels::parted(vec![("Selection", numbers), ("Events", list)])
 }
 
 /// **What the panel's widgets are corrected with**, for the sequence as it
 /// stands and the notes `marked`.
 #[must_use]
+#[allow(clippy::too_many_arguments)] // what the props read
 pub fn corrections(
     sequence: &EventSequence,
     domain: &YDomain,
@@ -334,26 +382,53 @@ pub fn corrections(
     marked: &[u64],
     ids: &Ids,
     shows: &dyn Fn(&str) -> Value,
+    way: &Way,
 ) -> Vec<Correction> {
-    crate::parameters::stated_apart(props(sequence, domain, axis, editing, marked, ids, shows))
+    crate::parameters::stated_apart(props(
+        sequence, domain, axis, editing, marked, ids, shows, way,
+    ))
 }
 
 /// **What each field is worth over the notes `marked`**: its name and the value
-/// they share, or the first's; zero with nothing marked.
+/// they share, how far it has moved them, or the first's where it shows none;
+/// zero with nothing marked.
 pub(crate) fn worths(
     sequence: &EventSequence,
     domain: &YDomain,
     axis: &Axis,
     editing: &Editing,
     marked: &[u64],
+    way: &Way,
 ) -> Vec<(&'static str, f64)> {
-    let shown = shown(&drawn(sequence, domain, axis, editing), marked);
-    let at = shown.map_or(0.0, |s| s[0].0);
+    let read = readings(
+        &drawn(sequence, domain, axis, editing),
+        marked,
+        way.relative,
+    );
     let of = |(i, field): (usize, &Field)| {
-        let worth = shown.map_or(0.0, |s| worth(field.name, s[i].0, at, axis));
+        let worth = read.map_or(0.0, |(readings, first)| match readings[i] {
+            Reading::Change => (way.moved)(field.name),
+            Reading::Shared(v) | Reading::Mixed(v) => worth(field.name, v, first[0], axis),
+        });
         (field.name, worth)
     };
     FIELDS.iter().enumerate().map(of).collect()
+}
+
+/// **Whether the field `name` is a change** over the notes `marked`.
+pub(crate) fn is_change(
+    sequence: &EventSequence,
+    domain: &YDomain,
+    axis: &Axis,
+    editing: &Editing,
+    marked: &[u64],
+    relative: bool,
+    name: &str,
+) -> bool {
+    let notes = drawn(sequence, domain, axis, editing);
+    let place = FIELDS.iter().position(|f| f.name == name);
+    let read = readings(&notes, marked, relative);
+    matches!((place, read), (Some(i), Some((read, _))) if read[i] == Reading::Change)
 }
 
 /// **The ids of the events the rows `rows` show**, as the list numbers them.
@@ -365,11 +440,26 @@ pub fn ids_of_rows(sequence: &EventSequence, rows: &[usize]) -> Vec<u64> {
         .collect()
 }
 
-/// **The roll's report with the field `name` set to `value`, as its field
-/// shows it ([`worths`]), on every note of `marked`**: the `notes` sextuples the roll's reading takes, every other
-/// note as it is drawn. `None` for a name that is no field, or nothing
-/// marked that the roll draws.
+/// What the field `name` can give a note.
+fn limits(name: &str) -> (f64, f64) {
+    match name {
+        "at" => (0.0, f64::INFINITY),
+        "length" => (1e-6, f64::INFINITY),
+        _ => FIELDS
+            .iter()
+            .find(|f| f.name == name)
+            .map_or((f64::NEG_INFINITY, f64::INFINITY), |f| (f.min, f.max)),
+    }
+}
+
+/// **The roll's report with the field `name` at `value`, as its field shows it
+/// ([`worths`]), over every note of `marked`**: the `notes` sextuples the
+/// roll's reading takes, every other note as it is drawn. With `moved`, how
+/// far the field had moved them, it is a change, and they go together
+/// ([`fields::written`]); what the change is then is answered beside it.
+/// `None` for a name that is no field, or nothing marked that the roll draws.
 #[must_use]
+#[allow(clippy::too_many_arguments)] // what the roll draws, and the field
 pub fn report(
     sequence: &EventSequence,
     domain: &YDomain,
@@ -378,38 +468,70 @@ pub fn report(
     marked: &[u64],
     name: &str,
     value: f64,
-) -> Option<Vec<Value>> {
+    moved: Option<f64>,
+) -> Option<(Vec<Value>, Option<f64>)> {
     let notes = drawn(sequence, domain, axis, editing);
-    let first = notes.iter().find(|n| marked.contains(&n.id))?.values[0];
-    // a time in beats: a length's are those it has from the first note's
-    // start, which every note then takes
-    let value = match name {
-        "at" => axis.beat(value.max(0.0) * axis.rate),
-        "length" => axis.beat((axis.map.secs_at(first) + value) * axis.rate) - first,
-        _ => value,
+    let place = FIELDS.iter().position(|f| f.name == name)?;
+    let (min, max) = limits(name);
+    let held = || notes.iter().filter(|n| marked.contains(&n.id));
+    let first = held().next()?.values;
+    let things: Vec<Own> = held()
+        .map(|n| Own {
+            value: n.values[place],
+            min,
+            max,
+        })
+        .collect();
+    let beat = |secs: f64| axis.beat(secs * axis.rate);
+    let (values, moved) = match (FIELDS[place].time, moved) {
+        // a time moved: the first note's edge goes so many seconds from where
+        // it was, and every note as many beats as it
+        (true, Some(before)) => {
+            let edge = edge(name, first);
+            let from = axis.map.secs_at(edge) - before;
+            let asked = beat(from + value) - edge;
+            let (values, by) = fields::written(&things, Some(0.0), asked);
+            let by = by.unwrap_or(asked);
+            let now = if by == asked {
+                value
+            } else {
+                axis.map.secs_at(edge + by) - from
+            };
+            (values, Some(now))
+        }
+        // a time in beats: a length's are those it has from the first note's
+        // start, which every note then takes
+        (true, None) => {
+            let to = match name {
+                "length" => beat(axis.map.secs_at(first[0]) + value) - first[0],
+                _ => beat(value),
+            };
+            fields::written(&things, None, to)
+        }
+        (false, moved) => fields::written(&things, moved, value),
     };
+    let mut values = values.into_iter();
     let mut out = Vec::new();
-    for note in notes {
+    for note in &notes {
         let mut q = note.report;
         if marked.contains(&note.id) {
-            let at = note.values[0];
+            let to = values.next()?;
+            let [at, length, ..] = note.values;
             match name {
                 "at" => {
-                    let start = axis.units(value);
-                    let end = axis.units(value + note.values[1]);
-                    q[1] = start;
-                    q[2] = end - start;
+                    q[1] = axis.units(to);
+                    q[2] = axis.units(to + length) - q[1];
                 }
-                "length" => q[2] = axis.units(at + value.max(1e-6)) - q[1],
-                "pitch" => q[3] = value,
-                "velocity" => q[4] = value.round().clamp(1.0, 127.0),
-                "channel" => q[5] = (value.round() - 1.0).clamp(0.0, 15.0),
+                "length" => q[2] = axis.units(at + to) - q[1],
+                "pitch" => q[3] = to,
+                "velocity" => q[4] = to.round(),
+                "channel" => q[5] = to.round() - 1.0,
                 _ => return None,
             }
         }
         out.extend(q.map(|v| json!(v)));
     }
-    Some(out)
+    Some((out, moved))
 }
 
 #[cfg(test)]
@@ -433,23 +555,38 @@ mod tests {
             .collect()
     }
 
+    /// The inspector `relative` or not, its fields having moved nothing.
+    fn way(relative: bool) -> Way<'static> {
+        let moved = &|_: &str| 0.0;
+        Way { relative, moved }
+    }
+
     #[test]
-    fn the_inspector_shows_what_the_selection_shares_and_says_what_varies() {
+    fn the_inspector_shows_what_the_selection_shares_and_a_change_of_what_it_does_not() {
         let s = sequence();
         let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
         let axis = Axis::constant(100.0);
         let domain = YDomain::midi();
         let editing = Editing::default();
         let shows = |_: &str| json!({"param": 9});
-        let shown = corrections(&s, &domain, &axis, &editing, &ids[..2], &numbered(), &shows);
-        let worth = worths(&s, &domain, &axis, &editing, &ids[..2]);
+        let (marked, ids) = (&ids[..2], numbered());
+        let on = way(true);
+        let shown = corrections(&s, &domain, &axis, &editing, marked, &ids, &shows, &on);
+        let worth = worths(&s, &domain, &axis, &editing, marked, &on);
         let field = |i: i64| shown.iter().find(|c| c.widget == i).unwrap().props.clone();
         assert_eq!(worth[1], ("length", 1.0), "both last a beat");
         assert!(field(101).get("value").is_none(), "its parameter says it");
         assert_eq!(field(101)["label"], json!("Length"));
-        assert_eq!(field(102)["label"], json!("Pitch (varies)"));
-        assert_eq!(worth[2], ("pitch", 60.0), "the first's");
-        let list = field(105);
+        assert_eq!(field(101)["change"], json!(0));
+        assert_eq!(field(102)["label"], json!("Pitch"));
+        assert_eq!(field(102)["change"], json!(1), "they differ");
+        assert_eq!(worth[2], ("pitch", 0.0), "never the first's");
+        let off = way(false);
+        let shown = corrections(&s, &domain, &axis, &editing, marked, &ids, &shows, &off);
+        let field = |i: i64| shown.iter().find(|c| c.widget == i).unwrap().props.clone();
+        assert_eq!(field(102)["mixed"], json!(1), "none to show");
+        assert_eq!(field(101)["mixed"], json!(0));
+        let list = field(106);
         assert_eq!(list["rows"].as_array().unwrap().len(), 3);
         assert_eq!(list["rows"][0][0], json!("1:1.00"));
         assert_eq!(list["rows"][2][1], json!("marker"));
@@ -469,8 +606,10 @@ mod tests {
             &ids[..1],
             "velocity",
             100.0,
+            None,
         )
-        .unwrap();
+        .unwrap()
+        .0;
         assert_eq!(values.len(), 12);
         assert_eq!(values[4], json!(100.0));
         assert_eq!(values[10], json!(90.0), "the other note as it is");
@@ -482,7 +621,8 @@ mod tests {
                 &Editing::default(),
                 &[],
                 "pitch",
-                1.0
+                1.0,
+                None
             )
             .is_none()
         );
@@ -500,18 +640,53 @@ mod tests {
         let s = sequence();
         let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
         let (domain, editing) = (YDomain::midi(), Editing::default());
-        let worth = worths(&s, &domain, &axis, &editing, &ids[1..2]);
+        let on = way(true);
+        let worth = worths(&s, &domain, &axis, &editing, &ids[1..2], &on);
         assert_eq!(worth[..2], [("at", 1.0), ("length", 0.5)]);
         let shows = |_: &str| Value::Null;
         let marked = &ids[..2];
-        let shown = corrections(&s, &domain, &axis, &editing, marked, &numbered(), &shows);
+        let numbers = numbered();
+        let shown = corrections(&s, &domain, &axis, &editing, marked, &numbers, &shows, &on);
         let length = &shown.iter().find(|c| c.widget == 101).unwrap().props;
-        assert_eq!(length["label"], "Length", "a beat each");
+        assert_eq!(length["change"], 0, "a beat each");
         assert_eq!(length["start"], 0.0);
         // a second and a half from the first note is two beats of it
-        let said = report(&s, &domain, &axis, &editing, marked, "length", 1.5).unwrap();
-        assert_eq!((&said[2], &said[8]), (&json!(150.0), &json!(100.0)));
-        let said = report(&s, &domain, &axis, &editing, &ids[..1], "at", 1.5).unwrap();
-        assert_eq!((&said[1], &said[2]), (&json!(150.0), &json!(50.0)));
+        let said = |marked: &[u64], name: &str, value: f64, moved| {
+            report(&s, &domain, &axis, &editing, marked, name, value, moved).unwrap()
+        };
+        let (length, _) = said(marked, "length", 1.5, None);
+        assert_eq!((&length[2], &length[8]), (&json!(150.0), &json!(100.0)));
+        let (at, _) = said(&ids[..1], "at", 1.5, None);
+        assert_eq!((&at[1], &at[2]), (&json!(150.0), &json!(50.0)));
+        // a second later is a beat later of the first, and of the other
+        let (at, moved) = said(marked, "at", 1.0, Some(0.0));
+        assert_eq!((&at[1], &at[7]), (&json!(100.0), &json!(150.0)));
+        assert_eq!(moved, Some(1.0));
+        // and none goes before the first beat
+        let (at, moved) = said(marked, "at", -3.0, Some(0.0));
+        assert_eq!((&at[1], &at[7]), (&json!(0.0), &json!(100.0)));
+        assert_eq!(moved, Some(0.0));
+    }
+
+    /// **Notes that differ are moved together**, and stop together.
+    #[test]
+    fn a_change_moves_every_note_by_the_same() {
+        let s = sequence();
+        let ids: Vec<u64> = s.events.iter().map(|e| e.id).collect();
+        let axis = Axis::constant(100.0);
+        let (domain, editing) = (YDomain::midi(), Editing::default());
+        let said = |name: &str, value: f64| {
+            let marked = &ids[..2];
+            let moved = Some(0.0);
+            report(&s, &domain, &axis, &editing, marked, name, value, moved).unwrap()
+        };
+        let (up, moved) = said("pitch", 1.0);
+        assert_eq!(
+            (&up[3], &up[9], moved),
+            (&json!(61.0), &json!(65.0), Some(1.0))
+        );
+        let (loud, moved) = said("velocity", 60.0);
+        assert_eq!((&loud[4], &loud[10]), (&json!(117.0), &json!(127.0)));
+        assert_eq!(moved, Some(37.0), "as far as the loudest goes");
     }
 }

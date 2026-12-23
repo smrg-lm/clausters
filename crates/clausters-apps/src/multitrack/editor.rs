@@ -679,9 +679,9 @@ pub struct MultitrackEditor {
     /// **The boxes this window copied last**, as the clipboard holds them:
     /// what paste attributes reads.
     copied: Option<String>,
-    /// Whether a value typed in the inspector moves each box by what the
-    /// shown value moved, rather than setting it: on unless the inspector's
-    /// switch turned it off, as the field edits several things.
+    /// Whether the inspector's fields move the boxes held together where they
+    /// differ, rather than setting one value on each: on unless its switch
+    /// turned it off.
     relative: bool,
     /// The sources chosen in that list, which the inspector shows the
     /// first of.
