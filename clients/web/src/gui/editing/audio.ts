@@ -708,7 +708,7 @@ export class AudioEditor extends HostedEditor {
         return [...((await this.coreCall("envelope")).points as number[])];
     }
 
-    /** Set gain quads as one undoable edit. Times must increase. */
+    /** Set gain quads as one undoable edit. Times never decrease; two points at one time are a jump. */
     setEnvelope(points: Iterable<number>): Promise<boolean> {
         return this.editAct("setautomation", { points: [...points].map(Number) });
     }

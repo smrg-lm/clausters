@@ -4104,18 +4104,6 @@ finished work, where a pending item reads as done.
   handed typed where the engine is in the same process. Neither is felt until
   a sequence is thousands of notes long.
 
-- ⬜ **A gain curve refuses two points at one time** *(2026-12-23, exploring
-  the applications without a screen)*. A point dragged past its neighbor stops
-  at it and, let go, jumps back with "envelope times must increase and shapes
-  must be 0 through 8". Steps (scene `audio`, with the gain envelope shown):
-  `click 350 150 ctrl`, `drag 350 150 611 150`. Cause: the host holds the
-  point at its neighbor's own time
-  (`crates/clausters-gui/src/host/structures/points.rs:175`) and
-  `src/audio/editor/envelope.rs:281` refuses equal times. A programming error,
-  two rules for one curve; the host draws equal times as a jump, so accepting
-  them is the one that agrees with the picture. Missing test:
-  `src/audio/editor/tests.rs`, a curve with two points at one time is taken.
-
 - ⬜ **Paste is offered with nothing to paste** *(2026-12-23, exploring the
   applications without a screen)*. In a multitrack just opened, with an empty
   clipboard, Edit > Paste is enabled, where `docs/app-behavior.md` disables

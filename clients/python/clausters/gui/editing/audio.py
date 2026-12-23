@@ -576,7 +576,8 @@ class AudioEditor(HostedEditor):
         return list(self._call("envelope")["points"])
 
     def set_envelope(self, points) -> bool:
-        """Set gain quads as one undoable edit. Times must increase."""
+        """Set gain quads as one undoable edit. Times never decrease; two points
+        at one time are a jump."""
         return self._edit("setautomation", points=[float(p) for p in points])
 
     def show_envelope(self) -> None:

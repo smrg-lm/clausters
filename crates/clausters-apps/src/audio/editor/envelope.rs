@@ -284,13 +284,13 @@ impl AudioEditor {
             .as_chunks::<4>()
             .0
             .windows(2)
-            .any(|p| p[0][0] >= p[1][0])
+            .any(|p| p[0][0] > p[1][0])
             || flat.as_chunks::<4>().0.iter().any(|p| {
                 p[2].fract() != 0.0 || !(0.0..=8.0).contains(&p[2]) || !(p[3] as f32).is_finite()
             })
         {
             return (
-                Some("envelope times must increase and shapes must be 0 through 8".into()),
+                Some("envelope times must not decrease and shapes must be 0 through 8".into()),
                 self.envelope_corrections(),
             );
         }
@@ -469,6 +469,28 @@ mod tests {
             serde_json::to_value(out.answer.unwrap()).unwrap()["corrections"][0]["widget"],
             12
         );
+    }
+
+    /// **Two points at one time are a jump**, which is where a point dragged
+    /// past its neighbor stops: the curve takes them, and one before the
+    /// point it follows is refused still.
+    #[test]
+    fn two_points_at_one_time_are_a_jump() {
+        let mut e = editor();
+        let jump = [
+            0.0, 1.0, 1.0, 0.0, 0.5, 1.0, 1.0, 0.0, 0.5, 0.25, 1.0, 0.0, 1.0, 0.25, 1.0, 0.0,
+        ];
+        let mut out = Outcome::default();
+        assert_eq!(e.set_envelope(&jump, &mut out).0, None);
+        assert!(out.changed);
+        assert_eq!(e.envelope_quads(false), jump);
+        let mut back = jump;
+        back[8] = 0.4;
+        let mut out = Outcome::default();
+        let (why, _) = e.set_envelope(&back, &mut out);
+        assert!(why.unwrap().contains("must not decrease"));
+        assert!(!out.changed);
+        assert_eq!(e.envelope_quads(false), jump);
     }
 
     #[test]
