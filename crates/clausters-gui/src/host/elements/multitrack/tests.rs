@@ -2069,6 +2069,7 @@ fn a_block_moves_as_one_and_an_unselected_grab_moves_alone() {
     mt.release(over, true, &input(&m, rect, len));
     assert_eq!(mt.clips[0].place.offset, 100.0);
     assert_eq!(mt.clips[1].place.offset, 500.0, "it stayed where it was");
+    assert_eq!(mt.selected, [0], "the box grabbed is the one held");
 }
 
 /// **A control on a header reports its own value** and neither the tracks nor

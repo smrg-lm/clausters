@@ -1555,17 +1555,6 @@ finished work, where a pending item reads as done.
   setting is kept; what an edit of a rhythm does to the beams already written
   there; and how a sequence says that a note was left loose by hand, so that
   the page made from it again does not group it.
-- ⬜ **A box dragged without being selected leaves another one selected** *(2026-12-23, exploring the overview without a screen)*.
-  The box moves, the one selected before keeps its frame, and the next command
-  (Duplicate, Delete) acts on that one. Steps (scene `multitrack_long`):
-  `drag 997 100 200 100`, `click 370 240`, `drag 285 430 700 430`,
-  `key Delete`: "glide" moved and "pink" is deleted. Cause: `released`
-  (`src/host/elements/multitrack/hand.rs`, about 987) sets `selected` only for
-  a press that moved nothing. A programming error: the roll selects the note it
-  grabs. Missing test: `a_block_moves_as_one_and_an_unselected_grab_moves_alone`
-  (`src/host/elements/multitrack/tests.rs`) also reads that the box grabbed is
-  the one selected.
-
 - ⬜ **Compact Tracks does not fit every track in the window** *(2026-12-23, exploring the overview without a screen)*. The manual
   (`crates/clausters-editor/docs/multitrack.md`) says the tracks end "all small
   enough to fit the window"; with nine tracks and three curves in a window 560

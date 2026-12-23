@@ -653,8 +653,8 @@ impl Multitrack {
         // it**: every box in the rectangle the selection and this one span,
         // across tracks, as a two-dimensional list takes a range -- the
         // keys a roll's notes are selected with too. A plain click selects
-        // it alone, and that is decided on release (see
-        // [`Element::release`]): a press is not yet a gesture. Ctrl on an
+        // it alone, and of one selected with others that is decided on
+        // release (see [`Element::release`]): a press is not yet a gesture. Ctrl on an
         // edge is a stretch, below.
         if input.mods.shift || (input.mods.ctrl && part == Part::Body) {
             self.select_with(clip, input.mods.shift);
@@ -673,8 +673,11 @@ impl Multitrack {
             _ => vec![clip],
         };
         self.hold.take(&self.clips, &held);
-        if part != Part::Body && !self.selected.contains(&clip) {
-            self.selected.clear();
+        // the box a hand grabs is the one it holds, so what it does next is
+        // to that one; one of a block that is selected keeps the block
+        if !self.selected.contains(&clip) {
+            self.selected = vec![clip];
+            self.let_go_tracks();
         }
         self.grab = Some(Grab {
             part,
@@ -967,7 +970,8 @@ impl Multitrack {
     /// split it, delete it). Ctrl and Shift are the additive ones, and they
     /// answered at the press.
     ///
-    /// It is decided at the release because a press is not yet a gesture: the
+    /// A box that was not selected is already so since the press; what is left
+    /// for the release is one of a block, because a press is not yet a gesture: the
     /// same movement is a click or a drag depending on what happens next, and
     /// collapsing the selection at the press would let go of a block the hand
     /// was about to move.

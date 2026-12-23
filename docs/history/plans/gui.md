@@ -14542,3 +14542,17 @@ module of its own.
   another one carries none of the view (`widget/reconcile.rs`, `forget_axes`);
   the width of the headers, which is the window's, stays
   (`Element::carry_window`).
+
+- ✅ **A box dragged without being selected leaves another one selected** *(2026-12-23, exploring the overview without a screen)*.
+  The box moves, the one selected before keeps its frame, and the next command
+  (Duplicate, Delete) acts on that one. Steps (scene `multitrack_long`):
+  `drag 997 100 200 100`, `click 370 240`, `drag 285 430 700 430`,
+  `key Delete`: "glide" moved and "pink" is deleted. Cause: `released`
+  (`src/host/elements/multitrack/hand.rs`, about 987) sets `selected` only for
+  a press that moved nothing. A programming error: the roll selects the note it
+  grabs. Missing test: `a_block_moves_as_one_and_an_unselected_grab_moves_alone`
+  (`src/host/elements/multitrack/tests.rs`) also reads that the box grabbed is
+  the one selected.
+  **Fixed 2026-12-23:** the press on a box that is not selected selects it
+  (`press_under`), as the roll's does; one of a block that is selected keeps
+  the block, and a click on it is still decided at the release.

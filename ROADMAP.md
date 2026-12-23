@@ -115,8 +115,6 @@ result, what blocks a task, what misleads, what is only seen.
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A scrolled view whose edge falls inside a pixel keeps a row of the
   picture before** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **A box dragged without being selected leaves another one selected**
-  *(`crates/clausters-gui/PLAN.md`)*.
 - ⬜ **A copy made by Duplicate is held by the application and not by its
   window** *(`crates/clausters-apps/PLAN.md`)*, with **After a split the
   application holds only the first half** *(the same)*, which shares its root.
