@@ -65,6 +65,10 @@ pub struct Window<'a> {
     pub widget: i32,
     /// The axis container id, when composed as a pane.
     pub pane: Option<i32>,
+    /// **Where the position cursor stands**, a frame of the take: the
+    /// editor's, stated with every window so that one drawn again leaves it
+    /// where the hand put it.
+    pub cursor: u64,
     /// The transport-position anchor; negative hides the play cursor.
     pub playhead_at: f64,
     /// The body currently in hand.
@@ -156,7 +160,7 @@ pub fn window(w: &Window<'_>) -> Value {
         sample_rate: w.rate,
         // The application decides whether this file reads the transport.
         // Rebuilding a view must not re-enable another file's play cursor.
-        cursor: Some(0.0),
+        cursor: Some(w.cursor as f64),
         playhead_at: Some(w.playhead_at),
         ..Waveform::default()
     });
@@ -449,6 +453,7 @@ mod tests {
             rate: 48_000.0,
             widget: 9,
             pane: None,
+            cursor: 0,
             playhead_at: 0.0,
             layer: "take",
             title: "take",
@@ -482,6 +487,7 @@ mod tests {
             rate: 48_000.0,
             widget: 9,
             pane: Some(8),
+            cursor: 0,
             playhead_at: 0.0,
             layer: "take",
             title: "take",

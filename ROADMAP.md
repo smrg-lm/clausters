@@ -112,8 +112,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 "Found by use". The gravest first: what loses the way back or gives a wrong
 result, what blocks a task, what misleads, what is only seen.
 
-- ⬜ **Another view of a take puts its position cursor at 0, and a paste lands
-  there** *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **Undo and redo leave a file's markers on screen, and a save can write an
   undone one** *(`crates/clausters-apps/PLAN.md`)*.
 - ⬜ **A click on a whole sample selects it, and Delete removes it**

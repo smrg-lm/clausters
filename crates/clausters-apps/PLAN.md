@@ -4151,20 +4151,6 @@ finished work, where a pending item reads as done.
   `src/audio/editor/tests.rs`, the ruler's `props` state the markers held; and
   in the host, add, undo and add leave one marker.
 
-- ⬜ **Another view of a take puts its position cursor at 0, and a paste lands
-  there** *(2026-12-23, exploring the applications without a screen)*. Showing
-  both views or a panel, or choosing another unit of the ruler, draws the white cursor at the start while play goes
-  on from where it was, and a paste goes in at 0. Steps (scene `audio`):
-  `drag 610 200 710 200`, `key c ctrl`, `click 500 200`, `key b`, `wait 2`,
-  `key v ctrl`. Cause: `src/samples.rs:159` always composes the window with
-  the cursor at 0, and a definition sent again keeps the zoom and the
-  selection but takes the cursor from it
-  (`crates/clausters-gui/src/host/concerns/timeline.rs`, about 996). A
-  programming error, against `docs/app-behavior.md` ("What the hand holds
-  outlives a window composed again"). Missing tests: `concerns/timeline.rs`, a
-  definition sent again keeps the cursor; and a paste after the view changes
-  lands at it.
-
 - ⬜ **Ctrl+D twice puts the second copy under the first** *(2026-12-23,
   exploring the applications without a screen)*. The original stays selected,
   so the second copy lands exactly on the first and only shows when one is

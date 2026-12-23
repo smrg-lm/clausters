@@ -1843,6 +1843,7 @@ impl AudioEditor {
             rate: self.file.rate,
             widget,
             pane: self.window_state.pane,
+            cursor: self.file.presentation.cursor,
             playhead_at: self.playhead_anchor(),
             layer: &self.file.presentation.edit_layer,
             title: &self.window_state.title,
@@ -2419,6 +2420,34 @@ mod layer_tests {
             "samples"
         );
         assert_eq!(column[0]["axes"]["x"]["unit"], "samples");
+    }
+
+    /// **A window drawn again leaves the position cursor where it stands**:
+    /// another arrangement of the views states the editor's, where a paste
+    /// lands, and not the start of the take.
+    #[test]
+    fn a_window_drawn_again_states_the_position_cursor() {
+        let mut editor = new_json(
+            r#"{"path":"/in/take1.wav","workspace":"/work","frames":1000,"rate":1000,"window":90}"#,
+        )
+        .unwrap();
+        let cursor = |editor: &mut AudioEditor| {
+            let tree = call(
+                editor,
+                json!({"verb":"window","widget":17,"pane":18,"lane":19,"ruler":21}),
+            );
+            let mut open = vec![&tree];
+            while let Some(node) = open.pop() {
+                if node["id"] == 18 {
+                    return node["axes"]["x"]["cursor"].clone();
+                }
+                open.extend(node["children"].as_array().into_iter().flatten());
+            }
+            panic!("the window draws no take");
+        };
+        assert_eq!(cursor(&mut editor), 0.0, "a take opens at its start");
+        call(&mut editor, json!({"verb":"locate","at":0.4}));
+        assert_eq!(cursor(&mut editor), 400.0);
     }
 
     /// **A take's views follow the playing cursor as the window chooses**:

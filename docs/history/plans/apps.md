@@ -7143,3 +7143,22 @@ spectrogram's settings or a roll's display were remade in each window.
   **Fixed 2026-12-23:** `ScoreEditor::written_back` answers no entry where the
   sequence is the same after the edit, as the roll does. The page keeps what it
   shows until its sequence changes.
+
+- ✅ **Another view of a take puts its position cursor at 0, and a paste lands
+  there** *(2026-12-23, exploring the applications without a screen)*. Showing
+  both views or a panel, or choosing another unit of the ruler, draws the white cursor at the start while play goes
+  on from where it was, and a paste goes in at 0. Steps (scene `audio`):
+  `drag 610 200 710 200`, `key c ctrl`, `click 500 200`, `key b`, `wait 2`,
+  `key v ctrl`. Cause: `src/samples.rs:159` always composes the window with
+  the cursor at 0, and a definition sent again keeps the zoom and the
+  selection but takes the cursor from it
+  (`crates/clausters-gui/src/host/concerns/timeline.rs`, about 996). A
+  programming error, against `docs/app-behavior.md` ("What the hand holds
+  outlives a window composed again"). Missing tests: `concerns/timeline.rs`, a
+  definition sent again keeps the cursor; and a paste after the view changes
+  lands at it.
+  **Fixed 2026-12-23:** the window states the editor's own position cursor
+  (`samples::Window::cursor`), as the multitrack's does and as
+  `docs/app-behavior.md` asks of an owner; the host's rule, that a definition
+  says where the cursor is, is unchanged. Tested in `src/audio/editor.rs`, a
+  window drawn again states it.
