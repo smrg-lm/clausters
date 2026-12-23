@@ -14108,3 +14108,25 @@ module of its own.
   capture counted them as owed all the same. What a draw had no room for is
   no longer waited on (`Front::awaits_picture`, the native front's and the
   page's): it stays owed for the draw that shows it.
+
+- ✅ **A press near the edge of the view scrolls it and moves what it is on**
+  *(2026-12-23, exploring the applications without a screen)*. A press within
+  28 pixels inside the edge scrolls at once, with the hand still, and the drag
+  step that comes with the scroll is an edit. A click on a note of a roll
+  moves it a quarter of a beat (scene `notes`: `window 1049576`,
+  `click 985 183`), and more the longer it is held; a click on a box moves it
+  half a beat (scene `multitrack`: `key r`, `click 980 505`); and after Zoom
+  to Fit the last box's fade and end, which that zoom puts there, run away
+  from the hand that takes them (`key r`, `drag 998 142 950 142` with the last
+  box ending at the edge). Cause: `edge_direction`
+  (`src/host/gestures/mod.rs:526`) asks only where the pointer is, and `tick`
+  (`src/host/gestures/drag.rs:34`) pans and applies a step. A design error:
+  the manual says "dragged past the edge", and `docs/decisions/gui.md` "held
+  against the edge". Missing tests: `src/host/gestures/tests/roll.rs` and
+  `multitrack.rs`, a press inside the margin, a tick and a release report
+  nothing and leave the view, a drag inward too, and a drag held outward still
+  scrolls.
+  **Fixed 2026-12-23:** a drag scrolls the view only past where it was pressed
+  and in that direction (`Drag::Element` keeps the stretch of the press that is
+  still a click), so a hand that clicks, holds or draws inward inside the
+  margin leaves the view alone.

@@ -409,3 +409,56 @@ fn a_track_s_name_is_typed_as_a_field_is() {
         ]]
     );
 }
+
+/// **A box pressed near the edge of the view stays where it is**, clicked,
+/// held or drawn inward, and the view with it: what ends at the edge, where a
+/// zoom to fit puts the last box, is taken like any other.
+#[test]
+fn a_box_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
+    let mut host = host_from(
+        r#"{"type":"window","status":0,"margin":0,"layout":"col","children":[
+            {"id":70,"type":"multitrack","link":"a","ruler":"samples",
+             "sample_rate":48000,
+             "tracks":["one", "", 120, 1],
+             "clips":["a","one",6000,4000,0,"",-1]}]}"#,
+    );
+    host.sync_track_totals();
+    host.set_timeline_view(70, Some(0.0), Some(10_000.0));
+    let ctx = GestureCtx::new(1, 800, 400);
+    let rect = placed_rect(&host, &ctx, 70);
+    let y = f64::from(rect.y) + 80.0;
+    let body = {
+        let h = interact::hit(&host, 1, 800, 400, 400.0, y, &|_, _| 1).unwrap();
+        interact::time_of(&h.chain).unwrap().1.body
+    };
+    let right = f64::from(body.x + body.w);
+    let view = |host: &Host| {
+        let key = host.timeline_key(70).unwrap();
+        host.timelines().state(key).unwrap().nav.start
+    };
+    let mut g = Gestures::default();
+    let at = right - 20.0;
+    for to in [at, at - 5.0, at - 60.0] {
+        g.press(&mut host, &ctx, at, y);
+        assert!(
+            matches!(g.drag, Some(Drag::Element { edge: Some(_), .. })),
+            "the box took the press"
+        );
+        if to != at {
+            g.drag_to(&mut host, &ctx, to, y);
+        }
+        let held = g.tick(&mut host, &ctx, to, y, 0.5);
+        assert!(!g.edge_scrolling(to) && held.is_empty(), "{to}: {held:?}");
+        assert_eq!(view(&host), 0.0, "{to}");
+        let let_go = g.release(&mut host, &ctx, to, y);
+        assert_eq!(has_emit_tag(&let_go, 70, "clips"), to != at, "{let_go:?}");
+        g.press(&mut host, &ctx, to, y);
+        g.drag_to(&mut host, &ctx, at, y);
+        g.release(&mut host, &ctx, at, y);
+    }
+    g.press(&mut host, &ctx, at, y);
+    g.drag_to(&mut host, &ctx, right - 2.0, y);
+    assert!(g.edge_scrolling(right - 2.0));
+    g.tick(&mut host, &ctx, right - 2.0, y, 0.5);
+    assert!(view(&host) > 0.0, "carried out, the view goes with it");
+}

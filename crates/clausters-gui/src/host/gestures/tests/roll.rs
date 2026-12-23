@@ -252,3 +252,58 @@ fn a_window_with_a_standalone_curve_redraws_on_hover() {
     );
     assert!(!quiet.window_def(1).unwrap().has_hover_readout());
 }
+
+/// **A press near the edge of the view is a press.** A note clicked, held or
+/// drawn inward inside the margin stays where it is and so does the view;
+/// carried outward, the drag scrolls and takes the note along.
+#[test]
+fn a_note_pressed_near_the_edge_does_not_scroll_until_it_is_carried_out() {
+    let rolled = || {
+        let mut host = host_from(
+            r#"{"type":"window","margin":0,"children":[
+                {"id":90,"type":"notes","min":48.0,"max":72.0,"snap":0,
+                 "notes":[5000.0,1000.0,60.0,100,0]}]}"#,
+        );
+        host.set_timeline_total(90, 20_000);
+        host.set_timeline_view(90, Some(0.0), Some(6000.0));
+        host
+    };
+    let mut host = rolled();
+    let ctx = GestureCtx::new(1, 800, 400);
+    let grid = {
+        let h = interact::hit(&host, 1, 800, 400, 400.0, 100.0, &|_, _| 1).unwrap();
+        interact::time_of(&h.chain).unwrap().1.body
+    };
+    let right = f64::from(grid.x + grid.w);
+    let y = f64::from(grid.y) + f64::from(grid.h) * (72.0 - 60.0) / 24.0;
+    let view = |host: &Host| {
+        let key = host.timeline_key(90).unwrap();
+        host.timelines().state(key).unwrap().nav.start
+    };
+    for to in [right - 20.0, right - 24.0, right - 80.0] {
+        let (mut host, mut g) = (rolled(), Gestures::default());
+        g.press(&mut host, &ctx, right - 20.0, y);
+        assert!(
+            matches!(g.drag, Some(Drag::Element { edge: Some(_), .. })),
+            "the note took the press"
+        );
+        if to != right - 20.0 {
+            g.drag_to(&mut host, &ctx, to, y);
+        }
+        let held = g.tick(&mut host, &ctx, to, y, 0.5);
+        assert!(!g.edge_scrolling(to) && held.is_empty(), "{to}: {held:?}");
+        assert_eq!(view(&host), 0.0, "{to}");
+        let let_go = g.release(&mut host, &ctx, to, y);
+        if to == right - 20.0
+            && let Some(args) = emitted_args(&let_go, 90)
+        {
+            assert_eq!(args[1], OscType::Double(5000.0), "a click: {args:?}");
+        }
+    }
+    let mut g = Gestures::default();
+    g.press(&mut host, &ctx, right - 20.0, y);
+    g.drag_to(&mut host, &ctx, right - 2.0, y);
+    assert!(g.edge_scrolling(right - 2.0));
+    g.tick(&mut host, &ctx, right - 2.0, y, 0.5);
+    assert!(view(&host) > 0.0, "carried out, the view goes with it");
+}

@@ -183,8 +183,14 @@ enum Drag {
     /// against, the axis it was placed on) -- plus whether it asked for the axis
     /// under it to keep scrolling while the cursor is held past an edge, which
     /// is the group's to pan and not the element's
-    /// ([`Take::edge_scroll`](super::widget::element::Take::edge_scroll)).
-    Element { at: element::At, edge: bool },
+    /// ([`Take::edge_scroll`](super::widget::element::Take::edge_scroll)):
+    /// `edge` is then the stretch of window pixels around the press that is
+    /// still a click, `[from, to]`, since only a hand that carried the press
+    /// outward holds it against an edge.
+    Element {
+        at: element::At,
+        edge: Option<[f64; 2]>,
+    },
     /// **A press on a name typed in place** ([`in_place`]): a drag selects
     /// in it.
     InPlace,
@@ -522,25 +528,31 @@ impl Gestures {
     /// Which way the drag at `cx` pulls the view: `-1` past the left edge, `+1`
     /// past the right, `0` when the cursor is clear of both margins (or no
     /// scrolling drag is in flight). The margin reaches *outside* the body too,
-    /// so a cursor pinned at the window's own edge keeps scrolling.
+    /// so a cursor pinned at the window's own edge keeps scrolling. **The hand
+    /// has to have carried the press that way**: what is pressed inside a
+    /// margin is clicked, held or drawn inward with the view standing still.
     ///
     /// The two drags that ask for it name their body differently -- a clip's is
     /// the lane's, an element's is its own rect past the group's gutter -- and
     /// the arithmetic after that is one.
     fn edge_direction(&self, cx: f64) -> f64 {
-        let (body_x, body_w) = match self.drag {
-            Some(Drag::Element { at, edge: true, .. }) => (
+        let (body_x, body_w, [from, to]) = match self.drag {
+            Some(Drag::Element {
+                at,
+                edge: Some(pressed),
+            }) => (
                 (at.rect.x + at.indent) as f64,
                 (at.rect.w - at.indent).max(0.0) as f64,
+                pressed,
             ),
             _ => return 0.0,
         };
         if body_w <= 2.0 * EDGE_MARGIN {
             return 0.0;
         }
-        if cx < body_x + EDGE_MARGIN {
+        if cx < from && cx < body_x + EDGE_MARGIN {
             -1.0
-        } else if cx > body_x + body_w - EDGE_MARGIN {
+        } else if cx > to && cx > body_x + body_w - EDGE_MARGIN {
             1.0
         } else {
             0.0

@@ -48,7 +48,7 @@ impl Gestures {
         // element mutates itself against the window it is left with, which is
         // the same mechanism the clip's arm below spells out by hand because a
         // clip is a container and keeps its own drag.
-        if let Some(Drag::Element { at, edge: true, .. }) = self.drag {
+        if let Some(Drag::Element { at, edge: Some(_) }) = self.drag {
             let Some((start, len, _)) = group_view(host, at.id) else {
                 return out;
             };

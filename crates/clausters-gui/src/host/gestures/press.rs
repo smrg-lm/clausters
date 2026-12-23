@@ -771,7 +771,10 @@ impl Gestures {
             host.parameters.hold(at.id);
             Drag::Element {
                 at,
-                edge: take.edge_scroll,
+                edge: take.edge_scroll.then(|| {
+                    let slop = f64::from(host.metrics_for(ctx.def_id).hit_slop);
+                    [cx - slop, cx + slop]
+                }),
             }
         });
         element::report(host, out, ctx, at.id, take.events);
