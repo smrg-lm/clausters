@@ -1200,7 +1200,7 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
          dock_fold: bool | None = None, dock_stay: bool | None = None,
          dock_tip: str | None = None, dock_icon: str | None = None,
          remember: str | None = None, kept: dict | None = None,
-         header: int | None = None,
+         document: int | None = None, header: int | None = None,
          closable: bool | None = None, modified: bool | None = None,
          progress: float | None = None, progress_label: str | None = None,
          split: bool | None = None, menu: list | None = None,
@@ -1355,6 +1355,12 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
     window's owner was told last, as it wrote it with the document. It is
     laid over those widgets as a set lays it, and is not told back.
 
+    ``document`` is **which document the window shows**, a number of the
+    owner's that changes when it opens another. A window defined again keeps
+    what a hand made of its views (the zoom, the scroll, the selection, the
+    height of a row); defined with another ``document`` it keeps none of it,
+    and what is the window's stays: its panels, its sections folded.
+
     ``header`` names the child whose **strip of tools is the window's
     header** -- a ``docs`` element's way back and find, a ``post`` with
     ``tools`` -- drawn in a band along the window's top rather than along
@@ -1438,6 +1444,8 @@ def view(*children, title: str | None = None, w: int | None = None, h: int | Non
         extra["remember"] = remember
     if kept is not None:
         extra["kept"] = kept
+    if document is not None:
+        extra["document"] = document
     if header is not None:
         extra["header"] = header
     if closable is not None:

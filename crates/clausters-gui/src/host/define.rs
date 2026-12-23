@@ -128,6 +128,14 @@ impl Host {
         // record: the reconcile below needs the wire's own word for the kind a
         // surviving id used to name.
         let was = self.registry.kinds();
+        // **Another document in the same window**: what a hand made of the
+        // view is the one's it showed.
+        let another = node.props.get("document").is_some_and(|now| {
+            self.registry
+                .get(id)
+                .and_then(|held| held.props.get("document"))
+                .is_some_and(|was| was != now)
+        });
         let outcome = self.registry.define(id, &node);
         // The acceptance criterion: log the parsed tree.
         diag::info!(
@@ -153,13 +161,18 @@ impl Host {
             }
             let held = self.window_defs.get(&id);
             let first = held.is_none();
-            match self.build_tree(id, &node, blobs, held, &was) {
+            match self.build_tree(id, &node, blobs, held, &was, another) {
                 Ok(tree) => {
                     self.window_defs.insert(id, tree);
                     self.join_params(id, id, references);
                     self.damage_whole(id);
                     // A list that was open hung off the tree that just went.
                     self.popups.remove(&id);
+                    if another {
+                        self.forget_axes(id);
+                        self.told_kept.remove(&id);
+                        self.handed_kept.remove(&id);
+                    }
                     self.tree_changed(id, true, effects);
                     // **a window defined the first time finds what its
                     // widgets were left as**; a redefinition keeps what
@@ -169,12 +182,13 @@ impl Host {
                     }
                     // and what its document kept, handed by its owner
                     // or, where its file has no room for it, by the project
-                    // (an application's window drawn over a file the first time)
+                    // (an application's window drawn over a file the first
+                    // time, or over another file)
                     #[allow(unused_mut)] // only an application's window is handed more
                     let mut handed = node.props.get("kept").cloned();
                     #[cfg(any(not(target_arch = "wasm32"), feature = "apps"))]
                     if handed.is_none()
-                        && first
+                        && (first || another)
                         && self.owns_audio(id)
                         && let Some(path) = node.props.get("dock_tip").and_then(|p| p.as_str())
                     {
@@ -213,7 +227,7 @@ impl Host {
             // all of that, because everything outside it is the same object it
             // was.
             let held = self.window_defs.get(&root).and_then(|tree| tree.find(id));
-            match self.build_tree(id, &node, blobs, held, &was) {
+            match self.build_tree(id, &node, blobs, held, &was, false) {
                 Ok(subtree) => {
                     self.damage_whole(root);
                     if let Some(tree) = self.window_defs.get_mut(&root)
@@ -290,7 +304,8 @@ impl Host {
     /// **A def says what to look like, not what to destroy.** The old tree is
     /// walked beside the new one and everything the host itself put on a
     /// widget that survived -- its window on the axis, its selection, its
-    /// layer -- is carried across, which is why a clip appearing in one lane
+    /// layer -- is carried across, unless the window shows `another`
+    /// document, which is why a clip appearing in one lane
     /// no longer takes the zoom of every other lane with it. Theme groups and
     /// per-widget accents resolve here -- at the mutation point, never per
     /// frame.
@@ -301,10 +316,11 @@ impl Host {
         blobs: &[Vec<u8>],
         held: Option<&Widget>,
         was: &HashMap<i32, String>,
+        another: bool,
     ) -> Result<Widget, String> {
         let mut tree = Widget::from_node(id, node, blobs).map_err(|e| e.to_string())?;
         if let Some(held) = held {
-            widget::reconcile::reconcile(held, &mut tree, node, id, was);
+            widget::reconcile::reconcile(held, &mut tree, node, id, was, another);
         }
         widget::resolve_style(&mut tree, &Arc::new(self.theme.clone()));
         Ok(tree)
@@ -368,7 +384,7 @@ impl Host {
         let Some(id) = node.id else {
             return false;
         };
-        match self.build_tree(id, node, &[], None, &HashMap::new()) {
+        match self.build_tree(id, node, &[], None, &HashMap::new(), false) {
             Ok(dialog) if self.registry.add(window, id, node) => {
                 let theme = Arc::new(self.theme.clone());
                 if let Some(tree) = self.window_def_mut(window) {

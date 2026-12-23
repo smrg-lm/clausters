@@ -60,6 +60,16 @@
 //! widget the host does not hold is a keep with nothing to keep -- reported, rather
 //! than drawn as an empty waveform nobody can explain.
 //!
+//! # Another document in the same window
+//!
+//! A window that opens another file keeps its widgets, and two documents
+//! number their contents alike. What a hand made of a view is the document's
+//! it was made on: where the window says it shows another one (its `document`
+//! prop), none of it is carried -- the window on the axis, the selection, the
+//! layers, an element's own view -- and what is the window's stays: its panels
+//! where the hand put them, its sections folded, the width of its headers
+//! ([`Element::carry_window`](super::element::Element::carry_window)).
+//!
 //! # And the def still wins where it says something
 //!
 //! Carrying the host's value *over* a value the def stated would take away the
@@ -79,6 +89,7 @@ use serde_json::{Map, Value};
 
 use super::super::guidef::GuiNode;
 use super::super::protocol::GUI_DEF;
+use super::kept::With;
 use super::parse::keeps_bulk;
 use super::{Widget, WidgetKind};
 
@@ -108,6 +119,8 @@ const HOST_OWNED: [&str; 8] = [
 pub struct Said<'a> {
     props: HashMap<i32, &'a Map<String, Value>>,
     kinds: HashMap<i32, &'a str>,
+    /// Whether the window shows another document than the one it held.
+    another: bool,
 }
 
 impl<'a> Said<'a> {
@@ -137,15 +150,20 @@ impl<'a> Said<'a> {
 /// `was` is the type each id was registered under **before** this def replaced
 /// it -- the registry's own record, read before it is overwritten, which is what
 /// makes "the same kind" a comparison of the wire's word with the wire's word.
-/// `fresh` is edited in place and is what the host then draws.
+/// `another` says the window now shows another document, whose view is its
+/// own. `fresh` is edited in place and is what the host then draws.
 pub fn reconcile(
     held: &Widget,
     fresh: &mut Widget,
     def: &GuiNode,
     root_id: i32,
     was: &HashMap<i32, String>,
+    another: bool,
 ) {
-    let said = Said::of(def, root_id);
+    let said = Said {
+        another,
+        ..Said::of(def, root_id)
+    };
     // Every widget the host holds, by id, so a match is by **identity** and not
     // by where the widget used to sit. That is the whole reason this is a
     // reconcile and not an addressing scheme: a clip dragged to another lane is
@@ -164,22 +182,26 @@ pub fn reconcile(
     // section's first fold; the sections and the strips of an application's
     // panels have no id, which is why the name is the match.
     let mut kept = HashMap::new();
-    kept_by_name(held, &mut kept);
+    kept_by_name(held, another, &mut kept);
     if !kept.is_empty() {
         lay_by_name(fresh, &kept);
     }
 }
 
-/// What each widget of `widget`'s tree that remembers keeps now, by its name.
-fn kept_by_name(widget: &Widget, into: &mut HashMap<String, Map<String, Value>>) {
-    if let Some(remember) = &widget.remember {
+/// What each widget of `widget`'s tree that remembers keeps now, by its name;
+/// where the window shows `another` document, not what is kept with the one
+/// it showed.
+fn kept_by_name(widget: &Widget, another: bool, into: &mut HashMap<String, Map<String, Value>>) {
+    if let Some(remember) = &widget.remember
+        && !(another && remember.with == With::Document)
+    {
         let state = widget.kept();
         if !state.is_empty() {
             into.insert(remember.name.clone(), state);
         }
     }
     for child in &widget.children {
-        kept_by_name(child, into);
+        kept_by_name(child, another, into);
     }
 }
 
@@ -228,7 +250,9 @@ fn carry<'a>(
         .and_then(|id| said.props.get(&id).copied())
         .unwrap_or(inherited);
 
-    if let (Some(was), Some(now)) = (held.kind.editor(), fresh.kind.editor_mut()) {
+    if !said.another
+        && let (Some(was), Some(now)) = (held.kind.editor(), fresh.kind.editor_mut())
+    {
         // The vertical window is a window over one quantity, so it is carried
         // by what it measures rather than by key ([`EditorProps::carry_y`]).
         now.carry_y(
@@ -254,7 +278,10 @@ fn carry<'a>(
     // rows, its scroll): the host's, like the window above, and stated by no
     // def, so a panel shown or hidden beside it changes none of it.
     if let (Some(before), Some(now)) = (held.kind.as_element(), fresh.kind.as_element_mut()) {
-        now.carry_view(before);
+        now.carry_window(before);
+        if !said.another {
+            now.carry_view(before);
+        }
     }
     // **The bulk, when the def asked for it.** Unlike everything above this is
     // not the host's state -- the samples are the client's, and the client is
@@ -287,7 +314,7 @@ fn carry<'a>(
     }
     // Nothing on the wire sets the mark a marquee left, so there is no "the def
     // said so" case for it: it is the host's, always.
-    fresh.selected = held.selected;
+    fresh.selected = held.selected && !said.another;
     // Nor where a popover stands, which the press that asked for it decided:
     // a popover defined again while it is up stays there.
     if let (WidgetKind::Panel { group: was, .. }, WidgetKind::Panel { group: now, .. }) =
@@ -318,10 +345,10 @@ fn carry<'a>(
     {
         now.carry(was.as_ref());
     }
-    if !says.contains_key("layer") {
+    if !said.another && !says.contains_key("layer") {
         fresh.layer = held.layer;
     }
-    if !says.contains_key("hidden") {
+    if !said.another && !says.contains_key("hidden") {
         fresh.visible = held.visible;
     }
 

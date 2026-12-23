@@ -2175,8 +2175,15 @@ pub trait Element: fmt::Debug {
     /// was before its owner composed the window again (a panel shown or
     /// hidden, a row added). The window on the axis and the selection are
     /// carried by the reconcile itself, through [`EditorProps`](super::EditorProps); this is for
-    /// what an element keeps of its own. Nothing, the default.
+    /// what an element keeps of its own. It is of the document it was made
+    /// on: a window that shows another one carries none of it. Nothing, the
+    /// default.
     fn carry_view(&mut self, _from: &dyn Element) {}
+
+    /// **What a hand made of it that is the window's, whatever document it
+    /// shows**, carried across every redefine: the width of a column. Nothing,
+    /// the default.
+    fn carry_window(&mut self, _from: &dyn Element) {}
 
     /// What this element reads from outside itself.
     fn needs(&self) -> Needs {

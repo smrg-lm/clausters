@@ -2273,6 +2273,13 @@ impl App {
             tree["dock_tip"] = json!(tip);
             window.told_title = Some((title, tip));
         }
+        // **which document it shows**: another one takes none of the view a
+        // hand made of the one before
+        if let Some(document) = self.editing.window_document(member)
+            && tree.is_object()
+        {
+            tree["document"] = json!(document);
+        }
         // **what its status bar says of what it holds**: the file's rate,
         // depth and format, the multitrack's rate and depth
         if let (Some(items), Some(window)) = (

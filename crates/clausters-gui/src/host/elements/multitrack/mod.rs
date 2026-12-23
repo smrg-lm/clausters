@@ -689,17 +689,15 @@ impl Element for Multitrack {
         Value::from(read.clamp(lo, hi))
     }
 
-    /// **The rows as tall as the reader left them, the headers as wide, and
-    /// the stack where it was scrolled**, across a window its owner composed again (a panel
-    /// shown or hidden, a strip added): both are this window's, and no
-    /// payload states them.
+    /// **The rows as tall as the reader left them and the stack where it was
+    /// scrolled**, across a window its owner composed again (a panel shown or
+    /// hidden, a strip added): no payload states them.
     fn carry_view(&mut self, from: &dyn Element) {
         let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Multitrack>()) else {
             return;
         };
         self.zoom.clone_from(&was.zoom);
         self.curve_zoom.clone_from(&was.curve_zoom);
-        self.header_px = was.header_px.or(self.header_px);
         self.zoom_rows();
         self.scroll = was.scroll;
         self.drawn_h.set(was.drawn_h.get());
@@ -712,6 +710,13 @@ impl Element for Multitrack {
             .fading
             .clone()
             .filter(|f| self.tracks.iter().any(|t| t.name == f.track));
+    }
+
+    /// The headers as wide as the reader left them.
+    fn carry_window(&mut self, from: &dyn Element) {
+        if let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Multitrack>()) {
+            self.header_px = was.header_px.or(self.header_px);
+        }
     }
 
     fn as_any(&self) -> Option<&dyn std::any::Any> {

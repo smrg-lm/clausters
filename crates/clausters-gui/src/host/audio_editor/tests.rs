@@ -3710,6 +3710,97 @@ fn the_space_bar_plays_after_a_press_on_the_transport_row() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+/// **Another file opened in the window is seen as it is**: what a hand made of
+/// the first one's view, its rows' heights and the part of its axis shown, is
+/// not the second's, whose tracks are numbered alike. A window composed again
+/// over the same file keeps both.
+#[test]
+fn another_multitrack_opened_in_the_window_takes_none_of_the_view() {
+    let (folder, path) = song_file("first-view");
+    let (other_folder, other) = song_file("second-view");
+    let mut host = host();
+    let def_id = host
+        .open_multitrack(Some(path.to_str().unwrap()), "song")
+        .expect("opened");
+    let open = json!({"do": {"verb": "open", "path": other.to_str().unwrap()}});
+    opens_as_new(&mut host, def_id, "inspector", open, &other);
+    host.close_audio(def_id);
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&other_folder);
+}
+
+/// The same on a roll.
+#[cfg(feature = "midi")]
+#[test]
+fn another_sequence_opened_in_the_window_takes_none_of_the_view() {
+    let message = |tick, bytes| clausters_midi::TimedMessage { tick, bytes };
+    let smf = clausters_midi::write_smf(
+        &[message(0, [0x90, 60, 100]), message(1920, [0x80, 60, 0])],
+        480,
+    );
+    let folder = std::env::temp_dir().join(format!("host-roll-view-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let [path, other] = ["one.mid", "two.mid"].map(|name| folder.join(name));
+    std::fs::write(&path, &smf).unwrap();
+    std::fs::write(&other, &smf).unwrap();
+    let mut host = host();
+    let def_id = host
+        .open_roll_file(path.to_str(), None, "roll")
+        .expect("opened");
+    let open = json!({"do": {"verb": "open_file", "path": other.to_str().unwrap()}});
+    opens_as_new(&mut host, def_id, "inspector", open, &other);
+    host.close_audio(def_id);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Zooms the view of window `def_id` by hand, has it composed again by verb
+/// `panel`, which keeps it, and asks it to `open` the file `other`, which is
+/// then seen as the first one was when it opened.
+fn opens_as_new(host: &mut Host, def_id: i32, panel: &str, open: Value, other: &std::path::Path) {
+    use crate::host::gestures::{GestureCtx, Gestures};
+
+    until(host, "the window was never drawn", |h| {
+        h.window_def(def_id).is_some()
+    });
+    let structure = host.audio.as_ref().unwrap().windows[&def_id].structure;
+    let widget = host.own_widget_id(structure, AUDIO, "widget").unwrap();
+    let seen = |h: &Host| {
+        let shown = h.window_def(def_id).unwrap().find(widget).unwrap();
+        let info = shown.kind.as_element().unwrap().info();
+        let rows: Vec<_> = (info.into_iter())
+            .filter(|(key, _)| key == "tracks")
+            .collect();
+        let vertical = shown.kind.editor().map(|e| (e.y_start, e.y_len));
+        let axis = h.timeline_nav(widget).map(|(v, _)| (v.start, v.len));
+        ((rows, vertical), axis)
+    };
+    let opened = seen(host);
+    let rect = host
+        .layout_window(def_id, 1000, 560)
+        .unwrap()
+        .iter()
+        .find(|p| p.widget.id == Some(widget))
+        .unwrap()
+        .rect;
+    let y = f64::from(rect.y) + 20.0;
+    let mut hand = Gestures::default();
+    let mut ctx = GestureCtx::new(def_id, 1000, 560);
+    hand.wheel(host, &ctx, f64::from(rect.x + rect.w) - 60.0, y, 4.0);
+    ctx.shift = true;
+    hand.wheel(host, &ctx, f64::from(rect.x) + 10.0, y, 4.0);
+    let left = seen(host);
+    assert_ne!(left.0, opened.0, "the rows are taller");
+    assert_ne!(left.1, opened.1, "and the axis closer");
+    ask(host, def_id, json!({"do": {"verb": panel}}));
+    assert_eq!(seen(host), left, "composed again over the same file");
+    let answer = ask(host, def_id, open);
+    assert!(answer.get("raised").is_none(), "{answer}");
+    until(host, "the other file never came", |h| {
+        h.registry.get(def_id).unwrap().props["dock_tip"] == other.to_str().unwrap()
+    });
+    assert_eq!(seen(host), opened, "another file");
+}
+
 /// **A script's edit is not a change the hand was overtaken by**: the window
 /// draws it at once, so a gesture made after it is applied, whether it is
 /// the window's first. Both reach the host's outbox as the version it names.

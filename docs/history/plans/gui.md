@@ -14442,3 +14442,20 @@ module of its own.
   **Fixed 2026-12-23:** a label is centred on its tick, where it stood three
   pixels above it whatever the text's size, and one the end of the row pushes
   onto the next is dropped, its tick kept (`label_tops`).
+
+- ✅ **The track heights of one file are kept for the next one opened**
+  *(2026-12-23, read in the code while fixing a track's height after an undo;
+  not reproduced in a window yet)*. Another multitrack opened in the same
+  window keeps the widget, and `carry_view`
+  (`src/host/elements/multitrack/mod.rs`) hands over the heights by track id,
+  the scroll and the folds a hand left, while two files number their tracks
+  alike. So a track made short in one would open short in the other. A design
+  error: the view does not know that what it draws is another document. Missing
+  test: the host's, a second file opened in a window whose first had a track
+  sized by hand opens at the heights it states.
+  **Fixed 2026-12-23:** it was so, and the part of the time axis shown went
+  with them, on a roll and on a page as well. A window says which document it
+  shows (`document`, `Editing::window_document`) and a definition that names
+  another one carries none of the view (`widget/reconcile.rs`, `forget_axes`);
+  the width of the headers, which is the window's, stays
+  (`Element::carry_window`).

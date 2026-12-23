@@ -78,6 +78,7 @@ measured, so a row that becomes half-true fails rather than rotting.
 | `signal` | `dur` | python web | **reader** — as above |
 | `window` | `verbs` | python web | **reader** — the host reads it, and not in a place this test can see: a window's `verbs` are a declaration into the host's key table, not a prop of the window, so `define` lays them into the table when the window is defined (`Keymap::declare_json`) rather than the widget schema keeping them |
 | `window` | `kept` | python web | **reader** — the host reads it, and not in a place this test can see: what a window's document kept is laid over the widgets that keep with the document, by their names, as a set lays it (`Host::lay_kept`, at a def in `define` and at a set in `set_props`), rather than the widget schema keeping it |
+| `window` | `document` | python web | **reader** — the host reads it, and not in a place this test can see: which document a window shows is compared with the one it showed when the window is defined again (`define`), and decides whether what a hand made of its views is carried, rather than being a prop of the window |
 | `window` | `layout` | python web | **idiom** — the arrangement is `flow` on the wire: the model spends the word `layout` on the container type itself. Both builders still take `layout=` as its old name and emit `flow`, so a script written before the rename keeps building — a client-side courtesy the host knows nothing about |
 | `layout` | `layout` | python web | **idiom** — as above |
 | `plane` | `layout` | python web | **idiom** — as above |

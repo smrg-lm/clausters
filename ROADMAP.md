@@ -113,8 +113,6 @@ with its steps, its cause and the test it lacks in the plan named, under
 result, what blocks a task, what misleads, what is only seen.
 
 - ⬜ **The page writes no beams** *(`crates/clausters-gui/PLAN.md`)*.
-- ⬜ **The track heights of one file are kept for the next one opened**
-  *(`crates/clausters-gui/PLAN.md`)*.
 
 ## Tests and reviews pending
 

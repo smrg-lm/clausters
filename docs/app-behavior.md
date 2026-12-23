@@ -34,6 +34,15 @@ code that keeps it lives.
   from the group's cursor, on one transport, and every lane draws the one
   playhead (`host::play`). Played one at a time, each lane kept a playhead
   of its own and the others stood scattered over the axis.
+- **What a hand made of a view is the document's it was made on.** A window
+  composed again keeps its zoom, its scroll, its selection and the height of
+  its rows; one that opens another file keeps none of them, and that file is
+  seen as in a new window, with what it kept laid over it. What is the
+  window's stays whatever it shows: its panels, its sections folded, the
+  width of its headers. The window says which document it shows (`document`,
+  `Editing::window_document`), since two files number their contents alike.
+  The audio editor, which holds several files, states each one's view as it
+  comes into focus.
 - **A transport belongs to an object.** Each audio editor plays on a
   transport of its own (the clients' `AudioPlayback`, one per editor), so
   playing one window moves the play cursor and the meter of that window only.

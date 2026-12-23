@@ -1023,6 +1023,21 @@ impl Editing {
         Some(crate::closing::shown_title(&title, asks, unsaved))
     }
 
+    /// **Which document member `member`'s window shows** (its `document`): a
+    /// number that changes when it opens another. `None` for a window that
+    /// holds one structure for as long as it is open, and for the audio
+    /// editor's, which holds several files and states the view of each as it
+    /// comes into focus.
+    pub fn window_document(&self, member: MemberId) -> Option<i64> {
+        match self.member(member)? {
+            Member::Multitrack(editor) => Some(editor.document_binding()),
+            #[cfg(feature = "notation")]
+            Member::Score(editor) => Some(editor.binding()),
+            Member::Notes(editor) => Some(crate::file::FileWindow::binding(&**editor)),
+            _ => None,
+        }
+    }
+
     /// **What member `member`'s window says on its status bar** (its
     /// `status_items`): the file shown's rate, depth and format, or the
     /// multitrack's rate and depth. `None` for a member that says nothing

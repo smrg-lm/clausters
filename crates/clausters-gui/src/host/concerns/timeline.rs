@@ -879,6 +879,18 @@ impl Host {
         roots
     }
 
+    /// **The axes window `root` alone shows are forgotten**, their view, their
+    /// selection and their cursor: it shows another document, whose axis opens
+    /// as a new window's does.
+    pub(crate) fn forget_axes(&mut self, root: i32) {
+        let members = self.timeline_members();
+        for m in members.iter().filter(|m| m.root == root) {
+            if !members.iter().any(|o| o.key == m.key && o.root != root) {
+                self.timelines.states.remove(&m.key);
+            }
+        }
+    }
+
     /// Ensures every timeline widget's group exists. Called after a `/gui_def`
     /// builds (or rebuilds) a window tree:
     /// `redefined` names that def, whose widgets get rebuild semantics -- any
