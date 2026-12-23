@@ -200,6 +200,12 @@ pub trait Converse {
     fn closed(&mut self);
     /// Whether `widget` is one of its own for a gesture with this tag.
     fn owns(&self, widget: i64, tag: &str) -> bool;
+    /// **Whether `widget` is a button of one of its forms**: its click is what
+    /// it does, and the value that rises and falls with the hand says nothing
+    /// ([`crate::forms::read`]).
+    fn is_button(&self, _widget: i64) -> bool {
+        false
+    }
     /// The corrections that put `widget` back as the structure has it.
     fn resync(&mut self, widget: i64) -> Vec<Correction>;
     /// One gesture read in the structure's own vocabulary: the reason it was
@@ -359,6 +365,10 @@ pub fn turn<E: Converse>(editor: &mut E, event: &Event, version: i64) -> E::Outc
         seq: args.get(1).map_or(0, int),
         against: args.get(2).map_or(0, int),
         owns: editor.owns(widget, &tag),
+        report: matches!(
+            tag.as_str(),
+            "press" | "release" | "marked" | "tracks_marked"
+        ) || tag != "click" && editor.is_button(widget),
         tag,
         version,
         is_window: window.is_some()

@@ -3196,6 +3196,10 @@ impl Converse for ScoreEditor {
             })
     }
 
+    fn is_button(&self, widget: i64) -> bool {
+        self.dialogs.is_button(widget)
+    }
+
     fn owns(&self, widget: i64, _tag: &str) -> bool {
         self.ids.map(|ids| i64::from(ids.page)) == Some(widget)
             || self.tool_of(widget).is_some()

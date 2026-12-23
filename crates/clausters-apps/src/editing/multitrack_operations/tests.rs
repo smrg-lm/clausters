@@ -2687,6 +2687,49 @@ fn file_import_chooses_the_files_then_asks_whether_to_copy_them() {
     assert_eq!(names, [Some("kick".into()), Some("snare".into())]);
 }
 
+/// **What follows from an act is not refused for what the act did**: the
+/// button that accepted an import goes up, and the tracks held are told after
+/// a step of the history, both naming the version there was before. An edit
+/// made against that version still is.
+#[test]
+fn what_only_says_what_the_hand_does_is_never_stale() {
+    let mut f = Fixture::new();
+    let measured = f.open("menu", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.gesture(39, 1, "import_audio", json!([]));
+    f.gesture(
+        ids["import"],
+        2,
+        "chosen",
+        json!(["Audio", "/music/kick.wav"]),
+    );
+    let before = f.editing.version;
+    let accepted = f.gesture(ids["import_audio:ok"], 3, "click", json!([]));
+    if let Some(copies) = accepted.render {
+        f.land(copies.run, Ok(()));
+    }
+    assert_eq!(f.tracks().len(), 1);
+    assert!(f.editing.version > before);
+    let mut late = |widget: i32, tag: &str, values: Value| {
+        let mut args = vec![json!(widget), json!(9), json!(before), json!(tag)];
+        args.extend(values.as_array().cloned().unwrap_or_default());
+        let ran = f.editing.start(
+            f.member,
+            &json!({"verb":"event", "addr":"/gui_event", "args":args}),
+            None,
+            &mut f.disk,
+            &mut f.ids,
+        );
+        let said = Value::from(ran.effects).to_string();
+        said.contains("the data changed since this edit")
+    };
+    assert!(!late(ids["import_audio:ok"], "0", json!([0])), "the button");
+    assert!(!late(40, "tracks_marked", json!([])), "the tracks held");
+    assert!(!late(40, "marked", json!([])), "the boxes held");
+    assert!(late(40, "cut", json!([])), "an edit is judged");
+}
+
 /// A cancelled chooser imports nothing and leaves no import waiting.
 #[test]
 fn a_cancelled_import_leaves_nothing() {

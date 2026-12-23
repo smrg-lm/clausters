@@ -801,6 +801,13 @@ impl<F: Spec> Dialogs<F> {
             .map(|(name, _)| name.as_str())
     }
 
+    /// Whether the widget numbered `widget` is a button of a form's footer.
+    #[must_use]
+    pub fn is_button(&self, widget: i64) -> bool {
+        let part = self.name(widget).and_then(|name| name.split_once(':'));
+        part.is_some_and(|(_, part)| matches!(part, "ok" | "cancel" | crate::closing::DISCARD))
+    }
+
     /// **The dialogs for a window drawn now**: the form that is up open,
     /// its fields holding what they hold.
     pub fn dialogs(&self, forms: &[F]) -> Option<Vec<Value>> {

@@ -257,6 +257,10 @@ impl Converse for MultitrackEditor {
         self.set_window(None);
     }
 
+    fn is_button(&self, widget: i64) -> bool {
+        self.dialogs.is_button(widget)
+    }
+
     fn owns(&self, widget: i64, tag: &str) -> bool {
         i32::try_from(widget).is_ok_and(|w| self.answers(w, tag))
             || self.close_form.is_some_and(|ids| ids.contains(widget))

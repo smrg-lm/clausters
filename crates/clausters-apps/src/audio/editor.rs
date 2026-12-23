@@ -531,6 +531,10 @@ impl Converse for AudioEditor {
         });
     }
 
+    fn is_button(&self, widget: i64) -> bool {
+        self.window_state.dialogs.is_button(widget)
+    }
+
     fn owns(&self, widget: i64, _tag: &str) -> bool {
         self.window_state
             .widget

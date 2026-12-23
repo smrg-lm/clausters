@@ -7284,3 +7284,27 @@ spectrogram's settings or a roll's display were remade in each window.
   no other (`grids`), and an item that stands where one did keeps its number.
   Tested in `src/score/editor/tests.rs`, the whole page after each key against
   the page read again.
+
+- ✅ **A successful edit says it was refused** *(2026-12-23, exploring the
+  applications without a screen)*. "refused: the data changed since this edit"
+  stands in red after an act that worked, in two cases. A sound imported into
+  a saved multitrack (scene `multitrack_new`; import one, `key s ctrl` with a
+  name, `key i ctrl+shift`, a file, and the options accepted): the button
+  sends its value after its `click`
+  (`crates/clausters-gui/src/host/elements/button.rs:386`), the click has made
+  the import (`src/editing/multitrack_imports.rs:262`), and the value names
+  the version before it. A redo that changes which tracks are held (scene
+  `multitrack`: `click 237 16`, `click 257 52`, `key r`, `click 130 500`,
+  `key z ctrl`, `key z ctrl+shift`): the marks are told after the key
+  (`crates/clausters-gui/src/host/gestures/keys.rs:204`) with the version
+  before it. Both end in `src/turn.rs:460`. A design error with one rule
+  missing: what follows from one act is not judged against that act's own
+  change, and a report of what is held is no edit. Missing tests: the import's
+  test (`multitrack_operations/tests.rs`) goes on to the button's value, and
+  `src/multitrack/editor/tests.rs` takes a `tracks_marked` that names an older
+  version; neither refuses.
+  **Fixed 2026-12-23:** a report of what the hand is doing (what is held, a
+  button's press, release and value) names no data and is never stale
+  (`Message::report`, set in `src/turn.rs`). Tested in
+  `src/editing/multitrack_operations/tests.rs`, an import's button and the
+  marks told against the version before it.

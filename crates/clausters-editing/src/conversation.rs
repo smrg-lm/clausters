@@ -74,6 +74,11 @@ pub struct Message {
     /// The version the structure is at **now**.
     #[serde(default)]
     pub version: i64,
+    /// **Whether it only says what the hand is doing**: what is held, a
+    /// button going up. It names no data an edit would be made to, so it is
+    /// never stale.
+    #[serde(default)]
+    pub report: bool,
     /// Whether the widget the message names is this editor's own window.
     ///
     /// The client's to answer, because it is the one holding the window: a
@@ -220,7 +225,7 @@ impl Conversation {
         if message.version != self.applied {
             self.raise_floor(message.version);
         }
-        if self.stale(message.against) {
+        if !message.report && self.stale(message.against) {
             return Turn::Stale {
                 widget: message.widget,
                 seq: message.seq,
@@ -374,6 +379,7 @@ mod tests {
             against,
             tag: tag.into(),
             version,
+            report: false,
             is_window: false,
             owns: true,
         }

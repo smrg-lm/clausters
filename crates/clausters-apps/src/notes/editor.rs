@@ -2075,6 +2075,10 @@ impl Converse for NotesEditor {
         )
     }
 
+    fn is_button(&self, widget: i64) -> bool {
+        self.dialogs.is_button(widget)
+    }
+
     fn owns(&self, widget: i64, _tag: &str) -> bool {
         self.widget.map(i64::from) == Some(widget)
             || self.dialogs.name(widget).is_some()
