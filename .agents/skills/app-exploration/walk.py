@@ -58,7 +58,7 @@ AVOID = ("close", "quit", "open", "save", "new", "import", "export", "record", "
          "mixdown", "stems", "freeze", "unfreeze", "undo", "redo", "play", "stop", "loop",
          "analy", "help", "about", "preferences", "template", "dialog", "strip_silence",
          "repeat", "snapshot", "keys", "docs", "manual", "file", "recent", "project",
-         "process", "panel", "ruler", "theme", "view_", "zoom", "follow", "rewind", "locate",
+         "process", "panel", "ruler", "overview", "theme", "view_", "zoom", "follow", "rewind", "locate",
          "flatten", "crop_to", "collect",
          "header_")  # which controls a header shows is the view's, not the file's
 KEYS = [("e", ""), ("j", ""), ("q", ""), ("m", ""), ("Delete", ""), ("c", "ctrl"), ("v", "ctrl"),
@@ -174,7 +174,7 @@ def plain(e, w: int, name: str):
             e.verb("stop")
         except (ValueError, RuntimeError):
             pass
-    e.click(SIZE[0] - 8, 120)  # a press on the ruler lets a time range go
+    e.click(SIZE[0] - 8, 170)  # a press on the ruler, under the overview, lets a time range go
     for verb in ("unselect", "to_start", "reset_heights", "view_all"):
         try:
             getattr(e, verb)()

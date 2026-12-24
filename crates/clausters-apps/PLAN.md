@@ -3981,7 +3981,11 @@ finished work, where a pending item reads as done.
   their lane, the defs of the instruments go before it as the effects' do,
   and a frozen track goes on naming no instrument. Missing test:
   `crates/clausters-app-engine/tests/render.rs`, a box of notes heard in a
-  render as in a play.
+  render as in a play. *Found 2026-12-24, exploring a track's instrument:* Glue
+  over boxes of notes is the worst of them, since it puts a silent box of
+  samples where the notes were and says only "Glue"; a freeze keeps the notes,
+  and only its sound is lost. Until a render has them, a refusal with its reason
+  avoids the loss.
 
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a
@@ -4022,3 +4026,538 @@ finished work, where a pending item reads as done.
   Leaving it as it is gives a wrong result and not only two readings: one of
   those notes made louder by hand, from 13 to 40, goes from `mf` to `pp` on the
   page.
+
+*What exploring the first two groups of widgets turned up (2026-12-24, a build
+of `499d26ae8`, without a screen). Each was reported by one agent and
+reproduced by another from a fresh session; the scenes are those of the
+`app-exploration` skill, and the lines cited are that build's.*
+
+- ⬜ **A sequence that ends inside a triplet's beat converts to a copy that
+  cannot be saved** *(2026-12-24, exploring the tuplets of a conversion)*.
+  **Loses work.** Steps (scene `notes`): the grid at 1/8 T, two notes drawn at
+  2:2.0 and 2:2.33, File > Convert to Notation..., OK with the form as it
+  opens, `Ctrl+Shift+S` in the copy: no file, and "a group of 3 in the time of
+  2 lasts 1/6, which is not a written value". One, two, four or five triplet
+  eighths fail and three or six save. A played phrase whose last note is alone
+  on its beat fails too, where the values chosen read that note as a triplet
+  (scene `notes_played`, `Eighth` and `Triplets`). A programming error: after
+  the last note only the rests the section already states are written, so the
+  tuplet of the last beat is not filled
+  (`crates/clausters-document/src/events/transcription.rs:808` for voices and
+  `:1181` for one voice with ties), and the emitter refuses it (`filled`,
+  `crates/clausters-notation/src/mei.rs:1123`). Missing tests: one to six
+  triplet eighths, in both writings, make a page that `sheet_to_mei` accepts;
+  a converted copy is saved.
+
+- ⬜ **The first note of a tuplet sounds shorter than the others where it was
+  played early** *(2026-12-24, exploring the tuplets of a conversion)*. A wrong
+  result, a small one. Steps (scene `notes_played`): convert with `Sixteenth`
+  and `Triplets`, View > Events: the note at 1:3.00 is written 1/12 and sounds
+  0.25, its fellows 0.333. Any other note drawn in the copy corrects it, and
+  the undo brings the short one back. A programming error: `marks_of`
+  (`transcription.rs:1253`) takes the step from the beat the note was played
+  in and not from the one it is written in, so a note a hair early is measured
+  on the grid of the beat before. Missing test: a triplet whose first note is
+  0.01 early has three notes that sound alike.
+
+- ⬜ **A note drawn and undone leaves the roll's file changed** *(2026-12-24,
+  exploring the tuplets of a conversion)*. Misleads. Steps: any roll with a
+  file, a note drawn, `Ctrl+Z`: the star stays with nothing left to undo, and a
+  close asks to save. Moving a note and undoing it clears it. A programming
+  error: `NotesEditor::unsaved`
+  (`crates/clausters-apps/src/notes/editor.rs:541`) compares the sequences
+  whole, and their equality takes in `next_id`
+  (`crates/clausters-document/src/events.rs:158`), which never goes back.
+  Missing test: a note drawn and undone, and the editor is not `unsaved()`.
+
+  The multitrack has the same fault by another route: a Freeze or a Glue undone
+  leaves its star. `unsaved_contents` (`src/multitrack/editor/document.rs:284`)
+  compares the whole file, and the file is written with every take the window
+  holds, the render the undo let go of among them (`snapshot`, `:136`). One rule
+  for both: what an undo does not take back is not a change. Missing test: a
+  freeze landed and undone is not `unsaved_contents()`.
+
+- ⬜ **A converted copy closes without asking** *(2026-12-24, exploring the
+  tuplets of a conversion)*. Loses what the form was answered, and with the
+  first entry above it loses it after a refused save. Steps: convert, then
+  File > Close in the copy: it closes, and its title never had a star. A design
+  error: a roll takes what it opened with as what its file holds
+  (`NotesEditor::new`, `notes/editor.rs:454`), and a copy has no file. Missing
+  test: a roll opened over a conversion's copy is `unsaved()` with no path and
+  asks before it closes.
+
+- ⬜ **Open... on a page over a sequence closes its dialog and says nothing**
+  *(2026-12-24, exploring the tuplets of a conversion)*. Misleads. Steps (scene
+  `notes`, the page's window): `Ctrl+O`, the path of a `.mei`, Enter: the page
+  stays as it was, with no word, where New is refused with "a page over a
+  sequence has no file of its own". A programming error: over a sequence the
+  page refuses only `close_file` before it is asked
+  (`crates/clausters-apps/src/score/editor.rs:469`), so New, Open... and Open
+  Recent read as enabled, and the reason `file::change_file` gives for an open
+  is lost on its way to the status line (where, not traced). Missing test: over
+  a sequence, the score editor's `new_file`, `open_file` and recent files read
+  refused, as the roll's test
+  `a_client_s_roll_has_new_open_and_close_file_and_a_view_none` has it.
+
+- ⬜ **A page over a sequence writes its triplets as chords of eighths, and no
+  hand can ask for them** *(2026-12-24, exploring the tuplets of a
+  conversion)*. A wrong page. Steps (scene `notes`): in the roll, three notes
+  at 2:2.0, .33 and .67 on the 1/8 T grid: the page beside it has an eighth and
+  a chord of two, for notes that never sound together, while Convert to
+  Notation... finds the triplets by itself. That tuplets are asked for is
+  decided ("From the roll to the score"), and only a script's `tuplets` asks
+  for them on a page. A design error: two readings of one sequence that
+  disagree. **The question:** whether the page takes what the form would open
+  with (`tuplets_of`, `src/notes/dialogs.rs`), or has the field in a panel of
+  its own. The entry on beams and this one are the two things a page made from
+  a roll still gets wrong.
+
+- ⬜ **A note alone on its beat may be written as part of a tuplet by its end
+  alone** *(2026-12-24, exploring the tuplets of a conversion)*. Steps (scene
+  `notes_played`): convert with `Eighth` and `Triplets`: the lone notes at 1:2,
+  1:4, 2:3 and 2:4 are written 1/12. It works as decided (`grids`,
+  `transcription.rs:378`, weighs an end at a quarter of an onset). **The
+  question:** whether a beat whose onsets the plain values place exactly may
+  become a tuplet by its ends, which are played far less exactly than its
+  onsets.
+
+- ⬜ **What the manual says of a conversion is not what comes back**
+  *(2026-12-24, exploring the tuplets of a conversion)*. Two sentences of
+  `crates/clausters-editor/docs/notes.md`. "Notes all at one velocity ... come
+  back at an `mf`": the first of each bar comes back at 88, by the stress of
+  the downbeat ("The defaults stress the downbeat and nothing else",
+  `docs/decisions/notation.md`), and the test
+  (`a_velocity_converted_is_its_dynamic_there_and_back`) allows 8 either way.
+  "What it sounds follows from what is written": a copy keeps the lengths that
+  were played (0.75 of a beat for a quarter, scene `notes`) with nothing on the
+  page that says so, and its file, opened again, sounds them whole ("A sounding
+  length is not written onto the page"). The first is the manual's to correct.
+  **The question** for the second: whether the copy says that its lengths are
+  not the page's, or the save does, or the conversion leaves them out.
+
+- ⬜ **An automatic crossfade stays when its overlap is gone, in Layer and in
+  Replace** *(2026-12-24, exploring the fades)*. **A wrong result**, heard and
+  saved. Steps (scene `multitrack`): `drag 830 440 774 440` ("loud" a beat over
+  "comp"), Edit > Overlap > Replace What Is Behind, `Alt+Left`: "comp" is cut
+  where "loud" starts, nothing overlaps, and "loud" still comes in over a whole
+  second. With Layer, "loud" moved clear of "comp" leaves both with their long
+  fades. A programming error: `settle`
+  (`crates/clausters-document/src/multitrack/area.rs:798`) calls
+  `picture::crossfaded` only where the policy is `Crossfade`, and that function
+  is also what takes a crossfade away. Missing test: a move settled with
+  `Replace` and with `Layer`, and no region without an overlap keeps a fade
+  that is a crossfade's.
+
+  The same is left by verbs that never settle the track, in every mode:
+  - a box cut out of a crossing with `Ctrl+X` leaves the other with a fade as
+    long as the crossing was, which Delete does not (`copy::cut`,
+    `crates/clausters-document/src/multitrack/copy.rs:178`, sent by
+    `src/multitrack/editor/selection.rs:112`);
+  - a box of a crossing stretched has a fade longer than the overlap (1.25 and
+    1), since the fades are scaled and nothing more (`stretch` and `stretch_to`,
+    `crates/clausters-document/src/multitrack/regions.rs:785`);
+  - Trim the Start to the Cursor leaves both fades on boxes that no longer touch
+    (`trim_to`, `regions.rs:518`), and a box muted leaves the other fading,
+    where the code says that a muted box crosses nobody (`regions.rs:412`):
+    whether a mute writes fades is to be settled. Deleting an area is to be read
+    with them.
+
+  A design error: each verb chooses whether it settles the track, against "An
+  edit of boxes changes the tracks it reaches" in `docs/app-behavior.md`, where
+  a crossfade is as long as its overlap. The rule belongs where every edit of a
+  lane passes. Missing tests: after a cut, a stretch and a trim of a box of a
+  crossing, both crossfades are the overlap's or are gone.
+
+- ⬜ **Automatic fades turned off and on take the preference's length**
+  *(2026-12-24, exploring the fades)*. **A wrong result.** Steps (scene
+  `multitrack`): Preferences > Editing > Automatic fades at 200 ms, then Edit >
+  Automatic Fades twice: every box that states no fade goes from 15 ms to 200,
+  in a multitrack with work in it, which `docs/app-behavior.md` says keeps its
+  own. A design error: off is the absence of the document's fade
+  (`Defaults::fade`, `crates/clausters-document/src/multitrack.rs:1660`), so
+  there is nowhere to keep the length and the shape while it is off, and
+  turning it on asks the preference (`fade_to_turn_on`,
+  `src/multitrack/editor/document.rs:383`). What it takes: whether the fades
+  are on, apart from what they are, in the document and in its file. Missing
+  test: `the_automatic_fades_are_the_multitrack_s_default`, with work in the
+  multitrack and a preference of another length.
+
+- ⬜ **A box cut under another comes over it, and `layer` says what neither the
+  picture nor the sound does** *(2026-12-24, exploring the fades)*. Misleads;
+  what is heard does not change. Steps (scene `multitrack`): "loud" a beat over
+  "comp", "comp" held, the cursor at 3:2.5, `key e`: the second piece of "comp"
+  is drawn over "loud". A design error: the boxes of a lane are stacked by
+  where they start and `layer` only breaks a tie (`ordered`, `area.rs:345`;
+  `TakeLane::place`), while `Region::layer` says which one "draws and plays on
+  top", and the manual says that with Layer "the one on top" is the one
+  playing. Both play: a lane's regions are summed. **The question:** whether
+  Layer hides what is under a box, which is a rule of what is heard, or sums
+  it, and then the manual and the field's doc are what is wrong. In both the
+  picture stacks by `layer`, and a cut keeps it. Missing test: the lower of two
+  boxes that overlap is split, and the boxes over one instant keep their order.
+
+- ⬜ **The crossfade's panel keeps the window it had after an undo or a redo**
+  *(2026-12-24, exploring the fades)*. Misleads. Steps (scene `multitrack`):
+  "loud" a beat over "comp", "comp" held, View > Crossfade, the cursor at
+  3:2.5, `key e`, `key z ctrl`: the panel stays on the shorter crossing, with
+  the corner of a fade out of sight; and a crossing a redo brings back while
+  the panel says there is none is drawn an eighth of the width. Closing the
+  panel and opening it again corrects it, and undoing a drag does not show it. A
+  programming error, read from the source and not traced: `crossing_picture`
+  changes `crossing_framed` while it reads
+  (`src/multitrack/editor/crossfade_panel.rs:173`), so the window is stated
+  once; a step that reaches the whole picture drops that answer and asks for
+  another (`src/editing/reached.rs:166`), which no longer states it. Missing
+  test: in `multitrack_operations/tests/reaches.rs`, a split inside the
+  crossing and its undo, and what the window is told last holds the wide
+  crossing's `view_start` and `view_len`.
+
+- ⬜ **The edge of a cut inside a fade is not the automatic fade** *(2026-12-24,
+  exploring the fades)*. Misleads, a little. Steps (scene `multitrack`): the
+  fade in of "saw" dragged to a beat and a half, the cursor at 2:2, `key e`:
+  with both pieces held the inspector's Fade out reads `+0:0.000`, and each
+  alone reads 0:0.015. A design error: the piece that keeps the fade has it as
+  long as itself (`cut_fades`,
+  `crates/clausters-document/src/multitrack/edit.rs:1148`), so with the edge's
+  own fade the two are longer than the piece and `Region::edges` shortens both
+  in proportion: 14.8 ms and 15. Missing test: the effective edges of each
+  half, in `a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default`. The
+  field compares finer than it shows (`fields::reading`, `src/fields.rs:56`),
+  which is right by its own rule and reads as a fault: worth a test of values
+  equal at the figures shown.
+
+- ⬜ **A bent fade is ticked in no entry of the secondary button's lists**
+  *(2026-12-24, exploring the fades)*. The manual says, after naming the menus,
+  that "the lists of shapes then say Bent", and only the inspector's and the
+  panel's do (`src/multitrack/editor/picture.rs:37`). To settle: a ticked entry
+  that cannot be chosen, or the sentence. With it, the panel's sentence for no
+  crossing, "Hold a box that crosses another", where two boxes were cut at one
+  place and end together: it is right by the rule (such boxes cross nowhere),
+  and the box held is seen over another.
+
+- ⬜ **A bus has no life of its own: no name that lasts, no owner, no delete**
+  *(2026-12-24, exploring a track's output)*. Misleads. Three faces of it, in
+  the scene `multitrack` with a group made and Track > Add a Bus twice. The
+  group converted to a folder, "Bus 2" and "Bus 3" become "Bus 1" and "Bus 2"
+  in the grid and in the strips, since an unnamed bus is called by its place
+  (`bus_label`, `src/multitrack/editor/mixer_panel.rs:327`) while a track is
+  given a name when it is made; the signal goes where it went. A group deleted
+  by its header leaves its bus, a "Group 1" column that is still offered as a
+  send and leads nowhere: the rule that drops it is in `sum_folder` alone
+  (`mixer_panel.rs:1606`), and a track deleted goes through the rows
+  (`crates/clausters-editing/src/multitrack.rs:1756`), which look at no bus. And
+  the track of a return deleted leaves the sends to its bus, with nothing
+  playing it, and no verb of the window or of a client takes a bus away. The
+  group's bus is a programming error; the names and the missing verb are a
+  design error. **The question:** when a return is deleted, whether its bus and
+  the sends to it go with it, or the bus stays and has a delete of its own.
+  Missing tests: a group converted leaves the other buses' names; a group
+  deleted leaves no bus unless something else uses it, and one undo brings both
+  back.
+
+- ⬜ **What the grid's Master cell takes away is said nowhere** *(2026-12-24,
+  exploring a track's output)*. Steps (scene `multitrack`): "bass" with its
+  output on a bus, its Master cell turned on in the routing grid: the bus's cell
+  goes dark and the status line says "bass to Master on", and the bus's cell
+  pressed again makes a send and not the output. It works as decided (a track
+  has one output, and a bus's cell turned on adds a send). **The question:** the
+  manual and the status line say that the output left the bus, or the bus stays
+  as a send.
+
+- ⬜ **A master of another width after a play silences the tracks of samples**
+  *(2026-12-24, exploring the master's loudness)*. **A wrong result, and it
+  stops the work**: only saving and opening the file brings the sound back.
+  Steps (scene `multitrack`): `key m alt`, `key space`, `wait 2`, `key space`,
+  the master's width to Mono or 5.1, `key space`: the clock runs and every track
+  of samples is dead, while the notes sound. The undo leaves it dead, and so
+  does the change made while it plays; made before the first play, it works. A
+  programming error: a new width makes the graph again
+  (`crates/clausters-editing/src/instance.rs:926`) and its readers name the same
+  fed buffers, whose rings are handed over once
+  (`crates/clausters-server/src/dsp/fed.rs`), while the application keeps its
+  takes as given (`tracks.taken`,
+  `src/editing/multitrack_runs.rs:1374`) and feeds no new buffer. Missing test:
+  in `crates/clausters-app-engine/tests`, a track of samples played, the width
+  changed and played again is heard, stopped, rolling and after an undo;
+  `a_master_of_another_width_makes_the_multitrack_again` reads only the
+  messages.
+
+- ⬜ **A mono track fills every channel of a surround master, and its pan does
+  nothing** *(2026-12-24, exploring the master's loudness)*. **A wrong
+  result**, the LFE with it. Steps (scene `multitrack`): the master at 5.1 from
+  the start, and played: "tone", panned right, is the same on the six meters.
+  The song reads 7.6 LU more than in stereo (-5.6 and 2.0), which is what a mono
+  signal copied at unity to those channels weighs, so the readings are right and
+  the mix is not. A design error that nothing decided: past stereo a track goes
+  out through `route_def`
+  (`crates/clausters-core/src/graphs/mixer.rs:1360`), which duplicates a mono one
+  on every output, and `track_graph` (`:1817`) puts the pan on the way out only
+  where the master is stereo or less. A mono track's send to a wide bus does the
+  same, and the master's own Pan moves nothing past stereo, from the source.
+  The rule nearest to it (`crates/clausters-core/src/dsp/channel_matrix.rs`:
+  a pan is the strip's) says the front pair, by the pan law, and nothing in the
+  others, which is what a stereo track gets. **The question:** whether that is
+  the rule, or a mono track has a place of its own in the field, which the strip
+  has no control for. Missing test: in
+  `crates/clausters-server/tests/offline/mixer_graph.rs`, a mono track into six
+  channels at three pans is heard on the first two by the law, on no other, and
+  its loudness is the stereo master's.
+
+- ⬜ **The loudness range goes on after a stop** *(2026-12-24, exploring the
+  master's loudness)*. **A wrong figure.** Steps (scene `multitrack`): `key m
+  alt`, `key space`, `wait 9`, `key space`, `wait 7`: LRA goes from 1.5 to 5.9
+  with nothing playing (from 1.6 to 16 once), and I moves by up to 0.2. A design
+  error, since `ec907be62`: the meter is fed through the stop, on the premise
+  that silence is under the gate ("The master's loudness is measured by its
+  width, and a pass at a time", `docs/decisions/apps.md`), and for three seconds
+  the short-term windows are part music and part silence, over the gate, and
+  enter the range (`crates/clausters-core/src/analysis/loudness.rs:612`). The
+  measuring has to stop where the transport's declick reaches zero. **The
+  question, to settle with it:** a play after a pause starts both again, as the
+  manual says, while everywhere else it goes on with the same pass
+  (`MultitrackPlayback::resume`), so a song paused halfway cannot be read whole.
+  Missing test: `the_masters_integrated_loudness_starts_again_with_each_play`
+  allows I 0.3 and does not read LRA; both are the same four seconds after the
+  stop.
+
+- ⬜ **An instrument is inserted as an effect, and what says it is not heard
+  has the wrong words** *(2026-12-24, exploring the master's loudness and a
+  track's instrument)*. Steps (scene `multitrack_sounds`): the effects of "bass"
+  or of the master, the browser at Instruments, a double click on "bell": the
+  strip has it as an effect and nothing refuses it. It works as the manual says,
+  which lists what is not heard under the chain, and that sentence, "no def of
+  that name, or too wide for the bus", is neither. It happens on a track of notes
+  too, under All kinds, since what decides between setting an instrument and
+  inserting an effect is the kind filtered by and not the def chosen
+  (`sets_instrument`, `src/effects.rs:314`). **The question:** whether the
+  browser offers a chain only what it can hold, a refusal says why, or the
+  sentence gains its case. Today the sentence cannot be read at all: see "A
+  column that scrolls loses its bar to a label of several lines"
+  (`crates/clausters-gui/PLAN.md`, Found by use).
+
+- ⬜ **A curve over an effect's control goes from 0 to 1** *(2026-12-24,
+  exploring a track's instrument)*. **A wrong result.** Steps (scene
+  `multitrack_sounds`): "tone filter" inserted in "keys" (1200 Hz, from 100 to
+  10000), the secondary button on the track's header, Add tone filter freq
+  Curve: the row reads "freq 1.00" with the line at its top, and the first point
+  drawn puts the control at its minimum. No value of its range can be drawn. A
+  design error: the curve starts at 1200 in the document, but its target is
+  written with no range (`CurveTarget::write`,
+  `crates/clausters-document/src/multitrack/target.rs:64`, through
+  `blank_curve`, `:194`), `range`
+  (`crates/clausters-editing/src/points.rs:154`) takes 0 to 1 for it, and the
+  first point writes every other one held to that. Only the catalog knows a
+  control's range, and its `warp`, and nothing brings them to the curve. From the
+  same place, the row is called "freq" with no word of its effect, so two
+  effects with a `freq` read alike. Missing test: in
+  `multitrack_operations/tests.rs`, a curve asked for over a control of 100 to
+  10000 is drawn over that range, and its first point leaves the others at the
+  control's value; `an_effect_s_control_gets_a_curve_at_its_value` reads only
+  the document.
+
+- ⬜ **What an effect still had to sound is heard in the next play**
+  *(2026-12-24, exploring a track's instrument)*. **A wrong result, heard.**
+  Steps (scene `multitrack_sounds`): "keys" with "echo", played from 4:1 for a
+  second, Stop, Home, play: its meter is high at the first measure, where the
+  track is empty, however long the stop lasted. A design error: a stop is a pause
+  and a locate (`Passes::stop`, `crates/clausters-editing/src/pass.rs:282`), and
+  a pause keeps every node as it was, which is right for a pause and nothing
+  decides for a stop. For the notes the same crate does
+  (`notes_playback.rs:21`: one frozen would sound again on the next play). The
+  server resets only voices (`crates/clausters-server/src/node/mod.rs:140`).
+  **The question:** after a stop, whether the tail rings out, as a note's release
+  does, or is cut and forgotten; and what is asked of a plugin. Missing test: in
+  `crates/clausters-app-engine/tests/multitrack_playback.rs`, an echo played,
+  stopped and played from an empty place is silent, and a paused one goes on.
+
+- ⬜ **Nothing shows that a track is frozen** *(2026-12-24, exploring a track's
+  instrument)*. Misleads. Steps: Freeze in the menu of "keys": its header is the
+  same, an effect can be put in it, and nothing says that it is not heard; only
+  the menu does, with Unfreeze. A design error: the host is told which tracks
+  are frozen and reads it for the menu alone
+  (`crates/clausters-gui/src/host/elements/multitrack/context.rs:390`). To
+  settle: the mark on the row and on the strip, and what the chain of a frozen
+  track says or refuses. Missing test: the row of a frozen track is drawn with
+  its mark.
+
+- ⬜ **A strip's buttons open the effects' panel as it was left**
+  *(2026-12-24, exploring a track's instrument)*. Misleads, a little. The panel
+  of the effects scrolled down and closed, and then the button: the browser is
+  above what is seen, where the manual says that it opens "with the instruments
+  to choose from". A programming error, since `91865bc93`: the button chooses the
+  kind and the row and not the scroll (`src/multitrack/editor/mixer_panel.rs`).
+  Missing test: after the button the browser is in view.
+
+  The effects' button beside it has the other half: once an instrument was
+  chosen anywhere, "No effects" of a group or of the master opens the browser at
+  Instruments, with the last one chosen and Insert enabled, over a chain that
+  plays no notes. It sets neither the kind nor the scroll (`show_chain`,
+  `mixer_panel.rs:1227`). Missing test: after a track's instrument button, the
+  effects' button leaves the kind at Effects.
+
+- ⬜ **No curve over an instrument's control** *(2026-12-24, exploring a track's
+  instrument)*. A curve drives any control of an effect, the instrument is an
+  effect in the document, and no menu offers its controls (`fx_ports`,
+  `src/multitrack/editor/effects_panel.rs:109`, walks the chain alone). **To
+  settle:** what a curve does to a synth's def, made for each note (the value as
+  the note starts, or a control mapped while it sounds), and to a plugin, which
+  is one node; and what a note that says that control does over it. The entry on
+  a curve's range comes before it.
+
+- ⬜ **A box of notes moved to a track of another width sounds through the track
+  it left** *(2026-12-24, a random walk of edits)*. **A wrong result, heard.**
+  Steps (scene `multitrack`): `key r`, `drag 950 520 950 450`, which takes the
+  notes from "keys" to "bass", and a play from 4:1: the meter of "keys", now
+  empty, moves, and "bass" has none, so its fader, mute, effects and instrument
+  are not the notes' until the file is opened again. The host's log has it:
+  "instance ...'s 'voices' slot is not built of the same members as ...". Seen
+  in three sessions, to "bass" and to "tone"; a box of samples moved between the
+  same tracks is right. A programming error: a clip that changes track is moved
+  as the slot it is (`Op::Move`, `crates/clausters-editing/src/instance.rs:2084`),
+  the server refuses a slot whose members differ
+  (`crates/clausters-server/src/osc/translate/graph.rs:870`), as the voices' do
+  between a mono track and a stereo one, and the instance takes the move as done.
+  Such a clip has to be made again, as one of another width is. The slots of
+  samples are built by the track's width too (`track_graph`,
+  `crates/clausters-core/src/graphs/mixer.rs`), so a move of samples between two
+  tracks that keep different widths is to be tried with it. Missing test: in
+  `crates/clausters-app-engine/tests/multitrack_playback.rs`, a box of notes
+  moved from a stereo track to a mono one is heard through the second and not
+  the first; `a_box_of_notes_keeps_its_bus_across_a_move_and_gives_it_back` reads
+  only the messages, between tracks of one width.
+
+- ⬜ **Split loses the second piece of a box of notes** *(2026-12-24, exploring
+  fades and tuplets together)*. **Loses work**; one undo brings it back, and
+  nothing says that it is needed. Steps (scene `multitrack`): the box of "keys"
+  held, the cursor inside it, `key e`: one box is left, up to the cursor, and the
+  notes after it are in no box, in the window and in the file. A box of samples
+  is cut well, and Split at the Grid cuts one of notes well. A design error: the
+  host's report of a cut names what a box holds by its server buffer, and a
+  sequence has none (`crates/clausters-editing/src/multitrack.rs:1568`), so the
+  new box has no source and `lane_lists`
+  (`crates/clausters-document/src/multitrack/picture.rs:1439`) drops it without a
+  word. Split at the Grid cuts in the document, which is where this one belongs.
+  Missing test: a box over a sequence cut at the cursor gives two regions, the
+  second with its window where the first ends.
+
+- ⬜ **Join makes an empty box of two boxes of notes** *(2026-12-24, exploring
+  fades and tuplets together)*. **Loses work**; one undo brings it back. Steps
+  (scene `multitrack`): "keys" held, `key d ctrl`, the first box added with
+  `Ctrl` and a click, `key j`: one long box with no notes, which no double click
+  opens. Two boxes that touch and do not read on from each other are joined into
+  a source of segments, which is for samples, and the guard that says so ("one of
+  these boxes is not a window onto samples") only asks that there is a window
+  (`read_join`, `picture.rs:1112`). A programming error, and until boxes of notes
+  are joined into one sequence, which is a feature to decide, it is refused with
+  that reason. Pieces that do read on are joined well. Missing test: beside
+  `a_join_that_cannot_be_stated_says_which_of_the_cases_it_is`, two boxes over a
+  sequence that do not read on.
+
+- ⬜ **A cut inside a note ends it, and two texts say a cut is not heard**
+  *(2026-12-24, exploring fades and tuplets together)*. Misleads. Steps (scene
+  `multitrack`): "keys" held, Region > Split at the Grid: every note is let go of
+  at the cut and the piece after it is empty, by the rule that a note that starts
+  before a box's window is neither drawn nor played (`docs/gui-protocol.md`; the
+  test `a_box_over_a_sequence_places_what_it_plays`). The manual and
+  `docs/app-behavior.md` say that a cut away from a fade is not heard. **The
+  question:** whether a piece that reads on from the one before carries its note
+  through, so a cut of notes is not heard either, or both texts say that a note
+  ends at the cut. Missing test, once it is settled: what plays before and after
+  a cut inside a note.
+
+- ⬜ **An effect's control taken back to its default goes on sounding as it was**
+  *(2026-12-24, exploring the mixer's strip whole)*. **A wrong result, heard**:
+  the mix heard is not the one shown nor the one saved. Steps (scene
+  `multitrack_sounds`): Start 4:1 and End 4:3, "drive" inserted in the master,
+  played (I at -16.5), its amount dragged from 2 to 10.7 (-8.1), `Ctrl+Z` and
+  played: the panel says 2 and I is still -8.1. A snapshot recalled does the
+  same, on a track's effect too. Between two values set by hand the undo is
+  right. A programming error over a gap of the design: an effect holds only the
+  values set by hand and only those are planned (`ports_of`,
+  `crates/clausters-document/src/multitrack/nodes.rs:306`), and what is sent
+  walks the ports planned now (`moved`,
+  `crates/clausters-editing/src/instance.rs:795`), so one that left the plan is
+  told nothing; and the plan knows a control's name and not its default
+  (`EffectDef`, `nodes.rs:330`), which the catalog has. From the source, a
+  plugin's instrument, settings pasted from an effect never touched and a curve
+  removed from such a control do the same. Missing tests: in `instance.rs`, a
+  value that leaves an effect gives a set of the default; in
+  `crates/clausters-app-engine/tests/multitrack_playback.rs`, a control set,
+  undone and played sounds as before.
+
+- ⬜ **The last track of a group cannot be dragged out, and takes in the one
+  below** *(2026-12-24, exploring the mixer's strip whole)*. **A wrong result**:
+  a track is routed anew. Steps (scene `multitrack_sounds`): "bass" and "keys"
+  held, Track > New Group, a track added under it, the header of "keys" dragged
+  to the empty space under the last: "keys" stays, and the other track goes into
+  the group with its output. With the group at the end nothing happens. The
+  manual says that it comes out. A design error: the host knows the row in the
+  hand and where it was let go of, and its report has only the new order, from
+  which `contain_by_place`
+  (`crates/clausters-document/src/multitrack/routing.rs:468`) guesses the row
+  that moved; two neighbours swapped read either way, and an order that did not
+  change says nothing. Missing tests: beside
+  `a_row_moved_takes_the_folder_it_lands_in`, which never drags the last, the
+  last of a group dropped under the track below; and, at the gesture, the same
+  with the group at the end.
+
+- ⬜ **A snapshot does not keep an instrument's controls** *(2026-12-24,
+  exploring the mixer's strip whole)*. **A wrong result.** Steps (scene
+  `multitrack_sounds`): "keys" with "bell", Track > Snapshots > Take a Snapshot,
+  its decay and a fader moved, Recall the Last Snapshot: the fader comes back and
+  the decay does not. A programming error, since `91865bc93`: `strip_of` and
+  `recall` (`crates/clausters-document/src/multitrack/snapshots.rs:159` and
+  `:225`) read the track's effects and not its instrument. Missing test: a recall
+  puts back an instrument's value. **The question** beside it: a send's tap is
+  not kept either, which the module says (levels, pans and mutes) and the manual
+  does not ("sends"): whether a tap, an output and a meter's point are values of
+  the mix, or the manual says which are kept.
+
+- ⬜ **A bypass undone leaves its mark in the chain's row** *(2026-12-24,
+  exploring the mixer's strip whole)*. Misleads. Steps (scene
+  `multitrack_sounds`): "drive" in the master, Bypass, `Ctrl+Z`: the row keeps
+  the "-" with the box clear. A programming error: what says that the panel is
+  composed again (`effects_layout`,
+  `src/multitrack/editor/effects_panel.rs:251`) leaves the bypass out, and what
+  the hand's own path asks (`reshapes`, `src/effects.rs:730`) has it: two lists
+  of what makes a row. Missing test: an undo of a bypass corrects the row.
+
+- ⬜ **Showing a track's curves is an edit** *(2026-12-24, exploring the mixer's
+  strip whole)*. Misleads. Steps: the `A` of a track with curves: the title gets
+  its star, the undo walks through it, and the status line says "Automation off",
+  which is also the name of the mode in which no curve plays. Against "What
+  changes only the view is not" in the manual and the same rule in
+  `docs/app-behavior.md`. A design error: `Automation::visible` is in the
+  document and is written with the tracks
+  (`crates/clausters-document/src/multitrack/picture.rs:660`), where the take
+  lanes shown are the view's (`TrackView`, `src/multitrack/view.rs`). To settle:
+  what the first `A` of a track with no curve records, since it makes one.
+  Missing test: the `A` of a track with curves adds nothing to the history.
+
+- ⬜ **The effects' panel does not say what it moves, and cuts its values**
+  *(2026-12-24, exploring the mixer's strip whole)*. Cosmetic. A control dragged
+  leaves the status line as it was, since the control has neither a label nor a
+  tip (`Effects::sections`, `src/effects.rs:376`), where a strip's has one; and
+  "2792 Hz" is cut to "2792 ...", since the name and the value share what the
+  slider leaves whatever they hold. Programming errors. Missing tests: every
+  control of the panel has its name as its tip; the value's label is as wide as
+  the longest text of its control's range.
+
+- ⬜ **`Alt+R` closes the routing grid when it is behind the mixer**
+  *(2026-12-24, exploring the mixer's strip whole)*. Steps: `Alt+M`, `Alt+R`, the
+  Mixer's tab clicked, `Alt+R`: the grid's tab goes, and a second press shows it.
+  The verb switches between shown and hidden (`Asked::of`, `src/panels.rs:124`),
+  and a tab behind another counts as shown; nothing decides it. **The
+  question:** whether the first press brings it to the front, and only one in
+  front is hidden, for which the application has to know what the dock knows.
+
+- ⬜ **The manual does not say that Play starts at the time range**
+  *(2026-12-24, exploring the mixer's strip whole)*. With a range selected, Play
+  goes from its start and stops at its end, wherever the position cursor is: the
+  rule is in the code (`space`, `crates/clausters-editing/src/pass.rs:122`), and
+  `crates/clausters-editor/docs/applications.md` says "from the position cursor".
+  It is written in "The transport" and in `docs/app-behavior.md`.
+
+*What this exploration did not look at: the sound by ear (what is said to be
+heard was read from the meters), the wheel, a plugin as an instrument or an
+effect, templates, links and VCAs over a mix, the real window and a page.*

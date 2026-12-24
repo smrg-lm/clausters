@@ -246,25 +246,54 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
 
+**What exploring groups 1 and 2 turned up comes before the next group.** The
+entries are in "Found by use" of the plan named, each with its steps, its cause
+and the test it lacks, and they are taken by what they do to a user:
+
+1. **What loses work** (`crates/clausters-apps/PLAN.md`).
+   - ⬜ "Split loses the second piece of a box of notes" and "Join makes an empty
+     box of two boxes of notes".
+   - ⬜ "A sequence that ends inside a triplet's beat converts to a copy that
+     cannot be saved", with "A converted copy closes without asking".
+   - ⬜ "A render leaves the notes out", which a Glue makes a loss.
+2. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
+   - ⬜ "A master of another width after a play silences the tracks of samples".
+   - ⬜ "A box of notes moved to a track of another width sounds through the
+     track it left".
+   - ⬜ "An effect's control taken back to its default goes on sounding as it
+     was", then "A curve over an effect's control goes from 0 to 1": both ask
+     that what the catalog knows of a control reach the plan and the curve.
+   - ⬜ "An automatic crossfade stays when its overlap is gone, in Layer and in
+     Replace", with the verbs that never settle a track.
+   - ⬜ "Automatic fades turned off and on take the preference's length".
+   - ⬜ "The last track of a group cannot be dragged out, and takes in the one
+     below" and "A snapshot does not keep an instrument's controls".
+   - ⬜ "A mono track fills every channel of a surround master, and its pan does
+     nothing", "What an effect still had to sound is heard in the next play" and
+     "The loudness range goes on after a stop", each on its question.
+   - ⬜ "A loop of buses carries nothing, and once broken it leaves a route
+     silent" (`crates/clausters-server/PLAN.md`), on its question.
+3. **What blocks a task or does what nobody asked**
+   (`crates/clausters-gui/PLAN.md`).
+   - ⬜ "A verb said of one thing is taken for the one said of what is held": New
+     bus, and a header's menu.
+   - ⬜ "A column that scrolls loses its bar to a label of several lines".
+   - ⬜ "Space repeats the switch or the button just clicked".
+   - ⬜ "The track highlighted is not the one that Paste and Delete act on, after
+     a panel is opened".
+4. **What is drawn wrong** (`crates/clausters-gui/PLAN.md`).
+   - ⬜ "A goniometer leans a sound on the left to the right", then "A goniometer
+     with a long trail draws a figure that is not the signal's".
+   - ⬜ "Where two boxes of notes cross, the notes behind are not drawn", "A note
+     the roll refuses stays drawn" and "A group's row draws a track that does not
+     reach the group".
+5. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
+   cosmetic, and the questions among it, which the user settles.
+
 **Landed and not explored yet** with the `app-exploration` skill, put off on
 2026-12-24. Each was tried from a script and by no explorer; the commit says
 what landed. A line goes when its exploration is done.
 
-- ⬜ Group 1, **editing choices only a script had**:
-  - the tuplets a roll is converted to notation with (`332c5e06c`);
-  - the automatic fades, turned on and off and given a length, and a cut
-    inside a fade (`1ab711825`);
-  - the group whole: these two used together with a fade's shape and the
-    crossfade's panel (`4c865f38c`), which were explored alone (`ab9689140`).
-- ⬜ Group 2, **the mixer's strip**:
-  - a track's output: its parent, the master, a bus or none (`e8628295d`);
-  - the master's loudness at any width, integrated and its range
-    (`ec907be62`);
-  - a track's instrument, chosen in its strip and in the effects' panel
-    (`91865bc93`);
-  - the goniometer's trail and its correlation (`499d26ae8`), in a script's
-    window, since no application shows one yet;
-  - the group whole.
 - ⬜ Group 3, **panels and lists**:
   - the history as a list, in the four applications (the commit "Apps: the
     history as a list, gone to any state in one step", `b8e46be75`);

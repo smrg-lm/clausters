@@ -103,7 +103,9 @@ class Hand:
         self.n = 0
 
     def windows(self) -> list:
-        return [w for w in self.host.app_windows()]
+        """The applications' windows, and the ones a scene's script opened."""
+        import scenes
+        return [*self.host.app_windows(), *scenes.OWN]
 
     def settle(self) -> None:
         self.host.poll(0.05)

@@ -52,6 +52,44 @@ def multitrack_long(host, files):
     return host.open_app("multitrack", {"path": str(path)})
 
 
+def multitrack_sounds(host, files):
+    """The short multitrack in an engine that holds three instruments and three
+    effects a script sent it, each with controls of its own."""
+    from clausters import Session
+    from clausters.defs import SynthDef, control, in_, out
+    from clausters.defs.ugens import Env, comb_n, env_gen, rlpf, saw, sine
+    session = Session.live(engine=host)
+
+    def send(name, kind, tags, left, right):
+        bus = control("out", 0.0)
+        made = SynthDef(name, out(bus, left), out(bus + 1.0, right))
+        made.metadata = {"kind": kind, "tags": tags}
+        made.send(session.server)
+
+    def instrument(name, wave, env, stretch):
+        freq, amp, gate = control("freq", 440.0), control("amp", 0.1), control("gate", 1.0)
+        sound = wave(freq) * env_gen(env, gate=gate, time_scale=stretch, done_action=2) * amp
+        send(name, "instrument", ["synthesizer"], sound, sound)
+
+    def effect(name, work, tags):
+        source = control("in", 0.0)
+        send(name, "effect", tags, work(in_(source)), work(in_(source + 1.0)))
+
+    instrument("bell", lambda f: sine(f + sine(f * 2.76) * f * control("bright", 1.5, min=0.0, max=6.0)),
+               Env.perc(0.005, 1.0), control("decay", 0.6, min=0.05, max=3.0, warp="exp"))
+    instrument("reed", lambda f: rlpf(saw(f), control("cutoff", 1800.0, min=200.0, max=8000.0, warp="exp"), 0.4),
+               Env.adsr(0.03, 0.1, 0.7, 0.2), 1.0)
+    instrument("glass", sine, Env.asr(0.05, 1.0, 0.4), control("softness", 1.0, min=0.1, max=4.0))
+    effect("tone filter", lambda x: rlpf(x, control("freq", 1200.0, min=100.0, max=10000.0, warp="exp"), 0.7),
+           ["filter"])
+    effect("echo", lambda x: x + comb_n(x, control("time", 0.25, min=0.05, max=0.5), 1.5, max_delay=0.5)
+           * control("mix", 0.3, min=0.0, max=1.0), ["delay"])
+    effect("drive", lambda x: (x * control("amount", 2.0, min=1.0, max=20.0)).tanh() * 0.5, ["distortion"])
+    session.server.sync()
+    KEEP.append(session)
+    return host.open_app("multitrack", {"path": str(files / "multitrack/edit_multitrack.clmt")})
+
+
 def multitrack_new(host, files):
     """The multitrack editor with nothing in it."""
     return host.open_app("multitrack", {})
@@ -109,6 +147,55 @@ def notes_vel(host, files):
     roll = open_app(tune, host=host, title="velocities")
     KEEP.extend([tune, roll])
     return _id(roll)
+
+
+def notes_played(host, files):
+    """Two measures of triplets and plain values as a hand plays them, each
+    note some hundredths of a beat off, on a roll."""
+    from clausters import open_app
+    from clausters.seq import EventSequence
+    from clausters.seq.event import Event
+    third = 1.0 / 3.0
+    written = [(0.0, 67), (third, 69), (2 * third, 71), (1.0, 72), (2.0, 71), (2.0 + third, 69),
+               (2.0 + 2 * third, 67), (3.0, 64), (4.0, 65), (4.5, 67), (5.0, 69),
+               (5.0 + third, 71), (5.0 + 2 * third, 72), (6.0, 74), (7.0, 72)]
+    off = [0.0, 0.02, -0.02, 0.01, -0.01, 0.03, -0.01, 0.02, 0.0, -0.02, 0.01, 0.02, -0.02, 0.01, 0.0]
+    tune = EventSequence([(max(b + d, 0.0), Event(midinote=n, sustain=0.28, velocity=80))
+                          for (b, n), d in zip(written, off)])
+    tune.set_midi("1.0")
+    roll = open_app(tune, host=host, title="played")
+    KEEP.extend([tune, roll])
+    return _id(roll)
+
+
+def goniometer(host, files):
+    """A script's window: a stereo tone, its controls, and a goniometer over it
+    with a short trail and with a long one."""
+    from clausters import Session
+    from clausters.defs import Synth, SynthDef, control, out, sine
+    from clausters.gui import panel, phasescope, slider, toggle, view
+    session = Session.live(engine=host)
+    freq = control("freq", 220.0, min=55.0, max=880.0, lag=0.05)
+    level = control("level", 0.5, min=0.0, max=1.0, lag=0.05)
+    side = control("side", 0.0, min=0.0, max=1.0, lag=0.05)
+    turn = control("invert", 0.0, min=0.0, max=1.0, lag=0.05)
+    left = sine(freq)
+    right = (left * (1.0 - side) + sine(freq * 1.5) * side) * (1.0 - 2.0 * turn)
+    SynthDef("stereo", out(0.0, left * level), out(1.0, right * level)).send(session.server)
+    tone = Synth("stereo", server=session.server)
+    window = view(
+        panel(phasescope(0, name="short", label="trail 100 ms"),
+              phasescope(0, name="long", label="trail 1 s", window_ms=1000.0), layout="row"),
+        panel(slider(freq, name="freq", label="frequency"), slider(level, name="level", label="level"),
+              slider(side, name="side", label="width: mono to wide"),
+              slider(turn, name="invert", label="right channel: as it is to inverted"),
+              toggle(name="hold", label="hold"), layout="col", h=230),
+        title="stereo image", w=760, h=640, layout="col").open(host=host)
+    window.bind(tone)
+    window["hold"].on_event(lambda on, *_: [window[n].set(hold=int(on)) for n in ("short", "long")])
+    KEEP.extend([session, tone, window])
+    OWN.append({"window": int(window), "app": "script", "title": "stereo image"})
+    return int(window)
 
 
 def audio(host, files):
@@ -172,6 +259,8 @@ def _record(path, minutes=4, rate=48000):
 
 
 KEEP = []
+#: The windows a script opened that are no application's, as `app_windows` says one.
+OWN = []
 
 
 def open_scene(name, host, files) -> int:
