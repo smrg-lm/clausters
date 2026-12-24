@@ -3914,14 +3914,9 @@ holds what is open.
   Built 2026-12-23. Its exploration, on the build of `4c865f38c`, found the
   following, each confirmed from fresh sessions; the entry closes when they are
   fixed, in this order. Paths are under `multitrack/editor/` of this crate
-  unless named.
+  unless named. What it found of a cut inside a fade is settled
+  (`docs/app-behavior.md`, "A cut inside a fade makes new ones").
 
-  - A cut inside a fade or a crossfade changes what is heard, against "a cut
-    where nothing moved is not heard" (`multitrack/edit.rs` of the document).
-    **A design error**: a `Fade` is a length from silence at one edge, so a
-    ramp cannot go on across a cut, and the piece left wholly inside the other
-    box crosses nowhere. To decide: a fade that may start part of the way in,
-    or a cut there refused, or the change accepted and written down.
   - A corner or a slope dragged in the panel states the box's other fade too,
     which then never crossfades: `crossing_alone` (`crossfade_panel.rs`) writes
     both effective fades into its copy.

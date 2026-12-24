@@ -3092,7 +3092,7 @@ export class Multitrack implements CurveHolder {
     }
 
     /**
-     * **The fade every region's edge has unless the region states one**: 10 ms
+     * **The fade every region's edge has unless the region states one**: 15 ms
      * of equal power when nothing was set, and `undefined` for none at all in
      * this multitrack, where a region that states nothing meets the silence
      * beside it as a step. A region's own {@link Region.fadeIn} and

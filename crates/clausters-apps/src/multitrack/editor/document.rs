@@ -341,10 +341,7 @@ impl MultitrackEditor {
     pub(crate) fn replace_document_binding(&mut self) -> Option<Released> {
         // where the one it replaces saved is that one's: a new multitrack
         // saves by its own path, or asks for one
-        let next = DocumentState::new(
-            self.next_document,
-            crate::multitrack::shared(Multitrack::new()),
-        );
+        let next = DocumentState::new(self.next_document, crate::multitrack::shared(self.blank()));
         self.next_document += 1;
         let previous = std::mem::replace(&mut self.doc, next);
         let released = self.document_open.then(|| Released {
@@ -355,6 +352,36 @@ impl MultitrackEditor {
         self.binding_generation += 1;
         self.displayed_document = Some(self.doc.id);
         released
+    }
+
+    /// A new multitrack, with the default fade the reader chose.
+    fn blank(&self) -> Multitrack {
+        let mut multitrack = Multitrack::new();
+        multitrack.defaults.fade.clone_from(&self.new_fade);
+        multitrack
+    }
+
+    /// **The default fade a new multitrack starts with**, `ms` long, 0 for
+    /// none. One the window opened new and nobody has touched yet takes it
+    /// too; any other keeps its own, which is its file's.
+    pub(crate) fn set_new_fade(&mut self, ms: f64) {
+        let untouched = self.document_open
+            && self.file().path.is_none()
+            && self.file().saved.is_some()
+            && *self.multitrack() == self.blank()
+            && !self.unsaved_contents();
+        self.new_fade = (ms > 0.0).then(|| Fade::of(Second(ms / 1000.0)));
+        if untouched {
+            let fade = self.new_fade.clone();
+            self.multitrack().defaults.fade = fade;
+            self.set_checkpoint(Some(self.document_snapshot()));
+        }
+    }
+
+    /// The default fade [`AUTO_FADES`](super::policy::AUTO_FADES) turns on: a
+    /// new multitrack's, else the document's own.
+    pub(super) fn fade_to_turn_on(&self) -> Fade {
+        self.new_fade.clone().unwrap_or_default()
     }
 
     /// Whether this window has a multitrack, including a new, empty one.

@@ -35,6 +35,10 @@ const PASTES: [(&str, PasteMode); 3] = [
 /// Whether automation follows the edits, on or off.
 pub const FOLLOWS: &str = "follows";
 
+/// Whether a box that states no fade takes the multitrack's default: the
+/// verb that turns it on and off.
+pub const AUTO_FADES: &str = "auto_fades";
+
 /// The overlap `tag` chooses, if it is one of its verbs.
 pub fn overlap_of(tag: &str) -> Option<Overlap> {
     OVERLAPS.iter().find(|(v, _)| *v == tag).map(|(_, o)| *o)
@@ -73,7 +77,7 @@ pub fn chosen(policies: &Policies, verb: &str) -> Option<bool> {
 /// Whether `tag` is a verb this module answers.
 pub fn is_verb(tag: &str) -> bool {
     AREA_VERBS.contains(&tag)
-        || tag == FOLLOWS
+        || matches!(tag, FOLLOWS | AUTO_FADES)
         || RIPPLES.iter().any(|(v, _)| *v == tag)
         || OVERLAPS.iter().any(|(v, _)| *v == tag)
         || PASTES.iter().any(|(v, _)| *v == tag)

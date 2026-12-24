@@ -401,7 +401,7 @@ something as it opens a window gets it.
 | Application | Sections and what they hold |
 |---|---|
 | Audio editor | *Playback*: the space bar, following the playing cursor. *Display*: the view a file opens in (waveform, spectrogram or both), the RMS level inside the waveform, the time ruler's unit, the overview. *Spectrogram*: every setting of the spectrogram's panel |
-| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview |
+| Multitrack | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents, exclusive solo. *Editing*: the grid, snapping to it, a relative grid, how long a new multitrack's automatic fades are. *Display*: how boxes of samples are drawn, the time ruler's unit, the overview |
 | Notes editor | *Playback*: the space bar, following the playing cursor, stopping at the end of the contents. *Editing*: the grid, snapping to it. *Display*: the time ruler's unit, the overview and every setting of the display panel |
 | Score editor | *Playback*: the space bar, stopping at the end of the contents. *Display*: pages or one continuous system |
 

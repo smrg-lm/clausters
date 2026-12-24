@@ -841,6 +841,21 @@ impl Region {
         self.position + self.length
     }
 
+    /// **Whether `other` reads the source as this one would where it is**: the
+    /// same content at the same rate, at the same place of it. The two halves
+    /// of a cut do, and so does each and the region they were.
+    pub(crate) fn reads_with(&self, other: &Region) -> bool {
+        let (Content::Window { window: a, .. }, Content::Window { window: b, .. }) =
+            (&self.content, &other.content)
+        else {
+            return false;
+        };
+        let by = (other.position - self.position).0;
+        a.source.source == b.source.source
+            && (self.rate() - other.rate()).abs() < 1e-9
+            && (a.start + by * self.rate() - b.start).abs() < 1e-6
+    }
+
     /// Whether the two occupy any of the same time. Half-open, so a region
     /// ending exactly where the next begins does not overlap it -- which is what
     /// makes a cut into two regions not a crossfade.
@@ -895,7 +910,8 @@ impl TakeLane {
     /// and ends inside it sets its fade in; one that starts inside it and ends
     /// after it sets its fade out; the fade is never shorter than the default
     /// one, and several neighbours give each edge the longest overlap that
-    /// reaches it. A region **inside** another, or two that start or end on the
+    /// reaches it. A neighbour cut in pieces is still one neighbour. A region
+    /// **inside** another, or two that start or end on the
     /// same instant, cross nowhere -- there is no side for one to fade out on
     /// while the other fades in -- and a muted region crosses with nobody.
     ///
@@ -928,8 +944,11 @@ impl TakeLane {
             if region.muted || other.id == region.id || other.muted {
                 continue;
             }
+            if !region.overlaps(other) {
+                continue;
+            }
             let counted = counts(region.id) || counts(other.id);
-            let (o_start, o_end) = (other.position.get(), other.end().get());
+            let (o_start, o_end) = self.run_of(other, region.id);
             if o_start < start && o_end > start && o_end < end {
                 longest(&mut reach_in, o_end - start, counted);
             }
@@ -960,6 +979,24 @@ impl TakeLane {
             side(&region.fade_in, reach_in),
             side(&region.fade_out, reach_out),
         )
+    }
+
+    /// Where `region` starts and ends **with the pieces it was cut from still
+    /// beside it**, reading on from each other: the span of all of them.
+    /// `apart` is no part of it, nor is a muted region.
+    fn run_of(&self, region: &Region, apart: NodeId) -> (f64, f64) {
+        let (mut first, mut last) = (region, region);
+        let pieces = || self.regions.iter().filter(|r| r.id != apart && !r.muted);
+        let meet = |a: &Region, b: &Region| {
+            (a.end().0 - b.position.0).abs() < 1e-9 && b.length.0 > 0.0 && a.reads_with(b)
+        };
+        while let Some(before) = pieces().find(|r| r.length.0 > 0.0 && meet(r, first)) {
+            first = before;
+        }
+        while let Some(after) = pieces().find(|r| meet(last, r)) {
+            last = after;
+        }
+        (first.position.get(), last.end().get())
     }
 
     /// An empty take lane.
@@ -1637,7 +1674,7 @@ pub struct Defaults {
 /// The length of a region's edge when nothing says otherwise, in seconds: a
 /// few milliseconds, long enough that a step into or out of silence is not a
 /// click and short enough that nothing that starts with an attack loses it.
-pub const DEFAULT_FADE: f64 = 0.010;
+pub const DEFAULT_FADE: f64 = 0.015;
 
 fn default_fade() -> Option<Fade> {
     Some(Fade::default())

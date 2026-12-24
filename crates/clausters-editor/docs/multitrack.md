@@ -114,8 +114,12 @@ When a box is placed over another, **Edit → Overlap** says what happens:
 **Layer** keeps both, the one on top playing; **Crossfade** (the default)
 fades each box over the overlap; **Replace what is behind** cuts the box
 underneath away where the new one covers it. Layer and Crossfade are saved
-with the multitrack; Replace is the window's. Every box also fades in and out
-over 10 ms unless you set its fades.
+with the multitrack; Replace is the window's.
+
+**Every box fades in and out by itself**, over 15 ms, so that no edge clicks: a
+box you add, and any other until you set its fades. **Edit → Automatic fades**
+turns that off and on for the multitrack, which keeps it when it is saved, and
+**Preferences** says how long the fades of a new multitrack are, 0 for none.
 
 ### Fades
 
@@ -153,7 +157,10 @@ keeps the values on either side.
 
 The Edit menu acts on the selected boxes:
 
-- **Split** (`E`) cuts the boxes under the position cursor in two.
+- **Split** (`E`) cuts the boxes under the position cursor in two. The cut is
+  not heard, unless it falls inside a fade: then the piece the fade is on keeps
+  it, shortened to the piece, and the two edges of the cut take the automatic
+  fade.
 - **Join** (`J`) makes touching boxes one box again. A box read
   backwards, at another speed or around a loop is rendered first, as it
   plays, into the multitrack's folder, and the join lands once the render

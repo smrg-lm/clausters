@@ -1064,7 +1064,7 @@ fn split_region(
     // everything, the halves included, so a redo of this same intent over the
     // same multitrack names them the same.
     let next = super::ids::fresh(multitrack).max(left.0.max(right.0) + 1);
-    let (mut first, mut second) = halves(&source, at, left, right, next);
+    let (mut first, mut second) = halves(&source, at, left, right, next, &multitrack.defaults);
     if let Some(content) = left_content {
         first.content = content.clone();
     }
@@ -1091,13 +1091,16 @@ fn split_region(
 /// of their own, numbered from `next`, since a clone would leave two curves
 /// under each id. **A cut where nothing moved is not heard**: the two edges
 /// it makes meet each other, so they are butt edges, stated as a fade of
-/// length 0, since an edge that states none takes the multitrack's default.
+/// length 0, since an edge that states none takes the multitrack's default
+/// -- which is what they take where the cut is inside a fade
+/// ([`cut_fades`]).
 pub(super) fn halves(
     source: &Region,
     at: Second,
     left: NodeId,
     right: NodeId,
     next: u64,
+    defaults: &Defaults,
 ) -> (Region, Region) {
     let into = (at - source.position).0;
     let cuts: Vec<_> = source
@@ -1113,8 +1116,11 @@ pub(super) fn halves(
             curve.points.clone_from(head);
         }
     }
-    first.fade_out = Some(Fade::of(Second(0.0)));
     let mut second = source.clone();
+    [
+        (first.fade_in, first.fade_out),
+        (second.fade_in, second.fade_out),
+    ] = cut_fades(source, into, defaults);
     second.id = right;
     for ((id, curve), (_, tail)) in (next..).zip(second.automation.iter_mut()).zip(&cuts) {
         curve.id = NodeId(id);
@@ -1124,11 +1130,48 @@ pub(super) fn halves(
     }
     second.position = at;
     second.length = source.end() - at;
-    second.fade_in = Some(Fade::of(Second(0.0)));
     // the snap point stays over its material, in the half that has it
     first.snap = carried(source.snap, 0.0, first.length);
     second.snap = carried(source.snap, into, second.length);
     (first, second)
+}
+
+/// **The fades of the two halves of `source` cut `into` seconds from its
+/// start**, each `(in, out)`: what every cut leaves, whichever way it is made.
+///
+/// Away from its fades the halves keep one each and meet in butt edges. **A
+/// cut inside a fade makes new ones**: the half the fade is on keeps it, its
+/// shape as it was and its length the half's, and the two edges of the cut
+/// take the multitrack's default, so neither starts or ends in a step. The
+/// fade kept is the half's own from there on, though a crossfade wrote it:
+/// what it faded against may be no longer beside it.
+pub(super) fn cut_fades(
+    source: &Region,
+    into: f64,
+    defaults: &Defaults,
+) -> [(Option<Fade>, Option<Fade>); 2] {
+    let (rise, fall) = source.fades(defaults);
+    let left = source.length.get() - into;
+    let in_rise = into < rise - 1e-9;
+    let in_fall = left < fall - 1e-9;
+    // `reach` is how long the fade was heard, shorter than it states where the
+    // two filled the region: what is left of it is not a reason to grow
+    let kept = |fade: &Option<Fade>, inside: bool, reach: f64, half: f64| {
+        fade.clone().map(|mut fade| {
+            if inside {
+                fade.length = Second(half);
+                fade.crossfade = false;
+            } else if reach < fade.length.get() - 1e-9 {
+                fade.length = Second(reach);
+            }
+            fade
+        })
+    };
+    let seam = (!in_rise && !in_fall).then(|| Fade::of(Second(0.0)));
+    [
+        (kept(&source.fade_in, in_rise, rise, into), seam.clone()),
+        (seam, kept(&source.fade_out, in_fall, fall, left)),
+    ]
 }
 
 /// **Where a snap point lands once a region's start moved by `moved`

@@ -294,6 +294,56 @@ fn a_split_names_the_two_identities_and_applying_it_twice_changes_nothing() {
     assert_eq!(multitrack.version, version);
 }
 
+/// **A cut inside a fade makes new ones**: the half the fade is on keeps it as
+/// long as the half, the other half its own, and the cut's two edges take the
+/// multitrack's default.
+#[test]
+fn a_cut_inside_a_fade_shortens_it_and_the_cut_fades_by_default() {
+    let cut = |at: f64| {
+        let mut multitrack = multitrack();
+        let region = &mut multitrack.tracks[0].take_lanes[0].regions[0];
+        region.fade_in = Some(Fade {
+            shape: clausters_core::math::envshape::SHAPE_SINE,
+            ..Fade::of(Second(2.0))
+        });
+        region.fade_out = Some(Fade::of(Second(1.0)));
+        let split = MultitrackIntent::SplitRegion {
+            region: NodeId(100),
+            at: Second(at),
+            left: NodeId(110),
+            right: NodeId(111),
+            left_content: None,
+            right_content: None,
+        };
+        assert!(edit(&mut multitrack, split).applied);
+        let half = |id: u64| multitrack.locate(NodeId(id)).unwrap().2.clone();
+        (half(110), half(111))
+    };
+    let length = |fade: &Option<Fade>| fade.as_ref().map(|f| f.length.get());
+    let (left, right) = cut(0.5);
+    assert_eq!(length(&left.fade_in), Some(0.5), "as long as its half");
+    let shape = left.fade_in.unwrap().shape;
+    assert_eq!(shape, clausters_core::math::envshape::SHAPE_SINE);
+    assert_eq!((left.fade_out, right.fade_in), (None, None), "the default");
+    assert_eq!(length(&right.fade_out), Some(1.0));
+    let (left, right) = cut(3.75);
+    assert_eq!(length(&left.fade_in), Some(2.0));
+    assert_eq!((left.fade_out, right.fade_in), (None, None));
+    assert_eq!(length(&right.fade_out), Some(0.25));
+    // two fades that fill the region are heard shorter than they state, and
+    // the one the cut is not in stays as it was heard
+    let mut full = multitrack().tracks[0].take_lanes[0].regions[0].clone();
+    full.length = Second(4.0);
+    full.fade_in = Some(Fade::of(Second(3.0)));
+    full.fade_out = Some(Fade::of(Second(3.0)));
+    let [(rise, _), (_, fall)] = cut_fades(&full, 1.0, &Defaults::default());
+    assert_eq!((length(&rise), length(&fall)), (Some(1.0), Some(2.0)));
+    // away from the fades, a cut is not heard
+    let (left, right) = cut(2.5);
+    assert_eq!(length(&left.fade_out), Some(0.0));
+    assert_eq!(length(&right.fade_in), Some(0.0));
+}
+
 #[test]
 fn a_cut_outside_the_region_is_refused_and_says_so() {
     let mut multitrack = multitrack();

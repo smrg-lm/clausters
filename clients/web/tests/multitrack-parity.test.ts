@@ -233,7 +233,7 @@ test("each field is written through the multitrack's own verb", () => {
     multitrack.crossfade = false;
     assert.equal(multitrack.crossfade, false);
     assert.equal((multitrack.write().defaults as { crossfade?: boolean }).crossfade, false);
-    assert.deepEqual(multitrack.defaultFade, new Fade(0.01), "10 ms unless set");
+    assert.deepEqual(multitrack.defaultFade, new Fade(0.015), "15 ms unless set");
     multitrack.defaultFade = new Fade(0.05, "lin");
     assert.deepEqual(multitrack.defaultFade, new Fade(0.05, "lin"));
     multitrack.defaultFade = undefined;

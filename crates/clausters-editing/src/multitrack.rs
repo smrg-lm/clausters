@@ -2951,7 +2951,7 @@ mod tests {
             })
         );
         // Neither box states a fade, so each edge is the multitrack's default
-        // (10 ms, 480 frames): the two that meet at the seam are carried into
+        // (15 ms, 720 frames): the two that meet at the seam are carried into
         // it, and the join adds none of its own.
         let default = (DEFAULT_FADE * 48_000.0) as u64;
         assert_eq!((parts[0].fade_in, parts[0].fade_out), (0, default));
@@ -3237,6 +3237,7 @@ mod tests {
             clausters_core::math::envshape::SHAPE_WELCH,
             0.0,
         );
+        let default = (DEFAULT_FADE * 48_000.0) as u64;
         assert_eq!(
             parts,
             &vec![
@@ -3247,13 +3248,13 @@ mod tests {
                 // is, by the multitrack's default, in its equal-power shape.
                 Part {
                     fade_out_shape: equal_power,
-                    ..part(0, 24_000, 480, 480)
+                    ..part(0, 24_000, 480, default)
                 },
                 // The box over the take, its own edge's default fade at the
                 // seam.
                 Part {
                     fade_in_shape: equal_power,
-                    ..part(0, 48_000, 480, 0)
+                    ..part(0, 48_000, default, 0)
                 },
             ]
         );

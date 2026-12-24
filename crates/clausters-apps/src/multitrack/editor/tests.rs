@@ -1360,6 +1360,57 @@ fn the_crossfade_switch_acts_on_the_edits_that_follow() {
     assert!(ed.multitrack().defaults.crossfade, "undone");
 }
 
+/// **The automatic fades are the multitrack's default**: the switch is an
+/// edit, undone as one, and a new multitrack starts with the length the
+/// reader chose, which one with work in it does not take.
+#[test]
+fn the_automatic_fades_are_the_multitrack_s_default() {
+    let length = |ed: &MultitrackEditor| {
+        let fade = ed.multitrack().defaults.fade.clone();
+        fade.map(|f| f.length.get())
+    };
+    let mut ed = editor();
+    let start = length(&ed);
+    assert_eq!(start, Some(clausters_document::multitrack::DEFAULT_FADE));
+    let menu = |seq| event(39, seq, 1, crate::turn::MENU, vec![json!("auto_fades")]);
+    let out = ed.event(&menu(1), 1);
+    assert_eq!(length(&ed), None);
+    let record = out.record.expect("an edit");
+    assert!(ed.apply(&record.legs[0].backward).applied);
+    assert_eq!(length(&ed), start, "undone");
+
+    ed.set_new_fade(40.0);
+    assert_eq!(
+        length(&ed),
+        start,
+        "a multitrack with work in it keeps its own"
+    );
+    ed.replace_document_binding();
+    ed.set_checkpoint(Some(ed.document_snapshot()));
+    assert_eq!(
+        length(&ed),
+        Some(0.04),
+        "a new one starts with what was chosen"
+    );
+    ed.set_new_fade(0.0);
+    assert_eq!(
+        length(&ed),
+        None,
+        "and follows the choice until it is touched"
+    );
+    assert!(!ed.unsaved_contents(), "which is no work of anybody's");
+    ed.file_mut().path = Some("empty.json".into());
+    ed.set_new_fade(40.0);
+    assert_eq!(length(&ed), None, "one with a file keeps the file's");
+    ed.set_new_fade(0.0);
+    ed.event(&menu(2), 2);
+    assert_eq!(
+        length(&ed),
+        start,
+        "turned on with none chosen, the default's"
+    );
+}
+
 /// **The real-time stretch's verbs are an edit of the multitrack's
 /// defaults**: the grains chosen from the Region menu are recorded and
 /// undone, and choosing what holds records nothing.

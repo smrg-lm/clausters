@@ -1159,6 +1159,16 @@ code that keeps it lives.
   or faded writes the crossfades of its track, and of the one it went to,
   and no fade on another. A crossfade's length is the overlap's and its shape
   is each fade's own, which no move changes.
+- **A cut inside a fade makes new ones.** The half the fade is on keeps it, as
+  long as the half and its own from there on; the two edges of the cut take the
+  multitrack's default; and the box that crossfaded with the one cut keeps its
+  fade, since a cut moves nothing. Anywhere else the halves meet in butt edges
+  and the cut is not heard. One rule for every way of cutting
+  (`clausters_document::multitrack::edit::cut_fades`). *(Decided 2026-12-23.)*
+- **The automatic fades are the multitrack's default** (`Defaults::fade`), which
+  Edit > Automatic fades turns off and on as an edit. The preference is what a
+  new multitrack starts with: one already open with work in it keeps its own,
+  since it is the document's.
 - **An edit of a sequence corrects the windows that show it**, the rolls and
   pages over it and the multitracks with a box of it, made by a hand or by a
   script, and no window over anything else.

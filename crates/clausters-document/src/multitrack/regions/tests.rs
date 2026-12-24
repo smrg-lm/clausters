@@ -572,3 +572,72 @@ fn a_crossing_is_found_from_its_regions() {
     m.tracks[0].take_lanes[0].regions[0].muted = true;
     assert_eq!(of(&m, &[10]), None, "muted");
 }
+
+/// **A box cut inside a crossfade leaves the other box's fade as it was**: its
+/// first half keeps the crossfade's fade as long as the half, the cut fades by
+/// the default, and a later edit of the track does not shorten the other's.
+#[test]
+fn a_cut_inside_a_crossfade_leaves_the_other_box_as_it_was() {
+    use crate::multitrack::{Defaults, Fade, TakeLane};
+    let boxed = |id: u64, source: u64, at: f64, fades: (Option<Fade>, Option<Fade>)| {
+        let mut region = region(id, at, 4.0);
+        if let Content::Window { window, .. } = &mut region.content {
+            window.source = self::source(source);
+        }
+        (region.fade_in, region.fade_out) = fades;
+        region
+    };
+    let crossfade = Some(Fade {
+        crossfade: true,
+        ..Fade::of(Second(2.0))
+    });
+    for held in [30, 31] {
+        let mut m = Multitrack::new();
+        let mut track = Track::new(NodeId(10), NodeId(20));
+        let mut lane = TakeLane::new(NodeId(20));
+        lane.regions = vec![
+            boxed(30, 1, 0.0, (None, crossfade.clone())),
+            boxed(31, 2, 2.0, (crossfade.clone(), None)),
+            boxed(32, 3, 12.0, (None, None)),
+        ];
+        track.take_lanes = vec![lane];
+        m.tracks = vec![track];
+        assert_eq!(m.defaults, Defaults::default());
+        let settled = |m: &Multitrack, edits: Vec<MultitrackIntent>| {
+            run(m, Ok(area::settle(m, edits, &Policies::default())))
+        };
+        let cut = settled(&m, split_at(&m, &ids(&[held]), &[Second(3.0)]).unwrap());
+        // moved far from the two, which reaches neither
+        let after = settled(
+            &cut,
+            vec![MultitrackIntent::PlaceRegion {
+                region: NodeId(32),
+                track: NodeId(10),
+                take_lane: NodeId(20),
+                position: Second(14.0),
+                layer: 0,
+            }],
+        );
+        for m in [&cut, &after] {
+            let regions = &m.tracks[0].take_lanes[0].regions;
+            assert_eq!(regions.len(), 4);
+            let other = regions.iter().find(|r| r.id.0 == 61 - held).unwrap();
+            let half = |at: f64| {
+                let mut found = regions.iter().filter(|r| r.id != other.id);
+                found.find(|r| r.position == Second(at)).unwrap().clone()
+            };
+            let length = |fade: &Option<Fade>| fade.as_ref().map(|f| f.length.get());
+            let (kept, seams) = if held == 31 {
+                assert_eq!(length(&other.fade_out), Some(2.0), "as it was");
+                let (first, second) = (half(2.0), half(3.0));
+                (first.fade_in, (first.fade_out, second.fade_in))
+            } else {
+                assert_eq!(length(&other.fade_in), Some(2.0), "as it was");
+                let (first, second) = (half(0.0), half(3.0));
+                (second.fade_out, (first.fade_out, second.fade_in))
+            };
+            assert_eq!(length(&kept), Some(1.0), "as long as its half");
+            assert_eq!(seams, (None, None), "the default at the cut");
+        }
+    }
+}

@@ -135,6 +135,7 @@ The verdict is one of three:
 | `multitrack` | `overlap_layer` | `MultitrackEditor.overlap` | `MultitrackEditor.overlap` | **api**: `overlap = "layer"`; on the web `setOverlap("layer")`; with `crossfade`, a default of the multitrack (`Multitrack.crossfade`) |
 | `multitrack` | `overlap_replace` | `MultitrackEditor.overlap` | `MultitrackEditor.overlap` | **api**: `overlap = "replace"`; on the web `setOverlap("replace")`; the window's own |
 | `multitrack` | `overlap_crossfade` | `MultitrackEditor.overlap` | `MultitrackEditor.overlap` | **api**: `overlap = "crossfade"`; on the web `setOverlap("crossfade")`; with `layer`, a default of the multitrack (`Multitrack.crossfade`) |
+| `multitrack` | `auto_fades` | `Multitrack.default_fade` | `Multitrack.defaultFade` | **api**: `default_fade = None` turns them off, and a `Fade` on; on the web `defaultFade = undefined`; a default of the multitrack |
 | `multitrack` | `follows` | `MultitrackEditor.follows` | `MultitrackEditor.follows` | **api**: a switch: `follows = True`; on the web `setFollows(true)`; `Multitrack.copy(regions, follows=)` |
 | `multitrack` | `paste_merge` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "merge"`; on the web `setPasteMode("merge")`; `Multitrack.paste(copied, at, mode=)` |
 | `multitrack` | `paste_overwrite` | `MultitrackEditor.paste_mode` | `MultitrackEditor.pasteMode` | **api**: `paste_mode = "overwrite"`; on the web `setPasteMode("overwrite")`; `Multitrack.paste(copied, at, mode=)` |

@@ -47,10 +47,10 @@ use serde_json::{Map, Value, json};
 
 use crate::view::NOT_AN_EDIT;
 use clausters_core::timing::tempoclock::samples_to_secs;
-use clausters_document::multitrack::Multitrack;
 use clausters_document::multitrack::edit::{MULTITRACK, MultitrackIntent};
 use clausters_document::multitrack::reach::Reach;
-use clausters_document::{Opaque, SourceId, domain};
+use clausters_document::multitrack::{Fade, Multitrack};
+use clausters_document::{Opaque, Second, SourceId, domain};
 use clausters_editing::conversation::{self, Answer, Conversation, Correction};
 use clausters_editing::multitrack::{self as projection, Look};
 
@@ -519,6 +519,9 @@ pub struct MultitrackEditor {
     rate: f64,
     doc: DocumentState,
     next_document: i64,
+    /// The default fade a new multitrack starts with, `None` for none
+    /// ([`Self::set_new_fade`]).
+    new_fade: Option<Fade>,
     document_open: bool,
     displayed_document: Option<i64>,
     binding_generation: u64,
@@ -791,6 +794,7 @@ impl MultitrackEditor {
             rate,
             doc: DocumentState::new(0, multitrack),
             next_document: 1,
+            new_fade: Some(Fade::default()),
             document_open: true,
             displayed_document: Some(0),
             binding_generation: 0,

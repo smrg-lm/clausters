@@ -468,6 +468,8 @@ pub const MULTITRACK: &[Verb] = &[
     choice("overlap", "overlap_layer", &[], "Layer"),
     choice("overlap", "overlap_replace", &[], "Replace what is behind"),
     choice("overlap", "overlap_crossfade", &[], "Crossfade"),
+    // a box with no fade of its own takes the multitrack's default
+    toggle("auto_fades", &[], "Automatic fades, on or off"),
     // the track's curves under a box go where it goes
     toggle("follows", &[], "Automation follows edits, on or off"),
     // a box moves by whole grid steps, keeping how far off a line it sat

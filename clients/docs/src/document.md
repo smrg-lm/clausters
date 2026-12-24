@@ -960,7 +960,7 @@ region is on no take lane at all.
 **A region's fades are its own, with a default.** Every edge of a region —
 a box of samples or a box of notes alike — fades: by its own `{{api fade_in}}`/`{{api fade_out}}` where
 it states one, and by the multitrack's default where it does not, which is
-10 ms of equal power until `{{api multitrack.default_fade}}` says otherwise {{alt (`None` || (`undefined`}} for none at all).
+15 ms of equal power until `{{api multitrack.default_fade}}` says otherwise {{alt (`None` || (`undefined`}} for none at all).
 
 **A crossfade is two fades over an overlap**, not a third object. Two regions
 on one take lane that overlap are crossfaded by the edit that made the overlap: a box a hand moves,

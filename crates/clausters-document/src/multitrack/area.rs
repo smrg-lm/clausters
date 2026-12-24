@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use super::edit::{self, MultitrackIntent};
 use super::target::{self, CurveTarget};
-use super::{Automation, Content, Multitrack, Region, Span};
+use super::{Automation, Content, Defaults, Multitrack, Region, Span};
 use crate::NodeId;
 use crate::intent::{Against, Rules};
 use crate::timebase::Second;
@@ -228,23 +228,31 @@ impl Policies {
     }
 }
 
-/// **Ids past everything a multitrack names**, handed out in order.
-pub(super) struct Mint(u64);
+/// **Ids past everything a multitrack names**, handed out in order, for the
+/// regions a cut of it makes.
+pub(super) struct Mint {
+    next: u64,
+    /// What the regions it numbers take where they state nothing.
+    defaults: Defaults,
+}
 
 impl Mint {
     pub(super) fn new(multitrack: &Multitrack) -> Self {
-        Self(super::ids::fresh(multitrack))
+        Self {
+            next: super::ids::fresh(multitrack),
+            defaults: multitrack.defaults.clone(),
+        }
     }
 
     pub(super) fn next(&mut self) -> NodeId {
-        let id = NodeId(self.0);
-        self.0 += 1;
+        let id = NodeId(self.next);
+        self.next += 1;
         id
     }
 
     fn reserve(&mut self, count: usize) -> u64 {
-        let first = self.0;
-        self.0 += count as u64;
+        let first = self.next;
+        self.next += count as u64;
         first
     }
 }
@@ -265,7 +273,7 @@ pub(super) fn advanced(region: &mut Region, by: f64) {
 pub(super) fn cut(region: &Region, at: Second, mint: &mut Mint) -> (Region, Region) {
     let right = mint.next();
     let next = mint.reserve(region.automation.len());
-    let (first, mut second) = edit::halves(region, at, region.id, right, next);
+    let (first, mut second) = edit::halves(region, at, region.id, right, next, &mint.defaults);
     advanced(&mut second, (at - region.position).0);
     (first, second)
 }

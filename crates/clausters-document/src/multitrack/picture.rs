@@ -895,9 +895,10 @@ pub(crate) fn crossfaded(
             .collect()
     };
     let was = placements(before);
+    let cut = cut_pieces(before, &after);
     let touched: HashSet<NodeId> = placements(&after)
         .into_iter()
-        .filter(|(id, now)| was.get(id) != Some(now))
+        .filter(|(id, now)| was.get(id) != Some(now) && !cut.contains(id))
         .map(|(id, _)| id)
         .collect();
     let counts = |id: NodeId| touched.contains(&id);
@@ -911,6 +912,31 @@ pub(crate) fn crossfaded(
                     fade_in,
                     fade_out,
                 });
+            }
+        }
+    }
+    out
+}
+
+/// **The regions of `after` that are pieces of one `before` holds**: new, on
+/// the same lane, over time that one covered and reading what it read there --
+/// with what is left of it under its own id. A cut moves nothing, so its pieces
+/// overlap nothing they did not, and make no crossfade.
+fn cut_pieces(before: &Multitrack, after: &Multitrack) -> HashSet<NodeId> {
+    let held: HashMap<NodeId, &TakeLane> = every_take_lane(before).map(|l| (l.id, l)).collect();
+    let mut out = HashSet::new();
+    for lane in every_take_lane(after) {
+        let Some(was) = held.get(&lane.id) else {
+            continue;
+        };
+        for piece in lane.regions.iter().filter(|r| was.region(r.id).is_none()) {
+            let of = was.regions.iter().find(|r| {
+                r.position.0 <= piece.position.0 + 1e-9
+                    && piece.end().0 <= r.end().0 + 1e-9
+                    && r.reads_with(piece)
+            });
+            if let Some(of) = of {
+                out.extend([piece.id, of.id]);
             }
         }
     }
@@ -935,8 +961,10 @@ fn every_take_lane(multitrack: &Multitrack) -> impl Iterator<Item = &TakeLane> {
 ///
 /// Only a box the report adds is a half: `before` is the take lane as the
 /// multitrack held it, so two boxes that were already there and happen to
-/// meet keep the fades they have.
-fn butt_cuts(regions: &mut [Region], before: &[Region]) {
+/// meet keep the fades they have. The halves in `cut` are the ones read as a
+/// cut of a region the lane holds, whose fades that cut settled
+/// ([`cut_half`]).
+fn butt_cuts(regions: &mut [Region], before: &[Region], cut: &[NodeId]) {
     let is_new = |r: &Region| before.iter().all(|b| b.id != r.id);
     let reads_on = |a: &Region, b: &Region| {
         let (Some(sa), sta, _, false, ra) = window_of(a) else {
@@ -951,7 +979,10 @@ fn butt_cuts(regions: &mut [Region], before: &[Region]) {
     };
     for i in 0..regions.len() {
         for j in 0..regions.len() {
-            if i == j || !(is_new(&regions[i]) || is_new(&regions[j])) {
+            if i == j
+                || cut.contains(&regions[j].id)
+                || !(is_new(&regions[i]) || is_new(&regions[j]))
+            {
                 continue;
             }
             if reads_on(&regions[i], &regions[j]) {
@@ -1433,9 +1464,13 @@ fn lane_lists(
                 region
             })
             .collect();
+        // the halves whose fades the cut they are of settled
+        let mut cut: Vec<NodeId> = Vec::new();
         for box_ in added {
             let Some(source) = box_.source else { continue };
-            if let Some(tail) = cut_half(lane, &mut regions, box_, &mut next) {
+            if let Some(tail) = cut_half(lane, &mut regions, box_, &mut next, &multitrack.defaults)
+            {
+                cut.push(tail.id);
                 regions.push(tail);
                 continue;
             }
@@ -1468,7 +1503,7 @@ fn lane_lists(
             ));
             next += 1;
         }
-        butt_cuts(&mut regions, &lane.regions);
+        butt_cuts(&mut regions, &lane.regions, &cut);
         out.push(MultitrackIntent::SetTakeLane {
             take_lane: lane.id,
             regions,
@@ -1491,13 +1526,14 @@ fn lane_lists(
 /// placed where the box is, with each curve cut at the seam
 /// ([`super::nodes::cut_points`], the cut a note's split and
 /// [`MultitrackIntent::SplitRegion`] make) and its second half under an id of
-/// its own; and the first half keeps its side of each curve. The fades at the
-/// seam are [`butt_cuts`]'s, as for any cut.
+/// its own; and the first half keeps its side of each curve. The fades of both
+/// are any cut's ([`edit::cut_fades`]).
 fn cut_half(
     lane: &TakeLane,
     regions: &mut [Region],
     box_: &Placed,
     next: &mut u64,
+    defaults: &crate::multitrack::Defaults,
 ) -> Option<Region> {
     let origin = NodeId(box_.name.split_whitespace().next()?.parse::<u64>().ok()?);
     let was = lane.regions.iter().find(|r| r.id == origin)?;
@@ -1518,7 +1554,8 @@ fn cut_half(
     *next += 1;
     tail.position = box_.position;
     tail.length = box_.length;
-    tail.fade_in = None;
+    [(head.fade_in, head.fade_out), (tail.fade_in, tail.fade_out)] =
+        edit::cut_fades(was, seam, defaults);
     if let Content::Window { window, .. } = &mut tail.content {
         window.start = box_.start;
     }

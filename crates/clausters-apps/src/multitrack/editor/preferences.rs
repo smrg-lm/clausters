@@ -6,6 +6,10 @@ use crate::follow::Follow;
 use crate::preferences::{self, Applied, MULTITRACK, Preferences, Row, Section, section, titles};
 use crate::ruler::Unit;
 use crate::track_headers::{CONTROLS, is_verb};
+use clausters_document::multitrack::DEFAULT_FADE;
+
+/// How long the boxes of a new multitrack fade in and out, in milliseconds.
+const AUTO_FADE: &str = "auto_fade";
 
 /// What the multitrack editor declares ([`crate::preferences`]).
 #[must_use]
@@ -29,6 +33,17 @@ pub fn sections() -> Vec<Section> {
                 Row::switch("grid_relative", "Relative grid", false).helped(
                     "A box moves by whole steps of the grid from where it was, \
                      rather than onto its lines.",
+                ),
+                Row::number(
+                    AUTO_FADE,
+                    "Automatic fades (ms)",
+                    (0.0, 1000.0),
+                    1.0,
+                    DEFAULT_FADE * 1000.0,
+                )
+                .helped(
+                    "How long a box with no fades of its own fades in and out, in new \
+                     multitracks; 0 for none.",
                 ),
             ],
         ),
@@ -73,6 +88,8 @@ pub fn applied(changed: &serde_json::Map<String, serde_json::Value>) -> Vec<Appl
             key if is_verb(key) => out.extend(preferences::turned(key, value)),
             "grid" => out.push(Applied::Act(serde_json::json!({"verb": "verb",
                 "call": {"verb": "sync", "grid": value}}))),
+            AUTO_FADE => out.push(Applied::Act(serde_json::json!({"verb": "verb",
+                "call": {"verb": "sync", "autoFade": value}}))),
             "samples_view" => out.push(Applied::Choose(
                 if value == SPECTROGRAM {
                     "view_spectrogram"
@@ -93,6 +110,7 @@ impl MultitrackEditor {
     pub(crate) fn prefer(&mut self, chosen: &Preferences) {
         self.grid = chosen.number(MULTITRACK, "grid");
         self.snap = chosen.on(MULTITRACK, "snap");
+        self.set_new_fade(chosen.number(MULTITRACK, AUTO_FADE));
         self.grid_relative = chosen.on(MULTITRACK, "grid_relative");
         self.solo_exclusive = chosen.on(MULTITRACK, "solo_exclusive");
         for (_, verb, _) in CONTROLS {

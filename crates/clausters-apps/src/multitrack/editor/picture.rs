@@ -27,6 +27,7 @@ impl MultitrackEditor {
             &|verb| match verb {
                 crate::notes::editor::SNAP_VERB => Some(self.snap),
                 GRID_RELATIVE_VERB => Some(self.grid_relative),
+                policy::AUTO_FADES => Some(self.multitrack().defaults.fade.is_some()),
                 STOP_AT_END_VERB => stops_at_end,
                 LOOP_KEY => Some(self.looping),
                 crate::overview::VERB => Some(self.overview),

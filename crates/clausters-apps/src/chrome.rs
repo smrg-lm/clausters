@@ -808,6 +808,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             "Overlap",
             ["overlap_layer", "overlap_replace", "overlap_crossfade"],
         ));
+        edit.push(entry(app, "auto_fades"));
         edit.push(group(
             "Paste mode",
             ["paste_merge", "paste_overwrite", "paste_insert"],
