@@ -359,7 +359,8 @@ pub enum Handed {
     /// Transport `0` stopped on its end mark.
     Ended(usize),
     /// A client of the server rolled (`true`) or stopped transport `0`
-    /// (`/transport_play`, `/transport_stop`, a panic among them): the
+    /// (`/transport_play`, `/transport_stop`, a panic among them), or a timed
+    /// bundle or a lane's message did on its sample: the
     /// application learns what moved its transport besides itself.
     Run(usize, bool),
     /// A client freed nodes under these groups at the top of the tree (a

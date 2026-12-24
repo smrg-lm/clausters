@@ -1281,6 +1281,7 @@ impl Renderer {
                 | Garbage::RetiredSynth(_)
                 | Garbage::FreedBuffer(_)
                 | Garbage::TransportEnded { .. }
+                | Garbage::TransportRan { .. }
                 | Garbage::TransportCued { .. } => {}
             }
         }

@@ -526,6 +526,10 @@ impl OscServer {
                     self.on_transport_ended(transport);
                     self.hand(Handed::Ended(transport));
                 }
+                Garbage::TransportRan { transport, rolling } => {
+                    self.on_transport_ran(transport, rolling);
+                    self.hand(Handed::Run(transport, rolling));
+                }
                 // A cue is an application engine's, never sent over the wire.
                 Garbage::TransportCued { transport, .. } => self.hand(Handed::Cued(transport)),
                 Garbage::SpentBundle(cmds) => {

@@ -463,6 +463,17 @@ impl OscServer {
         self.broadcast_transport(k);
     }
 
+    /// A timed bundle or a lane's entry rolled or stopped transport `k` on its
+    /// sample: the mirror follows, and every `/server_notify` client is told,
+    /// as it is of any other play or stop.
+    pub(in crate::osc::server) fn on_transport_ran(&mut self, k: usize, rolling: bool) {
+        match self.transports.get_mut(k) {
+            Some(t) if t.playing != rolling => t.playing = rolling,
+            _ => return,
+        }
+        self.broadcast_transport(k);
+    }
+
     /// Refuses group `id` a second transport: `except_governed` is the
     /// transport whose governed group it may already be (the one being
     /// rebound), `except_follow` the one it may already follow.

@@ -117,6 +117,12 @@ pub(super) struct TransportState {
     /// published, so the network thread that hears it reads the position the
     /// pass went back to and not the one before the jump.
     pub(super) ended: bool,
+    /// A timed bundle or a lane's entry rolled (`true`) or stopped it inside
+    /// this block, said once the block is published
+    /// ([`super::Garbage::TransportRan`]).
+    pub(super) ran: Option<bool>,
+    /// The flip after one of those is told too, whoever asked it.
+    pub(super) tells_next: bool,
     /// A cue in progress ([`Cmd::TransportCue`]), and the blocks it has waited.
     pub(super) cue: Option<u32>,
     /// **A loop change waiting for its readers** (`/transport_loop` while it
@@ -225,6 +231,8 @@ impl TransportState {
             fade: Ramp::level(0.0),
             stopping: None,
             ended: false,
+            ran: None,
+            tells_next: false,
             cue: None,
             loop_cue: None,
         }
@@ -676,9 +684,10 @@ impl Engine {
             }
         }
         for cmd in entry.start.drain(..) {
-            self.apply(cmd);
+            self.apply_timed(cmd);
         }
         self.run_released();
+        self.settle_frozen(self.cursor);
         self.push_garbage(Garbage::EventLaneSpent {
             tag: entry.tag,
             start: entry.start,

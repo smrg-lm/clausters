@@ -244,6 +244,55 @@ fn a_stop_holds_the_lane_and_a_play_goes_on() {
     assert_eq!(sounding(&out), vec![(3200, 4200)]);
 }
 
+/// **A lane's message rolls another transport on its exact sample**: a count
+/// before a pass is a lane of its own on a transport of its own, whose last
+/// entry starts the pass. A stop of the first before it gets there leaves the
+/// second where it stood.
+#[test]
+fn a_lane_s_message_starts_another_transport_on_its_sample() {
+    const COUNT: i32 = 300;
+    let mut server = server();
+    set_lane(&mut server, &[(0, 640)]);
+    send(
+        &mut server,
+        "/group_new",
+        vec![OscType::Int(COUNT), OscType::Int(0), OscType::Int(0)],
+    );
+    send(
+        &mut server,
+        "/transport_follow",
+        vec![OscType::Int(1), OscType::Int(COUNT)],
+    );
+    send(
+        &mut server,
+        "/lane_new",
+        vec![OscType::Int(1), OscType::Int(COUNT), OscType::Int(COUNT)],
+    );
+    let json = r#"{"messages": [[3210, "/transport_play", 0]]}"#;
+    send(
+        &mut server,
+        "/lane_set",
+        vec![OscType::Int(COUNT), OscType::String(json.into())],
+    );
+    send(&mut server, "/transport_play", vec![OscType::Int(1)]);
+    pull(&mut server, 40);
+    send(&mut server, "/transport_stop", vec![OscType::Int(1)]);
+    assert!(sounding(&pull(&mut server, 100)).is_empty(), "called off");
+    send(
+        &mut server,
+        "/transport_locateSample",
+        vec![OscType::Int(1), OscType::Long(0)],
+    );
+    send(&mut server, "/transport_play", vec![OscType::Int(1)]);
+    let out = pull(&mut server, 100);
+    assert_eq!(sounding(&out), vec![(3210, 3850)]);
+    // the one it rolled is stopped as any
+    send(&mut server, "/transport_stop", vec![OscType::Int(0)]);
+    pull(&mut server, 4);
+    set_lane(&mut server, &[(6400, 7400)]);
+    assert!(sounding(&pull(&mut server, 100)).is_empty());
+}
+
 /// **A stop releases what the lane is sounding**, as a DAW's stop sends its
 /// note-offs, and the next play does not bring it back: a voice frozen with
 /// its note held would sound again, mid-release, wherever the play starts.

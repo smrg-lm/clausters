@@ -386,6 +386,15 @@ pub enum Garbage {
     TransportEnded {
         transport: usize,
     },
+    /// **A timed bundle or a lane's entry rolled or stopped a transport**, on
+    /// its sample: nobody on the network side knew when, so whoever mirrors
+    /// the rolling state is told, and told of the flip after it too, which
+    /// may have been sent before this was read. Carried here for
+    /// [`Garbage::TransportEnded`]'s reason.
+    TransportRan {
+        transport: usize,
+        rolling: bool,
+    },
     /// A transport's cue is over: its readers hold the frames it stands at
     /// (`ready`), or the wait ran out, or the transport rolled first. Carried
     /// here for [`Garbage::TransportEnded`]'s reason.
@@ -1122,6 +1131,12 @@ impl Engine {
             if std::mem::take(&mut self.transports[k].ended) {
                 self.push_garbage(Garbage::TransportEnded { transport: k });
             }
+            if let Some(rolling) = self.transports[k].ran.take() {
+                self.push_garbage(Garbage::TransportRan {
+                    transport: k,
+                    rolling,
+                });
+            }
         }
         self.store_counters();
         self.apply_done_actions();
@@ -1237,13 +1252,32 @@ impl Engine {
             None => self.sched.remove(0).cmds,
         };
         for cmd in cmds.drain(..) {
-            self.apply(cmd);
+            self.apply_timed(cmd);
         }
         self.push_garbage(Garbage::SpentBundle(cmds));
-        // The bundle may have carried a `TransportRun`, for any
-        // transport. Close or open each frozen run at this exact sample.
-        // A bundle holding both a stop and a resume nets to no frozen
-        // time, which is right: they land on the same sample.
+        self.settle_frozen(offset);
+    }
+
+    /// **A command a queue ran on its sample**: applied as any, and a
+    /// transport it rolls or stops is told to the network side
+    /// ([`Garbage::TransportRan`]).
+    fn apply_timed(&mut self, cmd: Cmd) {
+        let ran = match &cmd {
+            Cmd::TransportRun { transport, .. } => Some(*transport),
+            _ => None,
+        };
+        self.apply(cmd);
+        if let Some(t) = ran.and_then(|k| self.transports.get_mut(k)) {
+            t.ran = Some(t.rolling);
+            t.tells_next = true;
+        }
+    }
+
+    /// **What a queue ran on sample `offset` may have rolled or stopped any
+    /// transport**: each frozen run is closed or opened at this exact sample.
+    /// A bundle holding both a stop and a resume nets to no frozen time, which
+    /// is right: they land on the same sample.
+    fn settle_frozen(&mut self, offset: usize) {
         for t in &mut self.transports {
             match (t.frozen_from, t.rolling) {
                 (Some(from), true) => {
@@ -1514,6 +1548,9 @@ impl Engine {
                         take_releases(&mut t.sched, &mut self.released, None);
                     }
                     let flipped = if rolling { t.play(here) } else { t.stop(here) };
+                    if std::mem::take(&mut t.tells_next) {
+                        t.ran = Some(rolling);
+                    }
                     if flipped && let Some(group) = t.group {
                         self.tree.set_paused(group, !rolling);
                         if rolling {

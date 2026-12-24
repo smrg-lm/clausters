@@ -1931,6 +1931,23 @@ impl CmdTranslator {
             "/bus_setRange" => self.set_control_bus_n(msg, cmds),
             "/bus_fill" => self.fill_control_bus(msg, cmds),
             "/node_ugenCmd" => self.ugen_command(msg, cmds),
+            // **Several transports on one sample**, or one started by what
+            // another plays (a count before a pass): what a timed bundle or a
+            // lane's message rolls stands where it was left. A play from a
+            // beat reads the grid, which is the network side's.
+            "/transport_play" | "/transport_stop" => {
+                let [OscType::Int(k)] = msg.args.as_slice() else {
+                    return Err(format!(
+                        "expected the transport alone: a timed {} moves no position",
+                        msg.addr
+                    ));
+                };
+                cmds.push(Cmd::TransportRun {
+                    transport: usize::try_from(*k).map_err(|_| format!("no transport {k}"))?,
+                    rolling: msg.addr == "/transport_play",
+                });
+                Ok(())
+            }
             other => Err(format!("{other} cannot be scheduled in a timed bundle")),
         }
     }
