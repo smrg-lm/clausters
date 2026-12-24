@@ -1097,7 +1097,8 @@ impl Host {
                     reply,
                 } => self.open_roll_of(parent, source, reply),
                 FromApp::Converted { sequence, title } => {
-                    let request = json!({ "sequence": sequence });
+                    // in no file, and nobody else holds it
+                    let request = json!({ "sequence": sequence, "unsaved": true });
                     if let Err(why) = self.open_app_notes_for(None, None, request, &title, None) {
                         diag::warn!("the conversion's roll did not open: {why}");
                     }

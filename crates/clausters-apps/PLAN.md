@@ -4060,15 +4060,6 @@ reproduced by another from a fresh session; the scenes are those of the
   for both: what an undo does not take back is not a change. Missing test: a
   freeze landed and undone is not `unsaved_contents()`.
 
-- ⬜ **A converted copy closes without asking** *(2026-12-24, exploring the
-  tuplets of a conversion)*. Loses what the form was answered, and with the
-  first entry above it loses it after a refused save. Steps: convert, then
-  File > Close in the copy: it closes, and its title never had a star. A design
-  error: a roll takes what it opened with as what its file holds
-  (`NotesEditor::new`, `notes/editor.rs:454`), and a copy has no file. Missing
-  test: a roll opened over a conversion's copy is `unsaved()` with no path and
-  asks before it closes.
-
 - ⬜ **Open... on a page over a sequence closes its dialog and says nothing**
   *(2026-12-24, exploring the tuplets of a conversion)*. Misleads. Steps (scene
   `notes`, the page's window): `Ctrl+O`, the path of a `.mei`, Enter: the page

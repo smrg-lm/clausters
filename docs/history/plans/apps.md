@@ -7786,3 +7786,16 @@ spectrogram's settings or a roll's display were remade in each window.
   and for one voice with ties. Test:
   `a_sequence_that_ends_inside_a_tuplet_makes_a_page`, one to seven triplet
   eighths in both writings.
+
+- ✅ **A converted copy closes without asking** *(2026-12-24, exploring the
+  tuplets of a conversion)*. Loses what the form was answered, and with the
+  first entry above it loses it after a refused save. Steps: convert, then
+  File > Close in the copy: it closes, and its title never had a star. A design
+  error: a roll takes what it opened with as what its file holds
+  (`NotesEditor::new`, `notes/editor.rs:454`), and a copy has no file. Missing
+  test: a roll opened over a conversion's copy is `unsaved()` with no path and
+  asks before it closes.
+  **Fixed 2026-12-24:** a roll is opened saying whether what it holds is in no
+  file (`unsaved`), and a converted copy says so: its title has the star and
+  closing it asks. Test:
+  `a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own`.

@@ -415,6 +415,8 @@ struct Opened {
     midi_in: bool,
     /// The grid in beats ([`NotesEditor::grid`]).
     grid: f64,
+    /// Whether what it opens with is in no file yet: a conversion's copy.
+    unsaved: bool,
 }
 
 /// The Y domain a caller names: a word -- `"midi"`, or `"hz"` from MIDI note
@@ -457,6 +459,7 @@ impl Default for Opened {
             chrome: true,
             midi_in: false,
             grid: crate::DEFAULT_GRID,
+            unsaved: false,
         }
     }
 }
@@ -2357,9 +2360,11 @@ impl Converse for NotesEditor {
 }
 
 /// **A notes editor from JSON**: `{"rate", "editable", "domain", "title", "w",
-/// "h", "version", "chrome", "midi_in", "grid"}` over `sequence` -- `chrome` `false`
-/// for a window with no menu bar and no tools, `midi_in` `true` for a roll
-/// that paints what is played.
+/// "h", "version", "chrome", "midi_in", "grid", "unsaved"}` over `sequence` --
+/// `chrome` `false` for a window with no menu bar and no tools, `midi_in`
+/// `true` for a roll that paints what is played, `unsaved` `true` for a
+/// sequence that is in no file and that nobody else holds, which is then work
+/// to save from the start.
 pub fn new_json(sequence: Shared, request: &str) -> NotesEditor {
     let opened: Opened = serde_json::from_str(request).unwrap_or_default();
     let mut editor = NotesEditor::new(sequence, opened.rate, opened.version);
@@ -2372,6 +2377,9 @@ pub fn new_json(sequence: Shared, request: &str) -> NotesEditor {
     editor.bare = !opened.chrome;
     editor.midi_in = opened.midi_in;
     editor.grid = opened.grid.max(0.0);
+    if opened.unsaved {
+        editor.set_saved(super::blank());
+    }
     editor
 }
 

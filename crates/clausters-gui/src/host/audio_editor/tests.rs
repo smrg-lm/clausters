@@ -2699,6 +2699,11 @@ fn a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own() {
     assert_eq!(format(&mut host, def_id), "events", "the take is as it was");
     let history = ask(&mut host, def_id, json!({"query": "history"}));
     assert_eq!(history["canUndo"], false, "{history}");
+    // the copy is in no file: its title says so, and a close would ask
+    until(&mut host, "the copy never said it is not saved", |h| {
+        h.window_title(copy)
+            .is_some_and(|title| title.starts_with('*'))
+    });
 }
 
 /// **A roll is an application of this host's**: a client hands its
