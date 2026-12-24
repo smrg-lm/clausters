@@ -126,6 +126,7 @@ pub(super) fn from_props(props: &Map<String, Value>) -> Multitrack {
         targets: parse_targets(props.get("targets")),
         folders: parse_folders(props.get("folders")),
         folder_sums: parse_folder_sums(props.get("folder_sums")),
+        reaching: props.get("reaching").map(parse_reaching),
         summed: props.get("summed").map(names_of),
         sums: parse_sums(props.get("sums")),
         heights: parse_name_pairs("heights", props.get("heights")),
@@ -615,6 +616,24 @@ pub(super) fn parse_folder_sums(value: Option<&Value>) -> HashMap<String, bool> 
         .collect()
 }
 
+/// The `reaching` prop: the flat `track folder level fader` quadruples.
+pub(super) fn parse_reaching(value: &Value) -> Vec<Reaching> {
+    let props = parse::as_array_props("reaching", value);
+    let items = props.get("reaching").and_then(Value::as_array);
+    items
+        .map_or(&[][..], |items| items.as_chunks::<4>().0)
+        .iter()
+        .filter_map(|[track, folder, level, fader]| {
+            Some(Reaching {
+                track: track.as_str()?.to_string(),
+                folder: folder.as_str()?.to_string(),
+                level: level.as_f64()? as f32,
+                after_fader: fader.as_f64()? != 0.0,
+            })
+        })
+        .collect()
+}
+
 /// The `sums` prop: the flat `folder source frames` triples, each a box over
 /// the folder's row.
 pub(super) fn parse_sums(value: Option<&Value>) -> Vec<Clip> {
@@ -981,6 +1000,10 @@ impl Multitrack {
             }
             "folder_sums" => {
                 self.folder_sums = parse_folder_sums(Some(v));
+                true
+            }
+            "reaching" => {
+                self.reaching = Some(parse_reaching(v));
                 true
             }
             "summed" => {

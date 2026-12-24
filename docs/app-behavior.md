@@ -1031,8 +1031,11 @@ code that keeps it lives.
   boxes cross, the contents of both are drawn after the ground of both, and a
   box's fade greys its own notes and nothing of the other's. A
   group's row is one signal, a row per channel, each the sum of the
-  columns of what reaches that channel at their gains and their tracks'
-  faders, a group it holds counted as its own sum, read once a frame; where
+  columns of what reaches that channel at their gains, their tracks'
+  faders and their sends' levels, a group that reaches it counted as its own
+  sum, read once a frame. What reaches it is what the routing says
+  (`routing::reaching`, the `reaching` prop), an output or a send, and never
+  what the group holds; where
   many parts meet, the sum is kept between frames by level of the pyramid
   and refilled only where its parts changed. **A draw never fills it**: what
   it does not find kept it draws from the parts, as with nothing kept, and

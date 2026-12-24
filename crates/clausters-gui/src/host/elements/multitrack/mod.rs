@@ -77,6 +77,16 @@ mod views;
 use hand::{Carrying, Comping, Fading, Grab, Sizes, Sizing};
 use views::{BoxView, take_frames};
 
+/// **One way a track reaches a folder's sum**, by name: its output, or a send
+/// at its level, read before the track's fader or after it.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Reaching {
+    pub(super) track: String,
+    pub(super) folder: String,
+    pub(super) level: f32,
+    pub(super) after_fader: bool,
+}
+
 /// **What a box's notes are drawn from**: where it is, in what ink, theme and
 /// sizes, whether it is muted, the axis they are read on, the fades that grey
 /// them, the contents and the text's generation. A box whose key is the one
@@ -276,6 +286,9 @@ pub struct Multitrack {
     /// that does not sum has no strip: its header draws no dials, no meter
     /// and no automation toggle, only its mute, its solo and its fold.
     pub(super) folder_sums: HashMap<String, bool>,
+    /// **What reaches each folder's sum**, the `reaching` prop; what the folder
+    /// holds where the owner states none.
+    pub(super) reaching: Option<Vec<Reaching>>,
     /// **The folders whose row is the sum of what they hold**, by name -- the
     /// `summed` prop, the window's state as `folded` is: any other folder's
     /// row is its minimap. Not given, a folder shows its sum where it sums.
@@ -535,6 +548,7 @@ impl Default for Multitrack {
             boxless: Vec::new(),
             folders: HashMap::new(),
             folder_sums: HashMap::new(),
+            reaching: None,
             summed: None,
             sums: Vec::new(),
             folded: None,

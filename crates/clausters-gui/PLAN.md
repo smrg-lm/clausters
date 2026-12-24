@@ -1632,21 +1632,6 @@ finished work, where a pending item reads as done.
   number's field of a dialog, with no figure typed, is refused by a verb's
   internal name ("select_all: a dialog is open").
 
-- ⬜ **A group's row draws a track that does not reach the group**
-  *(2026-12-24, exploring a track's output without a screen)*. Misleads. Steps
-  (scene `multitrack`): "tone" held, Track > New Group, its output put on the
-  master: the group's row still draws all of it, over an empty meter as it
-  plays. A design error, against "what reaches it" in `docs/app-behavior.md`
-  and in the manual: the row adds what the group holds (`holdings`, `sum_def`,
-  `sum_parts`, `src/host/elements/multitrack/views.rs:359`), and the owner says
-  only what holds what (`folder_sums`,
-  `crates/clausters-editing/src/multitrack.rs:850`) and never the outputs. By
-  the same source a track outside the group and sent to its bus is not drawn.
-  From the source it is so since `56e37dc37` too, but for a sum measured, which
-  is rendered from what reaches the group. Missing test: beside
-  `a_group_sums_what_sounds_and_a_folder_greys_what_does_not`, a held track
-  whose output is the master is no part of the sum.
-
 - ⬜ **A meter reads the bottom of its scale before it has read** *(2026-12-24,
   exploring a track's output without a screen)*. Cosmetic. The master's loudness
   shows -60 for an instant, stopped, when the mixer is composed again (a send

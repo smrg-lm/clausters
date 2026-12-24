@@ -663,6 +663,74 @@ pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
         .collect()
 }
 
+/// **One way a track reaches a folder's sum**: its output, or a send.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Reaching {
+    /// The track.
+    pub track: NodeId,
+    /// The level it is carried at: a send's, and one for an output.
+    pub level: f64,
+    /// Whether it is read after the track's fader and mute.
+    pub after_fader: bool,
+}
+
+/// **What reaches `folder`'s sum**, one step up: every track whose output or
+/// whose send that is not muted goes to it, held by it or not, and none of
+/// those it holds that go elsewhere. A group is one of them, as what it sums is
+/// its own; a folder that does not sum is none, since its tracks go where they
+/// go. A `folder` that does not sum is read as the group it would be: what goes
+/// to its parent and finds this folder first.
+pub fn reaching(multitrack: &Multitrack, folder: &Track) -> Vec<Reaching> {
+    let bus = folder.feed.bus().filter(|_| folder.sums());
+    let output = |track: &Track| match bus {
+        Some(bus) => output_of(multitrack, track) == Output::Bus(bus),
+        None => {
+            let parent = match track.output {
+                Output::Parent => true,
+                Output::Bus(named) => multitrack.bus(named).is_none(),
+                _ => false,
+            };
+            parent && first_sum_up(multitrack, track, folder.id)
+        }
+    };
+    let mut out = Vec::new();
+    for track in &multitrack.tracks {
+        if track.id == folder.id || !track.has_strip() {
+            continue;
+        }
+        if output(track) {
+            out.push(Reaching {
+                track: track.id,
+                level: 1.0,
+                after_fader: true,
+            });
+        }
+        let sends = track.sends.iter().filter(|s| !s.muted && s.level > 0.0);
+        out.extend(sends.filter(|s| Some(s.to) == bus).map(|s| Reaching {
+            track: track.id,
+            level: s.level,
+            after_fader: s.tap == Tap::PostFader,
+        }));
+    }
+    out
+}
+
+/// Whether `folder` is over `track` with no folder that sums between.
+fn first_sum_up(multitrack: &Multitrack, track: &Track, folder: NodeId) -> bool {
+    let mut seen = BTreeSet::from([track.id]);
+    let mut at = track.id;
+    while let Some(up) = folder_of(multitrack, at) {
+        if up.id == folder {
+            return true;
+        }
+        if up.sums() || !seen.insert(up.id) {
+            return false;
+        }
+        at = up.id;
+    }
+    false
+}
+
 /// **The tracks a solo silences**: none while no track is soloed; else
 /// every track off the path of a soloed one and not solo safe.
 ///
@@ -896,6 +964,69 @@ mod tests {
         );
         multitrack.tracks[3].solo_safe = true;
         assert!(solo_muted(&multitrack).is_empty(), "solo safe");
+    }
+
+    /// **What reaches a group is what goes to its bus**: the tracks it holds
+    /// that name no other output, a track outside it that names it, and a send
+    /// to it at its level, before the fader or after it. What a folder between
+    /// holds goes past it, and a group between is one that reaches.
+    #[test]
+    fn a_group_is_reached_by_what_goes_to_its_bus() {
+        let mut multitrack = routed();
+        let mut group = track(10);
+        group.children = vec![NodeId(1), NodeId(2), NodeId(11), NodeId(12)];
+        let mut folder = track(11);
+        folder.children = vec![NodeId(4)];
+        multitrack
+            .tracks
+            .extend([group, folder, track(12), track(13)]);
+        sum_on(
+            &mut multitrack.tracks,
+            &mut multitrack.buses,
+            NodeId(10),
+            NodeId(60),
+        );
+        let at =
+            |m: &Multitrack, id: u64| m.tracks.iter().position(|t| t.id == NodeId(id)).unwrap();
+        let of = |m: &Multitrack, id: u64| -> Vec<(u64, f64, bool)> {
+            reaching(m, &m.tracks[at(m, id)])
+                .iter()
+                .map(|r| (r.track.0, r.level, r.after_fader))
+                .collect()
+        };
+        let whole = |id: u64| (id, 1.0, true);
+        assert_eq!(
+            of(&multitrack, 10),
+            [whole(1), whole(2), whole(4), whole(12)]
+        );
+        assert_eq!(of(&multitrack, 11), [whole(4)], "as the group it would be");
+        // one of them to the master, one outside to the group, one sent to it
+        let held = at(&multitrack, 1);
+        multitrack.tracks[held].output = Output::Master;
+        let outside = at(&multitrack, 13);
+        multitrack.tracks[outside].output = Output::Bus(NodeId(60));
+        let verb = at(&multitrack, 3);
+        let mut send = Send::new(1, NodeId(60));
+        (send.level, send.tap) = (0.5, Tap::PreFader);
+        multitrack.tracks[verb].sends = vec![send];
+        assert_eq!(
+            of(&multitrack, 10),
+            [whole(2), (3, 0.5, false), whole(4), whole(12), whole(13)]
+        );
+        multitrack.tracks[verb].sends[0].muted = true;
+        assert!(of(&multitrack, 10).iter().all(|r| r.0 != 3));
+        // a folder that comes to sum stands between
+        sum_on(
+            &mut multitrack.tracks,
+            &mut multitrack.buses,
+            NodeId(11),
+            NodeId(61),
+        );
+        assert_eq!(
+            of(&multitrack, 10),
+            [whole(2), whole(11), whole(12), whole(13)]
+        );
+        assert_eq!(of(&multitrack, 11), [whole(4)]);
     }
 
     /// **A folder that routes its children is where the children that name

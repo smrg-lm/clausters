@@ -881,6 +881,31 @@ pub fn folder_sums(multitrack: &Multitrack) -> Vec<Value> {
         .collect()
 }
 
+/// **What reaches each folder's sum**, as flat `track folder level fader`
+/// quadruples by id: each output and each send that goes to it, the level it is
+/// carried at and whether it is read after the track's fader (`1|0`), whichever
+/// folder holds the track ([`routing::reaching`]).
+///
+/// [`routing::reaching`]: clausters_document::multitrack::routing::reaching
+pub fn reaching(multitrack: &Multitrack) -> Vec<Value> {
+    let folders = multitrack.tracks.iter().filter(|t| t.is_folder());
+    folders
+        .flat_map(|folder| {
+            let to = folder.id.0.to_string();
+            clausters_document::multitrack::routing::reaching(multitrack, folder)
+                .into_iter()
+                .flat_map(move |r| {
+                    [
+                        json!(r.track.0.to_string()),
+                        json!(to),
+                        json!(r.level),
+                        json!(i64::from(r.after_fader)),
+                    ]
+                })
+        })
+        .collect()
+}
+
 /// **The tracks out of sight**, by name: each hidden, and what it holds
 /// ([`routing::out_of_sight`]). They take no row, and sound as they did.
 ///
@@ -1040,6 +1065,7 @@ const PROPS: &[&str] = &[
     "tracks",
     "folders",
     "folder_sums",
+    "reaching",
     "tracks_hidden",
     "heights",
     "clips",
@@ -1137,6 +1163,7 @@ impl<'a> Drawing<'a> {
             "tracks" => tracks(multitrack).into(),
             "folders" => folders(multitrack).into(),
             "folder_sums" => folder_sums(multitrack).into(),
+            "reaching" => reaching(multitrack).into(),
             "tracks_hidden" => tracks_hidden(multitrack).into(),
             "heights" => heights(multitrack).into(),
             "clips" => clips_of(played(), look).into(),
@@ -1214,6 +1241,7 @@ pub fn reached(reach: Reach) -> Vec<&'static str> {
         ("points", reach.points),
         ("levels", reach.levels),
         ("silent", reach.silent),
+        ("reaching", reach.sends),
     ];
     let values = values
         .into_iter()
@@ -1243,6 +1271,8 @@ pub fn traces(
             let trace = match *name {
                 // a solo on one track silences the others
                 "silent" => silent(multitrack).into(),
+                // a send's bus is not one of a track's own
+                "reaching" => reaching(multitrack).into(),
                 // the notes are their sequence's, which no edit of a box is
                 "notes" => drawing
                     .boxes()
@@ -2211,6 +2241,13 @@ mod tests {
                 json!(0)
             ]
         );
+        // and what reaches each: a track with a strip, past the folders that
+        // have none
+        assert!(reaching(&multitrack).is_empty(), "folders alone");
+        multitrack.tracks[2].folder = false;
+        let whole = |to: &str| [json!("8"), json!(to), json!(1.0), json!(1)];
+        assert_eq!(reaching(&multitrack), [whole("1"), whole("6")].concat());
+        multitrack.tracks[2].folder = true;
         // a folder plays no regions, nor a bus track
         assert_eq!(boxless(&multitrack), "1 6 8");
         let mut fed = Track::new(NodeId(10), NodeId(11));

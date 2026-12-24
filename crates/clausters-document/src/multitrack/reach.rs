@@ -17,6 +17,7 @@ use super::edit::MultitrackIntent;
 use super::effects::{ChainOwner, INSTRUMENT, effect_of};
 use super::links::restated;
 use super::parameters::Parameter;
+use super::routing::send_of;
 use super::target::CurveTarget;
 use super::{Automation, Multitrack};
 use crate::{NodeId, Second};
@@ -46,6 +47,8 @@ pub struct Reach {
     pub levels: bool,
     /// Which tracks and boxes are silent.
     pub silent: bool,
+    /// The level of a send, which is what reaches a group.
+    pub sends: bool,
     /// The value of an effect's control.
     pub effects: bool,
     /// A property of a region.
@@ -73,6 +76,7 @@ impl Reach {
         points: true,
         levels: true,
         silent: true,
+        sends: true,
         effects: true,
         properties: true,
         timeline: true,
@@ -90,6 +94,7 @@ impl Reach {
         points: false,
         levels: false,
         silent: false,
+        sends: false,
         effects: false,
         properties: false,
         timeline: false,
@@ -109,6 +114,7 @@ impl Reach {
             points: self.points || other.points,
             levels: self.levels || other.levels,
             silent: self.silent || other.silent,
+            sends: self.sends || other.sends,
             effects: self.effects || other.effects,
             properties: self.properties || other.properties,
             timeline: self.timeline || other.timeline,
@@ -173,6 +179,7 @@ impl Reach {
                 values: false,
                 levels: false,
                 silent: false,
+                sends: false,
                 effects: false,
                 timeline: false,
                 ..Self::ALL
@@ -186,6 +193,12 @@ impl Reach {
         let strip = parameter.target.owner.is_none();
         let effect = parameter.target.owner.as_deref().and_then(effect_of);
         let region = matches!(parameter.holder, ChainOwner::Region(_));
+        let send = parameter
+            .target
+            .owner
+            .as_deref()
+            .and_then(send_of)
+            .is_some();
         // a curve with no points is drawn as the value it would drive
         let rests = multitrack
             .automation_of(parameter.holder)
@@ -204,6 +217,7 @@ impl Reach {
             properties: region && strip,
             points: rests || (region && strip),
             silent: mute,
+            sends: send,
             effects: effect.is_some(),
             ..Self::NONE
         }

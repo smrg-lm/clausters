@@ -3119,6 +3119,38 @@ fn a_group_sums_what_sounds_and_a_folder_greys_what_does_not() {
     assert_eq!(heard(&mt, 2), Some(false));
     assert!(mt.set("silent", &Value::from("g one two")));
     assert_eq!(summed(&mt), 2, "a group silent itself shows what it holds");
+    // **what reaches it is what its owner says**, whichever folder holds it: a
+    // track of its own that goes to the master is no part, and one outside
+    // that is sent to it is, at the send's level
+    assert!(mt.set("silent", &Value::from("")));
+    let reaching = serde_json::json!(["two", "g", 1.0, 1, "three", "g", 0.5, 0]);
+    assert!(mt.set("reaching", &reaching));
+    let levels = |mt: &Multitrack| {
+        mt.slots(&ctx)
+            .into_iter()
+            .find_map(|(_, f)| match f {
+                SlotFrame::Signal { sum: Some(sum), .. } => {
+                    Some(sum.parts.iter().map(|p| p.level).collect::<Vec<_>>())
+                }
+                _ => None,
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(levels(&mt), [1.0, 0.5]);
+    two_muted(&mut mt, true);
+    assert_eq!(
+        levels(&mt),
+        [0.5],
+        "a send before the fader is before the mute"
+    );
+    let held = |mt: &Multitrack, box_: usize| mt.sum_rects(&ctx, &[box_]).len();
+    assert_eq!(
+        (held(&mt, 0), held(&mt, 2)),
+        (0, 1),
+        "a drag redraws the sum it is in"
+    );
+    assert!(mt.set("reaching", &serde_json::json!([])));
+    assert_eq!(summed(&mt), 0, "nothing reaches it");
 }
 
 #[test]

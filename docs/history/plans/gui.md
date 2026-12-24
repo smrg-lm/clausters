@@ -14815,3 +14815,23 @@ module of its own.
   translucent over its own ground, and mixed into the ink of its own box's
   notes (`Mesh::veil_above`), so it greys nothing of the box behind. Test:
   `the_notes_behind_a_box_that_crosses_them_are_drawn`.
+
+- ✅ **A group's row draws a track that does not reach the group**
+  *(2026-12-24, exploring a track's output without a screen)*. Misleads. Steps
+  (scene `multitrack`): "tone" held, Track > New Group, its output put on the
+  master: the group's row still draws all of it, over an empty meter as it
+  plays. A design error, against "what reaches it" in `docs/app-behavior.md`
+  and in the manual: the row adds what the group holds (`holdings`, `sum_def`,
+  `sum_parts`, `src/host/elements/multitrack/views.rs:359`), and the owner says
+  only what holds what (`folder_sums`,
+  `crates/clausters-editing/src/multitrack.rs:850`) and never the outputs. By
+  the same source a track outside the group and sent to its bus is not drawn.
+  From the source it is so since `56e37dc37` too, but for a sum measured, which
+  is rendered from what reaches the group. Missing test: beside
+  `a_group_sums_what_sounds_and_a_folder_greys_what_does_not`, a held track
+  whose output is the master is no part of the sum.
+  **Fixed 2026-12-24:** the owner says what reaches each folder's sum, an
+  output or a send, with its level and whether it is read after the fader
+  (`routing::reaching`, the `reaching` prop), and the row adds that, whichever
+  folder holds the track. Tests: `a_group_is_reached_by_what_goes_to_its_bus`,
+  and the end of `a_group_sums_what_sounds_and_a_folder_greys_what_does_not`.
