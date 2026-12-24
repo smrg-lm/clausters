@@ -14949,3 +14949,18 @@ module of its own.
   the entry's label, after the entry that opened its list when it stands in one
   ("Put in Group: Drums"), as `Host::as_picked`. Test:
   `an_entry_picked_is_said_by_its_own_words`.
+
+- ✅ **The goniometer's correlation is never still over a low tone** *(2026-12-24,
+  exploring the goniometer without a screen)*. Cosmetic. Steps (scene
+  `goniometer`): `click 743 504`, `click 17 406` (56 Hz against its fifth): the
+  figure goes from -0.01 to +0.01 through "-0.00", with the bar going from red to
+  green. The 0.6 seconds end anywhere in a turn of the tone. To settle: a figure
+  that rounds to zero is written with no sign and no color; and a window with a
+  slope at its ends in place of one cut. The figure is white over the bright half
+  of the bar, too, where its decimals are hard to read.
+  **Fixed 2026-12-24:** the correlation is read over its stretch faded at both
+  ends (`measure::correlation_running`), so where in a turn it is cut moves no
+  figure; one that reads zero is written with no sign and fills nothing; and
+  each figure is in the ink that reads on what is behind it. Tests:
+  `a_phase_view_s_correlation_is_the_same_figure_at_every_end`,
+  `a_correlation_that_reads_zero_has_no_sign_and_no_side`.

@@ -41,22 +41,38 @@
 /// undefined -- silence or pure DC, which the caller shows as "no reading"). The
 /// result is clamped to `[-1, 1]` against rounding error.
 pub fn correlation(x: &[f32], y: &[f32]) -> Option<f32> {
+    weighted_correlation(x, y, |_| 1.0)
+}
+
+/// **[`correlation`] of a stretch cut out of a signal that goes on**, its ends
+/// faded in and out (a Hann window), which is what a meter reads: a stretch cut
+/// square ends anywhere in a turn of a low tone, and what is left of that turn
+/// moves the reading with every new one.
+pub fn correlation_running(x: &[f32], y: &[f32]) -> Option<f32> {
+    let turn = std::f64::consts::TAU / x.len().max(1) as f64;
+    weighted_correlation(x, y, |i| 0.5 - 0.5 * ((i as f64 + 0.5) * turn).cos())
+}
+
+/// Pearson's coefficient with pair `i` counted `weight(i)` times.
+fn weighted_correlation(x: &[f32], y: &[f32], weight: impl Fn(usize) -> f64) -> Option<f32> {
     if x.is_empty() || x.len() != y.len() {
         return None;
     }
-    let n = x.len() as f64;
-    let (mut sx, mut sy) = (0.0f64, 0.0f64);
-    for (&a, &b) in x.iter().zip(y) {
-        sx += a as f64;
-        sy += b as f64;
+    let (mut n, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64);
+    for (i, (&a, &b)) in x.iter().zip(y).enumerate() {
+        let w = weight(i);
+        n += w;
+        sx += w * a as f64;
+        sy += w * b as f64;
     }
     let (mx, my) = (sx / n, sy / n);
     let (mut cov, mut vx, mut vy) = (0.0f64, 0.0f64, 0.0f64);
-    for (&a, &b) in x.iter().zip(y) {
+    for (i, (&a, &b)) in x.iter().zip(y).enumerate() {
+        let w = weight(i);
         let (dx, dy) = (a as f64 - mx, b as f64 - my);
-        cov += dx * dy;
-        vx += dx * dx;
-        vy += dy * dy;
+        cov += w * dx * dy;
+        vx += w * dx * dx;
+        vy += w * dy * dy;
     }
     if vx <= 0.0 || vy <= 0.0 {
         return None; // a constant channel: correlation is undefined

@@ -30,7 +30,7 @@ use crate::host::graphics::signal::spectrum::SpectrumState;
 use crate::host::graphics::signal::waterfall::Waterfall;
 use crate::host::live::{TapWindow, paired};
 use crate::host::widget::element::Live;
-use clausters_core::analysis::measure::correlation;
+use clausters_core::analysis::measure::correlation_running;
 
 /// Most recent control-bus samples a rolling trace keeps and plots.
 pub(crate) const SCOPE_HISTORY: usize = 512;
@@ -348,7 +348,7 @@ impl SignalElement {
         };
         self.live.trail = phasescope::Trail::new(l, r, end - l.len() as u64);
         self.live.correlation = paired(left, right, frames(CORRELATION_SECONDS))
-            .and_then(|(l, r, _)| correlation(l, r));
+            .and_then(|(l, r, _)| correlation_running(l, r));
     }
 
     /// One FFT window per channel, folded into the persistent analysis (the
@@ -673,6 +673,25 @@ mod tests {
             tick_pair(&mut w, pair, &ends[..upto]);
             let read = state(&w, 5).correlation.expect("a signal");
             assert!(read.abs() < 0.05, "{read}");
+        }
+    }
+
+    /// **Nor does its last figure move**, wherever in a turn the stretch it is
+    /// read over ends: 56 Hz against its fifth.
+    #[test]
+    fn a_phase_view_s_correlation_is_the_same_figure_at_every_end() {
+        fn pair(at: u64) -> (f32, f32) {
+            let turn = std::f32::consts::TAU * (at % 6_000) as f32 / 6_000.0;
+            ((7.0 * turn).sin(), (10.5 * turn).sin())
+        }
+        for k in 0..40u64 {
+            let mut w = phase(5.0);
+            let ends: Vec<(u64, u64)> = (1..=12)
+                .map(|n| (1_000 + 4_000 * n + 211 * k, 1_000 + 4_000 * n + 211 * k))
+                .collect();
+            tick_pair(&mut w, pair, &ends);
+            let read = state(&w, 5).correlation.expect("a signal");
+            assert!(read.abs() < 0.005, "{read} at {k}");
         }
     }
 

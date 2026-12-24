@@ -1618,15 +1618,6 @@ finished work, where a pending item reads as done.
   (`src/host/audio_app.rs:2242`; `title`, `:2365`). Missing test: a note moved in
   a box's roll marks the multitrack's window, and its undo clears it.
 
-- ⬜ **The goniometer's correlation is never still over a low tone** *(2026-12-24,
-  exploring the goniometer without a screen)*. Cosmetic. Steps (scene
-  `goniometer`): `click 743 504`, `click 17 406` (56 Hz against its fifth): the
-  figure goes from -0.01 to +0.01 through "-0.00", with the bar going from red to
-  green. The 0.6 seconds end anywhere in a turn of the tone. To settle: a figure
-  that rounds to zero is written with no sign and no color; and a window with a
-  slope at its ends in place of one cut. The figure is white over the bright half
-  of the bar, too, where its decimals are hard to read.
-
 - ⬜ **Whether a panel's list keeps the letters: the question** *(2026-12-24)*.
   Every list but those of files keeps a letter typed over it, to find a row by
   its name, as decided on 2026-12-23. The effects' panel stands beside a

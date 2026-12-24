@@ -171,27 +171,43 @@ fn draw_correlation(d: &mut Draw, strip: Rect, r: Option<f32>) {
     mesh.rect(bar, theme.field);
     let cx = bar.x + bar.w * 0.5;
     mesh.line([cx, bar.y], [cx, bar.y + bar.h], m.divider_w, theme.grid); // zero tick
-    if let Some(r) = r {
-        let half = bar.w * 0.5;
-        let fill = half * r.abs().clamp(0.0, 1.0);
-        let color = if r >= 0.0 { theme.accent } else { theme.warn };
-        let x = if r >= 0.0 { cx } else { cx - fill };
-        mesh.rect(Rect::new(x, bar.y, fill, bar.h), color);
-    }
+    // the coefficient as it is written: one that reads zero has neither a
+    // sign nor a side
+    let r = r.map(|r| (r.clamp(-1.0, 1.0) * 100.0).round() / 100.0);
+    let filled = r.filter(|r| *r != 0.0).map(|r| {
+        let fill = bar.w * 0.5 * r.abs();
+        let (x, color) = if r > 0.0 {
+            (cx, theme.accent)
+        } else {
+            (cx - fill, theme.warn)
+        };
+        let filled = Rect::new(x, bar.y, fill, bar.h);
+        mesh.rect(filled, color);
+        (filled, color)
+    });
     mesh.border(bar, m.divider_w, theme.grid);
-    let text = match r {
+    let text = correlation_text(r);
+    let left = (cx - font::width(&text, m.text_scale) * 0.5).max(bar.x);
+    let y = bar.y + (bar.h - font::height(m.text_scale)) * 0.5;
+    // each figure in the ink that reads on what is behind it
+    for (i, c) in text.char_indices() {
+        let x = left + font::width(&text[..i], m.text_scale);
+        let middle = x + font::width(&text[i..i + c.len_utf8()], m.text_scale) * 0.5;
+        let ink = match filled {
+            Some((on, color)) if middle >= on.x && middle < on.x + on.w => theme.text_on(color),
+            _ => theme.text,
+        };
+        font::text(mesh, &text[i..i + c.len_utf8()], x, y, m.text_scale, ink);
+    }
+}
+
+/// The correlation in figures, `r` already at the hundredths it is written to.
+fn correlation_text(r: Option<f32>) -> String {
+    match r {
+        Some(0.0) => "r 0.00".to_string(),
         Some(r) => format!("r {r:+.2}"),
         None => "r  --".to_string(),
-    };
-    let w = font::width(&text, m.text_scale);
-    font::text(
-        mesh,
-        &text,
-        (cx - w * 0.5).max(bar.x),
-        bar.y + (bar.h - font::height(m.text_scale)) * 0.5,
-        m.text_scale,
-        theme.text,
-    );
+    }
 }
 
 #[cfg(test)]
@@ -206,6 +222,25 @@ mod tests {
         let l: Vec<f32> = (0..n).map(l).collect();
         let r: Vec<f32> = (0..n).map(r).collect();
         Trail::new(&l, &r, 0)
+    }
+
+    /// **A correlation that reads zero is on neither side**: no sign, and
+    /// nothing of the bar filled.
+    #[test]
+    fn a_correlation_that_reads_zero_has_no_sign_and_no_side() {
+        let m = Metrics::default();
+        let theme = Theme::default();
+        let drawn = |r: f32| {
+            let mut mesh = Mesh::new();
+            let mut d = Draw::new(&mut mesh, &m, &theme);
+            draw_correlation(&mut d, Rect::new(0.0, 0.0, 200.0, 24.0), Some(r));
+            mesh.vertex_count()
+        };
+        assert_eq!(drawn(-0.004), drawn(0.004));
+        assert_eq!(drawn(-0.004), drawn(0.0));
+        assert!(drawn(0.02) > drawn(0.0));
+        assert_eq!(correlation_text(Some(-0.0)), "r 0.00");
+        assert_eq!(correlation_text(Some(-0.25)), "r -0.25");
     }
 
     /// **A long trail goes through the points of a short one**: the newest
