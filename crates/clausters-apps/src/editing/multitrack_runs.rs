@@ -1757,11 +1757,17 @@ pub(super) fn effect_defs(
         .iter()
         .filter_map(|row| {
             let name = row["name"].as_str()?.to_string();
-            let controls = row["controls"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let rows = || row["controls"].as_array().into_iter().flatten();
+            let controls = rows()
                 .filter_map(|c| c["name"].as_str().map(str::to_string))
+                .collect();
+            let defaults = rows()
+                .filter_map(|c| {
+                    Some((
+                        c["name"].as_str()?.to_string(),
+                        c["default"].as_f64()? as f32,
+                    ))
+                })
                 .collect();
             let width = |key: &str| row[key].as_u64().unwrap_or(0) as usize;
             Some((
@@ -1770,6 +1776,7 @@ pub(super) fn effect_defs(
                     inputs: width("inputs"),
                     outputs: width("outputs"),
                     controls,
+                    defaults,
                 },
             ))
         })

@@ -793,6 +793,20 @@ fn strip_curves(curves: &[PlannedCurve]) -> Vec<PlannedCurve> {
     curves.iter().filter(|c| c.is_strip()).cloned().collect()
 }
 
+/// **What a node is worth, control by control**: what is set over what its def
+/// leaves the others at. What was set and no longer is goes back to the def's
+/// value, since the node keeps the last one it was told.
+fn over_defaults(defaults: &BTreeMap<String, f32>, set: &Ports) -> Ports {
+    defaults
+        .iter()
+        .map(|(port, value)| (port.clone(), Port::from(*value)))
+        .chain(
+            set.iter()
+                .map(|(port, value)| (port.clone(), value.clone())),
+        )
+        .collect()
+}
+
 /// Only what moved: a resend states what is already there and is heard by
 /// nobody.
 fn moved(now: &Ports, sent: &Ports) -> Ports {
@@ -1379,24 +1393,30 @@ impl Instance {
                 .iter()
                 .zip(planned)
                 .all(|((id, state), effect)| *id == effect.id && state.def == effect.def);
-        let ports_of = |effect: &PlannedEffect| -> Ports {
+        // what a chain made now is told, and what it is then worth: a control
+        // a curve drives is in neither, so it is set again once the curve goes
+        let ports_of = |effect: &PlannedEffect| -> (Ports, Ports) {
             let driven: Vec<&str> = curves
                 .iter()
                 .filter(|c| c.effect == Some(effect.id))
                 .map(|c| c.port.as_str())
                 .collect();
-            effect
+            let hand = |port: &str| !driven.contains(&port);
+            let set: Ports = effect
                 .ports
                 .iter()
-                .filter(|(port, _)| !driven.contains(&port.as_str()))
+                .filter(|(port, _)| hand(port))
                 .map(|(port, value)| (port.clone(), Port::from(*value)))
-                .collect()
+                .collect();
+            let mut worth = over_defaults(&effect.defaults, &set);
+            worth.retain(|port, _| hand(port));
+            (set, worth)
         };
         let mut now = Vec::new();
         if same {
             for ((id, state), effect) in held.iter().zip(planned) {
                 let handle = effect_handle(holder, *id);
-                let ports = ports_of(effect);
+                let (_, ports) = ports_of(effect);
                 let mut moved = moved(&ports, &state.ports);
                 match (state.bypass, effect.bypass) {
                     (false, true) => {
@@ -1440,10 +1460,10 @@ impl Instance {
                 handle: dry.clone(),
                 channels: effect.channels,
             });
-            let mut ports = ports_of(effect);
+            let (mut ports, worth) = ports_of(effect);
             let state = EffectState {
                 def: effect.def.clone(),
-                ports: ports.clone(),
+                ports: worth,
                 bypass: effect.bypass,
             };
             ports.insert(
@@ -1874,6 +1894,7 @@ impl Instance {
             .iter()
             .map(|(port, value)| (port.clone(), Port::from(*value)))
             .collect();
+        let worth = over_defaults(&planned.defaults, &ports);
         let bus = |offset: usize| Port::Bus {
             bus: instrument_bus_handle(id),
             offset,
@@ -1882,7 +1903,7 @@ impl Instance {
         match self.instruments.get(&id) {
             Some(held) => {
                 strip = held.strip;
-                let moved = moved(&ports, &held.ports);
+                let moved = moved(&worth, &held.ports);
                 if !moved.is_empty() {
                     ops.push(Op::Set {
                         handle: instrument_handle(id),
@@ -1928,7 +1949,7 @@ impl Instance {
             id,
             InstrumentState {
                 def: planned.def.clone(),
-                ports,
+                ports: worth,
                 channels: planned.channels,
                 strip: Some(width),
             },
@@ -3878,11 +3899,15 @@ mod chain_tests {
             inputs: 2,
             outputs: 2,
             controls: vec!["in".into(), "out".into(), "room".into()],
+            defaults: [("in", 0.0), ("out", 0.0), ("room", 0.25)]
+                .map(|(name, value)| (name.to_string(), value))
+                .into(),
         };
         let mono = EffectDef {
             inputs: 1,
             outputs: 1,
             controls: vec!["in".into(), "out".into(), "freq".into()],
+            ..Default::default()
         };
         HashMap::from([
             ("verb".into(), stereo.clone()),
@@ -4000,6 +4025,52 @@ mod chain_tests {
         );
         assert!(ops.iter().any(|op| matches!(op, Op::FreeBus { handle }
             if *handle == instrument_bus_handle(1))));
+    }
+
+    /// **A control goes back to what its def leaves it at** when the value a
+    /// hand gave it is taken away, by an undo or a snapshot, and when the
+    /// curve that drove it goes: the node keeps the last value it was told. An
+    /// effect inserted is told nothing its def says already.
+    #[test]
+    fn a_control_nothing_sets_any_more_is_told_its_def_s_value() {
+        let bare = with_chain(vec![Effect::new(1, "verb")]);
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&bare), 1.0, 1);
+        assert!(
+            ops.iter()
+                .all(|op| !matches!(op, Op::Insert { handle, ports, .. }
+                if handle == "fx:track:1:1" && ports.contains_key("room"))),
+            "{ops:?}"
+        );
+        let told = |ops: &[Op]| {
+            ops.iter().find_map(|op| match op {
+                Op::Set { handle, ports } if handle == "fx:track:1:1" => Some(ports.clone()),
+                _ => None,
+            })
+        };
+        let only = |value: f64| Some(Ports::from([("room".to_string(), Port::Number(value))]));
+
+        let mut set = bare.clone();
+        let values = &mut set.tracks[0].effects[0].values;
+        values.insert("room".into(), 0.75);
+        let ops = instance.reconcile(&planned(&set), 1.0, 1);
+        assert_eq!(told(&ops), only(0.75));
+        let ops = instance.reconcile(&planned(&bare), 1.0, 1);
+        assert_eq!(told(&ops), only(0.25), "undone: {ops:?}");
+
+        let mut driven = bare.clone();
+        let mut curve =
+            Automation::new(NodeId(7), Opaque(json!({"owner": "fx/1", "port": "room"})));
+        curve.points = vec![Point {
+            at: Second(0.0),
+            value: 0.9,
+            data: Opaque::none(),
+        }];
+        driven.tracks[0].automation.push(curve);
+        let ops = instance.reconcile(&planned(&driven), 1.0, 1);
+        assert_eq!(told(&ops), None, "the curve's: {ops:?}");
+        let ops = instance.reconcile(&planned(&bare), 1.0, 1);
+        assert_eq!(told(&ops), only(0.25), "the curve gone: {ops:?}");
     }
 
     /// **A chain is inserted last effect first**, so a slot added at the head

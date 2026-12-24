@@ -26,7 +26,7 @@
 //!   client that guessed would produce a multitrack that sounds different in the
 //!   other client.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
@@ -273,6 +273,10 @@ pub struct PlannedEffect {
     pub def: String,
     /// The values of its controls, by name.
     pub ports: Vec<(String, f32)>,
+    /// **What its def leaves each control at**, by name: where a control goes
+    /// back to when the effect's value of it, or the curve over it, goes.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub defaults: BTreeMap<String, f32>,
     /// Bypassed: heard as what it is given, and paused.
     pub bypass: bool,
     /// How wide the bus it is an insert on is.
@@ -288,6 +292,9 @@ pub struct PlannedInstrument {
     pub def: String,
     /// The values of its controls, by name.
     pub ports: Vec<(String, f32)>,
+    /// What its def leaves the controls at, as [`PlannedEffect::defaults`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub defaults: BTreeMap<String, f32>,
     /// How wide what it writes is, as [`Plan::fit_effects`] reads off its def.
     pub channels: usize,
 }
@@ -298,6 +305,7 @@ fn planned_instrument(track: &Track) -> Option<PlannedInstrument> {
     (track.feed == super::Feed::Regions).then(|| PlannedInstrument {
         def: held.def.clone(),
         ports: ports_of(held),
+        defaults: BTreeMap::new(),
         channels: 0,
     })
 }
@@ -317,6 +325,7 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
             id: effect.id,
             def: effect.def.clone(),
             ports: ports_of(effect),
+            defaults: BTreeMap::new(),
             bypass: effect.bypass,
             channels: channels.max(1),
         })
@@ -335,6 +344,9 @@ pub struct EffectDef {
     pub outputs: usize,
     /// Its controls' names.
     pub controls: Vec<String>,
+    /// What each control is where nothing sets it, by name.
+    #[serde(default)]
+    pub defaults: BTreeMap<String, f32>,
 }
 
 fn unity() -> f32 {
@@ -482,6 +494,7 @@ impl Plan {
                     left.push((holder.clone(), effect.id));
                     return false;
                 };
+                effect.defaults.clone_from(&def.defaults);
                 if def.inputs == effect.channels {
                     return true;
                 }
@@ -504,7 +517,9 @@ impl Plan {
             let holder = format!("track/{}", track.track.0);
             fit(holder.clone(), &mut track.effects);
             if let Some(instrument) = &mut track.instrument {
-                instrument.channels = defs.get(&instrument.def).map_or(0, |d| d.outputs);
+                let def = defs.get(&instrument.def);
+                instrument.channels = def.map_or(0, |d| d.outputs);
+                instrument.defaults = def.map(|d| d.defaults.clone()).unwrap_or_default();
                 if (1..=mixer::MAX_TRACK_CHANNELS).contains(&instrument.channels) {
                     let pair = (instrument.channels, track.channels);
                     if !self.strips.contains(&pair) {

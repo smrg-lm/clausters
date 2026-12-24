@@ -599,6 +599,7 @@ mod tests {
                 inputs: 1,
                 outputs: 1,
                 controls: Vec::new(),
+                ..Default::default()
             },
         )]);
         let (job, defs, sends) = with_plugin_states(&job, &defs, &[]);

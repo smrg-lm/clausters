@@ -299,6 +299,7 @@ fn a_process_renders_its_effects_over_the_region_s_source() {
                 inputs: 1,
                 outputs: 1,
                 controls: vec!["in".into(), "out".into(), "by".into()],
+                ..Default::default()
             },
         )]),
         vec![clausters_core::wire::osc::OscMessage {

@@ -253,6 +253,7 @@ mod tests {
                     inputs: 1,
                     outputs: 1,
                     controls: vec!["in".into(), "out".into(), "by".into()],
+                    ..Default::default()
                 },
             )]),
             sends: Vec::new(),

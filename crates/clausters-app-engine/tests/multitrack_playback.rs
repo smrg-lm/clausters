@@ -920,6 +920,7 @@ fn effects_on_a_region_a_track_and_the_master_are_heard() {
             inputs: 2,
             outputs: 2,
             controls: vec!["in".into(), "out".into(), "by".into()],
+            ..Default::default()
         },
     )]));
     let mut sync =
@@ -1097,6 +1098,7 @@ fn sends_outputs_a_group_and_a_solo_are_heard() {
             inputs: 2,
             outputs: 2,
             controls: vec!["in".into(), "out".into(), "by".into()],
+            ..Default::default()
         },
     )]));
     let mut sync =
@@ -1482,6 +1484,7 @@ fn tracks_in_parallel(
             inputs: 2,
             outputs: 2,
             controls: vec!["in".into(), "out".into()],
+            ..Default::default()
         },
     )]));
     let steps = playback

@@ -4355,26 +4355,6 @@ reproduced by another from a fresh session; the scenes are those of the
   ends at the cut. Missing test, once it is settled: what plays before and after
   a cut inside a note.
 
-- ⬜ **An effect's control taken back to its default goes on sounding as it was**
-  *(2026-12-24, exploring the mixer's strip whole)*. **A wrong result, heard**:
-  the mix heard is not the one shown nor the one saved. Steps (scene
-  `multitrack_sounds`): Start 4:1 and End 4:3, "drive" inserted in the master,
-  played (I at -16.5), its amount dragged from 2 to 10.7 (-8.1), `Ctrl+Z` and
-  played: the panel says 2 and I is still -8.1. A snapshot recalled does the
-  same, on a track's effect too. Between two values set by hand the undo is
-  right. A programming error over a gap of the design: an effect holds only the
-  values set by hand and only those are planned (`ports_of`,
-  `crates/clausters-document/src/multitrack/nodes.rs:306`), and what is sent
-  walks the ports planned now (`moved`,
-  `crates/clausters-editing/src/instance.rs:795`), so one that left the plan is
-  told nothing; and the plan knows a control's name and not its default
-  (`EffectDef`, `nodes.rs:330`), which the catalog has. From the source, a
-  plugin's instrument, settings pasted from an effect never touched and a curve
-  removed from such a control do the same. Missing tests: in `instance.rs`, a
-  value that leaves an effect gives a set of the default; in
-  `crates/clausters-app-engine/tests/multitrack_playback.rs`, a control set,
-  undone and played sounds as before.
-
 - ⬜ **The last track of a group cannot be dragged out, and takes in the one
   below** *(2026-12-24, exploring the mixer's strip whole)*. **A wrong result**:
   a track is routed anew. Steps (scene `multitrack_sounds`): "bass" and "keys"
