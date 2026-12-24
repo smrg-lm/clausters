@@ -1376,3 +1376,96 @@ fn a_joined_line_on_a_node_is_the_same_from_a_lane_and_from_events() {
     );
     assert_eq!(lane, events, "a lane's line is the pattern's line");
 }
+
+/// **A score plays its lanes as the live server does**: on the exact sample,
+/// from where a locate in the middle of a block lands, and once per pass of a
+/// loop, with a lane of more notes than one block reaches.
+#[test]
+fn a_score_s_lane_sounds_where_its_transport_stands() {
+    use clausters::server::render::{OscScore, RenderConfig, render};
+
+    let dc = r#"{"name": "dc", "controls": [{"name": "level", "default": 0.5}],
+        "ugens": [{"kind": "Out", "inputs": [{"const": 0.0}, {"control": 0}]}]}"#;
+    let message = |addr: &str, args: Vec<OscType>| OscMessage {
+        addr: addr.into(),
+        args,
+    };
+    let int = OscType::Int;
+    let at = |frame: u64| frame as f64 / SR;
+    let made = |notes: &[(u64, u64)]| {
+        let notes: Vec<String> = notes
+            .iter()
+            .map(|(a, b)| format!(r#"[{a}, {b}, "dc", {{}}, "free"]"#))
+            .collect();
+        vec![
+            message(
+                "/def_send",
+                vec![
+                    OscType::String("synth".into()),
+                    OscType::Blob(dc.as_bytes().to_vec()),
+                ],
+            ),
+            message("/group_new", vec![int(GROUP), int(1), int(0)]),
+            message("/transport_group", vec![int(0), int(GROUP)]),
+            message("/lane_new", vec![int(0), int(LANE), int(GROUP)]),
+            message(
+                "/lane_set",
+                vec![
+                    int(LANE),
+                    OscType::String(format!(r#"{{"notes": [{}]}}"#, notes.join(", "))),
+                ],
+            ),
+        ]
+    };
+    let play = || message("/transport_play", vec![int(0)]);
+    let spans = |events: Vec<(f64, Vec<OscMessage>)>| {
+        let score = OscScore::new(events).unwrap();
+        let mut frames = Vec::new();
+        let config = RenderConfig {
+            sample_rate: SR,
+            channels: 1,
+            ..RenderConfig::default()
+        };
+        render(&score, &config, |chunk| {
+            frames.extend_from_slice(chunk);
+            Ok(())
+        })
+        .unwrap();
+        sounding(&frames)
+    };
+
+    let mut start = made(&[(0, 10), (1_003, 1_100), (30_000, 30_050)]);
+    start.push(play());
+    assert_eq!(
+        spans(vec![(0.0, start), (at(40_000), Vec::new())]),
+        [(0, 10), (1_003, 1_100), (30_000, 30_050)]
+    );
+
+    // Located from 1010 to 30000, both inside one block: the note before the
+    // jump sounds, and the one it lands on starts with it.
+    let mut start = made(&[(1_005, 1_008), (30_000, 30_050)]);
+    start.push(play());
+    let locate = message(
+        "/transport_locateSample",
+        vec![int(0), OscType::Long(30_000)],
+    );
+    assert_eq!(
+        spans(vec![
+            (0.0, start),
+            (at(1_010), vec![locate]),
+            (at(2_000), Vec::new())
+        ]),
+        [(1_005, 1_008), (1_010, 1_060)]
+    );
+
+    let mut start = made(&[(100, 150)]);
+    start.push(message(
+        "/transport_loop",
+        vec![int(0), OscType::Long(0), OscType::Long(500)],
+    ));
+    start.push(play());
+    assert_eq!(
+        spans(vec![(0.0, start), (at(1_500), Vec::new())]),
+        [(100, 150), (600, 650), (1_100, 1_150)]
+    );
+}

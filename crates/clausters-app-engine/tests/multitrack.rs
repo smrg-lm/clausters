@@ -1155,6 +1155,7 @@ fn a_region_s_effects_are_heard_through_a_take_of_its_own() {
             &shapes,
             &Arc::new(sources),
         ),
+        Default::default(),
         HashMap::from([(
             "mono_halve".to_string(),
             EffectDef {

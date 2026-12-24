@@ -18,6 +18,7 @@ use crate::multitrack::rendering::{Asked, Rendering};
 use clausters_document::NodeId;
 use clausters_document::multitrack::{Track, read, render};
 use clausters_document::parts::TakeFile;
+use clausters_editing::notes_playback::Placement;
 
 /// The verb that shows a group's or a folder's sum or its minimap.
 pub const FOLDER_VIEW_VERB: &str = "folder_view";
@@ -28,6 +29,9 @@ pub const MEASURE_SUM_VERB: &str = "measure_sum";
 #[derive(Clone, Debug)]
 pub(in crate::multitrack) struct Measured {
     of: Multitrack,
+    /// What its boxes of notes played, which an edit of a sequence changes
+    /// and the multitrack does not say.
+    notes: Placement,
     file: TakeFile,
 }
 
@@ -155,6 +159,7 @@ impl MultitrackEditor {
         if let (Some(job), Some(made)) = (rendering.jobs.first(), rendering.made.first()) {
             let measured = Measured {
                 of: job.multitrack.clone(),
+                notes: rendering.notes.first().cloned().unwrap_or_default(),
                 file: made.file.clone(),
             };
             self.doc.sums.insert(track, measured);
@@ -184,11 +189,15 @@ impl MultitrackEditor {
         }
         let (shapes, _) = self.read_sources();
         let multitrack = read::as_wide_as_played(&self.multitrack(), &shapes);
+        let sources = self.sources_table();
         self.doc
             .sums
             .iter()
             .filter(|(id, sum)| {
-                render::measured(&multitrack, **id).is_ok_and(|job| job.multitrack == sum.of)
+                render::measured(&multitrack, **id).is_ok_and(|job| {
+                    job.multitrack == sum.of
+                        && projection::placed_notes(&job.multitrack, &sources) == sum.notes
+                })
             })
             .map(|(id, _)| *id)
             .collect()

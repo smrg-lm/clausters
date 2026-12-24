@@ -5200,6 +5200,42 @@ fn a_group_shows_either_view_and_its_sum_measured() {
     };
     assert_ne!(second.path, render.path, "a file of its own");
     assert!(f.editor().measured().is_empty(), "the one before let go");
+    f.land(again.run, Ok(()));
+
+    // a box of notes sounds in it, so an edit of its sequence takes it off
+    let note = json!({"midinote": 60, "sustain": 1.0});
+    let sequence = std::sync::Arc::new(std::sync::Mutex::new(
+        clausters_document::EventSequence::new(vec![clausters_document::events::Event::new(
+            0.0, note,
+        )]),
+    ));
+    f.editing
+        .bind_sequence(f.member, SourceId(9), sequence.clone());
+    let mut tracks = f.editor().multitrack().tracks.clone();
+    let mut notes = tracks[1].take_lanes[0].regions[0].clone();
+    notes.id = clausters_document::NodeId(900);
+    if let clausters_document::multitrack::Content::Window { window, .. } = &mut notes.content {
+        window.source.source = SourceId(9);
+    }
+    tracks[1].take_lanes[0].regions.push(notes);
+    f.editor().multitrack().tracks = tracks;
+    let batch = f
+        .import(json!({"verb": "measure_sum", "track": group.0}))
+        .render
+        .expect("with the notes");
+    f.land(batch.run, Ok(()));
+    assert_eq!(f.editor().measured(), [group]);
+    let told = |f: &mut Fixture| {
+        let answer = f.editor().sequence_moved(&sequence, 7);
+        serde_json::to_value(answer.expect("a box shows it")).unwrap()
+    };
+    assert!(!told(&mut f).to_string().contains(r#""sums":[]"#));
+    sequence.lock().unwrap().events[0].at = clausters_document::timebase::Beat(0.25);
+    assert!(f.editor().measured().is_empty());
+    assert!(
+        told(&mut f).to_string().contains(r#""sums":[]"#),
+        "its row is told"
+    );
 }
 
 /// A render whose file fails to be written leaves the multitrack as it was

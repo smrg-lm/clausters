@@ -317,8 +317,8 @@ impl MultitrackEditor {
     }
 
     /// **What the window is told of an edit of `sequence`** made in a roll or a
-    /// page: the notes its boxes draw, or `None` where no source of the
-    /// multitrack is that sequence.
+    /// page: the notes its boxes draw and the measured sums that still hold,
+    /// or `None` where no source of the multitrack is that sequence.
     pub(crate) fn sequence_moved(
         &self,
         sequence: &crate::notes::Shared,
@@ -335,7 +335,10 @@ impl MultitrackEditor {
             widget: i64::from(widget),
             props: Value::Object(props),
         };
-        Some(conversation::answer(0, version, None, vec![notes]))
+        let mut corrections = vec![notes];
+        // a measured sum was rendered from what the boxes played before
+        corrections.extend(self.sums_corrections());
+        Some(conversation::answer(0, version, None, corrections))
     }
 
     /// **A name the host minted is answered with the one the multitrack kept.**

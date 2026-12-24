@@ -7799,3 +7799,30 @@ spectrogram's settings or a roll's display were remade in each window.
   file (`unsaved`), and a converted copy says so: its title has the star and
   closing it asks. Test:
   `a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own`.
+
+- ✅ **A render leaves the notes out** *(2026-12-24, giving a track an
+  instrument)*. A box of notes is silent in every render of the multitrack: a
+  mixdown, the stems, a render in place, a freeze. `render`
+  (`crates/clausters-editing/src/render.rs`) sounds the mix and its takes and
+  is given no notes, while a play is given them apart
+  (`MultitrackPlayback::notes`, from `MultitrackEditor::placed_notes`). The
+  manual says a render plays what the multitrack plays, sample for sample.
+  What it takes: the job carries the placed notes, the offline score carries
+  their lane, the defs of the instruments go before it as the effects' do,
+  and a frozen track goes on naming no instrument. Missing test:
+  `crates/clausters-app-engine/tests/render.rs`, a box of notes heard in a
+  render as in a play. *Found 2026-12-24, exploring a track's instrument:* Glue
+  over boxes of notes is the worst of them, since it puts a silent box of
+  samples where the notes were and says only "Glue"; a freeze keeps the notes,
+  and only its sound is lost. Until a render has them, a refusal with its reason
+  avoids the loss.
+  **Fixed 2026-12-24:** a render's score carries a lane of the notes its boxes
+  play, as a play is given one, and the defs of their instruments; one the
+  engine keeps no def of is refused with its name. The offline render had no
+  lanes, and now takes `/lane_new`, `/lane_set` and `/lane_free` and feeds them
+  block by block (`crates/clausters-server/src/server/render.rs`). A frozen
+  track places no notes, in a render or in a play, where it used to sound them
+  over its own render; and an edit of a sequence takes a measured sum it sounds
+  in off its row. Tests: `a_box_of_notes_is_rendered_as_it_plays`,
+  `a_score_s_lane_sounds_where_its_transport_stands` and
+  `a_group_shows_either_view_and_its_sum_measured`.

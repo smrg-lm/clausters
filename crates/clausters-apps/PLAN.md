@@ -3970,23 +3970,6 @@ Anything unresolved lives here or under "Future directions", both **after** the
 tracks: never inside the milestone that happened to be open, and never among
 finished work, where a pending item reads as done.
 
-- ⬜ **A render leaves the notes out** *(2026-12-24, giving a track an
-  instrument)*. A box of notes is silent in every render of the multitrack: a
-  mixdown, the stems, a render in place, a freeze. `render`
-  (`crates/clausters-editing/src/render.rs`) sounds the mix and its takes and
-  is given no notes, while a play is given them apart
-  (`MultitrackPlayback::notes`, from `MultitrackEditor::placed_notes`). The
-  manual says a render plays what the multitrack plays, sample for sample.
-  What it takes: the job carries the placed notes, the offline score carries
-  their lane, the defs of the instruments go before it as the effects' do,
-  and a frozen track goes on naming no instrument. Missing test:
-  `crates/clausters-app-engine/tests/render.rs`, a box of notes heard in a
-  render as in a play. *Found 2026-12-24, exploring a track's instrument:* Glue
-  over boxes of notes is the worst of them, since it puts a silent box of
-  samples where the notes were and says only "Glue"; a freeze keeps the notes,
-  and only its sound is lost. Until a render has them, a refusal with its reason
-  avoids the loss.
-
 - ⬜ **An undo pressed in a plugin's own editor is the plugin's**
   *(2026-12-10, the user, checking the plugin editor)*. The editor is a
   native window the plugin draws, and while it has the keyboard Ctrl+Z

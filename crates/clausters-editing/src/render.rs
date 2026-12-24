@@ -10,6 +10,9 @@
 //! defs, and an offline server renders it sample for sample as a live one
 //! would.
 //!
+//! What its boxes of notes play goes with it, on the lane a playback puts it
+//! on ([`MultitrackPlayback::notes`]).
+//!
 //! The tracks are read as the application reads them when it plays them
 //! ([`Read::placed`]): each track's regions, placed on its frames, fed into
 //! buffers of the score's by the endpoint that carries the render out.
@@ -25,6 +28,7 @@ use clausters_document::multitrack::read::PlacedList;
 use clausters_document::multitrack::render::Job;
 
 use crate::apply::{Endpoint, Placed, Read, Render, Step};
+use crate::notes_playback::Placement;
 use crate::pass::View;
 use crate::playback::MultitrackPlayback;
 
@@ -106,14 +110,17 @@ pub struct Output {
 
 /// **The render a job is**, at `rate`: its score and what it reads.
 ///
-/// `takes` are what the job's tracks read, `defs` what each def an effect
+/// `takes` are what the job's tracks read, `notes` what its boxes of notes
+/// play (`crate::multitrack::placed_notes` over the job's), `defs` what each def an effect
 /// names is (the plan fits a chain to its bus by it), and `sends` the
-/// `/def_send`s of those defs, which the offline server holds no store of.
+/// `/def_send`s of those defs and of the notes' instruments, which the
+/// offline server holds no store of.
 /// Answers the render, or why it cannot be one.
 pub fn render(
     job: &Job,
     rate: f64,
     takes: Vec<Take>,
+    notes: Placement,
     defs: HashMap<String, EffectDef>,
     sends: Vec<OscMessage>,
     out: &Output,
@@ -155,6 +162,7 @@ pub fn render(
     let mut steps = playback
         .sync_fed(&job.multitrack, rate, &feeds, 1.0, &mut ids)
         .map_err(|e| e.to_string())?;
+    steps.extend(playback.notes(notes, &mut ids).map_err(|e| e.to_string())?);
     let left = playback.unplayed();
     if !left.is_empty() {
         let named: Vec<String> = left.iter().map(|(_, id)| format!("effect {id}")).collect();

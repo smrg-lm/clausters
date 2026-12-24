@@ -250,9 +250,7 @@ partial redraw leaves) is said in the report, not taken as checked.
 entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
-1. **What loses work** (`crates/clausters-apps/PLAN.md`).
-   - ⬜ "A render leaves the notes out", which a Glue makes a loss.
-2. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
+1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
    - ⬜ "A master of another width after a play silences the tracks of samples".
    - ⬜ "A box of notes moved to a track of another width sounds through the
      track it left".
@@ -269,7 +267,7 @@ and the test it lacks, and they are taken by what they do to a user:
      "The loudness range goes on after a stop", each on its question.
    - ⬜ "A loop of buses carries nothing, and once broken it leaves a route
      silent" (`crates/clausters-server/PLAN.md`), on its question.
-3. **What blocks a task or does what nobody asked**
+2. **What blocks a task or does what nobody asked**
    (`crates/clausters-gui/PLAN.md`).
    - ⬜ "A verb said of one thing is taken for the one said of what is held": New
      bus, and a header's menu.
@@ -277,13 +275,13 @@ and the test it lacks, and they are taken by what they do to a user:
    - ⬜ "Space repeats the switch or the button just clicked".
    - ⬜ "The track highlighted is not the one that Paste and Delete act on, after
      a panel is opened".
-4. **What is drawn wrong** (`crates/clausters-gui/PLAN.md`).
+3. **What is drawn wrong** (`crates/clausters-gui/PLAN.md`).
    - ⬜ "A goniometer leans a sound on the left to the right", then "A goniometer
      with a long trail draws a figure that is not the signal's".
    - ⬜ "Where two boxes of notes cross, the notes behind are not drawn", "A note
      the roll refuses stays drawn" and "A group's row draws a track that does not
      reach the group".
-5. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
+4. ⬜ **The rest of what is dated 2026-12-24 in both lists**, which misleads or is
    cosmetic, and the questions among it, which the user settles.
 
 **Landed and not explored yet** with the `app-exploration` skill, put off on

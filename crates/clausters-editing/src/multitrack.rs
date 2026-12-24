@@ -1325,6 +1325,8 @@ pub fn placed_notes(
     use crate::notes_playback::{Placed, PlacedCurve, Placement};
     use clausters_core::events::event::render::{self, Type};
     let mut out = Placement::default();
+    // a frozen track plays its render, and none of the boxes it keeps
+    let multitrack = &*clausters_document::multitrack::render::played(multitrack);
     for box_ in picture::boxes(multitrack) {
         let track = multitrack.tracks.iter().find(|t| t.id == box_.row);
         let silent = box_.muted || track.is_none_or(|t| nodes::track_mute(multitrack, t) > 0.0);
@@ -2398,6 +2400,14 @@ mod tests {
         let muted = placed_notes(&multitrack, &held);
         assert_eq!(notes(&muted), vec![(5.0, 6.0), (7.5, 8.0)]);
         assert_eq!(muted.events.len(), 2, "the message is not placed");
+
+        // **A frozen track plays its render and none of its notes**
+        let mut frozen = multitrack.clone();
+        frozen.tracks[0].frozen = Some(clausters_document::multitrack::render::Frozen {
+            source: clausters_document::multitrack::render::session(SourceId(10)),
+            duration: 8.0,
+        });
+        assert!(placed_notes(&frozen, &held).events.is_empty());
 
         // **The track's instrument plays them**, each note that names none
         multitrack.tracks[0].instrument = Some(Effect::new(INSTRUMENT, "lead"));
@@ -3705,16 +3715,6 @@ mod tests {
         );
     }
 
-    /// **What an edit of a box is told by is of its track**: what is read to
-    /// find what moved names no box of another, and what moved is then the
-    /// whole prop, as the window is told it.
-    #[test]
-    fn what_tells_an_edit_is_read_of_the_tracks_it_reaches() {
-        let mut multitrack = halves();
-        let mut other = multitrack.tracks[0].clone();
-        other.id = NodeId(500);
-        other.take_lanes[0].id = NodeId(501);
-        for (k, region) in other.take_lanes[0].regions.iter_mut().enumerate() {
     /// **Boxes of notes join where they read on from each other**, as the
     /// halves of a cut do, **and are refused where they do not**: a source of
     /// segments is samples, and a box over one would hold none of the notes.
@@ -3753,6 +3753,16 @@ mod tests {
         );
     }
 
+    /// **What an edit of a box is told by is of its track**: what is read to
+    /// find what moved names no box of another, and what moved is then the
+    /// whole prop, as the window is told it.
+    #[test]
+    fn what_tells_an_edit_is_read_of_the_tracks_it_reaches() {
+        let mut multitrack = halves();
+        let mut other = multitrack.tracks[0].clone();
+        other.id = NodeId(500);
+        other.take_lanes[0].id = NodeId(501);
+        for (k, region) in other.take_lanes[0].regions.iter_mut().enumerate() {
             region.id = NodeId(510 + k as u64);
         }
         multitrack.tracks.push(other);

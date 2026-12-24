@@ -87,6 +87,8 @@ impl AudioEditor {
                 list: clausters_editing::render::TakeList::Parts(list.parts.clone()),
                 channels,
             }],
+            // a take has no notes
+            Default::default(),
             process.defs.clone(),
             process.sends.clone(),
             &clausters_editing::render::Output {

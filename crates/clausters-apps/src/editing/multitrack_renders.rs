@@ -5,7 +5,6 @@
 //! sources they are the window's -- what it leaves landed in one entry of
 //! the history, the tracks sounded and the window drawn again.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use clausters_core::wire::ids::IdSpaces;
@@ -51,6 +50,8 @@ impl Editing {
         let (shapes, sources) = editor.read_sources();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
+        let sequences = editor.sequences();
+        let played = editor.placed_notes();
         // a sum measured is no source: its number only names its file
         let run = match asked {
             Asked::MeasureSum { .. } => Some(self.services.resources.new_owner()),
@@ -69,15 +70,19 @@ impl Editing {
         let mut named = effect_names(&multitrack);
         if let Asked::Process { processes, .. } = asked {
             named.extend(processes.iter().map(|e| e.def.clone()));
-            named.sort();
-            named.dedup();
         }
-        let (defs, sends) = match self.engine.as_mut() {
+        // and the ones its notes are played by
+        named.extend(clausters_editing::notes_playback::instruments(
+            &played.events,
+        ));
+        named.sort();
+        named.dedup();
+        let (defs, (sends, missing)) = match self.engine.as_mut() {
             Some(engine) if !named.is_empty() => {
                 engine.read_defs(Some(&named));
-                (effect_defs(&engine.defs()), engine.def_sends(&named).0)
+                (effect_defs(&engine.defs()), engine.def_sends(&named))
             }
-            _ => (HashMap::new(), Vec::new()),
+            _ => Default::default(),
         };
         let rendering = rendering::prepare(
             asked.clone(),
@@ -87,8 +92,10 @@ impl Editing {
                 rate: tracks.rate,
                 shapes: &shapes,
                 sources: Arc::new(sources),
+                sequences: &sequences,
                 defs,
                 sends,
+                missing,
             },
             &mut fresh,
         )?;

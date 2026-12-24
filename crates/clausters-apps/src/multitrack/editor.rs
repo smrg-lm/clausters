@@ -216,6 +216,7 @@ pub(crate) use landing::{Kept, Walked};
 mod picture;
 mod selection;
 mod sources;
+pub use sources::Sequences;
 mod transport;
 pub use transport::TransportVerb;
 
