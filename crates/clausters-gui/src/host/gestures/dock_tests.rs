@@ -338,6 +338,20 @@ fn tab_mates_hidden_and_shown_again_are_tabs_again() {
         let again = [rect(&host, 11), rect(&host, 12)];
         assert_eq!(again.iter().flatten().count(), 1, "tabs again: {again:?}");
     }
+    // and each in its own place among them: the one hidden alone comes back
+    // before the tab it stood before
+    let order = |host: &mut Host| {
+        let dock = dock_mut(host);
+        let path = dock.tree().group_of(11).expect("shown");
+        dock.tree().group(&path).expect("a group").panes.clone()
+    };
+    let was = order(&mut host);
+    assert_eq!(was.len(), 2);
+    for tab in was.clone() {
+        shown(&mut host, tab, 0);
+        shown(&mut host, tab, 1);
+        assert_eq!(order(&mut host), was, "{tab} hidden and shown");
+    }
 }
 
 /// The dock of window 1, mutably.

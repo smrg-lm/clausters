@@ -14911,3 +14911,15 @@ module of its own.
   title, so a letter finds an effect of the chain past its mark. Test:
   `a_name_typed_is_looked_for_past_a_column_of_marks`. The question beside it
   stays in the plan, "Whether a panel's list keeps the letters: the question".
+
+- ✅ **A panel hidden and shown goes after its neighbour's tab** *(2026-12-24,
+  exploring the mixer's strip whole, without a screen)*. Cosmetic. Steps: `Alt+M`,
+  `Alt+R`, `Alt+M`, `Alt+M`: Mixer and Routing are Routing and Mixer, against
+  "comes back where it stood" (`docs/app-behavior.md`). A programming error:
+  what is kept is the tab beside it and not the place among them, and it is
+  always put after (`show_leaf`, `src/host/dock/within.rs:390`). Missing test: the
+  first of two tabs, hidden and shown, is the first again.
+  **Fixed 2026-12-24:** a hidden panel keeps which tabs came after its own, and
+  is put before the first of them that is there (`Stood::then`), among the tabs
+  beside the work and in a band. Test:
+  `tab_mates_hidden_and_shown_again_are_tabs_again`.

@@ -1643,14 +1643,6 @@ finished work, where a pending item reads as done.
   and do not reach the window. **The question:** whether the lists of a panel
   leave the letters to the window, as those of files do, or keep them.
 
-- ⬜ **A panel hidden and shown goes after its neighbour's tab** *(2026-12-24,
-  exploring the mixer's strip whole, without a screen)*. Cosmetic. Steps: `Alt+M`,
-  `Alt+R`, `Alt+M`, `Alt+M`: Mixer and Routing are Routing and Mixer, against
-  "comes back where it stood" (`docs/app-behavior.md`). A programming error:
-  what is kept is the tab beside it and not the place among them, and it is
-  always put after (`show_leaf`, `src/host/dock/within.rs:390`). Missing test: the
-  first of two tabs, hidden and shown, is the first again.
-
 - ⬜ **An entry picked in a track's menu is said by another name** *(2026-12-24,
   exploring the mixer's strip whole, without a screen)*. Cosmetic. "Take Out of
   Group 1" leaves "Set folder" in the status line: `Line::of_edit`
