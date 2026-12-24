@@ -14964,3 +14964,26 @@ module of its own.
   each figure is in the ink that reads on what is behind it. Tests:
   `a_phase_view_s_correlation_is_the_same_figure_at_every_end`,
   `a_correlation_that_reads_zero_has_no_sign_and_no_side`.
+
+- ✅ **An edit in a box's roll leaves the multitrack's title without its star**
+  *(2026-12-24, exploring a track's instrument without a screen)*. Misleads; a
+  close does ask. Steps (scene `multitrack`): `double 950 520`, a note moved in
+  the roll: no star until something is done in the multitrack's window. A
+  programming error: after a turn only the window that ran it is given its title
+  (`src/host/audio_app.rs:2242`; `title`, `:2365`). Missing test: a note moved in
+  a box's roll marks the multitrack's window, and its undo clears it.
+  **Fixed 2026-12-24:** after a turn every other window of the application is
+  given its title when it moved, as it was given its actions (`say_actions`).
+  Test: `a_box_of_notes_opens_its_roll_in_the_application`.
+
+- ✅ **A file a script opened by its path is not in Open Recent** *(2026-12-24,
+  exploring the fades without a screen)*. Steps (scene `multitrack`): `Ctrl+S`,
+  File > Close File, File > Open Recent: "No Recent Files". A file opened from
+  the window's own dialog or from the project's tree is listed. A programming
+  error, an omission: `host/recent.rs` leaves noting a file opened another way
+  to who opens it, and an application opened with a path notes nothing
+  (`src/host/apps.rs:197`), nor does a save. Missing test: an application opened
+  by `path` has its file in the recent list.
+  **Fixed 2026-12-24:** an application tells the host of each file a window of
+  it shows, the first time it does (`FromApp::Used`), however it was opened and
+  wherever it was saved. Test: `a_file_opened_by_its_path_is_among_the_recent`.
