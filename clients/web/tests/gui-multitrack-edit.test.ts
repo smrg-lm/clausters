@@ -13,7 +13,7 @@ import test from "node:test";
 
 import { MultitrackEditor, edit, openApp } from "../src/gui/editing/index.ts";
 import type { GuiHost } from "../src/gui/host.ts";
-import { Content, Multitrack, Region, Source, type Track } from "../src/document.ts";
+import { Content, Multitrack, Region, Source, Track } from "../src/document.ts";
 import { MultitrackFile } from "../src/gui/editing/multitrack-file.ts";
 import { Event } from "../src/seq/event.ts";
 import { EventSequence } from "../src/seq/sequence.ts";
@@ -418,9 +418,10 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["set_sidechain", { effect: 1, bus: 9, owner: "master" }]);
     await editor.setSidechain(1, { owner: "master" });
     assert.deepEqual(sent(), ["set_sidechain", { effect: 1, owner: "master" }]);
-    await editor.savePreset(1, "Big", { owner: drums });
+    const chain = editor.multitrack!.viewOf(Track, 3);
+    await editor.savePreset(1, "Big", { owner: chain });
     assert.deepEqual(sent(), ["save_preset", { effect: 1, preset: "Big", owner: { track: 3 } }]);
-    await editor.loadPreset(1, "Big", { owner: drums });
+    await editor.loadPreset(1, "Big", { owner: chain });
     assert.deepEqual(sent(), ["load_preset", { effect: 1, preset: "Big", owner: { track: 3 } }]);
 });
 
