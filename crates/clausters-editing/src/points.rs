@@ -141,8 +141,8 @@ pub fn quads(points: &[Point]) -> Vec<f64> {
 }
 
 /// **The value range of the parameter a curve automates**, out of its target:
-/// `{"port": name}` the strip's table's range for that port
-/// (`clausters_core::graphs::mixer::ports`), `{"cc": n}` 0 to 127, `{"bend":
+/// `{"port": name}`, of a strip or of a send, the strip's table's range for
+/// that port (`clausters_core::graphs::mixer::ports`), `{"cc": n}` 0 to 127, `{"bend":
 /// ...}` 2 semitones either way, `{"pressure": ...}`, `{"timbre": ...}`,
 /// `{"control": name}` and anything else 0 to 1 -- and a `min`/`max` on the
 /// target wins, either end alone.
@@ -155,8 +155,13 @@ pub fn range(target: &Value) -> (f64, f64) {
     let target = target.as_object();
     let has = |key: &str| target.is_some_and(|t| t.contains_key(key));
     let read = |key: &str| target.and_then(|t| t.get(key)).and_then(Value::as_f64);
+    // a send is a strip of its own, with the same ports
+    let on_strip = |t: &&serde_json::Map<String, Value>| {
+        let owner = t.get("owner").and_then(Value::as_str).unwrap_or_default();
+        owner.is_empty() || owner.starts_with("send/")
+    };
     let strip = target
-        .filter(|t| !t.contains_key("owner"))
+        .filter(on_strip)
         .and_then(|t| t.get("port"))
         .and_then(Value::as_str)
         .and_then(clausters_core::graphs::mixer::ports::strip_port);

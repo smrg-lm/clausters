@@ -14,6 +14,7 @@ use crate::effects::{Said, View};
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::INSTRUMENT;
 use clausters_document::multitrack::parameters::Parameter;
+use clausters_document::multitrack::target::ControlFacts;
 use clausters_document::multitrack::{ChainOwner, Effect};
 
 /// The effects' panel, View > Effects.
@@ -120,14 +121,10 @@ impl MultitrackEditor {
                     if !control.editable() || control.name == "in" || control.name == "out" {
                         continue;
                     }
-                    let label = control
-                        .label
-                        .clone()
-                        .unwrap_or_else(|| control.name.clone());
                     rows.extend([
                         json!(owner.0.to_string()),
                         json!(format!("fx/{}/{}", effect.id, control.name)),
-                        json!(format!("{name} {label}")),
+                        json!(format!("{name} {}", control.label())),
                     ]);
                 }
             }
@@ -141,22 +138,26 @@ impl MultitrackEditor {
         Value::Array(rows)
     }
 
-    /// **The value a curve over the control `port` of `owner` stands at**
-    /// where the effect leaves it at its def's, which only the catalog
-    /// knows; `None` for a port of no effect's.
-    pub(super) fn control_default(&self, owner: NodeId, port: &str) -> Option<f64> {
+    /// **What the catalog says of the control `port` of `owner`**, for a curve
+    /// over it: the value its def leaves it at, the range it is drawn over
+    /// and its name, as the menu that offers the curve calls it; `None` for a
+    /// port of no effect's.
+    pub(super) fn control_facts(&self, owner: NodeId, port: &str) -> Option<ControlFacts> {
         let (effect, control) = port.strip_prefix("fx/")?.split_once('/')?;
         let effect: u64 = effect.parse().ok()?;
         let multitrack = self.multitrack();
-        let def = &multitrack
+        let effect = multitrack
             .effect(ChainOwner::Track(owner), effect)
-            .or_else(|| multitrack.effect(ChainOwner::Region(owner), effect))?
-            .def;
-        self.fx
-            .controls_of(def)
-            .into_iter()
-            .find(|c| c.name == control)
-            .map(|c| c.default)
+            .or_else(|| multitrack.effect(ChainOwner::Region(owner), effect))?;
+        let controls = self.fx.controls_of(&effect.def);
+        let control = controls.iter().find(|c| c.name == control)?;
+        let (min, max, _) = control.range();
+        let name = effect.name.as_deref().unwrap_or(&effect.def);
+        Some(ControlFacts {
+            value: control.default,
+            range: Some((min, max)),
+            name: Some(format!("{name} {}", control.label())),
+        })
     }
 
     /// **Whose chain the panel shows**, and what it is called: the master,

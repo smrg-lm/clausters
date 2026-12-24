@@ -520,19 +520,16 @@ impl MultitrackEditor {
                 return (None, Vec::new());
             }
         }
-        // a curve asked for over an effect's control stands at its value,
-        // which is the def's where the effect has none of its own
+        // a curve asked for over an effect's control is told what the
+        // catalog knows of it: its def's value, its range and its name
         let start = match (tag, values) {
             ("curve", [owner, port]) => crate::turn::text(owner)
                 .parse()
                 .ok()
                 .and_then(|owner| {
-                    self.control_default(
-                        clausters_document::NodeId(owner),
-                        &crate::turn::text(port),
-                    )
+                    self.control_facts(clausters_document::NodeId(owner), &crate::turn::text(port))
                 })
-                .map(|value| [owner.clone(), port.clone(), json!(value)]),
+                .map(|facts| [owner.clone(), port.clone(), json!(facts)]),
             _ => None,
         };
         let values = start.as_ref().map_or(values, |named| &named[..]);

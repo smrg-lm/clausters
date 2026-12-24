@@ -251,7 +251,6 @@ entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
 1. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
-   - ⬜ "A curve over an effect's control goes from 0 to 1".
    - ⬜ "An automatic crossfade stays when its overlap is gone, in Layer and in
      Replace", with the verbs that never settle a track.
    - ⬜ "Automatic fades turned off and on take the preference's length".

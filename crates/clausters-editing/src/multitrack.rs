@@ -1874,13 +1874,15 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
         "spans" => Reading::of(read_spans(multitrack, values, look)),
         "shown" => Reading::of(shown(multitrack, values)),
         // **A curve asked for by its owner and port** (`owner port
-        // [value]`), the value an effect's control stands at where the
-        // effect leaves it at its def's: the document's one door for it,
-        // which a script's verb is too.
+        // [facts]`), what the def says of an effect's control
+        // (`ControlFacts`): the document's one door for it, which a script's
+        // verb is too.
         "curve" => {
             let owner = values.first().map(text).and_then(|n| n.parse().ok());
             let port = values.get(1).map(text).unwrap_or_default();
-            let default = values.get(2).map(number);
+            let control = values
+                .get(2)
+                .and_then(clausters_document::multitrack::target::ControlFacts::read);
             Reading::of(
                 owner
                     .and_then(|owner| {
@@ -1888,7 +1890,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                             multitrack,
                             NodeId(owner),
                             &port,
-                            default,
+                            control.as_ref(),
                         )
                     })
                     .into_iter()

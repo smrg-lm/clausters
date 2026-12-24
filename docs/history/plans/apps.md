@@ -7906,3 +7906,32 @@ spectrogram's settings or a roll's display were remade in each window.
   effect inserted is still told only what was set by hand. A track's
   instrument that is a plugin goes the same way. Test:
   `a_control_nothing_sets_any_more_is_told_its_def_s_value`.
+
+- ✅ **A curve over an effect's control goes from 0 to 1** *(2026-12-24,
+  exploring a track's instrument)*. **A wrong result.** Steps (scene
+  `multitrack_sounds`): "tone filter" inserted in "keys" (1200 Hz, from 100 to
+  10000), the secondary button on the track's header, Add tone filter freq
+  Curve: the row reads "freq 1.00" with the line at its top, and the first point
+  drawn puts the control at its minimum. No value of its range can be drawn. A
+  design error: the curve starts at 1200 in the document, but its target is
+  written with no range (`CurveTarget::write`,
+  `crates/clausters-document/src/multitrack/target.rs:64`, through
+  `blank_curve`, `:194`), `range`
+  (`crates/clausters-editing/src/points.rs:154`) takes 0 to 1 for it, and the
+  first point writes every other one held to that. Only the catalog knows a
+  control's range, and its `warp`, and nothing brings them to the curve. From the
+  same place, the row is called "freq" with no word of its effect, so two
+  effects with a `freq` read alike. Missing test: in
+  `multitrack_operations/tests.rs`, a curve asked for over a control of 100 to
+  10000 is drawn over that range, and its first point leaves the others at the
+  control's value; `an_effect_s_control_gets_a_curve_at_its_value` reads only
+  the document.
+  **Fixed 2026-12-24:** whoever asks for a curve over an effect's control hands
+  it what the catalog says of the control (`ControlFacts`,
+  `crates/clausters-document/src/multitrack/target.rs`), and the curve keeps
+  its range in its target, which every lane already read, and its effect's name
+  with the control's. A send's curve is drawn over its port's range too. A curve
+  made before this keeps 0 to 1 until it is made again. What the `warp` says is
+  an entry of its own, "A curve over an exponential control is drawn on a
+  straight scale". Test:
+  `a_curve_over_an_effects_control_is_drawn_over_its_range`.

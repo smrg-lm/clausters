@@ -353,8 +353,9 @@ time sideways. Over the headers it scrolls the tracks up and down; with
 `Shift` every row at once, in proportion.
 
 **Automation** is a curve over one control of a track (its volume, pan, width
-or mute), drawn in a row under it, or over one control of a box, drawn inside
-the box. Its points are edited as any curve's ([Curves](curves.md)). A mute's
+or mute, or a control of one of its effects), drawn in a row under it, or over
+one control of a box, drawn inside the box, from the lowest value the control
+takes to the highest. Its points are edited as any curve's ([Curves](curves.md)). A mute's
 curve only steps: a point lands on off or on, and holds until the next one.
 Every control a curve moves follows the curve while it plays: the header's
 dials and its mute, the strip's fader, pan and mute, a send's level, an

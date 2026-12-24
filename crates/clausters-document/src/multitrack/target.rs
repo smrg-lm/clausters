@@ -185,6 +185,47 @@ pub fn check(multitrack: &Multitrack, intent: &MultitrackIntent) -> Result<(), &
     }
 }
 
+/// **What an effect's def says of a control**, which only the catalog knows:
+/// what whoever asks for a curve over it hands to the curve.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ControlFacts {
+    /// The value its def leaves it at.
+    pub value: f64,
+    /// **The range it is drawn over**, lowest first. The curve keeps it in
+    /// its target, so its lane needs no catalog to draw it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<(f64, f64)>,
+    /// What a person reads for it, its effect's name with it: two effects
+    /// may both have a `freq`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl ControlFacts {
+    /// The facts as a gesture states them: an object, or its value alone.
+    pub fn read(said: &Value) -> Option<Self> {
+        match said.as_f64() {
+            Some(value) => Some(Self {
+                value,
+                range: None,
+                name: None,
+            }),
+            None => serde_json::from_value(said.clone()).ok(),
+        }
+    }
+
+    /// Writes what `made`, a curve over the control, keeps of them.
+    fn told(&self, made: &mut Automation<Second>) {
+        if let (Some((min, max)), Some(target)) = (self.range, made.target.0.as_object_mut()) {
+            target.insert("min".into(), Value::from(min));
+            target.insert("max".into(), Value::from(max));
+        }
+        if self.name.is_some() {
+            made.name.clone_from(&self.name);
+        }
+    }
+}
+
 /// **A curve over `target` with no points yet**, shown, named after its
 /// port: what a hand or a script asking for a parameter's curve gets. It
 /// drives nothing ([`Multitrack::curve_of`] asks for points), so the
@@ -316,8 +357,8 @@ pub fn region_points(region: &Region, curve: &Automation<Second>) -> Option<Vec<
 ///
 /// A port written `fx/<id>/<control>` is a control of the effect `id` of
 /// the owner's chain: its curve stands at the effect's value of it, or at
-/// `default` (the def's, which only the catalog knows) where the effect
-/// leaves it at the def's.
+/// the def's where the effect leaves it there, which `control` says with the
+/// rest only the catalog knows of it ([`ControlFacts`]).
 ///
 /// `None` for an owner the multitrack does not hold, a port the strip has
 /// not, an effect the owner's chain has not or a control with no value to
@@ -327,10 +368,10 @@ pub fn add_curve(
     multitrack: &Multitrack,
     owner: crate::NodeId,
     port: &str,
-    default: Option<f64>,
+    control: Option<&ControlFacts>,
 ) -> Option<MultitrackIntent> {
-    if let Some((effect, control)) = port.strip_prefix("fx/").and_then(|p| p.split_once('/')) {
-        return add_effect_curve(multitrack, owner, effect.parse().ok()?, control, default);
+    if let Some((effect, name)) = port.strip_prefix("fx/").and_then(|p| p.split_once('/')) {
+        return add_effect_curve(multitrack, owner, effect.parse().ok()?, name, control);
     }
     let port = ports::strip_port(port)?;
     let driving = |curves: &[Automation<Second>]| {
@@ -374,15 +415,15 @@ pub fn add_curve(
 /// `effect`**, with no points, across the multitrack for a track and
 /// across the region for a region; where the owner has one already, the
 /// edit only shows it. Where the effect leaves the control at the def's
-/// value, the edit writes `default` (that value, which only the catalog
-/// knows) into the effect, so the curve's resting line has a value to
-/// stand at and nothing heard changes.
+/// value, the edit writes that value, which `facts` says, into the effect, so
+/// the curve's resting line has a value to stand at and nothing heard
+/// changes.
 fn add_effect_curve(
     multitrack: &Multitrack,
     owner: crate::NodeId,
     effect: u64,
     control: &str,
-    default: Option<f64>,
+    facts: Option<&ControlFacts>,
 ) -> Option<MultitrackIntent> {
     let target = CurveTarget {
         owner: Some(super::effects::owner_path(effect)),
@@ -403,11 +444,15 @@ fn add_effect_curve(
     let valued = |chain: &mut [super::Effect]| -> Option<()> {
         let effect = chain.iter_mut().find(|e| e.id == effect)?;
         if !effect.values.contains_key(control) {
-            effect.values.insert(control.to_string(), default?);
+            effect.values.insert(control.to_string(), facts?.value);
         }
         Some(())
     };
     let id = crate::NodeId(super::picture::fresh_id(multitrack));
+    let mut curve = blank_curve(id, &target);
+    if let Some(facts) = facts {
+        facts.told(&mut curve);
+    }
     if let Some(track) = multitrack.track(owner) {
         if let Some(shown) = held(&track.automation) {
             return shown;
@@ -415,7 +460,7 @@ fn add_effect_curve(
         let mut tracks = multitrack.tracks.clone();
         let made = tracks.iter_mut().find(|t| t.id == owner)?;
         valued(&mut made.effects)?;
-        made.automation.push(blank_curve(id, &target));
+        made.automation.push(curve);
         return Some(MultitrackIntent::SetTracks { tracks });
     }
     let (_, lane, region) = multitrack.locate(owner)?;
@@ -425,7 +470,7 @@ fn add_effect_curve(
     let mut regions = lane.regions.clone();
     let made = regions.iter_mut().find(|r| r.id == owner)?;
     valued(&mut made.effects)?;
-    made.automation.push(blank_curve(id, &target));
+    made.automation.push(curve);
     Some(MultitrackIntent::SetTakeLane {
         take_lane: lane.id,
         regions,
@@ -792,12 +837,24 @@ mod tests {
         assert!(add_curve(&multitrack, NodeId(1), "fx/2/freq", None).is_none());
         // the def's value, which only the caller knows, kept in the effect
         assert!(add_curve(&multitrack, NodeId(1), "fx/2/q", None).is_none());
-        let intent = add_curve(&multitrack, NodeId(1), "fx/2/q", Some(0.7)).expect("a curve");
+        let mut facts = ControlFacts {
+            value: 0.7,
+            range: Some((0.1, 10.0)),
+            name: Some("darken q".into()),
+        };
+        let intent = add_curve(&multitrack, NodeId(1), "fx/2/q", Some(&facts)).expect("a curve");
         assert!(set(&mut multitrack, intent).applied);
         assert_eq!(multitrack.tracks[0].effects[0].values.get("q"), Some(&0.7));
-        let q = multitrack.tracks[0].automation.last().expect("added").id;
+        let q = multitrack.tracks[0].automation.last().expect("added");
+        // with its range and its name, which leave what it targets as it is
+        assert_eq!(q.name.as_deref(), Some("darken q"));
+        assert_eq!(q.target.0["min"], 0.1);
+        assert_eq!(q.target.0["max"], 10.0);
+        let q = q.id;
+        assert!(add_curve(&multitrack, NodeId(1), "fx/2/q", Some(&facts)).is_none());
+        facts.range = None;
         assert!(drawn(&multitrack, q).points.iter().all(|p| p.value == 0.7));
-        assert!(add_curve(&multitrack, NodeId(1), "fx/9/q", Some(0.7)).is_none());
+        assert!(add_curve(&multitrack, NodeId(1), "fx/9/q", Some(&facts)).is_none());
     }
 
     /// A ramp an older build wrote is not this edit's: the other tracks'

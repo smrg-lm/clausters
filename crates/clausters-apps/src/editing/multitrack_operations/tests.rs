@@ -6095,6 +6095,31 @@ fn no_correction_states_the_value_of_a_control_that_shows_a_parameter() {
     assert!(shown >= 10, "{shown} controls were looked at");
 }
 
+/// **A curve over an effect's control is drawn over the control's range**,
+/// and named with its effect, as the menu that offers it says: the catalog
+/// knows both, and the curve keeps them.
+#[test]
+fn a_curve_over_an_effects_control_is_drawn_over_its_range() {
+    let mut f = Fixture::new();
+    let measured = f.open("effect range", 1);
+    f.land(measured.run, Ok(()));
+    f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    f.drop(1, "sources", items, json!({"at": 0.0, "track": null}));
+    let track = f.editor().multitrack().tracks[0].id;
+    let insert = json!([{"owner": {"track": track.0}, "def": "verb"}]);
+    f.gesture(39, 2, "insert_effect", insert);
+    f.gesture(39, 3, "toggle_panel:effects", json!([]));
+    let port = format!(
+        "fx/{}/mode",
+        f.editor().multitrack().tracks[0].effects[0].id
+    );
+    f.gesture(40, 4, "curve", json!([track.0.to_string(), port]));
+    let curves = f.editor().picture(40)["curves"].clone();
+    assert_eq!(curves[2], json!("verb mode"), "{curves}");
+    assert_eq!((&curves[3], &curves[4]), (&json!(0.0), &json!(2.0)));
+}
+
 /// **A track's write mode records a hand on its sends and its effects** as
 /// it records one on its fader: in *Touch* the send's level and the
 /// effect's control write their own curves, each pass one entry, and in

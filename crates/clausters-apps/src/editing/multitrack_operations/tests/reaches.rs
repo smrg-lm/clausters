@@ -1012,6 +1012,7 @@ fn what_a_verb_changes_its_window_is_told() {
 /// owner reads from its catalog and the menu does not say.
 #[test]
 fn a_curve_over_a_control_stands_at_its_value() {
+    let target_of = clausters_document::multitrack::target::CurveTarget::read;
     let mut f = opened();
     let value = |f: &Fixture, effect: u64, control: &str| -> Option<f64> {
         let mt = f.editor().multitrack();
@@ -1026,8 +1027,12 @@ fn a_curve_over_a_control_stands_at_its_value() {
     assert_eq!(value(&f, 2, "room"), Some(0.5), "the def's");
     let mt = f.editor().multitrack().clone();
     let over = |port: &str| {
-        let target = json!({"owner": "fx/2", "port": port});
-        mt.tracks[0].automation.iter().any(|c| c.target.0 == target)
+        let target = clausters_document::multitrack::target::CurveTarget {
+            owner: Some("fx/2".into()),
+            port: port.into(),
+        };
+        let mut curves = mt.tracks[0].automation.iter();
+        curves.any(|c| target_of(&c.target).as_ref() == Some(&target))
     };
     assert!(over("room") && over("mode"), "each has its curve");
 }

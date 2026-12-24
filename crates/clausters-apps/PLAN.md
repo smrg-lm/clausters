@@ -4274,26 +4274,6 @@ reproduced by another from a fresh session; the scenes are those of the
   column that scrolls loses its bar to a label of several lines"
   (`crates/clausters-gui/PLAN.md`, Found by use).
 
-- ⬜ **A curve over an effect's control goes from 0 to 1** *(2026-12-24,
-  exploring a track's instrument)*. **A wrong result.** Steps (scene
-  `multitrack_sounds`): "tone filter" inserted in "keys" (1200 Hz, from 100 to
-  10000), the secondary button on the track's header, Add tone filter freq
-  Curve: the row reads "freq 1.00" with the line at its top, and the first point
-  drawn puts the control at its minimum. No value of its range can be drawn. A
-  design error: the curve starts at 1200 in the document, but its target is
-  written with no range (`CurveTarget::write`,
-  `crates/clausters-document/src/multitrack/target.rs:64`, through
-  `blank_curve`, `:194`), `range`
-  (`crates/clausters-editing/src/points.rs:154`) takes 0 to 1 for it, and the
-  first point writes every other one held to that. Only the catalog knows a
-  control's range, and its `warp`, and nothing brings them to the curve. From the
-  same place, the row is called "freq" with no word of its effect, so two
-  effects with a `freq` read alike. Missing test: in
-  `multitrack_operations/tests.rs`, a curve asked for over a control of 100 to
-  10000 is drawn over that range, and its first point leaves the others at the
-  control's value; `an_effect_s_control_gets_a_curve_at_its_value` reads only
-  the document.
-
 - ⬜ **What an effect still had to sound is heard in the next play**
   *(2026-12-24, exploring a track's instrument)*. **A wrong result, heard.**
   Steps (scene `multitrack_sounds`): "keys" with "echo", played from 4:1 for a
@@ -4431,3 +4411,12 @@ reproduced by another from a fresh session; the scenes are those of the
 *What this exploration did not look at: the sound by ear (what is said to be
 heard was read from the meters), the wheel, a plugin as an instrument or an
 effect, templates, links and VCAs over a mix, the real window and a page.*
+- ⬜ **A curve over an exponential control is drawn on a straight scale**
+  *(2026-12-24, giving a curve its control's range)*. The panel's slider of a
+  frequency turns exponentially, and the lane of a curve over it runs straight
+  from 100 to 10000, so the octaves a hand works in are the lowest tenth of the
+  lane. The `bpf` view has an exponential display scale and the multitrack's
+  lanes have none. What is to be decided with it is how a straight segment
+  sounds: the server's curve goes straight in the control's own unit, so on an
+  exponential lane that segment is drawn bent, or is written with the
+  exponential shape.
