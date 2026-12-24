@@ -435,6 +435,11 @@ impl Element for Text {
             "value" => v
                 .as_str()
                 .map(|s| {
+                    // told what it holds, it is as it was: its caret, and
+                    // what it can undo
+                    if s == self.value {
+                        return;
+                    }
                     self.value = s.to_string();
                     self.history.clear();
                     // The caret/selection may now point past the new string or
@@ -709,6 +714,18 @@ mod tests {
 
     /// Every keystroke that changes the content delivers the new value -- the
     /// rule a numeric control follows on every drag step, never gated on Enter.
+    /// Told the value it holds, a field is as it was: a correction that only
+    /// says so takes nothing from what it can undo.
+    #[test]
+    fn a_field_told_its_own_value_keeps_what_it_can_undo() {
+        let mut field = from_props(&props("{}"));
+        type_keys(&mut field, Mods::default(), &[Key::Char('a')]);
+        assert!(field.set("value", &Value::from("a")));
+        assert!(field.history.can_undo());
+        assert!(field.set("value", &Value::from("b")));
+        assert!(!field.history.can_undo());
+    }
+
     #[test]
     fn typing_delivers_the_value_on_every_change() {
         let mut field = from_props(&props("{}"));

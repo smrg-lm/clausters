@@ -460,7 +460,9 @@ impl MultitrackEditor {
             if before.is_some_and(|t| t != self.lanes_track()) {
                 out.restructure = true;
             }
-            return (None, self.tracks_choice().into_iter().collect());
+            let mut corrections = self.comment_follows();
+            corrections.extend(self.tracks_choice());
+            return (None, corrections);
         }
         // what the hand holds: the inspector follows
         if tag == "marked" && self.widget.map(i64::from) == Some(widget) {

@@ -1117,7 +1117,7 @@ const REGION_FIELDS = ["id", "position", "length", "content", "name", "layer",
 ];
 
 /** The fields a track writes under their own names. */
-const TRACK_FIELDS = ["id", "name", "take_lanes", "active", "automation", "muted",
+const TRACK_FIELDS = ["id", "name", "comment", "take_lanes", "active", "automation", "muted",
     "soloed", "level", "pan", "width", "color", "channels", "config", "effects", "feed",
     "output", "sends", "children", "folder", "route_children", "solo_safe", "hidden", "instrument",
     "frozen", "timebase", "record_inputs", "automation_mode"];
@@ -1719,6 +1719,22 @@ export class Track extends Held {
 
     set name(value: string | undefined) {
         this.#set("name", value, "rename a track");
+    }
+
+    /**
+     * **What is written about it**: free text, of as many lines as it takes,
+     * saved with the multitrack and read by nothing that sounds. `null`, or
+     * an empty text, is nothing.
+     */
+    get comment(): string | null {
+        const comment = this.found(true).comment;
+        return typeof comment === "string" ? comment : null;
+    }
+
+    set comment(value: string | null) {
+        const intent: Extra = { intent: "setcomment", track: this.ident };
+        if (value) intent.comment = String(value);
+        this.owner.editIntent(intent, "comment on a track");
     }
 
     /** Silenced. */

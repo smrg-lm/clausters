@@ -3871,11 +3871,6 @@ holds what is open.
   mapping it is with a direction that changes while it plays. To settle: the
   gesture (a tool, or a modifier on the ruler) and its verb.
 
-- ⬜ **Notes written on a track** *(found 2026-12-14)*. A free text per
-  track, saved with the multitrack and edited in the inspector or in its
-  strip. `Track` has no field for it, so it starts in the document crate and
-  reaches both clients.
-
 - ⬜ **A file is edited in one format and written back by rules: the sequence is
   the pivot** *(decided with the user, 2026-12-23)*. Every editor of notes
   takes a file through three formats: the one it was in, the one it is edited

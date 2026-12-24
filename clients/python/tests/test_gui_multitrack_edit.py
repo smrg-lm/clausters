@@ -318,6 +318,8 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("show_every_track", {})
     editor.rename_track(drums, "Kit")
     assert sent() == ("rename_track", {"track": 3, "name": "Kit"})
+    editor.comment_track(drums, "mic 2")
+    assert sent() == ("comment_track", {"track": 3, "comment": "mic 2"})
     editor.folder_view(drums, "minimap")
     assert sent() == ("folder_view", {"track": 3, "view": "minimap"})
     # a chain is named by its owner, and a box's processes as the hand

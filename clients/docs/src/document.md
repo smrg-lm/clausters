@@ -937,7 +937,7 @@ gesture.reason;                     // and then why
 gesture.pairs;                      // [{ forward, backward }, ...]
 ```
 
-Seventeen verbs, in three groups. What a **track** is: `settracks` (the tracks
+The verbs, in groups. What a **track** is: `settracks` (the tracks
 now, whole — adding, removing and reordering are one verb, because all three
 say the same thing) and `setactivetakelane`, which is comping's one verb. What a
 **region** is: `settakelane` (a take lane's regions, whole), `placeregion`, `trimregion`,
@@ -946,7 +946,8 @@ track's, a region's, a send's, an effect's or the master's: `setparameters`, the
 values by name (`"track/10/gain"`, `"region/7/pan"`, `"track/10/fx/1/room"`,
 `"master/gain"`). What the **multitrack** holds:
 `setautomation`, `showautomation` (one curve shown or hidden, which a
-reopened multitrack keeps), `setmarker`, `removemarker`, `setrange` (the loop
+reopened multitrack keeps), `setcomment` (what is written about a track),
+`setmarker`, `removemarker`, `setrange` (the loop
 or the punch span), `settempomap`, `setmetermap` and `setdefaults` (what a
 region is when it does not say, and whether overlaps crossfade).
 
@@ -1800,7 +1801,8 @@ its own. With `{{api route_children}}` and a bus as its `feed` it **sums**
 them: the output of each child that names none goes to its bus. A folder
 that does not sum has no strip and plays nothing. A track whose `hidden` is
 set takes no row and has no strip in the editor, nor does what it holds; it
-sounds as it did.
+sounds as it did. A track's `comment` is free text about it, saved with the
+multitrack.
 
 ```python
 from clausters.document import Send

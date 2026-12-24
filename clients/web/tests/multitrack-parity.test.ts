@@ -229,6 +229,12 @@ test("each field is written through the multitrack's own verb", () => {
     t.level = 0.7;
     t.soloed = true;
     assert.deepEqual([t.name, t.level, t.soloed], ["drums", 0.7, true]);
+    assert.equal(t.comment, null);
+    t.comment = "mic 2\nlate";
+    assert.equal(t.comment, "mic 2\nlate");
+    assert.ok(!("comment" in t.extra));
+    t.comment = "";
+    assert.equal(t.comment, null);
     assert.ok(multitrack.crossfade, "on unless turned off");
     multitrack.crossfade = false;
     assert.equal(multitrack.crossfade, false);

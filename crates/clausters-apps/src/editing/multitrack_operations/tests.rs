@@ -4672,6 +4672,84 @@ fn the_list_of_the_tracks_holds_hides_and_moves_them() {
     assert_eq!(away(&f), json!(""));
 }
 
+/// **What is written about a track** is the inspector's field over the one
+/// track held: what is typed without a pause is one entry, whose answer
+/// leaves the field as the hand has it, and the field left, or another track
+/// held, begins the next. Held by none or by two, it takes nothing. A script
+/// writes it by the track.
+#[test]
+fn a_track_s_comment_is_typed_in_the_inspector_and_written_by_a_script() {
+    let mut f = Fixture::new();
+    let measured = f.open("commented", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    let items = json!([{"source": 1, "seconds": 0.1}]);
+    for seq in 1..=2 {
+        let place = json!({"at": 0.0, "track": null});
+        f.drop(seq, "sources", items.clone(), place);
+    }
+    let comments = |f: &Fixture| -> Vec<Option<String>> {
+        let editor = f.editor();
+        let multitrack = editor.multitrack();
+        multitrack
+            .tracks
+            .iter()
+            .map(|t| t.comment.clone())
+            .collect()
+    };
+    let tracks: Vec<u64> = {
+        let editor = f.editor();
+        let multitrack = editor.multitrack();
+        multitrack.tracks.iter().map(|t| t.id.0).collect()
+    };
+    let field = ids["track:comment"];
+    let shown = |f: &Fixture| {
+        let corrections = f.editor().inspector_corrections();
+        let mut of = corrections.into_iter();
+        of.find(|c| c.widget == i64::from(field)).unwrap().props
+    };
+    f.gesture(39, 3, "toggle_panel:inspector", json!([]));
+    assert_eq!(shown(&f)["enabled"], json!(false));
+    f.gesture(field, 4, "value", json!(["nobody's"]));
+    assert_eq!(comments(&f), [None, None]);
+
+    // typed in one go, one entry, and the field is not told its own text
+    f.gesture(40, 5, "tracks_marked", json!([tracks[0].to_string()]));
+    assert_eq!(shown(&f)["enabled"], json!(true));
+    for (seq, text) in (6..).zip(["m", "mi", "mic\n2"]) {
+        let told = f.gesture(field, seq, "value", json!([text]));
+        let told = json!(told.effects).to_string();
+        assert!(!told.contains("Comment: "), "{told}");
+    }
+    assert_eq!(comments(&f), [Some("mic\n2".into()), None]);
+    assert_eq!(shown(&f)["value"], json!("mic\n2"));
+    // left, what comes next is another
+    f.gesture(field, 9, "focus", json!([0]));
+    f.gesture(field, 10, "value", json!(["mic\n2, late"]));
+    f.gesture(39, 11, "undo", json!([]));
+    assert_eq!(comments(&f), [Some("mic\n2".into()), None]);
+    f.gesture(39, 12, "undo", json!([]));
+    assert_eq!(comments(&f), [None, None]);
+    assert_eq!(shown(&f)["value"], json!(""));
+
+    // the field is of the track held, and of no two
+    f.gesture(
+        39,
+        13,
+        "comment_track",
+        json!([{"track": tracks[1], "comment": "double"}]),
+    );
+    assert_eq!(comments(&f), [None, Some("double".into())]);
+    let args = json!([{"tracks": [tracks[1]]}]);
+    let told = json!(f.gesture(39, 14, "hold_tracks", args).effects).to_string();
+    assert!(told.contains("double"), "{told}");
+    let both: Vec<String> = tracks.iter().map(u64::to_string).collect();
+    f.gesture(40, 15, "tracks_marked", json!(both));
+    assert_eq!(shown(&f)["enabled"], json!(false));
+    f.gesture(39, 16, "comment_track", json!([{"track": tracks[1]}]));
+    assert_eq!(comments(&f), [None, None]);
+}
+
 /// **A folder is a container, and its sum a switch**: made empty, filled
 /// by a script, by the header's menu and by a drag, emptied, each one edit
 /// undone whole; it has no strip until it sums, and its sum turned off

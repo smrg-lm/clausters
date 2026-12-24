@@ -1438,6 +1438,20 @@ class Track(_Held):
         self._set("name", value, "rename a track")
 
     @property
+    def comment(self) -> "str | None":
+        """**What is written about it**: free text, of as many lines as it
+        takes, saved with the multitrack and read by nothing that sounds.
+        ``None``, or an empty text, is nothing."""
+        return self._field("comment")
+
+    @comment.setter
+    def comment(self, value: "str | None") -> None:
+        intent = {"intent": "setcomment", "track": self._id}
+        if value:
+            intent["comment"] = str(value)
+        self._multitrack._edit(intent, "comment on a track")
+
+    @property
     def muted(self) -> bool:
         """Silenced."""
         return bool(self._field("muted"))
@@ -1748,7 +1762,7 @@ class Track(_Held):
         return f"<Track{name}, {len(track.get('take_lanes', []))} take lanes>"
 
 
-_TRACK_FIELDS = ("id", "name", "take_lanes", "active", "automation", "muted",
+_TRACK_FIELDS = ("id", "name", "comment", "take_lanes", "active", "automation", "muted",
                  "soloed", "level", "pan", "width", "color", "channels", "config",
                  "effects", "feed", "output", "sends", "children", "folder", "route_children",
                  "solo_safe", "hidden", "instrument", "frozen", "timebase", "record_inputs",

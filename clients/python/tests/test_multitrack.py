@@ -123,6 +123,11 @@ def test_each_field_is_written_through_the_multitrack_s_own_verb():
     assert "level" not in r.extra and "color" not in r.extra
     track.name, track.level, track.soloed = "drums", 0.7, True
     assert (track.name, track.level, track.soloed) == ("drums", 0.7, True)
+    assert track.comment is None
+    track.comment = "mic 2\nlate"
+    assert track.comment == "mic 2\nlate" and "comment" not in track.extra
+    track.comment = ""
+    assert track.comment is None
     assert multitrack.crossfade, "on unless turned off"
     multitrack.crossfade = False
     assert not multitrack.crossfade

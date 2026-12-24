@@ -12,6 +12,7 @@
 //! multitrack. What the panel shows (its page, the routing grid) and the
 //! solo's mode are the window's and enter no history.
 
+use super::comment::COMMENT_TRACK_VERB;
 use super::parameters::{SAFE, SOLO};
 use super::tracks_panel::{
     HIDE_TRACKS_VERB, HOLD_TRACKS_VERB, MOVE_TRACKS_VERB, SHOW_EVERY_TRACK_VERB,
@@ -78,7 +79,8 @@ pub const FOLDER_SUM_VERB: &str = "folder_sum";
 /// **The mixer's verbs**, by name: the solo's mode chosen, the folders folded, and each edit of the routing, of
 /// where a strip is metered and of the master's width, which a script names
 /// with its numbers in one object (`track`, `bus`, `to`, `send`, `tap`, `level`, `pan`, `muted`,
-/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`, `view`, `before`, `hidden`).
+/// `safe`, `tracks`, `channels`, `name`, `folded`, `folder`, `sum`, `view`, `before`, `hidden`,
+/// `comment`).
 pub const MIXER_VERBS: &[&str] = &[
     SOLO_EXCLUSIVE_VERB,
     "add_bus",
@@ -90,6 +92,7 @@ pub const MIXER_VERBS: &[&str] = &[
     NEW_BUS_VERB,
     ADD_TRACK_VERB,
     RENAME_TRACK_VERB,
+    COMMENT_TRACK_VERB,
     MAKE_GROUP_VERB,
     MAKE_FOLDER_VERB,
     SET_FOLDER_VERB,
@@ -296,6 +299,9 @@ struct Args {
     /// A new bus's, link's or folder's name.
     #[serde(default)]
     name: Option<String>,
+    /// What is written about a track; none, or an empty text, for nothing.
+    #[serde(default)]
+    comment: Option<String>,
     /// A folder folded; the other state when none is given.
     #[serde(default)]
     folded: Option<bool>,
@@ -1734,6 +1740,13 @@ impl MultitrackEditor {
                     return (Some("no such track".into()), Vec::new());
                 };
                 return self.rename_track(NodeId(track), args.name.as_deref().unwrap_or(""), out);
+            }
+            COMMENT_TRACK_VERB => {
+                let Some(track) = args.track else {
+                    return (Some("no such track".into()), Vec::new());
+                };
+                let comment = args.comment.as_deref().unwrap_or("");
+                return self.comment_track(NodeId(track), comment, out);
             }
             ADD_TRACK_VERB => {
                 let Some(beside) = args.beside else {

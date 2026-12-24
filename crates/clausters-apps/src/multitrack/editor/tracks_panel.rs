@@ -258,6 +258,7 @@ impl MultitrackEditor {
                 props: json!({ "reveal": names }),
             });
         }
+        corrections.extend(self.comment_follows());
         corrections.extend(self.tracks_choice());
         if before.is_some_and(|t| t != self.lanes_track()) {
             out.restructure = true;

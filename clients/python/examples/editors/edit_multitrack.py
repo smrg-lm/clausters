@@ -347,10 +347,12 @@ editor.show_panel("inspector")
 # %% [markdown]
 # ## The script's multitrack is the window's
 # A change made here is an edit of the window's: the bass fader moves in the
-# window, and Ctrl+Z there takes it back.
+# window, and Ctrl+Z there takes it back. So is the comment written about the
+# track, which the inspector shows with the track held: click its header.
 
 # %%
 bass.level = 0.5
+bass.comment = "Half the level it was recorded at."
 
 # %% [markdown]
 # ## An area, from the script

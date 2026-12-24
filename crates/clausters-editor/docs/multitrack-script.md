@@ -544,7 +544,9 @@ them through a bus of its own. `make_folder(tracks, name=)` (`makeFolder`)
 makes a folder the same way, a group that does not sum. With `beside=` (a
 track) and no tracks, either is made empty beside that track, and
 `rename_track(track, name)` (`renameTrack`) names a track, a group or a
-folder, an empty name giving its kind's default. `add_track(beside, below=)`
+folder, an empty name giving its kind's default. `comment_track(track, comment)`
+(`commentTrack`) writes free text about a track, as the inspector's *Comment*
+does; on the structure it is a track's `comment`. `add_track(beside, below=)`
 (`addTrack`) makes a track there: above it, or
 with `below` below it and what it holds, in the group that holds it, as a
 track's menu does. `set_folder(tracks,

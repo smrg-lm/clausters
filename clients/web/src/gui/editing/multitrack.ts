@@ -1224,6 +1224,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Write** `comment` **about** `track`: free text, as the inspector's
+     * field over the track held writes it; `null`, or an empty one, takes it
+     * away ({@link Track.comment}). One edit.
+     */
+    commentTrack(track: Track, comment: string | null): Promise<boolean> {
+        return this.mixerVerb("comment_track", undefined,
+            { track: track.ident, comment: comment ?? undefined });
+    }
+
+    /**
      * **A new track beside** `beside`, at its level: right above it, or with
      * `below` right below it and everything it holds, in the group that holds
      * it -- a track's menu's *New Track*. One edit.

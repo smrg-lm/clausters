@@ -9,7 +9,8 @@
 //! transposition (semitones), its mute, whether it keeps its pitch and its
 //! formants, and its color. The window tells which boxes the hand holds (`"marked"`, the
 //! roll's report), so the inspector follows a click, a marquee and a
-//! script's `select` alike.
+//! script's `select` alike. Under them, what is written about the track held
+//! ([`super::comment`]).
 
 use super::parameters::{Field, Named, Start};
 use super::*;
@@ -163,7 +164,7 @@ pub fn names() -> Vec<String> {
     Field::ALL
         .iter()
         .map(|(_, name)| widget_name(name))
-        .chain(std::iter::once(RELATIVE.to_string()))
+        .chain([RELATIVE, super::comment::FIELD].map(str::to_string))
         .collect()
 }
 
@@ -487,7 +488,8 @@ impl MultitrackEditor {
             widget.insert("type".into(), json!(kind));
             state.push(Value::Object(widget));
         }
-        crate::panels::parted(vec![("Boxes", numbers), ("State", state)])
+        let track = self.comment_field();
+        crate::panels::parted(vec![("Boxes", numbers), ("State", state), ("Track", track)])
     }
 
     /// **The multitrack tells which boxes and tracks the hand holds**, with
@@ -558,7 +560,8 @@ impl MultitrackEditor {
         if !self.inspector_panel || !self.has_document() {
             return Vec::new();
         }
-        crate::parameters::stated_apart(self.inspector_props())
+        let shown = self.inspector_props().into_iter();
+        crate::parameters::stated_apart(shown.chain(self.comment_props()))
     }
 
     /// **The window told which boxes the hand holds**: the inspector
@@ -632,6 +635,7 @@ impl MultitrackEditor {
                 self.gestures.close(id);
             }
         }
+        self.comment_left();
         let mut corrections = self.parameters_moved(&before, fields);
         corrections.extend(self.inspector_corrections());
         corrections.extend(self.crossing_held());

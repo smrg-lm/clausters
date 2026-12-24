@@ -232,6 +232,7 @@ mod crossfade_panel;
 pub use crossfade_panel::{CROSSFADE_PANEL, crossfade_names};
 mod links_panel;
 pub use links_panel::LINK_VERBS;
+mod comment;
 mod renders;
 mod sources_panel;
 mod sums;
@@ -388,6 +389,7 @@ impl Converse for MultitrackEditor {
                 .map(|(id, named)| self.parameter_event(id, &named, &message.tag, values, out))
                 .or_else(|| self.mixer_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.tracks_event(message.widget, &message.tag, values, out))
+                .or_else(|| self.comment_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.effects_event(message.widget, &message.tag, values, out))
                 .or_else(|| self.arrange_event(message.widget, &message.tag, values, out))
             {

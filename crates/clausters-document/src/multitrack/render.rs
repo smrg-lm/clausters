@@ -776,6 +776,7 @@ pub fn measured(multitrack: &Multitrack, folder: NodeId) -> Result<Job, String> 
         track.output = output;
         track.sends.retain(|send| buses.contains(&send.to));
         track.name = None;
+        track.comment = None;
         track.color = None;
         track.hidden = false;
         if track.id == folder {

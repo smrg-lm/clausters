@@ -152,6 +152,11 @@ impl Reach {
                 timeline: false,
                 ..Self::ALL
             },
+            // what is written about a track, which its field shows
+            MultitrackIntent::SetComment { .. } => Self {
+                properties: true,
+                ..Self::NONE
+            },
             // the timeline's own, which its ruler draws
             MultitrackIntent::SetMarker { .. } | MultitrackIntent::RemoveMarker { .. } => Self {
                 timeline: true,

@@ -3752,6 +3752,19 @@ spectrogram's settings or a roll's display were remade in each window.
   tempo. What sounds is what is selected, so another selection and the
   dialog's close stop it. A page's host without the applications has no row.
 
+- ✅ **Notes written on a track** *(found 2026-12-14)*. A free text per
+  track, saved with the multitrack and edited in the inspector or in its
+  strip. `Track` has no field for it, so it starts in the document crate and
+  reaches both clients.
+
+  **Done 2026-12-24.** A track has a `comment`, free text of as many lines as
+  it takes, saved with the multitrack. It is written in the inspector, under
+  the boxes' fields, for the one track held, or by `comment_track` in both
+  clients; on the structure it is `Track.comment`. It is an edit of its own
+  (`SetComment`) and not the tracks stated whole, so that typing it makes
+  nothing that sounds again. What is typed in one go is one entry of the
+  history.
+
 
 ## Found by use: the entries that were fixed
 

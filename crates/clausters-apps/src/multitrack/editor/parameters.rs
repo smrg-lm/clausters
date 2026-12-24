@@ -679,7 +679,7 @@ impl MultitrackEditor {
     /// **An edit of parameter `id`**, recorded as its gesture is: the entry
     /// before it continued, where that is the same gesture's. `moved` is what
     /// the change it is comes to, for a field that is one.
-    fn run(
+    pub(super) fn run(
         &mut self,
         id: i32,
         payloads: Vec<Value>,

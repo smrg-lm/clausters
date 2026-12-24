@@ -947,6 +947,10 @@ fn vocabulary() -> Vec<MultitrackIntent> {
             automation: NodeId(22),
             visible: true,
         },
+        MultitrackIntent::SetComment {
+            track: NodeId(10),
+            comment: Some("a second take of the bridge".into()),
+        },
         MultitrackIntent::SetDefaults {
             defaults: Defaults {
                 fade: None,
@@ -1013,7 +1017,7 @@ fn vocabulary() -> Vec<MultitrackIntent> {
 }
 
 /// How many verbs the enum has: the slots [`verb`] numbers.
-const VERBS: usize = 24;
+const VERBS: usize = 25;
 
 /// The slot each verb takes in [`vocabulary`]'s check.
 fn verb(intent: &MultitrackIntent) -> usize {
@@ -1042,7 +1046,37 @@ fn verb(intent: &MultitrackIntent) -> usize {
         MultitrackIntent::SetSections { .. } => 21,
         MultitrackIntent::SetSnapshots { .. } => 22,
         MultitrackIntent::SetChannels { .. } => 23,
+        MultitrackIntent::SetComment { .. } => 24,
     }
+}
+
+/// **What is written about a track is one edit**, of as many lines as it
+/// takes: its inverse the text it had, an empty text none, and the one it has
+/// changes nothing. It reaches no sound and no picture.
+#[test]
+fn a_track_s_comment_is_text_and_reaches_nothing_that_sounds() {
+    let mut multitrack = multitrack();
+    let before = multitrack.clone();
+    let set = |comment: Option<&str>| MultitrackIntent::SetComment {
+        track: NodeId(10),
+        comment: comment.map(str::to_string),
+    };
+    let typed = set(Some("mic 2\nafter the break"));
+    let back = current(&multitrack, &typed).expect("it says what was there");
+    assert!(edit(&mut multitrack, typed.clone()).applied);
+    let held = multitrack.track(NodeId(10)).unwrap();
+    assert_eq!(held.comment.as_deref(), Some("mic 2\nafter the break"));
+    assert!(!edit(&mut multitrack, typed.clone()).applied);
+    let reach = crate::multitrack::reach::Reach::of(&typed, &multitrack);
+    assert!(!reach.sounds() && !reach.picture);
+    assert!(edit(&mut multitrack, back).applied);
+    assert_eq!(multitrack.tracks, before.tracks);
+    assert!(!edit(&mut multitrack, set(Some(""))).applied);
+    let nowhere = MultitrackIntent::SetComment {
+        track: NodeId(999),
+        comment: None,
+    };
+    assert!(edit(&mut multitrack, nowhere).reason.is_some());
 }
 
 /// **The master's width is one edit**, its inverse the width it had; a

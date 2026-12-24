@@ -70,7 +70,8 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
   box and not here: the field follows it and takes nothing, as every field
   does over several boxes of which one has a curve over it. A box's volume
   curve is an envelope over its level, which plays times the curve, so the
-  level stays the box's own and is edited here as ever.
+  level stays the box's own and is edited here as ever. Under the boxes is
+  the [comment](#a-tracks-comment) of the track held.
 - **The effects** (View → Effects, `Alt+E`), on the right with the
   inspector: the chain of the master, of a track or of the box held, chosen
   at its top. See [Effects](#effects).
@@ -622,6 +623,15 @@ press brings them back.
 **Track → Fold or unfold the folders** folds every folder where any is
 open, and unfolds them all where all are folded. A fold is the window's,
 like the zoom: it changes nothing that plays and is no edit.
+
+### A track's comment
+
+Hold a track, by its header or by a box of it, and write about it in the
+inspector's **Comment** (View → Inspector): which microphone, which take, what
+is left to do. It is free text of as many lines as it takes, saved with the
+multitrack, and changes nothing that sounds. What is typed in one go is one
+step of the history. While the field is typed in, `Ctrl+Z` undoes in the field.
+With no track held, or several, the field takes nothing.
 
 ### Hiding tracks
 

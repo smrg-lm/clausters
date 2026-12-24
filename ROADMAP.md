@@ -218,8 +218,6 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-3. **Panels and lists.**
-   - ⬜ "Notes written on a track".
 4. **Effects and processes.** The first two are one design: what an applied
    process is in the audio editor, and the panel it is edited in.
    - ⬜ "A process edited in a panel of its own: the gain envelope first".
@@ -276,6 +274,8 @@ what landed. A line goes when its exploration is done.
     commit "Multitrack: a group's row, its sum or its minimap");
   - a sound file heard in the dialog that opens it (the commit "File dialog:
     a sound file is heard before it is opened");
+  - a track's comment, written in the inspector (the commit "Multitrack: a
+    track's comment, written in the inspector");
   - the group whole.
 
 ### The near work

@@ -283,6 +283,17 @@ pub enum MultitrackIntent {
         /// Whether it is shown.
         visible: bool,
     },
+    /// What is written about a track is this text, or nothing.
+    ///
+    /// A verb of its own and not [`Self::SetTracks`], which reaches all that
+    /// sounds: it is typed, a character at a time, while the multitrack plays.
+    SetComment {
+        /// The track.
+        track: NodeId,
+        /// The text; `None`, or an empty one, for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        comment: Option<String>,
+    },
     /// A marker is at this instant with this name and this colour: placed
     /// if it was not there, moved, renamed or recoloured if it was.
     SetMarker {
@@ -414,6 +425,7 @@ impl MultitrackIntent {
             Self::SetParameters { .. } => "setparameters",
             Self::SetAutomation { .. } => "setautomation",
             Self::ShowAutomation { .. } => "showautomation",
+            Self::SetComment { .. } => "setcomment",
             Self::SetMarker { .. } => "setmarker",
             Self::RemoveMarker { .. } => "removemarker",
             Self::SetRange { .. } => "setrange",
@@ -437,7 +449,7 @@ impl MultitrackIntent {
     /// other by accident.
     pub fn subject(&self) -> Option<NodeId> {
         match self {
-            Self::SetActiveTakeLane { track, .. } => Some(*track),
+            Self::SetActiveTakeLane { track, .. } | Self::SetComment { track, .. } => Some(*track),
             Self::SetTakeLane {
                 take_lane: lane, ..
             } => Some(*lane),
@@ -511,6 +523,7 @@ impl MultitrackIntent {
             | Self::SetParameters { .. }
             | Self::SetAutomation { .. }
             | Self::ShowAutomation { .. }
+            | Self::SetComment { .. }
             | Self::SetMarker { .. }
             | Self::RemoveMarker { .. }
             | Self::SetRange { .. }
@@ -664,6 +677,9 @@ fn edit(
             automation,
             visible,
         } => show_automation(multitrack, *automation, *visible),
+        MultitrackIntent::SetComment { track, comment } => {
+            set_comment(multitrack, *track, comment.as_deref())
+        }
         MultitrackIntent::SetMarker {
             marker,
             at,
@@ -771,6 +787,10 @@ pub fn current(multitrack: &Multitrack, intent: &MultitrackIntent) -> Option<Mul
                 visible: curve.visible,
             })
         }
+        MultitrackIntent::SetComment { track, .. } => Some(MultitrackIntent::SetComment {
+            track: *track,
+            comment: multitrack.track(*track)?.comment.clone(),
+        }),
         // A marker that is not there is described by its absence, which is a
         // sentence this vocabulary has. Both verbs invert into the other.
         MultitrackIntent::SetMarker { marker, .. } | MultitrackIntent::RemoveMarker { marker } => {
@@ -1347,6 +1367,27 @@ fn show_automation(
         return Outcome::unchanged(stated);
     }
     curve.visible = visible;
+    Outcome::changed(stated)
+}
+
+/// What is written about `track`: an empty text is none.
+fn set_comment(
+    multitrack: &mut Multitrack,
+    track: NodeId,
+    comment: Option<&str>,
+) -> Outcome<MultitrackIntent> {
+    let comment = comment.filter(|text| !text.is_empty()).map(str::to_string);
+    let stated = MultitrackIntent::SetComment {
+        track,
+        comment: comment.clone(),
+    };
+    let Some(held) = multitrack.track_mut(track) else {
+        return Outcome::refused(stated, "no such track");
+    };
+    if held.comment == comment {
+        return Outcome::unchanged(stated);
+    }
+    held.comment = comment;
     Outcome::changed(stated)
 }
 

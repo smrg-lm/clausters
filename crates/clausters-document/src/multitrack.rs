@@ -1137,6 +1137,10 @@ pub struct Track {
     /// What it is called.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// **What is written about it**: free text, of as many lines as it takes,
+    /// kept with the multitrack and read by nothing that sounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     /// Its contents. A track always has at least one take lane; the several are what
     /// comping is made of.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
@@ -1286,6 +1290,7 @@ impl Track {
         Self {
             id,
             name: None,
+            comment: None,
             take_lanes: vec![TakeLane::new(lane)],
             active: 0,
             automation: Vec::new(),

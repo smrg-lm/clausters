@@ -1674,6 +1674,7 @@ pub fn label(intent: &MultitrackIntent) -> &'static str {
         MultitrackIntent::SetAutomation { .. } => "draw a curve",
         MultitrackIntent::ShowAutomation { visible: true, .. } => "show a curve",
         MultitrackIntent::ShowAutomation { visible: false, .. } => "hide a curve",
+        MultitrackIntent::SetComment { .. } => "comment on a track",
         MultitrackIntent::SetMarker { .. } => "place a marker",
         MultitrackIntent::RemoveMarker { .. } => "remove a marker",
         MultitrackIntent::SetRange { .. } => "set the range",

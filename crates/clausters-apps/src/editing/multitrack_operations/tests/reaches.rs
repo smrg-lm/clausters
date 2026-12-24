@@ -183,6 +183,7 @@ fn every_edit(mt: &Multitrack) -> Vec<Value> {
         json!({"intent": "seteffects", "owner": "master", "effects": []}),
         json!({"intent": "setbuses", "buses": [{"id": 40, "name": "verb", "channels": 1}]}),
         json!({"intent": "setchannels", "channels": 1}),
+        json!({"intent": "setcomment", "track": mt.tracks[0].id, "comment": "one\ntwo"}),
         json!({"intent": "setmaster", "master": {"level": 0.4, "pan": 0.2}}),
         json!({"intent": "setlinks", "links": []}),
         json!({"intent": "setsections", "sections":

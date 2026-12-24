@@ -1590,6 +1590,11 @@ code that keeps it lives.
 - **A text field keeps its own history.** Ctrl+Z undoes its last change (a
   run of typing is one step), Ctrl+Shift+Z or Ctrl+Y redoes it, and the
   document behind it is not reached while it holds the focus.
+- **A text of the document typed in a panel is written at every character, as
+  one entry**: a track's comment. The entry ends when the field is left, when
+  it is of something else, or when another edit comes between. The answer to
+  what was typed never states the field's own text, since the hand may be
+  further on.
 - **Several things held are moved together.** Where the boxes or the notes
   held differ in what an inspector's field is of, the field shows how far all
   of them are moved, `+0` until they are, and never one's value as if it were

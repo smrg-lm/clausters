@@ -400,6 +400,8 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["hide_tracks", {}]);
     await editor.showEveryTrack();
     assert.deepEqual(sent(), ["show_every_track", {}]);
+    await editor.commentTrack(drums, "mic 2");
+    assert.deepEqual(sent(), ["comment_track", { track: 3, comment: "mic 2" }]);
     await editor.folderView(drums, "minimap");
     assert.deepEqual(sent(), ["folder_view", { track: 3, view: "minimap" }]);
     // a chain is named by its owner, and a box's processes as the hand

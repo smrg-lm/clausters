@@ -964,6 +964,13 @@ class MultitrackEditor(Marking, HostedEditor):
         after a double click. One edit."""
         return self._mixer_verb("rename_track", track, name=str(name))
 
+    def comment_track(self, track, comment: "str | None") -> bool:
+        """**Write** ``comment`` **about** ``track`` (a
+        `clausters.document.Track`): free text, as the inspector's field over
+        the track held writes it; none, or an empty one, takes it away
+        (`clausters.document.Track.comment`). One edit."""
+        return self._mixer_verb("comment_track", track, comment=comment)
+
     def add_track(self, beside, *, below: bool = False) -> bool:
         """**A new track beside** ``beside`` (a `clausters.document.Track`),
         at its level: right above it, or with ``below`` right below it and
