@@ -245,6 +245,44 @@ fn a_press_on_a_combobox_leaves_the_focus_and_tab_reaches_it() {
     assert!(super::focus::ring(&host, &ctx).contains(&5));
 }
 
+/// **A button and a checkbox keep the keys in a dialog and leave them in a
+/// panel**, where the space bar is the window's: a press again would do again
+/// what the hand did once. What a field was typing is given first, and Tab
+/// reaches them in both.
+#[test]
+fn a_press_on_a_button_keeps_the_keys_in_a_dialog_alone() {
+    let controls = r#"{"id":5,"type":"button","label":"Remove"},
+        {"id":6,"type":"toggle","label":"Safe"},
+        {"id":7,"type":"number","h":32,"value":1}"#;
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","margin":0,"flow":"col","children":[{controls}]}}"#
+    ));
+    let mut g = Gestures::default();
+    let ctx = ctx();
+    for id in [5, 6] {
+        let at = mid(rect_of(&host, &ctx, id));
+        click(&mut g, &mut host, &ctx, at);
+        assert_eq!(host.focused(), None, "{id}: left to the window");
+        assert!(super::focus::ring(&host, &ctx).contains(&id));
+    }
+    let at = mid(rect_of(&host, &ctx, 7));
+    click(&mut g, &mut host, &ctx, at);
+    assert_eq!(host.focused(), Some((1, 7)));
+    let at = mid(rect_of(&host, &ctx, 5));
+    click(&mut g, &mut host, &ctx, at);
+    assert_eq!(host.focused(), None, "the field gave what it held");
+
+    let mut host = host_from(&format!(
+        r#"{{"type":"window","margin":0,"children":[
+            {{"id":4,"type":"layout","modal":true,"flow":"col","children":[{controls}]}}]}}"#
+    ));
+    for id in [5, 6] {
+        let at = mid(rect_of(&host, &ctx, id));
+        click(&mut g, &mut host, &ctx, at);
+        assert_eq!(host.focused(), Some((1, id)), "a form's");
+    }
+}
+
 /// **A bar entry is its verb performed**, the way its key performs it: Select
 /// all holds every note and reports no pick. A verb the host does not perform
 /// is still the owner's, reported as the pick it always was.

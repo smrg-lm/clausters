@@ -1566,7 +1566,11 @@ code that keeps it lives.
 - **A tool takes no focus.** A button of a toolbar (a verb's, or any `flat`
   one) leaves the keys where they were, so the space bar after Rewind plays
   rather than pressing Rewind again. Tab reaches the controls of a form, whose
-  Space presses them.
+  Space presses them. **Where a control stands says whether a press keeps the
+  keys**: in a dialog a button, a checkbox and the options drawn out keep them,
+  as a form's do, and anywhere else (a panel, a strip) a press leaves them, so
+  the space bar plays rather than removing the next effect, once a field has
+  given what was being typed in it.
   A combobox, a segmented control and a toggle drawn as a button keep the
   keys off a press the same way: after a hand picks one the space bar plays
   and the arrows are the page's. Tab reaches them, and then their own keys

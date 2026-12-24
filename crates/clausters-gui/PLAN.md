@@ -1674,22 +1674,6 @@ finished work, where a pending item reads as done.
   peak is read then. Missing test: a lamp's figure is written at a size that is
   read, or not at all.
 
-- ⬜ **Space repeats the switch or the button just clicked** *(2026-12-24,
-  exploring the mixer and a track's instrument without a screen)*. **An edit
-  nobody asked for.** Steps (scene `multitrack_sounds`): in the effects' panel,
-  Remove clicked and Space to listen: the next effect goes too. `S`, Safe and
-  `M` of a strip, and Bypass, turn back; nothing shows that they have the
-  keyboard, and neither Escape nor a press on the panel's title takes it. The
-  header's `M` and a strip's fader leave Space to the transport. A design error:
-  "A tool takes no focus" (`docs/app-behavior.md`) goes by how a control is
-  drawn, and exempts a flat button and a toggle drawn as one
-  (`src/host/elements/button.rs:414`, `toggle.rs:311`), so a checkbox and a
-  plain button of a panel keep the keys as a form's do, against the rule's own
-  reason. What it takes: the rule says where a control stands, a dialog's keep
-  the keys and a panel's leave them, with Tab reaching both. Missing test:
-  beside `a_press_on_a_combobox_leaves_the_focus_and_tab_reaches_it`, a button
-  and a checkbox out of a dialog.
-
 - ⬜ **The track highlighted is not the one that Paste and Delete act on, after
   a panel is opened** *(2026-12-24, exploring a track's instrument without a
   screen)*. **A wrong result.** Steps (scene `multitrack`): `key r`, `click 950

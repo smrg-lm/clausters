@@ -14707,3 +14707,26 @@ module of its own.
   and beside a bar measures the lines at the width the bar leaves. A column
   with a surface that takes what is left still fills its pane. Test:
   `a_column_with_a_wrapped_label_scrolls`.
+
+- ✅ **Space repeats the switch or the button just clicked** *(2026-12-24,
+  exploring the mixer and a track's instrument without a screen)*. **An edit
+  nobody asked for.** Steps (scene `multitrack_sounds`): in the effects' panel,
+  Remove clicked and Space to listen: the next effect goes too. `S`, Safe and
+  `M` of a strip, and Bypass, turn back; nothing shows that they have the
+  keyboard, and neither Escape nor a press on the panel's title takes it. The
+  header's `M` and a strip's fader leave Space to the transport. A design error:
+  "A tool takes no focus" (`docs/app-behavior.md`) goes by how a control is
+  drawn, and exempts a flat button and a toggle drawn as one
+  (`src/host/elements/button.rs:414`, `toggle.rs:311`), so a checkbox and a
+  plain button of a panel keep the keys as a form's do, against the rule's own
+  reason. What it takes: the rule says where a control stands, a dialog's keep
+  the keys and a panel's leave them, with Tab reaching both. Missing test:
+  beside `a_press_on_a_combobox_leaves_the_focus_and_tab_reaches_it`, a button
+  and a checkbox out of a dialog.
+  **Fixed 2026-12-24:** the rule in `docs/app-behavior.md` says that where a
+  control stands decides: in the dialog that is up, a button, a checkbox and the
+  options drawn out keep the keys, and anywhere else a press leaves them
+  (`Element::press_takes_focus`, told whether it stands in a form). A field
+  that was being typed in gives what it held before the button acts. Tab
+  reaches them in both. Test:
+  `a_press_on_a_button_keeps_the_keys_in_a_dialog_alone`.

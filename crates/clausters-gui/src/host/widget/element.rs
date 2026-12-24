@@ -2802,8 +2802,11 @@ pub trait Element: fmt::Debug {
 
     /// Whether a **press** moves the focus here, for an element that takes it.
     /// `false` keeps the element a stop on the tab ring while a hand that
-    /// reaches it leaves the keys where they were.
-    fn press_takes_focus(&self) -> bool {
+    /// reaches it leaves the keys where they were. `form` is whether it stands
+    /// in the dialog that is up: a control whose keys are its press again (a
+    /// button, a checkbox) keeps them in a form and nowhere else, or the space
+    /// bar would press it again where it is the window's.
+    fn press_takes_focus(&self, _form: bool) -> bool {
         true
     }
 
