@@ -4585,6 +4585,24 @@
  },
  {
   "builder": "table",
+  "option": "ruler",
+  "value": "beats",
+  "tree": {
+   "type": "table",
+   "ruler": "beats"
+  }
+ },
+ {
+  "builder": "table",
+  "option": "shows",
+  "value": "q",
+  "tree": {
+   "type": "table",
+   "shows": "q"
+  }
+ },
+ {
+  "builder": "table",
   "option": "color",
   "value": "q",
   "tree": {
