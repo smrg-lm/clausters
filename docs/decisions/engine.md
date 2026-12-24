@@ -689,3 +689,56 @@ land unasked (a render on its thread, a transport rolling or a play waiting
 on its cue), a render that ends wakes it, and otherwise it rests 100 ms; an
 ask wakes it as it did. At rest the editor's process is now the audio
 device's callback and nothing else, 2 to 3 % of a core.
+
+## A spectral edit is an optimization over the sound, not a product over its cells (2026-12-24)
+
+Context: attenuating, boosting, erasing and filling a region of a spectrogram.
+The usual way multiplies the cells by a gain and transforms back. An array of
+cells is the transform of no sound in general, so the region keeps a ghost of
+what was to go, its edges smear, and an erased event leaves a hole or, where
+the event was loud, most of itself. Phase reconstruction (Griffin-Lim) repairs
+the phases of a magnitude picture, which a take does not need: its own phases
+are there.
+
+Decision: two methods, chosen by what the region holds, in
+`clausters_core::dsp::spectral`, and run by the server (`/buffer_spectral`).
+
+- **A change of level and an erasure** are the time-frequency fading of Kreme,
+  Emiya, Chaux and Torresani (2021, local form 2022): the sound that departs
+  least from the original outside the region and most nearly is what was asked
+  inside it, with one weight between the two. The weight is not a parameter of
+  the command: it is found so that the energy left is the one asked for, or the
+  background's around the region. One Lanczos basis serves every weight tried,
+  so the search transforms nothing. No region is taken further down than 60 dB,
+  since past that point what is beside it gives way for nothing heard.
+- **A fill** is the sparse, phase-aware inpainting of Balusik, Rajmic and Mokry
+  (2026, U-PHAIN-TF), which listeners preferred to the autoregressive, the deep
+  and the plainly sparse ones. Two things are added to it. The instantaneous
+  frequency of a cell the solution has not reached is carried from the two sides
+  of the gap, without which a gap longer than two windows stays empty; and noise
+  shaped by the background is added where a sparse solution has none, without
+  which a breath or a room's tone has a hole in it.
+
+Measured at 48 kHz with a window of 2048, as the error against the sound that
+was never dirty:
+
+| Case | Multiplying the cells | This |
+|---|---|---|
+| An event 3x full scale over tones and noise, region tight on its body | 11.4 dB | erase 19.4 dB |
+| The same event, region loose around it | 27.8 dB | erase 27.6 dB |
+| A click over tones and noise, all the band | 4.5 dB | erase 7.4 dB, fill 26.3 dB |
+| One partial of two erased, the other partial | 77.8 dB | 56 dB |
+| A gap of 21, 50 and 200 ms in tones, filled | | 49, 46 and 40 dB |
+| The same gaps in tones over noise, filled | | 20 dB, level within 0.1 dB |
+
+The transform and its adjoint undo each other to better than 120 dB, and what
+is further than a window from the region is the same to the bit.
+
+- **Multiplying is as good where the region is loose or the event faint**, and
+  better by a margin nobody hears for a pure tone in silence. The weighted one
+  is the method anyway: a region drawn by hand is seldom loose enough.
+- **Time**: an erasure of 1 s takes 0.08 s and of 8.3 s, 0.4 s, whatever the
+  length of the file; a fill takes 4.5 s for a second of a channel, which is
+  why it is bounded at 512 columns.
+- **A deep model was not taken**: it would be a dependency and a set of weights
+  larger than the server, trained on material that is not the reader's.

@@ -1,0 +1,1101 @@
+//! **Editing a region of a sound's spectrum**: a stretch of time by a band of
+//! frequencies (or any shape inside it) made quieter, louder, taken away, or
+//! filled from what surrounds it.
+//!
+//! # The problem
+//!
+//! A short-time Fourier transform (STFT) overlaps its windows, so it has more
+//! coefficients than the sound has samples, and most arrays of coefficients
+//! are the transform of no sound. Multiplying the cells of a region by a gain
+//! and transforming back gives the nearest sound to that array, whose own
+//! transform is neither: the region keeps part of what was to go, and what
+//! was outside it changes. That is heard as the ghost of what was erased and
+//! as a smear around the region's edges.
+//!
+//! # A change of level: a least-squares problem with one weight
+//!
+//! After Kreme, Emiya, Chaux and Torresani, "Time-frequency fading algorithms
+//! based on Gabor multipliers" (IEEE Journal of Selected Topics in Signal
+//! Processing 15(1), 2021), and their local form ("Local time-frequency
+//! fading", 2022). With `V` the STFT, `z` the sound, `omega` the region and
+//! `g` its gain, the sound answered is the one that minimizes
+//!
+//! ```text
+//! |V x - V z|^2 outside omega  +  weight * |V x - g V z|^2 inside it
+//! ```
+//!
+//! A weight of 1 is the plain multiplication; a larger one takes more of the
+//! region away and still leaves outside it the least change that allows. The
+//! weight is found, not asked for: it is the one at which the energy left in
+//! the region is the one the gain asks for or, for an erasure, that of the
+//! background around it, so an erased event leaves no hole in a room's noise.
+//!
+//! With `P` the projection of a sound on the region's cells, the change `y`
+//! solves `(I + (weight - 1) P) y = weight (g - 1) P z`. It is a sum of the
+//! region's own windowed cells, so **nothing further than one window from the
+//! region changes at all**, and each step of the conjugate gradient that
+//! solves it transforms the region's columns alone. The eigenvalues of `P`
+//! gather at 0 and 1, so a few steps are enough whatever the weight.
+//!
+//! # A fill: a sparse phase-aware spectrum
+//!
+//! After Balusik, Rajmic and Mokry, "Inpainting in the time-frequency domain
+//! with a phase-aware prior" (2026, U-PHAIN-TF), which listeners preferred to
+//! the autoregressive method (Janssen-TF), to a deep prior and to the plain
+//! sparse one. The cells of the region are unknown, the others are kept, and
+//! the sound answered is the one whose spectrum changes least from a column
+//! to the next once each cell's phase is turned back by its own instantaneous
+//! frequency: a partial that crosses the region is continued at its pitch and
+//! in phase with both its sides. The instantaneous frequency is measured
+//! again from each solution.
+//!
+//! What is sparse has no noise in it, so a fill alone leaves a hole in a
+//! breath or in a room's tone. The energy the background has and the fill
+//! lacks is added as noise shaped by it, cell by cell.
+
+use serde::{Deserialize, Serialize};
+
+use crate::dsp::fft::{self, FftScratch, irfft_with, rfft_with};
+use crate::dsp::window::Window;
+use crate::math::rng::WhiteNoise;
+
+/// How many columns a window covers: the hop is a quarter of it.
+const OVERLAP: usize = 4;
+/// The transform sizes an edit takes, those a picture is analyzed with.
+pub const SIZES: std::ops::RangeInclusive<usize> = 256..=16384;
+/// The transform size an edit uses when none is asked for.
+pub const DEFAULT_SIZE: usize = 2048;
+/// The most columns a fill takes: past it, what is between the two sides is
+/// no longer something they say.
+pub const FILL_COLUMNS: usize = 512;
+
+/// **A free-hand region, one bit per cell**, row-major with the low bit
+/// first.
+///
+/// A mask and not a polygon: every operation that reads a region asks whether
+/// a cell is in it rather than drawing an outline again, and a union or an
+/// intersection of two needs no geometry. The grid is the region's own:
+/// `cols` cells along its time, `rows` up its other axis from the low edge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mask {
+    /// Cells along the time axis.
+    pub cols: u32,
+    /// Cells across the other axis.
+    pub rows: u32,
+    /// The bits, row-major, low bit first.
+    pub bits: Vec<u8>,
+}
+
+impl Mask {
+    /// An empty mask of this size -- nothing selected.
+    pub fn new(cols: u32, rows: u32) -> Self {
+        let cells = cols as usize * rows as usize;
+        Self {
+            cols,
+            rows,
+            bits: vec![0; cells.div_ceil(8)],
+        }
+    }
+
+    /// Whether this cell is in. Out of range reads as out, so a mask that
+    /// arrived short or oversized answers rather than panicking.
+    pub fn get(&self, col: u32, row: u32) -> bool {
+        let Some(index) = self.index(col, row) else {
+            return false;
+        };
+        self.bits
+            .get(index / 8)
+            .is_some_and(|byte| byte & (1 << (index % 8)) != 0)
+    }
+
+    /// Puts a cell in or out. Out of range does nothing.
+    pub fn set(&mut self, col: u32, row: u32, on: bool) {
+        let Some(index) = self.index(col, row) else {
+            return;
+        };
+        let Some(byte) = self.bits.get_mut(index / 8) else {
+            return;
+        };
+        if on {
+            *byte |= 1 << (index % 8);
+        } else {
+            *byte &= !(1 << (index % 8));
+        }
+    }
+
+    /// How many cells are in.
+    pub fn count(&self) -> u64 {
+        (0..self.cols)
+            .flat_map(|c| (0..self.rows).map(move |r| (c, r)))
+            .filter(|(c, r)| self.get(*c, *r))
+            .count() as u64
+    }
+
+    /// Whether the mask selects nothing.
+    pub fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+
+    /// Whether the bit vector matches the declared size -- what a reader checks
+    /// on something that arrived over a wire.
+    pub fn is_well_formed(&self) -> bool {
+        let cells = self.cols as usize * self.rows as usize;
+        self.bits.len() == cells.div_ceil(8)
+    }
+
+    fn index(&self, col: u32, row: u32) -> Option<usize> {
+        if col >= self.cols || row >= self.rows {
+            return None;
+        }
+        Some(row as usize * self.cols as usize + col as usize)
+    }
+}
+
+/// **A region of a spectrum**: `frames` samples from `start`, between `low`
+/// and `high` hertz, and the shape inside that box when it is not all of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Region {
+    pub start: usize,
+    pub frames: usize,
+    pub low: f64,
+    pub high: f64,
+    pub mask: Option<Mask>,
+}
+
+/// What is done to a region.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Edit {
+    /// Its level changed by this many decibels, down or up.
+    Gain(f32),
+    /// What stands out of the background taken away.
+    Erase,
+    /// Its contents replaced by what surrounds them.
+    Fill,
+}
+
+/// **Edits `region` of the mono sound `samples`**, at `rate`, over an
+/// analysis of `size` samples a window: [`SIZES`], a power of two. What is
+/// further than a window from the region is left as it was, to the bit.
+pub fn edit(
+    samples: &mut [f32],
+    rate: f64,
+    region: &Region,
+    edit: Edit,
+    size: usize,
+) -> Result<(), String> {
+    if !SIZES.contains(&size) || !fft::supports(size) {
+        let (least, most) = (SIZES.start(), SIZES.end());
+        return Err(format!(
+            "a window of {size} samples: a power of two from {least} to {most}"
+        ));
+    }
+    let cells = Cells::of(region, samples.len(), rate, size)?;
+    let mut gabor = Gabor::new(size);
+    let change = match edit {
+        Edit::Gain(0.0) => return Ok(()),
+        Edit::Gain(db) => {
+            let gain = 10f64.powf(f64::from(db) / 20.0);
+            level(&mut gabor, samples, &cells, gain, None)
+        }
+        Edit::Erase => {
+            let floor = Background::of(&mut gabor, samples, &cells).total(&cells);
+            level(&mut gabor, samples, &cells, 0.0, Some(floor))
+        }
+        Edit::Fill => fill(&mut gabor, samples, &cells)?,
+    };
+    for (at, change) in (cells.origin()..).zip(change) {
+        if let Some(sample) = usize::try_from(at).ok().and_then(|at| samples.get_mut(at)) {
+            *sample += change;
+        }
+    }
+    Ok(())
+}
+
+/// The cells of a region over the analysis: which bins of each of its
+/// columns, whose centers are at whole hops from the sound's start.
+struct Cells {
+    size: usize,
+    /// The first column, and how many.
+    first: i64,
+    cols: usize,
+    /// The bins of its box, `low..=high`.
+    low: usize,
+    high: usize,
+    /// Which of them are in, `high - low + 1` a column; empty when all are.
+    inside: Vec<bool>,
+}
+
+impl Cells {
+    fn of(region: &Region, len: usize, rate: f64, size: usize) -> Result<Cells, String> {
+        let end = region.start.saturating_add(region.frames).min(len);
+        if region.start >= end {
+            return Err("the region holds no samples".into());
+        }
+        if !(region.high >= region.low && region.low.is_finite() && region.high.is_finite()) {
+            return Err(format!("no band from {} to {} Hz", region.low, region.high));
+        }
+        let hop = size / OVERLAP;
+        let (start, frames) = (region.start as f64, (end - region.start) as f64);
+        // the columns centered in the region, or the one nearest to its middle
+        let mut first = (region.start.div_ceil(hop)) as i64;
+        let mut last = ((end - 1) / hop) as i64;
+        if last < first {
+            first = ((start + frames / 2.0) / hop as f64).round() as i64;
+            last = first;
+        }
+        let bin = rate / size as f64;
+        let top = size / 2;
+        let mut low = (region.low / bin).ceil().max(0.0) as usize;
+        let mut high = (region.high / bin).floor().max(0.0) as usize;
+        if high < low {
+            low = ((region.low + region.high) / 2.0 / bin).round() as usize;
+            high = low;
+        }
+        if low > top {
+            return Err(format!("the region is above {} Hz", rate / 2.0));
+        }
+        let high = high.min(top);
+        let cols = (last - first + 1) as usize;
+        let mut inside = Vec::new();
+        if let Some(mask) = &region.mask {
+            if !mask.is_well_formed() || mask.cols == 0 || mask.rows == 0 {
+                return Err("the region's mask is not as large as it says".into());
+            }
+            let band = (region.high - region.low).max(f64::MIN_POSITIVE);
+            let of = |fraction: f64, n: u32| {
+                ((fraction * f64::from(n)).floor().max(0.0) as u32).min(n - 1)
+            };
+            for col in 0..cols {
+                let at = ((first + col as i64) * hop as i64) as f64;
+                let c = of((at - start) / frames, mask.cols);
+                for b in low..=high {
+                    let r = of((b as f64 * bin - region.low) / band, mask.rows);
+                    inside.push(mask.get(c, r));
+                }
+            }
+            if !inside.contains(&true) {
+                return Err("the region holds no cell of the analysis".into());
+            }
+        }
+        Ok(Cells {
+            size,
+            first,
+            cols,
+            low,
+            high,
+            inside,
+        })
+    }
+
+    fn hop(&self) -> usize {
+        self.size / OVERLAP
+    }
+
+    /// Where in the sound the first column's window starts, before its start
+    /// for a region at its very beginning.
+    fn origin(&self) -> i64 {
+        self.at(self.first)
+    }
+
+    /// Where the window of a column of the sound starts.
+    fn at(&self, col: i64) -> i64 {
+        col * self.hop() as i64 - self.size as i64 / 2
+    }
+
+    /// How many samples the windows of `cols` columns cover.
+    fn covered(&self, cols: usize) -> usize {
+        (cols - 1) * self.hop() + self.size
+    }
+
+    /// Whether bin `bin` of the region's column `col` is in it.
+    fn holds(&self, col: usize, bin: usize) -> bool {
+        let width = self.high - self.low + 1;
+        (self.low..=self.high).contains(&bin)
+            && (self.inside.is_empty() || self.inside[col * width + bin - self.low])
+    }
+
+    /// Clears what is outside the region in the spectrum of its column `col`.
+    fn keep(&self, col: usize, frame: &mut [f32]) {
+        let half = self.size / 2;
+        for bin in 0..=half {
+            if !self.holds(col, bin) {
+                match bin {
+                    0 => frame[0] = 0.0,
+                    b if b == half => frame[1] = 0.0,
+                    b => frame[2 * b..2 * b + 2].fill(0.0),
+                }
+            }
+        }
+    }
+
+    /// The same region, its columns `from..from + cols` alone.
+    fn part(&self, from: usize, cols: usize) -> Cells {
+        let width = self.high - self.low + 1;
+        Cells {
+            first: self.first + from as i64,
+            cols,
+            inside: match self.inside.is_empty() {
+                true => Vec::new(),
+                false => self.inside[from * width..(from + cols) * width].to_vec(),
+            },
+            ..*self
+        }
+    }
+}
+
+/// **The STFT and its adjoint**, scaled so that one undoes the other and the
+/// energy of a sound is its spectrum's (a Parseval frame). A spectrum is the
+/// packed half [`rfft_with`] answers.
+struct Gabor {
+    size: usize,
+    analysis: Vec<f32>,
+    synthesis: Vec<f32>,
+    scratch: FftScratch,
+    time: Vec<f32>,
+}
+
+impl Gabor {
+    fn new(size: usize) -> Gabor {
+        let mut window = vec![0.0f32; size];
+        Window::Hann.fill(&mut window);
+        // four squared Hann windows a quarter apart sum to 3/2
+        let unit = (1.5 * size as f32).sqrt();
+        Gabor {
+            size,
+            analysis: window.iter().map(|w| w / unit).collect(),
+            synthesis: window.iter().map(|w| w / unit * size as f32).collect(),
+            scratch: FftScratch::new(size),
+            time: vec![0.0; size],
+        }
+    }
+
+    /// The spectrum of the window of `sound` that starts at `at`.
+    fn analyse(&mut self, sound: &[f32], at: i64, frame: &mut [f32]) {
+        self.read(sound, at);
+        for (t, w) in self.time.iter_mut().zip(&self.analysis) {
+            *t *= w;
+        }
+        rfft_with(&self.time, frame, &mut self.scratch);
+    }
+
+    /// The window's samples, silence where the sound has none.
+    fn read(&mut self, sound: &[f32], at: i64) {
+        match usize::try_from(at) {
+            Ok(at) if at + self.size <= sound.len() => {
+                self.time.copy_from_slice(&sound[at..at + self.size]);
+            }
+            _ => {
+                for (at, t) in (at..).zip(&mut self.time) {
+                    let sample = usize::try_from(at).ok().and_then(|at| sound.get(at));
+                    *t = sample.copied().unwrap_or(0.0);
+                }
+            }
+        }
+    }
+
+    /// Adds the sound of the spectrum `frame` at `at` of `sound`.
+    fn synthesize(&mut self, frame: &[f32], sound: &mut [f32], at: usize) {
+        irfft_with(frame, &mut self.time, &mut self.scratch);
+        for ((s, t), w) in sound[at..].iter_mut().zip(&self.time).zip(&self.synthesis) {
+            *s += t * w;
+        }
+    }
+}
+
+/// The energy of a packed half-spectrum, as that of the whole.
+fn energy(frame: &[f32]) -> f64 {
+    let ends: f64 = frame[..2].iter().map(|v| f64::from(*v).powi(2)).sum();
+    let bins: f64 = frame[2..].iter().map(|v| f64::from(*v).powi(2)).sum();
+    ends + 2.0 * bins
+}
+
+fn dot(a: &[f32], b: &[f32]) -> f64 {
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| f64::from(*a) * f64::from(*b))
+        .sum()
+}
+
+/// `out` is `sound` projected on the cells, both starting at `origin`; the
+/// answer is the energy the region has in it.
+fn project(gabor: &mut Gabor, cells: &Cells, sound: &[f32], origin: i64, out: &mut [f32]) -> f64 {
+    let mut frame = vec![0.0; cells.size];
+    let mut held = 0.0;
+    out.fill(0.0);
+    for col in 0..cells.cols {
+        let at = col * cells.hop();
+        gabor.analyse(sound, origin + at as i64, &mut frame);
+        cells.keep(col, &mut frame);
+        held += energy(&frame);
+        gabor.synthesize(&frame, out, at);
+    }
+    held
+}
+
+/// The most columns the weight is found over: it says how much of the region
+/// is to go, which a part of it says as well as the whole.
+const TUNED: usize = 192;
+/// The weights tried.
+const WEIGHTS: (f64, f64) = (1e-2, 1e3);
+/// How far down a region is ever taken, in decibels.
+const LEAST_DB: f64 = 60.0;
+/// The steps a change is solved in at most, and what is left of its error
+/// when it is said to be solved.
+const SOLVED: (usize, f64) = (32, 1e-5);
+
+/// **The change that brings a region's level to `gain`**, over the samples
+/// its windows cover: with `left`, the energy to leave in it, whatever the
+/// gain would leave.
+fn level(
+    gabor: &mut Gabor,
+    sound: &[f32],
+    cells: &Cells,
+    gain: f64,
+    left: Option<f64>,
+) -> Vec<f32> {
+    // the part with the most of what is to change says the weight
+    let mut weight = None;
+    if cells.cols > TUNED {
+        let mut frame = vec![0.0; cells.size];
+        let held: Vec<f64> = (0..cells.cols)
+            .map(|col| {
+                gabor.analyse(sound, cells.at(cells.first + col as i64), &mut frame);
+                cells.keep(col, &mut frame);
+                energy(&frame)
+            })
+            .collect();
+        let mut sum: f64 = held[..TUNED].iter().sum();
+        let (mut best, mut from) = (sum, 0);
+        for col in TUNED..cells.cols {
+            sum += held[col] - held[col - TUNED];
+            if sum > best {
+                (best, from) = (sum, col + 1 - TUNED);
+            }
+        }
+        let left = left.map(|e| e * best / held.iter().sum::<f64>().max(f64::MIN_POSITIVE));
+        let part = cells.part(from, TUNED);
+        weight = Some(Level::new(gabor, sound, &part, gain).tuned(gabor, left).0);
+    }
+    let level = Level::new(gabor, sound, cells, gain);
+    match weight {
+        Some(weight) => level.solved(gabor, weight),
+        None => level.tuned(gabor, left).1,
+    }
+}
+
+/// A change of level being solved.
+struct Level<'a> {
+    cells: &'a Cells,
+    gain: f64,
+    /// The sound projected on the region, over the samples it covers.
+    pushed: Vec<f32>,
+    /// The energy the region has.
+    held: f64,
+}
+
+impl Level<'_> {
+    fn new<'a>(gabor: &mut Gabor, sound: &[f32], cells: &'a Cells, gain: f64) -> Level<'a> {
+        let mut pushed = vec![0.0; cells.covered(cells.cols)];
+        let held = project(gabor, cells, sound, cells.origin(), &mut pushed);
+        Level {
+            cells,
+            gain,
+            pushed,
+            held,
+        }
+    }
+
+    /// **The weight that leaves the energy asked for, and its change.**
+    ///
+    /// One basis serves every weight: the sounds that projecting the region's
+    /// own again and again gives (Lanczos), in which the projection is a
+    /// matrix of three diagonals. Trying a weight is then solving a small
+    /// system, and only the basis transforms anything.
+    fn tuned(&self, gabor: &mut Gabor, left: Option<f64>) -> (f64, Vec<f32>) {
+        let mut change = vec![0.0; self.pushed.len()];
+        let size = dot(&self.pushed, &self.pushed).sqrt();
+        if self.held <= 0.0 || size <= 0.0 {
+            return (1.0, change);
+        }
+        // past a point nothing more of the region is heard to go, and what is
+        // beside it is made to give way for it
+        let least = self.held * 10f64.powf(-LEAST_DB / 10.0);
+        let mut target = left.unwrap_or(self.gain * self.gain * self.held).max(least);
+        if self.gain < 1.0 {
+            target = target.min(self.held);
+        }
+        let basis = Basis::of(gabor, self.cells, &self.pushed, size);
+        let push = (self.gain - 1.0) * size;
+        // what is left falls as the weight grows on a region made quieter,
+        // and rises on one made louder
+        let (mut low, mut high) = (WEIGHTS.0.ln(), WEIGHTS.1.ln());
+        for _ in 0..40 {
+            let at = (low + high) / 2.0;
+            let u = basis.solved(at.exp(), push);
+            let over = self.held + 2.0 * size * u[0] + basis.energy(&u) > target;
+            match over == (self.gain < 1.0) {
+                true => low = at,
+                false => high = at,
+            }
+        }
+        let weight = ((low + high) / 2.0).exp();
+        for (u, sound) in basis.solved(weight, push).iter().zip(&basis.sounds) {
+            for (c, s) in change.iter_mut().zip(sound) {
+                *c += (u * f64::from(*s)) as f32;
+            }
+        }
+        (weight, change)
+    }
+
+    /// **The change at `weight`**, by conjugate gradient: what a region too
+    /// long to keep a basis of is solved by.
+    fn solved(&self, gabor: &mut Gabor, weight: f64) -> Vec<f32> {
+        let n = self.pushed.len();
+        let mut change = vec![0.0f32; n];
+        let push = (weight * (self.gain - 1.0)) as f32;
+        let mut residual: Vec<f32> = self.pushed.iter().map(|p| push * p).collect();
+        let mut step = residual.clone();
+        let mut left = dot(&residual, &residual);
+        let small = left * SOLVED.1 * SOLVED.1;
+        let mut of_step = vec![0.0f32; n];
+        for _ in 0..2 * SOLVED.0 {
+            if left <= small {
+                break;
+            }
+            project(gabor, self.cells, &step, 0, &mut of_step);
+            for (p, s) in of_step.iter_mut().zip(&step) {
+                *p = s + (weight - 1.0) as f32 * *p;
+            }
+            let far = (left / dot(&step, &of_step)) as f32;
+            for i in 0..n {
+                change[i] += far * step[i];
+                residual[i] -= far * of_step[i];
+            }
+            let now = dot(&residual, &residual);
+            let turn = (now / left) as f32;
+            left = now;
+            for (s, r) in step.iter_mut().zip(&residual) {
+                *s = r + turn * *s;
+            }
+        }
+        change
+    }
+}
+
+/// **The sounds a change of level is a sum of**: orthogonal, of unit energy,
+/// the first the region's own, and the projection on the region between them,
+/// which is its diagonal and the one beside it.
+struct Basis {
+    sounds: Vec<Vec<f32>>,
+    diagonal: Vec<f64>,
+    beside: Vec<f64>,
+}
+
+impl Basis {
+    fn of(gabor: &mut Gabor, cells: &Cells, first: &[f32], size: f64) -> Basis {
+        let scaled = |sound: &[f32], by: f64| -> Vec<f32> {
+            sound.iter().map(|v| (f64::from(*v) / by) as f32).collect()
+        };
+        let mut basis = Basis {
+            sounds: vec![scaled(first, size)],
+            diagonal: Vec::new(),
+            beside: Vec::new(),
+        };
+        let mut next = vec![0.0f32; first.len()];
+        loop {
+            let last = &basis.sounds[basis.sounds.len() - 1];
+            project(gabor, cells, last, 0, &mut next);
+            basis.diagonal.push(dot(last, &next));
+            // taken out of what the ones before hold, all of them, since the
+            // rounding lets the older ones back in
+            for sound in basis.sounds.iter().rev() {
+                let held = dot(sound, &next) as f32;
+                for (n, s) in next.iter_mut().zip(sound) {
+                    *n -= held * s;
+                }
+            }
+            let left = dot(&next, &next).sqrt();
+            if left < SOLVED.1 || basis.sounds.len() == SOLVED.0 {
+                return basis;
+            }
+            basis.beside.push(left);
+            basis.sounds.push(scaled(&next, left));
+        }
+    }
+
+    /// The change at `weight` in this basis: the tridiagonal system
+    /// `(I + (weight - 1) P) u = weight * push * e1`.
+    fn solved(&self, weight: f64, push: f64) -> Vec<f64> {
+        let n = self.diagonal.len();
+        let more = weight - 1.0;
+        let mut upper = vec![0.0; n];
+        let mut out = vec![0.0; n];
+        let mut pivot = 1.0 + more * self.diagonal[0];
+        out[0] = weight * push / pivot;
+        for i in 1..n {
+            let beside = more * self.beside[i - 1];
+            upper[i - 1] = beside / pivot;
+            pivot = 1.0 + more * self.diagonal[i] - beside * upper[i - 1];
+            out[i] = -beside * out[i - 1] / pivot;
+        }
+        for i in (1..n).rev() {
+            out[i - 1] -= upper[i - 1] * out[i];
+        }
+        out
+    }
+
+    /// The energy a change has in the region.
+    fn energy(&self, u: &[f64]) -> f64 {
+        let own = u.iter().zip(&self.diagonal).map(|(u, d)| u * u * d);
+        let beside = self.beside.iter().zip(u.iter().zip(&u[1..]));
+        own.sum::<f64>() + beside.map(|(b, (u, v))| 2.0 * b * u * v).sum::<f64>()
+    }
+}
+
+/// How many columns and bins around a region say what its background is.
+const AROUND: (usize, usize) = (12, 24);
+/// How many bins past the region's edge its own partials reach, which is no
+/// background.
+const SKIRT: usize = 4;
+
+/// **The background of a region**, as the energy a cell of each of its bins
+/// has: the lesser of what the bin has before and after the region and of what
+/// the bins beside its band have during it. The first says it for an event
+/// and the second for a partial that goes on past the region.
+struct Background(Vec<f64>);
+
+impl Background {
+    fn of(gabor: &mut Gabor, sound: &[f32], cells: &Cells) -> Background {
+        let half = cells.size / 2;
+        let mut frame = vec![0.0; cells.size];
+        let mut column = |col: i64| {
+            let at = cells.at(col);
+            let kept = at >= 0 && at as usize + cells.size <= sound.len();
+            kept.then(|| {
+                gabor.analyse(sound, at, &mut frame);
+                (0..=half).map(|b| power(&frame, b)).collect::<Vec<f64>>()
+            })
+        };
+        let last = cells.first + cells.cols as i64 - 1;
+        let away = OVERLAP as i64..OVERLAP as i64 + AROUND.0 as i64;
+        let around: Vec<Vec<f64>> = away
+            .flat_map(|n| [cells.first - n, last + n])
+            .filter_map(&mut column)
+            .collect();
+        let every = cells.cols.div_ceil(64).max(1);
+        let during: Vec<Vec<f64>> = (cells.first..=last)
+            .step_by(every)
+            .filter_map(&mut column)
+            .collect();
+        let beside = |bins: std::ops::Range<usize>| {
+            let values = during.iter().flat_map(|c| c[bins.clone()].iter().copied());
+            median(values.collect())
+        };
+        let below = cells.low.saturating_sub(SKIRT);
+        let above = (cells.high + 1 + SKIRT).min(half);
+        let below = beside(below.saturating_sub(AROUND.1)..below);
+        let above = beside(above..(above + AROUND.1).min(half));
+        let width = (cells.high - cells.low).max(1) as f64;
+        Background(
+            (cells.low..=cells.high)
+                .map(|bin| {
+                    let before = median(around.iter().map(|c| c[bin]).collect());
+                    let along = (bin - cells.low) as f64 / width;
+                    // level by level, which is a line in decibels
+                    let beside = match (below, above) {
+                        (Some(a), Some(b)) => {
+                            Some((a + 1e-30).powf(1.0 - along) * (b + 1e-30).powf(along))
+                        }
+                        (a, b) => a.or(b),
+                    };
+                    match (before, beside) {
+                        (Some(a), Some(b)) => a.min(b),
+                        (a, b) => a.or(b).unwrap_or(0.0),
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    /// What the region would hold if it held its background alone.
+    fn total(&self, cells: &Cells) -> f64 {
+        (0..cells.cols)
+            .flat_map(|col| (cells.low..=cells.high).map(move |bin| (col, bin)))
+            .filter(|(col, bin)| cells.holds(*col, *bin))
+            .map(|(_, bin)| {
+                let twice = if bin == 0 || bin == cells.size / 2 {
+                    1.0
+                } else {
+                    2.0
+                };
+                twice * self.0[bin - cells.low]
+            })
+            .sum()
+    }
+}
+
+/// The squared magnitude of bin `bin` of a packed half-spectrum.
+fn power(frame: &[f32], bin: usize) -> f64 {
+    match bin {
+        0 => f64::from(frame[0]).powi(2),
+        b if 2 * b == frame.len() => f64::from(frame[1]).powi(2),
+        b => f64::from(frame[2 * b]).powi(2) + f64::from(frame[2 * b + 1]).powi(2),
+    }
+}
+
+/// The mean energy of cells whose median is taken: that of a noise, whose
+/// cells' energies fall off exponentially, is its median over `ln 2`.
+fn median(mut values: Vec<f64>) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let middle = values.len() / 2;
+    let (_, value, _) = values.select_nth_unstable_by(middle, f64::total_cmp);
+    Some(*value / std::f64::consts::LN_2)
+}
+
+/// The fill's iterations: how many times the instantaneous frequency is
+/// measured, how many steps are made with each, and the change below which
+/// another measure says nothing new.
+const MEASURES: usize = 10;
+const STEPS: usize = 100;
+const SETTLED: f64 = 1e-3;
+/// The energy, over that of its sides, past which a cell of a fill says its
+/// own instantaneous frequency.
+const REACHED: f64 = 0.25;
+/// The primal and the two dual step sizes, and the threshold below which a
+/// change from a column to the next is taken as none.
+const TAU: f32 = 0.25;
+const ETA: f32 = 4.0;
+const SIGMA: f32 = 1.0;
+const THRESHOLD: f32 = 0.3;
+
+/// **The change that fills a region from what surrounds it.**
+fn fill(gabor: &mut Gabor, sound: &[f32], cells: &Cells) -> Result<Vec<f32>, String> {
+    if cells.cols > FILL_COLUMNS {
+        return Err(format!(
+            "a fill of {} windows: {FILL_COLUMNS} at most",
+            cells.cols
+        ));
+    }
+    let (size, hop) = (cells.size, cells.hop());
+    // the region and a window's columns on each side of it
+    let cols = cells.cols + 2 * OVERLAP;
+    let origin = cells.at(cells.first - OVERLAP as i64);
+    let covered = cells.covered(cols);
+    let mut x: Vec<f32> = (0..covered as i64)
+        .map(|i| {
+            let sample = usize::try_from(origin + i)
+                .ok()
+                .and_then(|at| sound.get(at));
+            sample.copied().unwrap_or(0.0)
+        })
+        .collect();
+    let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    if peak <= 0.0 {
+        return Ok(vec![0.0; cells.covered(cells.cols)]);
+    }
+    for v in &mut x {
+        *v /= peak;
+    }
+    let inside = |col: usize, bin: usize| {
+        (OVERLAP..OVERLAP + cells.cols).contains(&col) && cells.holds(col - OVERLAP, bin)
+    };
+    // which values of a packed column are the region's
+    let half = size / 2;
+    let free: Vec<Vec<bool>> = (0..cols)
+        .map(|col| {
+            (0..size)
+                .map(|i| match i {
+                    0 => inside(col, 0),
+                    1 => inside(col, half),
+                    i => inside(col, i / 2),
+                })
+                .collect()
+        })
+        .collect();
+    let mut kept = Spectrum::of(gabor, &x, cols, hop);
+    let original = kept.clone();
+    for (frame, free) in kept.0.iter_mut().zip(&free) {
+        for (v, free) in frame.iter_mut().zip(free) {
+            if *free {
+                *v = 0.0;
+            }
+        }
+    }
+    x = kept.sound(gabor, covered, hop);
+
+    let mut seen = Spectrum::of(gabor, &x, cols, hop);
+    let mut dual = Spectrum::silent(cols, size);
+    let mut turned = Spectrum::silent(cols - 1, size);
+    let mut before = x.clone();
+    for _ in 0..MEASURES {
+        let mut off = offsets(gabor, &x, &seen, hop);
+        carry(&mut off, &seen, cells);
+        let turns = turns(&off, size, hop);
+        for _ in 0..STEPS {
+            // the adjoint of what the phase-aware change is measured by
+            let mut back = turned.unmeasured(&turns);
+            back.add(&dual, 1.0);
+            let pull = back.sound(gabor, covered, hop);
+            let ahead: Vec<f32> = x.iter().zip(&pull).map(|(x, p)| x - TAU * p).collect();
+            let mut next = Spectrum::of(gabor, &ahead, cols, hop);
+            // what is kept is held to, and the region is let free
+            for col in 0..cols {
+                let free = &free[col];
+                for i in 0..size {
+                    let reach = dual.0[col][i] + ETA * next.0[col][i];
+                    next.0[col][i] = match free[i] {
+                        true => 0.0,
+                        false => reach - ETA * kept.0[col][i],
+                    };
+                }
+            }
+            let mut moved = next.clone();
+            moved.add(&dual, -1.0);
+            let pull_dual = moved.sound(gabor, covered, hop);
+            for ((x, p), d) in x.iter_mut().zip(&pull).zip(&pull_dual) {
+                *x -= TAU * (p + d);
+            }
+            dual = next;
+            let now = Spectrum::of(gabor, &x, cols, hop);
+            turned.measure(&now, &seen, &turns);
+            seen = now;
+        }
+        let far: f64 = x
+            .iter()
+            .zip(&before)
+            .map(|(a, b)| f64::from(a - b).powi(2))
+            .sum();
+        if far.sqrt() < SETTLED {
+            break;
+        }
+        before.clone_from(&x);
+    }
+
+    // only the region's cells change, so the sound does only where they reach
+    let background = Background::of(gabor, sound, cells);
+    let mut out = vec![0.0; cells.covered(cells.cols)];
+    let level = missing(&seen, &background, cells, peak);
+    // a noise analysed is a noise's spectrum, whatever it is shaped by
+    let mut noise = vec![0.0f32; out.len()];
+    WhiteNoise::from_seed(cells.first as u64).fill(&mut noise);
+    let mut hiss = vec![0.0f32; size];
+    for col in 0..cells.cols {
+        gabor.analyse(&noise, (col * hop) as i64, &mut hiss);
+        let mut frame = seen.0[col + OVERLAP].clone();
+        for (v, was) in frame.iter_mut().zip(&original.0[col + OVERLAP]) {
+            *v = (*v - was) * peak;
+        }
+        for bin in cells.low.max(1)..=cells.high.min(half - 1) {
+            let level = level[bin - cells.low];
+            frame[2 * bin] += level * hiss[2 * bin];
+            frame[2 * bin + 1] += level * hiss[2 * bin + 1];
+        }
+        cells.keep(col, &mut frame);
+        gabor.synthesize(&frame, &mut out, col * hop);
+    }
+    Ok(out)
+}
+
+/// How many bins on each side of one say what noise it has: a partial fills
+/// four, less than half of them.
+const NEAR: usize = 8;
+
+/// What the noise added to a filled region is multiplied by, for each bin of
+/// its band: what brings the energy the fill has there up to the
+/// background's.
+fn missing(filled: &Spectrum, background: &Background, cells: &Cells, peak: f32) -> Vec<f32> {
+    // the energy a cell has of a white noise between -1 and 1
+    let white = 1.0 / 3.0 / OVERLAP as f64;
+    (cells.low..=cells.high)
+        .map(|bin| {
+            let of = (0..cells.cols).filter(|col| cells.holds(*col, bin));
+            let of: Vec<f64> = of.map(|col| power(&filled.0[col + OVERLAP], bin)).collect();
+            if of.is_empty() {
+                return 0.0;
+            }
+            let held = of.iter().sum::<f64>() / of.len() as f64 * f64::from(peak).powi(2);
+            // a partial stands out of the bins beside it, and is no noise
+            let at = bin - cells.low;
+            let beside = at.saturating_sub(NEAR)..(at + NEAR + 1).min(background.0.len());
+            let mut beside = background.0[beside].to_vec();
+            let middle = beside.len() / 2;
+            let (_, floor, _) = beside.select_nth_unstable_by(middle, f64::total_cmp);
+            let short = *floor - held;
+            (short.max(0.0) / white).sqrt() as f32
+        })
+        .collect()
+}
+
+/// A spectrum: packed columns.
+#[derive(Clone)]
+struct Spectrum(Vec<Vec<f32>>);
+
+impl Spectrum {
+    fn silent(cols: usize, size: usize) -> Spectrum {
+        Spectrum(vec![vec![0.0; size]; cols])
+    }
+
+    /// The first `cols` columns of `sound`, whose first starts with it.
+    fn of(gabor: &mut Gabor, sound: &[f32], cols: usize, hop: usize) -> Spectrum {
+        let mut out = Spectrum::silent(cols, gabor.size);
+        for (col, frame) in out.0.iter_mut().enumerate() {
+            gabor.analyse(sound, (col * hop) as i64, frame);
+        }
+        out
+    }
+
+    /// The adjoint of [`Self::of`]: the sound of `len` samples it sums to.
+    fn sound(&self, gabor: &mut Gabor, len: usize, hop: usize) -> Vec<f32> {
+        let mut out = vec![0.0; len];
+        for (col, frame) in self.0.iter().enumerate() {
+            gabor.synthesize(frame, &mut out, col * hop);
+        }
+        out
+    }
+
+    fn add(&mut self, other: &Spectrum, scale: f32) {
+        for (a, b) in self.0.iter_mut().zip(&other.0) {
+            for (a, b) in a.iter_mut().zip(b) {
+                *a += scale * b;
+            }
+        }
+    }
+
+    /// **One step of what the phase-aware change is measured by**: the
+    /// change from each column to the next of twice `now` less `was`, their
+    /// phases turned back, added to it and held under the threshold.
+    fn measure(&mut self, now: &Spectrum, was: &Spectrum, turns: &Spectrum) {
+        for (col, held) in self.0.iter_mut().enumerate() {
+            let ahead = |col: usize, bin: usize| {
+                let (now, was, turn) = (&now.0[col], &was.0[col], &turns.0[col]);
+                let (re, im) = (2 * bin, 2 * bin + 1);
+                let (a, b) = (2.0 * now[re] - was[re], 2.0 * now[im] - was[im]);
+                // times the conjugate of the turn
+                (a * turn[re] + b * turn[im], b * turn[re] - a * turn[im])
+            };
+            for (i, v) in held[..2].iter_mut().enumerate() {
+                let at = |c: usize| 2.0 * now.0[c][i] - was.0[c][i];
+                *v = (*v + SIGMA * (at(col) - at(col + 1))).clamp(-THRESHOLD, THRESHOLD);
+            }
+            for bin in 1..held.len() / 2 {
+                let (a, b) = (ahead(col, bin), ahead(col + 1, bin));
+                let re = held[2 * bin] + SIGMA * (a.0 - b.0);
+                let im = held[2 * bin + 1] + SIGMA * (a.1 - b.1);
+                // what is left of a value once its part past the threshold
+                // is taken from it
+                let over = (re * re + im * im).sqrt();
+                let keep = if over > THRESHOLD {
+                    THRESHOLD / over
+                } else {
+                    1.0
+                };
+                (held[2 * bin], held[2 * bin + 1]) = (re * keep, im * keep);
+            }
+        }
+    }
+
+    /// The adjoint of what [`Self::measure`] applies, over one column more.
+    fn unmeasured(&self, turns: &Spectrum) -> Spectrum {
+        let (cols, size) = (turns.0.len(), turns.0[0].len());
+        let mut out = Spectrum::silent(cols, size);
+        for (col, frame) in out.0.iter_mut().enumerate() {
+            let here = |i: usize| self.0.get(col).map_or(0.0, |c| c[i]);
+            let last = |i: usize| match col.checked_sub(1) {
+                Some(last) => self.0[last][i],
+                None => 0.0,
+            };
+            for (i, value) in frame.iter_mut().take(2).enumerate() {
+                *value = here(i) - last(i);
+            }
+            let turn = &turns.0[col];
+            for bin in 1..size / 2 {
+                let (re, im) = (2 * bin, 2 * bin + 1);
+                let (a, b) = (here(re) - last(re), here(im) - last(im));
+                frame[re] = a * turn[re] - b * turn[im];
+                frame[im] = b * turn[re] + a * turn[im];
+            }
+        }
+        out
+    }
+}
+
+/// **How far each cell's instantaneous frequency is from its bin's**, in
+/// radians a sample, a column at a time: measured from `sound`, whose
+/// spectrum is `seen`, with the derivative of the window.
+fn offsets(gabor: &mut Gabor, sound: &[f32], seen: &Spectrum, hop: usize) -> Vec<Vec<f64>> {
+    let size = gabor.size;
+    let step = std::f64::consts::TAU / size as f64;
+    let unit = (1.5 * size as f64).sqrt();
+    let slope: Vec<f32> = (0..size)
+        .map(|i| ((step * i as f64).sin() * step / 2.0 / unit) as f32)
+        .collect();
+    let window = std::mem::replace(&mut gabor.analysis, slope);
+    let sloped = Spectrum::of(gabor, sound, seen.0.len(), hop);
+    gabor.analysis = window;
+    let bins = 1..size / 2;
+    let every = seen
+        .0
+        .iter()
+        .flat_map(|c| bins.clone().map(|b| power(c, b)));
+    let least = 1e-10 * every.fold(0.0f64, f64::max) + f64::MIN_POSITIVE;
+    let column = |(cell, slope): (&Vec<f32>, &Vec<f32>)| {
+        let mut out = vec![0.0; size / 2];
+        for bin in bins.clone() {
+            let crossed = f64::from(slope[2 * bin + 1]) * f64::from(cell[2 * bin])
+                - f64::from(slope[2 * bin]) * f64::from(cell[2 * bin + 1]);
+            out[bin] = -crossed / (power(cell, bin) + least);
+        }
+        out
+    };
+    seen.0.iter().zip(&sloped.0).map(column).collect()
+}
+
+/// **The offsets of the cells the fill has not reached**, taken from the
+/// nearest columns on their two sides, in a line from one to the other: a cell
+/// with a fraction of the energy its sides have says nothing of its own yet,
+/// and what it would say holds the fill back.
+fn carry(offsets: &mut [Vec<f64>], seen: &Spectrum, cells: &Cells) {
+    for bin in cells.low.max(1)..=cells.high.min(cells.size / 2 - 1) {
+        let mut col = 0;
+        while col < cells.cols {
+            if !cells.holds(col, bin) {
+                col += 1;
+                continue;
+            }
+            let run = (col..cells.cols).take_while(|c| cells.holds(*c, bin));
+            let run = run.count();
+            let (from, to) = (col + OVERLAP - 1, col + OVERLAP + run);
+            let (a, b) = (offsets[from][bin], offsets[to][bin]);
+            let least = power(&seen.0[from], bin).min(power(&seen.0[to], bin)) * REACHED;
+            for at in from + 1..to {
+                if power(&seen.0[at], bin) < least {
+                    let along = (at - from) as f64 / (to - from) as f64;
+                    offsets[at][bin] = a + (b - a) * along;
+                }
+            }
+            col += run;
+        }
+    }
+}
+
+/// **How far each cell's phase has turned** by each column, as unit complex
+/// numbers: the sum of its instantaneous frequency over the columns before.
+fn turns(offsets: &[Vec<f64>], size: usize, hop: usize) -> Spectrum {
+    let step = std::f64::consts::TAU / size as f64;
+    let mut turned = vec![0.0f64; size / 2];
+    let mut out = Spectrum::silent(offsets.len(), size);
+    for (frame, off) in out.0.iter_mut().zip(offsets) {
+        for bin in 1..size / 2 {
+            let (sin, cos) = turned[bin].sin_cos();
+            (frame[2 * bin], frame[2 * bin + 1]) = (cos as f32, sin as f32);
+            turned[bin] += hop as f64 * (step * bin as f64 + off[bin]);
+            turned[bin] %= std::f64::consts::TAU;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

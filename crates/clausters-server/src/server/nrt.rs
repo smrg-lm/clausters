@@ -20,6 +20,7 @@
 
 use crate::osc::ClientId;
 use crate::osc::wake::Waker;
+use clausters_core::dsp::spectral::{self, Edit, Region};
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -100,6 +101,17 @@ pub enum NrtJob {
     Fill {
         base: Arc<Buffer>,
         fills: Vec<(usize, usize, f32)>,
+    },
+    /// `/buffer_spectral`: a region of the spectrum of every channel edited
+    /// in place ([`clausters_core::dsp::spectral`]), over an analysis of
+    /// `size` samples a window.
+    ///
+    /// Chained on `base` for the same reason `Set` is.
+    Spectral {
+        base: Arc<Buffer>,
+        region: Region,
+        edit: Edit,
+        size: usize,
     },
     /// `/buffer_free`: ordered behind the other jobs (see module docs).
     Free,
@@ -262,13 +274,14 @@ pub fn replaces(cmd: &str) -> bool {
             | "/buffer_setChannel"
             | "/buffer_setRangeChannel"
             | "/buffer_fill"
+            | "/buffer_spectral"
             | "/buffer_write"
             | "/midi_recordStop"
     )
 }
 
 /// Whether `cmd` writes samples **in place** into the buffer at its index
-/// (`/buffer_set` and its forms, `/buffer_fill`): the jobs [`NrtChain`]
+/// (`/buffer_set` and its forms, `/buffer_fill`, `/buffer_spectral`): the jobs [`NrtChain`]
 /// builds on the queue's own buffer while a replacement is owed.
 pub fn writes_in_place(cmd: &str) -> bool {
     matches!(
@@ -278,6 +291,7 @@ pub fn writes_in_place(cmd: &str) -> bool {
             | "/buffer_setChannel"
             | "/buffer_setRangeChannel"
             | "/buffer_fill"
+            | "/buffer_spectral"
     )
 }
 
@@ -332,6 +346,17 @@ impl NrtChain {
             (NrtJob::Fill { fills, .. }, Some(queued)) => NrtJob::Fill {
                 base: Arc::clone(queued),
                 fills,
+            },
+            (
+                NrtJob::Spectral {
+                    region, edit, size, ..
+                },
+                Some(queued),
+            ) => NrtJob::Spectral {
+                base: Arc::clone(queued),
+                region,
+                edit,
+                size,
             },
             (other, _) => other,
         };
@@ -908,12 +933,61 @@ pub fn run_job(job: NrtJob) -> Result<NrtAction, String> {
             }
             Ok(wrote_frames(first, last, channels))
         }
+        NrtJob::Spectral {
+            base,
+            region,
+            edit,
+            size,
+        } => spectral(&base, &region, edit, size),
         NrtJob::Free => Ok(NrtAction::Clear),
         NrtJob::Store { path, bytes } => clausters_core::platform::files::write(&path, &bytes)
             .map(|()| NrtAction::None)
             .map_err(|e| format!("{path}: {e}")),
     }
 }
+
+/// Edits `region` of the spectrum of every channel of `base`, in place: only
+/// the samples that changed are written, once every channel is edited, so a
+/// refusal writes nothing.
+fn spectral(base: &Buffer, region: &Region, edit: Edit, size: usize) -> Result<NrtAction, String> {
+    let (frames, channels) = (base.frames(), base.channels().max(1));
+    // no more than the edit reads: a window's reach of a window's reach, and
+    // what its background is measured over
+    let reach = (OVERLAP_REACH * size).min(region.start);
+    let from = (region.start - reach) / size * size;
+    let to = (region.start.saturating_add(region.frames))
+        .saturating_add(OVERLAP_REACH * size)
+        .min(frames);
+    if from >= to {
+        return Err("the region holds no samples".into());
+    }
+    let within = Region {
+        start: region.start - from,
+        ..region.clone()
+    };
+    let edited: Vec<Vec<f32>> = (0..channels)
+        .map(|channel| {
+            let read = |frame| base.sample(frame, channel);
+            let mut samples: Vec<f32> = (from..to).map(read).collect();
+            spectral::edit(&mut samples, base.sample_rate(), &within, edit, size)?;
+            Ok(samples)
+        })
+        .collect::<Result<_, String>>()?;
+    let (mut first, mut last) = (usize::MAX, 0);
+    for (channel, samples) in edited.iter().enumerate() {
+        for (frame, sample) in (from..).zip(samples) {
+            if *sample != base.sample(frame, channel) {
+                base.set_sample(frame, channel, *sample);
+                let at = frame * channels + channel;
+                (first, last) = (first.min(at), last.max(at + 1));
+            }
+        }
+    }
+    Ok(wrote_frames(first, last, channels))
+}
+
+/// How many windows on each side of a region an edit of it reads.
+const OVERLAP_REACH: usize = 6;
 
 /// The frame span a run of **flat** writes covered, as the action that reports
 /// it. Flat indices are interleaved, so a channel-addressed write is a strided

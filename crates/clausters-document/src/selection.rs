@@ -23,13 +23,12 @@
 //!
 //! - a **value range** on a container whose second axis measures something (a
 //!   waveform's amplitude, a curve's value),
-//! - a **bin range**, which is what makes the span a spectral region of frames *
-//!   bins,
+//! - a **band** of frequencies, which is what makes the span a spectral region,
 //! - a **mask**, for a region no rectangle describes -- the lasso.
 //!
 //! They are separate fields rather than one "second axis" because they mean
 //! different things and are read by different code: a value range is in the
-//! signal's own units and a bin range is in bins, and an operation that
+//! signal's own units and a band is in hertz, and an operation that
 //! understands one need not understand the other.
 //!
 //! # The unit is whatever the selected thing is measured in
@@ -46,6 +45,7 @@
 //! omitted when absent. So what a query gives back is what a set takes, and a
 //! script reading the old two-number form keeps working.
 
+pub use clausters_core::dsp::spectral::Mask;
 use serde::{Deserialize, Serialize};
 
 use crate::NodeId;
@@ -78,120 +78,25 @@ impl ValueRange {
     }
 }
 
-/// A half-open range of spectral bins -- the second axis of a spectral region.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BinRange {
-    /// First bin, inclusive.
-    pub low: u32,
-    /// One past the last bin.
-    pub high: u32,
+/// A band of frequencies, in hertz -- the second axis of a spectral region.
+///
+/// Hertz and not bins: a bin is a frequency only beside the size of the
+/// analysis it came from, and a region outlives the picture it was drawn on.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Band {
+    /// The low edge.
+    pub low: f64,
+    /// The high edge.
+    pub high: f64,
 }
 
-impl BinRange {
-    /// A range, with the edges put in order.
-    pub fn new(a: u32, b: u32) -> Self {
+impl Band {
+    /// A band, with the edges put in order.
+    pub fn new(a: f64, b: f64) -> Self {
         Self {
             low: a.min(b),
             high: a.max(b),
         }
-    }
-
-    /// How many bins.
-    pub fn len(&self) -> u32 {
-        self.high.saturating_sub(self.low)
-    }
-
-    /// Whether it covers none.
-    pub fn is_empty(&self) -> bool {
-        self.high <= self.low
-    }
-}
-
-/// A free-hand region, one bit per cell, row-major with the low bit first.
-///
-/// A **mask and not a polygon**, which is the design decision rather than an
-/// encoding detail: the edge a hand drew is display-only and every operation
-/// that reads a region wants to ask *is this cell in* rather than to
-/// re-rasterize an outline. It also means an intersection or a union of two
-/// regions needs no geometry.
-///
-/// The grid is the selection's own -- `cols` cells along time, `rows` across the
-/// other axis -- so a mask means nothing without the selection that carries it.
-/// A mask large enough to matter travels **beside** its JSON as bytes, by the
-/// same bulk rule sample payloads follow; a selection is a value crossing a
-/// wire, so how it is framed is the caller's choice and not the crate's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Mask {
-    /// Cells along the time axis.
-    pub cols: u32,
-    /// Cells across the other axis.
-    pub rows: u32,
-    /// The bits, row-major, low bit first.
-    pub bits: Vec<u8>,
-}
-
-impl Mask {
-    /// An empty mask of this size -- nothing selected.
-    pub fn new(cols: u32, rows: u32) -> Self {
-        let cells = cols as usize * rows as usize;
-        Self {
-            cols,
-            rows,
-            bits: vec![0; cells.div_ceil(8)],
-        }
-    }
-
-    /// Whether this cell is in. Out of range reads as out, so a mask that
-    /// arrived short or oversized answers rather than panicking.
-    pub fn get(&self, col: u32, row: u32) -> bool {
-        let Some(index) = self.index(col, row) else {
-            return false;
-        };
-        self.bits
-            .get(index / 8)
-            .is_some_and(|byte| byte & (1 << (index % 8)) != 0)
-    }
-
-    /// Puts a cell in or out. Out of range does nothing.
-    pub fn set(&mut self, col: u32, row: u32, on: bool) {
-        let Some(index) = self.index(col, row) else {
-            return;
-        };
-        let Some(byte) = self.bits.get_mut(index / 8) else {
-            return;
-        };
-        if on {
-            *byte |= 1 << (index % 8);
-        } else {
-            *byte &= !(1 << (index % 8));
-        }
-    }
-
-    /// How many cells are in.
-    pub fn count(&self) -> u64 {
-        (0..self.cols)
-            .flat_map(|c| (0..self.rows).map(move |r| (c, r)))
-            .filter(|(c, r)| self.get(*c, *r))
-            .count() as u64
-    }
-
-    /// Whether the mask selects nothing.
-    pub fn is_empty(&self) -> bool {
-        self.count() == 0
-    }
-
-    /// Whether the bit vector matches the declared size -- what a reader checks
-    /// on something that arrived over a wire.
-    pub fn is_well_formed(&self) -> bool {
-        let cells = self.cols as usize * self.rows as usize;
-        self.bits.len() == cells.div_ceil(8)
-    }
-
-    fn index(&self, col: u32, row: u32) -> Option<usize> {
-        if col >= self.cols || row >= self.rows {
-            return None;
-        }
-        Some(row as usize * self.cols as usize + col as usize)
     }
 }
 
@@ -216,10 +121,10 @@ pub struct Selection {
     /// The second axis, where it measures a value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<ValueRange>,
-    /// The second axis, where it is spectral. With this present the selection
-    /// is a region of frames * bins.
+    /// The second axis, where it is spectral: with this present the selection
+    /// is a region of time by frequency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bins: Option<BinRange>,
+    pub band: Option<Band>,
     /// A free-hand region inside the span, where a rectangle is not the shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mask: Option<Mask>,
@@ -253,8 +158,8 @@ impl Selection {
     }
 
     /// Makes it a spectral region.
-    pub fn with_bins(mut self, bins: BinRange) -> Self {
-        self.bins = Some(bins);
+    pub fn with_band(mut self, band: Band) -> Self {
+        self.band = Some(band);
         self
     }
 
@@ -297,7 +202,7 @@ impl Selection {
     /// understands spans should not silently treat a spectral region as if it
     /// were the whole band.
     pub fn is_plain(&self) -> bool {
-        self.nodes.is_empty() && self.value.is_none() && self.bins.is_none() && self.mask.is_none()
+        self.nodes.is_empty() && self.value.is_none() && self.band.is_none() && self.mask.is_none()
     }
 }
 

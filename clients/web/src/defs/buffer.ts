@@ -615,6 +615,65 @@ export class Buffer {
     }
 
     /**
+     * **Edits a region of the buffer's spectrum**, in place and in every
+     * channel (`/buffer_spectral`): `frames` frames from `start` (to the end
+     * by default), between `low` and `high` hertz (up to the top with none).
+     *
+     * `edit` is `"gain"`, the region's level changed by `db` decibels;
+     * `"erase"`, what stands out of the background there taken away; or
+     * `"fill"`, its contents replaced by what goes on around it. `window` is
+     * the size of the analysis, a power of two from 256 to 16384: a longer one
+     * tells closer partials apart and a shorter one follows faster events.
+     * Nothing further than a window from the region changes.
+     *
+     * `mask` is a shape inside that box: rows of columns, the first row at
+     * `low` and the first column at `start`, each cell true where the region
+     * is.
+     *
+     * A fill makes a second of sound in some seconds of the server's time, and
+     * is of 512 columns at most (a quarter of a `window` each).
+     */
+    async spectral(
+        edit: "gain" | "erase" | "fill",
+        start = 0,
+        frames = -1,
+        {
+            low = 0,
+            high,
+            db = 0,
+            window = 2048,
+            mask,
+            wait = true,
+            timeout,
+        }: {
+            low?: number;
+            high?: number;
+            db?: number;
+            window?: number;
+            mask?: readonly (readonly (boolean | number)[])[];
+            wait?: boolean;
+            timeout?: number;
+        } = {},
+    ): Promise<void> {
+        const args: MsgArg[] = [
+            ["s", edit], ["i", Math.trunc(start)], ["i", Math.trunc(frames)],
+            ["f", low], ["f", high ?? 1e9], ["f", db], ["i", Math.trunc(window)],
+        ];
+        if (mask !== undefined) {
+            const cols = Math.max(0, ...mask.map((row) => row.length));
+            const bits = new Uint8Array(Math.ceil((mask.length * cols) / 8));
+            mask.forEach((row, r) => {
+                row.forEach((inside, c) => {
+                    const at = r * cols + c;
+                    if (inside) bits[at >> 3] |= 1 << (at % 8);
+                });
+            });
+            args.push(["i", cols], ["i", mask.length], ["b", bits]);
+        }
+        await this.edit("/buffer_spectral", args, wait, timeout);
+    }
+
+    /**
      * Reads selected channels of a sound file into **this** buffer
      * (`/buffer_readChannel`), keeping its shape -- so the selection must have
      * as many channels as the buffer does. {@link readChannels} is the form

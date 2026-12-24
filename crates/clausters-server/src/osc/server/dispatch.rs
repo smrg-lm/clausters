@@ -337,6 +337,7 @@ pub(super) static COMMANDS: &[(&str, Command)] = &[
     ("/buffer_setChannel", OscServer::handle_buffer_cmd),
     ("/buffer_setRange", OscServer::handle_buffer_cmd),
     ("/buffer_setRangeChannel", OscServer::handle_buffer_cmd),
+    ("/buffer_spectral", OscServer::handle_buffer_cmd),
     ("/buffer_stream", |s, _, m, f| {
         s.handle_buffer_stream(Args::new(m), f)
     }),

@@ -8,6 +8,8 @@
 //! - [`resample`] -- sample-rate conversion.
 //! - [`stretch`] -- a region's length and pitch apart: the real-time and
 //!   offline tiers of time-scale modification and pitch shifting.
+//! - [`spectral`] -- a region of a spectrum made quieter, louder, taken away
+//!   or filled from what surrounds it.
 //! - [`denormals`] -- the processing threads' floating-point policy (flush to
 //!   zero, and the bracket that restores it).
 //! - [`channel_matrix`] -- how channels of one width become channels of
@@ -18,5 +20,6 @@ pub mod channel_matrix;
 pub mod denormals;
 pub mod fft;
 pub mod resample;
+pub mod spectral;
 pub mod stretch;
 pub mod window;

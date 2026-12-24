@@ -189,3 +189,21 @@ def test_a_write_past_the_end_is_refused():
     buf.free()
 
 
+
+
+def test_a_region_of_a_spectrum_is_one_message():
+    """The box rides as numbers, and a shape as one bit a cell, row by row."""
+    sent = []
+
+    class Wire:
+        def send_msg(self, addr, *args):
+            sent.append((addr, *args))
+
+    buf = Buffer(3, server=Wire())
+    buf._scored = lambda: False
+    buf.spectral("gain", 100, 200, low=500, high=900, db=-12, wait=False)
+    buf.spectral("erase", mask=[[1, 0, 0], [0, 1, 1], [0, 0, 1]], wait=False)
+    assert sent[0] == ("/buffer_spectral", 3, "gain", 100, 200, 500.0, 900.0, -12.0, 2048)
+    assert sent[1][2:5] == ("erase", 0, -1)
+    # cells 0, 4, 5 and 8, the lowest bit first
+    assert sent[1][-3:] == (3, 3, bytes([0b0011_0001, 0b1]))

@@ -41,12 +41,12 @@ fn a_selection_survives_the_round_trip_in_every_variant() {
         Selection::cursor(48.5),
         Selection::span(0.0, 100.0).of([node]),
         Selection::span(0.0, 100.0).with_value(ValueRange::new(-0.5, 0.5)),
-        Selection::span(0.0, 100.0).with_bins(BinRange::new(12, 96)),
+        Selection::span(0.0, 100.0).with_band(Band::new(120.0, 960.0)),
         Selection::span(0.0, 100.0).with_mask(mask.clone()),
         Selection::span(2.0, 6.0)
             .of([node, NodeId(9)])
             .with_value(ValueRange::new(0.0, 1.0))
-            .with_bins(BinRange::new(0, 512))
+            .with_band(Band::new(0.0, 512.0))
             .with_mask(mask),
     ];
     for selection in variants {
@@ -61,7 +61,7 @@ fn a_narrowed_selection_says_so() {
     assert!(Selection::span(0.0, 1.0).is_plain());
     assert!(
         !Selection::span(0.0, 1.0)
-            .with_bins(BinRange::new(0, 4))
+            .with_band(Band::new(0.0, 4.0))
             .is_plain()
     );
     assert!(!Selection::span(0.0, 1.0).of([NodeId(1)]).is_plain());
@@ -89,7 +89,7 @@ fn the_narrowing_axes_do_not_narrow_the_time_axis() {
     // They restrict *what* is selected, not *when* -- so a spectral region
     // still spans its frames, and a reader asking about time gets one answer.
     let selection = Selection::span(0.0, 100.0)
-        .with_bins(BinRange::new(40, 50))
+        .with_band(Band::new(40.0, 50.0))
         .with_value(ValueRange::new(0.0, 0.1));
     assert!(selection.contains(99.0));
 }
@@ -149,9 +149,7 @@ fn a_range_puts_its_edges_in_order() {
     // it ended -- so the type, not every caller, is what makes min the min.
     assert_eq!(ValueRange::new(0.8, 0.2), ValueRange::new(0.2, 0.8));
     assert!(ValueRange::new(0.8, 0.2).contains(0.5));
-    assert_eq!(BinRange::new(90, 10), BinRange::new(10, 90));
-    assert_eq!(BinRange::new(90, 10).len(), 80);
-    assert!(BinRange::new(7, 7).is_empty());
+    assert_eq!(Band::new(90.0, 10.0), Band::new(10.0, 90.0));
 }
 
 #[test]

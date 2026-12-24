@@ -1,0 +1,209 @@
+use super::*;
+use std::f64::consts::TAU as TURN;
+
+const RATE: f64 = 48_000.0;
+
+fn sines(frames: usize, partials: &[(f64, f64)]) -> Vec<f32> {
+    (0..frames)
+        .map(|i| {
+            let t = i as f64 / RATE;
+            let sum = |(hz, level): &(f64, f64)| level * (TURN * hz * t).sin();
+            partials.iter().map(sum).sum::<f64>() as f32
+        })
+        .collect()
+}
+
+fn hiss(frames: usize, level: f32) -> Vec<f32> {
+    let mut noise = WhiteNoise::from_seed(7);
+    (0..frames).map(|_| level * noise.next_sample()).collect()
+}
+
+fn mixed(a: &[f32], b: &[f32]) -> Vec<f32> {
+    a.iter().zip(b).map(|(a, b)| a + b).collect()
+}
+
+/// How far below `of` the difference between the two is, in decibels.
+fn below(of: &[f32], got: &[f32]) -> f64 {
+    let off: Vec<f32> = of.iter().zip(got).map(|(a, b)| a - b).collect();
+    10.0 * (dot(of, of) / dot(&off, &off).max(1e-30)).log10()
+}
+
+fn region(start: usize, frames: usize, low: f64, high: f64) -> Region {
+    Region {
+        start,
+        frames,
+        low,
+        high,
+        mask: None,
+    }
+}
+
+/// The plain multiplication of the cells, which the edits are held against.
+fn multiplied(sound: &[f32], region: &Region, gain: f64, size: usize) -> Vec<f32> {
+    let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
+    let mut gabor = Gabor::new(size);
+    let level = Level::new(&mut gabor, sound, &cells, gain);
+    let mut out = sound.to_vec();
+    let origin = cells.origin() as usize;
+    for (o, p) in out[origin..].iter_mut().zip(&level.pushed) {
+        *o += ((gain - 1.0) * f64::from(*p)) as f32;
+    }
+    out
+}
+
+/// How loud a stretch is, in decibels.
+fn level_of(sound: &[f32]) -> f64 {
+    10.0 * (dot(sound, sound) / sound.len() as f64).log10()
+}
+
+/// The energy a region has in a sound.
+fn held(sound: &[f32], region: &Region, size: usize) -> f64 {
+    let cells = Cells::of(region, sound.len(), RATE, size).unwrap();
+    Level::new(&mut Gabor::new(size), sound, &cells, 0.0).held
+}
+
+/// **Erasing a partial of two leaves the other as if it had been alone.**
+#[test]
+fn a_partial_erased_leaves_the_other_clean() {
+    let alone = sines(48_000, &[(440.0, 0.3)]);
+    let mut both = sines(48_000, &[(440.0, 0.3), (1_200.0, 0.3)]);
+    let r = region(8_000, 32_000, 1_000.0, 1_400.0);
+    edit(&mut both, RATE, &r, Edit::Erase, 2048).unwrap();
+    let middle = 12_000..36_000;
+    let clean = below(&alone[middle.clone()], &both[middle]);
+    assert!(clean > 50.0, "{clean} dB");
+}
+
+/// The transform and its adjoint undo each other, a level left alone is the
+/// sound to the bit, and so is what is further than a window from the region.
+#[test]
+fn what_is_not_edited_is_the_sound_it_was() {
+    let sound = hiss(16_384, 0.5);
+    let mut gabor = Gabor::new(1024);
+    let spectrum = Spectrum::of(&mut gabor, &sound, 61, 256);
+    let back = spectrum.sound(&mut gabor, sound.len(), 256);
+    let middle = 1_024..15_360;
+    let off = below(&sound[middle.clone()], &back[middle]);
+    assert!(off > 120.0, "{off} dB");
+
+    let r = region(8_000, 1_000, 500.0, 2_000.0);
+    let mut same = sound.clone();
+    edit(&mut same, RATE, &r, Edit::Gain(0.0), 1024).unwrap();
+    assert_eq!(same, sound);
+    for what in [Edit::Gain(-20.0), Edit::Erase, Edit::Fill] {
+        let mut out = sound.clone();
+        edit(&mut out, RATE, &r, what, 1024).unwrap();
+        assert_ne!(out, sound);
+        assert_eq!(out[..8_000 - 1_024], sound[..8_000 - 1_024], "{what:?}");
+        assert_eq!(out[9_000 + 1_024..], sound[9_000 + 1_024..], "{what:?}");
+    }
+}
+
+/// **A region's level is the one asked for**, down and up, over a short
+/// region and over one longer than what its weight is found on.
+#[test]
+fn a_region_is_left_at_the_level_asked_for() {
+    let sound = mixed(&sines(64_000, &[(900.0, 0.2)]), &hiss(64_000, 0.1));
+    for frames in [3_000, 60_000] {
+        let r = region(2_000, frames, 700.0, 1_500.0);
+        let before = held(&sound, &r, 512);
+        for db in [-24.0, -6.0, 6.0] {
+            let mut out = sound.clone();
+            edit(&mut out, RATE, &r, Edit::Gain(db), 512).unwrap();
+            let got = 10.0 * (held(&out, &r, 512) / before).log10();
+            assert!((got - f64::from(db)).abs() < 1.0, "{got} for {db}");
+        }
+    }
+}
+
+/// **An event louder than what it covers comes out cleaner than by
+/// multiplying its cells**, from a region that holds no more than its body,
+/// and what is left there is as loud as the noise around it.
+#[test]
+fn an_event_is_erased_down_to_its_background() {
+    let bed = mixed(&sines(32_000, &[(300.0, 0.2)]), &hiss(32_000, 0.02));
+    let event: Vec<f32> = (0..32_000)
+        .map(|i| {
+            let t = (i as f64 - 10_000.0) / 9_600.0;
+            let shape = match (0.0..1.0).contains(&t) {
+                true => 3.0 * (1.0 - t).powi(2) * (t * 40.0).min(1.0),
+                false => 0.0,
+            };
+            (shape * (TURN * 1_500.0 * i as f64 / RATE).sin()) as f32
+        })
+        .collect();
+    let dirty = mixed(&bed, &event);
+    let r = region(9_800, 8_000, 1_420.0, 1_580.0);
+    let mut out = dirty.clone();
+    edit(&mut out, RATE, &r, Edit::Erase, 2048).unwrap();
+    let ours = below(&bed, &out);
+    let plain = below(&bed, &multiplied(&dirty, &r, 0.0, 2048));
+    assert!(ours > plain + 2.0, "{ours} dB against {plain}");
+    let left = 10.0 * (held(&out, &r, 2048) / held(&bed, &r, 2048)).log10();
+    assert!(left.abs() < 3.0, "{left} dB of the background's");
+}
+
+/// **A gap is filled with what goes on past it**: the partials in phase with
+/// both its sides, and the noise at its level.
+#[test]
+fn a_gap_is_filled_from_its_two_sides() {
+    let tones = sines(24_000, &[(300.0, 0.2), (707.0, 0.1), (2_511.0, 0.05)]);
+    let gap = 12_000..13_200;
+    let r = region(gap.start - 512, gap.len() + 1_024, 0.0, 24_000.0);
+    let filled = |clean: &[f32]| {
+        let mut out = clean.to_vec();
+        out[gap.clone()].copy_from_slice(&hiss(gap.len(), 0.8));
+        edit(&mut out, RATE, &r, Edit::Fill, 1024).unwrap();
+        out
+    };
+    let out = filled(&tones);
+    let clean = below(&tones[gap.clone()], &out[gap.clone()]);
+    assert!(clean > 25.0, "{clean} dB");
+    let noise = hiss(24_000, 0.1);
+    let out = filled(&noise);
+    let off = level_of(&out[gap.clone()]) - level_of(&noise[gap.clone()]);
+    assert!(off.abs() < 2.5, "{off} dB");
+}
+
+/// A shape inside the box edits its cells alone, and a region shorter than a
+/// hop or narrower than a bin is one column or one bin.
+#[test]
+fn a_shape_edits_its_own_cells() {
+    let alone = sines(24_000, &[(3_000.0, 0.3)]);
+    let mut both = sines(24_000, &[(3_000.0, 0.3), (1_000.0, 0.3)]);
+    // the box holds both partials and the shape its lower half
+    let mut mask = Mask::new(2, 8);
+    for (col, row) in (0..2).flat_map(|c| (0..4).map(move |r| (c, r))) {
+        mask.set(col, row, true);
+    }
+    let shaped = Region {
+        mask: Some(mask),
+        ..region(4_000, 16_000, 0.0, 4_000.0)
+    };
+    edit(&mut both, RATE, &shaped, Edit::Erase, 1024).unwrap();
+    let clean = below(&alone[8_000..16_000], &both[8_000..16_000]);
+    assert!(clean > 40.0, "{clean} dB");
+    let cells = Cells::of(&region(1_000, 10, 990.0, 995.0), 24_000, RATE, 1024).unwrap();
+    assert_eq!((cells.first, cells.cols), (4, 1));
+    assert_eq!((cells.low, cells.high), (21, 21));
+}
+
+#[test]
+fn what_cannot_be_edited_says_why() {
+    let mut sound = hiss(4_096, 0.1);
+    let mut refused = |r: &Region, what, size| edit(&mut sound, RATE, r, what, size).unwrap_err();
+    let r = region(0, 4_096, 100.0, 200.0);
+    assert!(refused(&r, Edit::Erase, 1000).contains("a power of two"));
+    assert!(refused(&region(5_000, 10, 0.0, 1.0), Edit::Erase, 1024).contains("no samples"));
+    let above = region(0, 4_096, 30_000.0, 40_000.0);
+    assert!(refused(&above, Edit::Erase, 1024).contains("above 24000 Hz"));
+    let empty = Region {
+        mask: Some(Mask::new(4, 4)),
+        ..r.clone()
+    };
+    assert!(refused(&empty, Edit::Erase, 1024).contains("no cell"));
+    let mut long = hiss(600 * 64, 0.1);
+    let r = region(0, 600 * 64, 0.0, 24_000.0);
+    let refused = edit(&mut long, RATE, &r, Edit::Fill, 256).unwrap_err();
+    assert!(refused.contains("at most"), "{refused}");
+}

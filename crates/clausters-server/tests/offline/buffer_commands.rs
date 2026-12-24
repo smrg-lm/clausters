@@ -330,3 +330,94 @@ fn channels_may_be_reordered_and_repeated() {
     );
     let _ = std::fs::remove_file(&path);
 }
+
+/// **A region of a buffer's spectrum is edited on the server**, in every
+/// channel and in place: the partial it holds goes, the other stays, a shape
+/// says which cells, and what cannot be done fails and writes nothing.
+#[test]
+fn a_region_of_a_spectrum_is_edited_in_place() {
+    let frames = 16_384usize;
+    let tone = |hz: f64, i: usize| 0.25 * (std::f64::consts::TAU * hz * i as f64 / 48_000.0).sin();
+    let sound: Vec<f32> = (0..frames)
+        .flat_map(|i| {
+            [
+                (tone(500.0, i) + tone(3_000.0, i)) as f32,
+                tone(3_000.0, i) as f32,
+            ]
+        })
+        .collect();
+    let mut s = session(2);
+    let shape = vec![
+        OscType::Int(0),
+        OscType::Int(frames as i32),
+        OscType::Int(2),
+    ];
+    send(&mut s, "/buffer_alloc", shape);
+    let write = |s: &mut NrtSession| {
+        for (i, run) in sound.chunks(4_096).enumerate() {
+            let at = OscType::Int((i * 4_096) as i32);
+            send(s, "/buffer_setRange", vec![OscType::Int(0), at, blob(run)]);
+        }
+    };
+    let region = |edit: &str, more: Vec<OscType>| {
+        let mut args = vec![
+            OscType::Int(0),
+            OscType::String(edit.into()),
+            OscType::Int(0),
+            OscType::Int(-1),
+            OscType::Float(2_000.0),
+            OscType::Float(4_000.0),
+        ];
+        args.extend(more);
+        args
+    };
+    // the loudness of the two channels, in the middle
+    let levels = |s: &mut NrtSession| {
+        let span = [0, 12_288, 8_192].map(OscType::Int).to_vec();
+        send(s, "/buffer_getRange", span);
+        let heard = reply(s, "/buffer_getRange.reply").expect("reads back");
+        let Some(OscType::Blob(bytes)) = heard.args.last() else {
+            panic!("expected a blob, got {:?}", heard.args)
+        };
+        let heard: Vec<f32> = clausters_core::wire::osc::blob_samples(bytes).collect();
+        let of = |channel: usize| {
+            let samples = heard.iter().skip(channel).step_by(2);
+            (samples.map(|v| f64::from(v * v)).sum::<f64>() / 4_096.0).sqrt()
+        };
+        (of(0), of(1))
+    };
+    let half = 0.25 / 2f64.sqrt();
+    write(&mut s);
+    send(&mut s, "/buffer_spectral", region("erase", vec![]));
+    let (left, right) = levels(&mut s);
+    assert!((left - half).abs() < 1e-3 && right < 1e-3, "{left} {right}");
+    write(&mut s);
+    let down = vec![OscType::Float(-20.0), OscType::Int(1_024)];
+    send(&mut s, "/buffer_spectral", region("gain", down));
+    let (_, right) = levels(&mut s);
+    assert!(
+        (20.0 * (right / half).log10() + 20.0).abs() < 0.5,
+        "{right}"
+    );
+    write(&mut s);
+    let shape = vec![
+        OscType::Float(0.0),
+        OscType::Int(1_024),
+        OscType::Int(1),
+        OscType::Int(8),
+        OscType::Blob(vec![0b1100_0000]),
+    ];
+    send(&mut s, "/buffer_spectral", region("erase", shape));
+    let (_, right) = levels(&mut s);
+    assert!(
+        (right - half).abs() < 2e-3,
+        "the shape is above it: {right}"
+    );
+    assert_eq!(fails(&mut s), Vec::<String>::new());
+    let before = read_back(&mut s, 0, 256);
+    send(&mut s, "/buffer_spectral", region("polish", vec![]));
+    let odd = vec![OscType::Float(0.0), OscType::Int(1_000)];
+    send(&mut s, "/buffer_spectral", region("erase", odd));
+    assert_eq!(fails(&mut s).len(), 2);
+    assert_eq!(read_back(&mut s, 0, 256), before);
+}

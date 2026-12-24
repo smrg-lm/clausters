@@ -423,6 +423,41 @@ class Buffer:
             flat += [int(start), int(count), float(value)]
         self._edit("/buffer_fill", tuple(flat), wait, timeout)
 
+    def spectral(self, edit: str, start: int = 0, frames: int = -1, *, low: float = 0.0,
+                 high: "float | None" = None, db: float = 0.0, window: int = 2048,
+                 mask=None, wait: bool = True, timeout: "float | None" = None):
+        """**Edit a region of the buffer's spectrum**, in place and in every
+        channel (``/buffer_spectral``): ``frames`` frames from ``start`` (to
+        the end by default), between ``low`` and ``high`` hertz (up to the top
+        with none).
+
+        ``edit`` is ``"gain"``, the region's level changed by ``db`` decibels;
+        ``"erase"``, what stands out of the background there taken away; or
+        ``"fill"``, its contents replaced by what goes on around it. ``window``
+        is the size of the analysis, a power of two from 256 to 16384: a longer
+        one tells closer partials apart and a shorter one follows faster
+        events. Nothing further than a window from the region changes.
+
+        ``mask`` is a shape inside that box: rows of columns, the first row at
+        ``low`` and the first column at ``start``, each cell true where the
+        region is.
+
+        A fill makes a second of sound in some seconds of the server's time,
+        and is of 512 columns at most (a quarter of a ``window`` each)."""
+        top = 1e9 if high is None else float(high)
+        args: list = [str(edit), int(start), int(frames), float(low), top, float(db), int(window)]
+        if mask is not None:
+            rows = [list(row) for row in mask]
+            cols = max((len(row) for row in rows), default=0)
+            bits = bytearray((len(rows) * cols + 7) // 8)
+            for r, row in enumerate(rows):
+                for c, inside in enumerate(row):
+                    if inside:
+                        at = r * cols + c
+                        bits[at // 8] |= 1 << (at % 8)
+            args += [cols, len(rows), bytes(bits)]
+        self._edit("/buffer_spectral", tuple(args), wait, timeout)
+
     def _edit(self, addr: str, args: tuple, wait: bool, timeout):
         """The shared body of a write: fire, or block on ``/done``.
 

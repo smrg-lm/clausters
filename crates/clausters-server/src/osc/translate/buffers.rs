@@ -8,6 +8,7 @@
 use super::*;
 use crate::osc::args::Args;
 use crate::server::nrt::SampleWrite;
+use clausters_core::dsp::spectral::{DEFAULT_SIZE, Edit, Mask, Region};
 
 /// Every `/buffer_*` command that is one NRT job: what [`parse_buffer_msg`]
 /// parses, plus `/buffer_gen` ([`parse_buffer_gen`]). The live server runs each
@@ -26,6 +27,7 @@ pub const BUFFER_JOBS: &[&str] = &[
     "/buffer_setChannel",
     "/buffer_setRange",
     "/buffer_setRangeChannel",
+    "/buffer_spectral",
     "/buffer_write",
     "/buffer_zero",
 ];
@@ -216,6 +218,53 @@ pub fn parse_buffer_msg(
                 NrtJob::Fill {
                     base: current,
                     fills,
+                },
+            )
+        }
+        // `/buffer_spectral bufnum edit start frames low high [db] [window]
+        // [cols rows mask]`: a region of the spectrum, whose span is in
+        // frames, since it is a stretch of the sound and not a run of samples.
+        "/buffer_spectral" => {
+            let Some(OscType::Int(index)) = args.first() else {
+                return Err("expected a buffer index".into());
+            };
+            let base = allocated(mirror, *index)?;
+            let mut tail = Args::after(args, 1);
+            let edit = tail.str()?;
+            let start = tail.index()?;
+            let frames = usize::try_from(tail.long()?).unwrap_or(usize::MAX);
+            let (low, high) = (tail.double()?, tail.double()?);
+            let db = tail.opt_float()?.unwrap_or(0.0);
+            let size = tail.opt_int()?.unwrap_or(DEFAULT_SIZE as i32);
+            let mask = match tail.opt_int()? {
+                None => None,
+                Some(cols) => Some(Mask {
+                    cols: u32::try_from(cols).map_err(|_| "a mask of negative width")?,
+                    rows: u32::try_from(tail.int()?).map_err(|_| "a mask of negative height")?,
+                    bits: tail.blob()?.to_vec(),
+                }),
+            };
+            let edit = match edit {
+                "gain" => Edit::Gain(db),
+                "erase" => Edit::Erase,
+                "fill" => Edit::Fill,
+                other => return Err(format!("{other}: gain, erase or fill")),
+            };
+            let region = Region {
+                start,
+                frames: frames.min(base.frames().saturating_sub(start)),
+                low,
+                high,
+                mask,
+            };
+            let size = usize::try_from(size).unwrap_or(0);
+            (
+                *index,
+                NrtJob::Spectral {
+                    base,
+                    region,
+                    edit,
+                    size,
                 },
             )
         }

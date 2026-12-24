@@ -36,6 +36,7 @@ quoted title lands here, on the link to the entry.
 - [An event lane is keyed by the position and fed from the network thread](decisions/engine.md#an-event-lane-is-keyed-by-the-position-and-fed-from-the-network-thread)
 - [Notes are routed like audio: event buses and the `Voices` node (2026-10-15)](decisions/engine.md#notes-are-routed-like-audio-event-buses-and-the-voices-node-2026-10-15)
 - [A reader with nothing to read sleeps until it is woken (2026-10-27)](decisions/engine.md#a-reader-with-nothing-to-read-sleeps-until-it-is-woken-2026-10-27)
+- [A spectral edit is an optimization over the sound, not a product over its cells (2026-12-24)](decisions/engine.md#a-spectral-edit-is-an-optimization-over-the-sound-not-a-product-over-its-cells-2026-12-24)
 
 ## [Time, clocks and transports](decisions/time.md)
 
