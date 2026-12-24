@@ -69,7 +69,9 @@ mod multitrack_runs;
 mod multitrack_walks;
 pub mod preferences;
 mod reached;
+mod roll_recording;
 mod roll_runs;
+mod stretch;
 
 pub use caller::{Caller, PluginTold, Raised, Ran, Render};
 pub use door::call_json;

@@ -89,6 +89,12 @@ stop at the last note: it rolls on, as a multitrack's does, until the space bar
 stops it -- <code>editor.setEnd("contents")</code> stops it where the last note
 ends, and a beat is an end marker.
 
+<b>Ctrl+R records what is played</b> on a MIDI keyboard into the notes, from the
+position cursor, and again ends it: the browser asks for the MIDI devices as
+the roll is armed. <b>Alt+A</b> arms it by itself, and what is played is heard
+with nothing recorded. The recording is one step of the history
+(<code>editor.record()</code>, <code>editor.arm()</code>).
+
 <b>Click the ruler at the top</b> to place the position cursor: the play
 line goes there, and the next play starts from it. While it plays, the line is
 where the transport is. <b>Home</b> puts the cursor at the start and <b>End</b>

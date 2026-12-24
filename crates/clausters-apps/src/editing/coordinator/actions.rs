@@ -408,9 +408,12 @@ impl Session {
                     Task::ShowTransport,
                 ]
             }
-            // a take has no switch of its playback's to turn
+            // a take has no switch of its playback's to turn, and is not
+            // recorded into
             Rolled::Button(
-                crate::transport::Asked::StopAtEnd | crate::transport::Asked::Metronome,
+                crate::transport::Asked::StopAtEnd
+                | crate::transport::Asked::Metronome
+                | crate::transport::Asked::Record,
                 _,
             ) => Vec::new(),
             // **A placed cursor moves the music where it plays**: the file in

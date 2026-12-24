@@ -84,6 +84,18 @@ pub fn inputs_of(track: &Track, inputs: usize) -> Vec<usize> {
     named.filter(|input| *input < inputs).collect()
 }
 
+/// **Whether what `track` records is notes**, and not a sound: it has an
+/// instrument, or what it plays is boxes and every one reads a sequence, as
+/// `sequence` says of a source.
+#[must_use]
+pub fn of_notes(track: &Track, sequence: impl Fn(SourceId) -> bool) -> bool {
+    if track.instrument.is_some() {
+        return true;
+    }
+    let regions = track.active_take_lane().map_or(&[][..], |l| &l.regions);
+    !regions.is_empty() && (regions.iter()).all(|r| r.content.source().is_some_and(&sequence))
+}
+
 /// **What a transport did while it recorded**, in seconds.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Rolled {
@@ -303,6 +315,25 @@ mod tests {
     fn landed(multitrack: &mut Multitrack, recorded: &[Recorded]) {
         let intent = land(multitrack, recorded).unwrap();
         assert!(handle::apply(multitrack, &intent, false).applied);
+    }
+
+    #[test]
+    fn a_track_that_plays_notes_records_notes() {
+        use crate::multitrack::Effect;
+        let mut track = Track::new(NodeId(1), NodeId(2));
+        let notes = |source: SourceId| source == SourceId(7);
+        assert!(!of_notes(&track, notes), "an empty one records a sound");
+        let pass = Pass {
+            span: span(0.0, 1.0),
+            read: 0.0,
+        };
+        for (source, plays) in [(7, true), (8, false)] {
+            let one = region(&recorded(source, vec![pass]), &pass, NodeId(source));
+            track.take_lanes[0].regions.push(one);
+            assert_eq!(of_notes(&track, notes), plays);
+        }
+        track.instrument = Some(Effect::new(0, "lead"));
+        assert!(of_notes(&track, notes));
     }
 
     #[test]

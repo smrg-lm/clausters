@@ -2750,6 +2750,48 @@ fn a_roll_asks_how_before_it_converts_a_take_into_a_page_of_its_own() {
     });
 }
 
+/// **The MIDI input is the applications' while a roll is armed**, which the
+/// front holds the device open for: a key played then sounds on their engine,
+/// and nothing is handed over once the roll is let go.
+#[test]
+fn an_armed_roll_takes_the_midi_input() {
+    use std::net::{Ipv4Addr, SocketAddr};
+
+    let (engine, mut processed) = AppEngine::detached(48_000.0, 2);
+    let mut host = Host::new();
+    host.hold_audio_engine(Arc::new(Mutex::new(engine)));
+    let client = ClientId::Udp(SocketAddr::from((Ipv4Addr::LOCALHOST, 57_994)));
+    let args = json!({"sequence": two_notes()});
+    let def_id = opened_app(&mut host, client, 1, "notes", args);
+    let arm = |host: &mut Host, on: bool| {
+        let call = json!({"verb": "sync", "armed": on});
+        ask(host, def_id, json!({"do": {"verb": "set", "call": call}}));
+        until(host, "the host was never told", |host| {
+            host.tick_audio();
+            host.applications_take_midi() == on
+        });
+    };
+    let mut loudest = |host: &mut Host| {
+        let mut out = vec![0.0f32; clausters_app_engine::BLOCK_SIZE * 2];
+        let mut loudest = 0.0f32;
+        for _ in 0..200 {
+            host.tick_audio();
+            processed.process_block(&mut out);
+            loudest = out.iter().fold(loudest, |m, s| m.max(s.abs()));
+            std::thread::sleep(std::time::Duration::from_micros(500));
+        }
+        loudest
+    };
+    assert!(!host.applications_take_midi());
+    host.midi_to_applications(&[0x90, 60, 100], 0.0);
+    assert_eq!(loudest(&mut host), 0.0);
+    arm(&mut host, true);
+    loudest(&mut host);
+    host.midi_to_applications(&[0x90, 60, 100], 0.0);
+    assert!(loudest(&mut host) > 0.01);
+    arm(&mut host, false);
+}
+
 /// **A roll is an application of this host's**: a client hands its
 /// sequence over, a script's change through the handle is an entry of the
 /// window's history, two rolls over it walk one order on a transport each,

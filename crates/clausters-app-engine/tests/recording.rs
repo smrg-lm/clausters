@@ -1,7 +1,7 @@
 //! **A recording into the multitrack, over an engine driven by hand**: what
 //! comes in at the input is a ramp that says the instant it came in at, so
 //! each frame of a file, and each second of a region, names where it was
-//! recorded.
+//! recorded. Notes are handed to the engine as a front hands a port's.
 
 #![cfg(feature = "synth")]
 
@@ -13,6 +13,7 @@ use clausters_app_engine::app::App;
 use clausters_app_engine::{AppEngine, BLOCK_SIZE, Engine};
 use clausters_apps::editing::{Editing, Member};
 use clausters_document::NodeId;
+use clausters_document::events::{Event, EventSequence};
 use clausters_document::multitrack::{Multitrack, Region, TakeLane, Track};
 use serde_json::{Value, json};
 
@@ -23,6 +24,7 @@ const WINDOW: i64 = 9;
 const RAMP: f64 = 1_048_576.0;
 
 struct Rig {
+    held: Arc<Mutex<AppEngine>>,
     engine: Engine,
     input: Box<dyn FnMut(f32)>,
     /// What a control bus says.
@@ -48,9 +50,9 @@ impl Rig {
         Rig::over(name, multitrack, &[])
     }
 
-    /// `multitrack` saved in a folder of its own, over an engine that holds
-    /// `defs`.
-    fn over(name: &str, multitrack: Multitrack, defs: &[&str]) -> Rig {
+    /// What `request` opens, beside a folder of its own, over an engine that
+    /// holds `defs`.
+    fn opened(name: &str, request: Value, defs: &[&str]) -> Rig {
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("recording-{name}"));
         // what a run of this test that failed left
         let _ = std::fs::remove_dir_all(&folder);
@@ -63,15 +65,14 @@ impl Rig {
             let spec = serde_json::from_str(def).unwrap();
             held.translator().define_synth(spec).unwrap();
         }
-        let mut app = App::new(Arc::new(Mutex::new(held)));
+        let held = Arc::new(Mutex::new(held));
+        let mut app = App::new(Arc::clone(&held));
         let mut editing = Editing::new();
         app.hold(&mut editing);
-        let opened = app.call(
-            &mut editing,
-            &json!({"verb": "openMultitrack", "key": "mt", "multitrack": multitrack, "rate": SR}),
-        );
-        let member = opened["member"].as_u64().expect("a multitrack member") as u32;
-        let mut rig = Rig {
+        let opened = app.call(&mut editing, &request);
+        let member = opened["member"].as_u64().expect("a member") as u32;
+        Rig {
+            held,
             engine,
             input: Box::new(move |sample| ring.push(sample).expect("room for a block")),
             control: Box::new(move |bus| buses.get(bus)),
@@ -81,7 +82,30 @@ impl Rig {
             member,
             folder,
             said: Vec::new(),
-        };
+        }
+    }
+
+    /// `sequence` open in a roll.
+    fn roll(name: &str, sequence: &EventSequence) -> Rig {
+        let request = json!({"verb": "openNotes", "key": "roll", "sequence": sequence,
+            "rate": SR, "editable": true, "midi_in": true});
+        let mut rig = Rig::opened(name, request, &[]);
+        rig.act(json!({"verb": "open"}));
+        for call in [
+            json!({"verb": "window", "widget": 7}),
+            json!({"verb": "sync", "window": WINDOW}),
+        ] {
+            rig.act(json!({"verb": "set", "call": call}));
+        }
+        rig
+    }
+
+    /// `multitrack` saved in a folder of its own, over an engine that holds
+    /// `defs`.
+    fn over(name: &str, multitrack: Multitrack, defs: &[&str]) -> Rig {
+        let request =
+            json!({"verb": "openMultitrack", "key": "mt", "multitrack": multitrack, "rate": SR});
+        let mut rig = Rig::opened(name, request, defs);
         let path = rig.folder.join("multitrack.json");
         rig.act(json!({"verb": "open", "saveTo": path}));
         for call in [
@@ -137,6 +161,57 @@ impl Rig {
             std::thread::sleep(Duration::from_micros(100));
         }
         peak
+    }
+
+    /// A message of the MIDI input, that comes now.
+    fn midi(&mut self, bytes: [u8; 3]) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        (self.held.lock().unwrap()).midi_in(&bytes, now.as_secs_f64());
+    }
+
+    /// A note of `key` struck after `before` seconds and held for `secs`.
+    fn play(&mut self, key: u8, before: f64, secs: f64) {
+        self.blocks(blocks_of(before));
+        self.midi([0x90, key, 100]);
+        self.blocks(blocks_of(secs));
+        self.midi([0x80, key, 0]);
+    }
+
+    /// The notes `region` shows, each its second on the timeline, its key and
+    /// how long it is.
+    fn notes(&self, region: &Region) -> Vec<(f64, f64, f64)> {
+        let Some(Member::Multitrack(editor)) = self.editing.member(self.member) else {
+            panic!("a multitrack member");
+        };
+        let window = region.content.as_window().unwrap();
+        let shared = editor.sequence(window.source.source).expect("a sequence");
+        let placed = clausters_editing::notes_playback::placed(&shared.lock().unwrap());
+        let at = region.position.0 - window.start;
+        (placed.events.iter())
+            .map(|e| {
+                (
+                    e.start + at,
+                    e.keys["midinote"].as_f64().unwrap(),
+                    e.end - e.start,
+                )
+            })
+            .collect()
+    }
+
+    /// The notes of the roll: each its beat, its key and how long it is held.
+    fn rolled(&self) -> Vec<(f64, f64, f64)> {
+        let Some(Member::Notes(editor)) = self.editing.member(self.member) else {
+            panic!("a roll");
+        };
+        let sequence = editor.sequence().lock().unwrap();
+        (sequence.events.iter())
+            .map(|e| {
+                let key = e.data.0["midinote"].as_f64().unwrap();
+                (e.at.0, key, e.sustain())
+            })
+            .collect()
     }
 
     /// Whether a meter stands at what comes in, which nothing else plays.
@@ -413,5 +488,193 @@ fn an_input_is_heard_while_nothing_plays() {
     rig.act(json!({"verb": "play", "range": null, "looping": false}));
     rig.blocks(50);
     assert_eq!(rig.blocks(1), 0.0, "it plays what it holds");
+    rig.clear();
+}
+
+/// A multitrack of a track of notes, played by the default def, and one of
+/// sound.
+fn with_notes() -> Multitrack {
+    let mut multitrack = Multitrack::new();
+    for id in [1, 3] {
+        multitrack
+            .tracks
+            .push(Track::new(NodeId(id), NodeId(id + 1)));
+    }
+    let default = clausters_document::multitrack::Effect::new(0, "default");
+    multitrack.tracks[0].instrument = Some(default);
+    multitrack
+}
+
+/// The notes of `found` at the seconds and with the keys and lengths of
+/// `expected`, within a few blocks.
+fn near(found: &[(f64, f64, f64)], expected: &[(f64, f64, f64)]) {
+    assert_eq!(found.len(), expected.len(), "{found:?}");
+    for (a, b) in found.iter().zip(expected) {
+        let close = (a.0 - b.0).abs() < 0.02 && (a.2 - b.2).abs() < 0.02;
+        assert!(close && a.1 == b.1, "{found:?} for {expected:?}");
+    }
+}
+
+/// **What is played lands on a track of notes where it was played**, in a
+/// file of the multitrack's whose beats are the timeline's, beside a sound
+/// recorded in the same pass.
+#[test]
+fn notes_land_where_they_were_played() {
+    let mut rig = Rig::over("notes", with_notes(), &[]);
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("arm", json!({"track": 3}));
+    // the second beat of a bar of four, at a beat a second
+    rig.act(json!({"verb": "locate", "at": 1.0}));
+    rig.verb("record", json!({}));
+    rig.play(60, 0.5, 0.25);
+    rig.play(64, 0.25, 0.25);
+    rig.blocks(blocks_of(0.25));
+    rig.stop();
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    let multitrack = rig.multitrack();
+    let region = &comp(&multitrack, 0).regions[0];
+    let sound = &comp(&multitrack, 1).regions[0];
+    assert_eq!(
+        (region.position, region.length),
+        (sound.position, sound.length)
+    );
+    assert!((region.position.0 - 1.0).abs() < 1e-6, "{region:?}");
+    near(&rig.notes(region), &[(1.5, 60.0, 0.25), (2.0, 64.0, 0.25)]);
+    // the file is counted from the bar's start
+    assert!((region.content.as_window().unwrap().start - 1.0).abs() < 1e-6);
+    let bytes = std::fs::read(rig.folder.join("sequences/Track 1.mid")).unwrap();
+    let file = clausters_midi::read_smf(&bytes).unwrap();
+    let beat = f64::from(file.events[0].0) / f64::from(file.ppq);
+    assert!((beat - 1.5).abs() < 0.05, "{beat}");
+    // and the box plays them
+    rig.act(json!({"verb": "locate", "at": 1.4}));
+    rig.verb("arm", json!({"track": 3}));
+    rig.act(json!({"verb": "play", "range": null, "looping": false}));
+    assert!(rig.blocks(blocks_of(0.3)) > 0.01);
+    rig.clear();
+}
+
+/// **A loop's passes are takes of the one file**, and one on which nothing was
+/// played leaves neither a box nor a file.
+#[test]
+fn a_loop_of_notes_keeps_each_pass() {
+    let mut rig = Rig::over("notes-loop", with_notes(), &[]);
+    rig.verb("arm", json!({"track": 1}));
+    rig.act(json!({"verb": "locate", "at": 0.0}));
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.3));
+    rig.stop();
+    assert_eq!(rig.said, ["nothing was played on Track 1"]);
+    assert!(comp(&rig.multitrack(), 0).regions.is_empty());
+    assert!(!rig.folder.join("sequences/Track 1.mid").exists());
+    rig.said.clear();
+
+    let version = rig.editing.version();
+    rig.act(json!({"verb": "event", "addr": "/gui_event",
+        "args": [7, 0, version, "selection", SR, SR, true]}));
+    rig.verb("loop", json!(1));
+    rig.verb("record", json!({}));
+    rig.play(60, 0.25, 0.25);
+    rig.play(62, 0.75, 0.25);
+    rig.blocks(blocks_of(0.2));
+    rig.stop();
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    let multitrack = rig.multitrack();
+    assert_eq!(
+        multitrack.tracks[0].take_lanes.len(),
+        3,
+        "the comp and two takes"
+    );
+    let last = &comp(&multitrack, 0).regions[0];
+    let shown = |&(at, ..): &(f64, f64, f64)| at >= last.position.0 && at < last.end().0;
+    let notes: Vec<_> = rig.notes(last).into_iter().filter(shown).collect();
+    near(&notes, &[(1.25, 62.0, 0.25)]);
+    rig.clear();
+}
+
+/// **A player hears themselves through the track's instrument**, with the
+/// transport stopped, while it is monitored and not muted.
+#[test]
+fn notes_are_heard_as_they_come_in() {
+    let mut rig = Rig::over("notes-monitor", with_notes(), &[]);
+    rig.midi([0x90, 60, 100]);
+    assert_eq!(rig.blocks(50), 0.0, "off");
+    rig.midi([0x80, 60, 0]);
+    assert!(!rig.editing.takes_midi());
+    rig.verb("arm", json!({"track": 1}));
+    rig.verb("monitor", json!({"track": 1, "monitor": "auto"}));
+    assert!(rig.editing.takes_midi());
+    rig.blocks(50);
+    rig.midi([0x90, 60, 100]);
+    assert!(rig.blocks(100) > 0.01);
+    rig.midi([0x80, 60, 0]);
+    rig.blocks(blocks_of(2.0));
+    assert!(rig.blocks(10) < 1e-3, "let go");
+    rig.verb("arm", json!({"track": 1}));
+    rig.blocks(50);
+    rig.midi([0x90, 60, 100]);
+    assert_eq!(rig.blocks(50), 0.0, "disarmed");
+    rig.clear();
+}
+
+/// Two beats a second, a note on the first beat.
+fn a_sequence() -> EventSequence {
+    let mut s = EventSequence::new(vec![Event::new(
+        0.0,
+        json!({"midinote": 48, "dur": 1.0, "amp": 0.0}),
+    )]);
+    s.tempo_map = Some(clausters_core::timing::tempomap::TempoMap::new(2.0));
+    s
+}
+
+/// **What is played over a roll goes into its sequence where it was played**,
+/// beside what it had, and one undo takes it back.
+#[test]
+fn a_roll_takes_what_is_played() {
+    let mut rig = Rig::roll("roll", &a_sequence());
+    rig.verb("record", json!({}));
+    assert!(rig.editing.takes_midi(), "a recording arms the roll");
+    assert!(rig.editing.recording());
+    rig.play(60, 0.5, 0.25);
+    rig.play(64, 0.25, 0.25);
+    rig.blocks(20);
+    // the verb again ends it, and the transport rolls on
+    rig.verb("record", json!({}));
+    assert!(!rig.editing.recording());
+    assert!(rig.said.is_empty(), "{:?}", rig.said);
+    let kept = [(0.0, 48.0), (1.0, 60.0), (2.0, 64.0)];
+    let found = rig.rolled();
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (note, (beat, key)) in found.iter().zip(kept) {
+        assert!((note.0 - beat).abs() < 0.04 && note.1 == key, "{found:?}");
+    }
+    assert!((found[1].2 - 0.5).abs() < 0.04, "{found:?}");
+    rig.act(json!({"verb": "undo"}));
+    assert_eq!(rig.rolled().len(), 1);
+    rig.act(json!({"verb": "redo"}));
+    assert_eq!(rig.rolled().len(), 3);
+    // begun while it plays, and ended by a stop, with nothing played
+    rig.verb("record", json!({}));
+    rig.blocks(blocks_of(0.3));
+    rig.act(json!({"verb": "stop", "mark": 0.0}));
+    assert_eq!(rig.said, ["nothing was played"]);
+    assert_eq!(rig.rolled().len(), 3);
+    rig.clear();
+}
+
+/// **An armed roll is heard through what its notes play**, and let go is not.
+#[test]
+fn an_armed_roll_is_heard() {
+    let mut rig = Rig::roll("roll-heard", &a_sequence());
+    rig.midi([0x90, 60, 100]);
+    assert_eq!(rig.blocks(50), 0.0);
+    rig.verb("arm", json!({"on": true}));
+    rig.blocks(50);
+    rig.midi([0x90, 60, 100]);
+    assert!(rig.blocks(100) > 0.01);
+    rig.verb("arm", json!({"on": false}));
+    assert!(!rig.editing.takes_midi());
+    rig.blocks(50);
+    assert_eq!(rig.blocks(50), 0.0);
     rig.clear();
 }

@@ -39,8 +39,9 @@ while the transport rolls. <b>Snapshots</b> keep the strips' values and recall
 them, whole or one attribute; a <b>template</b> is a track saved without its
 regions. <b>Tempo and recording</b>: the multitrack's tempo and meter are
 changed in a panel (<b>View &gt; Tempo and Meter</b>), a <b>metronome</b> clicks
-their beats, and an <b>armed</b> track records the microphone, counted in, and
-kept to a span by the <b>punch</b>. The master's strip in the <b>mixer</b> shows its <b>loudness</b> in
+their beats, and an <b>armed</b> track records the microphone, or a track of
+notes what is played at the MIDI input, counted in, and kept to a span by the
+<b>punch</b>. The master's strip in the <b>mixer</b> shows its <b>loudness</b> in
 LUFS beside its fader, the momentary and short-term readings.
 
 The page renders two takes of a pulse, places them, collapses the two tracks
@@ -61,8 +62,10 @@ chain and <i>Flatten</i> it; take a snapshot, move the fader, <i>Recall</i> it.
 with headphones on, arm the track "voice" with the <b>R</b> of its header, for
 which the browser asks for the microphone, and press Ctrl+R: a bar is counted,
 the multitrack plays, and what comes in from 1 s to 3 s lands on the track when
-Ctrl+R ends it. Nothing records before a hand arms the track. Ctrl+Z takes back
-each.</div>
+Ctrl+R ends it. Nothing records before a hand arms the track. Arm "keys"
+instead, for which the browser asks for the MIDI devices, and press Ctrl+R: you
+hear what you play on a keyboard, and it lands as a box of notes. Ctrl+Z takes
+back each.</div>
 
       <button id="run">open the multitrack</button>
       <div id="stage"></div>
@@ -73,7 +76,7 @@ each.</div>
       The web sibling of clients/python/examples/editors/multitrack_arrange.py,
       call for call: the same two takes rendered offline and written as the
       same files, the same multitrack saved, the same collapse, promote,
-      sections, curves, snapshot, template, mode and tempo, the same track
+      sections, curves, snapshot, template, mode and tempo, the same tracks
       ready to record, and the same two panels.
       The files are in the page's own storage (the origin private file system,
       `opfs`), under out/.
@@ -185,16 +188,20 @@ each.</div>
         await editor.saveTemplate(track, "out/multitrack_arrange.cltrack");
         await editor.automationMode("touch", [track]);
 
-        // ---- tempo, and a track ready to record ----
+        // ---- tempo, and two tracks ready to record ----
         // Two beats a second in 3/4; a track that records the first input,
         // kept from 1 s to 3 s, with a bar counted before; the metronome on.
-        // The track is left for a hand to arm, which is what asks for the
-        // microphone.
+        // A second one, with an instrument, records notes, heard while they
+        // are played. Both are left for a hand to arm, which is what asks for
+        // the microphone, or for the MIDI devices.
         await editor.setTempo(2.0, 0.0);
         await editor.setMeter(3, 4, 0.0);
         await editor.metronome();
         const voice = multitrack.tracks.add("voice");
         await editor.recordInputs(voice, [0]);
+        const keys = multitrack.tracks.add("keys");
+        keys.instrument = "default";
+        await editor.monitor(keys, "auto");
         await editor.punch(1.0, 3.0);
         await editor.countIn(1);
         log(`armed: ${(await editor.armed()).length}, punch: ${multitrack.punch?.start}-${multitrack.punch?.end}`);

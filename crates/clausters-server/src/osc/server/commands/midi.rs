@@ -8,9 +8,10 @@
 use clausters_midi::mpe::Side;
 
 use super::super::*;
-use crate::midi::MidiBinding;
+use crate::dsp::event_bus::midi_source;
 use crate::midi::recording::{Recording, Turn, narrowed};
 use crate::midi::ump::{UmpMessage, parse_ump};
+use crate::midi::{MidiBinding, to_bus_event};
 use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::midi::Message;
 
@@ -91,14 +92,78 @@ impl OscServer {
     /// played as the bindings say. The server's own port calls it, and an
     /// application that holds the server and the ports.
     pub fn midi_in(&mut self, bytes: &[u8], sample: u64) {
+        let mut cmds = Vec::new();
         if let Some(message) = Message::parse(bytes) {
             self.record(sample, message);
+            if let Some(bus) = self.midi_bus {
+                let source = midi_source(u16::from(message.bytes()[0] & 15));
+                let event = to_bus_event(message.into(), source);
+                cmds.push(Cmd::BusEvent { bus, event });
+            }
         }
-        let mut cmds = Vec::new();
         let played = self.translator.translate_midi_bytes(bytes, &mut cmds);
         if let Err(e) = played.and_then(|()| self.send_all(cmds)) {
             warn!("midi: {e}");
         }
+    }
+
+    /// **Every message of the live input written on event bus `bus` too**, on
+    /// its own channel and whatever is bound, or on none: what an application
+    /// that holds the server lets a player hear themselves through.
+    pub fn hear_midi(&mut self, bus: Option<u32>) {
+        self.midi_bus = bus;
+    }
+
+    /// **Records what comes in at the live input** while transport `transport`
+    /// rolls, under `id`, from the first time it is at position `at`, or from
+    /// here. A client's ids are the `int32`s it sends; an application that
+    /// holds the server takes ids past them.
+    ///
+    /// # Errors
+    /// An id whose recording is under way.
+    pub fn record_midi(
+        &mut self,
+        id: i64,
+        transport: usize,
+        at: Option<u64>,
+    ) -> Result<(), String> {
+        if self.recordings.contains_key(&id) {
+            return Err(format!("recording {id} is under way"));
+        }
+        let recording = Recording::new(transport, at, self.turn(transport));
+        self.recordings.insert(id, recording);
+        Ok(())
+    }
+
+    /// **Recording `id` ended and thrown away.**
+    ///
+    /// # Errors
+    /// No such recording.
+    pub fn drop_midi(&mut self, id: i64) -> Result<(), String> {
+        let gone = self.recordings.remove(&id);
+        gone.map(drop).ok_or_else(|| format!("no recording {id}"))
+    }
+
+    /// **Recording `id` ended, as a Standard MIDI File** ([`Recording::file`]),
+    /// its beats counted by `tempo`, or by its transport's own.
+    ///
+    /// # Errors
+    /// No such recording, or a tempo no file can state.
+    pub fn recorded_midi(
+        &mut self,
+        id: i64,
+        tempo: Option<TempoMap>,
+        late: u64,
+        lead: u64,
+    ) -> Result<Vec<u8>, String> {
+        let recording = self
+            .recordings
+            .remove(&id)
+            .ok_or_else(|| format!("no recording {id}"))?;
+        let transport = recording.transport();
+        let tempo = tempo.unwrap_or_else(|| self.own_tempo(transport));
+        let rate = f64::from(self.handle.sample_rate);
+        recording.file(self.turn(transport), rate, &tempo, late, lead)
     }
 
     /// **The device's sample at the Unix instant `came`**, with `now` the same
@@ -196,11 +261,7 @@ impl OscServer {
             Some(at) if at < 0 => return Err("a position is >= 0".into()),
             at => at.map(|at| at as u64),
         };
-        if self.recordings.contains_key(&id) {
-            return Err(format!("recording {id} is under way"));
-        }
-        let recording = Recording::new(transport, at, self.turn(transport));
-        self.recordings.insert(id, recording);
+        self.record_midi(i64::from(id), transport, at)?;
         self.done_with(from, "/midi_record", vec![OscType::Int(id)]);
         Ok(())
     }
@@ -225,18 +286,12 @@ impl OscServer {
             .map(|text| serde_json::from_str::<TempoMap>(text).map_err(|e| format!("tempo: {e}")))
             .transpose()?;
         let late = args.opt_long()?.unwrap_or(0).max(0) as u64;
-        let recording = self
-            .recordings
-            .remove(&id)
-            .ok_or_else(|| format!("no recording {id}"))?;
         if path.is_empty() {
+            self.drop_midi(i64::from(id))?;
             self.done_with(from, CMD, vec![OscType::Int(id)]);
             return Ok(());
         }
-        let transport = recording.transport();
-        let tempo = tempo.unwrap_or_else(|| self.own_tempo(transport));
-        let rate = f64::from(self.handle.sample_rate);
-        let bytes = recording.file(self.turn(transport), rate, &tempo, late)?;
+        let bytes = self.recorded_midi(i64::from(id), tempo, late, 0)?;
         self.submit_nrt(CMD, id, from, NrtJob::Store { path, bytes });
         Ok(())
     }

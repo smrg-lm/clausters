@@ -346,6 +346,40 @@ class NotesEditor(Marking, SequenceHandler, Counting):
         no meter shows it and no render has it."""
         return self.verb("metronome")
 
+    def record(self) -> bool:
+        """**Record what is played at the MIDI input into the sequence**, or
+        end the recording under way: the window's ``record`` (`verb`, Ctrl+R).
+        It begins where the pass does, or where a rolling one is, and arms the
+        roll (`arm`), so what is played is heard through what the sequence's
+        notes play. Any move of the transport ends it.
+
+        Each note lands at the beat it was heard over, beside what was there,
+        and over a loop each pass adds to the ones before. Landing is one
+        edit. A sequence written as notation is refused."""
+        return self.verb("record")
+
+    @property
+    def recording(self) -> bool:
+        """**Whether a recording is being written**."""
+        return bool(self._call("recording").get("recording"))
+
+    def arm(self, on: "bool | None" = None) -> None:
+        """**Arm the roll for recording**, or let it go; the other state when
+        ``on`` is not given: the window's ``arm`` (`verb`, Alt+A). Armed, what
+        comes in at the MIDI input is heard. The window's state, so no edit.
+
+        Raises:
+            ValueError: The sequence is written as notation."""
+        on = not self.armed if on is None else bool(on)
+        answer = self._do("set", call={"verb": "sync", "armed": on}) or {}
+        if answer.get("refused"):
+            raise ValueError(answer["refused"])
+
+    @property
+    def armed(self) -> bool:
+        """**Whether the roll is armed** (`arm`)."""
+        return bool(self._call("recording").get("armed"))
+
     def unjoin(self) -> bool:
         """Take the joins among what is selected away -- the window's
         ``unjoin`` (`verb`, Shift+J), `clausters.seq.EventSequence.unjoin`

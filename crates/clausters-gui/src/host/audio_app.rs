@@ -327,6 +327,9 @@ pub(super) enum ToApp {
     /// not (a page's main thread), its replies said back as
     /// [`FromApp::EngineReply`].
     Packet { bytes: Vec<u8>, peer: u32 },
+    /// **A message of the MIDI input**, which came at the Unix second `came`:
+    /// recorded and heard by the windows armed for it.
+    Midi { bytes: Vec<u8>, came: f64 },
     /// **A sound file heard on its own**: what a file dialog asks of the file
     /// selected in it, answered with [`FromApp::Heard`].
     Listen(Listen),
@@ -347,6 +350,9 @@ pub(super) enum FromApp {
     /// changes ([`clausters_apps::quitting`]), so the host knows it at once
     /// when the dock is closed or a page is left.
     Unsaved(Vec<clausters_apps::quitting::Unsaved>),
+    /// **Whether a window hears or records the MIDI input**, said whenever
+    /// that changes, so the host holds the device open only while one does.
+    TakesMidi(bool),
     /// The document a quit was saving ([`ToApp::Save`]) was saved, or was
     /// not: no place given for it, a disk that refused.
     Saved(bool),
@@ -525,6 +531,8 @@ struct App {
     quit_saves: Option<(i32, Option<i64>, bool)>,
     /// What a quit would lose, as last said ([`FromApp::Unsaved`]).
     unsaved: Vec<clausters_apps::quitting::Unsaved>,
+    /// Whether a window takes MIDI, as last said ([`FromApp::TakesMidi`]).
+    takes_midi: bool,
     /// **Whether each window's transport rolled** when last looked at, so
     /// its play tool is drawn again when that changes -- a pass that ended
     /// on its own included.
@@ -720,6 +728,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         handed: std::collections::HashSet::new(),
         behind: Vec::new(),
         unsaved: Vec::new(),
+        takes_midi: false,
     };
     loop {
         let mut asked = false;
@@ -753,6 +762,7 @@ fn run(make: MakeEngine, project: InProject, rx: Receiver<ToApp>, out: Said) {
         // what is left is said before how a quit's Save ended, which the
         // host reads it at
         state.unsaved();
+        state.takes_midi();
         state.save_for_quit();
         state.transports();
         if !asked {
@@ -865,6 +875,11 @@ impl App {
                         clausters_core::wire::osc::OscType::Int(on.into()),
                     ],
                 );
+            }
+            ToApp::Midi { bytes, came } => {
+                let engine = self.app.engine();
+                let mut engine = engine.lock().unwrap_or_else(|e| e.into_inner());
+                engine.midi_in(&bytes, came);
             }
             ToApp::Settings { def_id } => {
                 let settings = self
@@ -1200,6 +1215,15 @@ impl App {
                 self.unsaved();
                 self.out.send(self.editing.said(), FromApp::Saved(saved));
             }
+        }
+    }
+
+    /// **Whether a window takes the MIDI input, said when it changed.**
+    fn takes_midi(&mut self) {
+        let takes = self.editing.takes_midi();
+        if takes != self.takes_midi {
+            self.takes_midi = takes;
+            self.out.send(Vec::new(), FromApp::TakesMidi(takes));
         }
     }
 

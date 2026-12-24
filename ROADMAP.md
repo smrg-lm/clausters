@@ -54,10 +54,9 @@ in `crates/clausters-apps`, and the undo order over both is the crate's editing
 context, in both clients and the standalone host. The applications after the
 multitrack — a buffer editor, the notes editor, the score
 editor, and which composed views get one — are milestones of
-`crates/clausters-apps/PLAN.md` (`X2`-`X6`, `X11`), each opened on a question rather
-than on a design; the notes editor is done but for its recording, and the
-score editor is done, and its options whose behavior is not defined yet
-continue in `X11`.
+`crates/clausters-apps/PLAN.md` (`X2`, `X6`, `X11`), each opened on a question rather
+than on a design; the notes editor is done, and so is the score
+editor; the options of it with no defined behavior yet continue in `X11`.
 
 Where the work lives:
 
@@ -160,14 +159,14 @@ Each is owned by its plan:
   invisible, since the score editor opens a foreign file and lays it out in
   runs at its page breaks. Its beams are decided: read as they are written.
 
-- ⬜ **The applications after the multitrack, `X2`-`X6`, the score editor
+- ⬜ **The applications after the multitrack, `X2` and `X6`, the score editor
   continued, `X11`, and the multitrack continued, `X9`**
   *(`crates/clausters-apps/PLAN.md`, "The milestones")*. Each is written with
   what exists under it and what is open, and each opens on a decision:
   **`X2`** a buffer editor that draws a table by
   hand, where the wavetable conversion and what the hand edits are open, and
-  which takes the generation `/gui_ack` carries and nothing reads; **`X3`**
-  the notes editor, done but for its recording (`X3.10`); **`X11`** the score
+  which takes the generation `/gui_ack` carries and nothing reads; **`X11`**
+  the score
   editor's options whose behavior is not defined yet, each defined before it
   is fixed (none known now); **`X6`** which composed views (scope, plot, waveform,
   spectrogram) get an application, and with it whether the heavy families

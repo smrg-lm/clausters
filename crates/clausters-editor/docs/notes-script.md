@@ -248,6 +248,29 @@ await roll.transport.loop();    // over the span
 await roll.setEnd("contents");  // a pass stops where the notes end
 ```
 
+## Recording
+
+`record()` writes what is played at the MIDI input into the sequence, from
+where the transport starts, and again ends it; `arm()` lets it be heard
+without recording:
+
+```python
+editor.arm(True)                        # the MIDI input opens, and is heard
+editor.locate(4.0)
+editor.record()                         # and again to end it
+print(editor.recording, editor.armed)
+```
+
+```javascript
+await editor.arm(true);                 // the MIDI input opens, and is heard
+await editor.locate(4.0);
+await editor.record();                  // and again to end it
+console.log(await editor.recording(), await editor.armed());
+```
+
+The notes are in `editor.sequence` when it ends, one step of the history. A
+page is refused: `arm` raises `ValueError` (a `RangeError` in JavaScript).
+
 ## How a hand edits, and the view
 
 None of these is an edit:
@@ -316,6 +339,7 @@ Beside the members every application shares
 | `tool`, `grid`, `snap_to_grid`, `monophonic`, `channel`, `ruler`, `follow`, `overview` | how a hand edits, how the roll follows the cursor, and the strip with everything |
 | `set_tempo(...)`, `remove_tempo(beat)`, `set_meter(...)`, `remove_meter(beat)` | View → Tempo and Meter |
 | `split()`, `join()`, `unjoin()`, `quantize()`, `stop_at_end()`, `metronome()` | the Edit and Transport menus |
+| `record()`, `recording`, `arm(on)`, `armed` | recording what is played |
 | `step_up()`, `step_down()`, `octave_up()`, `octave_down()` | transpositions |
 | `select_pitch()`, `select_channel()`, `select_voice()`, `select_staff()` | selections by what notes share |
 | `add_curve(kind)`, `add_note_curve(kind)`, `remove_curve()`, `lane` | the curves and the lane shown |

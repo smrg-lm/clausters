@@ -908,7 +908,15 @@ loudspeakers it is sounded on howls. With an interface or a mixer that already
 sounds the microphone, leave it off.
 
 Track → **Record safe** keeps a track from being armed. A folder, a track that
-plays a bus, a track of notes and a frozen track cannot be armed either.
+plays a bus and a frozen track cannot be armed either.
+
+**A track of notes records a MIDI input** instead: what is played on it, as a
+file in the `sequences` folder and a box of notes. On the desktop it is the
+port `clausters-gui`, which appears while such a track is armed or monitored
+and which a keyboard is routed into; in a page it is every MIDI input the
+browser has, which it asks for. The **I** of its header sounds what is played
+through the track's instrument and effects. Everything above holds for it: the
+loop, the punch and the count.
 
 ## Bringing files in
 

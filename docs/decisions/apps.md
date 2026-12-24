@@ -3317,3 +3317,28 @@ device, as the metronome does.
 **The inputs' group stands after the tracks'.** Both write an armed track's
 meter, and while it records the strip has silence to say: what comes in is
 written last.
+
+## A recording into a roll is an edit of its sequence (2026-12-24)
+
+**What is played is added to the sequence, as one entry of its history.** A
+track gets a file because its boxes are windows onto one, and the earlier take
+stays in its lane. A roll has no lanes: opening the recorded file in place of
+its sequence would lose what the sequence held, its instruments and its
+curves, and would leave the other windows over the same sequence, a page or a
+multitrack's box, on a document nobody edits. An edit reaches all of them and
+one undo takes it back.
+
+**Each pass of a loop adds to the ones before**, where a track keeps them
+apart: a figure is built up a voice at a time, and there is no lane to keep a
+pass in. A controller is the exception. It has one value at a time, so the last
+pass is written over the curve where it moved it.
+
+**The instant is the port's.** A message is stamped in the callback that takes
+it and crosses to the engine's clock, so a window that was busy drawing moves
+no note. Hearing it goes through the application's thread, which plays it on
+its next block.
+
+**The port is open while something takes it, and is one.** The roll's step
+entry, a track and a recording read the same device, so each message goes to
+all of them. While a recording runs the roll paints nothing by itself, or each
+note would be there twice.

@@ -417,6 +417,45 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
+     * **Record what is played at the MIDI input into the sequence**, or end
+     * the recording under way: the window's `record` (Ctrl+R). It begins where
+     * the pass does, or where a rolling one is, and arms the roll
+     * ({@link NotesEditor.arm}), so what is played is heard through what the
+     * sequence's notes play. Any move of the transport ends it.
+     *
+     * Each note lands at the beat it was heard over, beside what was there,
+     * and over a loop each pass adds to the ones before. Landing is one edit.
+     * A sequence written as notation is refused.
+     */
+    record(): Promise<boolean> {
+        return this.verb("record");
+    }
+
+    /** **Whether a recording is being written**. */
+    async recording(): Promise<boolean> {
+        return (await this.coreCall("recording")).recording === true;
+    }
+
+    /**
+     * **Arm the roll for recording**, or let it go; the other state when `on`
+     * is not given: the window's `arm` (Alt+A). Armed, what comes in at the
+     * MIDI input is heard. The window's state, so no edit. Rejects with a
+     * `RangeError` where the sequence is written as notation.
+     */
+    async arm(on?: boolean): Promise<void> {
+        const armed = on ?? !(await this.armed());
+        const answer = (await this.act("set", { call: { verb: "sync", armed } })) as
+            | { refused?: string }
+            | null;
+        if (answer?.refused) throw new RangeError(answer.refused);
+    }
+
+    /** **Whether the roll is armed** ({@link NotesEditor.arm}). */
+    async armed(): Promise<boolean> {
+        return (await this.coreCall("recording")).armed === true;
+    }
+
+    /**
      * Take the joins among what is selected away -- the window's `unjoin`
      * (Shift+J), {@link EventSequence.unjoin} over the roll's selection.
      */

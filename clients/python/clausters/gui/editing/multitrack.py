@@ -288,7 +288,9 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         the device inputs it names (`record_inputs`) into a file beside the
         multitrack's, which lands as a region where it was played: what the
         device takes to be heard and to be read is taken off. A multitrack
-        that was never saved has nowhere to record into and is refused.
+        that was never saved has nowhere to record into and is refused. A
+        track of notes writes what is played at the MIDI input instead, and a
+        box of notes lands.
 
         While the transport rolls it begins there and the pass rolls on. Over
         a loop each pass is a take lane of its own, the last one played, and
@@ -305,8 +307,8 @@ class MultitrackEditor(Marking, HostedEditor, Counting):
         """**Arm** ``track`` for the next recording, or let it go; the other
         state when ``on`` is not given. With no ``track``, the tracks held:
         the window's ``arm`` (`verb`, Alt+A). The window's state, so no edit;
-        a track that plays a bus or notes, a folder, and one frozen or record
-        safe is not armed, which `armed` says."""
+        a track that plays a bus, a folder, and one frozen or record safe is
+        not armed, which `armed` says."""
         self._timeline_verb("arm", on=on,
                             track=None if track is None else int(track._id))
 

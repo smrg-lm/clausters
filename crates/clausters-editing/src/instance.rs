@@ -275,6 +275,20 @@ pub enum Op {
         /// Its ports.
         ports: Ports,
     },
+    /// A node of `voices` voices of `def`, in `target`, playing the event bus
+    /// its `notes` names.
+    Voices {
+        /// What to call it.
+        handle: Handle,
+        /// The def's name.
+        def: String,
+        /// The group it goes in.
+        target: Handle,
+        /// How many notes it sounds at once.
+        voices: usize,
+        /// Its ports: its def's, and `notes`.
+        ports: Ports,
+    },
     /// Allocate a control bus of `channels`.
     Bus {
         /// What to call it.

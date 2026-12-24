@@ -194,11 +194,35 @@ starts, in the project and then in your data folder; a name nobody has is said
 on the status line, and the other notes sound. An edit while it plays is heard
 at once.
 
+## Recording
+
+**Record** (`Ctrl+R`, or the round tool of the transport row) plays from the
+position cursor and writes into the sequence what is played on a MIDI
+keyboard, each note where it was heard, beside the notes that were there. On
+the desktop a keyboard is routed into the port `clausters-gui`, which appears
+while a roll is armed; in a page it is every MIDI input the browser has, which
+it asks for.
+
+`Ctrl+R` again ends the recording and lets the transport play on; `Space`, and
+anything else that moves the transport, ends it too. Pressed while the
+transport plays, `Ctrl+R` begins there. With the **loop** on, each pass adds to
+the ones before. A sustain pedal, a wheel or a pressure is written over the
+curve of its lane, where the last pass moved it. The recording is one step of
+the history.
+
+**Arm** (`Alt+A`, Transport menu) sounds what is played with nothing recorded,
+through what the sequence's last note plays. A recording arms the roll by
+itself, and it stays armed until `Alt+A` again.
+
+A sequence written as notation is not recorded into: convert a copy of it to
+MIDI.
+
 ## Keys
 
 | Key | What it does |
 |---|---|
 | `Space` | play or stop |
+| `Ctrl+R`, `Alt+A` | record, arm |
 | `L`, `Shift+L` | loop, stop at end |
 | `K` | the metronome |
 | `Home`, `End` | go to start, go to end |

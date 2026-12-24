@@ -129,7 +129,9 @@ impl Recording {
     /// **The recording as a Standard MIDI File**, its ticks counted by
     /// `tempo` from the file's start and the messages `late` samples earlier
     /// than they came: how late what they were played along with was heard.
-    /// `turn` is how the transport stands as it ends.
+    /// The recording begins `lead` samples into the file, so one begun inside
+    /// a bar may be written from where the bar starts. `turn` is how the
+    /// transport stands as it ends.
     ///
     /// # Errors
     /// A tempo no file can state.
@@ -139,12 +141,14 @@ impl Recording {
         rate: f64,
         tempo: &TempoMap,
         late: u64,
+        lead: u64,
     ) -> Result<Vec<u8>, String> {
         self.follow(turn);
         let mut events = Vec::new();
         if let Some(began) = self.began {
             let start = began + late as i64;
-            let secs = |clock: i64| (clock - start).max(0) as f64 / rate;
+            let opens = lead as f64 / rate;
+            let secs = |clock: i64| opens + (clock - start).max(0) as f64 / rate;
             // what is held as the file starts, in the order it came
             let mut held: Vec<Message> = Vec::new();
             let mut sounding: BTreeSet<(u8, u8)> = BTreeSet::new();
@@ -173,12 +177,12 @@ impl Recording {
                     continue;
                 }
                 if !std::mem::replace(&mut started, true) {
-                    put_held(&mut held, &mut put);
+                    put_held(&mut held, opens, &mut put);
                 }
                 put(secs(clock), message);
             }
             if !started {
-                put_held(&mut held, &mut put);
+                put_held(&mut held, opens, &mut put);
             }
             let end = secs(turn.at.clock as i64);
             for (channel, key) in sounding {
@@ -187,7 +191,7 @@ impl Recording {
                     key,
                     velocity: 0,
                 };
-                events.push((end.max(1e-3), off.bytes()));
+                events.push((end.max(opens + 1e-3), off.bytes()));
             }
         }
         written(&events, tempo)
@@ -205,13 +209,13 @@ fn about(message: &Message) -> (u8, u8) {
     }
 }
 
-/// What was held as the file starts, at its start: the controllers ahead of
-/// the notes they shape.
-fn put_held(held: &mut Vec<Message>, put: &mut impl FnMut(f64, Message)) {
+/// What was held as the recording starts, at its start (`at`): the controllers
+/// ahead of the notes they shape.
+fn put_held(held: &mut Vec<Message>, at: f64, put: &mut impl FnMut(f64, Message)) {
     let (notes, streams): (Vec<_>, Vec<_>) =
         (held.drain(..)).partition(|m| matches!(m, Message::NoteOn { .. }));
     for message in streams.into_iter().chain(notes) {
-        put(0.0, message);
+        put(at, message);
     }
 }
 
@@ -370,10 +374,17 @@ mod tests {
         take.take(rolling, 10_000 + 24_480, message([0x90, 60, 100]));
         take.take(rolling, 10_000 + 48_480, message([0x90, 60, 0]));
         let end = turn(200_000, 247_000, 9_000, true);
-        let file = take.file(end, RATE, &TempoMap::new(1.5), 480).unwrap();
+        let tempo = TempoMap::new(1.5);
+        let file = take.clone().file(end, RATE, &tempo, 480, 0).unwrap();
         assert_eq!(
             read(&file),
             [(0.5, vec![0x90, 60, 100]), (1.0, vec![0x80, 60, 0])]
+        );
+        // the same, a second into its file
+        let file = take.file(end, RATE, &tempo, 480, 48_000).unwrap();
+        assert_eq!(
+            read(&file),
+            [(1.5, vec![0x90, 60, 100]), (2.0, vec![0x80, 60, 0])]
         );
     }
 
@@ -396,7 +407,7 @@ mod tests {
         take.take(after, 72_000, message([0x80, 60, 0]));
         take.take(after, 72_000, message([0x90, 62, 100]));
         let end = turn(96_000, 96_000, 0, true);
-        let file = take.file(end, RATE, &TempoMap::new(2.0), 0).unwrap();
+        let file = take.file(end, RATE, &TempoMap::new(2.0), 0, 0).unwrap();
         assert_eq!(
             read(&file),
             [
@@ -418,7 +429,7 @@ mod tests {
         let stopped = turn(48_000, 53_000, 9_600, false);
         take.take(stopped, 57_600, message([0x90, 61, 100]));
         take.take(stopped, 57_600, message([0x80, 60, 0]));
-        let file = take.file(stopped, RATE, &TempoMap::new(2.0), 0).unwrap();
+        let file = take.file(stopped, RATE, &TempoMap::new(2.0), 0, 0).unwrap();
         assert_eq!(
             read(&file),
             [(0.1, vec![0x90, 60, 100]), (1.0, vec![0x80, 60, 0])]
@@ -427,7 +438,7 @@ mod tests {
         let mut never = Recording::new(0, Some(480), turn(0, 9_600, 0, true));
         let on = turn(4_800, 14_400, 0, true);
         never.take(on, 4_800, message([0x90, 60, 100]));
-        let file = never.file(on, RATE, &TempoMap::new(2.0), 0).unwrap();
+        let file = never.file(on, RATE, &TempoMap::new(2.0), 0, 0).unwrap();
         assert!(read(&file).is_empty());
     }
 
@@ -441,7 +452,7 @@ mod tests {
             take.take(stands, 14_400, message(bytes));
         }
         let end = turn(57_600, 48_000, 4_800, true);
-        let file = take.file(end, RATE, &TempoMap::new(2.0), 0).unwrap();
+        let file = take.file(end, RATE, &TempoMap::new(2.0), 0, 0).unwrap();
         assert_eq!(
             read(&file),
             [(0.0, vec![0x90, 52, 100]), (1.0, vec![0x80, 52, 0])]
@@ -459,7 +470,7 @@ mod tests {
         for n in 0..8 {
             take.take(on, 24_000 * n, message([0xC0, n as u8, 0]));
         }
-        let file = take.file(on, RATE, &tempo, 0).unwrap();
+        let file = take.file(on, RATE, &tempo, 0, 0).unwrap();
         let times: Vec<f64> = read(&file).iter().map(|(at, _)| *at).collect();
         assert_eq!(times, [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5]);
     }

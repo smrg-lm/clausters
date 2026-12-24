@@ -10,7 +10,7 @@
 
 use clausters_document::NodeId;
 use clausters_document::multitrack::edit::{MultitrackIntent, SpanKind};
-use clausters_document::multitrack::recording::Monitor;
+use clausters_document::multitrack::recording::{Monitor, of_notes};
 use clausters_document::multitrack::{Span, Track};
 use clausters_document::timebase::Second;
 use serde_json::{Map, Value, json};
@@ -68,8 +68,6 @@ fn refuses(track: &Track) -> Option<&'static str> {
         Some("a group or a folder is not recorded on")
     } else if track.feed.bus().is_some() {
         Some("a track that plays a bus is not recorded on")
-    } else if track.instrument.is_some() {
-        Some("a track of notes is not recorded on: a recording is of a sound")
     } else if track.frozen.is_some() {
         Some("the track is frozen")
     } else if track.record_safe {
@@ -89,6 +87,20 @@ impl MultitrackEditor {
             .filter(|t| self.armed.contains(&t.id) && refuses(t).is_none())
             .map(|t| t.id)
             .collect()
+    }
+
+    /// **The tracks that take what comes in**, armed or monitored, and whether
+    /// what each takes is notes ([`of_notes`]) or a sound.
+    pub(crate) fn taking(&self) -> impl Iterator<Item = (NodeId, bool)> {
+        let armed = self.armed();
+        let multitrack = self.multitrack();
+        let taking = |t: &&Track| armed.contains(&t.id) || !t.monitor.is_off();
+        let notes = |t: &Track| of_notes(t, |source| self.sequence(source).is_some());
+        let taking: Vec<(NodeId, bool)> = (multitrack.tracks.iter())
+            .filter(taking)
+            .map(|t| (t.id, notes(t)))
+            .collect();
+        taking.into_iter()
     }
 
     /// Whether a recording is being written.

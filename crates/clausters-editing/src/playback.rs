@@ -653,6 +653,25 @@ impl<M: Medium> MultitrackPlayback<M> {
         )
     }
 
+    /// **The nodes that play the notes that come in**, by track
+    /// ([`Recorder::players`]).
+    pub fn players(&self) -> Vec<(u64, i32)> {
+        self.recorder.players(&self.applier)
+    }
+
+    /// The one node track `track`'s instrument is, where it is one that
+    /// sounds.
+    pub fn instrument_node(&self, track: u64) -> Option<i32> {
+        (self.applier).node(&crate::instance::instrument_handle(track))
+    }
+
+    /// How many channels def `def` writes, as last told
+    /// ([`Self::set_effect_defs`]).
+    pub fn def_outputs(&self, def: &str) -> Option<usize> {
+        let outputs = self.effect_defs.get(def)?.outputs;
+        (outputs > 0).then_some(outputs)
+    }
+
     /// **Whether a pass is under way**, as the engine says each transport
     /// rolls: its own, or the one that counts before it.
     pub fn under_way(&self, rolling: &dyn Fn(i32) -> bool) -> bool {

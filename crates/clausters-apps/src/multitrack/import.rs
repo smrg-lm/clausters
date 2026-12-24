@@ -210,7 +210,7 @@ pub fn audio(
             } else {
                 format!("{stem}.w64")
             };
-            let to = unique(place, &name, &mut chosen);
+            let to = unique(place, AUDIO, &name, &mut chosen);
             let file = TakeFile {
                 path: to.as_str().into(),
                 peaks: None,
@@ -419,10 +419,15 @@ pub fn stem(path: &str) -> String {
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
-/// **Where a file named `name` goes in the `audio/` of a multitrack at
+/// **Where a file named `name` goes in the `folder` of a multitrack at
 /// `place`**: that name, or the stem numbered (`take-2.wav`) when a file
 /// is there already or this import chose it for another.
-pub(crate) fn unique(place: &Place, name: &str, chosen: &mut HashSet<String>) -> String {
+pub(crate) fn unique(
+    place: &Place,
+    folder: &str,
+    name: &str,
+    chosen: &mut HashSet<String>,
+) -> String {
     let (stem, extension) = match name.rsplit_once('.') {
         Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
         _ => (name, String::new()),
@@ -434,7 +439,7 @@ pub(crate) fn unique(place: &Place, name: &str, chosen: &mut HashSet<String>) ->
         } else {
             format!("{stem}-{n}{extension}")
         };
-        let path = place.own(AUDIO, &name);
+        let path = place.own(folder, &name);
         if !chosen.contains(&path) && !clausters_core::platform::files::exists(&path) {
             chosen.insert(path.clone());
             return path;

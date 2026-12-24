@@ -11,6 +11,7 @@
 //! audio editor's file, a multitrack's track. Handing a take over again
 //! after an edit is a reference.
 
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::IdSpaces;
 
 use crate::editing::MemberId;
@@ -94,6 +95,31 @@ pub trait HeldEngine: std::fmt::Debug + Send {
     fn round_trip(&self) -> u64 {
         0
     }
+    /// **The event bus what comes in at the MIDI input is written on**, for
+    /// the node that reads it to play, taken from `ids` the first time. An
+    /// engine no input reaches has none.
+    fn midi_bus(&mut self, _ids: &mut IdSpaces) -> Option<i32> {
+        None
+    }
+    /// **Records the MIDI that comes in** while `transport` rolls, from the
+    /// first time it is at sample `at`, and answers the recording's number.
+    fn record_midi(&mut self, _transport: i32, _at: u64) -> Result<i64, String> {
+        Err("the engine has no MIDI input to record".into())
+    }
+    /// **Recording `id` ended, as a Standard MIDI File**, each message at the
+    /// place of the timeline that was heard as it was played: the beats
+    /// counted by `tempo` from the file's start, and the recording begun
+    /// `lead` samples into it.
+    fn recorded_midi(
+        &mut self,
+        _id: i64,
+        _tempo: &TempoMap,
+        _lead: u64,
+    ) -> Result<Vec<u8>, String> {
+        Err("the engine has no MIDI input to record".into())
+    }
+    /// Recording `id` ended and thrown away, if it is there.
+    fn drop_midi(&mut self, _id: i64) {}
     /// The samples the engine has processed since it began.
     fn clock(&self) -> u64 {
         0

@@ -5,36 +5,45 @@
 //! landed as an import's are (`Editing::place_import`) by the document's rule
 //! ([`recording::land`]).
 //!
+//! **A track of notes records what comes in at the MIDI input**, on the same
+//! pass and by the same arithmetic: its file is the engine's recording of it
+//! ([`super::held::HeldEngine::record_midi`]), in the multitrack's
+//! `sequences/`, from the start of the bar the recording begins in, so what
+//! was played on a beat is on the file's.
+//!
 //! **Any move of the transport ends it**: a pause, a stop, a locate, a loop
 //! changed. A recording is one stretch of time, and what it holds is read off
 //! where the transport was at each instant of it ([`recording::passes`]).
 //!
 //! A window closed over a recording leaves its file in the multitrack's
-//! `audio/`, on no track.
+//! `audio/`, on no track, and what a track of notes had taken goes with it.
 
 use std::collections::HashSet;
 
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::IdSpaces;
 use clausters_document::NodeId;
-use clausters_document::multitrack::recording::{self, Recorded, Rolled};
-use clausters_document::multitrack::{Span, routing};
+use clausters_document::events::EventSequence;
+use clausters_document::multitrack::recording::{self, Recorded};
+use clausters_document::multitrack::{Span, Track, counted, routing};
 use clausters_document::timebase::Second;
+use clausters_editing::apply::Medium;
 use clausters_editing::metronome::Counts;
 use clausters_editing::pass::Pass;
-use clausters_editing::recorder::{Input, TakeOut};
+use clausters_editing::playback::MultitrackPlayback;
+use clausters_editing::recorder::{Input, Player, TakeOut};
 use serde_json::json;
 
 use super::multitrack_operations::Landed;
 use super::multitrack_runs::{Tracks, effect};
+use super::stretch::Stretch;
 use super::{Caller, Editing, Member, MemberId, Ran};
 use crate::multitrack::editor::recording::Drawn;
 use crate::multitrack::import::{self, AUDIO, File, Held, Importing};
 use crate::multitrack::operations::Command;
+use crate::multitrack::sequences::{self, SEQUENCES};
 use crate::multitrack::{rendering, sources};
 
-/// How far ahead of a rolling transport a recording starts, in seconds: what
-/// making its files takes.
-const AHEAD: f64 = 0.1;
 /// How long a file runs past the last sample it is read to, in seconds: what
 /// the engine may still hold of it as it is closed.
 const TAIL: f64 = 0.25;
@@ -56,6 +65,23 @@ struct Take {
     track: NodeId,
     name: String,
     path: String,
+    of: What,
+}
+
+/// **What a file holds.**
+#[derive(Clone, Debug)]
+enum What {
+    Sound,
+    /// Notes: the engine's number for the recording, once it is asked for.
+    Notes(Option<i64>),
+    /// The notes, read back from the file they are in.
+    Read(Box<EventSequence>),
+}
+
+impl Take {
+    fn is_sound(&self) -> bool {
+        matches!(self.of, What::Sound)
+    }
 }
 
 /// How far a recording is.
@@ -79,38 +105,22 @@ enum Stage {
 #[derive(Clone, Debug)]
 pub(super) struct Recording {
     takes: Vec<Take>,
-    /// Where on the timeline the files start.
-    start: u64,
-    /// The span it loops over.
-    looping: Option<(u64, u64)>,
-    /// Where it ends by itself.
-    end: Option<u64>,
+    /// Where on the timeline the files start, and how long it goes on.
+    time: Stretch,
     /// The span kept, in seconds.
     within: Option<Span>,
-    /// The engine's clock as the files started, once they have.
-    began: Option<i64>,
-    /// How late what is played along with it is in the files.
+    /// How late what is played along with it is in the files of sound.
     latency: u64,
-    /// The clock when nothing of it was last seen rolling before it began.
-    idle: Option<u64>,
+    /// How far into the files of notes it begins, and the tempo they are
+    /// counted by from their start.
+    lead: u64,
+    tempo: TempoMap,
     stage: Stage,
 }
 
 impl Recording {
     pub(super) fn rolls(&self) -> bool {
         matches!(self.stage, Stage::Rolling)
-    }
-
-    /// How long it had rolled at the engine's `clock`, no longer than to its
-    /// own end.
-    fn lasted(&self, clock: u64) -> u64 {
-        let rolled = self
-            .began
-            .map_or(0, |began| (clock as i64 - began).max(0) as u64);
-        match self.end {
-            Some(end) if self.looping.is_none() => rolled.min(end.saturating_sub(self.start)),
-            _ => rolled,
-        }
     }
 }
 
@@ -123,14 +133,16 @@ impl Editing {
     /// Whether anything is recorded, or on its way to its track.
     pub fn recording(&self) -> bool {
         self.tracks.values().any(|t| t.recording.is_some())
+            || self.rolls.values().any(|r| r.recording.is_some())
     }
 
     /// What member `member`'s transport tools read of recording: whether one
     /// is under way, and whether bars are counted and played before one.
     pub(super) fn recording_reads(&self, member: MemberId) -> (bool, bool, bool) {
+        let roll = (self.rolls.get(&member)).is_some_and(|roll| roll.recording.is_some());
         self.tracks
             .get(&member)
-            .map_or((false, false, false), |tracks| {
+            .map_or((roll, false, false), |tracks| {
                 let metronome = tracks.playback.metronome();
                 (
                     tracks.recording.as_ref().is_some_and(Recording::rolls),
@@ -176,8 +188,13 @@ impl Editing {
         let place = editor
             .made_place()
             .ok_or("the multitrack has no folder to record into yet: save it first")?;
-        let inputs = engine.open_input()?;
         let multitrack = editor.multitrack();
+        let of_notes = |track: &Track| recording::of_notes(track, |s| editor.sequence(s).is_some());
+        let sound = |t: &Track| armed.contains(&t.id) && !of_notes(t);
+        let inputs = match multitrack.tracks.iter().any(sound) {
+            true => engine.open_input()?,
+            false => 0,
+        };
         let (mut takes, mut outs, mut chosen) = (Vec::new(), Vec::new(), HashSet::new());
         for (n, track) in multitrack.tracks.iter().enumerate() {
             if !armed.contains(&track.id) {
@@ -187,12 +204,22 @@ impl Editing {
                 .name
                 .clone()
                 .unwrap_or_else(|| format!("Track {}", n + 1));
+            if of_notes(track) {
+                let file = format!("{}.mid", rendering::job_file_name(&name));
+                takes.push(Take {
+                    track: track.id,
+                    path: import::unique(&place, SEQUENCES, &file, &mut chosen),
+                    name,
+                    of: What::Notes(None),
+                });
+                continue;
+            }
             let from = recording::inputs_of(track, inputs);
             if from.is_empty() {
                 return Err(format!("{name}: the device has none of its inputs"));
             }
             let file = format!("{}.wav", rendering::job_file_name(&name));
-            let path = import::unique(&place, &file, &mut chosen);
+            let path = import::unique(&place, AUDIO, &file, &mut chosen);
             outs.push(TakeOut {
                 inputs: from,
                 path: path.clone(),
@@ -201,12 +228,72 @@ impl Editing {
                 track: track.id,
                 name,
                 path,
+                of: What::Sound,
             });
         }
-        let folder = place.folder_of(AUDIO);
-        clausters_core::platform::files::create_dir_all(&folder)
-            .map_err(|e| format!("{folder}: {e}"))?;
+        for (folder, sound) in [(AUDIO, true), (SEQUENCES, false)] {
+            if takes.iter().any(|take| take.is_sound() == sound) {
+                let folder = place.folder_of(folder);
+                clausters_core::platform::files::create_dir_all(&folder)
+                    .map_err(|e| format!("{folder}: {e}"))?;
+            }
+        }
         Ok((takes, outs))
+    }
+
+    /// **The files of notes asked of the engine**, from sample `start` of
+    /// `transport`: ahead of the pass, which they wait for.
+    fn record_notes(&mut self, transport: i32, recording: &mut Recording) -> Result<(), String> {
+        let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+        for take in &mut recording.takes {
+            if let What::Notes(id) = &mut take.of {
+                *id = Some(engine.record_midi(transport, recording.time.start)?);
+            }
+        }
+        Ok(())
+    }
+
+    /// **What `recording` took of notes thrown away.**
+    fn drop_notes(&mut self, recording: &Recording) {
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        for take in &recording.takes {
+            if let What::Notes(Some(id)) = take.of {
+                engine.drop_midi(id);
+            }
+        }
+    }
+
+    /// **The notes of `recording`, ended, put in their files** and read back:
+    /// what a track records is what its file says. A track on which nothing
+    /// was played makes no file and is told so.
+    fn write_notes(&mut self, recording: &mut Recording, ran: &mut Ran) {
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        recording.takes.retain_mut(|take| {
+            let What::Notes(id) = take.of else {
+                return true;
+            };
+            let sequence = id
+                .ok_or_else(|| "it never began".to_string())
+                .and_then(|id| engine.recorded_midi(id, &recording.tempo, recording.lead))
+                .and_then(|bytes| {
+                    let played = crate::notes::recorded::take_of(&bytes)?;
+                    if played.is_some() {
+                        clausters_core::platform::files::write(&take.path, &bytes)
+                            .map_err(|e| format!("{}: {e}", take.path))?;
+                    }
+                    Ok(played)
+                });
+            match sequence {
+                Ok(Some(sequence)) => take.of = What::Read(Box::new(sequence)),
+                Ok(None) => say(ran, format!("nothing was played on {}", take.name)),
+                Err(why) => say(ran, format!("{} was not recorded: {why}", take.name)),
+            }
+            matches!(take.of, What::Read(_))
+        });
     }
 
     fn start_recording(
@@ -219,10 +306,11 @@ impl Editing {
     ) -> Result<(), String> {
         let (takes, outs) = self.takes_out(member)?;
         let (range, cursor) = self.multitrack_view(member);
-        let (punch, counts) = match self.member(member) {
+        let (punch, counts, meters) = match self.member(member) {
             Some(Member::Multitrack(editor)) => {
                 let multitrack = editor.multitrack();
-                (multitrack.punch, Counts::of_multitrack(&multitrack))
+                let counts = Counts::of_multitrack(&multitrack);
+                (multitrack.punch, counts, multitrack.meter.clone())
             }
             _ => return Err("the member is not a multitrack".into()),
         };
@@ -238,43 +326,49 @@ impl Editing {
             .and_then(|t| engine.position(t));
         let mut recording = Recording {
             takes,
-            start: 0,
-            looping: None,
-            end: None,
+            time: Stretch::default(),
             within: None,
-            began: None,
             latency: 0,
-            idle: None,
+            lead: 0,
+            tempo: TempoMap::new(1.0),
             stage: Stage::Rolling,
+        };
+        // the files of notes are counted from the bar the recording starts in
+        let in_bar = |recording: &mut Recording| {
+            let beat = counts.map.beats_at(secs(recording.time.start));
+            let bar = counted::bar_start(&meters, beat);
+            let lead = secs(recording.time.start) - counts.map.secs_at(bar);
+            recording.lead = (lead.max(0.0) * tracks.rate).round() as u64;
+            recording.tempo = crate::notes::recorded::tempo_from(&counts.map, bar);
         };
         // where what is kept starts
         let kept;
         if let Some(here) = rolling {
-            let mut at = here + (AHEAD * tracks.rate) as u64;
-            let ahead = at - here;
-            let mut end = None;
-            match tracks.playback.pass() {
-                Some(Pass::Loop { from, to }) if here < to => {
-                    recording.looping = Some((from, to));
-                    if at >= to {
-                        at = from + (at - to) % (to - from);
-                    }
-                }
-                Some(Pass::Until { end: until, .. }) => end = until,
-                _ => {}
-            }
-            if recording.looping.is_none() && punched.is_some_and(|(_, to)| to <= at) {
+            let joined =
+                Stretch::joining(tracks.playback.pass(), here, engine.clock(), tracks.rate);
+            let at = joined.start;
+            if joined.looping.is_none() && punched.is_some_and(|(_, to)| to <= at) {
                 return Err(behind.into());
             }
-            recording.start = at;
-            recording.end = end.into_iter().chain(punched.map(|(_, to)| to)).min();
-            recording.began = Some((engine.clock() + ahead) as i64);
+            recording.time = joined;
+            let ends = recording.time.end.into_iter();
+            recording.time.end = ends.chain(punched.map(|(_, to)| to)).min();
             recording.within = punch;
             kept = punched.map_or(at, |(from, _)| from.max(at));
-            tracks
+            in_bar(&mut recording);
+            let written = tracks
                 .playback
-                .write(at, &outs, ids)
-                .map_err(|e| e.to_string())?;
+                .alloc_transport(ids)
+                .map_err(|e| e.to_string())
+                .and_then(|transport| self.record_notes(transport, &mut recording))
+                .and_then(|()| {
+                    let steps = tracks.playback.write(at, &outs, ids);
+                    steps.map_err(|e| e.to_string())
+                });
+            if let Err(why) = written {
+                self.drop_notes(&recording);
+                return Err(why);
+            }
         } else {
             let view = tracks.view(range, cursor);
             let (mut start, mut pass) = tracks.playback.space(looping, view);
@@ -288,10 +382,10 @@ impl Editing {
                     return Err(behind.into());
                 }
                 *end = end.iter().copied().chain(punched.map(|(_, to)| to)).min();
-                recording.end = *end;
+                recording.time.end = *end;
             }
             if let Pass::Loop { from, to } = pass {
-                recording.looping = Some((from, to));
+                recording.time.looping = Some((from, to));
             }
             kept = punched.map_or(start, |(from, _)| from.max(start));
             recording.within = punch;
@@ -299,17 +393,30 @@ impl Editing {
             if bars > 0 {
                 start = tracks.frame(counts.before(secs(kept), bars)).min(start);
                 // what is played before is in the file and not on the track
-                let first = recording.looping.map_or(kept, |(from, _)| from.min(kept));
+                let first = recording
+                    .time
+                    .looping
+                    .map_or(kept, |(from, _)| from.min(kept));
                 recording.within = recording
                     .within
                     .or_else(|| Some(Span::new(Second(secs(first)), Second(OPEN))));
             }
-            recording.start = start;
+            recording.time.start = start;
+            in_bar(&mut recording);
             let count = tracks.playback.metronome().count_in();
-            tracks
+            let written = tracks
                 .playback
-                .record(start, pass, count, &outs, ids)
-                .map_err(|e| e.to_string())?;
+                .alloc_transport(ids)
+                .map_err(|e| e.to_string())
+                .and_then(|transport| self.record_notes(transport, &mut recording))
+                .and_then(|()| {
+                    let steps = tracks.playback.record(start, pass, count, &outs, ids);
+                    steps.map_err(|e| e.to_string())
+                });
+            if let Err(why) = written {
+                self.drop_notes(&recording);
+                return Err(why);
+            }
         }
         let drawn = Drawn {
             tracks: recording.takes.iter().map(|t| t.track).collect(),
@@ -350,8 +457,8 @@ impl Editing {
         let Some(recording) = tracks.recording.as_mut().filter(|r| r.rolls()) else {
             return;
         };
-        let lasted = recording.lasted(clock);
-        if let Some(began) = recording.began.filter(|_| lasted > 0) {
+        let lasted = recording.time.lasted(clock);
+        if let Some(began) = recording.time.began.filter(|_| lasted > 0) {
             recording.latency = latency;
             recording.stage = Stage::Arriving {
                 lasted,
@@ -359,7 +466,9 @@ impl Editing {
             };
         } else {
             // called off before its first sample: no file was made
-            tracks.recording = None;
+            if let Some(recording) = tracks.recording.take() {
+                self.drop_notes(&recording);
+            }
             let _ = tracks.playback.end_takes(ids);
         }
         self.draw_recording(member, None, ran);
@@ -370,16 +479,11 @@ impl Editing {
         let Some(engine) = self.engine.as_ref() else {
             return;
         };
-        let transport = tracks.playback.transport().filter(|t| engine.rolling(*t));
+        let transport = tracks.playback.transport();
         let Some(recording) = tracks.recording.as_mut() else {
             return;
         };
-        if recording.began.is_some() {
-            return;
-        }
-        let at = transport.and_then(|t| engine.position(t));
-        if let Some(at) = at.filter(|at| *at > recording.start) {
-            recording.began = Some(engine.clock() as i64 - (at - recording.start) as i64);
+        if recording.time.seen(engine.as_ref(), transport) {
             tracks.playback.set_rolling(true);
         }
     }
@@ -399,7 +503,7 @@ impl Editing {
             .filter(|(_, tracks)| tracks.recording.is_some())
             .map(|(member, _)| *member)
             .collect();
-        let mut out = Vec::new();
+        let mut out = self.roll_recordings(ids);
         for member in members {
             let Some(mut tracks) = self.tracks.remove(&member) else {
                 continue;
@@ -435,23 +539,7 @@ impl Editing {
         };
         match &mut recording.stage {
             Stage::Rolling => {
-                let ended = match (recording.began, recording.end) {
-                    // its own end, with the transport stopped there or not
-                    (Some(_), Some(end)) if recording.looping.is_none() => {
-                        recording.lasted(clock) >= end - recording.start || !under_way
-                    }
-                    (Some(_), _) => !under_way,
-                    // between a count and the pass neither may be seen to roll
-                    (None, _) if !under_way => {
-                        let since = *recording.idle.get_or_insert(clock);
-                        clock > since + rate as u64
-                    }
-                    (None, _) => {
-                        recording.idle = None;
-                        false
-                    }
-                };
-                if ended {
+                if recording.time.over(clock, under_way, rate) {
                     self.recording_ended(member, tracks, ids, ran);
                 }
             }
@@ -464,6 +552,10 @@ impl Editing {
                         seen: Vec::new(),
                     };
                     let _ = tracks.playback.end_takes(ids);
+                    self.write_notes(recording, ran);
+                    if recording.takes.is_empty() {
+                        tracks.recording = None;
+                    }
                 }
             }
             // its node is still going, and with it the file's end
@@ -478,6 +570,7 @@ impl Editing {
                 let read: Vec<u64> = recording
                     .takes
                     .iter()
+                    .filter(|take| take.is_sound())
                     .map(|take| caller.header(&take.path).map_or(0, |h| h.frames))
                     .collect();
                 let whole = read == *seen && read.iter().all(|frames| *frames >= needed);
@@ -520,34 +613,41 @@ impl Editing {
             return;
         };
         let secs = |frames: u64| frames as f64 / tracks.rate;
-        let span = |(from, to): (u64, u64)| Span::new(Second(secs(from)), Second(secs(to)));
-        let passes = recording::passes(&Rolled {
-            from: secs(recording.start),
-            lasted: secs(lasted),
-            looping: recording.looping.map(span),
-            within: recording.within,
-            latency: secs(recording.latency),
-        });
+        let passes_of =
+            |latency: u64| (recording.time).passes(lasted, latency, recording.within, tracks.rate);
+        let kept = !passes_of(0).is_empty();
         let multitrack = editor.multitrack().clone();
         let mut taken = editor.known_sources();
         let (mut files, mut recorded) = (Vec::new(), Vec::new());
         for take in &recording.takes {
-            let mut info = None;
-            let read = sources::take(&take.path, &place, &mut |path| {
-                let header = caller.header(path)?;
-                info = Some(header.clone());
-                Ok(header)
-            });
-            let (file, measure) = match read {
-                Ok(read) => read,
-                Err(why) => {
-                    say(ran, format!("{} was not recorded: {why}", take.name));
-                    continue;
-                }
-            };
+            let (held, measure, duration, channels, latency) =
+                if let What::Read(sequence) = &take.of {
+                    let read = sequences::Read {
+                        path: take.path.clone(),
+                        sequence: (**sequence).clone(),
+                    };
+                    let held = Held::Sequence {
+                        sequence: sequence.clone(),
+                        read: Some(Box::new(read)),
+                    };
+                    let duration = secs(recording.lead + lasted);
+                    (held, None, duration, None, recording.lead)
+                } else {
+                    match sources::take(&take.path, &place, &mut |path| caller.header(path)) {
+                        Ok((file, measure)) => {
+                            let duration = file.frames as f64 / file.rate.max(1.0);
+                            let channels = Some(file.channels as usize);
+                            let late = recording.latency;
+                            (Held::Take(file), measure, duration, channels, late)
+                        }
+                        Err(why) => {
+                            say(ran, format!("{} was not recorded: {why}", take.name));
+                            continue;
+                        }
+                    }
+                };
             let source = clausters_document::multitrack::picture::fresh_source(&multitrack, &taken);
             taken.push(source);
-            let duration = file.frames as f64 / file.rate.max(1.0);
             files.push(File {
                 source,
                 placed: clausters_document::multitrack::import::Imported {
@@ -555,9 +655,9 @@ impl Editing {
                     duration,
                     length: Second(duration),
                     name: Some(take.name.clone()),
-                    channels: Some(file.channels as usize),
+                    channels,
                 },
-                held: Held::Take(file),
+                held,
                 makes: Vec::new(),
                 measure,
                 stamp: None,
@@ -568,7 +668,7 @@ impl Editing {
                     track: take.track,
                     source,
                     name: Some(take.name.clone()),
-                    passes: passes.clone(),
+                    passes: passes_of(latency),
                 });
             }
         }
@@ -577,11 +677,11 @@ impl Editing {
         }
         let importing = Importing {
             files,
-            at: secs(recording.start),
+            at: secs(recording.time.start),
             track: None,
             label: "record",
             tempo: None,
-            place: !recorded.is_empty() && !passes.is_empty(),
+            place: !recorded.is_empty() && kept,
             recorded,
         };
         let import = Command::Import(Box::new(importing));
@@ -599,23 +699,31 @@ impl Editing {
         }
     }
 
-    /// **The device's inputs a track is armed or monitored with, open**, or
-    /// said why not.
+    /// **The device's inputs a track of sound is armed or monitored with,
+    /// open**, or said why not.
     pub(super) fn wants_inputs(&mut self, member: MemberId, ran: &mut Ran) {
         let Some(Member::Multitrack(editor)) = self.member(member) else {
             return;
         };
-        let wanted = !editor.armed().is_empty()
-            || editor
-                .multitrack()
-                .tracks
-                .iter()
-                .any(|t| !t.monitor.is_off());
+        let wanted = editor.taking().any(|(_, notes)| !notes);
         if let Some(engine) = self.engine.as_mut().filter(|_| wanted)
             && let Err(why) = engine.open_input()
         {
             say(ran, why);
         }
+    }
+
+    /// **Whether anything takes what comes in at the MIDI input**: a track of
+    /// notes armed or monitored, or a roll armed. It is what the application's
+    /// front opens the input for.
+    #[must_use]
+    pub fn takes_midi(&self) -> bool {
+        self.tracks.values().any(|t| t.recording.is_some())
+            || self.seats.iter().any(|seat| match &seat.member {
+                Member::Multitrack(editor) => editor.taking().any(|(_, notes)| notes),
+                Member::Notes(editor) => editor.armed(),
+                _ => false,
+            })
     }
 
     /// **What is heard and metered of the inputs, as things now are**: an
@@ -624,41 +732,84 @@ impl Editing {
     /// where the track is.
     pub(super) fn hear(&mut self, member: MemberId, tracks: &mut Tracks, ids: &mut IdSpaces) {
         let (Some(engine), Some(Member::Multitrack(editor))) = (
-            self.engine.as_ref(),
+            self.engine.as_mut(),
             self.seats.get(member as usize).map(|s| &s.member),
         ) else {
             return;
         };
+        let taking: Vec<(NodeId, bool)> = editor.taking().collect();
         let open = engine.inputs();
-        if open == 0 {
-            return;
-        }
         let rolling = tracks.playback.under_way(&|t| engine.rolling(t));
         let recording = tracks.recording.as_ref().is_some_and(Recording::rolls);
         let armed = editor.armed();
         let multitrack = editor.multitrack();
-        let of_interest = |t: &&clausters_document::multitrack::Track| {
-            armed.contains(&t.id) || !t.monitor.is_off()
-        };
         let mut inputs = Vec::new();
-        if multitrack.tracks.iter().any(|t| of_interest(&t)) {
+        if !taking.is_empty() {
             let silenced = routing::silenced(&multitrack);
-            for track in multitrack.tracks.iter().filter(of_interest) {
-                let armed = armed.contains(&track.id);
+            for (id, notes) in taking {
+                let Some(track) = multitrack.track(id) else {
+                    continue;
+                };
+                let armed = armed.contains(&id);
                 let heard = track.monitor.heard(armed, rolling, recording);
-                if heard || (armed && (recording || !rolling)) {
-                    inputs.push(Input {
-                        track: track.id.0,
-                        inputs: recording::inputs_of(track, open),
-                        heard: heard && !track.muted && !silenced.contains(&track.id),
-                        gain: track.level,
-                        pan: track.pan,
-                    });
+                // notes that nobody hears have no level to show
+                if !heard && (notes || !armed || (rolling && !recording)) {
+                    continue;
                 }
+                let player = match notes.then(|| engine.midi_bus(ids)) {
+                    Some(None) => continue,
+                    Some(Some(bus)) => Some(player(track, &tracks.playback, bus)),
+                    None => None,
+                };
+                inputs.push(Input {
+                    track: id.0,
+                    inputs: match notes {
+                        true => Vec::new(),
+                        false => recording::inputs_of(track, open),
+                    },
+                    player,
+                    heard: heard && !track.muted && !silenced.contains(&id),
+                    gain: track.level,
+                    pan: track.pan,
+                });
             }
         }
-        drop(multitrack);
         // an id space run out leaves them unheard
         let _ = tracks.playback.hear(&inputs, ids);
+        // **a plugin that plays what comes in sounds as the track's own does**
+        let players = tracks.playback.players();
+        tracks.players.retain(|held| players.contains(held));
+        for (track, node) in players {
+            if tracks.players.contains(&(track, node)) {
+                continue;
+            }
+            let id = NodeId(track);
+            let own = tracks.playback.instrument_node(track);
+            let state = own
+                .and_then(|own| engine.plugin_state(own).ok())
+                .or_else(|| {
+                    let held = multitrack.track(id)?.instrument.as_ref()?.state.clone();
+                    serde_json::from_value::<Vec<u8>>(held?).ok()
+                });
+            // one no plugin has answered for yet is looked at again
+            if state.is_none_or(|state| engine.load_plugin_state(node, &state)) {
+                tracks.players.push((track, node));
+            }
+        }
+    }
+}
+
+/// **What plays the notes that come in for `track`**, from event bus `notes`:
+/// its instrument, or the default one.
+fn player<M: Medium>(track: &Track, playback: &MultitrackPlayback<M>, notes: i32) -> Player {
+    let held = track.instrument.as_ref();
+    let def = held.map_or("default", |held| &held.def).to_string();
+    let controls = held.map(|held| &held.values).into_iter().flatten();
+    Player {
+        one_node: held.is_some_and(|held| held.plugin.is_some()),
+        channels: playback.def_outputs(&def).unwrap_or(2),
+        controls: controls.map(|(k, v)| (k.clone(), *v as f32)).collect(),
+        def,
+        notes,
     }
 }

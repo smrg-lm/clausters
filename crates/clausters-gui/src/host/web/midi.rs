@@ -49,6 +49,14 @@ pub(super) struct Inputs {
     _on_state: Closure<dyn FnMut(JsValue)>,
 }
 
+/// The Unix second of `stamp`, a reading of the page's own clock in
+/// milliseconds.
+fn unix_at(stamp: f64) -> f64 {
+    let performance = web_sys::window().and_then(|window| window.performance());
+    let ago = performance.map_or(0.0, |p| (p.now() - stamp).max(0.0));
+    (js_sys::Date::now() - ago) / 1000.0
+}
+
 /// Every input `access` has now.
 fn inputs(access: &MidiAccess) -> impl Iterator<Item = MidiInput> {
     access
@@ -67,7 +75,8 @@ impl Inputs {
             let (Ok(bytes), Some(proxy)) = (e.data(), web_proxy()) else {
                 return;
             };
-            let _ = proxy.send_event(HostEvent::To(host, WebEvent::Midi(bytes)));
+            let came = unix_at(e.time_stamp());
+            let _ = proxy.send_event(HostEvent::To(host, WebEvent::Midi { bytes, came }));
         });
         let handler: js_sys::Function = on_message
             .as_ref()
@@ -135,12 +144,15 @@ async fn ask(host: HostId) {
 }
 
 impl WebApp {
-    /// Whether any canvas holds an element that reads live MIDI.
+    /// Whether any canvas holds an element that reads live MIDI, or an
+    /// application hears or records it.
     fn midi_wanted(&self) -> bool {
-        !self
-            .host
-            .midi_readers(self.canvases.keys().copied())
-            .is_empty()
+        #[cfg(feature = "apps")]
+        if self.host.applications_take_midi() {
+            return true;
+        }
+        let readers = self.host.midi_readers(self.canvases.keys().copied());
+        !readers.is_empty()
     }
 
     /// Brings the device in step with the trees: asked for when the first
@@ -185,8 +197,13 @@ impl WebApp {
 
     /// The bytes of one message, from an input or from the page: read into
     /// notes and delivered to every element that listens, reporting whatever
-    /// comes back the way a gesture's edit is reported.
-    pub(super) fn on_midi(&mut self, bytes: &[u8]) {
+    /// comes back the way a gesture's edit is reported; and handed, with the
+    /// Unix second it `came` at, to the applications that take it.
+    pub(super) fn on_midi(&mut self, bytes: &[u8], came: f64) {
+        #[cfg(feature = "apps")]
+        self.host.midi_to_applications(bytes, came);
+        #[cfg(not(feature = "apps"))]
+        let _ = came;
         self.midi.feed(bytes);
         let notes = self.midi.notes();
         let readers = self.host.midi_readers(self.canvases.keys().copied());
@@ -201,13 +218,17 @@ impl WebApp {
 impl GuiBridge {
     /// Feeds the bytes of one MIDI message to the host, as a device would
     /// deliver them: every element that reads live MIDI (a roll with
-    /// `midi_in`) takes the note.
+    /// `midi_in`) takes the note, and so does an application that hears or
+    /// records it.
     ///
     /// The host listens to the browser's own inputs by itself, so a page
     /// calls this only for MIDI that comes from somewhere else -- another
     /// program's output arriving over a socket, a keyboard drawn on the page.
     /// It is the page's form of routing into the desktop host's virtual port.
     pub fn midi(&self, bytes: &[u8]) {
-        self.send(WebEvent::Midi(bytes.to_vec()));
+        self.send(WebEvent::Midi {
+            bytes: bytes.to_vec(),
+            came: js_sys::Date::now() / 1000.0,
+        });
     }
 }

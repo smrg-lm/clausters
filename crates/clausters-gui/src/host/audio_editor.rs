@@ -60,6 +60,8 @@ pub(crate) struct AudioHost {
     /// Its other end, for the thread.
     out: Said,
     thread: Option<clausters_core::platform::threads::Spawned>,
+    /// Whether a window of its takes the MIDI input ([`FromApp::TakesMidi`]).
+    takes_midi: bool,
     windows: HashMap<i32, AudioWindow>,
     /// What the windows' meters and play cursors read: the engine's own,
     /// once it is open.
@@ -264,6 +266,7 @@ impl AudioHost {
             from_app,
             out,
             thread: None,
+            takes_midi: false,
             windows: HashMap::new(),
             source: None,
             next_structure: 0,
@@ -479,6 +482,34 @@ impl Host {
         if let Err(e) = audio.start() {
             audio.door.failed = Some(e);
             self.answer_engine_waiting();
+        }
+    }
+
+    /// **Whether an application of this host's hears or records the MIDI
+    /// input**, which the front holds open while one does.
+    #[must_use]
+    pub fn applications_take_midi(&self) -> bool {
+        self.audio.as_ref().is_some_and(|audio| audio.takes_midi)
+    }
+
+    /// **A message of the MIDI input, handed to the applications** where one
+    /// takes them: `bytes` as they came, at the Unix second `came`.
+    pub fn midi_to_applications(&mut self, bytes: &[u8], came: f64) {
+        if self.applications_take_midi() {
+            let bytes = bytes.to_vec();
+            // a thread that ended says so wherever its windows are asked
+            let _ = self.audio_host().ask(ToApp::Midi { bytes, came });
+        }
+    }
+
+    /// **What wakes this host's loop when an application it holds has said
+    /// something, or a device has**: for a thread of the front's to call.
+    pub fn app_waker(&self) -> impl Fn() + Send + 'static {
+        let slot = self.app_wake.clone();
+        move || {
+            if let Some(wake) = slot.get() {
+                wake();
+            }
         }
     }
 
@@ -1005,6 +1036,11 @@ impl Host {
                     let mut fx = Vec::new();
                     self.unsaved_said(work, &mut fx);
                     self.pending_effects.extend(fx);
+                }
+                FromApp::TakesMidi(takes) => {
+                    if let Some(audio) = self.audio.as_mut() {
+                        audio.takes_midi = takes;
+                    }
                 }
                 FromApp::Saved(saved) => {
                     let mut fx = Vec::new();

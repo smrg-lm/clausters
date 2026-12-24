@@ -15,6 +15,10 @@
 //! **An input is heard straight from the device's own buses**, at its track's
 //! level and pan and past its effects and the master: a stopped transport
 //! runs none of the track's nodes, and it is then that a level is set.
+//!
+//! **Notes are heard the same way**: a node of their own plays the event bus
+//! what comes in is written on ([`Player`]) into a bus of its own, which is
+//! then the track's input.
 
 use std::collections::BTreeMap;
 
@@ -42,13 +46,35 @@ pub struct TakeOut {
     pub path: String,
 }
 
+/// How many of the notes that come in one [`Player`] sounds at once.
+const VOICES: usize = 32;
+
+/// **What plays the notes that come in**, for a track of them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Player {
+    /// The def.
+    pub def: String,
+    /// Whether one node of it plays every note, as a hosted plugin's does;
+    /// otherwise each note is a voice of it.
+    pub one_node: bool,
+    /// How many channels it writes.
+    pub channels: usize,
+    /// The values its controls are given.
+    pub controls: BTreeMap<String, f32>,
+    /// The event bus it plays.
+    pub notes: i32,
+}
+
 /// **One track's input**, metered and perhaps heard.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Input {
     /// The track, by id.
     pub track: u64,
-    /// The inputs, counted from the device's first.
+    /// The inputs, counted from the device's first; none where `player` is
+    /// what it hears.
     pub inputs: Vec<usize>,
+    /// What plays its notes, for a track of notes.
+    pub player: Option<Player>,
     /// Whether it is heard.
     pub heard: bool,
     /// The track's gain.
@@ -70,15 +96,83 @@ pub struct Recorder {
     written: u64,
     /// The defs of the inputs that went out.
     sent: Vec<String>,
-    /// The inputs that stand: each track's def, and the ports it was given.
-    inputs: BTreeMap<u64, (String, Ports)>,
+    /// The inputs that stand, by their track.
+    inputs: BTreeMap<u64, Standing>,
     /// The inputs' group is there.
     grouped: bool,
+}
+
+/// **An input as it stands**: its def, the ports it was given, and what plays
+/// into it.
+#[derive(Clone, Debug, PartialEq)]
+struct Standing {
+    def: String,
+    ports: Ports,
+    player: Option<Player>,
+}
+
+impl Standing {
+    /// Whether `now` is these nodes, told other values.
+    fn stays(&self, now: &Standing) -> bool {
+        let made = |s: &Standing| {
+            let player = s.player.clone();
+            player.map(|p| (p.def, p.one_node, p.channels, p.notes))
+        };
+        self.def == now.def && made(self) == made(now)
+    }
 }
 
 /// The handle of track `track`'s input.
 fn input(track: u64) -> String {
     format!("{INPUTS}/{track}")
+}
+
+/// The handle of what plays the notes of track `track`'s input.
+fn player(track: u64) -> String {
+    format!("{INPUTS}/{track}/player")
+}
+
+/// The handle of the bus it plays them into.
+fn played(track: u64) -> String {
+    format!("{INPUTS}/{track}/played")
+}
+
+/// The ports [`Player`] `of` is made with, on track `track`'s bus.
+fn player_ports(track: u64, of: &Player) -> Ports {
+    let mut ports: Ports = (of.controls.iter())
+        .map(|(name, value)| (name.clone(), Port::from(*value)))
+        .collect();
+    let bus = played(track);
+    ports.insert("out".into(), Port::Bus { bus, offset: 0 });
+    ports.insert("notes".into(), Port::from(of.notes as f32));
+    ports
+}
+
+/// What makes the player and its bus, ahead of the input that reads them.
+fn make_player(track: u64, of: &Player) -> [Op; 2] {
+    let (handle, def, target) = (player(track), of.def.clone(), INPUTS.to_string());
+    let ports = player_ports(track, of);
+    let bus = Op::AudioBus {
+        handle: played(track),
+        channels: of.channels,
+    };
+    let node = if of.one_node {
+        Op::Synth {
+            handle,
+            def,
+            target,
+            ports,
+        }
+    } else {
+        Op::Voices {
+            handle,
+            def,
+            target,
+            voices: VOICES,
+            ports,
+        }
+    };
+    [bus, node]
 }
 
 fn freed(handle: &str) -> Op {
@@ -205,38 +299,62 @@ impl Recorder {
         outputs: usize,
         meter: &dyn Fn(u64) -> Option<(i32, usize)>,
     ) -> Result<Vec<Step>, IdError> {
-        let mut wanted: BTreeMap<u64, (String, Ports)> = BTreeMap::new();
+        let mut wanted: BTreeMap<u64, Standing> = BTreeMap::new();
         let mut ops = Vec::new();
-        for one in inputs.iter().filter(|one| !one.inputs.is_empty()) {
+        for one in inputs {
+            let channels = match &one.player {
+                Some(player) => player.channels,
+                None => one.inputs.len(),
+            };
+            if channels == 0 {
+                continue;
+            }
             let (level, meters) = meter(one.track).unwrap_or((0, 0));
-            let name = defs::input_name(one.inputs.len(), outputs, meters);
+            let name = defs::input_name(channels, outputs, meters);
             if !self.sent.contains(&name) {
                 ops.extend([
                     Op::Def {
                         family: "synth".into(),
-                        spec: defs::input_def(one.inputs.len(), outputs, meters),
+                        spec: defs::input_def(channels, outputs, meters),
                     },
                     Op::Barrier,
                 ]);
                 self.sent.push(name.clone());
             }
             let gain = if one.heard { one.gain } else { 0.0 };
-            let (left, right) = defs::levels(one.inputs.len(), outputs, gain, one.pan);
+            let (left, right) = defs::levels(channels, outputs, gain, one.pan);
             let mut ports = Ports::new();
-            for (k, input) in one.inputs.iter().enumerate() {
-                ports.insert(format!("in{k}"), Port::from((outputs + input) as f32));
+            for k in 0..channels {
+                let from = match &one.player {
+                    Some(_) => Port::Bus {
+                        bus: played(one.track),
+                        offset: k,
+                    },
+                    None => Port::from((outputs + one.inputs[k]) as f32),
+                };
+                ports.insert(format!("in{k}"), from);
             }
             ports.insert("amp0".into(), Port::from(left as f32));
             ports.insert("amp1".into(), Port::from(right as f32));
             ports.insert("level".into(), Port::from(level as f32));
-            wanted.insert(one.track, (name, ports));
+            let standing = Standing {
+                def: name,
+                ports,
+                player: one.player.clone(),
+            };
+            wanted.insert(one.track, standing);
         }
         if wanted == self.inputs {
             return Ok(Vec::new());
         }
-        for (track, (def, _)) in &self.inputs {
-            if wanted.get(track).is_none_or(|(now, _)| now != def) {
-                ops.push(freed(&input(*track)));
+        for (track, held) in &self.inputs {
+            if wanted.get(track).is_some_and(|now| held.stays(now)) {
+                continue;
+            }
+            ops.push(freed(&input(*track)));
+            if held.player.is_some() {
+                let handle = played(*track);
+                ops.extend([freed(&player(*track)), Op::FreeBus { handle }]);
             }
         }
         if !wanted.is_empty() && !self.grouped {
@@ -246,22 +364,31 @@ impl Recorder {
             });
             self.grouped = true;
         }
-        for (track, (def, ports)) in &wanted {
-            match self.inputs.get(track) {
-                Some((was, held)) if was == def => {
-                    if held != ports {
+        for (track, now) in &wanted {
+            match self.inputs.get(track).filter(|held| held.stays(now)) {
+                Some(held) => {
+                    if held.ports != now.ports {
                         ops.push(Op::Set {
                             handle: input(*track),
-                            ports: ports.clone(),
+                            ports: now.ports.clone(),
+                        });
+                    }
+                    if let Some(of) = now.player.as_ref().filter(|_| held.player != now.player) {
+                        ops.push(Op::Set {
+                            handle: player(*track),
+                            ports: player_ports(*track, of),
                         });
                     }
                 }
-                _ => ops.push(Op::Synth {
-                    handle: input(*track),
-                    def: def.clone(),
-                    target: INPUTS.into(),
-                    ports: ports.clone(),
-                }),
+                None => {
+                    ops.extend(now.player.iter().flat_map(|of| make_player(*track, of)));
+                    ops.push(Op::Synth {
+                        handle: input(*track),
+                        def: now.def.clone(),
+                        target: INPUTS.into(),
+                        ports: now.ports.clone(),
+                    });
+                }
             }
         }
         if wanted.is_empty() && self.grouped {
@@ -270,6 +397,15 @@ impl Recorder {
         }
         self.inputs = wanted;
         medium.apply(ops, ids)
+    }
+
+    /// **The nodes that play each track's notes as they come in**, in
+    /// `medium`, by track.
+    pub fn players<M: Medium>(&self, medium: &M) -> Vec<(u64, i32)> {
+        (self.inputs.iter())
+            .filter(|(_, held)| held.player.is_some())
+            .filter_map(|(track, _)| Some((*track, medium.node(&player(*track))?)))
+            .collect()
     }
 
     /// Frees all it made.

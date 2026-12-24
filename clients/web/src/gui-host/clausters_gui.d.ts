@@ -97,7 +97,8 @@ export class GuiBridge {
     /**
      * Feeds the bytes of one MIDI message to the host, as a device would
      * deliver them: every element that reads live MIDI (a roll with
-     * `midi_in`) takes the note.
+     * `midi_in`) takes the note, and so does an application that hears or
+     * records it.
      *
      * The host listens to the browser's own inputs by itself, so a page
      * calls this only for MIDI that comes from somewhere else -- another

@@ -170,6 +170,7 @@ impl OscServer {
             #[cfg(feature = "midi")]
             midi: None,
             recordings: Default::default(),
+            midi_bus: None,
             store: None,
             prune_dead_defs: false,
             restored: Default::default(),

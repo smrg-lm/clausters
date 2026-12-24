@@ -55,6 +55,7 @@ use clausters::osc::translate::{CmdTranslator, Control};
 use clausters::server::engine::{Cmd, EndMark, EngineHandle};
 #[cfg(feature = "synth")]
 use clausters::synthdef::SynthDefSpec;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::{IdError, IdShare, IdSpaces, ServerShape, Space};
 use clausters_editing::apply::{Handles, Medium, Step};
 use clausters_editing::instance::{Op, Place, Ports};
@@ -194,6 +195,10 @@ pub struct AppEngine {
     /// **Who opens its input**, where that takes somebody's leave
     /// ([`InputDoor`]).
     door: Option<Box<dyn InputDoor>>,
+    /// How many recordings of MIDI it has begun ([`Self::record_midi`]).
+    midi_recorded: i64,
+    /// [`Self::midi_bus`], once asked for.
+    midi_bus: Option<i32>,
     /// **What waits for a cue, or for a def**: the commands pushed after a
     /// transport's cue, held until the engine says the cue is over, so a play
     /// rolls once its readers hold the frames it starts on -- as a client waits
@@ -296,6 +301,8 @@ impl AppEngine {
             channels,
             inputs: 0,
             door: None,
+            midi_recorded: 0,
+            midi_bus: None,
             held: VecDeque::new(),
             unfound: HashMap::new(),
             rolling: HashMap::new(),
@@ -1125,6 +1132,65 @@ impl AppEngine {
         self.device_trip() + self.server.translator().late(self.channels) as u64
     }
 
+    /// **One message of a MIDI input its application holds**, which came at
+    /// the Unix instant `came`: kept by what is being recorded, played as a
+    /// client's bindings say, and written on [`Self::midi_bus`].
+    pub fn midi_in(&mut self, bytes: &[u8], came: f64) {
+        let sample = self.server.sample_of(came, unix_now());
+        self.server.midi_in(bytes, sample);
+    }
+
+    /// **The event bus what comes in at the MIDI input is written on**, for
+    /// whatever reads it to play: taken from `ids` the first time it is asked
+    /// for. `None` where there is none left.
+    pub fn midi_bus(&mut self, ids: &mut IdSpaces) -> Option<i32> {
+        if self.midi_bus.is_none() {
+            let bus = ids.alloc(Space::EventBuses, 1).ok()?;
+            self.server.hear_midi(u32::try_from(bus).ok());
+            self.midi_bus = Some(bus as i32);
+        }
+        self.midi_bus
+    }
+
+    /// **Records the MIDI that comes in** while transport `transport` rolls,
+    /// from the first time it is at position `at`, and answers the
+    /// recording's number.
+    ///
+    /// # Errors
+    /// What the server refuses.
+    pub fn record_midi(&mut self, transport: usize, at: u64) -> Result<i64, String> {
+        self.midi_recorded += 1;
+        // past the ids a client gives
+        let id = i64::from(i32::MAX) + self.midi_recorded;
+        self.server.record_midi(id, transport, Some(at))?;
+        Ok(id)
+    }
+
+    /// **Recording `id` ended, as a Standard MIDI File**, each message as
+    /// much earlier than it came as what plays is heard late, its beats
+    /// counted by `tempo` from the file's start, `lead` samples before the
+    /// recording's.
+    ///
+    /// # Errors
+    /// No such recording.
+    pub fn recorded_midi(
+        &mut self,
+        id: i64,
+        tempo: &TempoMap,
+        lead: u64,
+    ) -> Result<Vec<u8>, String> {
+        let handle = self.server.handle();
+        let heard = handle.latency().output(handle.device_epoch().get());
+        let late = (heard.unwrap_or(0.0) * f64::from(self.sample_rate)).round() as u64
+            + self.server.translator().late(self.channels) as u64;
+        (self.server).recorded_midi(id, Some(tempo.clone()), late, lead)
+    }
+
+    /// Recording `id` thrown away, if it is there.
+    pub fn drop_midi(&mut self, id: i64) {
+        let _ = self.server.drop_midi(id);
+    }
+
     /// The part of [`Self::round_trip`] that is the device's.
     fn device_trip(&self) -> u64 {
         let handle = self.server.handle();
@@ -1585,6 +1651,25 @@ impl EngineMedium {
                         .collect();
                     t.new_synth(&def, node, AddAction::Tail, group, &controls, cmds)
                         .map(|_| ())
+                }
+            },
+            Op::Voices {
+                handle,
+                def,
+                target,
+                voices,
+                ports,
+            } => match self.node(&target) {
+                None => Ok(()),
+                Some(group) => {
+                    use clausters_core::wire::osc::{OscMessage, OscType};
+                    let node = self.handles.new_node(handle, ids)?;
+                    let mut args = clausters_editing::apply::voices_args(def, node, group, voices);
+                    for (name, value) in self.ports(&ports) {
+                        args.extend([OscType::String(name), OscType::Float(value)]);
+                    }
+                    let addr = "/voices_new".into();
+                    t.translate(&OscMessage { addr, args }, cmds)
                 }
             },
             Op::Buffer { handle, samples } => {

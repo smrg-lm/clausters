@@ -864,6 +864,15 @@ pub mod live {
     use midir::os::unix::VirtualInput;
     use midir::{MidiInput, MidiInputConnection};
     use std::sync::mpsc::{Receiver, channel};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// **One message a port took**, as raw bytes, and the Unix second it came
+    /// at.
+    #[derive(Clone, Debug, PartialEq)]
+    pub struct Arrived {
+        pub at: f64,
+        pub bytes: Vec<u8>,
+    }
 
     /// Opaque live input handle. `midir` runs the input callback on its own
     /// thread; it pushes each raw message into an `mpsc` channel the caller
@@ -871,15 +880,17 @@ pub mod live {
     /// flat-data contract) and the host language keeps control of its threads.
     /// Dropping the handle closes the virtual port and stops the input thread.
     pub struct Input {
-        events: Receiver<Vec<u8>>,
+        events: Receiver<Arrived>,
         _conn: MidiInputConnection<()>,
     }
 
     impl Input {
         /// Opens a virtual MIDI input port named `name` -- the safe Rust face
         /// of [`clausters_midi_input_open`], for in-process consumers (the GUI
-        /// host's live note painting). Dropping the handle closes the port.
-        pub fn open(name: &str) -> Option<Input> {
+        /// host's live note painting). `woken` is called on the port's thread
+        /// after each message is queued, for a consumer that sleeps meanwhile.
+        /// Dropping the handle closes the port.
+        pub fn open(name: &str, woken: impl Fn() + Send + 'static) -> Option<Input> {
             let input = MidiInput::new("clausters").ok()?;
             let (tx, events) = channel();
             let conn = input
@@ -888,7 +899,11 @@ pub mod live {
                     move |_timestamp, msg, _| {
                         // Forward every raw message verbatim; the consumer
                         // decodes/filters.
-                        let _ = tx.send(msg.to_vec());
+                        let at = (SystemTime::now().duration_since(UNIX_EPOCH))
+                            .map_or(0.0, |since| since.as_secs_f64());
+                        let bytes = msg.to_vec();
+                        let _ = tx.send(Arrived { at, bytes });
+                        woken();
                     },
                     (),
                 )
@@ -899,9 +914,9 @@ pub mod live {
             })
         }
 
-        /// The next pending raw message, if any (non-blocking; drain in a loop
+        /// The next pending message, if any (non-blocking; drain in a loop
         /// until `None`).
-        pub fn poll(&self) -> Option<Vec<u8>> {
+        pub fn poll(&self) -> Option<Arrived> {
             self.events.try_recv().ok()
         }
     }
@@ -926,7 +941,7 @@ pub mod live {
         let Ok(name) = std::str::from_utf8(bytes) else {
             return std::ptr::null_mut();
         };
-        match Input::open(name) {
+        match Input::open(name, || {}) {
             Some(input) => Box::into_raw(Box::new(input)),
             None => std::ptr::null_mut(),
         }
@@ -953,7 +968,7 @@ pub mod live {
         }
         // SAFETY: per the contract.
         let input = unsafe { &*handle };
-        let Ok(msg) = input.events.try_recv() else {
+        let Ok(Arrived { bytes: msg, .. }) = input.events.try_recv() else {
             return 0;
         };
         if msg.len() > cap {

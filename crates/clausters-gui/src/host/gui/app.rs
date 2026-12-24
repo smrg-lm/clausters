@@ -853,23 +853,27 @@ impl App {
         // Live MIDI input: while any open window holds an element that
         // declared it reads MIDI, the virtual input port is held open and
         // drained at the frame cadence (the last such element closing drops
-        // the port).
+        // the port). An application that hears or records it holds it open
+        // too, and is handed each message as it comes, which wakes the loop.
         #[cfg(feature = "midi")]
         {
             let readers = self.host.midi_readers(self.windows.keys().copied());
-            if readers.is_empty() {
+            if readers.is_empty() && !self.host.applications_take_midi() {
                 self.midi_in = None;
             } else {
                 if self.midi_in.is_none() {
-                    self.midi_in = clausters_midi::live::Input::open("clausters-gui");
+                    self.midi_in =
+                        clausters_midi::live::Input::open("clausters-gui", self.host.app_waker());
                     if self.midi_in.is_none() && !self.midi_warned {
                         tracing::warn!("could not open the virtual MIDI input port");
                         self.midi_warned = true;
                     }
                 }
                 self.drain_midi(&readers);
-                let t = now + FRAME;
-                next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
+                if !readers.is_empty() {
+                    let t = now + FRAME;
+                    next_wake = Some(next_wake.map_or(t, |w| w.min(t)));
+                }
             }
         }
 

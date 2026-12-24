@@ -225,6 +225,35 @@
         await editor.arm(voice, false);
         log(`recorded: ${lasted.toFixed(2)} s of the microphone, one step of the history`);
 
+        // **A track of notes records what is played**, handed to the host by
+        // the page's own door for MIDI: a box of notes over a file of its own.
+        const keys = multitrack.tracks.add("keys");
+        keys.instrument = "default";
+        await editor.arm(keys);
+        await editor.record();
+        await until(async () => editor.recording(), "no recording of notes began");
+        const { bridge } = host.instanceOf;
+        for (const key of [60, 64]) {
+          await sleep(300);
+          bridge.midi(new Uint8Array([0x90, key, 40]));
+          await sleep(200);
+          bridge.midi(new Uint8Array([0x80, key, 0]));
+        }
+        await sleep(100);
+        await editor.record();
+        await editor.transport.stop(0.0);
+        const boxes = () => [...keys.activeTakeLane.regions];
+        await until(async () => { await editor.output(); return boxes().length > 0; },
+          "the notes never landed on their track");
+        const midi = await opfs.readFile("out/sequences/keys.mid");
+        const struck = midi.filter((byte, i) => byte === 0x90 && midi[i + 2] === 40).length;
+        if (struck !== 2 || boxes()[0].position !== 0) {
+          throw new Error(`${struck} notes recorded, in a box at ${boxes()[0].position}`);
+        }
+        await editor.undo();
+        if (boxes().length !== 0) throw new Error("one undo does not take the notes back");
+        log("recorded: two notes played, a box over a file of their own");
+
         // **The close hands the multitrack back**, as the window left it.
         await editor.close();
         if (!editor.closed) throw new Error("the window stayed open");
@@ -238,7 +267,7 @@
         verdict("PASS: the multitrack editor opened a multitrack from the page's storage, looped " +
           "across the seams of three files with no frame missing on an engine of its own, " +
           "took a change the page made into its history, placed a file dragged in on its track, " +
-          "recorded the microphone on an armed one, " +
+          "recorded the microphone on an armed one and notes on another, " +
           "and handed the multitrack back " +
           "as it left it");
       } catch (error) {

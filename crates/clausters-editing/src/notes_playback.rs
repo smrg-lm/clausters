@@ -62,6 +62,7 @@ use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::pass::{self, Held, Pass, Passes, View, samples};
 use crate::playback::End;
+use crate::recorder::{Input, Player, Recorder};
 
 const EDITOR: &str = "notes";
 const GOVERNED: &str = "notes/transport";
@@ -396,7 +397,7 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLa
 }
 
 /// Which second each beat of `sequence` is: its own map, or a beat a second.
-pub(crate) fn map(sequence: &EventSequence) -> TempoMap {
+pub fn map(sequence: &EventSequence) -> TempoMap {
     sequence
         .tempo_map
         .clone()
@@ -434,6 +435,8 @@ pub struct NotesPlayback<M: Medium = Applier> {
     curves: NoteCurves,
     /// Its metronome.
     metronome: Metronome,
+    /// What lets a player hear what comes in.
+    recorder: Recorder,
 }
 
 impl NotesPlayback {
@@ -468,6 +471,7 @@ impl<M: Medium> NotesPlayback<M> {
             length: None,
             curves: NoteCurves::new(CURVES),
             metronome: Metronome::default(),
+            recorder: Recorder::default(),
         }
     }
 
@@ -731,16 +735,94 @@ impl<M: Medium> NotesPlayback<M> {
         rate: f64,
         ids: &mut IdSpaces,
     ) -> Result<Vec<Step>, IdError> {
-        let mut steps = self.structure(ids)?;
-        steps.extend(self.lane_set(sequence, rate, true, ids)?);
-        steps.extend(self.clicks(sequence, map(sequence).secs_at(from), rate, ids)?);
+        self.set_view(sequence, from, range, rate);
+        let end = self.end_of(sequence, rate, looping);
+        let (start, pass) = pass::space(looping, self.view.selection, self.view.cursor, end);
+        self.roll(sequence, start, pass, rate, ids)
+    }
+
+    /// **Where a recording from beat `from` starts, and its pass**: what
+    /// [`Self::play_pass`] would play, but on past the notes where neither a
+    /// range nor a loop ends it.
+    pub fn space(
+        &mut self,
+        sequence: &EventSequence,
+        from: f64,
+        range: Option<(f64, f64)>,
+        looping: bool,
+        rate: f64,
+    ) -> (u64, Pass) {
+        self.set_view(sequence, from, range, rate);
+        let end = self.end_of(sequence, rate, looping).filter(|_| looping);
+        pass::space(looping, self.view.selection, self.view.cursor, end)
+    }
+
+    fn set_view(
+        &mut self,
+        sequence: &EventSequence,
+        from: f64,
+        range: Option<(f64, f64)>,
+        rate: f64,
+    ) {
         let at = |beat| Self::frame(sequence, beat, rate);
         self.view = View {
             selection: range.map(|(a, b)| (at(a), at(b.max(a)))),
             cursor: at(from),
         };
-        let end = self.end_of(sequence, rate, looping);
-        let (start, pass) = pass::space(looping, self.view.selection, self.view.cursor, end);
+    }
+
+    /// The pass in progress.
+    pub fn pass(&self) -> Option<Pass> {
+        self.pass
+    }
+
+    /// **What comes in at the MIDI input heard through `player`**, whatever the
+    /// transport does, or through nothing ([`Recorder::hear`]).
+    pub fn hear(
+        &mut self,
+        player: Option<Player>,
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let mut steps = match player {
+            Some(_) => self.structure(ids)?,
+            None => Vec::new(),
+        };
+        let inputs: Vec<Input> = player
+            .map(|player| Input {
+                track: 0,
+                inputs: Vec::new(),
+                player: Some(player),
+                heard: true,
+                gain: 1.0,
+                pan: 0.0,
+            })
+            .into_iter()
+            .collect();
+        let outputs = self.metronome.outputs();
+        let none = |_| None;
+        steps.extend((self.recorder).hear(
+            &mut self.applier,
+            ids,
+            EDITOR,
+            &inputs,
+            outputs,
+            &none,
+        )?);
+        Ok(steps)
+    }
+
+    /// Plays `pass` of `sequence` from sample `start`: its lane first.
+    pub fn roll(
+        &mut self,
+        sequence: &EventSequence,
+        start: u64,
+        pass: Pass,
+        rate: f64,
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let mut steps = self.structure(ids)?;
+        steps.extend(self.lane_set(sequence, rate, true, ids)?);
+        steps.extend(self.clicks(sequence, start as f64 / rate, rate, ids)?);
         self.pass = Some(pass);
         let ops = self
             .passes
@@ -872,6 +954,7 @@ impl<M: Medium> NotesPlayback<M> {
         if let Some(lane) = self.lane.take() {
             steps.extend(self.pause());
             steps.extend(self.metronome.clear(&mut self.applier, ids)?);
+            steps.extend(self.recorder.clear(&mut self.applier, ids)?);
             steps.extend(self.plain(vec![Op::LaneFree { lane }]));
             steps.extend(self.command("/transport_loop", vec![]));
             steps.extend(self.command("/transport_end", vec![]));

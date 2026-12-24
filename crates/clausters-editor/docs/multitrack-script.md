@@ -407,11 +407,12 @@ console.log(await editor.output());     // each track's level
 ## Recording
 
 An armed track records the device inputs it names, into the `audio` folder
-beside the multitrack's file, which has to be saved first:
+beside the multitrack's file, which has to be saved first; a track of notes
+records what is played at the MIDI input, into the `sequences` folder:
 
 ```python
 editor.record_inputs(voice, [0])        # counted from zero
-editor.arm(voice)                       # opens the device's input
+editor.arm(voice)                       # opens the input
 editor.monitor(voice, "auto")           # heard while it plays nothing
 editor.count_in(1)                      # a bar counted before
 editor.punch(4.0, 8.0)                  # kept from 4 to 8 seconds

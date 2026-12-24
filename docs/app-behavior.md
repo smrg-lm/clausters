@@ -1421,12 +1421,21 @@ code that keeps it lives.
   sample is rewritten. A take already on the track stays in its lane; each pass
   of a loop is a lane of its own, and the last is played. A punch cuts the
   regions, never the files.
+- **What is played lands where it was heard.** A note recorded from a MIDI
+  input is placed by the instant its port took it, not by when a thread read
+  it, and a take of notes is laid out as a file of sound is: on a track, a box
+  of its own file; in a roll, notes beside the ones it has, one edit of the
+  sequence, with nothing written on the disk until it is saved.
+- **A roll's recording ends before its document is left**: a save, a new file,
+  an open or a close takes in what was played first, so none of it is lost
+  without being asked about.
 - **What is armed is the window's; how a track is monitored and whether it is
   record safe are the track's.** Arming writes no history and no file, so a
   document opened again records on nothing until a hand says so.
 - **The device's input is opened by the first track armed or monitored**, never
   by opening a window: a desktop shows that a program listens, and a browser
-  asks the person. A recording that cannot be made says why and nothing rolls.
+  asks the person. The MIDI input is held the same way, by a track of notes or
+  a roll armed or heard. A recording that cannot be made says why and nothing rolls.
 - **An armed track's meter shows its input** while the track does not play what
   it holds, its strip stopped or silent.
 - **The loop switch is each window's.** A key or a tool flips it from where

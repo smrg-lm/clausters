@@ -27,7 +27,11 @@ pub(super) struct Roll {
     pub(super) rate: f64,
     /// The position cursor, a beat of the sequence: where a play starts and
     /// a stop goes back to.
-    cursor: f64,
+    pub(super) cursor: f64,
+    /// The recording under way.
+    pub(super) recording: Option<super::roll_recording::Recording>,
+    /// The def that plays what comes in, and how many channels it writes.
+    pub(super) player: Option<(String, usize)>,
 }
 
 impl Roll {
@@ -43,6 +47,8 @@ impl Roll {
             rate: engine.rate(),
             playback,
             cursor: 0.0,
+            recording: None,
+            player: None,
         })
     }
 }
@@ -94,6 +100,7 @@ impl Editing {
         };
         let mut ran = Ran::default();
         let open = self.roll_run(member, &mut roll, action, ids, &mut ran);
+        self.hear_roll(member, &mut roll, ids);
         // **a display panel whose lanes moved is drawn again**, whatever
         // moved them: a switch is a widget, which no correction adds
         let stale = matches!(self.member(member), Some(Member::Notes(e)) if e.panel_stale());
@@ -103,6 +110,7 @@ impl Editing {
         if open {
             self.rolls.insert(member, roll);
         } else {
+            self.drop_roll_recording(&mut roll);
             let _ = roll.playback.close(ids);
             self.unwindowed.insert(member);
         }
@@ -126,6 +134,18 @@ impl Editing {
                 };
                 if let Some(Member::Notes(editor)) = self.member_mut(member) {
                     editor.stand(roll.cursor);
+                }
+                // what is being recorded is part of what is saved, or asked
+                // about before it is left
+                if event
+                    .args
+                    .get(3)
+                    .and_then(Value::as_str)
+                    .is_some_and(|tag| {
+                        crate::notes::editor::FILE_VERBS.contains(&tag) || tag == "close"
+                    })
+                {
+                    self.roll_recorded(member, roll, ids, ran);
                 }
                 let Some(turned) = self.event(member, &event) else {
                     ran.end = Some(Ok(json!(false)));
@@ -211,6 +231,7 @@ impl Editing {
                         transport: outcome.transport,
                     },
                     ids,
+                    ran,
                 );
                 ran.end = Some(Ok(json!(outcome.changed)));
                 true
@@ -228,6 +249,7 @@ impl Editing {
             // **the roll's file**, as a script asks it: a save answered once
             // it is confirmed, a change of document at once
             "save" => {
+                self.roll_recorded(member, roll, ids, ran);
                 let path = action["path"].as_str().map(str::to_string);
                 if let Err(message) = self.file_save::<NotesEditor>(member, path, None, ran) {
                     ran.end = Some(Err(Raised {
@@ -239,6 +261,7 @@ impl Editing {
             }
             "new_file" | "close_file" | "open_file" => {
                 use crate::closing::FileChange;
+                self.roll_recorded(member, roll, ids, ran);
                 let change = match action["verb"].as_str().unwrap_or_default() {
                     "new_file" => FileChange::New,
                     "close_file" => FileChange::Close,
@@ -302,6 +325,10 @@ impl Editing {
     ) -> Option<Result<Value, String>> {
         let rate = roll.rate;
         roll.playback.set_length(self.roll_length(member));
+        // **any move of the transport ends a recording**, before it moves
+        if matches!(verb, "play" | "pause" | "stop" | "locate" | "loop" | "end") {
+            self.roll_recorded(member, roll, ids, ran);
+        }
         Some(match verb {
             "playing" => {
                 self.roll_rolling(roll);
@@ -504,7 +531,7 @@ impl Editing {
     /// **What a script did to `shared` through member `member`'s window, told
     /// and heard**: every window over it what moved, this one as the others,
     /// and everything that plays it.
-    fn handle_told(
+    pub(super) fn handle_told(
         &mut self,
         member: MemberId,
         roll: &mut Roll,
@@ -553,12 +580,13 @@ impl Editing {
     /// **What a turn asked of the pass**, a roll's or a page's alike: the
     /// cursor placed, a play or a stop, the loop switch, a transport button.
     fn roll_pass(
-        &self,
+        &mut self,
         member: MemberId,
         roll: &mut Roll,
         locate: Option<f64>,
         asked: PassAsked<'_>,
         ids: &mut IdSpaces,
+        ran: &mut Ran,
     ) {
         let PassAsked {
             play,
@@ -587,6 +615,15 @@ impl Editing {
                 let _ = roll.playback.turn_metronome(sequence, rate, ids);
             });
             return;
+        }
+        if transport == Some(crate::transport::Asked::Record) {
+            let (range, looping) = pass(play.unwrap_or(&Value::Null));
+            self.roll_record_asked(member, roll, (range, looping), ids, ran);
+            return;
+        }
+        // **any move of the transport ends a recording**, before it moves
+        if locate.is_some() || play.is_some() || relooped.is_some() {
+            self.roll_recorded(member, roll, ids, ran);
         }
         if locate.is_some() || play.is_some() {
             // whether it rolls is the engine's: a pass may have ended on its
@@ -817,6 +854,7 @@ impl Editing {
     /// its sequence ([`Editing::open_notes`]).
     pub(crate) fn forget_roll(&mut self, member: MemberId, ids: &mut IdSpaces) {
         if let Some(mut roll) = self.rolls.remove(&member) {
+            self.drop_roll_recording(&mut roll);
             let _ = roll.playback.close(ids);
         }
         if matches!(self.member(member), Some(Member::Notes(_))) {
@@ -1073,6 +1111,7 @@ impl Editing {
                 transport: outcome.transport,
             },
             ids,
+            ran,
         );
         ran.end = Some(Ok(json!({
             "changed": outcome.changed,

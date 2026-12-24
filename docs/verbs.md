@@ -130,7 +130,7 @@ The verdict is one of three:
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
 | `multitrack` | `metronome` | `MultitrackEditor.metronome` | `MultitrackEditor.metronome` | **api** |
-| `multitrack` | `record` | `MultitrackEditor.record`, `MultitrackEditor.recording` | `MultitrackEditor.record`, `MultitrackEditor.recording` | **api** — on the tracks armed, and the same verb ends it; `recording` reads whether one is being written |
+| `multitrack` | `record` | `MultitrackEditor.record`, `MultitrackEditor.recording` | `MultitrackEditor.record`, `MultitrackEditor.recording` | **api** — on the tracks armed, sound or notes, and the same verb ends it; `recording` reads whether one is being written |
 | `multitrack` | `count_in` | `MultitrackEditor.count_in` | `MultitrackEditor.countIn` | **api** — `count_in(bars)`, on or off with none given |
 | `multitrack` | `pre_roll` | `MultitrackEditor.pre_roll` | `MultitrackEditor.preRoll` | **api** — `pre_roll(bars)`, on or off with none given |
 | `multitrack` | `punch` | `MultitrackEditor.punch` | `MultitrackEditor.punch` | **api** — `punch(start, end)` in seconds, over the selection with neither; on the structure, `Multitrack.punch` |
@@ -323,6 +323,8 @@ The verdict is one of three:
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |
 | `notes` | `metronome` | `NotesEditor.metronome` | `NotesEditor.metronome` | **api** |
+| `notes` | `record` | `NotesEditor.record`, `NotesEditor.recording` | `NotesEditor.record`, `NotesEditor.recording` | **api** — what is played at the MIDI input, and the same verb ends it; `recording` reads whether one is being written |
+| `notes` | `arm` | `NotesEditor.arm`, `NotesEditor.armed` | `NotesEditor.arm`, `NotesEditor.armed` | **api** — `arm(on=)`, the other state with none given; the window's state, no edit; `armed` reads it |
 | `notes` | `settings_default` | — | — | **n/a** — the display settings made what a new roll starts with, a choice of the reader's for every window; a client sets the same with `GuiHost.set_preferences` (`setPreferences`), and `verb("settings_default")` makes it |
 | `notes` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `notes` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |

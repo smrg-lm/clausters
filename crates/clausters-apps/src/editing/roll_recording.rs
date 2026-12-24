@@ -1,0 +1,243 @@
+//! **What is played at the MIDI input, recorded into a roll**: the sequence
+//! plays from the position cursor while the engine keeps what comes in
+//! ([`super::held::HeldEngine::record_midi`]), and when the pass ends, by
+//! itself or because a hand moved it, the notes go into the sequence where
+//! they were heard ([`crate::notes::recorded::laid`]), one entry of its
+//! history, in every window that shows it.
+//!
+//! **Nothing is written on the disk**: the notes are the sequence's, and are
+//! saved with it.
+
+use clausters_core::timing::tempomap::TempoMap;
+use clausters_core::wire::ids::IdSpaces;
+use clausters_editing::recorder::Player;
+use serde_json::json;
+
+use super::roll_runs::{Roll, effect};
+use super::stretch::Stretch;
+use super::{Editing, Member, MemberId, Ran};
+use crate::turn::{Leg, Record};
+
+/// The beats a second its file is counted in: only its seconds are read.
+const TEMPO: f64 = 2.0;
+
+/// **A roll's recording**: the engine's number for it, and when it goes on.
+#[derive(Clone, Debug)]
+pub(super) struct Recording {
+    id: i64,
+    time: Stretch,
+}
+
+fn say(ran: &mut Ran, reason: impl Into<String>) {
+    ran.effects
+        .push(effect("say", json!({ "reason": reason.into() })));
+}
+
+impl Editing {
+    /// **The record tool of a roll**: a recording begun from where it stands,
+    /// or the one under way ended with the transport left rolling.
+    pub(super) fn roll_record_asked(
+        &mut self,
+        member: MemberId,
+        roll: &mut Roll,
+        pass: (Option<(f64, f64)>, bool),
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        if roll.recording.is_some() {
+            self.roll_recorded(member, roll, ids, ran);
+        } else if let Err(why) = self.start_roll_recording(member, roll, pass, ids) {
+            say(ran, why);
+        } else {
+            self.draw_roll_recording(member, true, ran);
+        }
+    }
+
+    fn start_roll_recording(
+        &mut self,
+        member: MemberId,
+        roll: &mut Roll,
+        (range, looping): (Option<(f64, f64)>, bool),
+        ids: &mut IdSpaces,
+    ) -> Result<(), String> {
+        let Some(Member::Notes(editor)) = self.member_mut(member) else {
+            return Err("a page is not recorded into".into());
+        };
+        // heard as it is played
+        editor.arm(true)?;
+        let transport = roll
+            .playback
+            .alloc_transport(ids)
+            .map_err(|e| e.to_string())?;
+        let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+        let (rate, cursor) = (roll.rate, roll.cursor);
+        if engine.rolling(transport)
+            && let Some(here) = engine.position(transport)
+        {
+            let time = Stretch::joining(roll.playback.pass(), here, engine.clock(), rate);
+            let id = engine.record_midi(transport, time.start)?;
+            roll.recording = Some(Recording { id, time });
+            return Ok(());
+        }
+        let shared = self
+            .shown_sequence(member)
+            .ok_or("this window shows no sequence")?;
+        let sequence = shared.lock().unwrap_or_else(|e| e.into_inner());
+        let (start, pass) = (roll.playback).space(&sequence, cursor, range, looping, rate);
+        let time = Stretch::of(start, pass);
+        let engine = self.engine.as_mut().ok_or("the window has no engine")?;
+        let id = engine.record_midi(transport, start)?;
+        if let Err(why) = roll.playback.roll(&sequence, start, pass, rate, ids) {
+            engine.drop_midi(id);
+            return Err(why.to_string());
+        }
+        roll.recording = Some(Recording { id, time });
+        Ok(())
+    }
+
+    /// **The recording of `roll` ended, if there is one**, before its transport
+    /// moves: what was played goes into the sequence.
+    pub(super) fn roll_recorded(
+        &mut self,
+        member: MemberId,
+        roll: &mut Roll,
+        ids: &mut IdSpaces,
+        ran: &mut Ran,
+    ) {
+        let Some(Recording { id, mut time }) = roll.recording.take() else {
+            return;
+        };
+        self.draw_roll_recording(member, false, ran);
+        let (Some(shared), Some(engine)) = (self.shown_sequence(member), self.engine.as_mut())
+        else {
+            return;
+        };
+        time.seen(engine.as_ref(), roll.playback.transport());
+        let lasted = time.lasted(engine.clock());
+        let played = engine
+            .recorded_midi(id, &TempoMap::new(TEMPO), 0)
+            .and_then(|bytes| crate::notes::recorded::take_of(&bytes));
+        let take = match played {
+            Ok(Some(take)) if lasted > 0 => take,
+            Ok(_) => return say(ran, "nothing was played"),
+            Err(why) => return say(ran, format!("nothing was recorded: {why}")),
+        };
+        let passes = time.passes(lasted, 0, None, roll.rate);
+        let change = {
+            let mut sequence = shared.lock().unwrap_or_else(|e| e.into_inner());
+            let laid = crate::notes::recorded::laid(&sequence, &take, &passes);
+            let sequence_now = Box::new(laid);
+            sequence.edit(clausters_document::events::EventsIntent::Restore {
+                sequence: sequence_now,
+            })
+        };
+        match change {
+            Ok(change) if change.applied => {
+                let leg = Leg {
+                    forward: json!({"edit": change.forward}),
+                    backward: json!(change.backward),
+                    ..Leg::default()
+                };
+                let record = Record {
+                    label: "record".into(),
+                    legs: vec![leg],
+                };
+                if !self.record(member, &record, false) {
+                    self.moved();
+                }
+                self.handle_told(member, roll, &shared, ids, ran);
+            }
+            Ok(_) => say(ran, "nothing was played"),
+            Err(why) => say(ran, format!("nothing was recorded: {why}")),
+        }
+    }
+
+    /// The recording of `roll` thrown away, with its window.
+    pub(super) fn drop_roll_recording(&mut self, roll: &mut Roll) {
+        if let (Some(recording), Some(engine)) = (roll.recording.take(), self.engine.as_mut()) {
+            engine.drop_midi(recording.id);
+        }
+    }
+
+    /// The window told that a recording began or ended: its roll paints what is
+    /// played, where it does, only outside one.
+    fn draw_roll_recording(&mut self, member: MemberId, on: bool, ran: &mut Ran) {
+        let version = self.version();
+        if let Some(Member::Notes(editor)) = self.member_mut(member) {
+            editor.set_recording(on);
+            let told = editor.resync_all(version);
+            ran.effects.push(effect("echo", json!({ "answer": told })));
+        }
+    }
+
+    /// **The rolls whose recording is over by itself**, each with what its
+    /// window is told.
+    pub(super) fn roll_recordings(&mut self, ids: &mut IdSpaces) -> Vec<(MemberId, Ran)> {
+        let recording: Vec<MemberId> = (self.rolls.iter())
+            .filter(|(_, roll)| roll.recording.is_some())
+            .map(|(member, _)| *member)
+            .collect();
+        let mut out = Vec::new();
+        for member in recording {
+            let Some(mut roll) = self.rolls.remove(&member) else {
+                continue;
+            };
+            let mut ran = Ran::default();
+            if self.roll_is_over(&mut roll) {
+                self.roll_recorded(member, &mut roll, ids, &mut ran);
+            }
+            self.rolls.insert(member, roll);
+            if !ran.effects.is_empty() {
+                out.push((member, ran));
+            }
+        }
+        out
+    }
+
+    fn roll_is_over(&self, roll: &mut Roll) -> bool {
+        let (Some(engine), Some(recording)) = (self.engine.as_ref(), roll.recording.as_mut())
+        else {
+            return false;
+        };
+        let transport = roll.playback.transport();
+        recording.time.seen(engine.as_ref(), transport);
+        let under_way = transport.is_some_and(|t| engine.rolling(t));
+        recording.time.over(engine.clock(), under_way, roll.rate)
+    }
+
+    /// **What comes in heard through the sequence's own instrument** while the
+    /// roll is armed: what its last note plays, or the default.
+    pub(super) fn hear_roll(&mut self, member: MemberId, roll: &mut Roll, ids: &mut IdSpaces) {
+        let armed = matches!(self.member(member), Some(Member::Notes(editor)) if editor.armed());
+        if !armed {
+            let _ = roll.playback.hear(None, ids);
+            return;
+        }
+        let def = self
+            .roll_with(member, |sequence| {
+                let mut notes = sequence.events.iter().rev();
+                notes.find_map(|e| clausters_editing::notes_playback::voice_of(e.keys()))
+            })
+            .flatten()
+            .map_or_else(|| "default".to_string(), |voice| voice.def);
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
+        if roll.player.as_ref().is_none_or(|(held, _)| *held != def) {
+            let rows = engine.defs();
+            let row = rows.iter().find(|row| row["name"] == def.as_str());
+            let outputs = row.and_then(|row| row["outputs"].as_u64()).unwrap_or(2);
+            roll.player = Some((def.clone(), outputs.max(1) as usize));
+        }
+        let channels = roll.player.as_ref().map_or(2, |(_, channels)| *channels);
+        let player = engine.midi_bus(ids).map(|notes| Player {
+            def,
+            one_node: false,
+            channels,
+            controls: Default::default(),
+            notes,
+        });
+        // an id space run out leaves it unheard
+        let _ = roll.playback.hear(player, ids);
+    }
+}

@@ -10,7 +10,7 @@
 //! | `loop` | the loop switch, the window's own |
 //! | `stop_at_end` | the end switch: a pass stops where the contents end, or rolls on |
 //! | `metronome` | the metronome's switch: a click on every beat while it rolls |
-//! | `record` | record on the armed tracks, or end the recording under way |
+//! | `record` | record on the armed tracks, or into the roll, or end the recording under way |
 //! | `count_in`, `pre_roll` | bars counted, or played, before a recording |
 //! | `punch` | the span a recording is kept to |
 //!
@@ -30,8 +30,9 @@
 //! too, and its switch reads it ([`show_metronome`]). It is in every
 //! application that counts beats, which a take does not.
 //!
-//! **Recording's** are where a scope names them, the multitrack's: a tool
-//! each, their readings the playback's and the run's ([`show_recording`]).
+//! **Recording's** are where a scope names them: the dot in the multitrack's
+//! and the roll's, and the bars and the span of one in the multitrack's. Their
+//! readings are the playback's and the run's ([`show_recording`]).
 
 use serde_json::{Value, json};
 
@@ -50,6 +51,9 @@ pub enum Asked {
     StopAtEnd,
     /// The metronome's switch: the beats sound, or do not.
     Metronome,
+    /// Record what is played into the contents, or end the recording under
+    /// way.
+    Record,
 }
 
 impl Asked {
@@ -262,11 +266,11 @@ mod tests {
             let entries = verbs_of(entries(scope));
             let at = entries.iter().position(|t| t == "loop").unwrap();
             assert_eq!(entries[at..at + 3], switches);
-            // what records is the multitrack's: a dot beside the stop, and
-            // what a recording starts and is kept by after the switches
-            let recording = scope == verbs::MULTITRACK;
-            assert_eq!(tools[3] == "record", recording);
-            assert_eq!(tools.last().unwrap() == "punch", recording);
+            // a dot beside the stop where something is recorded, and what a
+            // recording starts and is kept by after the switches, the
+            // multitrack's
+            assert_eq!(tools[3] == "record", scope != verbs::SCORE);
+            assert_eq!(tools.last().unwrap() == "punch", scope == verbs::MULTITRACK);
         }
         assert!(!verbs_of(tools(verbs::AUDIO)).contains(&"stop_at_end".into()));
         assert!(!verbs_of(entries(verbs::AUDIO)).contains(&"stop_at_end".into()));

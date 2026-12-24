@@ -317,6 +317,12 @@ impl Metronome {
         self.pre_roll.turn(bars);
     }
 
+    /// How many outputs the device has, as last told.
+    #[must_use]
+    pub fn outputs(&self) -> usize {
+        self.outputs
+    }
+
     /// How many outputs the device has.
     pub fn set_outputs(&mut self, outputs: usize) {
         self.outputs = outputs.max(1);

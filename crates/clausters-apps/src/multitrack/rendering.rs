@@ -260,6 +260,7 @@ pub fn prepare(
                     .ok_or("the multitrack has no folder to render into yet: save it first")?;
                 let to = super::import::unique(
                     place,
+                    super::import::AUDIO,
                     &format!("{}.w64", job_file_name(&job.name)),
                     &mut chosen,
                 );

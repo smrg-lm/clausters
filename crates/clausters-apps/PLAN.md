@@ -381,7 +381,7 @@ opened it.
   command takes (a bar per harmonic for `sine1`, a point per segment for `env`,
   which is the `bpf` the curve editor already is); which picture draws a table.
 
-- ⬜ **X3 - The notes editor.** *(Decided by the user 2026-09-14: the notes editor is
+- ✅ **X3 - The notes editor.** *(Decided by the user 2026-09-14: the notes editor is
   complex, so it is worth making an application, since implementing it twice
   would be no good at all.)* The editor behind the `pianoroll` — a
   MIDI editor — written once here. When this milestone opened it was
@@ -599,14 +599,21 @@ opened it.
       answers `Outcome::open` with the source when it is a bound sequence,
       and each client's editor (`open_roll` / `openRoll`) and the standalone
       host open a notes editor over it in the multitrack's context.
-  - ⬜ **X3.10 - The notes editor records, through `PLAN.md` `T10`.**
-    Recording MIDI is the server's (moved to `T10` by the user, 2026-09-29:
-    it is a server feature, not the editor's). What stays here is the
-    editor's side: arming a recording from the roll, and opening the take the
-    server wrote as the roll's source. A box of notes of the multitrack
-    records through the same: its track is refused by `arm` until then. Taken
-    after `T10`; both are skipped
-    for now, with `T9` and `X3.11` first.
+  - ✅ **X3.10 - The notes editor records, through `PLAN.md` `T10`.**
+    *(Done 2026-12-24.)* Recording MIDI is the server's (moved to `T10` by the
+    user, 2026-09-29: it is a server feature, not the editor's). What is here
+    is the applications' side, over the engine they share.
+    - **A track of notes** is armed and records as a track of sound does, a
+      MIDI file of the multitrack's per track, with the loop's takes, the
+      punch and the count, and is heard through its instrument.
+    - **The roll** has `record` (`Ctrl+R`) and `arm` (`Alt+A`). What is played
+      is one undoable edit of the sequence, and not a file opened in its
+      place, which was the first idea here: a recording over a take adds to
+      it, as a hand's notes do (`docs/decisions/apps.md`, "A recording into a
+      roll is an edit of its sequence").
+    - **The device** is the front's: the port, or the page's inputs, is open
+      while an application takes it (`FromApp::TakesMidi`), and a message
+      carries the instant it came at.
   - ✅ **X3.11 - CC lanes and per-note expression**, over `PLAN.md` `M35`.
     *(Designed with the user 2026-09-29.)* The data is there since X3.2 --
     `EventSequence.lanes` (curves over the sequence: CC, bend, pressure) and

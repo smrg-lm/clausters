@@ -319,9 +319,9 @@ enum WebEvent {
     /// browser form of the native `--id-share`).
     IdShare(u32, u32),
     /// The bytes of one MIDI message, from one of the browser's inputs or from
-    /// the page (`midi`).
+    /// the page (`midi`), and the Unix second it came at.
     #[cfg(feature = "midi")]
-    Midi(Vec<u8>),
+    Midi { bytes: Vec<u8>, came: f64 },
     /// The browser answered the request for its MIDI inputs: the access, or
     /// why there is none.
     #[cfg(feature = "midi")]
@@ -1309,6 +1309,9 @@ impl WebApp {
                 self.apply(event_loop, ClientId::Web(0), effects);
                 #[cfg(feature = "apps")]
                 self.tell_engine_clients();
+                // an application may take the MIDI inputs now, or no longer
+                #[cfg(all(feature = "apps", feature = "midi"))]
+                self.sync_midi();
             }
             #[cfg(feature = "apps")]
             WebEvent::EngineSend(peer, packet) => {
@@ -1390,7 +1393,7 @@ impl WebApp {
                 ),
             },
             #[cfg(feature = "midi")]
-            WebEvent::Midi(bytes) => self.on_midi(&bytes),
+            WebEvent::Midi { bytes, came } => self.on_midi(&bytes, came),
             #[cfg(feature = "midi")]
             WebEvent::MidiAccess(result) => self.on_midi_access(result),
             WebEvent::Typed { def_id, text } => self.on_typed(def_id, &text),

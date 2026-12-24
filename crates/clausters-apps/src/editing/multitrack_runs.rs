@@ -65,6 +65,9 @@ pub(super) struct Tracks {
     /// state the document held then, which is older than the node's and is
     /// not given to it.
     states_given: Vec<Value>,
+    /// **The players of what comes in that have their plugin's state**, by
+    /// track and node (`Editing::hear`).
+    pub(super) players: Vec<(u64, i32)>,
 }
 
 impl Tracks {
@@ -119,6 +122,7 @@ impl Tracks {
             storing: false,
             plugin_nodes: HashMap::new(),
             states_given: Vec::new(),
+            players: Vec::new(),
         })
     }
 }

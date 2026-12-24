@@ -457,6 +457,10 @@ pub const STOP_AT_END: Verb = toggle("stop_at_end", &["Shift+L"], "Stop at end, 
 /// it, and no render does.
 pub const METRONOME: Verb = toggle("metronome", &["K"], "Metronome");
 
+/// **Record, or end the recording under way**: on the multitrack's armed
+/// tracks, or into the roll.
+pub const RECORD: Verb = toggle("record", &["Ctrl+R"], "Record");
+
 /// The multitrack window's scope.
 pub const MULTITRACK_SCOPE: &str = "multitrack";
 
@@ -468,7 +472,7 @@ pub const MULTITRACK: &[Verb] = &[
     METRONOME,
     // a recording on the armed tracks, the bars counted or played before it
     // and the span it is kept to
-    toggle("record", &["Ctrl+R"], "Record"),
+    RECORD,
     toggle("count_in", &[], "Count in before recording"),
     toggle("pre_roll", &[], "Pre-roll before recording"),
     toggle("punch", &[], "Punch in over the selection"),
@@ -735,6 +739,9 @@ pub const NOTES_SCOPE: &str = "notes";
 pub const NOTES: &[Verb] = &[
     STOP_AT_END,
     METRONOME,
+    // what comes in at the MIDI input: heard, and written into the sequence
+    RECORD,
+    toggle("arm", &["Alt+A"], "Arm for recording"),
     SETTINGS_DEFAULT,
     SHOW_PANEL,
     HIDE_PANEL,

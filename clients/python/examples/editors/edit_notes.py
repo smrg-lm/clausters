@@ -66,6 +66,12 @@ have. The pass does not stop at the last note: it rolls on, as a
 multitrack's does, until the space bar stops it -- ``editor.end =
 "contents"`` stops it where the last note ends, and a beat is an end marker.
 
+**Ctrl+R records what is played** on a MIDI keyboard into the notes, from the
+position cursor, and again ends it: route the keyboard into the port
+``clausters-gui``, which appears while the roll is armed. **Alt+A** arms it by
+itself, and what is played is heard with nothing recorded. The recording is one
+step of the history (``editor.record()``, ``editor.arm()``).
+
 **Click the ruler at the top** to place the position cursor: the play line
 goes there, and the next play starts from it. While it plays, the line is
 where the transport is. **Home** puts the cursor at the start and **End** where

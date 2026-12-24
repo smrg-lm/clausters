@@ -746,6 +746,21 @@ impl Applier {
                 args.extend(self.ports(&ports));
                 steps.push(send("/synth_new", args));
             }
+            Op::Voices {
+                handle,
+                def,
+                target,
+                voices,
+                ports,
+            } => {
+                let Some(group) = self.node(&target) else {
+                    return Ok(());
+                };
+                let node = self.handles.new_node(handle, ids)?;
+                let mut args = voices_args(def, node, group, voices);
+                args.extend(self.ports(&ports));
+                steps.push(send("/voices_new", args));
+            }
             // A control bus is the client's to count and the server's to hold:
             // nothing goes on the wire.
             Op::Bus { handle, channels } => {
@@ -985,6 +1000,19 @@ pub(crate) fn transport_op(transport: i32, addr: &str, args: &[OscType]) -> Opti
         },
         _ => return None,
     })
+}
+
+/// What `/voices_new` is told before its controls: `voices` voices of `def`,
+/// node `node`, last in `group`.
+#[must_use]
+pub fn voices_args(def: String, node: i32, group: i32, voices: usize) -> Vec<OscType> {
+    vec![
+        OscType::String(def),
+        OscType::Int(node),
+        OscType::Int(ADD_TAIL),
+        OscType::Int(group),
+        OscType::Int(voices as i32),
+    ]
 }
 
 /// A command on `transport` whose `/done` the rest waits for: the transport's

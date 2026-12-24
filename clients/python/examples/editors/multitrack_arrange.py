@@ -21,8 +21,8 @@ multitrack's time, and **View > Arrange** lists what it makes:
   attribute; a **template** is a track saved without its regions.
 - **Tempo and recording**: the multitrack's tempo and meter are changed in a
   panel (**View > Tempo and Meter**), a **metronome** clicks their beats, and
-  an **armed** track records the device's inputs, counted in, and kept to a
-  span by the **punch**.
+  an **armed** track records the device's inputs, or a track of notes what is
+  played at the MIDI input, counted in, and kept to a span by the **punch**.
 - The master's strip in the **mixer** shows its **loudness** in LUFS beside
   its fader, the momentary and short-term readings.
 
@@ -47,6 +47,9 @@ What to do in the window:
   header, which opens the device's input, and press Ctrl+R: a bar is counted,
   the multitrack plays, and what comes in from 1 s to 3 s lands on the track
   when Ctrl+R ends it. Nothing records before a hand arms the track.
+- **Record notes**: arm "keys" instead, route a keyboard into the port
+  ``clausters-gui``, which appears then, and press Ctrl+R: you hear what you
+  play, and it lands as a box of notes.
 - Ctrl+Z takes back each.
 
 Run it as a script (``python multitrack_arrange.py``) or cell by cell
@@ -160,10 +163,11 @@ editor.save_template(track, os.path.join(OUT, "multitrack_arrange.cltrack"))
 editor.automation_mode("touch", [track])
 
 # %% [markdown]
-# ## Tempo, and a track ready to record
+# ## Tempo, and two tracks ready to record
 # Two beats a second in 3/4; a track that records the first input, kept from
-# 1 s to 3 s, with a bar counted before; the metronome on. The track is left
-# for a hand to arm, which is what opens the device's input.
+# 1 s to 3 s, with a bar counted before; the metronome on. A second one, with
+# an instrument, records notes, heard while they are played. Both are left for
+# a hand to arm, which is what opens the device's input, or the MIDI one.
 
 # %%
 editor.set_tempo(2.0, 0.0)
@@ -171,6 +175,9 @@ editor.set_meter(3, 4, 0.0)
 editor.metronome()
 voice = multitrack.tracks.add("voice")
 editor.record_inputs(voice, [0])
+keys = multitrack.tracks.add("keys")
+keys.instrument = "default"
+editor.monitor(keys, "auto")
 editor.punch(1.0, 3.0)
 editor.count_in(1)
 print("armed:", editor.armed, "punch:", multitrack.punch)

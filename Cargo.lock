@@ -760,6 +760,7 @@ dependencies = [
  "clausters-core",
  "clausters-document",
  "clausters-editing",
+ "clausters-midi",
  "hound",
  "serde_json",
  "tracing",

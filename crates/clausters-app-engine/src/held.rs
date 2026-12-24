@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use clausters_apps::editing::MemberId;
 use clausters_apps::editing::held::HeldEngine;
 use clausters_apps::takes::HeldTake;
+use clausters_core::timing::tempomap::TempoMap;
 use clausters_core::wire::ids::{IdSpaces, Space};
 use clausters_document::multitrack::presets::{ByDef, Preset, Presets};
 use clausters_editing::apply::Medium;
@@ -263,6 +264,23 @@ impl HeldEngine for Readers {
 
     fn round_trip(&self) -> u64 {
         self.engine().round_trip()
+    }
+
+    fn midi_bus(&mut self, ids: &mut IdSpaces) -> Option<i32> {
+        self.engine().midi_bus(ids)
+    }
+
+    fn record_midi(&mut self, transport: i32, at: u64) -> Result<i64, String> {
+        let transport = usize::try_from(transport).map_err(|e| e.to_string())?;
+        self.engine().record_midi(transport, at)
+    }
+
+    fn recorded_midi(&mut self, id: i64, tempo: &TempoMap, lead: u64) -> Result<Vec<u8>, String> {
+        self.engine().recorded_midi(id, tempo, lead)
+    }
+
+    fn drop_midi(&mut self, id: i64) {
+        self.engine().drop_midi(id);
     }
 
     fn clock(&self) -> u64 {

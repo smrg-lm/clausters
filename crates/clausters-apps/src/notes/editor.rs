@@ -115,6 +115,12 @@ pub const SNAP_VERB: &str = "snap";
 /// menu's entry, or a client's `monophonic`.
 pub const MONOPHONIC_VERB: &str = "monophonic";
 
+/// The verb that arms the roll, or lets it go.
+pub const ARM: &str = "arm";
+
+/// Why a page is not recorded into.
+const NO_PAGE: &str = "a page is written, not recorded into: convert a copy to MIDI";
+
 /// **The roll's file verbs**, answered by a roll that has a file
 /// ([`crate::file`]).
 pub const FILE_VERBS: &[&str] = &["new_file", "open_file", "save", "save_as", "close_file"];
@@ -249,6 +255,12 @@ pub struct NotesEditor {
     /// -- and reports the notes as a hand's edit, which is what they are to
     /// the sequence: recorded, and undone, like any other.
     midi_in: bool,
+    /// **Whether the roll is armed**: what comes in at the MIDI input is heard
+    /// through its sequence's instrument, and a recording writes it.
+    armed: bool,
+    /// Whether a recording is under way, which writes what is played: the roll
+    /// paints none of it meanwhile.
+    recording: bool,
     /// **The grid a note lands on, in beats** ([`crate::DEFAULT_GRID`] until
     /// somebody chooses one): what a drag snaps to and a quantize writes
     /// into the sequence, read through its tempo map. `0` for none.
@@ -492,6 +504,8 @@ impl NotesEditor {
             range: None,
             bare: false,
             midi_in: false,
+            armed: false,
+            recording: false,
             grid: crate::DEFAULT_GRID,
             snap: true,
             tool: "select",
@@ -722,6 +736,40 @@ impl NotesEditor {
         self.snap
     }
 
+    /// Whether the roll is armed ([`NotesEditor::armed`]).
+    #[must_use]
+    pub fn armed(&self) -> bool {
+        self.armed
+    }
+
+    /// Whether a recording is under way.
+    #[must_use]
+    pub fn is_recording(&self) -> bool {
+        self.recording
+    }
+
+    /// **Armed, or let go.**
+    ///
+    /// # Errors
+    /// On a page, which is written and not recorded into.
+    pub fn arm(&mut self, on: bool) -> Result<(), String> {
+        if on && self.held().format() == events::Format::Notation {
+            return Err(NO_PAGE.into());
+        }
+        self.armed = on;
+        Ok(())
+    }
+
+    /// A recording began, or ended.
+    pub(crate) fn set_recording(&mut self, on: bool) {
+        self.recording = on;
+    }
+
+    /// Whether the roll paints what is played.
+    fn paints(&self) -> bool {
+        self.midi_in && !self.recording
+    }
+
     /// **The window's actions as they read now**, by verb: `undo` and `redo`
     /// as the context's history reads, and the snap switch.
     #[must_use]
@@ -745,6 +793,7 @@ impl NotesEditor {
             &|verb| match verb {
                 SNAP_VERB => Some(self.snap),
                 MONOPHONIC_VERB => Some(self.editing.monophonic),
+                ARM => Some(self.armed),
                 _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
                 "loop" => Some(self.looping),
                 "show_system" => Some(self.editing.scope == Scope::System),
@@ -1137,7 +1186,7 @@ impl NotesEditor {
             x.insert("grid".into(), json!(self.grid));
             x.insert("grid_snap".into(), json!(self.snap));
         }
-        if self.midi_in {
+        if self.paints() {
             drawn.insert("midi_in".into(), json!(1));
         }
         drawn.insert("tool".into(), json!(self.tool));
@@ -1744,7 +1793,7 @@ impl NotesEditor {
         props.insert("sel_start".into(), json!(start));
         props.insert("sel_len".into(), json!(len));
         // the switch is the window's own, so a correction states it too
-        props.insert("midi_in".into(), json!(i32::from(self.midi_in)));
+        props.insert("midi_in".into(), json!(i32::from(self.paints())));
         props.insert("grid".into(), json!(self.grid));
         props.insert("grid_snap".into(), json!(self.snap));
         props.insert("tool".into(), json!(self.tool));
@@ -2306,6 +2355,21 @@ impl Converse for NotesEditor {
             out.answer = Some(conversation::answer(message.seq, out.version, why, shown));
             return true;
         }
+        // **Armed, or let go**: `{"on"}` from a script, the other state from a
+        // key
+        if message.tag == ARM {
+            let values = args.get(4..).unwrap_or_default();
+            let on = crate::turn::verb_args::<Value>(values).and_then(|a| a["on"].as_bool());
+            let why = self.arm(on.unwrap_or(!self.armed)).err();
+            out.turn = Kind::Route;
+            out.answer = Some(conversation::answer(
+                message.seq,
+                out.version,
+                why,
+                Vec::new(),
+            ));
+            return true;
+        }
         // the overview shown, or hidden: the window's own, drawn again
         if message.tag == crate::overview::VERB {
             self.overview = !self.overview;
@@ -2353,7 +2417,10 @@ impl Converse for NotesEditor {
             ));
             return true;
         }
-        let asked = crate::transport::asked(&message.tag);
+        let asked = match message.tag.as_str() {
+            crate::transport::RECORD => Some(crate::transport::Asked::Record),
+            tag => crate::transport::asked(tag),
+        };
         if asked.is_none() && !matches!(message.tag.as_str(), "play" | "loop") {
             return false;
         }
@@ -2435,7 +2502,7 @@ pub fn shared_of(request: &str) -> Shared {
 /// - `props` -- `widget`: what it is corrected with (`{}` for another widget).
 /// - `sync` -- `window` (the id it is open in, or `null`), `rate`, `editable`,
 ///   `midi_in`, `grid` (in beats, `0` for none), `snap` (the snap-to-grid
-///   switch), `tool` (what a plain press does, [`roll::TOOLS`]: answered
+///   switch), `armed` (answered `{"refused": why}` on a page), `tool` (what a plain press does, [`roll::TOOLS`]: answered
 ///   `{"refused": why}` for a name none of them has), `monophonic`, `scope` (`{"show": "system"}`, or `"part"` or
 ///   `"staff"` with its `index`), `voice` (`[staff, voice]`), `channel` (the
 ///   channel the MIDI mode edits, from 0, or `null` for every one: answered
@@ -2545,6 +2612,11 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             if let Some(on) = request.get("monophonic").and_then(Value::as_bool) {
                 editor.editing.monophonic = on;
             }
+            if let Some(on) = request.get("armed").and_then(Value::as_bool)
+                && let Err(why) = editor.arm(on)
+            {
+                return json!({ "refused": why }).to_string();
+            }
             if let Some(tool) = request.get("tool").and_then(Value::as_str) {
                 let Some(tool) = roll::tool_named(tool) else {
                     return json!({ "refused": format!(
@@ -2617,6 +2689,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
         "state" => serde_json::to_string(&*editor.held()).unwrap_or_else(|_| "{}".into()),
         "range" => json!({ "range": editor.range }).to_string(),
         "grid" => json!({ "grid": editor.grid, "snap": editor.snap }).to_string(),
+        "recording" => json!({ "recording": editor.recording, "armed": editor.armed }).to_string(),
         crate::panels::READ => crate::panels::read(editor).to_string(),
         "editing" => {
             let mut said = json!(editor.editing());

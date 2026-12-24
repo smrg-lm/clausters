@@ -35,6 +35,7 @@ pub mod display;
 pub mod editor;
 pub mod file;
 pub mod panel;
+pub mod recorded;
 
 use std::sync::{Arc, Mutex};
 

@@ -211,7 +211,9 @@ export class WebServer {
      * `{ticket, index, kind: "allocRead", path, fileStart, numFrames,
      * channels}` for a read, and
      * `{ticket, index, kind: "write", path, sampleFormat, channels,
-     * sampleRate, frames}` for a write. A delegated job blocks the buffer
+     * sampleRate, frames}` for a write, and `{ticket, index, kind: "put",
+     * path, bytes}` for a file whose bytes are made (a MIDI recording's, where
+     * `index` is its id). A delegated job blocks the buffer
      * queue behind it, so this hands out at most one at a time.
      *
      * A write's samples are **not** in here: the host pulls them a run at a
