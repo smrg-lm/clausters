@@ -4576,6 +4576,15 @@
  },
  {
   "builder": "table",
+  "option": "drops",
+  "value": "q",
+  "tree": {
+   "type": "table",
+   "drops": "q"
+  }
+ },
+ {
+  "builder": "table",
   "option": "type_ahead",
   "value": true,
   "tree": {

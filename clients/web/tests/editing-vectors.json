@@ -391,7 +391,8 @@
         "drums",
         96.0,
         true
-      ]
+      ],
+      "tracks_hidden": ""
     }
   },
   {
@@ -581,7 +582,8 @@
         "drums",
         96.0,
         true
-      ]
+      ],
+      "tracks_hidden": ""
     }
   },
   {
@@ -787,7 +789,8 @@
         "drums",
         96.0,
         true
-      ]
+      ],
+      "tracks_hidden": ""
     }
   },
   {
@@ -965,7 +968,7 @@
       "editable": true
     },
     "intake": {
-      "label": "edit the notes",
+      "label": "move the notes",
       "payloads": [
         {
           "events": [
@@ -1311,7 +1314,7 @@
       }
     },
     "intake": {
-      "label": "edit the tracks",
+      "label": "add a track",
       "payloads": [
         {
           "intent": "settracks",
@@ -1968,7 +1971,7 @@
       "owns": false
     },
     "turn": {
-      "redo": false,
+      "direction": "undo",
       "seq": 6,
       "turn": "step"
     },
