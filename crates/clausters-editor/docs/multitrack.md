@@ -731,7 +731,10 @@ plays them again. The fader, the pan and the sends after the render still
 work. A group's or a folder's **Freeze** freezes every track it holds that
 plays something and is not frozen yet, its own effects and fader staying
 live, and its **Unfreeze** unfreezes every frozen track it holds; the menu
-offers each only where there is something to do.
+offers each only where there is something to do. A frozen track has a snowflake
+before its name, its strip in the mixer says *Frozen*, and so does its chain in
+the effects panel, which can still be changed: what is changed there is heard
+once the track is unfrozen.
 
 **Processing a box offline.** The effects panel lists, for the box held,
 the chain of its **processes** beside its effects. An effect inserted there

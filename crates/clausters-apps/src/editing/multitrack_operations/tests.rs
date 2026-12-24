@@ -5332,12 +5332,30 @@ fn a_mixdown_writes_a_file_and_edits_nothing() {
 fn a_frozen_track_unfreezes_at_once() {
     let mut f = Fixture::new();
     f.one_region("frozen");
-    let track = f.editor().multitrack().tracks[0].id.0;
+    f.windowed(true);
+    f.gesture(39, 1, "toggle_panel:mixer", json!([]));
+    f.gesture(39, 2, "toggle_panel:effects", json!([]));
+    // its strip and its chain say so, its header by the window's `frozen`
+    let said = |f: &Fixture| {
+        let window = f.editor().clone().window(40, 41).to_string();
+        ["Frozen: No effects", "The track is frozen"].map(|text| window.contains(text))
+    };
+    let track = f.editor().multitrack().tracks[0].id;
+    f.gesture(
+        39,
+        3,
+        "show_effects",
+        json!([{"owner": {"track": track.0}}]),
+    );
+    let track = track.0;
+    assert_eq!(said(&f), [false, false]);
     let ran = f.import(json!({"verb":"freeze", "track": track}));
     let batch = ran.render.expect("its render");
     f.land(batch.run, Ok(()));
     assert!(f.editor().multitrack().tracks[0].frozen.is_some());
+    assert_eq!(said(&f), [true, true]);
     let ran = f.import(json!({"verb":"unfreeze", "track": track}));
+    assert_eq!(said(&f), [false, false]);
     assert!(ran.render.is_none(), "nothing is written");
     assert!(matches!(ran.end, Some(Ok(_))), "{:?}", ran.end);
     assert!(f.editor().multitrack().tracks[0].frozen.is_none());

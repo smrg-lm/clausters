@@ -580,6 +580,14 @@ impl MultitrackEditor {
                     .join(", ")
             }
         };
+        // a frozen track's are in its render
+        let chain_text = |track: &Track| {
+            let effects = fx_text(&track.effects);
+            match track.frozen {
+                Some(_) => format!("Frozen: {effects}"),
+                None => effects,
+            }
+        };
         let meter = |bus: i64, channels: usize| {
             props(&[
                 ("bus", json!(bus)),
@@ -752,7 +760,7 @@ impl MultitrackEditor {
                 at("fx"),
                 "button",
                 props(&[
-                    ("label", json!(fx_text(&track.effects))),
+                    ("label", json!(chain_text(&track))),
                     ("tip", json!("Effects")),
                 ]),
             ));

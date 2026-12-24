@@ -763,6 +763,21 @@ impl Multitrack {
         }
     }
 
+    /// **What a track's header calls it**: its name, after the mark of one
+    /// that is played from a render of itself ([`Multitrack::frozen`]).
+    pub(super) fn header_label(&self, track: &TrackRow) -> String {
+        let frozen = self
+            .frozen
+            .as_ref()
+            .is_some_and(|names| names.contains(&track.name));
+        if frozen {
+            let mark = crate::host::graphics::controls::icon("snowflake", '*');
+            format!("{mark} {}", track.shown())
+        } else {
+            track.shown().to_string()
+        }
+    }
+
     /// **The curve that moves parameter `port` of this track's graph**: a row
     /// under it the `automated` prop says that of, with its break-points.
     pub(super) fn automation_of(

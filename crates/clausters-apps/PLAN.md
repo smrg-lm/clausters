@@ -4160,16 +4160,6 @@ reproduced by another from a fresh session; the scenes are those of the
   `crates/clausters-app-engine/tests/multitrack_playback.rs`, an echo played,
   stopped and played from an empty place is silent, and a paused one goes on.
 
-- ⬜ **Nothing shows that a track is frozen** *(2026-12-24, exploring a track's
-  instrument)*. Misleads. Steps: Freeze in the menu of "keys": its header is the
-  same, an effect can be put in it, and nothing says that it is not heard; only
-  the menu does, with Unfreeze. A design error: the host is told which tracks
-  are frozen and reads it for the menu alone
-  (`crates/clausters-gui/src/host/elements/multitrack/context.rs:390`). To
-  settle: the mark on the row and on the strip, and what the chain of a frozen
-  track says or refuses. Missing test: the row of a frozen track is drawn with
-  its mark.
-
 - ⬜ **No curve over an instrument's control** *(2026-12-24, exploring a track's
   instrument)*. A curve drives any control of an effect, the instrument is an
   effect in the document, and no menu offers its controls (`fx_ports`,

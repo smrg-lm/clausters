@@ -20,6 +20,10 @@ use clausters_document::multitrack::{ChainOwner, Effect};
 /// The effects' panel, View > Effects.
 pub const EFFECTS_PANEL: &str = "effects";
 
+/// What the chain of a frozen track says of itself.
+const FROZEN: &str = "The track is frozen: it plays its render, and what changes here is \
+                      heard once it is unfrozen.";
+
 /// **The effects' verbs**, by name: the chain the panel shows, each edit
 /// of a chain and a track's instrument, which a script names with its numbers
 /// in one object (`owner`, `track`, `def`, `effect`, `to`, `control`, `value`,
@@ -244,6 +248,16 @@ impl MultitrackEditor {
         self.fx.page = 0;
     }
 
+    /// Whether `owner` is a track that is played from a render of itself, its
+    /// chain in the render.
+    fn plays_a_render(&self, owner: ChainOwner) -> bool {
+        let ChainOwner::Track(track) = owner else {
+            return false;
+        };
+        let multitrack = self.multitrack();
+        multitrack.track(track).is_some_and(|t| t.frozen.is_some())
+    }
+
     /// **What the effects' panel's composition depends on**, while it is
     /// shown: the chains it offers, the effects of the one it shows (a row
     /// each) and the ones that are not heard. A value is a correction; a
@@ -256,8 +270,9 @@ impl MultitrackEditor {
         let (owner, _, chain) = self.shown_chain();
         let owners: Vec<String> = self.chain_owners().into_iter().map(|(n, _)| n).collect();
         let rows: Vec<_> = chain.iter().map(crate::effects::row_of).collect();
+        let frozen = self.plays_a_render(owner);
         Some(format!(
-            "{owner:?} {owners:?} {rows:?} {:?}",
+            "{owner:?} {owners:?} {rows:?} {frozen} {:?}",
             self.fx_unplayed
         ))
     }
@@ -293,6 +308,9 @@ impl MultitrackEditor {
                 "Not heard: {} (no def of that name, or too wide for the bus).",
                 names.join(", ")
             )));
+        }
+        if self.plays_a_render(owner) {
+            parts[1].1.insert(0, crate::forms::help(FROZEN));
         }
         let mut all: Vec<(&str, Vec<Value>)> = vec![("", vec![choice])];
         all.extend(parts.iter().map(|(t, w)| (t.as_str(), w.clone())));

@@ -4377,6 +4377,23 @@ fn with_no_box_held_the_verbs_ask_for_the_range() {
     assert_eq!(mt.tracks.len(), tracks - 1);
 }
 
+/// **A frozen track has its mark before its name** in its header, and no other
+/// row has one; unfrozen, it is its name alone.
+#[test]
+fn a_frozen_track_is_marked_in_its_header() {
+    let mut mt = multitrack();
+    let labels =
+        |mt: &Multitrack| -> Vec<String> { mt.tracks.iter().map(|t| mt.header_label(t)).collect() };
+    let plain = labels(&mt);
+    let name = mt.tracks[0].name.clone();
+    mt.set("frozen", &serde_json::json!(name));
+    let marked = labels(&mt);
+    assert!(marked[0].ends_with(&format!(" {}", plain[0])), "{marked:?}");
+    assert_eq!(marked[1..], plain[1..]);
+    mt.set("frozen", &serde_json::json!(""));
+    assert_eq!(labels(&mt), plain);
+}
+
 /// **Freeze and Unfreeze are a track's menu's**, offered when the owner
 /// says which tracks are frozen: Freeze on a track that plays something
 /// and is not frozen, Unfreeze on one that is, both on a group holding one

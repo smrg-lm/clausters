@@ -8208,3 +8208,20 @@ spectrogram's settings or a roll's display were remade in each window.
   `a_group_deleted_leaves_no_bus_that_nothing_uses`,
   `a_bus_made_has_a_name_of_its_own` and
   `a_bus_added_keeps_its_name_when_another_goes`.
+
+- ✅ **Nothing shows that a track is frozen** *(2026-12-24, exploring a track's
+  instrument)*. Misleads. Steps: Freeze in the menu of "keys": its header is the
+  same, an effect can be put in it, and nothing says that it is not heard; only
+  the menu does, with Unfreeze. A design error: the host is told which tracks
+  are frozen and reads it for the menu alone
+  (`crates/clausters-gui/src/host/elements/multitrack/context.rs:390`). To
+  settle: the mark on the row and on the strip, and what the chain of a frozen
+  track says or refuses. Missing test: the row of a frozen track is drawn with
+  its mark.
+  **Fixed 2026-12-24:** the header of a frozen track has a snowflake before its
+  name (`Multitrack::header_label`), the button of its strip's effects says
+  "Frozen:" before them, and its chain in the effects panel says that it plays
+  its render and that what is changed there is heard once it is unfrozen.
+  Nothing is refused: the chain is the document's, and Freeze says that it stays
+  as it was. Tests: `a_frozen_track_is_marked_in_its_header`,
+  `a_frozen_track_unfreezes_at_once`.

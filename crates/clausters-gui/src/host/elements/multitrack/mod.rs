@@ -267,7 +267,8 @@ pub struct Multitrack {
     /// as `loops` is. Given at all, a track's menu offers **Freeze** where
     /// it or a track its group holds is not frozen and plays something, and
     /// **Unfreeze** where one is frozen; not given, neither. A pick reports
-    /// `"freeze" <track>` or `"unfreeze" <track>`, since freezing is the
+    /// `"freeze" <track>` or `"unfreeze" <track>`, and a frozen one has its
+    /// mark before its name in its header, since freezing is the
     /// owner's render and not a fact this widget can state.
     pub(super) frozen: Option<Vec<String>>,
     /// **A track's name being typed over its header** ([`naming`]): the

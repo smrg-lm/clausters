@@ -268,14 +268,14 @@ impl Multitrack {
                 // are a level's to move, and are drawn again over these on
                 // the live layer ([`Self::paint_live`]).
                 let label = if named == Some(track.name.as_str()) {
-                    ""
+                    String::new()
                 } else {
-                    track.shown()
+                    self.header_label(track)
                 };
                 track::draw(
                     d,
                     at[i],
-                    Some(label),
+                    Some(&label),
                     &self.header(track, ctx.indent),
                     false,
                     ctx.indent,
