@@ -4168,18 +4168,6 @@ reproduced by another from a fresh session; the scenes are those of the
   ends at the cut. Missing test, once it is settled: what plays before and after
   a cut inside a note.
 
-- ⬜ **Showing a track's curves is an edit** *(2026-12-24, exploring the mixer's
-  strip whole)*. Misleads. Steps: the `A` of a track with curves: the title gets
-  its star, the undo walks through it, and the status line says "Automation off",
-  which is also the name of the mode in which no curve plays. Against "What
-  changes only the view is not" in the manual and the same rule in
-  `docs/app-behavior.md`. A design error: `Automation::visible` is in the
-  document and is written with the tracks
-  (`crates/clausters-document/src/multitrack/picture.rs:660`), where the take
-  lanes shown are the view's (`TrackView`, `src/multitrack/view.rs`). To settle:
-  what the first `A` of a track with no curve records, since it makes one.
-  Missing test: the `A` of a track with curves adds nothing to the history.
-
 - ⬜ **`Alt+R` closes the routing grid when it is behind the mixer**
   *(2026-12-24, exploring the mixer's strip whole)*. Steps: `Alt+M`, `Alt+R`, the
   Mixer's tab clicked, `Alt+R`: the grid's tab goes, and a second press shows it.

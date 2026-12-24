@@ -8265,3 +8265,24 @@ spectrogram's settings or a roll's display were remade in each window.
   and the panel's, and that the menus tick none, since they list only what can
   be chosen; and the panel with no crossing asks for one of two boxes where the
   first ends over the start of the second, which is what a crossing is.
+
+- ✅ **Showing a track's curves is an edit** *(2026-12-24, exploring the mixer's
+  strip whole)*. Misleads. Steps: the `A` of a track with curves: the title gets
+  its star, the undo walks through it, and the status line says "Automation off",
+  which is also the name of the mode in which no curve plays. Against "What
+  changes only the view is not" in the manual and the same rule in
+  `docs/app-behavior.md`. A design error: `Automation::visible` is in the
+  document and is written with the tracks
+  (`crates/clausters-document/src/multitrack/picture.rs:660`), where the take
+  lanes shown are the view's (`TrackView`, `src/multitrack/view.rs`). To settle:
+  what the first `A` of a track with no curve records, since it makes one.
+  Missing test: the `A` of a track with curves adds nothing to the history.
+  **Fixed 2026-12-24**, and not as the entry has it: that which curves are shown
+  is the document's is a decision ("A track hidden is the document's, and is out
+  of sight in every view", `docs/decisions/apps.md`), since it is part of
+  opening a multitrack again as it was left. What misled is what is fixed: the
+  manual and `docs/app-behavior.md` say that it is an edit, the header's `A`
+  reads "Curves shown" or "Curves hidden" and no longer the name of a mode, and
+  its step in the history is "show a track's curves" or "hide a track's curves".
+  Tests: `a_list_stated_whole_is_named_by_what_was_done_to_it`,
+  `each_control_of_a_header_has_its_reading`.

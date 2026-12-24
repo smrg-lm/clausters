@@ -1764,7 +1764,22 @@ pub fn named(multitrack: &Multitrack, intents: &[MultitrackIntent]) -> &'static 
                     let names = |tracks: &[Track]| -> Vec<Option<String>> {
                         tracks.iter().map(|t| t.name.clone()).collect()
                     };
-                    (names(tracks) != names(&multitrack.tracks)).then_some("rename a track")
+                    let shown = |tracks: &[Track]| -> Vec<bool> {
+                        let curves = tracks.iter().flat_map(|t| &t.automation);
+                        curves.map(|c| c.visible).collect()
+                    };
+                    let (was, now) = (shown(&multitrack.tracks), shown(tracks));
+                    if names(tracks) != names(&multitrack.tracks) {
+                        Some("rename a track")
+                    } else if was == now {
+                        None
+                    } else if now.iter().filter(|on| **on).count()
+                        > was.iter().filter(|on| **on).count()
+                    {
+                        Some("show a track's curves")
+                    } else {
+                        Some("hide a track's curves")
+                    }
                 }
             }
         }
@@ -2780,6 +2795,17 @@ mod tests {
         let mut renamed = multitrack.tracks.clone();
         renamed[0].name = Some("other".into());
         assert_eq!(named(&multitrack, &tracks(renamed)), "rename a track");
+        let shown = |visible: bool| {
+            let mut held = multitrack.clone();
+            let mut curve = Automation::new(NodeId(9_100), Opaque::none());
+            curve.visible = !visible;
+            held.tracks[0].automation = vec![curve];
+            let mut after = held.tracks.clone();
+            after[0].automation[0].visible = visible;
+            named(&held, &tracks(after))
+        };
+        assert_eq!(shown(true), "show a track's curves");
+        assert_eq!(shown(false), "hide a track's curves");
         let mut more = multitrack.tracks.clone();
         let mut new = more[0].clone();
         new.id = NodeId(9_002);

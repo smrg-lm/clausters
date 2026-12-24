@@ -356,7 +356,9 @@ takes back the last edit, whichever window made it.
 What changes the document is in the history: a cut, a paste, a note moved, a
 point of a curve. What changes only the view is not: the zoom, the scroll, a
 panel shown, the overview, the selection, the ruler's unit, how the views
-follow the cursor, the snap switch. While a text
+follow the cursor, the snap switch. Two things of a multitrack's picture are
+its own, since they are part of opening it again as it was left: which tracks
+are hidden and which curves are shown, so changing them is an edit. While a text
 field has the keyboard, `Ctrl+Z` undoes the typing in the field and not the
 document.
 

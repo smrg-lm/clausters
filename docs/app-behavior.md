@@ -1085,6 +1085,13 @@ code that keeps it lives.
 
 ## State, history and verbs
 
+- **Which curves of a multitrack are shown and which tracks are hidden are the
+  document's**, so showing one is an edit that an undo puts back: they are part
+  of opening it again as it was left (`docs/decisions/apps.md`, "A track hidden
+  is the document's"). What else a view shows is the window's, and no history
+  has it. A control's reading says what it shows and never the name of a mode:
+  the `A` of a header reads *Curves shown* or *Curves hidden*, since *Automation
+  off* is the mode in which no curve plays.
 - **A preference is in force as it is chosen.** What a reader chooses in
   File > Preferences... is each application's own (the audio editor's, the
   multitrack's, the notes editor's, the score editor's; the window shows

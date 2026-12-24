@@ -1609,10 +1609,7 @@ fn each_control_of_a_header_has_its_reading() {
     };
     assert_eq!(read(parts.mute.unwrap()).as_deref(), Some("Mute off"));
     assert_eq!(read(parts.solo.unwrap()).as_deref(), Some("Solo off"));
-    assert_eq!(
-        read(parts.curves.unwrap()).as_deref(),
-        Some("Automation on")
-    );
+    assert_eq!(read(parts.curves.unwrap()).as_deref(), Some("Curves shown"));
     let volume = read(parts.dials[0].unwrap()).expect("a reading");
     assert!(volume.starts_with("Volume "), "{volume}");
     assert_eq!(mt.part_said(&part("noise", "gain")), Some(volume));

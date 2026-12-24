@@ -437,7 +437,16 @@ impl Multitrack {
             track::HeaderPart::Dial(dial) => {
                 return self.port_said(i, header.dials.get(dial)?.port);
             }
-            track::HeaderPart::Curves => ("Automation", Held::Switch(header.curves?)),
+            // the curves drawn, and not the mode they are played by,
+            // whose `off` is that none does
+            track::HeaderPart::Curves => {
+                let said = if header.curves? {
+                    "Curves shown"
+                } else {
+                    "Curves hidden"
+                };
+                (said, Held::Nothing)
+            }
             track::HeaderPart::Lanes => ("Take lanes", Held::Switch(header.lanes?)),
             track::HeaderPart::Fold => {
                 let folded = self.folded.as_ref()?.contains(&track.name);
