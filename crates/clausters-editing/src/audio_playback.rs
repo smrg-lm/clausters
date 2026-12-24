@@ -54,6 +54,7 @@ use clausters_document::multitrack::nodes::PlannedEffect;
 
 use crate::instance::{Instance, Op, Port, Ports};
 use crate::pass::{self, Held, Pass, Passes};
+use crate::playback::EffectReading;
 
 /// How long a stop and a play ramp, in seconds: short enough that nobody hears
 /// it as a fade, long enough that nobody hears an edge as a click.
@@ -400,6 +401,17 @@ impl<M: Medium> AudioEditorPlayback<M> {
             .chain_handles(&play_handle(file))
             .into_iter()
             .filter_map(|(id, handle)| Some((id, self.applier.node(&handle)?)))
+            .collect()
+    }
+
+    /// **What every effect heard says of its gain**, as a multitrack's
+    /// playback says it of its own.
+    pub fn effect_readings(&self) -> Vec<EffectReading> {
+        let Some(file) = self.heard else {
+            return Vec::new();
+        };
+        let said = self.chains.chain_readings(&play_handle(file)).into_iter();
+        said.filter_map(|said| EffectReading::resolved(said, |at| self.applier.bus(at)))
             .collect()
     }
 

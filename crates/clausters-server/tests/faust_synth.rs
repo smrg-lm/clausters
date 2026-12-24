@@ -825,3 +825,28 @@ fn a_faust_def_s_last_inputs_are_the_sidechain_it_declares() {
     let plain = compile_def("fplain", "process = _, _ : -;");
     assert_eq!(plain.control_index("sidechain"), None);
 }
+
+/// **A Faust def says its gain reduction by its bargraphs of that name**, one
+/// channel each: written to the control buses its `reduction` control says,
+/// and nowhere while it says none.
+#[test]
+fn a_faust_def_writes_its_bargraphs_of_reduction() {
+    let def = compile_def(
+        "fcomp",
+        r#"process = _ : attach(_, -6.0 : hbargraph("reduction[unit:dB]", -24, 0));"#,
+    );
+    assert_eq!(def.reduction, 1);
+    let said = |controls: &[(&str, f32)]| {
+        let (mut engine, mut handle) = engine_pair(SR, CHANNELS);
+        handle.send(add_faust(1000, &def, controls)).ok().unwrap();
+        render_channel(&mut engine, 4, 0);
+        handle.control_buses().get(40)
+    };
+    assert_eq!(said(&[]), 0.0, "no bus to say it on");
+    assert_eq!(said(&[("reduction", 40.0)]), -6.0);
+    let plain = compile_def("fnone", "process = _;");
+    assert_eq!(
+        (plain.reduction, plain.control_index("reduction")),
+        (0, None)
+    );
+}

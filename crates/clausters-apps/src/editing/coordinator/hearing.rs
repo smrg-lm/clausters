@@ -21,9 +21,20 @@ pub(super) struct Heard {
 impl Session {
     /// **What sounds, brought up to date** with what the editor holds: the
     /// takes the engine reads, and the effects heard over the one that plays.
-    pub(super) fn sounded(&mut self, editing: &mut Editing, member: MemberId, ids: &mut IdSpaces) {
+    /// Answers what the window is told where they are read from other buses.
+    pub(super) fn sounded(
+        &mut self,
+        editing: &mut Editing,
+        member: MemberId,
+        ids: &mut IdSpaces,
+    ) -> Vec<Said> {
         retake(editing, member, &mut self.playback, self.rate, ids);
         self.hear(editing, member, ids);
+        let readings = self.playback.effect_readings();
+        let editor = editing.audio_mut(member);
+        let told = editor.map(|editor| editor.set_heard_readings(readings));
+        let told = told.into_iter().flatten();
+        told.map(super::step::set).collect()
     }
 
     /// The list in hand on the file that plays, or on the one in focus while

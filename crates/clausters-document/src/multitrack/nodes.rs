@@ -31,6 +31,7 @@ use std::collections::{BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 use clausters_core::graphs::mixer;
+use clausters_core::graphs::plugin_catalog::REDUCTION;
 use clausters_core::timing::tempomap::TempoMap;
 
 use crate::multitrack::effects::INSTRUMENT;
@@ -283,6 +284,11 @@ pub struct PlannedEffect {
     /// Its def's sidechain, as [`Plan::fit_effects`] reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidechain: Option<SidechainInput>,
+    /// **How many control buses it says its gain reduction on**, by its
+    /// `reduction` port: as many as its def, or one for each copy of a mono
+    /// one ([`Plan::fit_effects`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reduction: usize,
 }
 
 impl PlannedEffect {
@@ -364,6 +370,7 @@ pub fn planned_chain(chain: &[crate::multitrack::Effect], channels: usize) -> Ve
                 .sidechain
                 .map(|bus| PlannedRoute { bus, channels: 0 }),
             sidechain: None,
+            reduction: 0,
         })
         .collect()
 }
@@ -383,6 +390,9 @@ pub struct EffectDef {
     /// Its second input of audio, where it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidechain: Option<SidechainInput>,
+    /// How many channels it says its gain reduction for.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reduction: usize,
 }
 
 fn unity() -> f32 {
@@ -621,26 +631,31 @@ pub fn fit_chain(
             return false;
         }
         effect.sidechain.clone_from(&def.sidechain);
+        effect.reduction = match def.reduction {
+            0 => 0,
+            said if whole => said,
+            _ => effect.channels,
+        };
+        // a control a def does not list is a port of the graph still
+        let mut controls = def.controls.clone();
+        let reduction = (def.reduction > 0).then(|| REDUCTION.to_string());
+        let unlisted = def.sidechain.iter().map(|side| side.control.clone());
+        for control in unlisted.chain(reduction) {
+            if !controls.contains(&control) {
+                controls.push(control);
+            }
+        }
         let made = match (&def.sidechain, effect.key_route()) {
             // fed at another width: folded to its own beside it
             (Some(side), Some(route)) => mixer::keyed_graph(
                 &effect.def,
-                &def.controls,
+                &controls,
                 (effect.channels, !whole),
                 &side.control,
                 route,
             ),
             _ if whole => return true,
-            (side, _) => {
-                // a control a def does not list is a port of the graph still
-                let mut controls = def.controls.clone();
-                controls.extend(
-                    side.iter()
-                        .map(|side| side.control.clone())
-                        .filter(|control| !def.controls.contains(control)),
-                );
-                mixer::mono_graph(&effect.def, &controls, effect.channels)
-            }
+            _ => mixer::mono_graph(&effect.def, &controls, effect.channels),
         };
         let Ok(graph) = made else {
             left.push(effect.id);

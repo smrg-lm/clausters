@@ -174,9 +174,13 @@ fn axis_of(props: &Map<String, Value>, rate: Rate) -> MeterAxis {
             floor_db: floor_of(props),
         }
     } else {
-        MeterAxis::Linear {
-            min: parse::number(props, "min", 0.0),
-            max: parse::number(props, "max", 1.0),
+        let (min, max) = (
+            parse::number(props, "min", 0.0),
+            parse::number(props, "max", 1.0),
+        );
+        match props.get("origin").and_then(Value::as_str) {
+            Some("top") => MeterAxis::Hanging { min, max },
+            _ => MeterAxis::Linear { min, max },
         }
     }
 }
@@ -238,7 +242,7 @@ fn from_props(props: &Map<String, Value>) -> Meter {
 
 /// Which side the numbers fall on. A meter drawn in decibels carries them
 /// unless told not to -- a scale nobody can read is a bar -- and one drawn over a
-/// plain range carries none, there being no ladder to draw.
+/// plain range carries them where it asks for them.
 fn ruler_of(props: &Map<String, Value>, axis: MeterAxis) -> Option<RulerDir> {
     let default = matches!(axis, MeterAxis::Decibels { .. }).then_some(RulerDir::Right);
     match props.get("ruler") {
@@ -290,7 +294,7 @@ impl Meter {
                 )
             }
             MeterAxis::Decibels { .. } => CLIP_CEILING,
-            MeterAxis::Linear { max, .. } => max,
+            MeterAxis::Linear { max, .. } | MeterAxis::Hanging { max, .. } => max,
         }
     }
 
@@ -397,13 +401,13 @@ impl Element for Meter {
                 }
                 None => false,
             },
-            "min" | "max" | "scale" | "floor_db" | "bits" => {
+            "min" | "max" | "scale" | "floor_db" | "bits" | "origin" => {
                 let mut props = Map::new();
                 props.insert(key.to_string(), v.clone());
-                // The axis is read from the three props together, so one of
+                // The axis is read from these props together, so one of
                 // them arriving alone is read against what the others are now.
                 let (min, max) = match self.axis {
-                    MeterAxis::Linear { min, max } => (min, max),
+                    MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => (min, max),
                     MeterAxis::Decibels { floor_db } => {
                         props.entry("floor_db").or_insert(Value::from(floor_db));
                         (0.0, 1.0)
@@ -411,12 +415,15 @@ impl Element for Meter {
                 };
                 props.entry("min").or_insert(Value::from(min));
                 props.entry("max").or_insert(Value::from(max));
+                if matches!(self.axis, MeterAxis::Hanging { .. }) {
+                    props.entry("origin").or_insert(Value::from("top"));
+                }
                 if key != "scale" {
                     props.insert(
                         "scale".into(),
                         Value::from(match self.axis {
                             MeterAxis::Decibels { .. } => "db",
-                            MeterAxis::Linear { .. } => "linear",
+                            _ => "linear",
                         }),
                     );
                 }
@@ -530,13 +537,10 @@ impl Element for Meter {
         let columns = columns.max(reading);
         // The ladder the drawing takes (`meters::draw_meter_view`): the
         // strip its labels want, read at a height tall enough to carry every
-        // label it can write, and only on a decibel axis.
-        let ladder = match (self.ruler, self.axis) {
-            (Some(dir), MeterAxis::Decibels { floor_db }) => {
-                meters::ladder(floor_db, dir).thickness(m)
-            }
-            _ => 0.0,
-        };
+        // label it can write.
+        let ladder = self
+            .ruler
+            .map_or(0.0, |dir| self.axis.ladder(dir).thickness(m));
         // The body is inset by a pad on each side (`body_rect`).
         (
             Some(clausters_gui_draw::metrics::snap_px(
@@ -642,6 +646,34 @@ mod tests {
             "a refused set keeps the zones"
         );
         assert_eq!(from_props(&props("{}")).zones, Zones::Auto);
+    }
+
+    /// **A meter that hangs from its top** shows what is taken away: empty at
+    /// zero and with no bus, down from the top by what its bus says, one
+    /// colour, no mark, and the channel most is taken from at its foot.
+    #[test]
+    fn a_reduction_hangs_from_the_top() {
+        let mut m = from_props(&props(
+            r#"{"bus":-1,"rate":"control","min":-24,"max":0,"origin":"top","channels":2}"#,
+        ));
+        assert!(matches!(m.axis, MeterAxis::Hanging { .. }));
+        assert_eq!(
+            (m.axis.origin(), m.axis.fraction(m.axis.rest())),
+            (1.0, 1.0)
+        );
+        assert_eq!(m.axis.fraction(-6.0), 0.75);
+        assert!(!m.axis.peaks());
+        assert_eq!(
+            m.axis.readout(-0.0),
+            m.axis.readout(0.0),
+            "no sign on a zero"
+        );
+        assert_eq!(m.axis.readout(-0.01), "0.0");
+        assert_eq!(m.axis.readout(-6.25), "-6.3");
+        assert!(m.set("min", &Value::from(-12)));
+        assert_eq!(m.axis.fraction(-6.0), 0.5, "it hangs still");
+        assert!(m.set("origin", &Value::from("bottom")));
+        assert!(matches!(m.axis, MeterAxis::Linear { .. }));
     }
 
     /// A source whose two tables answer differently, so a read that went to the
@@ -799,7 +831,7 @@ mod tests {
     fn the_floor_is_the_strip_a_number_or_a_resolution() {
         let floor = |json: &str| match from_props(&props(json)).axis {
             MeterAxis::Decibels { floor_db } => floor_db,
-            MeterAxis::Linear { .. } => panic!("expected a decibel axis"),
+            _ => panic!("expected a decibel axis"),
         };
         assert_eq!(
             floor("{}"),

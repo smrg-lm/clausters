@@ -392,6 +392,23 @@ impl PluginInfo {
         })
     }
 
+    /// **What it reports of its gain reduction**: the parameter it alone
+    /// writes that is named for it, in decibels -- a range of plain units, not
+    /// one of 0 to 1, which says no decibels. `None` where it reports none.
+    #[must_use]
+    pub fn reduction(&self) -> Option<&Parameter> {
+        self.parameters.iter().find(|p| {
+            let name = p.name.to_lowercase();
+            let words: Vec<&str> = name
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+                .collect();
+            p.flags & Parameter::READ_ONLY != 0
+                && p.max - p.min > 1.0
+                && (words.contains(&REDUCTION) || words == ["gr"])
+        })
+    }
+
     /// The main audio output: the one flagged main, else the first.
     #[must_use]
     pub fn main_output(&self) -> Option<&AudioPort> {
@@ -464,7 +481,9 @@ impl PluginInfo {
 
     /// **The node's control names, in control order**: parameters sorted by
     /// native id (`param:<id>`), then input ports (`in:<id>`), then output
-    /// ports (`out:<id>`). Native ids, never display labels, identify them.
+    /// ports (`out:<id>`) and note inputs (`notes:<id>`), and `reduction` for
+    /// one that reports it ([`Self::reduction`]). Native ids, never display
+    /// labels, identify them.
     #[must_use]
     pub fn control_names(&self) -> Vec<String> {
         let mut ids: Vec<u32> = self.parameters.iter().map(|p| p.id).collect();
@@ -473,6 +492,7 @@ impl PluginInfo {
         names.extend(self.inputs.iter().map(|p| format!("in:{}", p.id)));
         names.extend(self.outputs.iter().map(|p| format!("out:{}", p.id)));
         names.extend(self.note_inputs.iter().map(|p| format!("notes:{}", p.id)));
+        names.extend(self.reduction().map(|_| REDUCTION.to_string()));
         names
     }
 
@@ -581,6 +601,14 @@ fn is_zero(n: &usize) -> bool {
 /// The control a def of the server's own families reads its sidechain by.
 pub const SIDECHAIN: &str = "sidechain";
 
+/// **The control a def says what it reduces by**: the first control bus it
+/// writes its gain reduction to, in decibels, one bus per channel it says it
+/// for. Zero is nothing taken away and a value below zero what is, as the gain
+/// it applies reads. A SynthDef's `OutCtl`s and a GraphDef's port on it, a
+/// FaustDef's bargraphs of that name, and a plugin's own reading
+/// ([`PluginInfo::reduction`]).
+pub const REDUCTION: &str = "reduction";
+
 /// **A def's second input of audio**: what it listens to beside what it
 /// processes, as a compressor that ducks one track by another does. A
 /// SynthDef's `In`s and a GraphDef's port on their `sidechain` control, the
@@ -646,6 +674,9 @@ pub struct DefEntry {
     /// Its sidechain, where it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidechain: Option<Sidechain>,
+    /// How many channels it says its gain reduction for ([`REDUCTION`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub reduction: usize,
     /// Whether it reads notes.
     #[serde(default)]
     pub notes: bool,
@@ -717,6 +748,7 @@ impl DefEntry {
             "inputs": self.inputs,
             "outputs": self.outputs,
             "sidechain": self.sidechain,
+            "reduction": self.reduction,
         })
     }
 }
@@ -1267,6 +1299,32 @@ mod tests {
             Some(Kind::NoteEffect),
             "an unknown kind says nothing"
         );
+    }
+
+    /// **A plugin's gain reduction is the reading it names so**, in plain
+    /// units: not a parameter a hand sets, nor one of 0 to 1, whose decibels
+    /// nobody says.
+    #[test]
+    fn a_plugin_says_its_reduction_by_a_reading_of_that_name() {
+        let reads = |name: &str, flags: u32, max: f64| {
+            let of = |p: Parameter| Parameter { flags, max, ..p };
+            let info = PluginInfo {
+                parameters: vec![of(parameter(7, name))],
+                ..plugin("comp", "clap", &[])
+            };
+            let last = info.control_names().pop();
+            assert_eq!(
+                info.reduction().is_some(),
+                last.as_deref() == Some(REDUCTION)
+            );
+            info.reduction().is_some()
+        };
+        let read_only = Parameter::READ_ONLY;
+        assert!(reads("Gain Reduction (dB)", read_only, 24.0));
+        assert!(reads("GR", read_only, 24.0));
+        assert!(!reads("Gain Reduction", 0, 24.0), "a hand sets it");
+        assert!(!reads("Gain Reduction", read_only, 1.0), "in no decibels");
+        assert!(!reads("Noise Reductions", read_only, 24.0));
     }
 
     fn port(id: u32, name: &str, channels: u32, main: bool) -> AudioPort {

@@ -2,6 +2,7 @@
 //!
 //! References persist identities, port routing and optional opaque state, never
 //! plugin binaries. Helpers are constructed and retired on non-audio threads.
+use clausters_core::graphs::plugin_catalog::REDUCTION;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -126,6 +127,11 @@ impl PluginDef {
             def.names.push(format!("notes:{}", p.id));
             def.defaults.push(-1.0);
         }
+        // Where it writes the gain reduction it reports; nowhere until set.
+        if def.info.reduction().is_some() {
+            def.names.push(REDUCTION.into());
+            def.defaults.push(-1.0);
+        }
         Ok(def)
     }
     /// What a stored record keeps of this def.
@@ -222,6 +228,14 @@ impl PluginDef {
     /// event buses the note inputs read, in their order.
     pub fn notes_control(&self) -> usize {
         self.info.parameters.len() + self.info.inputs.len() + self.info.outputs.len()
+    }
+    /// The parameter it reports its gain reduction with, and the control that
+    /// says the control bus it is written to, both by index.
+    fn reduction(&self) -> Option<(usize, usize)> {
+        let id = self.info.reduction()?.id;
+        let parameter = self.info.parameters.iter().position(|p| p.id == id)?;
+        let control = self.names.iter().position(|n| n == REDUCTION)?;
+        Some((parameter, control))
     }
     /// A control by its native-id name or by its alias.
     pub fn control_index(&self, name: &str) -> Option<u32> {
@@ -354,6 +368,9 @@ pub struct PluginSynth {
     values: Vec<f32>,
     sent: Vec<f32>,
     maps: Vec<ControlMap>,
+    /// The parameter that says its gain reduction and the control that says
+    /// where ([`PluginDef::reduction`]).
+    reduction: Option<(usize, usize)>,
     input: Vec<f32>,
     output: Vec<f32>,
     job: Job,
@@ -448,6 +465,7 @@ impl PluginSynth {
             values: def.defaults.clone(),
             sent: def.defaults[..def.info.parameters.len()].to_vec(),
             maps: vec![ControlMap::UNMAPPED; def.names.len()],
+            reduction: def.reduction(),
             def,
             audio,
             admin,
@@ -1194,6 +1212,16 @@ impl SynthNode for PluginSynth {
         }
         for i in 0..self.sent.len() {
             self.parameter(i, ctx.offset);
+        }
+        if let Some((parameter, control)) = self.reduction
+            && self.values[control] >= 0.0
+        {
+            // told as the gain it applies: a range above zero says what is
+            // taken away
+            let taken = self.def.info.parameters[parameter].min >= 0.0;
+            let sign = if taken { -1.0 } else { 1.0 };
+            let bus = self.values[control] as usize;
+            ctx.buses.control.set(bus, sign * self.values[parameter]);
         }
         let range = ctx.offset..ctx.offset + ctx.frames;
         let mut control = self.def.info.parameters.len();

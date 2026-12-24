@@ -155,6 +155,9 @@ pub struct DefInfo {
     pub tags: Vec<String>,
     /// Its second input of audio, where it has one.
     pub sidechain: Option<crate::graphs::plugin_catalog::Sidechain>,
+    /// How many channels it says its gain reduction for, on the control buses
+    /// its `reduction` control names; zero for a def that says none.
+    pub reduction: i32,
 }
 
 /// A buffer slot: its shape, or `exists` false (and no frames) when nothing
@@ -414,8 +417,8 @@ fn entries(r: &mut Reader, count: i32, detail: i32, parent: i32) -> Result<Vec<T
 /// after theirs. `min` equal to `max` is no range, a step of zero continuous
 /// and an empty text none. After the controls, the def as the catalog reads
 /// it: `inputs, outputs, kind, numTags, tag..., sidechainControl,
-/// sidechainChannels`, the last two an empty text and zero for a def with no
-/// sidechain.
+/// sidechainChannels, reductionChannels`: an empty text and zero for a def with
+/// no sidechain, and zero for one that says no gain reduction.
 pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
     let mut r = Reader::new(args);
     let name = r.text()?;
@@ -479,7 +482,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
     }
     let exists = !family.is_empty();
     // The def read as a plugin is, at the tail: `inputs, outputs, kind,
-    // numTags, tag..., sidechainControl, sidechainChannels`.
+    // numTags, tag..., sidechainControl, sidechainChannels, reductionChannels`.
     let (mut inputs, mut outputs, mut kind, mut tags) = (0, 0, String::new(), Vec::new());
     if !r.at_end() {
         inputs = r.int()?;
@@ -495,6 +498,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
         sidechain = (channels > 0)
             .then_some(crate::graphs::plugin_catalog::Sidechain { control, channels });
     }
+    let reduction = if r.at_end() { 0 } else { r.int()?.max(0) };
     Ok(DefInfo {
         name,
         family,
@@ -505,6 +509,7 @@ pub fn def_info(args: &[OscType]) -> Result<DefInfo, String> {
         kind,
         tags,
         sidechain,
+        reduction,
     })
 }
 

@@ -43,7 +43,8 @@ echo's <i>mix</i>, heard as it moves and taken back by Ctrl+Z;
 <b>bypass</b> the filter, and the chord is bright again with no click;
 <b>choose what the ducker listens to</b> with <i>duck</i> chosen, <i>Sidechain</i>
 at <i>Its own input</i> leaving the chord steady and at <i>Track: ...</i> the
-pulses lowering it, their track muted or not;
+pulses lowering it, their track muted or not, with <i>Gain reduction</i>
+showing how much, in dB, down from the top;
 <b>insert</b> from the browser (choose a row, the kind first, then a tag or a
 family, and press <i>Insert</i>, or double click it); <b>Up</b>, <b>Down</b>
 and <b>Remove</b> reorder and take out the effect chosen, and <b>Copy
@@ -79,7 +80,7 @@ filter follows what is drawn on it as the multitrack plays.</div>
       import { opfs } from "../../dist/page.js";
       import { gui } from "../../dist/index.js";
       import { Synth, SynthDef } from "../../dist/defs/index.js";
-      import { amplitude, combC, control, decay2, impulse, in_, lpf, out, replaceOut, sine } from "../../dist/defs/ugens/index.js";
+      import { amplitude, combC, control, decay2, impulse, in_, lpf, out, outCtl, replaceOut, sine } from "../../dist/defs/ugens/index.js";
       import { MultitrackFile } from "../../dist/gui/editing/index.js";
 
       const $ = (id) => document.getElementById(id);
@@ -108,9 +109,11 @@ filter follows what is drawn on it as the multitrack plays.</div>
         await echo.send(server);
         // a second input, by the control named `sidechain`: what it listens to
         const level = amplitude(in_(control("sidechain")), 0.005, 0.15);
-        const duck = new SynthDef("duck", replaceOut(
-          control("out"),
-          in_(control("in")).div(level.mul(control("amount", 20.0, { min: 0.0, max: 60.0 })).add(1.0))));
+        const over = level.mul(control("amount", 20.0, { min: 0.0, max: 60.0 })).add(1.0);
+        // and what it takes away, in dB, said on the bus of the control named
+        // `reduction`: the panel shows it as a meter
+        const duck = new SynthDef("duck", replaceOut(control("out"), in_(control("in")).div(over)),
+          outCtl(control("reduction"), over.ampdb().mul(-1.0)));
         duck.metadata = { tags: ["dynamics"] };
         await duck.send(server);
       }

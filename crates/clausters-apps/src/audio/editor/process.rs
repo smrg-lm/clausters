@@ -254,7 +254,7 @@ impl AudioEditor {
             "Processes",
             &self.window_state.processes,
             &[],
-            &|_, _| crate::effects::View::default(),
+            &|effect, control| self.view_of(effect, control),
         );
         let head = ("", self.in_hand_head());
         let parts = parts
@@ -327,6 +327,32 @@ impl AudioEditor {
         &self.window_state.heard_nodes
     }
 
+    /// **What the effects in hand say of their gain**, while they are heard:
+    /// what the panel is corrected with where that changed.
+    pub(crate) fn set_heard_readings(
+        &mut self,
+        readings: Vec<clausters_editing::playback::EffectReading>,
+    ) -> Vec<Correction> {
+        if readings == self.window_state.heard_readings {
+            return Vec::new();
+        }
+        self.window_state.heard_readings = readings;
+        self.processes_corrections()
+    }
+
+    /// What `control` of effect `effect` in hand shows: its own value, and
+    /// for what the effect says, the bus it says it on while it is heard.
+    fn view_of(&self, effect: u64, control: &str) -> crate::effects::View {
+        let mut readings = self.window_state.heard_readings.iter();
+        let said = (control == clausters_core::graphs::plugin_catalog::REDUCTION)
+            .then(|| readings.find(|said| said.id == effect))
+            .flatten();
+        crate::effects::View {
+            reads: said.and_then(|said| Some(said.reduction?.0)),
+            ..Default::default()
+        }
+    }
+
     /// **What the processes' panel is corrected with**, when what it shows
     /// moved.
     fn processes_corrections(&self) -> Vec<Correction> {
@@ -339,7 +365,7 @@ impl AudioEditor {
                 &self.window_state.dialogs.ids,
                 &self.window_state.processes,
                 &[],
-                &|_, _| crate::effects::View::default(),
+                &|effect, control| self.view_of(effect, control),
             )
             .into_iter()
             .map(|(id, props)| Correction {

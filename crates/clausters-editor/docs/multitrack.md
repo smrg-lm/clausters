@@ -395,6 +395,12 @@ at its top among the master, the tracks and the box held.
   what it does with nothing connected. A stereo bus into a mono sidechain is
   listened to as the average of its sides. A freeze or a render of the track
   alone hears the sidechain still.
+- **Gain reduction**, for an effect whose def says it, is a meter of what the
+  effect takes away, in decibels: it hangs from the top, empty while nothing
+  is taken, with a column for each channel the def says it for. It moves as
+  the multitrack plays. In the audio editor's panel of processes it moves
+  while the process in hand is heard. What a def writes to have one is in
+  the server's book, with `/def_query`.
 - **The presets** of the effect chosen are listed under the chain, by name:
   the ones kept for its def, then the programs a VST3 plugin brings of its
   own. Choosing one sets the effect to it, one step of the history; the list

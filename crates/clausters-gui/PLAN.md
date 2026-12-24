@@ -1480,13 +1480,6 @@ holds what is open.
   and a plugin alike, and where the response is computed (`clausters-core`,
   from the bands).
 
-- ⬜ **A meter of gain reduction** *(found 2026-12-14)*. How many decibels a
-  compressor takes away, as a bar that comes down from the top beside the
-  level. It is the `meter` reading a control bus and drawn from above, not
-  another element. To settle: how an effect says what it reduces (nothing
-  names such an output today, in a def or in a plugin), and which bus
-  carries it.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

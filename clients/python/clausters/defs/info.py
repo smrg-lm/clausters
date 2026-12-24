@@ -111,6 +111,9 @@ class DefInfo:
     #: Its second input of audio, ``(control, channels)``: the control that
     #: says its first bus and how many it reads; ``None`` for a def with none.
     sidechain: "tuple[str, int] | None" = None
+    #: For how many channels it says its gain reduction, in decibels on the
+    #: control buses its ``reduction`` control starts at; 0 for one that does not.
+    reduction: int = 0
 
     def __str__(self) -> str:
         if not self.exists:
@@ -349,7 +352,7 @@ def parse_def_info(args) -> DefInfo:
     an empty string where a text is not -- and for a graph port ``numTargets``
     and the target tuples after it; after the controls, the def as the
     catalog reads it: ``inputs, outputs, kind, numTags, tag...,
-    sidechainControl, sidechainChannels``. Read by the core
+    sidechainControl, sidechainChannels, reductionChannels``. Read by the core
     (`clausters._native`)."""
     record = _native.reply_read("def", args)
     side = record["sidechain"]
@@ -358,7 +361,8 @@ def parse_def_info(args) -> DefInfo:
                    exists=record["exists"], inputs=record["inputs"],
                    outputs=record["outputs"], kind=record["kind"],
                    tags=tuple(record["tags"]),
-                   sidechain=(side["control"], int(side["channels"])) if side else None)
+                   sidechain=(side["control"], int(side["channels"])) if side else None,
+                   reduction=int(record["reduction"]))
 
 
 def parse_ugen_info(args) -> UgenInfo:

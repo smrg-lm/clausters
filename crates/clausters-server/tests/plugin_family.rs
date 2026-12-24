@@ -330,3 +330,44 @@ fn a_stored_surface_restores_without_loading_the_plugin() {
     assert_eq!(recv().addr, "/done");
     thread.join().unwrap().unwrap();
 }
+/// **What a plugin says it takes away reaches the bus its node is told**, as
+/// the gain it applies, and none while it is told none.
+#[test]
+fn a_plugin_s_gain_reduction_is_written_where_its_control_says() {
+    let def = def("comp");
+    assert_eq!(def.names.last().map(String::as_str), Some("reduction"));
+    let control = def.control_index("reduction").unwrap();
+    let said = |bus: Option<f32>| {
+        let mut synth = PluginSynth::new(Arc::clone(&def), 48000.0, 0).unwrap();
+        if let Some(bus) = bus {
+            synth.set_control(control, bus);
+        }
+        let buses = Buses::new(ControlBuses::new(16), 16);
+        for block in 0..20 {
+            let mut ctx = ProcessCtx {
+                sample_rate: 48000.0,
+                full_sample_rate: 48000.0,
+                buses: &buses,
+                buffers: &[],
+                local_buffers: &[],
+                offset: 0,
+                frames: 64,
+                transport: TransportCtx {
+                    position: block * 64,
+                    rolling: true,
+                    ..TransportCtx::default()
+                },
+                server: clausters::dsp::ServerFacts::default(),
+            };
+            assert_no_alloc(|| {
+                synth.prepare_slice(&ctx, true);
+                synth.process(&mut ctx);
+                synth.finish_block();
+            });
+            std::thread::sleep(Duration::from_millis(3));
+        }
+        [buses.control.get(0), buses.control.get(3)]
+    };
+    assert_eq!(said(Some(3.0)), [0.0, -6.0]);
+    assert_eq!(said(None), [0.0, 0.0]);
+}

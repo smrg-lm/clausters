@@ -58,6 +58,11 @@ pub struct FaustDef {
     pub num_outputs: usize,
     /// What its source declares it is (`declare kind`, `declare tags`).
     pub declared: clausters_core::graphs::plugin_catalog::Declared,
+    /// How many of its bargraphs say its gain reduction (`reduction`), one a
+    /// channel.
+    pub reduction: usize,
+    /// Byte offset of each of them.
+    reductions: Vec<usize>,
     /// Each `soundfile` the def declares. The wasm backend moves those fields
     /// to the front of the DSP struct and leaves them for whoever instantiates
     /// it to fill.
@@ -91,6 +96,7 @@ impl FaustDef {
             num_outputs,
             soundfiles,
             declared,
+            reductions,
         } = layout;
         if compute == 0 || init == 0 {
             return Err("faust module exports landed at table slot 0".into());
@@ -102,7 +108,11 @@ impl FaustDef {
                 offsets.len()
             ));
         }
-        if let Some(bad) = offsets.iter().find(|o| **o + 4 > struct_bytes) {
+        if let Some(bad) = offsets
+            .iter()
+            .chain(&reductions)
+            .find(|o| **o + 4 > struct_bytes)
+        {
             return Err(format!(
                 "faust parameter zone at byte {bad} is outside the {struct_bytes}-byte struct"
             ));
@@ -138,6 +148,8 @@ impl FaustDef {
             num_inputs,
             num_outputs,
             declared,
+            reduction: reductions.len(),
+            reductions,
             soundfiles,
         })
     }
@@ -145,7 +157,7 @@ impl FaustDef {
     /// Control reference for `/synth_new`/`/node_set` by name
     /// ([`node::control_index`]).
     pub fn control_index(&self, name: &str) -> Option<u32> {
-        node::control_index(&self.params, self.sidechain(), name)
+        node::control_index(&self.params, (self.sidechain(), self.reduction), name)
     }
 
     /// **How many of its inputs, the last ones, are its sidechain** (`declare
@@ -213,13 +225,19 @@ impl FaustSynth {
         (def.init)(base, sample_rate as i32);
         // SAFETY: every offset was checked against `struct_bytes` in `link`,
         // and the allocation covers that many bytes.
-        let zones: Vec<*mut f32> = def
-            .offsets
-            .iter()
-            .map(|o| unsafe { base.add(*o) } as *mut f32)
-            .collect();
+        let zones_at = |offsets: &[usize]| -> Vec<*mut f32> {
+            offsets
+                .iter()
+                .map(|o| unsafe { base.add(*o) } as *mut f32)
+                .collect()
+        };
+        let zones = zones_at(&def.offsets);
         let held = vec![0.0; zones.len()];
-        let body = FaustBody::new(zones, (def.num_inputs, def.sidechain()), def.num_outputs);
+        let body = FaustBody::new(
+            (zones, zones_at(&def.reductions)),
+            (def.num_inputs, def.sidechain()),
+            def.num_outputs,
+        );
         Ok(Self {
             def,
             dsp,

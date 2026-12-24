@@ -429,6 +429,7 @@ fn an_effect_is_ducked_by_the_track_that_feeds_its_sidechain() {
                     channels: 1,
                     unconnected: false,
                 }),
+                reduction: 0,
             },
         )])
     };

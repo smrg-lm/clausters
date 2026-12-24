@@ -1195,6 +1195,8 @@ struct AudioWindowState {
     hearing: bool,
     /// The nodes the effects in hand are heard as ([`AudioEditor::set_heard_nodes`]).
     heard_nodes: Vec<(u64, i32)>,
+    /// What they say of their gain ([`AudioEditor::set_heard_readings`]).
+    heard_readings: Vec<clausters_editing::playback::EffectReading>,
     /// Whether the list of the ruler's markers is shown
     /// ([`crate::ruler::list`]).
     markers_visible: bool,
@@ -1321,6 +1323,7 @@ impl AudioEditor {
                 processes_visible: false,
                 hearing: true,
                 heard_nodes: Vec::new(),
+                heard_readings: Vec::new(),
                 markers_visible: false,
                 history_visible: false,
                 wants_catalog: false,

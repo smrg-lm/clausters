@@ -17,6 +17,7 @@
 //! is tested where the tests run.
 
 use crate::faust::ParamSpec;
+use clausters_core::graphs::plugin_catalog::REDUCTION;
 
 /// One `soundfile` a def declares: the buffer its name asks for (`None` when
 /// the name is not a number) and the byte offset of its `Soundfile*` field
@@ -39,6 +40,8 @@ pub struct DefLayout {
     pub soundfiles: Vec<SoundfileSlot>,
     /// What its source declares it is (`declare kind`, `declare tags`).
     pub declared: clausters_core::graphs::plugin_catalog::Declared,
+    /// Byte offset of each bargraph named `reduction`, in declaration order.
+    pub reductions: Vec<usize>,
 }
 
 /// The top level of the compiler's JSON.
@@ -124,8 +127,15 @@ impl FaustJson {
         let mut params = Vec::new();
         let mut offsets = Vec::new();
         let mut soundfiles = Vec::new();
+        let mut reductions = Vec::new();
         for node in &self.ui {
-            walk(node, &mut params, &mut offsets, &mut soundfiles);
+            walk(
+                node,
+                &mut params,
+                &mut offsets,
+                &mut soundfiles,
+                &mut reductions,
+            );
         }
         let mut declared = clausters_core::graphs::plugin_catalog::Declared::default();
         for (key, value) in self.meta.iter().flatten() {
@@ -141,6 +151,7 @@ impl FaustJson {
             num_outputs: self.outputs,
             soundfiles,
             declared,
+            reductions,
         }
     }
 }
@@ -150,11 +161,12 @@ fn walk(
     specs: &mut Vec<ParamSpec>,
     offsets: &mut Vec<usize>,
     soundfiles: &mut Vec<SoundfileSlot>,
+    reductions: &mut Vec<usize>,
 ) {
     match node.kind.as_str() {
         "vgroup" | "hgroup" | "tgroup" => {
             for item in &node.items {
-                walk(item, specs, offsets, soundfiles);
+                walk(item, specs, offsets, soundfiles, reductions);
             }
         }
         // A button and a checkbox declare no range in the JSON; both are 0/1,
@@ -183,8 +195,9 @@ fn walk(
                 });
             }
         }
-        // A bargraph is passive: ignored, exactly as the libfaust walk ignores
-        // it.
+        "vbargraph" | "hbargraph" if node.label == REDUCTION => reductions.extend(node.index),
+        // Any other bargraph is passive: ignored, exactly as the libfaust walk
+        // ignores it.
         _ => {}
     }
 }

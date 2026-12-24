@@ -145,14 +145,17 @@ impl CmdTranslator {
     /// `None` for a name nothing holds.
     pub fn def_entry(&self, name: &str) -> Option<DefEntry> {
         let entry =
-            |family: &str, (inputs, outputs): (usize, usize), sidechain, declared| DefEntry {
-                name: name.to_string(),
-                family: family.to_string(),
-                inputs,
-                outputs,
-                sidechain,
-                notes: false,
-                declared,
+            |family: &str, (inputs, outputs): (usize, usize), sidechain, reduction, declared| {
+                DefEntry {
+                    name: name.to_string(),
+                    family: family.to_string(),
+                    inputs,
+                    outputs,
+                    sidechain,
+                    reduction,
+                    notes: false,
+                    declared,
+                }
             };
         // a def of the server's own families reads it by one name
         let named = |channels: usize| {
@@ -167,6 +170,7 @@ impl CmdTranslator {
                 "synth",
                 def.audio_ports(),
                 named(def.sidechain()),
+                def.reduction(),
                 def.metadata.clone(),
             ));
         }
@@ -174,7 +178,13 @@ impl CmdTranslator {
         if let Some(def) = self.faust_defs.get(name) {
             let side = def.sidechain();
             let ports = (def.num_inputs - side, def.num_outputs);
-            return Some(entry("faust", ports, named(side), def.declared.clone()));
+            return Some(entry(
+                "faust",
+                ports,
+                named(side),
+                def.reduction,
+                def.declared.clone(),
+            ));
         }
         #[cfg(all(
             any(feature = "plugin-clap", feature = "plugin-vst3"),
@@ -196,6 +206,7 @@ impl CmdTranslator {
                     "plugin",
                     (width(info.main_input()), width(info.main_output())),
                     info.sidechain(),
+                    usize::from(info.reduction().is_some()),
                     declared,
                 )
             });
@@ -205,6 +216,7 @@ impl CmdTranslator {
             "graph",
             spec.audio_ports(),
             named(spec.sidechain()),
+            spec.reduction(),
             spec.metadata.clone(),
         ))
     }
@@ -221,7 +233,7 @@ impl CmdTranslator {
         let mut args = self.one_def_controls(name);
         // **The def read as a plugin is**, at the tail so a reader of the
         // controls alone reads on: `inputs, outputs, kind, numTags, tag...,
-        // sidechainControl, sidechainChannels`.
+        // sidechainControl, sidechainChannels, reductionChannels`.
         if let Some(entry) = self.def_entry(name) {
             args.push(OscType::Int(entry.inputs as i32));
             args.push(OscType::Int(entry.outputs as i32));
@@ -234,6 +246,7 @@ impl CmdTranslator {
                 .map_or((String::new(), 0), |s| (s.control, s.channels as i32));
             args.push(OscType::String(control));
             args.push(OscType::Int(channels));
+            args.push(OscType::Int(entry.reduction as i32));
         }
         args
     }
@@ -407,8 +420,10 @@ impl CmdTranslator {
                         ..Control::new(name.clone(), default)
                     },
                     None => {
-                        let last = if i >= def.notes_control() {
+                        let last = if name.starts_with("notes:") {
                             self.limits.event_buses as f64 - 1.0
+                        } else if name == clausters_core::graphs::plugin_catalog::REDUCTION {
+                            self.control_bus_count as f64 - 1.0
                         } else {
                             NUM_AUDIO_BUSES as f64 - 1.0
                         };

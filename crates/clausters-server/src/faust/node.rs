@@ -3,8 +3,7 @@
 //! The native backend holds a libfaust instance and the page's a struct in the
 //! engine's own memory, but everything around the one `compute` call is the
 //! same code: the controls are the def's UI parameters in declaration order
-//! followed by the reserved `out` and `in` buses (and `sidechain` for a def
-//! that declares one), `/node_set` is an aligned
+//! followed by the reserved ones ([`reserved`]), `/node_set` is an aligned
 //! store into a zone, bus-mapped parameters are pulled into their zones before
 //! `compute`, inputs are copied out before outputs are summed into the buses,
 //! and the node counts as one UGen. [`FaustBody`] is that code, and each
@@ -13,22 +12,32 @@
 use crate::dsp::{Block, NUM_AUDIO_BUSES, ProcessCtx};
 use crate::faust::ParamSpec;
 use crate::node::ControlMap;
-use clausters_core::graphs::plugin_catalog::SIDECHAIN;
+use clausters_core::graphs::plugin_catalog::{REDUCTION, SIDECHAIN};
+
+/// **The controls a def has after its parameters**, each with its default: the
+/// `out` and `in` buses, `sidechain` for a def that declares one and
+/// `reduction` for one with a bargraph of that name, both at -1, connected to
+/// nothing.
+pub fn reserved(sidechain: usize, reduction: usize) -> impl Iterator<Item = (&'static str, f32)> {
+    [("out", 0.0), ("in", 0.0)]
+        .into_iter()
+        .chain((sidechain > 0).then_some((SIDECHAIN, -1.0)))
+        .chain((reduction > 0).then_some((REDUCTION, -1.0)))
+}
 
 /// **A def's control by its name**: its parameters first, in declaration order,
-/// then the reserved `out` and `in` buses, and `sidechain` for a def that
-/// declares one, `sidechain` channels wide.
-pub fn control_index(params: &[ParamSpec], sidechain: usize, name: &str) -> Option<u32> {
-    if let Some(i) = params.iter().position(|p| p.name == name) {
-        return Some(i as u32);
-    }
-    let reserved = match name {
-        "out" => 0,
-        "in" => 1,
-        SIDECHAIN if sidechain > 0 => 2,
-        _ => return None,
-    };
-    Some((params.len() + reserved) as u32)
+/// then the [`reserved`] ones it has.
+pub fn control_index(
+    params: &[ParamSpec],
+    (sidechain, reduction): (usize, usize),
+    name: &str,
+) -> Option<u32> {
+    let own = params.iter().position(|p| p.name == name);
+    own.or_else(|| {
+        let at = reserved(sidechain, reduction).position(|(r, _)| r == name)?;
+        Some(params.len() + at)
+    })
+    .map(|i| i as u32)
 }
 
 /// The node-tree half of a Faust instance: its zones, their bus maps, the
@@ -48,6 +57,10 @@ pub struct FaustBody {
     main_inputs: usize,
     side_value: f32,
     side_bus: usize,
+    /// The bargraphs that say its gain reduction, inside the instance.
+    reductions: Vec<*mut f32>,
+    /// The first control bus they are written to; negative writes none.
+    reduction_value: f32,
     in_bufs: Vec<Block>,
     out_bufs: Vec<Block>,
     /// Scratch pointer arrays for `compute`, refreshed every block.
@@ -57,10 +70,11 @@ pub struct FaustBody {
 
 impl FaustBody {
     /// A body over `zones` (pointers into the instance, which must outlive
-    /// it) with `num_inputs` inputs, the last `sidechain` of them its
-    /// sidechain, and `num_outputs` outputs. Allocates: network thread only.
+    /// it), with the bargraphs that say its `reductions` (into it too),
+    /// `num_inputs` inputs, the last `sidechain` of them its sidechain, and
+    /// `num_outputs` outputs. Allocates: network thread only.
     pub fn new(
-        zones: Vec<*mut f32>,
+        (zones, reductions): (Vec<*mut f32>, Vec<*mut f32>),
         (num_inputs, sidechain): (usize, usize),
         num_outputs: usize,
     ) -> Self {
@@ -75,6 +89,8 @@ impl FaustBody {
             main_inputs: num_inputs - sidechain,
             side_value: -1.0,
             side_bus: 0,
+            reductions,
+            reduction_value: -1.0,
             in_bufs: vec![Block::SILENCE; num_inputs],
             out_bufs: vec![Block::SILENCE; num_outputs],
             in_ptrs: vec![std::ptr::null_mut(); num_inputs],
@@ -134,6 +150,14 @@ impl FaustBody {
             self.in_ptrs.as_mut_ptr(),
             self.out_ptrs.as_mut_ptr(),
         );
+        if self.reduction_value >= 0.0 {
+            for (i, zone) in self.reductions.iter().enumerate() {
+                // SAFETY: as the parameter zones, read by the thread that
+                // just ran `compute`.
+                let db = unsafe { **zone };
+                ctx.buses.control.set(self.reduction_value as usize + i, db);
+            }
+        }
         for (i, buf) in self.out_bufs.iter().enumerate() {
             let bus = (self.out_bus + i).min(NUM_AUDIO_BUSES - 1);
             // SAFETY: stage disjointness -- no other thread touches this bus
@@ -152,15 +176,24 @@ impl FaustBody {
         if let Some(zone) = self.zones.get(index) {
             // SAFETY: the audio owner reads its instance's parameter zone.
             Some((unsafe { **zone }, self.maps[index]))
-        } else if index == self.zones.len() {
-            Some((self.out_value, ControlMap::UNMAPPED))
-        } else if index == self.zones.len() + 1 {
-            Some((self.in_value, ControlMap::UNMAPPED))
-        } else if index == self.zones.len() + 2 && self.main_inputs < self.in_bufs.len() {
-            Some((self.side_value, ControlMap::UNMAPPED))
         } else {
-            None
+            let value = match self.reserved_at(index)? {
+                "out" => self.out_value,
+                "in" => self.in_value,
+                SIDECHAIN => self.side_value,
+                _ => self.reduction_value,
+            };
+            Some((value, ControlMap::UNMAPPED))
         }
+    }
+
+    /// Which of the [`reserved`] controls control `index` is.
+    fn reserved_at(&self, index: usize) -> Option<&'static str> {
+        let sidechain = self.in_bufs.len() - self.main_inputs;
+        let at = index.checked_sub(self.zones.len())?;
+        reserved(sidechain, self.reductions.len())
+            .nth(at)
+            .map(|(name, _)| name)
     }
 
     pub fn set_control(&mut self, index: u32, value: f32) {
@@ -172,17 +205,25 @@ impl FaustBody {
         if let Some(zone) = self.zones.get(i) {
             // SAFETY: as in `process`.
             unsafe { zone.write(value) };
-        } else if i == self.zones.len() {
-            self.out_value = value;
-            self.out_bus = clamp_first_bus(value, self.out_bufs.len());
-        } else if i == self.zones.len() + 1 {
-            self.in_value = value;
-            self.in_bus = clamp_first_bus(value, self.main_inputs);
-        } else if i == self.zones.len() + 2 {
-            self.side_value = value;
-            self.side_bus = clamp_first_bus(value, self.in_bufs.len() - self.main_inputs);
+            return;
         }
         // anything else is ignored, like scsynth
+        match self.reserved_at(i) {
+            Some("out") => {
+                self.out_value = value;
+                self.out_bus = clamp_first_bus(value, self.out_bufs.len());
+            }
+            Some("in") => {
+                self.in_value = value;
+                self.in_bus = clamp_first_bus(value, self.main_inputs);
+            }
+            Some(SIDECHAIN) => {
+                self.side_value = value;
+                self.side_bus = clamp_first_bus(value, self.in_bufs.len() - self.main_inputs);
+            }
+            Some(_) => self.reduction_value = value,
+            None => {}
+        }
     }
 
     /// Writes parameter zone `index` and leaves its bus map alone -- what a

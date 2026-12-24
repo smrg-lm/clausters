@@ -26,6 +26,7 @@ What to do in the window:
 - **Choose what the ducker listens to**: with *duck* chosen, *Sidechain* at
   *Its own input* leaves the chord steady, and at *Track: ...* the pulses
   lower it again. Mute the pulses' track: the chord goes on being lowered.
+  **Gain reduction** shows how much, in dB, down from the top.
 - **Insert** from the browser: choose a row (the kind first, then a tag or a
   family) and press *Insert*, or double click it.
 - **Up**, **Down** and **Remove** reorder and take out the effect chosen;
@@ -46,7 +47,8 @@ import sys
 from clausters import Session, SoundFile, Synth, open_app
 from clausters.defs import SynthDef, out
 from clausters.defs.ugens import (
-    amplitude, comb_c, control, decay2, impulse, in_, lpf, replace_out, sine,
+    amplitude, comb_c, control, decay2, impulse, in_, lpf, out_ctl, replace_out,
+    sine,
 )
 from clausters.gui.editing import MultitrackFile
 
@@ -78,9 +80,11 @@ def effects(server) -> None:
     echo.send(server)
     # a second input, by the control named `sidechain`: what it listens to
     level = amplitude(in_(control("sidechain")), 0.005, 0.15)
-    duck = SynthDef("duck", replace_out(
-        control("out"),
-        in_(control("in")) / (1.0 + level * control("amount", 20.0, min=0.0, max=60.0))))
+    over = 1.0 + level * control("amount", 20.0, min=0.0, max=60.0)
+    # and what it takes away, in dB, said on the bus of the control named
+    # `reduction`: the panel shows it as a meter
+    duck = SynthDef("duck", replace_out(control("out"), in_(control("in")) / over),
+                    out_ctl(control("reduction"), over.ampdb() * -1.0))
     duck.metadata = {"tags": ["dynamics"]}
     duck.send(server)
 

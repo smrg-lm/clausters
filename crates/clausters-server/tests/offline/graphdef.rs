@@ -1395,7 +1395,7 @@ fn a_def_is_read_into_the_catalog_by_its_ports_and_its_word() {
 
     // The query's tail says the same.
     let info = t.def_info(Some(&["verb".into()]));
-    let tail = &info[0][info[0].len() - 7..];
+    let tail = &info[0][info[0].len() - 8..];
     assert_eq!(
         tail,
         &[
@@ -1406,8 +1406,44 @@ fn a_def_is_read_into_the_catalog_by_its_ports_and_its_word() {
             OscType::String("reverb".into()),
             OscType::String(String::new()),
             OscType::Int(0),
+            OscType::Int(0),
         ]
     );
+}
+
+/// **A def says its gain reduction on the control buses its `reduction`
+/// names**: a SynthDef's `OutCtl`s there and a graph's port on them, a bus for
+/// each offset its targets add; writing a level on another control says none.
+#[test]
+fn a_def_says_how_many_channels_of_reduction_it_writes() {
+    let mut t = CmdTranslator::new(SR);
+    let comp = |name: &str, control: &str| {
+        format!(
+            r#"{{
+        "name": "{name}",
+        "controls": [{{"name": "in", "default": 0.0}}, {{"name": "out", "default": 0.0}},
+                     {{"name": "{control}", "default": 0.0}}],
+        "ugens": [
+            {{"kind": "In", "inputs": [{{"control": 0}}]}},
+            {{"kind": "ReplaceOut", "inputs": [{{"control": 1}}, {{"ugen": 0}}]}},
+            {{"kind": "OutCtl", "inputs": [{{"control": 2}}, {{"const": -6.0}}]}}
+        ]
+    }}"#
+        )
+    };
+    let comps = [comp("comp", "reduction"), comp("level", "meter")];
+    for def in comps {
+        t.d_recv(&[OscType::String(def)]).unwrap();
+    }
+    let both = clausters_core::graphs::mixer::mono_graph("comp", &["reduction".into()], 2).unwrap();
+    let name = both["name"].as_str().unwrap().to_string();
+    t.d_graph(&[OscType::String(both.to_string())]).unwrap();
+    for (name, channels) in [("comp", 1), (name.as_str(), 2), ("level", 0)] {
+        assert_eq!(t.def_entry(name).unwrap().reduction, channels, "{name}");
+        let info = t.def_info(Some(&[name.into()]));
+        let read = clausters_core::wire::replies::def_info(&info[0]).unwrap();
+        assert_eq!(read.reduction, channels as i32, "{name}");
+    }
 }
 
 /// **A def's second input of audio is told apart from its first**: by the

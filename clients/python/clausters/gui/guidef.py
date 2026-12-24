@@ -3046,7 +3046,7 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
           ruler: "bool | str | None" = None, readout: bool | None = None,
           reading: bool | None = None, peak: str | None = None,
           min: float | None = None,
-          max: float | None = None,
+          max: float | None = None, origin: str | None = None,
           zones: "bool | list[tuple[float, str] | tuple[float, str, str | float]] | None" = None,
           label: str | None = None, color: str | None = None,
           id: int | None = None, **props) -> View:
@@ -3113,6 +3113,12 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
     down from it, there is no peak mark, and the reading at its foot is the
     channel furthest from zero, sign and all.
 
+    **What is taken away hangs from the top**: ``origin="top"`` turns a plain
+    range over, so the column comes down from ``max`` to the value -- a
+    compressor's gain reduction, ``meter(bus, rate="control", min=-24, max=0,
+    origin="top")``. It is empty at ``max``, one colour, and reads the channel
+    most is taken from.
+
     **The colours** are ``zones``. By default a level is graded -- green is
     headroom, amber is using it, red is about to run out -- and a range across
     zero is one colour. ``zones=True`` grades any meter, a range across zero by
@@ -3136,7 +3142,7 @@ def meter(bus: int = 0, *, rate: str = "audio", channels: int | None = None,
     """
     extra = _drop_none(channels=channels, scale=scale, floor_db=floor_db,
                        bits=bits, hold=hold, decay=decay, clip=clip, peak=peak,
-                       min=min, max=max, label=label, color=color)
+                       min=min, max=max, origin=origin, label=label, color=color)
     if readout is not None:
         extra["readout"] = 1 if readout else 0
     if reading is not None:

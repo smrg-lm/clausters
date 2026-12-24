@@ -179,12 +179,9 @@ impl NodeDef {
             #[cfg(feature = "faust")]
             NodeDef::Faust(def) => match index.checked_sub(def.params.len()) {
                 None => def.params.get(index).map(|p| p.name.as_str()),
-                Some(0) => Some("out"),
-                Some(1) => Some("in"),
-                Some(2) if def.sidechain() > 0 => {
-                    Some(clausters_core::graphs::plugin_catalog::SIDECHAIN)
-                }
-                Some(_) => None,
+                Some(at) => crate::faust::node::reserved(def.sidechain(), def.reduction)
+                    .nth(at)
+                    .map(|(name, _)| name),
             },
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(v) => match index == v.controls {
@@ -242,14 +239,10 @@ impl NodeDef {
             NodeDef::Plugin(def, ..) => def.defaults.clone(),
             #[cfg(feature = "faust")]
             NodeDef::Faust(def) => {
-                // UI params at their inits, then the reserved out/in buses and
-                // a sidechain nothing feeds.
-                let mut v: Vec<f32> = def.params.iter().map(|p| p.init).collect();
-                v.extend([0.0, 0.0]);
-                if def.sidechain() > 0 {
-                    v.push(-1.0);
-                }
-                v
+                // UI params at their inits, then the reserved controls
+                let reserved = crate::faust::node::reserved(def.sidechain(), def.reduction);
+                let params = def.params.iter().map(|p| p.init);
+                params.chain(reserved.map(|(_, value)| value)).collect()
             }
             #[cfg(any(feature = "synth", feature = "faust"))]
             NodeDef::Voices(v) => {
@@ -327,6 +320,16 @@ pub struct CmdTranslator {
     compensation_objects: HashMap<i32, usize>,
     next_compensation_identity: u64,
     audio_bus_count: usize,
+    /// How many control buses the engine has: the range of a control that
+    /// names one.
+    #[cfg_attr(
+        not(all(
+            any(feature = "plugin-clap", feature = "plugin-vst3"),
+            target_os = "linux"
+        )),
+        allow(dead_code)
+    )]
+    control_bus_count: usize,
     compensation_report: crate::dsp::compensation::Report,
     compensation_dirty: bool,
     /// The mirror's revision the current plan was built from; `None` before
@@ -548,6 +551,7 @@ impl CmdTranslator {
             compensation_objects: HashMap::new(),
             next_compensation_identity: 0,
             audio_bus_count: audio_buses,
+            control_bus_count: control_buses,
             compensation_report: Default::default(),
             compensation_dirty: false,
             compensation_revision: None,

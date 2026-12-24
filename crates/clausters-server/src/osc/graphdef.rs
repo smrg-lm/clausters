@@ -22,7 +22,7 @@
 
 use std::collections::HashMap;
 
-use clausters_core::graphs::plugin_catalog::SIDECHAIN;
+use clausters_core::graphs::plugin_catalog::{REDUCTION, SIDECHAIN};
 use serde::{Deserialize, Serialize};
 
 /// Width of the reserved private-bus range for GraphDef instances, at the top
@@ -284,16 +284,27 @@ impl GraphDefSpec {
             return 0;
         };
         match self.metadata.sidechain {
-            0 => {
-                1 + targets
-                    .iter()
-                    .map(|t| t.add.max(0.0) as usize)
-                    .max()
-                    .unwrap_or(0)
-            }
+            0 => spread(targets),
             said => said,
         }
     }
+
+    /// **How many channels it says its gain reduction for**: what its
+    /// `reduction` port sets, a channel past the first for each offset its
+    /// targets add; zero with no such port.
+    pub fn reduction(&self) -> usize {
+        self.surface.get(REDUCTION).map_or(0, |t| spread(t))
+    }
+}
+
+/// The run of buses a port sets: one, and one more for each offset its targets
+/// add.
+fn spread(targets: &[SurfaceTarget]) -> usize {
+    1 + targets
+        .iter()
+        .map(|t| t.add.max(0.0) as usize)
+        .max()
+        .unwrap_or(0)
 }
 
 impl GraphDefSpec {

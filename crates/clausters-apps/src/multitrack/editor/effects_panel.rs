@@ -11,11 +11,13 @@
 
 use super::*;
 use crate::effects::{Said, Source, View};
+use clausters_core::graphs::plugin_catalog;
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::INSTRUMENT;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::routing::mint_send;
 use clausters_document::multitrack::{Bus, ChainOwner, Effect, Send, Tap};
+use clausters_editing::playback::EffectReading;
 
 /// The effects' panel, View > Effects.
 pub const EFFECTS_PANEL: &str = "effects";
@@ -129,6 +131,15 @@ impl MultitrackEditor {
     /// not heard.
     pub fn set_unplayed(&mut self, unplayed: Vec<(String, u64)>) {
         self.fx_unplayed = unplayed;
+    }
+
+    /// **What each sounding effect says of its gain**, by the chain that
+    /// holds it. Whether it changed what a view reads, as
+    /// [`Self::set_curve_buses`] answers: the panel's, while it is shown.
+    pub fn set_effect_readings(&mut self, readings: Vec<(ChainOwner, EffectReading)>) -> bool {
+        let changed = self.effects_panel && readings != self.effect_readings;
+        self.effect_readings = readings;
+        changed
     }
 
     /// **The controls of the tracks' and the boxes' effects a curve may
@@ -424,8 +435,17 @@ impl MultitrackEditor {
         if matches!(owner, ChainOwner::Processes(_)) {
             return View::default();
         }
+        if control == plugin_catalog::REDUCTION {
+            let mut readings = self.effect_readings.iter();
+            let said = readings.find(|(o, said)| *o == owner && said.id == effect);
+            return View {
+                reads: said.and_then(|(_, said)| Some(said.reduction?.0)),
+                ..View::default()
+            };
+        }
         let parameter = Parameter::effect(owner, effect, control);
         View {
+            reads: None,
             driven: self.driven(&parameter),
             shows: Some(self.shows_port(parameter)),
         }

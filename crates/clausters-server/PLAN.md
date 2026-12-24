@@ -1189,6 +1189,14 @@ holds what is open.
   the spin a fork per block costs (`docs/parallel.md`, "Workers and the
   real-time path"). That spin is where this would save.
 
+- ⬜ **A VST3 plugin's gain reduction, read in decibels** *(found 2026-12-24)*.
+  A plugin says its reduction by a parameter it alone writes, named for it, and
+  the panel's meter reads it where its range is of plain units, which is what a
+  CLAP plugin gives. A VST3's parameters go from 0 to 1, and the plain value is
+  one the plugin converts to on demand, from its controller and not from the
+  audio thread. To settle: whether the helper reads that law once, as a table
+  over 0 to 1, when it loads the plugin, and what says that its unit is dB.
+
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

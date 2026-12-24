@@ -92,6 +92,35 @@ fn box_of(event: &crate::notes_playback::Placed) -> Option<u64> {
         .flatten()
 }
 
+/// **What a sounding effect says of its gain**
+/// ([`MultitrackPlayback::effect_readings`], and the audio editor's playback's
+/// for the process it hears).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EffectReading {
+    /// Its id in its chain.
+    pub id: u64,
+    /// The first audio bus of what it is given, and how many channels.
+    pub given: (i32, usize),
+    /// The first control bus of its gain reduction, in decibels, and how
+    /// many channels, for a def that says it.
+    pub reduction: Option<(i32, usize)>,
+}
+
+impl EffectReading {
+    /// What [`Instance::chain_readings`] names, resolved by `bus`; `None`
+    /// until what it is given is made.
+    pub(crate) fn resolved(
+        (id, given, reduction): crate::instance::Reads,
+        bus: impl Fn(&crate::instance::Handle) -> Option<(i32, usize)>,
+    ) -> Option<Self> {
+        Some(Self {
+            id,
+            given: bus(&given)?,
+            reduction: reduction.and_then(|(at, channels)| Some((bus(&at)?.0, channels))),
+        })
+    }
+}
+
 /// **One multitrack, as it is playing**, its ops carried out in a
 /// [`Medium`]: an endpoint's [`Applier`], whose steps a client walks, or an
 /// engine the application holds, which answers none.
@@ -776,6 +805,20 @@ impl<M: Medium> MultitrackPlayback<M> {
             .into_iter()
             .find(|(o, id, _)| *o == owner && *id == effect)
             .map(|(_, _, node)| node)
+    }
+
+    /// **What each sounding effect says of its gain**, by its chain and its id
+    /// there: the first audio bus of what it is given with how many channels,
+    /// and the first control bus of its reduction with how many
+    /// ([`Instance::effect_readings`]).
+    pub fn effect_readings(&self) -> Vec<(ChainOwner, EffectReading)> {
+        let readings = self.instance.effect_readings().into_iter();
+        readings
+            .filter_map(|(owner, said)| {
+                let reading = EffectReading::resolved(said, |at| self.applier.bus(at))?;
+                Some((owner, reading))
+            })
+            .collect()
     }
 
     /// **The bus each sounding curve writes**, as `(curve id, bus)`: what

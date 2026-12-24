@@ -83,6 +83,8 @@ export interface DefInfo {
     tags: string[];
     /** Its second input of audio: the control that says its first bus and how many it reads; absent for a def with none. */
     sidechain?: { control: string; channels: number };
+    /** For how many channels it says its gain reduction, in decibels on the control buses its `reduction` control starts at; 0 for one that does not. */
+    reduction: number;
 }
 
 /**
@@ -468,6 +470,7 @@ export function parseDefInfo(args: ReplyArgs): DefInfo {
         kind: r.kind as string,
         tags: r.tags as string[],
         ...(r.sidechain ? { sidechain: r.sidechain as { control: string; channels: number } } : {}),
+        reduction: r.reduction as number,
     };
 }
 

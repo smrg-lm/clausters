@@ -390,6 +390,8 @@ fn effects_are_heard_on_the_take_as_it_plays() {
     assert_eq!(playback.node_count(), bare, "an empty list makes nothing");
     near(hear(&mut s, &mut playback, &list), 0.4);
     let made = playback.effect_nodes();
+    let said = playback.effect_readings();
+    assert_eq!((said.len(), said[0].id, said[0].reduction), (1, 1, None));
     list[0].values.insert("by".into(), 0.25);
     near(hear(&mut s, &mut playback, &list), 0.2);
     assert_eq!(playback.effect_nodes(), made, "a value makes nothing again");
@@ -399,6 +401,7 @@ fn effects_are_heard_on_the_take_as_it_plays() {
     near(hear(&mut s, &mut playback, &list), 0.2);
     near(hear(&mut s, &mut playback, &[]), 0.8);
     assert_eq!(playback.node_count(), bare, "and nothing is left");
+    assert!(playback.effect_readings().is_empty());
     near(hear(&mut s, &mut playback, &list), 0.2);
     let steps = playback.close(&mut ids).unwrap();
     run(&mut s, steps);

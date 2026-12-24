@@ -29,7 +29,8 @@ static const char *const instrument_features[] = {"instrument", "synthesizer", "
 static const clap_plugin_descriptor_t descriptors[] = {
     DESC("gain", fx_features), DESC("delay", fx_features),
     DESC("instrument", instrument_features), DESC("crash", fx_features),
-    DESC("hang", fx_features), DESC("error", fx_features)
+    DESC("hang", fx_features), DESC("error", fx_features),
+    DESC("comp", fx_features)
 };
 static Fixture *data(const clap_plugin_t *p) { return p->plugin_data; }
 static bool init(const clap_plugin_t *p) { (void)p; return true; }
@@ -77,6 +78,14 @@ static clap_process_status process(const clap_plugin_t *p, const clap_process_t 
         }
         ctx->audio_outputs[0].data32[0][i] = y;
     }
+    if (f->kind == 6) {
+        /* What it takes away, told by the parameter only it writes. */
+        clap_event_param_value_t said = {.header = {.size = sizeof(said),
+            .space_id = CLAP_CORE_EVENT_SPACE_ID, .type = CLAP_EVENT_PARAM_VALUE},
+            .param_id = 0, .note_id = -1, .port_index = -1, .channel = -1, .key = -1,
+            .value = 6};
+        ctx->out_events->try_push(ctx->out_events, &said.header);
+    }
     return CLAP_PROCESS_CONTINUE;
 }
 static uint32_t port_count(const clap_plugin_t *p, bool input) {
@@ -102,7 +111,7 @@ static uint32_t latency_get(const clap_plugin_t *p) { return data(p)->kind == 1 
 static const clap_plugin_audio_ports_t audio_ports = {port_count, port_get};
 static const clap_plugin_note_ports_t note_ports = {note_count, note_get};
 static const clap_plugin_latency_t latency = {latency_get};
-static uint32_t param_count(const clap_plugin_t *p) { return data(p)->kind == 0 ? 1 : 0; }
+static uint32_t param_count(const clap_plugin_t *p) { return data(p)->kind == 0 || data(p)->kind == 6 ? 1 : 0; }
 static bool param_info(const clap_plugin_t *p, uint32_t index, clap_param_info_t *info) {
     if (index >= param_count(p)) return false;
     *info = (clap_param_info_t){.id = 0, .flags = CLAP_PARAM_IS_AUTOMATABLE,
@@ -111,6 +120,11 @@ static bool param_info(const clap_plugin_t *p, uint32_t index, clap_param_info_t
     info->flags |= CLAP_PARAM_IS_STEPPED | CLAP_PARAM_IS_ENUM;
     info->max_value = 2; info->default_value = 1;
 #endif
+    if (data(p)->kind == 6) {
+        info->flags = CLAP_PARAM_IS_READONLY;
+        info->max_value = 24; info->default_value = 0;
+        strcpy(info->name, "Gain Reduction"); return true;
+    }
     strcpy(info->name, "Gain"); return true;
 }
 static bool param_value(const clap_plugin_t *p, clap_id id, double *value) {
@@ -151,15 +165,15 @@ static const void *extension(const clap_plugin_t *p, const char *id) {
     if (!strcmp(id, CLAP_EXT_PARAMS)) return &params;
     return NULL;
 }
-static uint32_t count(const clap_plugin_factory_t *f) { (void)f; return 6; }
+static uint32_t count(const clap_plugin_factory_t *f) { (void)f; return 7; }
 static const clap_plugin_descriptor_t *descriptor(const clap_plugin_factory_t *f, uint32_t i) {
-    (void)f; return i < 6 ? &descriptors[i] : NULL;
+    (void)f; return i < 7 ? &descriptors[i] : NULL;
 }
 static const clap_plugin_t *create(const clap_plugin_factory_t *factory,
                                   const clap_host_t *host, const char *id) {
     (void)factory;
     if (!clap_version_is_compatible(host->clap_version)) return NULL;
-    for (unsigned i = 0; i < 6; ++i) if (!strcmp(id, descriptors[i].id)) {
+    for (unsigned i = 0; i < 7; ++i) if (!strcmp(id, descriptors[i].id)) {
         Fixture *f = calloc(1, sizeof(*f)); if (!f) return NULL;
         f->kind = i; f->gain = 0.5;
         f->api = (clap_plugin_t){&descriptors[i], f, init, destroy, activate,

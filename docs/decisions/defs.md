@@ -1901,3 +1901,25 @@ What the comparison allows is part of the decision:
     every call; here a block's step is taken on the slice that starts it, so
     a timed event that cuts a block moves no step, and their phase advances
     by each slice's samples.
+
+## An effect says its gain reduction on control buses, by a control of that name (2026-12-24)
+
+What a compressor takes away had no name in any family of def. It is now what
+the def writes to the control buses that start at its control `reduction`, one a
+channel, in **decibels as the gain it applies**: `0` nothing, `-6` half. The
+sign is the gain's, so the value can be added to a level, and a view that hangs
+from zero draws it with no rule of its own.
+
+**A control bus, and not a reply or a trigger**, since a meter already reads one
+every frame out of the shared segment, with no message, and a script maps it to
+another node's control as it does any other. **By the name of a control**, as
+`in`, `out` and `sidechain` are, so nothing has to be declared beside the graph:
+the `OutCtl`s on that control are counted off a SynthDef, and a FaustDef, which
+cannot write a control bus, says it by bargraphs of that name, which the server
+writes there.
+
+**A plugin's is the reading it names so.** Neither plugin format has a port or a
+flag for it that every plugin answers, and what plugins do publish is a
+parameter only they write. It is taken where its range is of plain units; a
+range of 0 to 1 gives a number with no decibels, and a meter that is wrong by
+an unknown law is worse than none.

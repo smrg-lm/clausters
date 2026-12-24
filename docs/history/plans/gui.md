@@ -8518,6 +8518,24 @@ of `Y11` is worth doing. `Y12` depends on neither.
   by a trigger was not taken: it stands still only for a periodic signal
   (`docs/decisions/gui.md`).
 
+- ✅ **A meter of gain reduction** *(found 2026-12-14)*. How many decibels a
+  compressor takes away, as a bar that comes down from the top beside the
+  level. It is the `meter` reading a control bus and drawn from above, not
+  another element. To settle: how an effect says what it reduces (nothing
+  names such an output today, in a def or in a plugin), and which bus
+  carries it.
+
+  **Done 2026-12-24.** A def says it on the control buses its control
+  `reduction` names, in decibels as the gain it applies: a SynthDef's `OutCtl`s,
+  a GraphDef's port, a FaustDef's bargraphs of that name, a plugin's own reading
+  (`docs/decisions.md`, "An effect says its gain reduction on control buses, by a control of that name (2026-12-24)"). The server tells how
+  many channels with the def (`/def_query`), a chain gives each effect that says
+  it buses of its own, and the panel of effects, the multitrack's and the audio
+  editor's, shows them as the `meter` hung from its top (`origin: "top"`), with
+  its scale in decibels and its reading under it. A plain range shows its own
+  values beside the column where `ruler` asks for them, which only a level did.
+
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The two fronts report different reasons a window ticks for**

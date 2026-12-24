@@ -564,6 +564,12 @@ pub struct MultitrackEditor {
     /// **The bus each sounding curve is heard on**, by the document's id
     /// for the curve ([`parameters`]).
     curve_buses: HashMap<u64, i32>,
+    /// What each sounding effect says of its gain, by its chain
+    /// ([`effects_panel`]).
+    effect_readings: Vec<(
+        clausters_document::multitrack::ChainOwner,
+        clausters_editing::playback::EffectReading,
+    )>,
     /// The bus the master's loudness is read from, as last told: the first
     /// of its readings, the others after it.
     loudness: Option<i32>,
@@ -843,6 +849,7 @@ impl MultitrackEditor {
             dirty: std::cell::Cell::new(None),
             meters: Vec::new(),
             curve_buses: HashMap::new(),
+            effect_readings: Vec::new(),
             loudness: None,
             link: None,
             transport: Transport::Absent,

@@ -219,9 +219,8 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 4. **Effects and processes.**
-   - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
-     gain reduction" (GUI), both on what a def says of its controls and its
-     outputs.
+   - ⬜ "An equalizer's curve, edited by its points" (GUI), on what a def says
+     of its controls.
 5. **Tempo, and recording.** Each comes with its function, and the
    transport's buttons with it.
    - ⬜ "The tempo and meter maps edited by hand", with "A roll may need its
@@ -309,7 +308,9 @@ what landed. A line goes when its exploration is done.
     own programs after them (the commit "Effects: presets kept by name for
     each def");
   - what an effect listens to, a bus or another track, chosen in its panel (the
-    commit "Effects: a sidechain, fed by a bus or by another track").
+    commit "Effects: a sidechain, fed by a bus or by another track");
+  - what an effect takes away, as a meter in its panel (the commit "Effects: a
+    meter of gain reduction, on what a def says it takes").
 
 ### The near work
 
@@ -341,6 +342,10 @@ what landed. A line goes when its exploration is done.
 
 - ⬜ **The transport's commands, applied where the transport is** *(`crates/clausters-server/PLAN.md`, Future directions)*. To evaluate, not scheduled: the one
   `match` has a value of its own.
+
+- ⬜ **A VST3 plugin's gain reduction, read in decibels**
+  *(`crates/clausters-server/PLAN.md`, Future directions)*. Not scheduled: the
+  meter it feeds is there, and shows a CLAP plugin's.
 
 - ⬜ **An edit waited for in one turn of the threads**
   *(`clients/web/PLAN.md`, Future directions)*. To evaluate, not scheduled: it

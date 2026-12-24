@@ -378,6 +378,7 @@ impl Zones {
     /// What these zones are on `axis`, drawn in `theme`.
     pub fn paint(&self, axis: MeterAxis, theme: &clausters_gui_draw::theme::Theme) -> Paint {
         match (self, axis) {
+            (Zones::Auto, MeterAxis::Hanging { .. }) => Paint::solid(theme.meter_mid),
             (Zones::Auto, axis) if axis.centred() => Paint::solid(theme.meter_low),
             (Zones::Off, _) => Paint::solid(theme.meter_low),
             (Zones::On, MeterAxis::Linear { min, max }) if axis.centred() => Paint::mirrored(
@@ -1556,6 +1557,10 @@ pub enum MeterAxis {
     /// A plain value over `min..max` -- a control bus carrying something that is
     /// not an amplitude, where a decibel would be a reading of nothing.
     Linear { min: f32, max: f32 },
+    /// **A plain range whose column hangs from its top**: what is taken away,
+    /// a gain reduction from zero down. It rests at `max` and reads its lowest
+    /// channel, the one most is taken from.
+    Hanging { min: f32, max: f32 },
 }
 
 impl MeterAxis {
@@ -1563,7 +1568,9 @@ impl MeterAxis {
     pub fn fraction(self, value: f32) -> f32 {
         match self {
             MeterAxis::Decibels { floor_db } => measure::meter_fraction(value, floor_db),
-            MeterAxis::Linear { min, max } => fraction(value, min, max),
+            MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => {
+                fraction(value, min, max)
+            }
         }
     }
 
@@ -1581,6 +1588,7 @@ impl MeterAxis {
     pub fn rest(self) -> f32 {
         match self {
             MeterAxis::Linear { min, .. } if !self.centred() => min,
+            MeterAxis::Hanging { max, .. } => max,
             _ => 0.0,
         }
     }
@@ -1588,7 +1596,11 @@ impl MeterAxis {
     /// **Whether a held peak means anything here**: a peak is the largest
     /// amplitude seen, so an axis that reaches below zero has none.
     pub fn peaks(self) -> bool {
-        !matches!(self, MeterAxis::Linear { min, .. } if min < 0.0)
+        match self {
+            MeterAxis::Decibels { .. } => true,
+            MeterAxis::Linear { min, .. } => min >= 0.0,
+            MeterAxis::Hanging { .. } => false,
+        }
     }
 
     /// Where a value **in the axis' own units** falls: decibels on a decibel
@@ -1598,17 +1610,49 @@ impl MeterAxis {
     pub fn fraction_of(self, value: f32) -> f32 {
         match self {
             MeterAxis::Decibels { floor_db } => measure::meter_fraction_db(value, floor_db),
-            MeterAxis::Linear { min, max } => fraction(value, min, max),
+            MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => {
+                fraction(value, min, max)
+            }
         }
     }
 
-    /// Where a column stands, as a fraction of the height: the floor, or the
-    /// zero of a [`centred`](Self::centred) axis.
+    /// Where a column stands, as a fraction of the height: the floor, the
+    /// zero of a [`centred`](Self::centred) axis, or the top of one that hangs.
     pub fn origin(self) -> f32 {
         if self.centred() {
             self.fraction(0.0)
+        } else if matches!(self, MeterAxis::Hanging { .. }) {
+            1.0
         } else {
             0.0
+        }
+    }
+
+    /// **The numbers beside the columns**, facing them from `dir`: a level's
+    /// decibels, or a plain range's own values.
+    pub(crate) fn ladder(self, dir: RulerDir) -> ruler::Ruler<'static> {
+        match self {
+            MeterAxis::Decibels { floor_db } => ladder(floor_db, dir),
+            MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => {
+                let scale = ruler::Scale::Value {
+                    lo: f64::from(min),
+                    hi: f64::from(max),
+                };
+                ruler::Ruler::new(scale, dir)
+            }
+        }
+    }
+
+    /// **The one of `levels` a glance asks for**: the loudest, the furthest
+    /// from zero on a [`centred`](Self::centred) axis, sign and all, and the
+    /// lowest on one that hangs.
+    fn foremost(self, levels: impl Iterator<Item = f32>) -> f32 {
+        match self {
+            MeterAxis::Hanging { max, .. } => levels.fold(max, f32::min),
+            _ if self.centred() => {
+                levels.fold(0.0f32, |acc, v| if v.abs() > acc.abs() { v } else { acc })
+            }
+            _ => levels.fold(f32::NEG_INFINITY, f32::max),
         }
     }
 
@@ -1616,7 +1660,9 @@ impl MeterAxis {
     pub fn scale(self) -> Scale {
         match self {
             MeterAxis::Decibels { floor_db } => Scale::decibels_from(floor_db),
-            MeterAxis::Linear { min, max } => Scale::amplitude(min, max),
+            MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => {
+                Scale::amplitude(min, max)
+            }
         }
     }
 
@@ -1633,10 +1679,13 @@ impl MeterAxis {
                 }
             }
             // a range of tens of units is read to a tenth, as decibels are
-            MeterAxis::Linear { min, max } if max - min >= WIDE_RANGE && value.fract() != 0.0 => {
-                format!("{value:.1}")
+            MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max }
+                if max - min >= WIDE_RANGE && value.fract() != 0.0 =>
+            {
+                // the zero added takes the sign off a reading that rounds to 0
+                format!("{:.1}", (value * 10.0).round() / 10.0 + 0.0)
             }
-            MeterAxis::Linear { .. } => fmt(value),
+            _ => fmt(value + 0.0),
         }
     }
 
@@ -1652,7 +1701,7 @@ impl MeterAxis {
                 ]
             }
             // the ends a hair inside, so each is written with its decimals
-            MeterAxis::Linear { min, max } => {
+            MeterAxis::Linear { min, max } | MeterAxis::Hanging { min, max } => {
                 let hair = (max - min) * 1e-3;
                 vec![self.readout(min + hair), self.readout(max - hair)]
             }
@@ -1777,11 +1826,7 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
         })
     };
     let strip = view.ruler.and_then(|dir| {
-        let floor = match view.axis {
-            MeterAxis::Decibels { floor_db } => floor_db,
-            MeterAxis::Linear { .. } => return None,
-        };
-        let ladder = ladder(floor, dir);
+        let ladder = view.axis.ladder(dir);
         let want = ladder.thickness(m);
         // **The columns keep their minimum and the ladder takes the rest.** The
         // rule was half the body, which was right while a meter stretched to
@@ -1831,20 +1876,10 @@ pub(crate) fn draw_meter_view(d: &mut Draw, rect: Rect, view: &MeterView) {
     if let Some((strip, ladder)) = strip {
         ladder.draw(d, strip, body, (0.0, 1.0), Shared::default());
     }
-    // The reading is the loudest channel's: one number for the widget, which is
-    // the question a glance asks of a stereo pair. On a centred axis that is
-    // the one furthest from zero, sign and all.
+    // The reading is one number for the widget, the question a glance asks of
+    // a stereo pair ([`MeterAxis::foremost`]).
     if let Some(top) = value {
-        let loudest = if view.axis.centred() {
-            view.channels
-                .iter()
-                .map(|ch| ch.level)
-                .fold(0.0f32, |acc, v| if v.abs() > acc.abs() { v } else { acc })
-        } else {
-            view.channels
-                .iter()
-                .fold(f32::NEG_INFINITY, |acc, ch| acc.max(ch.level))
-        };
+        let loudest = view.axis.foremost(view.channels.iter().map(|ch| ch.level));
         let text = view.axis.readout(loudest);
         let (mesh, m, theme) = d.parts();
         let w = font::width(&text, m.caption_scale).min(body.w);

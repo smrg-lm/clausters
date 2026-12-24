@@ -1503,12 +1503,14 @@ impl Editing {
                 .collect();
         let loudness = tracks.playback.loudness();
         let curve_buses = tracks.playback.curve_buses();
+        let readings = tracks.playback.effect_readings();
         if let Some(Member::Multitrack(editor)) = self.member_mut(member) {
             // **a curve made or gone, or a strip made again on other buses**
             // (a track as wide as another box) changes what the views read:
             // they are composed again
             let mut moved = editor.set_curve_buses(curve_buses);
             moved |= editor.set_meters(meters);
+            moved |= editor.set_effect_readings(readings);
             moved |= editor.set_loudness(loudness);
             editor.set_unplayed(unplayed);
             return moved;
@@ -1817,6 +1819,7 @@ pub(super) fn effect_defs(
                     outputs: width("outputs"),
                     controls,
                     sidechain: sidechain_of(row),
+                    reduction: width("reduction"),
                 },
             ))
         })

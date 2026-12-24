@@ -476,7 +476,7 @@ impl Session {
 }
 
 /// A correction of the window's, as the effect that sets it.
-fn set(correction: clausters_editing::conversation::Correction) -> Said {
+pub(super) fn set(correction: clausters_editing::conversation::Correction) -> Said {
     Said::Window(tagged(
         "set",
         json!({"widget": correction.widget, "props": correction.props}),

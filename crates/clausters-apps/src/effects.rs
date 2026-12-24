@@ -100,6 +100,10 @@ const PRESET_NAME: &str = "fx:preset:name";
 const KEEP: &str = "fx:preset:keep";
 const EDITOR: &str = "fx:editor";
 const PAGE_CHOICE: &str = "fx:page";
+const REDUCTION: &str = "fx:reduction";
+
+/// The most a gain reduction's meter shows taken away, in decibels.
+const DEEPEST: f64 = -24.0;
 
 /// The control widget of row `n` of a page.
 fn control_name(n: usize) -> String {
@@ -141,6 +145,7 @@ pub fn names() -> Vec<String> {
         KEEP,
         EDITOR,
         PAGE_CHOICE,
+        REDUCTION,
     ]
     .map(str::to_string)
     .to_vec();
@@ -247,6 +252,9 @@ pub struct View {
     pub shows: Option<Value>,
     /// Whether a curve drives it.
     pub driven: bool,
+    /// The first bus it is read from, for what the effect says rather than
+    /// takes ([`plugin_catalog::REDUCTION`]), while it sounds.
+    pub reads: Option<i32>,
 }
 
 /// **Whether a hand holds a control's widget** and says when it lets go of
@@ -445,6 +453,13 @@ impl Effects {
         row["sidechain"]
             .is_object()
             .then(|| row["family"] != "plugin")
+    }
+
+    /// **How many channels of gain reduction the def `def` says**; `0` for
+    /// one that says none.
+    fn reduction(&self, def: &str) -> u64 {
+        let row = self.catalog.iter().find(|row| row["name"] == def);
+        row.and_then(|row| row["reduction"].as_u64()).unwrap_or(0)
     }
 
     /// The sidechain's choice of `effect` among `sources`: what it offers and
@@ -701,6 +716,19 @@ impl Effects {
                     ]}),
                 );
             }
+            let channels = self.reduction(&effect.def);
+            if channels > 0 {
+                let bus = view(effect.id, plugin_catalog::REDUCTION).reads;
+                controls.push(
+                    json!({"type": "layout", "flow": "row", "hug": true, "children": [
+                        {"type": "label", "text": "Gain reduction", "weight": 1},
+                        {"type": "meter", "id": id(REDUCTION), "bus": bus.unwrap_or(-1),
+                         "channels": channels, "rate": "control", "min": DEEPEST, "max": 0.0,
+                         "origin": "top", "ruler": "right", "reading": true, "h": 120.0,
+                         "tip": "What the effect takes away, in dB"},
+                    ]}),
+                );
+            }
             let (page, pages) = self.page_of(effect);
             if pages > 1 {
                 let options: Vec<String> = (0..pages).map(|p| format!("Page {}", p + 1)).collect();
@@ -763,6 +791,14 @@ impl Effects {
         {
             let mut props = Map::new();
             props.insert("index".into(), json!(index));
+            out.push((*id, props));
+        }
+        if let Some(id) = ids.get(REDUCTION)
+            && self.reduction(&effect.def) > 0
+        {
+            let bus = view(effect.id, plugin_catalog::REDUCTION).reads;
+            let mut props = Map::new();
+            props.insert("bus".into(), json!(bus.unwrap_or(-1)));
             out.push((*id, props));
         }
         let (page, _) = self.page_of(effect);
@@ -968,10 +1004,12 @@ pub fn sets(effect: &Effect, control: &Control) -> bool {
 /// Whether control `name` of a def says a bus: what it reads and writes, by
 /// the names every family has, or a plugin's port.
 fn is_bus(name: &str) -> bool {
-    matches!(name, "in" | "out" | plugin_catalog::SIDECHAIN)
-        || ["in:", "out:", "notes:"]
-            .iter()
-            .any(|port| name.starts_with(port))
+    matches!(
+        name,
+        "in" | "out" | plugin_catalog::SIDECHAIN | plugin_catalog::REDUCTION
+    ) || ["in:", "out:", "notes:"]
+        .iter()
+        .any(|port| name.starts_with(port))
 }
 
 /// **What may feed an effect's sidechain**, as its holder has it.
@@ -1294,5 +1332,36 @@ mod tests {
                 .iter()
                 .any(|(id, props)| *id == ctl && props["value"] == json!(0.25))
         );
+    }
+
+    /// **A def that says its gain reduction has its meter**, over the bus it
+    /// is said on while the effect sounds and over none while it does not.
+    #[test]
+    fn a_def_that_says_its_reduction_has_a_meter() {
+        let mut fx = effects();
+        fx.catalog[0]["reduction"] = json!(2);
+        let ids: crate::forms::Ids = names().into_iter().zip(100..).collect();
+        let sounding = |_: u64, control: &str| View {
+            reads: (control == "reduction").then_some(40),
+            ..View::default()
+        };
+        let chain = [Effect::new(1, "verb")];
+        let shown = |view: &dyn Fn(u64, &str) -> View| {
+            let sections = fx.sections(&ids, "Track 1", &chain, &[], view);
+            let meter = sections[2].1[0]["children"][1].clone();
+            assert_eq!(
+                (&meter["type"], &meter["channels"], &meter["origin"]),
+                (&json!("meter"), &json!(2), &json!("top"))
+            );
+            let told = fx.corrections(&ids, &chain, &[], view);
+            let (_, props) = told.iter().find(|(id, _)| *id == ids[REDUCTION]).unwrap();
+            assert_eq!(props["bus"], meter["bus"]);
+            meter["bus"].clone()
+        };
+        assert_eq!(shown(&sounding), json!(40));
+        assert_eq!(shown(&|_, _| View::default()), json!(-1));
+        let plain = [Effect::new(1, "eq")];
+        let told = fx.corrections(&ids, &plain, &[], &sounding);
+        assert!(told.iter().all(|(id, _)| *id != ids[REDUCTION]));
     }
 }

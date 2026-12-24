@@ -1063,6 +1063,17 @@ pub fn mono_name(def: &str, channels: usize) -> String {
     format!("{PREFIX}.mono.{channels}.{def}")
 }
 
+/// The control `name` of member `member`, the copy of a mono def on channel
+/// `channel`: the same value for every copy, but the bus each says its gain
+/// reduction on, which is one of its own.
+fn copy_target(member: usize, channel: usize, name: &str) -> Value {
+    if name == crate::graphs::plugin_catalog::REDUCTION {
+        json!({"member": member, "control": name, "add": channel})
+    } else {
+        json!({"member": member, "control": name})
+    }
+}
+
 /// **A mono effect on a wider bus**: one instance of `def` per channel, each
 /// an insert on its own channel of the external bus `in` (handed as the
 /// insert's bus, and `out` the same), and every one of `controls` a port that
@@ -1080,9 +1091,7 @@ pub fn mono_graph(def: &str, controls: &[String], channels: usize) -> Result<Val
         if name == "in" || name == "out" {
             continue;
         }
-        let targets: Vec<Value> = (0..channels)
-            .map(|m| json!({"member": m, "control": name}))
-            .collect();
+        let targets: Vec<Value> = (0..channels).map(|m| copy_target(m, m, name)).collect();
         surface.insert(name.clone(), Value::Array(targets));
     }
     Ok(json!({
@@ -1143,9 +1152,7 @@ pub fn keyed_graph(
         if name == "in" || name == "out" || name == key {
             continue;
         }
-        let targets: Vec<Value> = (1..=copies)
-            .map(|m| json!({"member": m, "control": name}))
-            .collect();
+        let targets: Vec<Value> = (1..=copies).map(|m| copy_target(m, m - 1, name)).collect();
         surface.insert(name.clone(), Value::Array(targets));
     }
     let read: Vec<Value> = (0..from)

@@ -323,9 +323,16 @@ impl SynthDef {
             .0
     }
 
+    /// **How many channels it says its gain reduction for**: the `OutCtl`s
+    /// whose bus is its `reduction` control.
+    pub fn reduction(&self) -> usize {
+        self.on_bus(clausters_core::graphs::plugin_catalog::REDUCTION)
+            .2
+    }
+
     /// How many channels of audio it reads and writes on the buses its
-    /// control `name` says.
-    fn on_bus(&self, name: &str) -> (usize, usize) {
+    /// control `name` says, and how many control buses it writes there.
+    fn on_bus(&self, name: &str) -> (usize, usize, usize) {
         let control = self.control_names.iter().position(|c| c == name);
         let on = |reference: &InputRef| -> bool {
             let Some(control) = control else {
@@ -343,15 +350,14 @@ impl SynthDef {
                 InputRef::Const(_) => false,
             }
         };
-        let mut ports = (0, 0);
+        let mut ports = (0, 0, 0);
         for ugen in &self.ugens {
-            if ugen.rate != Rate::Ar {
-                continue;
-            }
             let Some(bus) = ugen.inputs.first() else {
                 continue;
             };
             match ugen.desc.bus {
+                crate::dsp::registry::BusRole::WriteControl if on(bus) => ports.2 += 1,
+                _ if ugen.rate != Rate::Ar => {}
                 crate::dsp::registry::BusRole::Read if on(bus) => ports.0 += 1,
                 crate::dsp::registry::BusRole::Write | crate::dsp::registry::BusRole::ReadWrite
                     if on(bus) =>

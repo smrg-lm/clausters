@@ -52,6 +52,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use clausters_core::graphs::mixer;
+use clausters_core::graphs::plugin_catalog::REDUCTION;
 
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::{ChainOwner, INSTRUMENT};
@@ -490,6 +491,11 @@ fn meter_bus_handle(id: u64) -> Handle {
     format!("meterbus:{id}")
 }
 
+/// The control buses an effect of `holder`'s chain says its gain reduction on.
+fn reduction_bus_handle(holder: &str, id: u64) -> Handle {
+    format!("fxreduction:{holder}:{id}")
+}
+
 /// The master's loudness meter, and the bus it writes its readings on.
 const LOUDNESS: &str = "loudness";
 const LOUDNESS_BUS: &str = "loudnessbus";
@@ -622,6 +628,11 @@ struct CurveState {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shown: bool,
 }
+
+/// **Where one effect's gain is read**, by its id in its chain: the bus of
+/// what it is given and, for one that says its reduction, the first of the
+/// buses it says it on and how many.
+pub(crate) type Reads = (u64, Handle, Option<(Handle, usize)>);
 
 /// **What a server already holds of one multitrack**, and the diff that keeps it
 /// right.
@@ -760,6 +771,9 @@ struct EffectState {
     def: String,
     ports: Ports,
     bypass: bool,
+    /// How many control buses it says its gain reduction on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reduction: Option<usize>,
 }
 
 /// The ports the **hand** writes: everything a curve is not driving.
@@ -864,6 +878,33 @@ impl Instance {
         let chain = self.chains.get(holder).into_iter().flatten();
         chain
             .map(|(id, _)| (*id, effect_handle(holder, *id)))
+            .collect()
+    }
+
+    /// **What each sounding effect says of its gain**
+    /// ([`Self::chain_readings`]), by the chain that holds it.
+    pub(crate) fn effect_readings(&self) -> Vec<(ChainOwner, Reads)> {
+        self.chains
+            .keys()
+            .filter_map(|holder| Some((chain_owner(holder)?, holder)))
+            .flat_map(|(owner, holder)| {
+                let said = self.chain_readings(holder).into_iter();
+                said.map(move |said| (owner, said))
+            })
+            .collect()
+    }
+
+    /// What each effect of `holder`'s chain says of its gain, by its id
+    /// there: the bus of what it is given, as wide as its chain, and the
+    /// control buses it says its reduction on, with how many, for one that
+    /// says it. The handles are the client's to resolve.
+    pub(crate) fn chain_readings(&self, holder: &str) -> Vec<Reads> {
+        let chain = self.chains.get(holder).into_iter().flatten();
+        chain
+            .map(|(id, state)| {
+                let said = |channels| (reduction_bus_handle(holder, *id), channels);
+                (*id, dry_bus_handle(holder, *id), state.reduction.map(said))
+            })
             .collect()
     }
 
@@ -1471,6 +1512,7 @@ impl Instance {
                         def: effect.def.clone(),
                         ports,
                         bypass: effect.bypass,
+                        reduction: state.reduction,
                     },
                 ));
             }
@@ -1493,7 +1535,16 @@ impl Instance {
                 def: effect.def.clone(),
                 ports: ports.clone(),
                 bypass: effect.bypass,
+                reduction: (effect.reduction > 0).then_some(effect.reduction),
             };
+            if let Some(channels) = state.reduction {
+                let bus = reduction_bus_handle(holder, effect.id);
+                ops.push(Op::Bus {
+                    handle: bus.clone(),
+                    channels,
+                });
+                ports.insert(REDUCTION.into(), Port::Bus { bus, offset: 0 });
+            }
             ports.insert(
                 mixer::FX_ON.into(),
                 Port::Number(if effect.bypass { 0.0 } else { 1.0 }),
@@ -1540,8 +1591,13 @@ impl Instance {
             return Vec::new();
         };
         let mut handles = Vec::new();
-        for (id, _) in held {
+        for (id, state) in held {
             let handle = effect_handle(holder, id);
+            if state.reduction.is_some() {
+                ops.push(Op::FreeBus {
+                    handle: reduction_bus_handle(holder, id),
+                });
+            }
             if freeing {
                 ops.push(Op::Free {
                     handle: handle.clone(),
@@ -4030,6 +4086,54 @@ mod chain_tests {
         );
         assert!(ops.iter().any(|op| matches!(op, Op::FreeBus { handle }
             if *handle == instrument_bus_handle(1))));
+    }
+
+    /// **An effect that says its gain reduction is given buses to say it on**,
+    /// one per channel, beside what it is given; they go with it, and one that
+    /// says none has none.
+    #[test]
+    fn an_effect_says_its_reduction_on_buses_of_its_own() {
+        let mut multitrack = with_chain(vec![Effect::new(1, "comp"), Effect::new(2, "eq")]);
+        let mut defs = defs();
+        let comp = EffectDef {
+            reduction: 2,
+            ..defs["eq"].clone()
+        };
+        defs.insert("comp".into(), comp);
+        let planned = |multitrack: &Multitrack| {
+            let mut plan = plan(multitrack, 48_000.0, &HashMap::new());
+            plan.fit_effects(&defs);
+            plan
+        };
+        let mut instance = Instance::new();
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        let bus = reduction_bus_handle("track:1", 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Bus { handle, channels: 2, .. }
+            if *handle == bus))
+        );
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::Insert { def, ports, .. }
+            if def == "comp" && ports[REDUCTION] == (Port::Bus { bus: bus.clone(), offset: 0 })))
+        );
+        let owner = ChainOwner::Track(NodeId(1));
+        let said: HashMap<u64, _> = instance
+            .effect_readings()
+            .into_iter()
+            .filter(|(of, _)| *of == owner)
+            .map(|(_, (id, _, reduction))| (id, reduction))
+            .collect();
+        assert_eq!(said[&1], Some((bus.clone(), 2)));
+        assert_eq!(said[&2], None);
+
+        multitrack.tracks[0].effects.remove(0);
+        let ops = instance.reconcile(&planned(&multitrack), 1.0, 1);
+        assert!(
+            ops.iter()
+                .any(|op| matches!(op, Op::FreeBus { handle } if *handle == bus))
+        );
     }
 
     /// **A chain is inserted last effect first**, so a slot added at the head

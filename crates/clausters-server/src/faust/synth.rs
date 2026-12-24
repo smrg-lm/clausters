@@ -53,6 +53,7 @@ use crate::faust::lock::{self, Leftover, ffi_lock, try_ffi_lock};
 use crate::faust::node::{self, FaustBody};
 use crate::faust::soundfile::SoundfileData;
 use crate::node::SynthNode;
+use clausters_core::graphs::plugin_catalog::REDUCTION;
 
 pub use crate::faust::ParamSpec;
 
@@ -70,6 +71,9 @@ pub struct FaustDef {
     pub num_outputs: usize,
     /// What its source declares it is (`declare kind`, `declare tags`).
     pub declared: clausters_core::graphs::plugin_catalog::Declared,
+    /// How many of its bargraphs say its gain reduction (`reduction`), one a
+    /// channel.
+    pub reduction: usize,
     /// Instances nobody plays, the next synths' (see the module docs).
     idle: Mutex<Vec<Idle>>,
 }
@@ -150,6 +154,7 @@ impl FaustDef {
             num_inputs,
             num_outputs,
             declared,
+            reduction: ui.reductions.len(),
             idle: Mutex::new(vec![probed]),
         })
     }
@@ -229,7 +234,7 @@ impl FaustDef {
     /// Control reference for `/synth_new`/`/node_set` by name
     /// ([`node::control_index`]).
     pub fn control_index(&self, name: &str) -> Option<u32> {
-        node::control_index(&self.params, self.sidechain(), name)
+        node::control_index(&self.params, (self.sidechain(), self.reduction), name)
     }
 
     /// **How many of its inputs, the last ones, are its sidechain** (`declare
@@ -302,7 +307,11 @@ impl FaustSynth {
             def.params.len(),
             "instance UI must match the def probe"
         );
-        let body = FaustBody::new(ui.zones, (def.num_inputs, def.sidechain()), def.num_outputs);
+        let body = FaustBody::new(
+            (ui.zones, ui.reductions),
+            (def.num_inputs, def.sidechain()),
+            def.num_outputs,
+        );
         Ok(Self {
             _def: def,
             dsp,
@@ -361,6 +370,8 @@ impl Drop for FaustSynth {
 struct CollectedUi {
     specs: Vec<ParamSpec>,
     zones: Vec<*mut f32>,
+    /// The zones of the bargraphs named `reduction`.
+    reductions: Vec<*mut f32>,
     /// Buffer pool to resolve `soundfile("<bufnum>", n)`, as a raw pointer so
     /// the struct can cross the FFI boundary without a lifetime. Null during
     /// the probe (no buffers): soundfiles get silent placeholders. Only read
@@ -375,6 +386,7 @@ fn collect_ui(dsp: *mut ffi::llvm_dsp, buffers: Option<&BufferPool>) -> Collecte
     let mut ui = CollectedUi {
         specs: Vec::new(),
         zones: Vec::new(),
+        reductions: Vec::new(),
         buffers: buffers.map_or(std::ptr::null(), |b| b as *const BufferPool),
         soundfiles: Vec::new(),
         declared: Vec::new(),
@@ -438,16 +450,20 @@ unsafe extern "C" fn add_button(ui: *mut c_void, label: *const c_char, zone: *mu
 }
 
 // Group structure is flattened (bare labels) and passive widgets are not
-// settable controls: ignored.
+// settable controls: ignored, but the bargraphs that say the gain reduction.
 unsafe extern "C" fn open_box(_ui: *mut c_void, _label: *const c_char) {}
 unsafe extern "C" fn close_box(_ui: *mut c_void) {}
 unsafe extern "C" fn add_bargraph(
-    _ui: *mut c_void,
-    _label: *const c_char,
-    _zone: *mut f32,
+    ui: *mut c_void,
+    label: *const c_char,
+    zone: *mut f32,
     _min: f32,
     _max: f32,
 ) {
+    let label = unsafe { CStr::from_ptr(label) };
+    if label.to_bytes() == REDUCTION.as_bytes() {
+        unsafe { collector(ui) }.reductions.push(zone);
+    }
 }
 /// `soundfile("<label>", n)`: bind the zone to a `Soundfile` filled from the
 /// server buffer whose index is the (integer) label or url; a non-numeric name

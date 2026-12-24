@@ -135,7 +135,7 @@ fn discovery_isolated_compatible_and_cached_with_failure_diagnostics() {
             _ => None,
         })
         .collect();
-    assert_eq!(plugins.len(), 15);
+    assert_eq!(plugins.len(), 17);
     let gain = plugins
         .iter()
         .find(|p| p.id.ends_with(".gain") && p.path.ends_with("fixture.clap"))

@@ -4007,6 +4007,11 @@ export function plot(
  * it, there is no peak mark, and the reading at its foot is the channel
  * furthest from zero, sign and all.
  *
+ * **What is taken away hangs from the top**: `origin: "top"` turns a plain range
+ * over, so the column comes down from `max` to the value -- a compressor's gain
+ * reduction, `meter(bus, { rate: "control", min: -24, max: 0, origin: "top" })`.
+ * It is empty at `max`, one colour, and reads the channel most is taken from.
+ *
  * **The colours** are `zones`. By default a level is graded -- green is
  * headroom, amber is using it, red is about to run out -- and a range across
  * zero is one colour. `zones: true` grades any meter, a range across zero by
@@ -4044,6 +4049,7 @@ export function meter(
         peak?: "sample" | "true";
         min?: number | Param;
         max?: number | Param;
+        origin?: "top" | "bottom";
         zones?: boolean | Array<[number, string] | [number, string, "step" | "lin" | number]>;
         label?: string;
     } = {},
@@ -4063,6 +4069,7 @@ export function meter(
         peak,
         min,
         max,
+        origin,
         zones,
         label: text,
         ...rest
@@ -4085,6 +4092,7 @@ export function meter(
             ["peak", peak],
             ["min", min],
             ["max", max],
+            ["origin", origin],
             [
                 "zones",
                 typeof zones === "boolean"
