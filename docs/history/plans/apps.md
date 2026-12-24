@@ -7726,3 +7726,41 @@ spectrogram's settings or a roll's display were remade in each window.
   made marked under its owner's name, and the marks are told again after it
   (`Element::names_marks`, `src/host/set.rs`). The application keeps no table of
   the host's names.
+
+- ✅ **Split loses the second piece of a box of notes** *(2026-12-24, exploring
+  fades and tuplets together)*. **Loses work**; one undo brings it back, and
+  nothing says that it is needed. Steps (scene `multitrack`): the box of "keys"
+  held, the cursor inside it, `key e`: one box is left, up to the cursor, and the
+  notes after it are in no box, in the window and in the file. A box of samples
+  is cut well, and Split at the Grid cuts one of notes well. A design error: the
+  host's report of a cut names what a box holds by its server buffer, and a
+  sequence has none (`crates/clausters-editing/src/multitrack.rs:1568`), so the
+  new box has no source and `lane_lists`
+  (`crates/clausters-document/src/multitrack/picture.rs:1439`) drops it without a
+  word. Split at the Grid cuts in the document, which is where this one belongs.
+  Missing test: a box over a sequence cut at the cursor gives two regions, the
+  second with its window where the first ends.
+  **Fixed 2026-12-24:** the cut is read by the region its new box is a half of
+  (`half_of`, `crates/clausters-document/src/multitrack/picture.rs`), so a half
+  whose source has no buffer is that region's source, in `lane_lists` as in
+  `cut_half`. A box around a loop goes the same way and its halves keep the
+  loop. Test: `a_cut_of_a_box_in_no_buffer_keeps_both_halves`.
+
+- ✅ **Join makes an empty box of two boxes of notes** *(2026-12-24, exploring
+  fades and tuplets together)*. **Loses work**; one undo brings it back. Steps
+  (scene `multitrack`): "keys" held, `key d ctrl`, the first box added with
+  `Ctrl` and a click, `key j`: one long box with no notes, which no double click
+  opens. Two boxes that touch and do not read on from each other are joined into
+  a source of segments, which is for samples, and the guard that says so ("one of
+  these boxes is not a window onto samples") only asks that there is a window
+  (`read_join`, `picture.rs:1112`). A programming error, and until boxes of notes
+  are joined into one sequence, which is a feature to decide, it is refused with
+  that reason. Pieces that do read on are joined well. Missing test: beside
+  `a_join_that_cannot_be_stated_says_which_of_the_cases_it_is`, two boxes over a
+  sequence that do not read on.
+  **Fixed 2026-12-24:** what a join knows of its sources is one value
+  (`Takes`, `picture.rs`), which says which of them are sequences, and boxes
+  over one that do not read on are refused with "boxes of notes join only where
+  each reads on from the one before". Joining them into one sequence stays a
+  feature to decide. Test: `boxes_of_notes_that_do_not_read_on_are_not_joined`
+  (`crates/clausters-editing/src/multitrack.rs`).

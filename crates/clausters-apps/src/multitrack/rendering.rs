@@ -342,8 +342,11 @@ impl Rendering {
                     &names,
                     rate,
                     &held.taken(),
-                    &|source| held.parts(source),
-                    &|source| held.frames(source),
+                    &picture::Takes {
+                        parts: &|source| held.parts(source),
+                        frames: &|source| held.frames(source),
+                        sequence: &|source| held.holds_sequence(source),
+                    },
                     &render_of,
                 )
                 .map(|intents| intents.into_iter().next())

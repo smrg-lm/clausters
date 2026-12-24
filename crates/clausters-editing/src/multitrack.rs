@@ -1907,8 +1907,11 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                 &held(values),
                 look.rate,
                 &look.sources.taken(),
-                &|source| look.sources.parts(source),
-                &|source| look.sources.frames(source),
+                &picture::Takes {
+                    parts: &|source| look.sources.parts(source),
+                    frames: &|source| look.sources.frames(source),
+                    sequence: &|source| look.sources.holds_sequence(source),
+                },
                 // **nothing renders here**: an application with an engine
                 // renders what a join asks first (`picture::join_renders`)
                 &|_| None,
@@ -2916,7 +2919,8 @@ mod tests {
                 ),
                 "{intents:?}"
             );
-            let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+            let renders =
+                join_renders(&multitrack, &names, 48_000.0, &[], &picture::Takes::UNKNOWN);
             assert_eq!(renders, Ok(Vec::new()));
         }
     }
@@ -2946,15 +2950,14 @@ mod tests {
             "{refused:?}"
         );
         let names = ["10".to_string(), "11".to_string()];
-        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &picture::Takes::UNKNOWN);
         assert_eq!(renders, Ok(vec![NodeId(10)]), "the head alone");
         let intents = read_join(
             &multitrack,
             &names,
             48_000.0,
             &[SourceId(9)],
-            &|_| None,
-            &|_| None,
+            &picture::Takes::UNKNOWN,
             &|id| (id == NodeId(10)).then_some(SourceId(9)),
         )
         .expect("joined");
@@ -3003,7 +3006,7 @@ mod tests {
         regions[0].reverse = true;
         regions[0].position = Second(1.5);
         let names = ["10".to_string(), "11".to_string()];
-        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &|_| None, &|_| None);
+        let renders = join_renders(&multitrack, &names, 48_000.0, &[], &picture::Takes::UNKNOWN);
         assert!(renders.is_err(), "{renders:?}");
     }
 
@@ -3712,6 +3715,44 @@ mod tests {
         other.id = NodeId(500);
         other.take_lanes[0].id = NodeId(501);
         for (k, region) in other.take_lanes[0].regions.iter_mut().enumerate() {
+    /// **Boxes of notes join where they read on from each other**, as the
+    /// halves of a cut do, **and are refused where they do not**: a source of
+    /// segments is samples, and a box over one would hold none of the notes.
+    #[test]
+    fn boxes_of_notes_that_do_not_read_on_are_not_joined() {
+        struct Sequences;
+        impl Buffers for Sequences {
+            fn bufnum(&self, _source: SourceId) -> i64 {
+                -1
+            }
+            fn source(&self, _bufnum: i64) -> Option<SourceId> {
+                None
+            }
+            fn holds_sequence(&self, _source: SourceId) -> bool {
+                true
+            }
+        }
+        let held = [json!("10"), json!("11")];
+        let look = Look {
+            rate: 48_000.0,
+            sources: &Sequences,
+            policies: Default::default(),
+        };
+        let mut multitrack = halves();
+        let joined = intake(&multitrack, "join", &held, &look).to_json();
+        assert_eq!(joined["refusal"], Value::Null, "{joined}");
+
+        // a copy of the first, beside it
+        multitrack.tracks[0].take_lanes[0].regions[1].content = multitrack.tracks[0].take_lanes[0]
+            .regions[0]
+            .content
+            .clone();
+        assert_eq!(
+            intake(&multitrack, "join", &held, &look).to_json()["refusal"],
+            json!("boxes of notes join only where each reads on from the one before")
+        );
+    }
+
             region.id = NodeId(510 + k as u64);
         }
         multitrack.tracks.push(other);

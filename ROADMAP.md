@@ -251,8 +251,6 @@ entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
 1. **What loses work** (`crates/clausters-apps/PLAN.md`).
-   - ⬜ "Split loses the second piece of a box of notes" and "Join makes an empty
-     box of two boxes of notes".
    - ⬜ "A sequence that ends inside a triplet's beat converts to a copy that
      cannot be saved", with "A converted copy closes without asking".
    - ⬜ "A render leaves the notes out", which a Glue makes a loss.

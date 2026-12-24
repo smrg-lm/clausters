@@ -4426,33 +4426,6 @@ reproduced by another from a fresh session; the scenes are those of the
   the first; `a_box_of_notes_keeps_its_bus_across_a_move_and_gives_it_back` reads
   only the messages, between tracks of one width.
 
-- ⬜ **Split loses the second piece of a box of notes** *(2026-12-24, exploring
-  fades and tuplets together)*. **Loses work**; one undo brings it back, and
-  nothing says that it is needed. Steps (scene `multitrack`): the box of "keys"
-  held, the cursor inside it, `key e`: one box is left, up to the cursor, and the
-  notes after it are in no box, in the window and in the file. A box of samples
-  is cut well, and Split at the Grid cuts one of notes well. A design error: the
-  host's report of a cut names what a box holds by its server buffer, and a
-  sequence has none (`crates/clausters-editing/src/multitrack.rs:1568`), so the
-  new box has no source and `lane_lists`
-  (`crates/clausters-document/src/multitrack/picture.rs:1439`) drops it without a
-  word. Split at the Grid cuts in the document, which is where this one belongs.
-  Missing test: a box over a sequence cut at the cursor gives two regions, the
-  second with its window where the first ends.
-
-- ⬜ **Join makes an empty box of two boxes of notes** *(2026-12-24, exploring
-  fades and tuplets together)*. **Loses work**; one undo brings it back. Steps
-  (scene `multitrack`): "keys" held, `key d ctrl`, the first box added with
-  `Ctrl` and a click, `key j`: one long box with no notes, which no double click
-  opens. Two boxes that touch and do not read on from each other are joined into
-  a source of segments, which is for samples, and the guard that says so ("one of
-  these boxes is not a window onto samples") only asks that there is a window
-  (`read_join`, `picture.rs:1112`). A programming error, and until boxes of notes
-  are joined into one sequence, which is a feature to decide, it is refused with
-  that reason. Pieces that do read on are joined well. Missing test: beside
-  `a_join_that_cannot_be_stated_says_which_of_the_cases_it_is`, two boxes over a
-  sequence that do not read on.
-
 - ⬜ **A cut inside a note ends it, and two texts say a cut is not heard**
   *(2026-12-24, exploring fades and tuplets together)*. Misleads. Steps (scene
   `multitrack`): "keys" held, Region > Split at the Grid: every note is let go of

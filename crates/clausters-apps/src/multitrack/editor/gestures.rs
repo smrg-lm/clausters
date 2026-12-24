@@ -498,8 +498,11 @@ impl MultitrackEditor {
                     &names,
                     self.rate,
                     &table.taken(),
-                    &|source| table.parts(source),
-                    &|source| table.frames(source),
+                    &clausters_document::multitrack::picture::Takes {
+                        parts: &|source| table.parts(source),
+                        frames: &|source| table.frames(source),
+                        sequence: &|source| table.holds_sequence(source),
+                    },
                 )
             };
             if let Ok(rendered) = rendered

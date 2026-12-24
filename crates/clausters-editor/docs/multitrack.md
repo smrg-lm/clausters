@@ -175,6 +175,8 @@ The Edit menu acts on the selected boxes:
   plays, into the multitrack's folder, and the join lands once the render
   is written; a multitrack never saved has no folder, so it is saved
   first.
+  Boxes of notes join only where each reads on from the one before,
+  as the pieces of a split do.
 - **Quantize** (`Q`) moves their snap points onto the grid: a box's start,
   unless **Region → Set the snap point** put it elsewhere. A group moves
   whole, by what its earliest box needs, so its boxes keep their distances.
