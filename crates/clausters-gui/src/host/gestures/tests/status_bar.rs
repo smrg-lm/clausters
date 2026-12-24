@@ -793,6 +793,27 @@ fn every_edit_leaves_its_line() {
     assert_eq!(last(&host), (Kind::Did, "Markers edited".into()));
 }
 
+/// **A marker's verb is said by the name its menu gives it**, from the
+/// ruler's strip and from the list of its markers.
+#[test]
+fn a_markers_verb_is_said_as_its_menu_names_it() {
+    use crate::host::markers;
+    let line = |verb: &str| {
+        let args = [OscType::String("markers".into())];
+        let none = serde_json::Map::new();
+        crate::host::status::Line::of_edit(60, verb, &none, &args).map(|l| l.text)
+    };
+    let entries = markers::menu(0, 0.0);
+    let labels: Vec<_> = entries.iter().map(|e| e.label.clone()).collect();
+    assert_eq!(labels[1], "Remove Marker");
+    for entry in &entries {
+        let verb = entry.verb.as_deref().expect("a verb");
+        assert_eq!(line(verb).as_ref(), Some(&entry.label));
+    }
+    let several = markers::entry(markers::REMOVE_LISTED, "");
+    assert_eq!(line(markers::REMOVE_LISTED), Some(several.label));
+}
+
 /// **A verb with nothing held to act on is refused with why**, and never
 /// said as done: the window's reading of it is what says it, once nothing it
 /// was offered to took it.

@@ -22,15 +22,13 @@ use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::interact::{self, Coords};
-use super::super::markers::{self, LOCATE, MARKER_EDIT, MARKER_REMOVE};
+use super::super::markers::{self, LOCATE, MARKER_ADD, MARKER_EDIT, MARKER_REMOVE};
 use super::super::menu::Entry;
 use super::super::popup::Owner;
 use super::super::widget::Marker;
 use super::effects::emit;
 use super::{GestureCtx, GestureEffect};
 
-/// Adds a marker: `marker_add:<time>`, in the axis' samples.
-const MARKER_ADD: &str = "marker_add";
 /// Opens a span's card: `span_edit:<index>`.
 const SPAN_EDIT: &str = "span_edit";
 /// Selects a span's time: `span_select:<index>`.
@@ -120,10 +118,7 @@ pub(super) fn context(
         owners.clone_from(&editor.span_menu);
     } else {
         if editor.markers.is_some() {
-            entries.push(Entry::action(
-                "Add a Marker Here",
-                &format!("{MARKER_ADD}:{}", at.time),
-            ));
+            entries.push(markers::entry(MARKER_ADD, &at.time.to_string()));
         }
         entries.push(Entry::action(
             "Move the Cursor Here",

@@ -149,7 +149,7 @@ impl MarkerList {
 
     /// **The markers replaced by `now`, the rows chosen and the cell typed in
     /// kept on their markers**: on the one that is the same, or, where as
-    /// many stand as before, on the one in its place, which was edited.
+    /// many stand as before, on the one that is new, which is it edited.
     fn replace(&mut self, now: Vec<Marker>) {
         let before: Vec<Marker> = (0..self.order.len())
             .filter_map(|row| self.marker(row).cloned())
@@ -159,11 +159,22 @@ impl MarkerList {
         let after: Vec<&Marker> = (0..self.order.len())
             .filter_map(|row| self.marker(row))
             .collect();
+        // where as many stand as before, the ones that are not found again are
+        // the ones edited: the first gone is the first new, in their order
+        let gone: Vec<usize> = (0..before.len())
+            .filter(|&r| !after.contains(&&before[r]))
+            .collect();
+        let new: Vec<usize> = (0..after.len())
+            .filter(|&r| !before.contains(after[r]))
+            .collect();
         let same = before.len() == after.len();
         let follow = |row: usize| {
             let was = before.get(row)?;
-            let found = after.iter().position(|m| *m == was);
-            found.or((same && row < after.len()).then_some(row))
+            let edited = || {
+                let nth = gone.iter().position(|&r| r == row)?;
+                new.get(nth).copied().filter(|_| same)
+            };
+            after.iter().position(|m| *m == was).or_else(edited)
         };
         let mut chosen: Vec<usize> = self
             .rows
@@ -179,6 +190,24 @@ impl MarkerList {
             (Some(row), Some(typing)) => typing.row = row,
             _ => self.typing = None,
         }
+    }
+
+    /// **What is typed in the row, as its marker would be with it**: the row
+    /// and the marker, the text where it is no time, or `None` where nothing
+    /// was typed.
+    fn given(&self) -> Option<Result<(usize, Marker), String>> {
+        let typing = self.typing.as_ref().filter(|t| !t.field.untouched())?;
+        let mut now = self.marker(typing.row)?.clone();
+        let typed = typing.field.value().trim().to_string();
+        if typing.column == NAME {
+            now.label = typed;
+        } else {
+            let Some(secs) = self.counting().read(&typed) else {
+                return Some(Err(typed));
+            };
+            now.time = (secs * self.rate()).round();
+        }
+        Some(Ok((typing.row, now)))
     }
 
     /// The markers as a hand leaves them, asked of the ruler and shown here
@@ -329,7 +358,9 @@ impl Element for MarkerList {
     }
 
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
-        self.rows.draw(d, ctx, Some(EMPTY));
+        // the cell typed in is its field's to draw, over one with nothing
+        let under = self.typing.as_ref().map(|t| (t.row, t.column));
+        self.rows.draw(d, ctx, Some(EMPTY), under);
         let size = self.rows.text_size * ctx.scale;
         let outer = d.mesh.clip();
         for row in self.rows.on_screen(ctx.rect, ctx.scale, ctx.metrics) {
@@ -488,7 +519,7 @@ impl Element for MarkerList {
             self.rows.selected = vec![row];
         }
         let entries = if self.rows.selected.len() > 1 {
-            vec![Entry::action("Remove Markers", REMOVE_LISTED)]
+            vec![markers::entry(REMOVE_LISTED, "")]
         } else {
             markers::menu(*self.order.get(row)?, self.marker(row)?.time)
         };
@@ -517,47 +548,46 @@ impl Element for MarkerList {
     /// **The name or the time given to the marker**; what is not a time is
     /// refused where it is typed, or given up when the hand leaves it.
     fn in_place_given(&mut self, leaving: bool) -> Events {
-        let Some(typing) = self.typing.as_ref() else {
-            return Events::none();
-        };
-        let (row, column) = (typing.row, typing.column);
-        let typed = typing.field.value().trim().to_string();
-        let Some(was) = self
-            .marker(row)
-            .cloned()
-            .filter(|_| !typing.field.untouched())
-        else {
+        let Some(given) = self.given() else {
             return self.in_place_left();
         };
-        let mut now = was.clone();
-        if column == NAME {
-            now.label = typed;
-        } else if let Some(secs) = self.counting().read(&typed) {
-            now.time = (secs * self.rate()).round().max(0.0);
-        } else {
-            if leaving {
-                return self.in_place_left();
+        let (row, now) = match given {
+            Ok(given) => given,
+            Err(_) if leaving => return self.in_place_left(),
+            Err(typed) => {
+                if let Some(typing) = self.typing.as_mut() {
+                    typing.field.set_invalid(true);
+                }
+                let why = format!("{typed} is not a time of this ruler");
+                return Events::none().and_interface(refusal(SET_TIME, &why));
             }
-            if let Some(typing) = self.typing.as_mut() {
-                typing.field.set_invalid(true);
-            }
-            let why = format!("{typed} is not a time of this ruler");
-            return Events::none().and_interface(refusal(SET_TIME, &why));
-        }
+        };
         let events = self.in_place_left();
-        if now == was {
+        if self.marker(row) == Some(&now) {
             return events;
         }
         let mut all = self.held.clone();
-        all[self.order[row]] = now.clone();
+        all[self.order[row]] = now;
         all.sort_by(|a, b| a.time.total_cmp(&b.time));
-        let events = events.chain(self.leave(all));
         // the marker edited stays the one chosen, wherever it went
-        if let Some(row) = (0..self.order.len()).find(|&r| self.marker(r) == Some(&now)) {
-            self.rows.selected = vec![row];
+        self.rows.selected = vec![row];
+        let events = events.chain(self.leave(all));
+        if let Some(&row) = self.rows.selected.first() {
             self.rows.reveal(row);
         }
         events
+    }
+
+    /// A time typed puts its marker in its new place, and the rows after it
+    /// in others.
+    fn in_place_moves(&self) -> bool {
+        let Some(Ok((row, now))) = self.given() else {
+            return false;
+        };
+        let mut all = self.held.clone();
+        let index = self.order[row];
+        all[index] = now;
+        markers::order(&all) != self.order
     }
 
     fn in_place_left(&mut self) -> Events {

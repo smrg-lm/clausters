@@ -266,6 +266,9 @@ pub struct Look<'a> {
     /// A line drawn in the list when it has no rows to show -- an error, or
     /// "empty".
     pub empty: Option<&'a str>,
+    /// The cell, by its row and its column, drawn with nothing in it: the
+    /// one a field stands over.
+    pub under: Option<(usize, usize)>,
 }
 
 /// Draws a list: its ground, its header, the rows on screen and a scroll mark.
@@ -383,6 +386,9 @@ pub fn draw(d: &mut Draw, g: &Geometry, look: &Look) {
                 }
                 left += Geometry::indent(row, tree, size, m);
             }
+            if look.under == Some((i, c)) {
+                continue;
+            }
             let text = row.cells.get(c).map_or("", String::as_str);
             font::text_ellipsis(
                 mesh,
@@ -439,6 +445,36 @@ mod tests {
         assert_eq!(parent(&rows, 3), Some(2));
         assert_eq!(parent(&rows, 5), Some(4));
         assert_eq!(parent(&rows, 0), None);
+    }
+
+    /// **The cell a field stands over draws no text**: what is drawn is the
+    /// list with nothing in that cell.
+    #[test]
+    fn the_cell_under_a_field_draws_no_text() {
+        use clausters_gui_draw::{paint::Mesh, theme::Theme};
+        let m = Metrics::default();
+        let drawn = |cell: &str, under: Option<(usize, usize)>| {
+            let mut rows = vec![row(0, None), row(0, None)];
+            rows[1].cells = vec![cell.into()];
+            let g = Geometry::new(Rect::new(0.0, 0.0, 200.0, 100.0), &[], 2, 2.0, 1.0, &m);
+            let look = Look {
+                columns: &[],
+                rows: &rows,
+                shown: &[0, 1],
+                selected: &[],
+                hover: None,
+                sort: None,
+                scroll: 0.0,
+                size: 2.0,
+                empty: None,
+                under,
+            };
+            let mut mesh = Mesh::new();
+            draw(&mut Draw::new(&mut mesh, &m, &Theme::default()), &g, &look);
+            mesh.triangle_bounds()
+        };
+        assert_ne!(drawn("verse", None), drawn("", None));
+        assert_eq!(drawn("verse", Some((1, 0))), drawn("", None));
     }
 
     #[test]

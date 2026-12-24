@@ -9,9 +9,10 @@
 //! behind a name half typed. The window's undo, cut, copy, paste and select
 //! all are the field's (`host::actions` reads its state first). A press on
 //! the field places the caret and a drag from there selects; a press
-//! anywhere else gives the name -- on the element whose name it is, that is
-//! all the press does, since what it drew moves under it -- and the focus
-//! going gives it too. Nothing the field holds is reported until it is
+//! anywhere else gives the name and goes on, another row of the same list
+//! included, unless giving it moves what the press was made on
+//! ([`Element::in_place_moves`](crate::host::widget::element::Element::in_place_moves)),
+//! and the focus going gives it too. Nothing the field holds is reported until it is
 //! given: the element is told it was given, given up or edited
 //! ([`Element::in_place_given`](crate::host::widget::element::Element::in_place_given))
 //! and answers what to report.
@@ -164,10 +165,10 @@ fn with_input<R>(
 pub(super) enum Pressed {
     /// It landed on the field: the caret is placed, and a drag selects.
     Field,
-    /// It landed on the element whose name it is, which gave the name and
-    /// is all it does.
+    /// It landed on the element whose name it is and gave the name, which
+    /// moved what was under it: that is all it does.
     Given,
-    /// It landed elsewhere and gave the name; it goes on.
+    /// It gave the name and goes on.
     Elsewhere,
 }
 
@@ -190,8 +191,13 @@ pub(super) fn press(
     }
     let on_owner =
         super::popups::at_widget(host, ctx, owner.id).is_some_and(|at| at.rect.contains(cx, cy));
+    let moves = on_owner
+        && host
+            .widget_kind(ctx.def_id, owner.id)
+            .and_then(WidgetKind::as_element)
+            .is_some_and(|el| el.in_place_moves());
     give_leaving(host, out, ctx, owner);
-    Some(if on_owner {
+    Some(if moves {
         Pressed::Given
     } else {
         Pressed::Elsewhere

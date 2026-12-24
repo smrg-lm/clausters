@@ -199,9 +199,11 @@ its color, its name and its [time](#times).
 | Double click on a name or a time | edits it there. `Enter` keeps it, `Escape` leaves it as it was. `F2` edits the name |
 | Double click on a number | opens the marker's card, where its color is |
 | `Delete` | removes the ones chosen, in one step of the history |
-| Secondary button | the ruler's menu over that marker |
+| Secondary button | the marker's menu, as over its tag on the ruler |
 
-A time typed moves the marker there, and the list puts it in its new place.
+A time typed moves the marker there, and the list puts it in its new place. A
+click elsewhere keeps what was typed too, and then does what a click there
+does, unless the time typed moves the rows under it.
 Markers are added on the ruler.
 
 ### Times
@@ -224,7 +226,7 @@ in from the start of its box, a fade out up to its end.
 - **The whole time**: `Tab` to the field and type it, in full (`3:2.5`) or only
   its first part (`3`, the start of bar 3); in minutes and seconds, `62.5` is
   `1:02.500`. `Enter`, or a click elsewhere, sets it, and in a card `Enter` is
-  also its `OK`. What is not a time sets nothing.
+  also its `OK`. What is not a time, or falls before the start, sets nothing.
 - **One part of it**: a click on a part (the bar, the beat, its thousandths; the
   minutes, the seconds) marks it, and what is typed replaces that part alone.
   `:`, `.`, `←` and `→` go on to the next, `Home` and `End` to the first and the

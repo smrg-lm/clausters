@@ -1056,7 +1056,7 @@ impl Element for Files {
     fn draw(&self, d: &mut Draw, ctx: &Ctx) {
         let rect = self.rows_rect(ctx.rect, ctx.scale, ctx.metrics);
         self.rows
-            .draw(d, &Ctx { rect, ..*ctx }, self.chooser.placeholder());
+            .draw(d, &Ctx { rect, ..*ctx }, self.chooser.placeholder(), None);
         self.draw_drop(d, rect, ctx);
         if let (Some(naming), Some((at, list))) =
             (&self.naming, self.naming_rect(rect, ctx.scale, ctx.metrics))

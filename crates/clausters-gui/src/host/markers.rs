@@ -72,13 +72,43 @@ pub(crate) const LOCATE: &str = "locate";
 /// Removes the markers chosen in a list of them, which holds which they are.
 pub(crate) const REMOVE_LISTED: &str = "markers_remove";
 
+/// Adds a marker: `marker_add:<time>`.
+pub(crate) const MARKER_ADD: &str = "marker_add";
+
+/// **What each verb of a marker is called**, in the menus that offer it and
+/// in the status line that says it was done.
+const LABELS: [(&str, &str); 5] = [
+    (MARKER_EDIT, "Edit Marker..."),
+    (MARKER_REMOVE, "Remove Marker"),
+    (LOCATE, "Move the Cursor to the Marker"),
+    (REMOVE_LISTED, "Remove Markers"),
+    (MARKER_ADD, "Add a Marker Here"),
+];
+
+/// What `verb` is called, with or without what it is over after its name,
+/// where it is a marker's.
+pub(crate) fn label(verb: &str) -> Option<&'static str> {
+    let word = verb.split_once(':').map_or(verb, |(word, _)| word);
+    LABELS.iter().find(|(v, _)| *v == word).map(|(_, l)| *l)
+}
+
+/// The menu's entry for `verb` over `subject`, a marker's index or a time.
+pub(crate) fn entry(verb: &str, subject: &str) -> Entry {
+    let command = if subject.is_empty() {
+        verb.to_string()
+    } else {
+        format!("{verb}:{subject}")
+    };
+    Entry::action(label(verb).unwrap_or(verb), &command)
+}
+
 /// **What the secondary button offers over marker `i`, at `time`**, on the
 /// ruler's strip and in a list of its markers.
 pub(crate) fn menu(i: usize, time: f64) -> Vec<Entry> {
     vec![
-        Entry::action("Edit Marker...", &format!("{MARKER_EDIT}:{i}")),
-        Entry::action("Remove Marker", &format!("{MARKER_REMOVE}:{i}")),
-        Entry::action("Move the Cursor to the Marker", &format!("{LOCATE}:{time}")),
+        entry(MARKER_EDIT, &i.to_string()),
+        entry(MARKER_REMOVE, &i.to_string()),
+        entry(LOCATE, &time.to_string()),
     ]
 }
 

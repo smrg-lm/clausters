@@ -143,8 +143,8 @@ impl Gestures {
         }
         // **A name typed in place takes a press on it**, a caret and a drag
         // that selects; a press anywhere else gives the name, as a field
-        // loses its edit to a click elsewhere, and then goes on -- unless it
-        // was on the element whose name it is, which only gives it
+        // loses its edit to a click elsewhere, and then goes on -- unless
+        // giving it moves what the press was on, which only gives it
         match super::in_place::press(host, &mut out, ctx, (cx, cy), self.clicks()) {
             Some(super::in_place::Pressed::Field) => {
                 self.drag = Some(Drag::InPlace);

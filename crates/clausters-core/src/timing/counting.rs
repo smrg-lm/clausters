@@ -436,7 +436,7 @@ impl<'a> Counting<'a> {
         let (negative, body) = signed(text);
         let sign = if negative { -1.0 } else { 1.0 };
         let body = body.strip_prefix('+').unwrap_or(body);
-        let length = self.toward(sign).read(body).filter(|secs| *secs >= 0.0)?;
+        let length = self.toward(sign).read(body)?;
         Some(sign * length)
     }
 
@@ -487,7 +487,8 @@ impl<'a> Counting<'a> {
     }
 
     /// **The time `text` says, in seconds**, or `None` for text that is not
-    /// one. A comma reads as a point.
+    /// one: neither what is no figure of the unit nor what falls before the
+    /// axis' start, or is less than no length. A comma reads as a point.
     ///
     /// - Clock time: seconds (`12.5`), minutes and seconds (`1:02.5`), or
     ///   hours before them.
@@ -502,7 +503,7 @@ impl<'a> Counting<'a> {
         let text = text.replace(',', ".");
         let (negative, body) = signed(&text);
         let sign = if negative { -1.0 } else { 1.0 };
-        match self.unit() {
+        let secs = match self.unit() {
             TimeUnit::Seconds => {
                 let fields: Vec<&str> = body.split(':').collect();
                 let (last, before) = fields.split_last()?;
@@ -517,7 +518,8 @@ impl<'a> Counting<'a> {
             TimeUnit::Samples => Some(sign * whole(body)? as f64 / self.sample_rate),
             TimeUnit::Timecode(rate) => timecode::parse(&text, rate),
             TimeUnit::Beats { .. } => self.read_beats(negative, body),
-        }
+        };
+        secs.filter(|secs| *secs >= 0.0)
     }
 
     fn read_beats(&self, negative: bool, body: &str) -> Option<f64> {
@@ -855,11 +857,13 @@ mod tests {
         near(clock.read("12.5"), 12.5);
         near(clock.read(" 1:02,5 "), 62.5);
         near(clock.read("1:02:03.5"), 3723.5);
-        near(clock.read("-2"), -2.0);
-        for bad in ["", "x", ":", "1:", "1.5:00", "1:2:3:4", "1e3", "inf", "--1"] {
+        for bad in [
+            "-2", "", "x", ":", "1:", "1.5:00", "1:2:3:4", "1e3", "inf", "--1",
+        ] {
             assert_eq!(clock.read(bad), None, "{bad:?}");
         }
         let bars = under(beats(4.0), Place::At);
+        assert_eq!(bars.read("0:1"), None, "there is no bar before the first");
         near(bars.read("5"), 8.0);
         near(bars.read("5:3.5"), 9.25);
         for bad in ["5.5", "0:0", "5:0.5", "1:2:3", ""] {

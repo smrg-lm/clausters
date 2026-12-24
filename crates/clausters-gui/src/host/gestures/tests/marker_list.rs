@@ -166,6 +166,58 @@ fn a_name_and_a_time_are_typed_in_the_row() {
     assert_eq!(rows(&mut host)[0], LISTED[0]);
 }
 
+/// **A time before the axis' start is no time of it**, refused where it is
+/// typed as any other text that is none, and the marker stays.
+#[test]
+fn a_time_before_the_start_is_refused_in_the_row() {
+    let mut host = window();
+    click(&mut host, 1, 2, 2, &ctx());
+    let out = type_over(&mut host, "-5");
+    assert!(has_emit_tag(&out, 80, "refused"), "{out:?}");
+    assert!(!has_emit_tag(&out, 60, "markers"));
+    key(&Gestures::default(), &mut host, &ctx(), Key::Escape);
+    assert_eq!(rows(&mut host), LISTED);
+}
+
+/// **A press on another row gives what is typed and goes on**: that marker is
+/// chosen and the cursor put at it. A time that puts its marker in another
+/// row moves what the press was on, and is only given.
+#[test]
+fn a_press_on_another_row_gives_the_name_and_goes_on() {
+    let mut host = window();
+    let typed = |host: &mut Host, text: &str| {
+        let g = Gestures::default();
+        for c in text.chars() {
+            key(&g, host, &ctx(), Key::Char(c)).expect("the field's");
+        }
+    };
+    click(&mut host, 1, 1, 2, &ctx());
+    typed(&mut host, "bridge");
+    let out = click(&mut host, 2, 1, 1, &ctx());
+    assert_eq!(rows(&mut host)[1], "2|bridge|0:10.000");
+    assert_eq!(chosen(&host), "[2]");
+    assert!(has_emit_tag(&out, 60, "locate"), "{out:?}");
+
+    click(&mut host, 1, 2, 2, &ctx());
+    typed(&mut host, "30");
+    let out = click(&mut host, 2, 1, 1, &ctx());
+    assert_eq!(rows(&mut host)[2], "3|bridge|0:30.000");
+    assert_eq!(chosen(&host), "[2]", "the one its time was typed for");
+    assert!(!has_emit_tag(&out, 60, "locate"), "{out:?}");
+}
+
+/// **The marker chosen is followed where its time takes it**, whoever
+/// changed it: its card, or a hand on the ruler.
+#[test]
+fn a_marker_changed_elsewhere_stays_the_one_chosen() {
+    let mut host = window();
+    click(&mut host, 0, 1, 1, &ctx());
+    let moved = r#"[480000,"verse","", 1440000,"intro","", 9600000,"","", 960000,"solo",""]"#;
+    set_prop(&mut host, 60, "markers", moved);
+    assert_eq!(rows(&mut host)[2], "3|intro|0:30.000");
+    assert_eq!(chosen(&host), "[2]");
+}
+
 /// **The ones chosen are removed together**, one report; and with none
 /// chosen Delete is refused and reaches nothing behind the list.
 #[test]

@@ -271,7 +271,10 @@ impl Line {
         if NO_EDIT.contains(&tag) {
             return None;
         }
-        let label = props.get("menu").and_then(|menu| entry_label(menu, verb));
+        let label = props
+            .get("menu")
+            .and_then(|menu| entry_label(menu, verb))
+            .or_else(|| super::markers::label(verb));
         Some(Line {
             kind: Kind::Did,
             widget: Some(widget),

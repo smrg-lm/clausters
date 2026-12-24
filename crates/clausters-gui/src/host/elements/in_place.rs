@@ -130,8 +130,9 @@ impl InPlace {
         std::mem::replace(&mut self.field.invalid, invalid)
     }
 
-    /// **Drawn in `rect`**, cut to `clip`, on the view's ground, so nothing
-    /// under it shows through.
+    /// **Drawn in `rect`**, cut to `clip`, on the view's ground, which covers
+    /// what is drawn flat under it and no text: a mesh draws its glyphs over
+    /// all its flats, so the owner leaves out the label the field is over.
     fn draw_cut(&self, d: &mut Draw, rect: Rect, clip: Option<Rect>, scale: f32) {
         let outer = d.mesh.clip();
         let cut = match (outer, clip) {
@@ -182,8 +183,8 @@ impl InPlaceField for InPlace {
         &self.field.value
     }
 
-    /// On the ground of the view, so nothing under it shows through, with
-    /// its caret and its selection.
+    /// On the ground of the view, with its caret and its selection; the owner
+    /// draws no text under it.
     fn draw(&self, d: &mut Draw, rect: Rect, clip: Option<Rect>, scale: f32) {
         self.draw_cut(d, rect, clip, scale);
     }

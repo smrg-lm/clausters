@@ -313,7 +313,9 @@ fn pick(host: &mut Host, ctx: &GestureCtx, out: &mut Vec<GestureEffect>, path: V
         }
         Owner::Ruler { id, span } => {
             if let Some(verb) = verb {
-                super::ruler_menu::picked(host, ctx, out, (id, span), &verb);
+                host.as_verb(&verb, |host| {
+                    super::ruler_menu::picked(host, ctx, out, (id, span), &verb);
+                });
             }
         }
         // **An action of the window's in a button's list is performed**, as

@@ -2786,6 +2786,14 @@ pub trait Element: fmt::Debug {
         Events::none()
     }
 
+    /// **Whether giving what is typed in place now moves what this element
+    /// drew**, so that a press on it that gives the name first would land on
+    /// something else than what it was made on: the press then only gives it.
+    /// Not by default, and the press goes on.
+    fn in_place_moves(&self) -> bool {
+        false
+    }
+
     /// **The name typed in place, given up** (Escape): the element closes
     /// it, the label as it was.
     fn in_place_left(&mut self) -> Events {

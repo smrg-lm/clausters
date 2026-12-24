@@ -647,7 +647,13 @@ impl Rows {
         }
     }
 
-    pub(crate) fn draw(&self, d: &mut Draw, ctx: &Ctx, empty: Option<&str>) {
+    pub(crate) fn draw(
+        &self,
+        d: &mut Draw,
+        ctx: &Ctx,
+        empty: Option<&str>,
+        under: Option<(usize, usize)>,
+    ) {
         let g = self.geometry(ctx.rect, ctx.scale, ctx.metrics);
         let shown = &self.shown;
         let mut scroll = self.scroll.get().clamp(0.0, g.max_scroll());
@@ -675,6 +681,7 @@ impl Rows {
                 scroll,
                 size: self.text_size * ctx.scale,
                 empty,
+                under,
             },
         );
         if let Some(bar) = self.bar(&g, ctx.metrics) {
@@ -814,7 +821,7 @@ impl Element for Table {
         controls::label_strip(d, self.label.as_deref(), ctx.rect, size);
         let rect = self.under_label(ctx.rect, ctx.scale, ctx.metrics);
         let inner = Ctx { rect, ..*ctx };
-        self.rows.draw(d, &inner, None);
+        self.rows.draw(d, &inner, None, None);
     }
 
     /// A surface: the rows are data, and data never sizes a widget -- but

@@ -308,9 +308,7 @@ impl Time {
         if self.change {
             self.counting().read_change(text)
         } else {
-            // a place of an axis is never before its start
-            let secs = self.counting().read(text)?;
-            (self.shows.is_none() || secs >= 0.0).then_some(secs)
+            self.counting().read(text)
         }
     }
 
