@@ -60,9 +60,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use rtrb::{Consumer, Producer, RingBuffer};
+use rtrb::{Consumer, RingBuffer};
 
-use crate::dsp::fed::{BOUNDARY, Fed, FedEnds, FeedRequest, FeedShared};
+use crate::dsp::fed::{BOUNDARY, Fed, FedEnds, FeedRequest};
 use crate::dsp::{CUE_LEAD, ListWrap, ProcessCtx, UGen, at};
 use crate::server::meters::Meters;
 
@@ -170,7 +170,7 @@ pub struct TransportDiskIn {
     fed: Option<FedLink>,
     /// A fed stream played before, kept so that leaving it frees nothing on
     /// the audio thread.
-    retired: Option<FedLink>,
+    retired: Option<Arc<Fed>>,
     /// Where the transport stands in the block after the last one this
     /// reader played, while it plays on: only a list replaced while it is
     /// **playing on** fades. A play after a stop, a locate or a thaw at
@@ -201,20 +201,16 @@ pub struct TransportDiskIn {
     low: bool,
 }
 
-/// A fed stream a reader is playing: the requests' producer, what the halves
-/// share, and this reader's own ring kept aside meanwhile.
+/// A fed stream a reader is playing, and the halves it took from it.
 struct FedLink {
-    /// The fed stream, as an address: the buffer holds that `Arc`.
-    address: usize,
-    requests: Box<Producer<FeedRequest>>,
-    shared: Arc<FeedShared>,
+    fed: Arc<Fed>,
     /// The owner's generation last played: a new one is new contents.
     generation: u64,
-    /// This reader's own ring and its measure, until it plays no fed stream
-    /// again, in the box the fed ring came in: the two are swapped,
-    /// never moved out of it, so nothing is freed on the audio thread.
-    own: Box<Consumer<f32>>,
-    own_popped: u64,
+    /// The requests' producer, and **this reader's own ring and its measure**
+    /// until it plays no fed stream again, in the box the fed ring came in:
+    /// the two are swapped, never moved out of it, so nothing is freed on the
+    /// audio thread.
+    ends: Box<FedEnds>,
 }
 
 impl TransportDiskIn {
@@ -256,32 +252,49 @@ impl TransportDiskIn {
     /// Where the refill last taken is published: the owner's word, or nothing
     /// while no fed stream plays.
     fn ack(&self) -> Option<&AtomicU64> {
-        self.fed.as_ref().map(|link| &link.shared.ack)
+        self.fed.as_ref().map(|link| &link.fed.shared().ack)
     }
 
     /// Wakes the owner that renders into the ring.
     fn wake(&self) {
         if let Some(link) = &self.fed {
-            link.shared.wake();
+            link.fed.shared().wake();
         }
     }
 
-    /// **Plays the stream `fed` feeds, or nothing**: the rings change over, and what the old ones held is nothing to the new.
-    /// A fed stream another reader took first answers `false` and is silent.
+    /// **Leaves the fed stream it plays**: its rings go back to it as far as
+    /// this reader read them, for the next one that plays it, and this
+    /// reader's own are back in place.
+    fn leave_source(&mut self) -> Option<Arc<Fed>> {
+        let FedLink { fed, mut ends, .. } = self.fed.take()?;
+        std::mem::swap(&mut self.consumer, &mut ends.consumer);
+        std::mem::swap(&mut self.popped, &mut ends.popped);
+        ends.epoch = self.epoch;
+        fed.give(ends);
+        Some(fed)
+    }
+
+    /// **Plays the stream `fed` feeds, or nothing**: the rings change over,
+    /// and what the old ones held is nothing to the new. A fed stream another
+    /// reader is playing answers `false` and is silent, until that one leaves
+    /// it.
     fn follow_source(&mut self, fed: Option<&Arc<Fed>>) -> bool {
         let address = fed.map_or(0, |f| Arc::as_ptr(f) as usize);
-        if self.fed.as_ref().map_or(0, |l| l.address) == address {
+        if self
+            .fed
+            .as_ref()
+            .map_or(0, |l| Arc::as_ptr(&l.fed) as usize)
+            == address
+        {
             return true;
         }
         // Back to this reader's own ring first, whatever comes next. The
-        // stream left is kept, not dropped: its rings are freed with the
-        // reader, off the audio thread.
-        if let Some(mut link) = self.fed.take() {
-            std::mem::swap(&mut self.consumer, &mut *link.own);
-            self.popped = link.own_popped;
-            if self.retired.is_none() {
-                self.retired = Some(link);
-            }
+        // stream left is kept, not dropped: it may be the last to hold it,
+        // and it is freed with the reader, off the audio thread.
+        if let Some(left) = self.leave_source()
+            && self.retired.is_none()
+        {
+            self.retired = Some(left);
         }
         self.pending = None;
         self.head = None;
@@ -291,24 +304,19 @@ impl TransportDiskIn {
         let Some(fed) = fed else {
             return true;
         };
-        let Some(FedEnds {
-            consumer: mut own,
-            requests,
-        }) = fed.take()
-        else {
+        let Some(mut ends) = fed.take() else {
             return false;
         };
-        std::mem::swap(&mut self.consumer, &mut *own);
-        let own_popped = std::mem::replace(&mut self.popped, 0);
+        std::mem::swap(&mut self.consumer, &mut ends.consumer);
+        std::mem::swap(&mut self.popped, &mut ends.popped);
+        // the stream's epochs go on from the last one asked of it
+        self.epoch = ends.epoch;
         self.fed = Some(FedLink {
-            address,
-            requests,
-            shared: Arc::clone(fed.shared()),
+            fed: Arc::clone(fed),
             generation: fed.shared().generation.load(Ordering::Acquire),
-            own,
-            own_popped,
+            ends,
         });
-        // A fresh ring: nothing the old epochs said applies to it.
+        // Whatever it held was read for another reader, or for none.
         self.sent = 0;
         true
     }
@@ -320,7 +328,8 @@ impl TransportDiskIn {
         let epoch = self.epoch.wrapping_add(1);
         // The owner knows what it renders: the request names where.
         let pushed = self.fed.as_mut().is_some_and(|link| {
-            link.requests
+            link.ends
+                .requests
                 .push(FeedRequest {
                     frame,
                     epoch,
@@ -633,6 +642,14 @@ impl TransportDiskIn {
     }
 }
 
+/// A reader freed gives its fed stream back: the node made again over the
+/// same buffer goes on with it. Nodes are freed off the audio thread.
+impl Drop for TransportDiskIn {
+    fn drop(&mut self) {
+        self.leave_source();
+    }
+}
+
 impl UGen for TransportDiskIn {
     fn reset(&mut self) {
         // A stream is its owner's and cannot be restarted from here: a
@@ -847,7 +864,7 @@ impl TransportDiskIn {
         let generation = self
             .fed
             .as_ref()
-            .map(|l| l.shared.generation.load(Ordering::Acquire))
+            .map(|l| l.fed.shared().generation.load(Ordering::Acquire))
             .filter(|&g| self.fed.as_ref().is_some_and(|l| l.generation != g));
         let address = Arc::as_ptr(buf) as usize;
         if address != self.sent

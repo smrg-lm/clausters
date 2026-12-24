@@ -20,11 +20,13 @@
 //! epoch with how many samples it had pushed before the refill's first frame,
 //! and the reader throws away everything before that boundary in one commit.
 //!
-//! **The rings change hands once.** The reader's halves (the samples'
-//! consumer, the requests' producer) are held here and taken by the first
-//! reader that plays the buffer, with an atomic swap: no lock and no
-//! allocation on the audio thread. A buffer is fed to one reader, so a second
-//! reader over it finds nothing to take and is silent. An edit that changes
+//! **The rings have one reader at a time.** The reader's halves (the samples'
+//! consumer, the requests' producer) are held here and taken by the reader
+//! that plays the buffer, with an atomic swap: no lock and no allocation on
+//! the audio thread. A second reader over it finds nothing to take and is
+//! silent. **A reader that goes, or plays another buffer, gives them back**
+//! ([`Fed::give`]) with how far it read, so the node made again in its place
+//! plays the same stream and its owner has nothing to do. An edit that changes
 //! what the owner renders bumps the buffer's **generation**, which the reader
 //! treats as a list replaced while it plays.
 
@@ -78,11 +80,10 @@ impl FeedShared {
     }
 }
 
-/// **The reader's end of a fed stream**: held in the buffer, and taken once
-/// by the reader that plays it.
+/// **The reader's end of a fed stream**: held in the buffer, and lent to the
+/// reader that plays it.
 pub struct Fed {
-    consumer: AtomicPtr<Consumer<f32>>,
-    requests: AtomicPtr<Producer<FeedRequest>>,
+    ends: AtomicPtr<FedEnds>,
     shared: Arc<FeedShared>,
 }
 
@@ -92,39 +93,37 @@ impl std::fmt::Debug for Fed {
     }
 }
 
-/// The halves a reader takes from a [`Fed`], in the boxes they were made in:
-/// a reader swaps their contents rather than moving them out, so taking them
-/// frees nothing on the audio thread.
+/// The halves a reader takes from a [`Fed`], in the box they were made in: a
+/// reader swaps its contents rather than moving them out, so taking them and
+/// giving them back frees nothing on the audio thread.
 pub struct FedEnds {
     /// The samples, interleaved by the stream's channels.
-    pub consumer: Box<Consumer<f32>>,
+    pub consumer: Consumer<f32>,
     /// Where refills are asked for.
-    pub requests: Box<Producer<FeedRequest>>,
+    pub requests: Producer<FeedRequest>,
+    /// Samples popped or thrown away since the stream was made, the measure
+    /// its boundaries are in.
+    pub popped: u64,
+    /// The epoch last asked for. The next one goes on from it, so what was
+    /// published for the reader before is not taken for an answer.
+    pub epoch: u16,
 }
 
 impl Fed {
-    /// **Takes the reader's halves**, if no reader took them first: an atomic
-    /// swap each, so it is legal on the audio thread.
-    pub fn take(&self) -> Option<FedEnds> {
-        let consumer = self.consumer.swap(std::ptr::null_mut(), Ordering::AcqRel);
-        let requests = self.requests.swap(std::ptr::null_mut(), Ordering::AcqRel);
-        if consumer.is_null() || requests.is_null() {
-            // Half taken cannot happen (both are taken together); put back
-            // whatever was there so nothing leaks.
-            if !consumer.is_null() {
-                self.consumer.store(consumer, Ordering::Release);
-            }
-            if !requests.is_null() {
-                self.requests.store(requests, Ordering::Release);
-            }
-            return None;
-        }
-        // SAFETY: both pointers came from `Box::into_raw` in `feed` and were
-        // swapped out exactly once, so this is their one owner now.
-        Some(FedEnds {
-            consumer: unsafe { Box::from_raw(consumer) },
-            requests: unsafe { Box::from_raw(requests) },
-        })
+    /// **Takes the reader's halves**, if no reader has them: an atomic swap,
+    /// so it is legal on the audio thread.
+    pub fn take(&self) -> Option<Box<FedEnds>> {
+        let ends = self.ends.swap(std::ptr::null_mut(), Ordering::AcqRel);
+        // SAFETY: a pointer here came from `Box::into_raw`, in `feed` or in
+        // `give`, and was swapped out once, so this is its one owner now.
+        (!ends.is_null()).then(|| unsafe { Box::from_raw(ends) })
+    }
+
+    /// **Gives the halves back**, for the next reader to take: an atomic swap
+    /// too. They are the ones [`Self::take`] answered, so nothing is here.
+    pub fn give(&self, ends: Box<FedEnds>) {
+        let was = self.ends.swap(Box::into_raw(ends), Ordering::AcqRel);
+        debug_assert!(was.is_null(), "the halves were taken before");
     }
 
     /// What the two halves share.
@@ -135,7 +134,7 @@ impl Fed {
 
 impl Drop for Fed {
     fn drop(&mut self) {
-        // Halves no reader took are freed with the buffer, off the audio
+        // Halves no reader has are freed with the buffer, off the audio
         // thread (a buffer leaves the pool through the garbage FIFO).
         drop(self.take());
     }
@@ -221,8 +220,12 @@ pub fn feed() -> (Fed, Feeder) {
     let (requests, inbox) = RingBuffer::new(REQUESTS);
     let shared = Arc::new(FeedShared::default());
     let fed = Fed {
-        consumer: AtomicPtr::new(Box::into_raw(Box::new(consumer))),
-        requests: AtomicPtr::new(Box::into_raw(Box::new(requests))),
+        ends: AtomicPtr::new(Box::into_raw(Box::new(FedEnds {
+            consumer,
+            requests,
+            popped: 0,
+            epoch: 0,
+        }))),
         shared: Arc::clone(&shared),
     };
     let feeder = Feeder {
@@ -239,9 +242,10 @@ pub fn feed() -> (Fed, Feeder) {
 mod tests {
     use super::*;
 
-    /// The reader's halves are taken once, and a second reader finds none.
+    /// One reader has the halves at a time: a second finds none until the
+    /// first gives them back, with how far it read.
     #[test]
-    fn the_ends_change_hands_once() {
+    fn the_ends_have_one_reader_at_a_time() {
         let (fed, mut feeder) = feed();
         let mut ends = fed.take().expect("the first reader takes them");
         assert!(fed.take().is_none(), "and a second finds none");
@@ -257,5 +261,10 @@ mod tests {
         feeder.publish();
         assert_eq!(fed.shared().ack.load(Ordering::Acquire) >> 48, 1);
         assert_eq!(ends.consumer.pop(), Ok(1.0));
+        (ends.popped, ends.epoch) = (1, 1);
+        fed.give(ends);
+        let mut next = fed.take().expect("the next reader takes them");
+        assert_eq!((next.popped, next.epoch), (1, 1));
+        assert_eq!(next.consumer.pop(), Ok(2.0));
     }
 }

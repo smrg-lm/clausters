@@ -4221,24 +4221,6 @@ reproduced by another from a fresh session; the scenes are those of the
   manual and the status line say that the output left the bus, or the bus stays
   as a send.
 
-- ⬜ **A master of another width after a play silences the tracks of samples**
-  *(2026-12-24, exploring the master's loudness)*. **A wrong result, and it
-  stops the work**: only saving and opening the file brings the sound back.
-  Steps (scene `multitrack`): `key m alt`, `key space`, `wait 2`, `key space`,
-  the master's width to Mono or 5.1, `key space`: the clock runs and every track
-  of samples is dead, while the notes sound. The undo leaves it dead, and so
-  does the change made while it plays; made before the first play, it works. A
-  programming error: a new width makes the graph again
-  (`crates/clausters-editing/src/instance.rs:926`) and its readers name the same
-  fed buffers, whose rings are handed over once
-  (`crates/clausters-server/src/dsp/fed.rs`), while the application keeps its
-  takes as given (`tracks.taken`,
-  `src/editing/multitrack_runs.rs:1374`) and feeds no new buffer. Missing test:
-  in `crates/clausters-app-engine/tests`, a track of samples played, the width
-  changed and played again is heard, stopped, rolling and after an undo;
-  `a_master_of_another_width_makes_the_multitrack_again` reads only the
-  messages.
-
 - ⬜ **A mono track fills every channel of a surround master, and its pan does
   nothing** *(2026-12-24, exploring the master's loudness)*. **A wrong
   result**, the LFE with it. Steps (scene `multitrack`): the master at 5.1 from

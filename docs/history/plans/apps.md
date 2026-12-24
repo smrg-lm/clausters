@@ -7826,3 +7826,28 @@ spectrogram's settings or a roll's display were remade in each window.
   in off its row. Tests: `a_box_of_notes_is_rendered_as_it_plays`,
   `a_score_s_lane_sounds_where_its_transport_stands` and
   `a_group_shows_either_view_and_its_sum_measured`.
+
+- ✅ **A master of another width after a play silences the tracks of samples**
+  *(2026-12-24, exploring the master's loudness)*. **A wrong result, and it
+  stops the work**: only saving and opening the file brings the sound back.
+  Steps (scene `multitrack`): `key m alt`, `key space`, `wait 2`, `key space`,
+  the master's width to Mono or 5.1, `key space`: the clock runs and every track
+  of samples is dead, while the notes sound. The undo leaves it dead, and so
+  does the change made while it plays; made before the first play, it works. A
+  programming error: a new width makes the graph again
+  (`crates/clausters-editing/src/instance.rs:926`) and its readers name the same
+  fed buffers, whose rings are handed over once
+  (`crates/clausters-server/src/dsp/fed.rs`), while the application keeps its
+  takes as given (`tracks.taken`,
+  `src/editing/multitrack_runs.rs:1374`) and feeds no new buffer. Missing test:
+  in `crates/clausters-app-engine/tests`, a track of samples played, the width
+  changed and played again is heard, stopped, rolling and after an undo;
+  `a_master_of_another_width_makes_the_multitrack_again` reads only the
+  messages.
+  **Fixed 2026-12-24:** a fed stream has one reader at a time and not one in
+  its life: a reader freed, or gone to another buffer, gives the rings back
+  with how far it read (`Fed::give`, `crates/clausters-server/src/dsp/fed.rs`),
+  and the node made again over the same buffer takes them. The applications
+  keep their takes as given and had nothing to change. Test:
+  `a_multitrack_member_plays_and_follows_an_edit_in_its_application`, the
+  width changed stopped and rolling.
