@@ -153,7 +153,8 @@ def test_a_verb_is_asked_of_the_window_and_its_actions_read(gui_host):
     assert editor.undo() and editor.undo()
     assert [e["midinote"] for e in take.events] == [60.0, 64.0]
     # the panels beside the roll: shown and hidden by name, no edit
-    assert editor.panels == {"events": False, "display": False, "markers": False}
+    assert editor.panels == {"events": False, "display": False, "markers": False,
+                             "history": False}
     label = editor.undo_label
     editor.show_panel("events")
     assert editor.panels["events"] and editor.undo_label == label

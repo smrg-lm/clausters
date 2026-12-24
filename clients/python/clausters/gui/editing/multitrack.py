@@ -962,7 +962,7 @@ class MultitrackEditor(Marking, HostedEditor):
         group or a folder alike); an empty name gives it its kind's default,
         ``Track N``, ``Group N`` or ``Folder N`` -- a header's name typed over
         after a double click. One edit."""
-        return self._mixer_verb("rename_track", track=int(track._id), name=str(name))
+        return self._mixer_verb("rename_track", track, name=str(name))
 
     def add_track(self, beside, *, below: bool = False) -> bool:
         """**A new track beside** ``beside`` (a `clausters.document.Track`),
