@@ -40,15 +40,20 @@
       an offline render in a Worker of its own streams a file with diskIn and
       writes its own file: the file is there from its first frame, and the
       live engine goes on streaming the same file beside it.
+
+      `?isolated&apps` is the same page on the engine the editing applications
+      play on, which reads and writes its streams itself, on the thread it is
+      turned on.
     -->
     <script type="module">
-      import { Session, SynthDef, Synth, Bus, Buffer, data } from "../dist/index.js";
-      import { opfs, loadCore } from "../dist/page.js";
+      import { Session, SynthDef, GuiHost, Synth, Bus, Buffer, data } from "../dist/index.js";
+      import { guiHost, opfs, loadCore } from "../dist/page.js";
       import { OscNrtInterface } from "../dist/base/index.js";
       import { _renderScore } from "../dist/render.js";
       import { diskIn, diskOut, out, sine } from "../dist/defs/index.js";
 
       const smoke = new URLSearchParams(location.search).has("smoke");
+      const apps = new URLSearchParams(location.search).has("apps");
       const log = (line) => {
         document.getElementById("log").textContent += line + "\n";
       };
@@ -64,7 +69,10 @@
         const PATH = "takes/streamed.wav";
         // a server records into a directory that is there, as on a disk
         await opfs.makeDirectory("takes");
-        const session = await Session.embed();
+        const session = apps
+          ? await Session.live(undefined,
+            { engine: await new GuiHost({ gui: await guiHost() }).boot() })
+          : await Session.embed();
         const server = session.server;
 
         // 1) Record: a tone written into the page's own filesystem while it
@@ -81,7 +89,7 @@
         let midSize = 0;
         let midData = 0;
         let midHead = 0;
-        for (let waited = 0; waited < 1200 && midData === 0; waited += 100) {
+        for (let waited = 0; waited < 1200 && midData === 0 && !(apps && midSize > 44); waited += 100) {
           await wait(100);
           if (!(await opfs.exists(PATH))) continue;
           // the header first: it is written after the run it counts, so the
@@ -101,7 +109,11 @@
         const midFrames = midTake.frames;
         midTake.free();
         log(`mid-take: ${midSize} bytes, header says ${midData} of data, read back ${midFrames} frames`);
-        const midOk = midData > 0 && midData <= midSize - midHead && midFrames > 0;
+        // The applications' engine writes a file as a native server does, whose
+        // header says its length once it is closed: until then a reader goes by
+        // the file's own.
+        const midOk = midFrames > 0 &&
+          (apps || (midData > 0 && midData <= midSize - midHead));
         await wait(700);
         recording.free();
         // The final flush is owed to the stream being gone; give the worker a

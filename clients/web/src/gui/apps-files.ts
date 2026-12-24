@@ -17,7 +17,7 @@
  */
 
 import { EXISTS, FAILED, FileRequest, Refused, field, fileOp as enumOp } from "../base/file-requests.ts";
-import { moveOver } from "../engine/opfs.ts";
+import { moveOver, syncAccess } from "../engine/opfs.ts";
 
 /**
  * The prefix of a working folder's Web Lock, before the folder's name: what a
@@ -42,6 +42,8 @@ let memory: WebAssembly.Memory | null = null;
 interface Open {
     path: string;
     sync: FileSystemSyncAccessHandle;
+    /** Whether `sync` writes, and so is the file's only one. */
+    writes: boolean;
     refs: number;
     /** Written since it was last flushed. */
     written: boolean;
@@ -79,14 +81,35 @@ async function openShared(path: string, create: boolean): Promise<number> {
     if (open === undefined) {
         const [dir, name] = await parent(path);
         const file = await dir.getFileHandle(name, { create });
-        open = { path, sync: await file.createSyncAccessHandle(), refs: 0, written: false };
+        open = { path, sync: await syncAccess(file, create), writes: create, refs: 0, written: false };
         byPath.set(path, open);
     }
-    if (create) open.sync.truncate(0);
+    if (create) {
+        await toWrite(open);
+        open.sync.truncate(0);
+    }
     open.refs += 1;
     const handle = nextHandle++;
     byHandle.set(handle, open);
     return handle;
+}
+
+/**
+ * `open`'s handle made one that writes: a file is opened to be read, which
+ * leaves it to every other reader, until something is written to it.
+ */
+async function toWrite(open: Open): Promise<void> {
+    if (open.writes) return;
+    const [dir, name] = await parent(open.path);
+    const file = await dir.getFileHandle(name);
+    open.sync.close();
+    try {
+        open.sync = await syncAccess(file, true);
+        open.writes = true;
+    } catch (error) {
+        open.sync = await syncAccess(file, false);
+        throw error;
+    }
 }
 
 function held(handle: number): Open {
@@ -99,7 +122,7 @@ function held(handle: number): Open {
 function letGo(path: string): Open | undefined {
     const open = byPath.get(path);
     if (open !== undefined) {
-        open.sync.flush();
+        if (open.writes) open.sync.flush();
         open.sync.close();
         byPath.delete(path);
     }
@@ -120,6 +143,7 @@ async function carry(request: FileRequest): Promise<number> {
         }
         case enumOp.write: {
             const open = held(request.u32(field.handle));
+            await toWrite(open);
             open.written = true;
             return open.sync.write(request.buffer, { at: request.f64(field.at) });
         }
@@ -150,8 +174,7 @@ async function carry(request: FileRequest): Promise<number> {
             if (parts(path).join("/") !== parts(target).join("/")) letGo(target);
             await moveOver(file, to, toName);
             if (open !== undefined && open.refs > 0) {
-                const moved = await (await to.getFileHandle(toName)).createSyncAccessHandle();
-                open.sync = moved;
+                open.sync = await syncAccess(await to.getFileHandle(toName), open.writes);
                 open.path = target;
                 byPath.set(target, open);
             }

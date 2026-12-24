@@ -24,13 +24,23 @@
 //! has no counterpart for, and this way the surface a script writes against is
 //! the same one in both.
 //!
+//! **A thread that can read a file synchronously is its own host**: an
+//! offline render's Worker, and the one an application's engine is turned on.
+//! There a [`Streams`] opens the files, learns their shape as natively and
+//! moves the samples itself.
+//!
 //! The registry is a `thread_local`, and that is not a shortcut: everything
 //! that touches it -- building a synth, dropping one, and the host's own calls --
-//! happens on the one thread a page's engine has.
+//! happens on one thread. The blocks may run on another, so they read nothing
+//! of it but the two ends of a ring and a stream's [`Shape`].
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::io::{Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
+use clausters_core::platform::files::File;
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::dsp::pcm::Writer;
@@ -80,20 +90,24 @@ struct Slot {
     id: u32,
     direction: Direction,
     path: String,
-    channels: usize,
+    channels: Shape,
     looping: bool,
     start: u64,
     format: String,
     end: End,
-    /// `DiskIn` in an offline render whose host reads its files on the spot:
-    /// the file, and the frame read to.
-    offline: Option<OfflineRead>,
+    /// A `DiskIn` this thread reads itself ([`Streams`]): the file, and the
+    /// frame read to.
+    read: Option<FileRead>,
 }
 
-/// What an offline `DiskIn` has read of its file: a PCM file by arithmetic,
+/// A stream's channel count, 0 while nobody has said: the block that plays
+/// reads it, on another thread than the registry's where a page has two.
+type Shape = Arc<AtomicUsize>;
+
+/// What a `DiskIn` read on its own thread has read of its file: a PCM file by arithmetic,
 /// from the frame it has read to, or any other through the decoder, from its
 /// top -- a compressed file, as a native render streams one.
-enum OfflineRead {
+enum FileRead {
     Pcm {
         layout: crate::dsp::pcm::Layout,
         next: u64,
@@ -108,12 +122,12 @@ enum OfflineRead {
     },
 }
 
-impl OfflineRead {
+impl FileRead {
     /// The read of the file at `path` from frame `start`: by arithmetic when
     /// it is PCM, else through the decoder.
-    fn open(path: &str, start: u64) -> Result<OfflineRead, String> {
+    fn open(path: &str, start: u64) -> Result<FileRead, String> {
         match layout_through_files(path) {
-            Ok(layout) => Ok(OfflineRead::Pcm {
+            Ok(layout) => Ok(FileRead::Pcm {
                 next: start.min(layout.frames),
                 layout,
             }),
@@ -123,7 +137,7 @@ impl OfflineRead {
                 let skip = usize::try_from(start)
                     .unwrap_or(usize::MAX)
                     .saturating_mul(file.channels);
-                Ok(OfflineRead::Decoded {
+                Ok(FileRead::Decoded {
                     file,
                     pending: Vec::new(),
                     at: 0,
@@ -135,8 +149,8 @@ impl OfflineRead {
 
     fn channels(&self) -> usize {
         match self {
-            OfflineRead::Pcm { layout, .. } => layout.channels,
-            OfflineRead::Decoded { file, .. } => file.channels,
+            FileRead::Pcm { layout, .. } => layout.channels,
+            FileRead::Decoded { file, .. } => file.channels,
         }
     }
 }
@@ -144,38 +158,82 @@ impl OfflineRead {
 thread_local! {
     static STREAMS: RefCell<Vec<Slot>> = const { RefCell::new(Vec::new()) };
     static NEXT_ID: RefCell<u32> = const { RefCell::new(0) };
-    static FILES: RefCell<Option<std::rc::Rc<dyn PageFiles>>> = const { RefCell::new(None) };
-    /// Whether this thread drains its outputs itself ([`Outputs`]).
+    static FILES: RefCell<Option<Arc<PageFiles>>> = const { RefCell::new(None) };
+    /// Whether this thread drains its outputs itself ([`Streams`]).
     static DRAINED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// **The files of an offline render in a page, read on the spot.**
+/// **The files of a thread that reads its streams itself**, each opened once.
 ///
-/// Natively an offline render's streams wait for their threads: a frame not
-/// read yet is waited for, never played as silence (`dsp::disk::wait_for`).
-/// A page's engine cannot wait inside a block, but the thread an offline
-/// render runs on can read a file synchronously (a Worker's sync access
-/// handle, through `clausters_core::platform::files`), so the render hands one of
-/// these over for its length ([`install_files`], `server::render`'s
-/// `page_streams`) and the input streams read through it the moment they
-/// need to: a `DiskIn` its next run. What is
-/// rendered is then what a native render renders. The output (`DiskOut`)
-/// needs nothing of it: the render drains it between two runs ([`Outputs`]),
-/// as the host does live.
-pub trait PageFiles {
+/// Natively a stream has a thread of its own, and an offline render's waits
+/// for it: a frame not read yet is waited for, never played as silence
+/// (`dsp::disk::wait_for`). A page's engine cannot wait inside a block, but the
+/// thread an offline render runs on, and an application's, can read a file
+/// synchronously (`clausters_core::platform::files`). So a [`Streams`] of that
+/// thread hands these over, and an input stream reads through them: a render's
+/// `DiskIn` its next run the moment it needs it, which makes what is rendered
+/// what a native render renders; an application's between two turns, ahead of
+/// what plays ([`Streams::turn`]).
+#[derive(Default)]
+struct PageFiles {
+    open: Mutex<HashMap<String, File>>,
+}
+
+impl PageFiles {
+    fn with<T>(
+        &self,
+        path: &str,
+        f: impl FnOnce(&mut File) -> std::io::Result<T>,
+    ) -> Result<T, String> {
+        let mut open = self.open.lock().map_err(|e| e.to_string())?;
+        if !open.contains_key(path) {
+            let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
+            open.insert(path.to_string(), file);
+        }
+        let file = open.get_mut(path).expect("opened above");
+        f(file).map_err(|e| format!("{path}: {e}"))
+    }
+
     /// The length of the file at `path`, in bytes.
-    fn size(&self, path: &str) -> Result<u64, String>;
+    fn size(&self, path: &str) -> Result<u64, String> {
+        self.with(path, |file| file.len())
+    }
+
     /// `len` bytes of the file at `path` from `offset`; fewer at its end.
-    fn read(&self, path: &str, offset: u64, len: usize) -> Result<Vec<u8>, String>;
+    fn read(&self, path: &str, offset: u64, len: usize) -> Result<Vec<u8>, String> {
+        self.with(path, |file| {
+            file.seek(SeekFrom::Start(offset))?;
+            let mut out = vec![0u8; len];
+            let mut got = 0;
+            while got < len {
+                match file.read(&mut out[got..])? {
+                    0 => break,
+                    n => got += n,
+                }
+            }
+            out.truncate(got);
+            Ok(out)
+        })
+    }
+
+    /// Closes the files no input stream of this thread reads: one is recorded
+    /// again under the name it had, and is another file.
+    fn close_unread(&self) {
+        STREAMS.with(|s| {
+            let streams = s.borrow();
+            let read = |path: &String| {
+                streams
+                    .iter()
+                    .any(|slot| slot.direction == Direction::In && slot.path == *path)
+            };
+            if let Ok(mut open) = self.open.lock() {
+                open.retain(|path, _| read(path));
+            }
+        });
+    }
 }
 
-/// Hands the files an offline render reads over, or takes them back
-/// (`None`) once it is done.
-pub fn install_files(files: Option<std::rc::Rc<dyn PageFiles>>) {
-    FILES.with(|f| *f.borrow_mut() = files);
-}
-
-fn files() -> Option<std::rc::Rc<dyn PageFiles>> {
+fn files() -> Option<Arc<PageFiles>> {
     FILES.with(|f| f.borrow().clone())
 }
 
@@ -184,8 +242,8 @@ fn files() -> Option<std::rc::Rc<dyn PageFiles>> {
 pub fn layout_through_files(path: &str) -> Result<crate::dsp::pcm::Layout, String> {
     let files = files().ok_or_else(|| {
         format!(
-            "{path}: a page's engine reaches no file outside an offline render whose host \
-             reads them for it"
+            "{path}: this thread of a page's engine reaches no file: its streams are read by \
+             the host"
         )
     })?;
     let size = files.size(path)?;
@@ -201,7 +259,7 @@ pub fn layout_through_files(path: &str) -> Result<crate::dsp::pcm::Layout, Strin
 
 /// `frames` frames of `layout` from `first`, decoded and interleaved.
 fn read_frames(
-    files: &dyn PageFiles,
+    files: &PageFiles,
     layout: &crate::dsp::pcm::Layout,
     first: u64,
     frames: usize,
@@ -231,20 +289,9 @@ pub fn set_shape(id: u32, channels: usize) {
     }
     STREAMS.with(|s| {
         if let Some(slot) = s.borrow_mut().iter_mut().find(|slot| slot.id == id) {
-            slot.channels = channels;
+            slot.channels.store(channels, Ordering::Relaxed);
         }
     });
-}
-
-/// What a stream's `process` reads out of the registry each block: how many
-/// channels its file turned out to have, or 0 while nobody has said.
-fn channels_of(id: u32) -> usize {
-    STREAMS.with(|s| {
-        s.borrow()
-            .iter()
-            .find(|slot| slot.id == id)
-            .map_or(0, |slot| slot.channels)
-    })
 }
 
 fn register(slot: Slot) -> u32 {
@@ -280,7 +327,7 @@ pub fn poll() -> Vec<StreamRequest> {
                 id: slot.id,
                 direction: slot.direction,
                 path: slot.path.clone(),
-                channels: slot.channels,
+                channels: slot.channels.load(Ordering::Relaxed),
                 looping: slot.looping,
                 start: slot.start,
                 format: slot.format.clone(),
@@ -294,35 +341,47 @@ pub fn poll() -> Vec<StreamRequest> {
     })
 }
 
-/// **The outputs of this thread's engine, drained into their files**: each
-/// `DiskOut` into the file a native one would write, in the same format.
+/// **The streams of an engine whose thread serves them itself**: each
+/// `DiskOut` drained into the file a native one would write, in the same
+/// format, and each `DiskIn` read from its file.
 ///
 /// For a thread that reaches the page's files synchronously
 /// (`clausters_core::platform::files`) and builds and drops the synths itself:
 /// an offline render's, between two runs, and an application's, on every turn
 /// of its engine.
-pub struct Outputs {
+pub struct Streams {
     rate: f64,
-    files: HashMap<u32, Option<Writer>>,
+    files: Arc<PageFiles>,
+    writers: HashMap<u32, Option<Writer>>,
     scratch: Vec<f32>,
 }
 
-impl Outputs {
-    /// The outputs of an engine that runs at `rate`.
-    pub fn new(rate: f64) -> Outputs {
-        DRAINED.set(true);
-        Outputs {
+impl Streams {
+    /// The streams of an engine that runs at `rate`, served on this thread
+    /// from here on.
+    pub fn new(rate: f64) -> Streams {
+        let streams = Streams {
             rate,
-            files: HashMap::new(),
+            files: Arc::default(),
+            writers: HashMap::new(),
             scratch: Vec::new(),
-        }
+        };
+        streams.enter();
+        streams
+    }
+
+    /// **This thread is the one that serves them**: said before it builds a
+    /// synth, since an engine may be made on another thread than it is turned
+    /// on, and an offline render on the same one takes the files back.
+    pub fn enter(&self) {
+        DRAINED.set(true);
+        FILES.with(|f| *f.borrow_mut() = Some(Arc::clone(&self.files)));
     }
 
     /// Empties the outputs into their files, and closes the files of the
     /// streams whose synths are gone.
     pub fn drain(&mut self) {
-        // the engine may have been made on another thread than it is turned on
-        DRAINED.set(true);
+        self.enter();
         for row in poll() {
             if row.direction == Direction::Out {
                 self.record(&row);
@@ -330,10 +389,23 @@ impl Outputs {
         }
     }
 
+    /// **One turn of a live engine**: the outputs drained, and the inputs read
+    /// as far as their rings have room, over a second ahead of what plays. A
+    /// turn later than that is an underrun, as a slow disk is.
+    pub fn turn(&mut self) {
+        self.drain();
+        for row in poll() {
+            if row.direction == Direction::In {
+                serve_in(row.id);
+            }
+        }
+        self.files.close_unread();
+    }
+
     fn record(&mut self, row: &StreamRequest) {
         // **a node that never ran writes no file**, as natively: one made ahead
         // of its time, and freed before it, would empty the file at its path
-        if row.samples > 0 && !self.files.contains_key(&row.id) {
+        if row.samples > 0 && !self.writers.contains_key(&row.id) {
             let format = if row.format.is_empty() {
                 "int16"
             } else {
@@ -344,22 +416,22 @@ impl Outputs {
             let writer = Writer::record(&row.path, row.channels, self.rate, format)
                 .inspect_err(|e| tracing::warn!("DiskOut: {e}"))
                 .ok();
-            self.files.insert(row.id, writer);
+            self.writers.insert(row.id, writer);
         }
         if row.samples > 0 {
             self.scratch.resize(row.samples, 0.0);
             let got = pull(row.id, &mut self.scratch);
-            if let Some(Some(writer)) = self.files.get_mut(&row.id)
+            if let Some(Some(writer)) = self.writers.get_mut(&row.id)
                 && let Err(e) = writer.write(&self.scratch[..got])
             {
                 tracing::warn!("DiskOut: {e}");
-                self.files.insert(row.id, None);
+                self.writers.insert(row.id, None);
             }
         }
         // `looping` says the synth is gone
         if row.looping {
             release(row.id);
-            if let Some(Some(writer)) = self.files.remove(&row.id) {
+            if let Some(Some(writer)) = self.writers.remove(&row.id) {
                 close(writer);
             }
         }
@@ -368,9 +440,21 @@ impl Outputs {
     /// Closes the files still open, their synths gone or not.
     pub fn finish(&mut self) {
         DRAINED.set(false);
-        for writer in self.files.drain().filter_map(|(_, writer)| writer) {
+        for writer in self.writers.drain().filter_map(|(_, writer)| writer) {
             close(writer);
         }
+    }
+}
+
+impl Drop for Streams {
+    fn drop(&mut self) {
+        FILES.with(|f| {
+            let ours = |held: &Arc<PageFiles>| Arc::ptr_eq(held, &self.files);
+            let mut held = f.borrow_mut();
+            if held.as_ref().is_some_and(ours) {
+                *held = None;
+            }
+        });
     }
 }
 
@@ -402,15 +486,15 @@ fn serve_in(id: u32) {
             return;
         };
         let looping = slot.looping;
-        let (End::Feeding(producer), Some(read)) = (&mut slot.end, slot.offline.as_mut()) else {
+        let (End::Feeding(producer), Some(read)) = (&mut slot.end, slot.read.as_mut()) else {
             return;
         };
         let channels = read.channels().max(1);
         let served = match read {
-            OfflineRead::Pcm { layout, next } => {
-                serve_pcm(files.as_ref(), layout, next, looping, producer, channels)
+            FileRead::Pcm { layout, next } => {
+                serve_pcm(&files, layout, next, looping, producer, channels)
             }
-            OfflineRead::Decoded {
+            FileRead::Decoded {
                 file,
                 pending,
                 at,
@@ -425,7 +509,7 @@ fn serve_in(id: u32) {
 
 /// A PCM file's runs, read by arithmetic from frame `next`.
 fn serve_pcm(
-    files: &dyn PageFiles,
+    files: &PageFiles,
     layout: &crate::dsp::pcm::Layout,
     next: &mut u64,
     looping: bool,
@@ -549,7 +633,7 @@ struct Active {
     id: u32,
     consumer: Option<Consumer<f32>>,
     producer: Option<Producer<f32>>,
-    channels: usize,
+    channels: Shape,
     /// Served on the spot each block, in an offline render ([`PageFiles`]).
     serve: bool,
 }
@@ -562,22 +646,19 @@ impl DiskIn {
             tracing::warn!("DiskIn has no path; it will be silent");
             return Self { active: None };
         };
-        // An offline render whose host reads files on the spot: the file's
-        // shape is read now, as natively, and the stream is served as it
-        // plays.
-        let offline = (ctx.offline && files().is_some())
-            .then(|| match OfflineRead::open(&path, config.start) {
-                Ok(read) => Some(read),
-                Err(e) => {
-                    tracing::warn!("DiskIn: {e}");
-                    None
-                }
-            })
-            .flatten();
-        let channels = offline.as_ref().map_or(0, OfflineRead::channels);
-        let serve = offline.is_some();
-        // The channel count is not knowable here (see the module docs): the
-        // stream starts shapeless and the host fills it in. The ring is sized
+        // A thread that reads its files itself: the file's shape is read now,
+        // as natively. An offline render serves the stream as it plays; a live
+        // engine's is read ahead, its first run below and the rest each turn.
+        let read = files().and_then(|_| {
+            FileRead::open(&path, config.start)
+                .inspect_err(|e| tracing::warn!("DiskIn: {e}"))
+                .ok()
+        });
+        let channels: Shape = Arc::new(read.as_ref().map_or(0, FileRead::channels).into());
+        let served = read.is_some();
+        let serve = served && ctx.offline;
+        // Elsewhere the channel count is not knowable here (see the module
+        // docs): the stream starts shapeless and the host fills it in. The ring is sized
         // in samples rather than frames for the same reason -- there is no
         // frame yet -- and the host pushes whole frames, which is what keeps it
         // aligned.
@@ -587,13 +668,16 @@ impl DiskIn {
             id,
             direction: Direction::In,
             path,
-            channels,
+            channels: Arc::clone(&channels),
             looping: config.looping,
             start: config.start,
             format: String::new(),
             end: End::Feeding(producer),
-            offline,
+            read,
         });
+        if served && !serve {
+            serve_in(id);
+        }
         Self {
             active: Some(Active {
                 id,
@@ -626,10 +710,7 @@ impl UGen for DiskIn {
         };
         // Ask once per block, not per sample: the answer only changes when the
         // host first learns the file's shape.
-        if a.channels == 0 {
-            a.channels = channels_of(a.id);
-        }
-        let chans = a.channels;
+        let chans = a.channels.load(Ordering::Relaxed);
         if chans == 0 {
             // Nobody has looked at the file yet.
             output.fill(0.0);
@@ -682,23 +763,24 @@ impl DiskOut {
         let channels = config.inputs.max(1);
         let (producer, consumer) = RingBuffer::new(RING_SAMPLES * channels);
         let id = fresh_id();
+        let shape: Shape = Arc::new(channels.into());
         register(Slot {
             id,
             direction: Direction::Out,
             path,
-            channels,
+            channels: Arc::clone(&shape),
             looping: false,
             start: 0,
             format,
             end: End::Draining(consumer),
-            offline: None,
+            read: None,
         });
         Self {
             active: Some(Active {
                 id,
                 consumer: None,
                 producer: Some(producer),
-                channels,
+                channels: shape,
                 serve: false,
             }),
         }
@@ -722,13 +804,14 @@ impl UGen for DiskOut {
         let Some(producer) = a.producer.as_mut() else {
             return;
         };
+        let channels = a.channels.load(Ordering::Relaxed);
         for i in 0..output.len() {
             // A full ring drops the frame, as it does natively: the recording
             // has a hole rather than the audio having a stall.
-            if producer.slots() < a.channels {
+            if producer.slots() < channels {
                 break;
             }
-            for k in 0..a.channels {
+            for k in 0..channels {
                 let _ = producer.push(inputs.get(k).map_or(0.0, |signal| at(signal, i)));
             }
         }

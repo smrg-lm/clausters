@@ -713,105 +713,45 @@ fn drive_with(
 
 /// **A render's file streams in a page, served through the files layer.**
 ///
-/// A page's engine reaches no file from inside a block (`dsp::disk_web`): its
-/// input streams read through the files installed for a render, and its
-/// output (`DiskOut`) waits in its ring for whoever drains
-/// them. Natively a thread per stream does both. Here the thread a render
-/// runs on reaches the page's files synchronously (`clausters_core::platform::files`:
-/// an application's thread through the page's file worker, the page's render
-/// Worker through the files it opened), so the render serves its own streams: the inputs read through that layer
-/// the moment they need to, and between two runs the outputs are drained
-/// into the files a native render would write, in the same formats.
+/// A page's engine has no thread for a stream (`dsp::disk_web`): whoever turns
+/// it serves its streams, where natively a thread of each does. The thread a
+/// render runs on reaches the page's files synchronously
+/// (`clausters_core::platform::files`: an application's thread through the
+/// page's file worker, the page's render Worker through the files it opened),
+/// so the render serves its own: an input reads a run the moment a block needs
+/// it, and between two runs the outputs are drained into the files a native
+/// render would write, in the same formats.
 #[cfg(all(target_arch = "wasm32", feature = "synth"))]
 mod page_streams {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-    use std::io::{Read, Seek, SeekFrom};
-    use std::rc::Rc;
-
-    use clausters_core::platform::files::File;
-
-    use crate::dsp::disk::{self, Outputs, PageFiles};
+    use crate::dsp::disk::Streams;
 
     /// Frames per run: a `DiskOut`'s ring holds more than this many samples
     /// between two drains.
     pub(super) const RUN_FRAMES: u64 = 16384;
 
-    /// The files the render reads, each opened once.
-    #[derive(Default)]
-    struct LayerFiles {
-        open: RefCell<HashMap<String, File>>,
-    }
-
-    impl LayerFiles {
-        fn with<T>(
-            &self,
-            path: &str,
-            f: impl FnOnce(&mut File) -> std::io::Result<T>,
-        ) -> Result<T, String> {
-            let mut open = self.open.borrow_mut();
-            if !open.contains_key(path) {
-                let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-                open.insert(path.to_string(), file);
-            }
-            let file = open.get_mut(path).expect("opened above");
-            f(file).map_err(|e| format!("{path}: {e}"))
-        }
-    }
-
-    impl PageFiles for LayerFiles {
-        fn size(&self, path: &str) -> Result<u64, String> {
-            self.with(path, |file| file.len())
-        }
-
-        fn read(&self, path: &str, offset: u64, len: usize) -> Result<Vec<u8>, String> {
-            self.with(path, |file| {
-                file.seek(SeekFrom::Start(offset))?;
-                let mut out = vec![0u8; len];
-                let mut got = 0;
-                while got < len {
-                    match file.read(&mut out[got..])? {
-                        0 => break,
-                        n => got += n,
-                    }
-                }
-                out.truncate(got);
-                Ok(out)
-            })
-        }
-    }
-
     /// The render's streams being served.
     pub(super) struct Served {
-        outputs: Outputs,
+        streams: Streams,
     }
 
     impl Served {
-        /// The render's files installed for its input streams, which read
-        /// through them from the moment the render is built.
+        /// The render's input streams read their files themselves from the
+        /// moment the render is built.
         pub(super) fn install(rate: f64) -> Served {
-            disk::install_files(Some(Rc::new(LayerFiles::default())));
             Served {
-                outputs: Outputs::new(rate),
+                streams: Streams::new(rate),
             }
         }
 
         /// Empties the outputs into their files.
         pub(super) fn drain(&mut self) {
-            self.outputs.drain();
+            self.streams.drain();
         }
 
-        /// The last drain, once the render's synths are gone, and the files
-        /// taken back.
+        /// The last drain, once the render's synths are gone.
         pub(super) fn close(mut self) {
-            self.outputs.drain();
-            self.outputs.finish();
-        }
-    }
-
-    impl Drop for Served {
-        fn drop(&mut self) {
-            disk::install_files(None);
+            self.streams.drain();
+            self.streams.finish();
         }
     }
 }

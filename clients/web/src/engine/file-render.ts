@@ -18,7 +18,7 @@
 
 import { FAILED, FileRequest, NOT_FOUND, Refused, field, fileOp } from "../base/file-requests.ts";
 import { placeFor, type Place } from "../base/whole.ts";
-import { moveOver } from "./opfs.ts";
+import { moveOver, syncAccess } from "./opfs.ts";
 import { prepareFaust, rendererMemory, type EngineModule } from "./render.ts";
 
 /** What a render to a file is: the score and how it is rendered. */
@@ -206,14 +206,7 @@ function renderCalls(
  * another render reading the same take.
  */
 export function opfsFiles(): RenderFiles {
-    type Handle = {
-        getSize(): number;
-        read(buffer: Uint8Array, options: { at: number }): number;
-        write(buffer: Uint8Array, options: { at: number }): number;
-        truncate(size: number): void;
-        flush(): void;
-        close(): void;
-    };
+    type Handle = FileSystemSyncAccessHandle;
     const open = new Map<string, Handle>();
     let finish: ((whole: boolean) => Promise<void>) | null = null;
     const folderOf = async (path: string): Promise<[FileSystemDirectoryHandle, string]> => {
@@ -239,17 +232,6 @@ export function opfsFiles(): RenderFiles {
             throw new Error(`${path}: no such file`);
         }
     };
-    const access = async (file: FileSystemFileHandle, mode?: string): Promise<Handle> => {
-        const make = (file as unknown as {
-            createSyncAccessHandle(options?: { mode: string }): Promise<Handle>;
-        }).createSyncAccessHandle.bind(file);
-        if (mode === undefined) return make();
-        try {
-            return await make({ mode });
-        } catch {
-            return make();
-        }
-    };
     const get = (path: string): Handle => {
         const handle = open.get(path);
         if (handle === undefined) throw new Error(`${path}: the file was not opened for this render`);
@@ -257,11 +239,11 @@ export function opfsFiles(): RenderFiles {
     };
     return {
         async openRead(path) {
-            if (!open.has(path)) open.set(path, await access(await handleOf(path, false), "read-only"));
+            if (!open.has(path)) open.set(path, await syncAccess(await handleOf(path, false), false));
         },
         async create(path) {
             if (open.has(path)) return;
-            const handle = await access(await handleOf(path, true));
+            const handle = await syncAccess(await handleOf(path, true), true);
             handle.truncate(0);
             open.set(path, handle);
         },
@@ -277,7 +259,7 @@ export function opfsFiles(): RenderFiles {
                     await dir.removeEntry(beside).catch(() => {});
                 }
             };
-            open.set(OUTPUT, await access(file));
+            open.set(OUTPUT, await syncAccess(file, true));
         },
         size: (path) => get(path).getSize(),
         read(path, at, length) {

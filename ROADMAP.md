@@ -307,10 +307,6 @@ what landed. A line goes when its exploration is done.
   *(`clients/web/PLAN.md`, Found by use)*. Either of its two failures may be
   one a reader of the page meets.
 
-- ⬜ **`DiskIn` plays silence on the applications' engine in a page**
-  *(`clients/web/PLAN.md`, Found by use)*. The outputs are served there since
-  recording; the inputs go the same way.
-
 - ⬜ **`X81` - the applications' engine booted again with another
   configuration** *(`crates/clausters-apps/PLAN.md`, "The applications'
   engine is booted again with another configuration")*. Two questions

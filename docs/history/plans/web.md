@@ -5576,3 +5576,20 @@ sound.
   waits to be well inside a beat. `tests/worker.html` failed in one, its
   routine heard as silence: it listened for a third of a second from the
   moment the worker asked. It listens until it is heard.
+
+- ✅ **`DiskIn` plays silence on the applications' engine in a page**
+  *(2026-12-24, read while the recording into the multitrack was tried in a
+  page)*. A page's stream is read by whoever turns the engine
+  (`dsp::disk`, `disk_web.rs`). The page's own engine has its files worker and
+  an offline render its thread, but on the applications' engine only the
+  outputs were served, so a def with `DiskIn` that a script sent there read
+  nothing, and said nothing.
+  **Fixed 2026-12-24.** `dsp::disk::Streams` replaces `Outputs` and the files a
+  render installed: one owner of a thread's streams, for the render, which
+  reads a run the moment a block needs it, and for `AppEngine::pump`, which
+  reads ahead on its turn, the first run as the synth is made. A stream's
+  channel count is now shared with the block that plays it, which on that
+  engine is on another thread. One thing showed once it read: a file the
+  application had open kept a render of the page from reading it, so a file is
+  opened read-only until something is written to it (`syncAccess`,
+  `clients/web/src/engine/opfs.ts`). `disk.html` runs on both engines.

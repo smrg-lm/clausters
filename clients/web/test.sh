@@ -334,6 +334,7 @@ run_pages() {
     run_page authored.html # a bundle written in the page and mounted with no disk
     run_page nrt.html      # /buffer_allocRead out of the page's filesystem, in the NRT worker
     run_page disk.html     # diskOut into the page's filesystem, diskIn streaming it back
+    run_page "disk.html?isolated&apps" # the same page on the applications' engine
     run_page faust-artifact.html # what the vendored Faust compiler emits, asserted
     run_page faust.html    # a FaustDef compiled in the page, sounding, and set by name
     fetched 'vendor/faust/libfaust-wasm' "Faust compiler"   # the positive half of not_fetched

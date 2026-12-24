@@ -229,10 +229,10 @@ pub struct AppEngine {
     /// **Who compiles a Faust def for it**, in a page ([`PageCompiler`]).
     #[cfg(all(feature = "faust", target_arch = "wasm32"))]
     compiler: Option<Box<dyn PageCompiler>>,
-    /// **The files its nodes write**, in a page, whose engine has no thread
-    /// to write them on: drained on the application's turn ([`Self::pump`]).
+    /// **The files its nodes write and read**, in a page, whose engine has no
+    /// thread for them: served on the application's turn ([`Self::pump`]).
     #[cfg(all(feature = "synth", target_arch = "wasm32"))]
-    outputs: clausters::dsp::disk::Outputs,
+    streams: clausters::dsp::disk::Streams,
     /// The audio device the engine runs on; `None` for an engine driven by
     /// hand, block by block.
     #[cfg(feature = "realtime")]
@@ -307,7 +307,7 @@ impl AppEngine {
             #[cfg(all(feature = "faust", target_arch = "wasm32"))]
             compiler: None,
             #[cfg(all(feature = "synth", target_arch = "wasm32"))]
-            outputs: clausters::dsp::disk::Outputs::new(rate),
+            streams: clausters::dsp::disk::Streams::new(rate),
             #[cfg(feature = "realtime")]
             _backend: None,
             #[cfg(feature = "realtime")]
@@ -1237,11 +1237,13 @@ impl AppEngine {
         self.follow_wall();
         #[cfg(all(feature = "faust", target_arch = "wasm32"))]
         self.take_compiled();
+        #[cfg(all(feature = "synth", target_arch = "wasm32"))]
+        self.streams.enter();
         self.server.step();
         // after the step, which dropped the nodes that were freed: their files
         // are closed on the same turn
         #[cfg(all(feature = "synth", target_arch = "wasm32"))]
-        self.outputs.drain();
+        self.streams.turn();
         for handed in self.server.take_handed() {
             match handed {
                 Handed::Ended(transport) => {

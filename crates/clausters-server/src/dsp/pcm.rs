@@ -39,10 +39,10 @@ impl symphonia::core::io::MediaSource for Source {
 }
 
 /// **The layout of the file at `path`**, for a job that names it (a join's
-/// part over a file). Natively the file is opened. In a page the engine
-/// reaches no file of its own: an offline render's host hands over a reader
-/// of the page's storage for the render (`dsp::disk::install_files`), and the
-/// head is read through it.
+/// part over a file). Natively the file is opened. In a page it is read on a
+/// thread that reaches the page's storage and serves its own streams
+/// (`dsp::disk::Streams`: an offline render's, an application's engine), and
+/// nowhere else.
 pub fn layout_of(path: &str) -> Result<Layout, String> {
     #[cfg(all(target_arch = "wasm32", feature = "synth"))]
     {

@@ -62,6 +62,27 @@ type Movable = FileSystemFileHandle & {
 };
 
 /**
+ * **A file's sync access handle**, for a dedicated Worker. A file that is only
+ * read is opened read-only where the browser can share it, so a thread that
+ * plays it, a render and another tab read it at once; a file has one handle
+ * that writes, and no other beside it.
+ */
+export async function syncAccess(
+    file: FileSystemFileHandle,
+    writes: boolean,
+): Promise<FileSystemSyncAccessHandle> {
+    const make = (file as unknown as {
+        createSyncAccessHandle(options?: { mode: string }): Promise<FileSystemSyncAccessHandle>;
+    }).createSyncAccessHandle.bind(file);
+    if (writes) return make();
+    try {
+        return await make({ mode: "read-only" });
+    } catch {
+        return make();
+    }
+}
+
+/**
  * **Gives `file` the name `name` in `dir`**, over whatever file is there,
  * which is moved out of the way first and back if the move does not land:
  * nothing is removed before there is something in its place.
