@@ -500,6 +500,7 @@ pub const PANELS: &[&str] = &[
     INSPECTOR_PANEL,
     EFFECTS_PANEL,
     ARRANGE_PANEL,
+    crate::ruler::list::PANEL,
     MIXER_PANEL,
     ROUTING_PANEL,
     LINKS_PANEL,
@@ -677,6 +678,8 @@ pub struct MultitrackEditor {
     latched: Vec<clausters_document::multitrack::parameters::Parameter>,
     /// Whether the arrangement's panel is shown ([`arrange_panel`]).
     arrange_panel: bool,
+    /// Whether the list of the ruler's markers is ([`crate::ruler::list`]).
+    markers_panel: bool,
     /// Which row each of its lists has chosen.
     arrange: arrange_panel::Chosen,
     /// **The nudge value**, in seconds: how far a nudge and a slip move.
@@ -711,7 +714,7 @@ pub struct MultitrackEditor {
 }
 
 /// **The multitrack editor's panels**: the sources, the inspector, the
-/// effects and the arrangement beside the tracks; the mixer, the routing
+/// effects, the arrangement and the markers beside the tracks; the mixer, the routing
 /// grid and the links in a band along their foot. A multitrack
 /// with no file open shows none of them, and asks for none.
 impl crate::panels::Panels for MultitrackEditor {
@@ -723,6 +726,7 @@ impl crate::panels::Panels for MultitrackEditor {
             (INSPECTOR_PANEL, self.inspector_panel),
             (EFFECTS_PANEL, self.effects_panel),
             (ARRANGE_PANEL, self.arrange_panel),
+            (crate::ruler::list::PANEL, self.markers_panel),
             (MIXER_PANEL, self.mixer_panel),
             (ROUTING_PANEL, self.routing_panel),
             (LINKS_PANEL, self.links_panel),
@@ -746,6 +750,7 @@ impl crate::panels::Panels for MultitrackEditor {
                 out.catalog = shown;
             }
             ARRANGE_PANEL => self.arrange_panel = shown,
+            crate::ruler::list::PANEL => self.markers_panel = shown,
             MIXER_PANEL => self.mixer_panel = shown,
             ROUTING_PANEL => self.routing_panel = shown,
             LINKS_PANEL => self.links_panel = shown,
@@ -838,6 +843,7 @@ impl MultitrackEditor {
             passes: Vec::new(),
             latched: Vec::new(),
             arrange_panel: false,
+            markers_panel: false,
             arrange: arrange_panel::Chosen::default(),
             nudge: None,
             ungrouped: Vec::new(),

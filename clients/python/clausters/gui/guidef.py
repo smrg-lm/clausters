@@ -2093,6 +2093,7 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
           sort=None, label: str | None = None, text_size: float | None = None,
           fit: bool | None = None, carry: dict | None = None,
           type_ahead: bool | None = None,
+          ruler: int | None = None, shows: str | None = None,
           color: str | None = None, id: int | None = None, **props) -> View:
     """Rows of data: a ``table``, which is also a list and a tree.
 
@@ -2122,12 +2123,21 @@ def table(*, rows=None, columns=None, selected=None, multiple: bool | None = Non
     its rows, for a few fields listed in a column. With ``carry`` --
     ``{"kind": ..., "items": [...], "icon": ..., "name": column}`` -- its rows
     are dragged out of it as a carry of that kind, holding the selected rows'
-    items, to whatever element takes it (a ``multitrack`` takes ``"sources"``)."""
+    items, to whatever element takes it (a ``multitrack`` takes ``"sources"``).
+
+    ``shows="markers"`` with ``ruler``, the id of a `timeruler` or of any view
+    with a ruler, makes it **the list of that ruler's markers**: the number,
+    the name and the time of each, in the ruler's unit, with no ``rows`` of
+    yours. A click puts the position cursor at a marker; a double click or F2
+    types over its name or its time, and Delete removes the ones chosen. The
+    ruler reports each as the same edit on its strip, ``("markers", ...)`` or
+    ``("locate", at)``, and the list reports nothing."""
     extra = _drop_none(rows=None if rows is None else list(rows),
                        columns=None if columns is None else list(columns),
                        selected=None if selected is None else list(selected),
                        sort=None if sort is None else list(sort),
-                       label=label, text_size=text_size, color=color, carry=carry)
+                       label=label, text_size=text_size, color=color, carry=carry,
+                       ruler=ruler, shows=shows)
     if multiple is not None:
         extra["multiple"] = 1 if multiple else 0
     if fit is not None:

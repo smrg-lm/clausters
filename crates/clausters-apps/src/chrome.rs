@@ -814,6 +814,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "view_rms"),
             entry(app, "toggle_panel:files"),
             entry(app, "toggle_panel:spectrogram_settings"),
+            entry(app, "toggle_panel:markers"),
         ]);
     }
     if app != App::Audio {
@@ -836,6 +837,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
     if app == App::Notes {
         view.push(entry(app, "toggle_panel:events"));
         view.push(entry(app, "toggle_panel:display"));
+        view.push(entry(app, "toggle_panel:markers"));
     }
     if app == App::Multitrack {
         view.extend([
@@ -844,6 +846,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:inspector"),
             entry(app, "toggle_panel:effects"),
             entry(app, "toggle_panel:arrange"),
+            entry(app, "toggle_panel:markers"),
             entry(app, "toggle_panel:mixer"),
             entry(app, "toggle_panel:routing"),
             entry(app, "toggle_panel:links"),

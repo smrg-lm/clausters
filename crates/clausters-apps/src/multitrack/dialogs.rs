@@ -338,6 +338,7 @@ pub fn names() -> Vec<String> {
     // the panels themselves, which report their close marks
     names.extend(crate::panels::names(super::editor::PANELS));
     names.push(crate::overview::NAME.into());
+    names.push(crate::ruler::list::NAME.into());
     names
 }
 

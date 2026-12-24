@@ -308,7 +308,7 @@ Beside the members every application shares
 | `process(processes)` | `process(processes)` | Apply processes |
 | `view_wave()`, `view_spectrogram()`, `view_both()`, `view_rms(on)`, `ruler`, `follow`, `overview` | `viewWave()`, ... | the View menu |
 | `spectrogram`, `set_spectrogram(...)` | `spectrogram()`, ... | the spectrogram's settings |
-| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope` |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `files`, `spectrogram_settings`, `processes`, `gain_envelope`, `markers` |
 | `fold_channel(c)`, `solo_channel(c)`, `show_all_channels()`, `folded` | `foldChannel`, ... | the rows |
 | `layers`, `show_layer`, `hide_layer`, `solo_layer`, `layer_alpha` | `layers()`, `setLayers`, ... | what the picture measures |
 | `save(path, sample_format=...)`, `read(...)` | `save({ path, sampleFormat })`, `read(...)` | Save and Save As, and the take as a sound file |

@@ -2851,6 +2851,14 @@ export type ColumnSpec = string | { title: string; w?: number };
  * `{ kind, items, icon, name }` -- its rows are dragged out of it as a carry
  * of that kind, holding the selected rows' items, to whatever element takes
  * it (a `multitrack` takes `"sources"`).
+ *
+ * `shows: "markers"` with `ruler`, the id of a {@link timeruler} or of any
+ * view with a ruler, makes it **the list of that ruler's markers**: the
+ * number, the name and the time of each, in the ruler's unit, with no `rows`
+ * of yours. A click puts the position cursor at a marker; a double click or
+ * F2 types over its name or its time, and Delete removes the ones chosen. The
+ * ruler reports each as the same edit on its strip, `"markers" ...` or
+ * `"locate" at`, and the list reports nothing.
  */
 export function table(
     options: WidgetOptions & {
@@ -2864,6 +2872,8 @@ export function table(
         fit?: boolean;
         carry?: CarrySpec;
         typeAhead?: boolean;
+        ruler?: number;
+        shows?: "markers";
     } = {},
 ): View {
     const { rows, columns, selected, multiple, sort, label: text, textSize, fit, carry, typeAhead, ...rest } = options;

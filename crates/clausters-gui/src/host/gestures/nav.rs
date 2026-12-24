@@ -794,7 +794,7 @@ pub(super) fn put_mark(
             (from + (secs * rate).round()).clamp(from, far.max(from)),
         ),
         Shows::Playhead | Shows::SelStart => (at, at),
-        Shows::Tempo | Shows::Meter => return,
+        Shows::Tempo | Shows::Meter | Shows::Markers => return,
     };
     if shown.what == Shows::Playhead {
         // as a click on the ruler: a place in the view, so a range is over

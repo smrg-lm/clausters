@@ -19,7 +19,8 @@
 //! they can be carried together.
 //!
 //! The rows and their gestures are [`Rows`], which the file chooser
-//! ([`super::files`]) is built over too.
+//! ([`super::files`]) is built over too, and a ruler's markers listed
+//! ([`super::marker_list`]), which is this widget with `shows` `"markers"`.
 
 use crate::host::pointer::Pointer;
 use crate::host::scroll::{self, Notch};
@@ -326,6 +327,14 @@ impl Rows {
             _ => 0.0,
         };
         Some((Rect::new(x + indent, row.y, w - indent, row.h), g.list))
+    }
+
+    /// **The rows on screen**, by index into the rows, in the list placed in
+    /// `rect`: what an owner that draws over its cells draws for.
+    pub(crate) fn on_screen(&self, rect: Rect, scale: f32, m: &Metrics) -> Vec<usize> {
+        let g = self.geometry(rect, scale, m);
+        let scroll = self.scroll.get().clamp(0.0, g.max_scroll());
+        self.shown[g.on_screen(self.shown.len(), scroll)].to_vec()
     }
 
     /// Brings row `i` into view at the next draw.
@@ -722,6 +731,10 @@ pub(super) fn build(
     props: &Map<String, Value>,
     _blobs: &[Vec<u8>],
 ) -> Result<Box<dyn Element>, String> {
+    // the markers of a ruler are rows of its own to say
+    if let Some(list) = super::marker_list::of_props(props) {
+        return Ok(Box::new(list));
+    }
     Ok(Box::new(Table {
         rows: Rows::from_props(props),
         label: parse::label(props),

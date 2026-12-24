@@ -725,7 +725,7 @@ Beside the members every application shares
 | `place(sources, at=..., track=...)` | `place(sources, { at, track })` | sources placed on the tracks |
 | `open_roll(region)` | `openRoll(region)` | a box of notes in the notes editor |
 | `analyze(source)`, `file_info(source)` | `analyze`, `fileInfo` | the list of sources |
-| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `sources`, `inspector`, `effects`, `arrange`, `mixer`, `routing` |
+| `panels`, `show_panel(name)`, `hide_panel(name)`, `toggle_panel(name)` | `panels()`, `showPanel(name)`, ... | the panels, by name: `sources`, `inspector`, `effects`, `arrange`, `markers`, `mixer`, `routing` |
 | `track_timebase`, `automation_mode`, `record_inputs` | `trackTimebase`, ... | the Track menu: a track's axis, curves and inputs |
 | `enable_curve`, `remove_curve`, `add_trim`, `coalesce_trims`, `make_curve_region`, `copy_curve_regions`, `link_curve_regions`, `unlink_curve_regions`, `dissolve_curve_regions` | `addTrim`, ... | the Track menu: curves |
 | `promote`, `play_lane`, `next_alternate`, `move_seam`, `explode_lanes`, `collapse_tracks`, `crop_to_comp`, `show_lanes`, `lanes_shown` | `promote`, ..., `showLanes`, `lanesShown()` | comping |

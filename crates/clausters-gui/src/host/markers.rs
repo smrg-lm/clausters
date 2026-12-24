@@ -32,6 +32,7 @@ use clausters_gui_draw::metrics::Metrics;
 use clausters_gui_draw::rect::Rect;
 use clausters_gui_draw::theme::{Color, Theme};
 
+use crate::host::menu::Entry;
 use crate::host::ruler::lanes;
 use crate::host::values::RulerDir;
 use crate::host::widget::{Marker, Span};
@@ -62,9 +63,34 @@ fn x_at(strip: Rect, nav: &View, time: f64) -> f32 {
     strip.x + strip.w * ((time - nav.start) / nav.len.max(1e-9)) as f32
 }
 
+/// Opens a marker's card: `marker_edit:<index>`.
+pub(crate) const MARKER_EDIT: &str = "marker_edit";
+/// Removes a marker: `marker_remove:<index>`.
+pub(crate) const MARKER_REMOVE: &str = "marker_remove";
+/// Places the position cursor: `locate:<time>`.
+pub(crate) const LOCATE: &str = "locate";
+/// Removes the markers chosen in a list of them, which holds which they are.
+pub(crate) const REMOVE_LISTED: &str = "markers_remove";
+
+/// **What the secondary button offers over marker `i`, at `time`**, on the
+/// ruler's strip and in a list of its markers.
+pub(crate) fn menu(i: usize, time: f64) -> Vec<Entry> {
+    vec![
+        Entry::action("Edit Marker...", &format!("{MARKER_EDIT}:{i}")),
+        Entry::action("Remove Marker", &format!("{MARKER_REMOVE}:{i}")),
+        Entry::action("Move the Cursor to the Marker", &format!("{LOCATE}:{time}")),
+    ]
+}
+
+/// Whether `verb` is one of [`menu`]'s.
+pub(crate) fn is_menu_verb(verb: &str) -> bool {
+    let word = verb.split_once(':').map_or(verb, |(word, _)| word);
+    [MARKER_EDIT, MARKER_REMOVE, LOCATE].contains(&word)
+}
+
 /// The indices of `markers` in their order on the axis: by time, and by
 /// label where two share one.
-fn order(markers: &[Marker]) -> Vec<usize> {
+pub(crate) fn order(markers: &[Marker]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..markers.len()).collect();
     order.sort_by(|&a, &b| {
         let (a, b) = (&markers[a], &markers[b]);

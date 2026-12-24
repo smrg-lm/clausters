@@ -1877,7 +1877,7 @@ fn a_file_s_cue_points_open_as_the_take_s_markers() {
 fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
     use crate::panels::Panels;
     let mut editor = opened(1);
-    for name in ["files", "spectrogram_settings", "processes"] {
+    for name in ["files", "spectrogram_settings", "processes", "markers"] {
         let shown = |e: &AudioEditor| crate::panels::shown(e, name).unwrap();
         let before = shown(&editor);
         let out = event(
@@ -1904,7 +1904,8 @@ fn the_panel_verbs_show_hide_and_switch_each_panel_by_name() {
             "files",
             "spectrogram_settings",
             "processes",
-            "gain_envelope"
+            "gain_envelope",
+            "markers"
         ]
     );
     let refused = event(&mut editor, json!([900, 2, 0, "show_panel:mixer"]));

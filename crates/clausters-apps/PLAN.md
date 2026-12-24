@@ -3902,19 +3902,6 @@ holds what is open.
   clients at once, with the plotting tour's notes step and the verbs
   chapter.
 
-- ⬜ **A clock, and the selection's start, end and length** *(found
-  2026-12-14, comparing the applications with the field's editors)*. The
-  multitrack's clock is a label in seconds whatever the ruler counts
-  (`MultitrackEditor::clock`), and the audio editor has none. No window says
-  where its selection starts, ends or how long it is. Wanted in the
-  multitrack and in the audio editor, and in the roll where it applies: the
-  play cursor in the ruler's unit, and the three figures of the selection,
-  each one typed over to put the cursor or an edge there; in the
-  multitrack, the tempo and the meter at the cursor beside them. Each is
-  the time field, a `number` that names the window's ruler. To settle: the
-  toolbar or the status bar, a second clock in another unit, and the verbs
-  both clients call (the cursor and the selection have theirs already).
-
 - ⬜ **A fade's shape chosen by hand** *(found 2026-12-14)*. A `Fade` has a
   shape and a curvature, a script writes both, and a hand changes only the
   length. Wanted: the shape in the menu over a fade and in the inspector,

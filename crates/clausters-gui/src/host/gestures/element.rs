@@ -12,7 +12,7 @@ use super::super::Host;
 use super::super::layers::Layer;
 use super::super::popup;
 use super::super::widget::WidgetKind;
-use super::super::widget::element::{Claim, Element, Events, Input, Mods, TimeSpace};
+use super::super::widget::element::{Claim, Element, Events, Input, Mods, OnRuler, TimeSpace};
 use super::effects::{deliver, deliver_args, deliver_part, emit};
 use super::{GestureCtx, GestureEffect};
 use clausters_gui_draw::rect::Rect;
@@ -385,11 +385,25 @@ fn reported(
         let el = tree.find(id)?.kind.as_element()?;
         Some((el.counts_by()?, el.shows()?))
     });
+    let on_ruler = shown.map(|(ruler, _)| ruler);
     if let Some((ruler, shown)) = shown
         && let Some(secs) = events.take_secs()
     {
         super::nav::put_mark(host, out, ctx, ruler, shown, secs);
         out.push(GestureEffect::Parts(ctx.def_id));
+    }
+    // **What a list of a ruler's markers asks of the ruler** is done to it,
+    // and told by it, as by a hand on its strip.
+    if let Some((asked, ruler)) = events.take_on_ruler().zip(on_ruler) {
+        match asked {
+            OnRuler::Locate(pos) => super::nav::go_to(host, out, ctx, ruler, pos),
+            OnRuler::Markers(markers) => {
+                super::nav::set_markers(host, out, ctx.def_id, ruler, markers);
+            }
+            OnRuler::Verb(verb) => {
+                super::ruler_menu::picked(host, ctx, out, (ruler, None), &verb);
+            }
+        }
     }
     let interface = events.take_interface();
     let reported = !interface.is_empty();

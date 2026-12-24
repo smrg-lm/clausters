@@ -679,6 +679,9 @@ each is one entry of the history.
   plays marked (*Play* the lane chosen, *Promote* the selection's span of
   it into the comp, *Explode*, *Crop to comp*). Each button is the menu's
   verb over the row chosen.
+- **View → Markers** shows the ruler's markers as a list, where a click goes
+  to one and its name and time are edited
+  ([The markers as a list](applications.md#the-markers-as-a-list)).
 - **Save as a template...** writes the held track, its strip, effects,
   routing and curves, with nothing placed, to a file; **New track from a
   template...** makes a track of one, finding the buses it names by their

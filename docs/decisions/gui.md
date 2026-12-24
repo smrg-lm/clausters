@@ -4170,3 +4170,29 @@ wants one composes a field over a ruler of its own.
 
 **The time signature is a prop of the axis** (`meter_map`), beside the bars:
 `bars` holds how long each run of bars is, and 6/8 and 3/4 are as long.
+
+## The markers' list is a table that shows its ruler's (2026-12-23)
+
+**Context.** Markers were seen and edited on the ruler alone. A list of them
+was wanted in the applications with a time ruler, where a marker is gone to,
+named, timed and removed.
+
+**Decision.** The list is the `table` with `shows` `"markers"` and the
+`ruler` it lists, as a clock is a `number` that shows a mark. The host reads
+the markers off the ruler before a frame and does on the ruler what a hand
+does in the list, so the owner hears `"markers"` and `"locate"` from the
+ruler, which it answers already. An application composes a panel and has no
+other code for it.
+
+*The alternative, a table whose rows the owner writes*: each application
+would write rows, read a report of each cell and choose the cursor's place,
+in the units of three documents, beside a ruler that does all of it.
+
+**The color is not a column.** It is the ground of the number's tag, as on the
+strip, and it is chosen in the marker's card, which a double click on the tag
+opens there too. A column of swatches would be a second way to say one thing
+in a panel that has little width.
+
+**One panel and not a list in the Arrange panel**, whose lists each act on what
+is held in the tracks: the roll and the audio editor have no such panel, and
+three applications have one list.

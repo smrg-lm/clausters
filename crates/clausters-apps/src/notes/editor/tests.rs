@@ -2122,3 +2122,18 @@ fn a_drag_of_a_field_of_the_notes_is_one_entry() {
     assert_eq!(*shared.lock().unwrap(), before, "where it began");
     assert!(editing.undo_label().is_none(), "one entry each");
 }
+
+/// **View > Markers shows the list of the ruler's markers**, which names the
+/// ruler: the list's edits come from the ruler, so nothing of it is answered.
+#[test]
+fn the_markers_panel_lists_the_rulers() {
+    let mut e = editor(shared());
+    let window = r#"{"verb": "window", "widget": 40,
+        "dialogs": {"ruler": 41, "markers_list": 42}}"#;
+    assert!(!call_json(&mut e, window).contains(r#""shows":"markers""#));
+    let out = e.event(&window_verb("toggle_panel:markers"), 1);
+    assert!(out.restructure && out.record.is_none());
+    let drawn = call_json(&mut e, window);
+    let list = r#""id":42,"ruler":41,"shows":"markers","type":"table""#;
+    assert!(drawn.contains(list), "{drawn}");
+}

@@ -3499,6 +3499,29 @@ spectrogram's settings or a roll's display were remade in each window.
   there before is in "Found by use" here and in the GUI plan. Not looked at:
   the wheel, the sound, and a page in a browser.
 
+- ✅ **A clock, and the selection's start, end and length** *(found
+  2026-12-14, comparing the applications with the field's editors)*. The
+  multitrack's clock is a label in seconds whatever the ruler counts
+  (`MultitrackEditor::clock`), and the audio editor has none. No window says
+  where its selection starts, ends or how long it is. Wanted in the
+  multitrack and in the audio editor, and in the roll where it applies: the
+  play cursor in the ruler's unit, and the three figures of the selection,
+  each one typed over to put the cursor or an edge there; in the
+  multitrack, the tempo and the meter at the cursor beside them. Each is
+  the time field, a `number` that names the window's ruler. To settle: the
+  toolbar or the status bar, a second clock in another unit, and the verbs
+  both clients call (the cursor and the selection have theirs already).
+  **Done 2026-12-23:** the clock and the three figures stand on the toolbar of
+  the multitrack, the roll and the audio editor, each a `number` that shows a
+  mark of the ruler's axis (`shows`, told it before each frame by the host,
+  `host/concerns/times.rs`), so no application writes a clock and no verb was
+  added: a time typed is the ruler's own locate or selection. The tempo and
+  the meter stand beside the multitrack's clock. The status bar was left to
+  what is under the pointer, and a second clock in another unit waits for
+  somebody who asks for one. Explored in the three applications; what that
+  confirmed is fixed, and is in the commit "Times: what exploring the clock
+  and the figures turned up".
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

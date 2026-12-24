@@ -1,7 +1,7 @@
 //! **The times that are an axis' own**: the elements that show where the marks
 //! of a ruler's axis stand (`shows`: the play cursor, the selection's edges
-//! and length, the tempo and the meter there), told before each frame, so no
-//! owner writes a clock.
+//! and length, the tempo and the meter there) or list its markers, told
+//! before each frame, so no owner writes a clock.
 
 use crate::host::Host;
 use crate::host::widget::element::Marks;
@@ -45,6 +45,10 @@ impl Host {
         let mut moved = false;
         let mut last: Option<(i32, Option<Marks>)> = None;
         for time in shown {
+            if self.list_markers(&time) {
+                self.damage_widget(def, time.id);
+                moved = true;
+            }
             let marks = match last {
                 Some((ruler, marks)) if ruler == time.ruler => marks,
                 _ => self.marks_of(time.ruler, clocks),
@@ -65,5 +69,30 @@ impl Host {
             }
         }
         moved
+    }
+
+    /// An element that lists its ruler's markers told them, where they are
+    /// others than the ones it holds; whether they were.
+    fn list_markers(&mut self, time: &ShownTime) -> bool {
+        let listed = self
+            .widget_kind(time.def, time.id)
+            .and_then(|kind| kind.as_element()?.lists());
+        let Some(listed) = listed else {
+            return false;
+        };
+        let markers = self
+            .registry
+            .root_of(time.ruler)
+            .and_then(|root| self.widget_kind(root, time.ruler)?.editor())
+            .map_or(&[][..], |editor| editor.marks());
+        if listed == markers {
+            return false;
+        }
+        let markers = markers.to_vec();
+        self.window_defs
+            .get_mut(&time.def)
+            .and_then(|tree| tree.find_mut(time.id)?.kind.as_element_mut())
+            .map(|el| el.list(&markers))
+            .is_some()
     }
 }

@@ -88,7 +88,8 @@ ruler adds a marker there, with no text, or removes the one under the
 pointer, and a double click on one opens its card where it was clicked: its name, its [time](applications.md#times) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were: each is one step of
 the history.
 A marker stands on a beat, so it keeps its place in the music when the tempo
-changes.
+changes. **View → Markers** lists
+them all ([The markers as a list](applications.md#the-markers-as-a-list)).
 
 **Edit monophonically** (`M`, Edit menu): a gesture never leaves two notes of
 one line overlapping. A note lengthened or moved over the next shortens it, or

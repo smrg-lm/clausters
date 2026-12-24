@@ -450,10 +450,11 @@ class HostedEditor(WindowVerbs):
     @property
     def panels(self) -> dict:
         """**The window's panels**, by name, each with whether it is shown:
-        the audio editor's ``files``, ``spectrogram_settings``, ``processes``
-        and ``gain_envelope``; the multitrack's ``sources``, ``inspector``,
-        ``effects``, ``arrange``, ``mixer``, ``routing`` and ``links``; the
-        roll's ``events`` and ``display``; the score editor's palettes
+        the audio editor's ``files``, ``spectrogram_settings``,
+        ``processes``, ``gain_envelope`` and ``markers``; the multitrack's
+        ``sources``, ``inspector``, ``effects``, ``arrange``, ``markers``,
+        ``mixer``, ``routing`` and ``links``; the roll's ``events``,
+        ``display`` and ``markers``; the score editor's palettes
         (``notes``, ``accidentals``, ``articulations``, ...)."""
         return dict(self._call("panels"))
 

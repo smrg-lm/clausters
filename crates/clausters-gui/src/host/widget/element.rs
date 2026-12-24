@@ -523,6 +523,8 @@ pub enum Shows {
     Tempo,
     /// The time signature at the play cursor. A reading.
     Meter,
+    /// The ruler's markers, as a list ([`Element::lists`]).
+    Markers,
 }
 
 impl Shows {
@@ -535,6 +537,7 @@ impl Shows {
             "sel_len" => Self::SelLen,
             "tempo" => Self::Tempo,
             "meter" => Self::Meter,
+            "markers" => Self::Markers,
             _ => return None,
         })
     }
@@ -548,6 +551,18 @@ pub struct Shown {
     /// Whether a drag of it is under way: what it writes then is a step of
     /// one gesture, whose end is the release.
     pub held: bool,
+}
+
+/// **What an element asks of the ruler it lists the markers of**
+/// ([`Events::and_on_ruler`]), in the ruler's own units.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OnRuler {
+    /// The position cursor put at this place, and shown.
+    Locate(f64),
+    /// Its markers, as they are from here on.
+    Markers(Vec<super::Marker>),
+    /// An entry of the menu over one of its markers.
+    Verb(String),
 }
 
 /// **Where the marks of an axis stand**, in seconds: what the host reads off
@@ -1310,6 +1325,8 @@ pub struct Events {
     carry: Option<Box<Carry>>,
     /// See [`Events::part`]. Boxed, as the carry is.
     wrote: Option<Box<Wrote>>,
+    /// See [`Events::and_on_ruler`]. Boxed, as the carry is.
+    on_ruler: Option<Box<OnRuler>>,
 }
 
 /// **A part of an element that is the control of several parameters**: whose
@@ -1617,6 +1634,14 @@ impl Events {
         self
     }
 
+    /// **Asks something of the ruler this element shows the markers of**
+    /// ([`Element::counts_by`]), which does it and tells its owner as when a
+    /// hand does it on the strip.
+    pub fn and_on_ruler(mut self, asked: OnRuler) -> Self {
+        self.on_ruler = Some(Box::new(asked));
+        self
+    }
+
     /// **A value the hand put on one part of the element**, reported under
     /// the parameter the part shows ([`Element::parts`]).
     pub fn part(part: ControlPart, value: impl Into<Value>, continuous: bool) -> Self {
@@ -1675,6 +1700,7 @@ impl Events {
         self.command = other.command.or(self.command);
         self.carry = other.carry.or(self.carry);
         self.wrote = other.wrote.or(self.wrote);
+        self.on_ruler = other.on_ruler.or(self.on_ruler);
         self
     }
 
@@ -1699,6 +1725,7 @@ impl Events {
             && self.popup.is_none()
             && self.command.is_none()
             && self.carry.is_none()
+            && self.on_ruler.is_none()
     }
 
     /// The messages, for the gesture machine that delivers them.
@@ -1732,6 +1759,11 @@ impl Events {
     /// The verb asked for, for the machine that performs it.
     pub(crate) fn take_command(&mut self) -> Option<String> {
         self.command.take()
+    }
+
+    /// What is asked of the ruler, for the machine that does it.
+    pub(crate) fn take_on_ruler(&mut self) -> Option<OnRuler> {
+        self.on_ruler.take().map(|asked| *asked)
     }
 
     /// The carry asked for, for the machine that carries it.
@@ -2163,6 +2195,16 @@ pub trait Element: fmt::Debug {
     fn shows(&self) -> Option<Shown> {
         None
     }
+
+    /// **The markers this element lists**, for one that shows its ruler's
+    /// ([`Shows::Markers`]), as it holds them: the host tells it the ruler's
+    /// ([`list`](Self::list)) when they are others.
+    fn lists(&self) -> Option<&[super::Marker]> {
+        None
+    }
+
+    /// **Told the markers of its ruler**, before a frame they moved in.
+    fn list(&mut self, _markers: &[super::Marker]) {}
 
     /// **Told where the marks of its ruler's axis stand** ([`Marks`]), before
     /// each frame. Answers whether the picture of it moved: what it draws on

@@ -15,7 +15,7 @@
       pre { background: #1a1a22; padding: 8px 12px; font-size: 12px;
             white-space: pre-wrap; align-self: stretch; max-height: 14rem;
             overflow-y: auto; }
-      #stage { width: 1000px; max-width: 100%; height: 460px; }
+      #stage { width: 1000px; max-width: 100%; height: 580px; }
     </style>
   </head>
   <body>
@@ -76,6 +76,12 @@ is.
 (<code>shows: "tempo"</code>). Click the top ruler and both go to that beat; type
 a beat into the clock and the cursor goes there, and the ruler reports it either
 way. Neither has a value this page writes.
+
+<b>The list under them is the ruler's markers</b> (<code>table</code> with
+<code>shows: "markers"</code>), each named on the strip and in the list. Click
+one and the cursor goes to it; double click its name or its time and type
+another; choose several with Ctrl and press Delete. The ruler reports the edit as
+if it were made on its strip, and the log prints what it says.
 
 Two corners cannot be dragged onto one instant (an envelope needs every extent
 positive), and the first corner stays at zero: the map is written from there.
@@ -196,11 +202,12 @@ Both are refused quietly -- the ruler simply does not move.</div>
         const points = CORNERS.map((secs, i) => [secs * SR, BPM[i], [...SHAPES, "lin"][i]]);
 
         const win = await gui.view(
-          { title: "A tempo envelope, and the beat ruler it makes", w: 1000, h: 460 },
+          { title: "A tempo envelope, and the beat ruler it makes", w: 1000, h: 580 },
           gui.label("tempo (BPM)"),
           gui.timeruler({
-            id: RULER, name: "beats", ruler: "beats", h: 24.0, link: 1,
+            id: RULER, name: "beats", ruler: "beats", link: 1,
             sampleRate: SR, tempo: BPM[0] / 60.0, tempoMap: tempo, quant: QUANT,
+            markers: [[0.0, "start"], [24.0 * SR, "faster"], [48.0 * SR, "last"]],
           }),
           gui.bpf({
             name: "tempo", points, min: BPM_LO, max: BPM_HI, duration: SPAN,
@@ -217,6 +224,7 @@ Both are refused quietly -- the ruler simply does not move.</div>
             gui.number({ label: "Cursor", ruler: RULER, shows: "playhead", w: 160.0 }),
             gui.label("", { ruler: RULER, shows: "tempo", w: 100.0 }),
           ),
+          gui.table({ ruler: RULER, shows: "markers", h: 110.0 }),
         ).open($("stage"));
         log(`opened window ${win.id} -- drag a corner and watch the top ruler`);
 
@@ -260,10 +268,17 @@ Both are refused quietly -- the ruler simply does not move.</div>
         win.widget("length").onEvent((secs) =>
           log(`the length is ${Number(secs).toFixed(3)} s`));
 
-        // The cursor was placed, by a click on the ruler or typed into the
-        // clock.
+        // The cursor was placed, by a click on the ruler, typed into the clock
+        // or chosen in the list; or the markers are others.
         const onRuler = (tag, ...payload) => {
           if (tag === "locate") log(`the cursor is at ${(Number(payload[0]) / SR).toFixed(3)} s`);
+          else if (tag === "markers") {
+            const names = [];
+            for (let i = 0; i < payload.length; i += 3) {
+              names.push(`${payload[i + 1] || "(no name)"} at ${(Number(payload[i]) / SR).toFixed(3)} s`);
+            }
+            log(`the markers: ${names.join(", ")}`);
+          }
         };
 
         win.widget("beats").onEvent(onRuler);

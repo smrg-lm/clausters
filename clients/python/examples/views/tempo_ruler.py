@@ -51,6 +51,12 @@ the label after it the tempo there (``shows="tempo"``). Click the top ruler and
 both go to that beat; type a beat into the clock and the cursor goes there, and
 the ruler reports it either way. Neither has a value this script writes.
 
+**The list under them is the ruler's markers** (`table` with
+``shows="markers"``), each named on the strip and in the list. Click one and
+the cursor goes to it; double click its name or its time and type another;
+choose several with Ctrl and press Delete. The ruler reports the edit as if it
+were made on its strip, and the console prints what it says.
+
 Two corners cannot be dragged onto one instant (an envelope needs every extent
 positive), and the first corner stays at zero: the map is written from there.
 Both are refused quietly -- the ruler simply does not move.
@@ -65,7 +71,7 @@ import sys
 
 from clausters import Session
 from clausters.base import TempoMap
-from clausters.gui import bpf, label, number, panel, timeruler, view
+from clausters.gui import bpf, label, number, panel, table, timeruler, view
 
 SR = 48_000.0
 QUANT = 1.0                  # what the top ruler counts on: one mark, one beat
@@ -131,8 +137,9 @@ points = [(secs * SR, value, shape)
 
 win = view(
 label("tempo (BPM)"),
-timeruler(id=RULER, name="beats", ruler="beats", h=24.0, link=1,
-          sample_rate=SR, tempo=BPM[0] / 60.0, tempo_map=tempo, quant=QUANT),
+timeruler(id=RULER, name="beats", ruler="beats", link=1,
+          sample_rate=SR, tempo=BPM[0] / 60.0, tempo_map=tempo, quant=QUANT,
+          markers=[(0.0, "start"), (24.0 * SR, "faster"), (48.0 * SR, "last")]),
 bpf(name="tempo", points=points, min=BPM_LO, max=BPM_HI, duration=SPAN,
     weight=1.0,
     axes={"x": {"unit": "time", "sample_rate": SR, "link": 1},
@@ -144,7 +151,8 @@ panel(number(name="place", label="Place", ruler=RULER, stepper=True,
       number(label="Cursor", ruler=RULER, shows="playhead", w=160.0),
       label(ruler=RULER, shows="tempo", w=100.0),
       layout="row", hug=True),
-title="A tempo envelope, and the beat ruler it makes", w=1000, h=460,
+table(ruler=RULER, shows="markers", h=110.0),
+title="A tempo envelope, and the beat ruler it makes", w=1000, h=580,
 ).open()
 print(f"opened window {win} -- drag a corner and watch the top ruler")
 
@@ -204,9 +212,14 @@ win["length"].on_event(lambda secs: print(f"the length is {secs:.3f} s"))
 
 
 def on_ruler(tag, *payload):
-    """The cursor was placed, by a click on the ruler or typed into the clock."""
+    """The cursor was placed, by a click on the ruler, typed into the clock or
+    chosen in the list; or the markers are others."""
     if tag == "locate":
         print(f"the cursor is at {payload[0] / SR:.3f} s")
+    elif tag == "markers":
+        names = [f"{name or '(no name)'} at {at / SR:.3f} s"
+                 for at, name in zip(payload[::3], payload[1::3])]
+        print("the markers: " + ", ".join(names))
 
 
 win["beats"].on_event(on_ruler)

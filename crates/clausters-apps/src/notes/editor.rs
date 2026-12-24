@@ -283,6 +283,9 @@ pub struct NotesEditor {
     display: display::Display,
     /// Whether the display panel is shown beside the roll.
     display_panel: bool,
+    /// Whether the list of the ruler's markers is shown
+    /// ([`crate::ruler::list`]).
+    markers_panel: bool,
     /// **Whether the window is its sequence's only holder** -- a roll the
     /// host opened over a file or over a conversion's copy -- so it has a
     /// file, and asks before a close loses what its file does not hold
@@ -349,9 +352,10 @@ pub const EVENTS_PANEL: &str = "events";
 pub const DISPLAY_PANEL: &str = "display";
 
 /// Every panel of the roll's window, by name.
-const PANELS: &[&str] = &[EVENTS_PANEL, DISPLAY_PANEL];
+const PANELS: &[&str] = &[EVENTS_PANEL, DISPLAY_PANEL, crate::ruler::list::PANEL];
 
-/// **The notes editor's panels**: the events and the display settings.
+/// **The notes editor's panels**: the events, the display settings and the
+/// ruler's markers.
 impl crate::panels::Panels for NotesEditor {
     type Out = Outcome;
 
@@ -359,6 +363,7 @@ impl crate::panels::Panels for NotesEditor {
         vec![
             (EVENTS_PANEL, self.panel),
             (DISPLAY_PANEL, self.display_panel),
+            (crate::ruler::list::PANEL, self.markers_panel),
         ]
     }
 
@@ -371,6 +376,7 @@ impl crate::panels::Panels for NotesEditor {
         match name {
             EVENTS_PANEL => self.panel = shown,
             DISPLAY_PANEL => self.display_panel = shown,
+            crate::ruler::list::PANEL => self.markers_panel = shown,
             _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
         }
         out.restructure = true;
@@ -474,6 +480,7 @@ impl NotesEditor {
             symbols: super::Symbols::default(),
             display: display::Display::default(),
             display_panel: false,
+            markers_panel: false,
             asks: false,
             view: false,
             path: None,
@@ -1278,7 +1285,8 @@ impl NotesEditor {
     }
 
     /// **The panels beside the roll**: the inspector and the list of the
-    /// events, and the display settings, each shown as the window says.
+    /// events, the display settings and the ruler's markers, each shown as
+    /// the window says.
     fn compose_panels(&self, window: &mut Value) {
         use crate::panels::{Edge, Panel};
         let ids = &self.dialogs.ids;
@@ -1296,6 +1304,7 @@ impl NotesEditor {
             Panel::beside(EVENTS_PANEL, panel::TITLE, Edge::Right, panel::WIDTH).showing(events),
             Panel::beside(DISPLAY_PANEL, display::TITLE, Edge::Right, display::WIDTH)
                 .showing(display),
+            crate::ruler::list::panel(ids, ids.get(RULER).copied(), self.markers_panel),
         ];
         // what the secondary button opens over a note, the bar's verbs over
         // the notes held, and over a curve's lane
@@ -2414,6 +2423,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.extend(crate::panels::names(PANELS));
             names.push(RULER.into());
             names.push(crate::overview::NAME.into());
+            names.push(crate::ruler::list::NAME.into());
             editor.dialogs.ids = request
                 .get("dialogs")
                 .and_then(Value::as_object)
@@ -2435,6 +2445,7 @@ pub fn call_json(editor: &mut NotesEditor, request: &str) -> String {
             names.extend(crate::panels::names(PANELS));
             names.push(RULER.into());
             names.push(crate::overview::NAME.into());
+            names.push(crate::ruler::list::NAME.into());
             json!({ "dialogs": names }).to_string()
         }
         // read, and told to no window

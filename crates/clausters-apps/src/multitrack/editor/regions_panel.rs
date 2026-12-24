@@ -454,8 +454,8 @@ impl MultitrackEditor {
     }
 
     /// **The window with its panels around the ruler and the tracks**: the
-    /// sources on the left, the inspector, the effects and the arrangement
-    /// on the right, the mixer, the routing and the links in a band along
+    /// sources on the left, the inspector, the effects, the arrangement
+    /// and the markers on the right, the mixer, the routing and the links in a band along
     /// their foot, each shown as the window says. The overview, the ruler and
     /// the multitrack, wherever the window put them, are the dock's work.
     pub(super) fn compose_panels(&self, def: &mut Value, widget: i32, ruler: i32) {
@@ -478,6 +478,7 @@ impl MultitrackEditor {
                 .showing(self.effects_contents()),
             Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, width)
                 .showing(self.arrange_contents()),
+            crate::ruler::list::panel(&self.dialogs.ids, Some(ruler), self.markers_panel),
             Panel::band(MIXER_PANEL, "Mixer").showing(mixer),
             Panel::band(ROUTING_PANEL, "Routing").showing(routing),
             Panel::band(LINKS_PANEL, "Links").showing(links),

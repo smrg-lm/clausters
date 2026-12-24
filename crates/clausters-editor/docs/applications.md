@@ -75,7 +75,8 @@ What stands beside an application's work is a **panel**: the audio editor's
 file list, its spectrogram settings, its processes and its gain curve; the
 notes editor's inspector and display settings; the score editor's palettes;
 the multitrack's sources, inspector, effects and arrange, and its mixer,
-routing and links. An application's panels are arranged inside its page as
+routing and links; and the [markers](#the-markers-as-a-list) of all but the
+score editor. An application's panels are arranged inside its page as
 the editor's own panels are in [its window](editor.md#the-window), and each
 has the same bar along its top:
 
@@ -184,6 +185,24 @@ section, **Edit Section...**, **Select the Section** and **Move the Cursor to
 Its Start**, then the multitrack's verbs over that section; anywhere else,
 **Add a Marker Here** and **Move the Cursor Here**. Every one of them ends
 with the units of View → Ruler, the Timecode submenu, Follow and Zoom to Fit.
+
+### The markers as a list
+
+**View → Markers**, in the multitrack, the roll and the audio editor, shows a
+panel with every marker of the ruler in the order of their times: its number on
+its color, its name and its [time](#times).
+
+| In the list | Does |
+|---|---|
+| Click on a marker, or the up and down arrows | puts the cursor at it and brings it into view |
+| `Ctrl`+click, `Shift`+click | chooses one more, or all up to it, and leaves the cursor |
+| Double click on a name or a time | edits it there. `Enter` keeps it, `Escape` leaves it as it was. `F2` edits the name |
+| Double click on a number | opens the marker's card, where its color is |
+| `Delete` | removes the ones chosen, in one step of the history |
+| Secondary button | the ruler's menu over that marker |
+
+A time typed moves the marker there, and the list puts it in its new place.
+Markers are added on the ruler.
 
 ### Times
 

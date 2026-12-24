@@ -26,6 +26,7 @@
 //! has nothing to step or drag, and takes the one typed.
 
 mod time;
+pub(super) use time::named;
 
 use serde_json::{Map, Value};
 

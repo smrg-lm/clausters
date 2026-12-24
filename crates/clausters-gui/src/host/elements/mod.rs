@@ -56,6 +56,7 @@ pub(crate) mod in_place;
 pub(crate) mod keys;
 mod knob;
 mod label;
+mod marker_list;
 mod meter;
 mod multitrack;
 #[cfg(test)]

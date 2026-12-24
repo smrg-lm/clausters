@@ -107,14 +107,16 @@ pub(super) fn is_letter(c: char, mods: Mods) -> bool {
 }
 
 /// The widget `v` names, by its id.
-fn named(v: &Value) -> Option<i32> {
+pub(in crate::host::elements) fn named(v: &Value) -> Option<i32> {
     let id = v.as_f64().filter(|id| id.fract() == 0.0)?;
     i32::try_from(id as i64).ok()
 }
 
-/// The time of an axis `v` names; the tempo and the meter are none.
+/// The time of an axis `v` names; the tempo, the meter and the markers are
+/// none.
 fn marked(v: &Value) -> Option<Shows> {
-    Shows::of_name(v.as_str()?).filter(|what| !matches!(what, Shows::Tempo | Shows::Meter))
+    Shows::of_name(v.as_str()?)
+        .filter(|what| !matches!(what, Shows::Tempo | Shows::Meter | Shows::Markers))
 }
 
 /// The seconds prop `v` states, or that it states none.

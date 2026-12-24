@@ -5942,6 +5942,21 @@ fn a_switch_over_a_curve_latches_while_it_plays() {
     assert!(!mt(&f).tracks[0].muted, "nor the track's own mute");
 }
 
+/// **View > Markers lists the markers of the multitrack's ruler**, by the
+/// panel the other applications show theirs with.
+#[test]
+fn the_markers_panel_lists_the_rulers() {
+    let mut f = Fixture::new();
+    let measured = f.open("markers", 1);
+    f.land(measured.run, Ok(()));
+    let ids = f.windowed(true);
+    f.gesture(39, 2, "toggle_panel:markers", json!([]));
+    let window = f.editor().clone().window(40, 41).to_string();
+    let list = ids["markers_list"];
+    let node = format!(r#""id":{list},"ruler":41,"shows":"markers","type":"table""#);
+    assert!(window.contains(&node), "{window}");
+}
+
 /// **The arrangement's panel acts through the timeline's verbs**: a
 /// snapshot taken and a section added to the chain by its buttons, a take
 /// lane chosen and played, each one entry of the history.

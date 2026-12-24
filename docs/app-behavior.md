@@ -1316,6 +1316,12 @@ code that keeps it lives.
   place given by its time or its name (the clock typed, a marker chosen, the
   ruler's own menu) is the same click. A
   drag of something else keeps it, and so does a press on a header's control.
+- **The markers' list and the ruler are one.** What a hand does in the list
+  (**View → Markers**, in every application with a time ruler) is done on the
+  ruler and told by it, so it is the same edit, with the same history, as one
+  made on the strip, and a marker changed anywhere is changed in the list. A
+  marker chosen alone puts the cursor at it; several are only chosen, to be
+  removed together in one step.
 - **The multitrack and the roll play by the audio editor's rules.** What
   the space bar plays, how a pass ends, what the loop switch does to a pass
   in progress, what a placed cursor and a selection let go do to the music,

@@ -28,6 +28,7 @@
 //! strip of its own, as the views under a time ruler keep none.
 
 pub mod card;
+pub mod list;
 
 use clausters_core::timing::timecode::FrameRate;
 use serde_json::{Map, Value, json};

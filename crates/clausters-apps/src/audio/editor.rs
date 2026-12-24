@@ -898,7 +898,13 @@ fn is_window_s(verb: &str) -> bool {
 const WINDOW_PANELS: &[&str] = &[FILES_PANEL, SETTINGS_PANEL];
 
 /// Every panel of the window, by name.
-const PANELS: &[&str] = &[FILES_PANEL, SETTINGS_PANEL, PROCESSES_PANEL, ENVELOPE_PANEL];
+const PANELS: &[&str] = &[
+    FILES_PANEL,
+    SETTINGS_PANEL,
+    PROCESSES_PANEL,
+    ENVELOPE_PANEL,
+    crate::ruler::list::PANEL,
+];
 
 /// The file list's panel, beside the editing view.
 pub const FILES_PANEL: &str = "files";
@@ -910,7 +916,7 @@ pub const PROCESSES_PANEL: &str = "processes";
 pub const ENVELOPE_PANEL: &str = "gain_envelope";
 
 /// **The audio editor's panels**: the file list, the spectrogram's
-/// settings, the processes and the gain curve's.
+/// settings, the processes, the gain curve's and the ruler's markers.
 impl crate::panels::Panels for AudioEditor {
     type Out = Outcome;
 
@@ -920,6 +926,7 @@ impl crate::panels::Panels for AudioEditor {
             (SETTINGS_PANEL, self.window_state.settings_visible),
             (PROCESSES_PANEL, self.window_state.processes_visible),
             (ENVELOPE_PANEL, self.envelope_panel()),
+            (crate::ruler::list::PANEL, self.window_state.markers_visible),
         ]
     }
 
@@ -934,6 +941,7 @@ impl crate::panels::Panels for AudioEditor {
             SETTINGS_PANEL => self.window_state.settings_visible = shown,
             PROCESSES_PANEL => self.set_processes_shown(shown),
             ENVELOPE_PANEL => return self.show_envelope(shown, out),
+            crate::ruler::list::PANEL => self.window_state.markers_visible = shown,
             _ => return (Some(crate::panels::no_panel(name)), Vec::new()),
         }
         out.restructure = true;
@@ -1133,6 +1141,9 @@ struct AudioWindowState {
     processes: Vec<clausters_document::multitrack::Effect>,
     fx: crate::effects::Effects,
     processes_visible: bool,
+    /// Whether the list of the ruler's markers is shown
+    /// ([`crate::ruler::list`]).
+    markers_visible: bool,
     wants_catalog: bool,
     playing: Option<i64>,
     // What its lists, copies and history entries are kept under: its
@@ -1249,6 +1260,7 @@ impl AudioEditor {
                 processes: Vec::new(),
                 fx: crate::effects::Effects::default(),
                 processes_visible: false,
+                markers_visible: false,
                 wants_catalog: false,
                 playing: None,
                 shared: shared::Shared::default(),
@@ -1905,8 +1917,8 @@ impl AudioEditor {
     }
 
     /// **The panels around the take**: the file list and its inspector on
-    /// the left, the spectrogram's settings, the processes' list and the
-    /// gain envelope on the right, each shown as the window says.
+    /// the left, the spectrogram's settings, the processes' list, the
+    /// gain envelope and the markers on the right, each shown as the window says.
     fn compose_panels(&self, tree: &mut Value) {
         use crate::panels::{Edge, Panel};
         let ids = &self.window_state.dialogs.ids;
@@ -1928,6 +1940,11 @@ impl AudioEditor {
                 .showing(self.processes_contents()),
             Panel::beside(ENVELOPE_PANEL, envelope::PANEL, Edge::Right, width)
                 .showing(self.envelope_contents()),
+            crate::ruler::list::panel(
+                ids,
+                self.window_state.ruler,
+                self.window_state.markers_visible && open,
+            ),
         ];
         crate::panels::dock_work(tree, &[], &panels, ids, false);
     }

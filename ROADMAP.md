@@ -230,7 +230,6 @@ the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
 1. **Time, read and typed.**
-   - ⬜ "A clock, and the selection's start, end and length".
    - ⬜ "The markers as a list".
 2. **Editing choices only a script has.**
    - ⬜ "A fade's shape chosen by hand".

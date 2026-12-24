@@ -21,6 +21,7 @@ mod clicks;
 mod controls;
 mod element;
 mod keyboard;
+mod marker_list;
 mod markers;
 mod multitrack;
 mod overview;

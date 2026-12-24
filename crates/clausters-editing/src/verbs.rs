@@ -432,6 +432,8 @@ pub const AUDIO: &[Verb] = &[
         &[],
         "Spectrogram settings",
     ),
+    // the markers of the time ruler, as a list beside the work
+    toggle("toggle_panel:markers", &[], "Markers"),
 ];
 
 /// **The settings a panel shows made the reader's preferences**: what a new
@@ -570,6 +572,8 @@ pub const MULTITRACK: &[Verb] = &[
     // the sections and the chain, the mix snapshots and the take lanes of
     // the track held, each list with the buttons over its row
     toggle("toggle_panel:arrange", &[], "Arrange"),
+    // the markers of the time ruler, as a list beside the work
+    toggle("toggle_panel:markers", &[], "Markers"),
     // the strips of the tracks and the master's under the tracks, and the
     // routing as sources against destinations
     toggle("toggle_panel:mixer", &["Alt+M"], "Mixer"),
@@ -687,6 +691,8 @@ pub const NOTES: &[Verb] = &[
     // how the roll draws what a sequence holds beyond its boxes: slurs,
     // marks, the pitch line, the notes' curves and the lanes offered
     toggle("toggle_panel:display", &[], "Display settings"),
+    // the markers of the time ruler, as a list beside the work
+    toggle("toggle_panel:markers", &[], "Markers"),
     verb("unjoin", &["Shift+J"], "Unjoin"),
     // the selection, or every note taken, moved: a semitone in MIDI mode, a
     // step of the key in notation mode, an octave in both

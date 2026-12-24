@@ -22,20 +22,15 @@ use clausters_core::wire::osc::OscType;
 
 use super::super::Host;
 use super::super::interact::{self, Coords};
+use super::super::markers::{self, LOCATE, MARKER_EDIT, MARKER_REMOVE};
 use super::super::menu::Entry;
 use super::super::popup::Owner;
 use super::super::widget::Marker;
 use super::effects::emit;
 use super::{GestureCtx, GestureEffect};
 
-/// Opens a marker's card: `marker_edit:<index>`.
-const MARKER_EDIT: &str = "marker_edit";
-/// Removes a marker: `marker_remove:<index>`.
-const MARKER_REMOVE: &str = "marker_remove";
 /// Adds a marker: `marker_add:<time>`, in the axis' samples.
 const MARKER_ADD: &str = "marker_add";
-/// Places the position cursor: `locate:<time>`.
-const LOCATE: &str = "locate";
 /// Opens a span's card: `span_edit:<index>`.
 const SPAN_EDIT: &str = "span_edit";
 /// Selects a span's time: `span_select:<index>`.
@@ -103,18 +98,7 @@ pub(super) fn context(
     let mut owners: Vec<Entry> = Vec::new();
     if let Some(i) = at.marker {
         let time = editor.marks().get(i).map_or(at.time, |m| m.time);
-        entries.push(Entry::action(
-            "Edit Marker...",
-            &format!("{MARKER_EDIT}:{i}"),
-        ));
-        entries.push(Entry::action(
-            "Remove Marker",
-            &format!("{MARKER_REMOVE}:{i}"),
-        ));
-        entries.push(Entry::action(
-            "Move the Cursor to the Marker",
-            &format!("{LOCATE}:{time}"),
-        ));
+        entries.extend(markers::menu(i, time));
     } else if let Some(i) = at.span {
         let start = editor
             .spans

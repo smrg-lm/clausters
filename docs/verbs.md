@@ -112,6 +112,7 @@ The verdict is one of three:
 | `audio` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its View menu entry; each entry is a row of its own below |
 | `audio` | `toggle_panel:files` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("files")`, the file list beside the editing view |
 | `audio` | `toggle_panel:spectrogram_settings` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("spectrogram_settings")`, the spectrogram's settings beside the take; the settings themselves are `AudioEditor.spectrogram` and `set_spectrogram` (`spectrogram()`, `setSpectrogram`) |
+| `audio` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `AudioEditor.set_markers` (`setMarkers`) |
 | `audio` | `show_all_channels` | `AudioEditor.show_all_channels` | `AudioEditor.showAllChannels` | **api** — beside `fold_channel` and `solo_channel`, which the menu reaches per channel |
 | `audio` | `view_wave` | `AudioEditor.view_wave` | `AudioEditor.viewWave` | **api** |
 | `audio` | `view_spectrogram` | `AudioEditor.view_spectrogram` | `AudioEditor.viewSpectrogram` | **api** |
@@ -205,6 +206,7 @@ The verdict is one of three:
 | `multitrack` | `toggle_panel:inspector` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("inspector")`, the inspector of the boxes held; what it edits is each held box's `Region` (`level`, `pan`, `color`, its fades, `muted`) |
 | `multitrack` | `toggle_panel:effects` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("effects")`, the effects' panel; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), a plugin's own editor opened by `open_effect_editor` (`openEffectEditor`), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
 | `multitrack` | `toggle_panel:arrange` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("arrange")`, the panel of the sections; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
+| `multitrack` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `Multitrack.markers` |
 | `multitrack` | `toggle_panel:mixer` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("mixer")`, the mixer; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
 | `multitrack` | `toggle_panel:routing` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("routing")`, the routing grid, in the band with the mixer; a cell is a track's `output` or a send |
 | `multitrack` | `toggle_panel:links` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("links")`, the links, in the band with the mixer; made and changed by `make_link`, `set_link`, `remove_link`, `make_vca` and `quick_link` |
@@ -288,6 +290,7 @@ The verdict is one of three:
 | `notes` | `monophonic` | `NotesEditor.monophonic` | `NotesEditor.monophonic` | **api** — a switch: `monophonic = True`; on the web `setMonophonic(true)` |
 | `notes` | `toggle_panel:events` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("events")`, the inspector of the selected notes and the list of the events |
 | `notes` | `toggle_panel:display` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("display")`, the display settings; the settings themselves are `NotesEditor.display` and `set_display` (`display()`, `setDisplay`) |
+| `notes` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `Sequence.markers` |
 | `notes` | `unjoin` | `NotesEditor.unjoin` | `NotesEditor.unjoin` | **api** |
 | `notes` | `step_up` | `NotesEditor.step_up` | `NotesEditor.stepUp` | **api** |
 | `notes` | `step_down` | `NotesEditor.step_down` | `NotesEditor.stepDown` | **api** |
