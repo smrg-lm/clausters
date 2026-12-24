@@ -1521,6 +1521,20 @@ finished work, where a pending item reads as done.
   `a_scrolled_frame_is_the_whole_frame` at a height that leaves an edge inside
   a pixel; it runs at one that does not.
 
+  Measured 2026-12-24, the test run at every height from 880 to 903: it fails at
+  fifteen of the twenty-four, in two places. One is a row or two of the
+  spectrogram (id 11), from x 897 to the right edge, by up to 17 levels: the
+  moved picture has there the analysis row above the one a whole frame draws.
+  That row is well inside the body and not on its edge, so the edge is not the
+  cause. The other is one to three pixels, most of them at x 237 on the second
+  overview (id 31), by up to 90 and once 169. Two fixes tried and dropped:
+  drawing again the rows an edge cuts makes so many strips that the frame is
+  drawn whole at nearly every height, and reading the spectrogram's rows a
+  thousandth of a row further, in case a line between two of them fell on a
+  pixel's middle, changes nothing. What to look at next is what differs in the
+  spectrogram's own drawing between a strip and a whole frame (its rect, its
+  scissor, its `uv`).
+
 - ⬜ **The trash has not run on Windows or on macOS** *(2026-12-04, with
   `host::trash`)*. Their files are compiled for each platform and read against
   its documentation, and nothing has deleted anything there. **What it takes:**

@@ -3599,6 +3599,22 @@ spectrogram's settings or a roll's display were remade in each window.
   what it shows covers half the work at most until a hand sizes it, and the
   tracks of a fixed view share the height it has (`docs/app-behavior.md`).
 
+- ✅ **Tuplets when a roll is converted to notation by hand** *(2026-12-23,
+  exploring the grid without a screen)*. The grid writes triplets in a roll,
+  and a page reads them only where a script passes `tuplets`: File > Convert to
+  Notation has no field for it, so a bar of eighth triplets comes out as
+  sixteenths. To settle: whether the form asks which tuplets are read, or the
+  reading finds them (`clausters-notate`).
+
+  **Built 2026-12-23, closed 2026-12-24:** the form asks, with a "Tuplets"
+  field, and opens with the tuplets every note already starts on; a reading
+  still finds none by itself. Both clients' conversion takes `tuplets`. Tried
+  in use from a script: triplets drawn on the grid, alone and beside
+  sixteenths, open the form on "Triplets" and are converted where they stand,
+  and the page read from such notes writes their brackets, a sextuplet as two
+  triplets. What it turned up is the manual's: a line all at one velocity is
+  written with no dynamic and comes back an `mf`, which it did not say.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

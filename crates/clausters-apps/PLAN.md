@@ -4021,18 +4021,6 @@ holds what is open.
   with no edit is the page it was; and the manual's chapter says what each kind
   of file opens as and is saved as.
 
-- ⬜ **Tuplets when a roll is converted to notation by hand** *(2026-12-23,
-  exploring the grid without a screen)*. The grid writes triplets in a roll,
-  and a page reads them only where a script passes `tuplets`: File > Convert to
-  Notation has no field for it, so a bar of eighth triplets comes out as
-  sixteenths. To settle: whether the form asks which tuplets are read, or the
-  reading finds them (`clausters-notate`).
-
-  Built 2026-12-23: the form asks, with a "Tuplets" field, and opens with the
-  tuplets every note already starts on; a reading still finds none by itself.
-  Both clients' conversion takes `tuplets`. Open until it is explored in use,
-  and its group (with the fades' shape) after it.
-
 ## Found by use: the running list of fixes
 
 These are not milestones and they are not future directions. They are what

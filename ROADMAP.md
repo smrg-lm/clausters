@@ -134,6 +134,10 @@ result, what blocks a task, what misleads, what is only seen.
   server, the clients' own surface, the pages in a browser, what is heard, the
   wheel, which `/gui_pointer` does not send, and what a partial redraw leaves
   behind, which a capture cannot show since it draws the window whole.
+- ⬜ **The first group of widgets explored whole**, put off on 2026-12-24 with
+  its entries closed: a fade's shape and a crossfade's panel, and the tuplets
+  a roll is converted to notation with, used together for a musician's task.
+  Each was tried from a script, and by no explorer.
 
 ## Milestones left hanging
 
@@ -216,8 +220,6 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-1. **Editing choices only a script has.**
-   - ⬜ "Tuplets when a roll is converted to notation by hand".
 2. **The mixer's strip.**
    - ⬜ "A track's instrument chosen by hand".
    - ⬜ "A track's send to its parent, turned off".
