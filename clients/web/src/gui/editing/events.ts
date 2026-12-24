@@ -407,6 +407,16 @@ export class NotesEditor extends SequenceHandler {
     }
 
     /**
+     * Turn the metronome on or off: a click on every beat of the meter while
+     * the transport rolls, a higher one where a bar starts -- the window's
+     * `metronome` (K). It goes straight to the device, so no meter shows it
+     * and no render has it.
+     */
+    metronome(): Promise<boolean> {
+        return this.verb("metronome");
+    }
+
+    /**
      * Take the joins among what is selected away -- the window's `unjoin`
      * (Shift+J), {@link EventSequence.unjoin} over the roll's selection.
      */

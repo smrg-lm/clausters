@@ -78,7 +78,7 @@ pub fn names() -> Vec<String> {
 
 /// What the history calls what `verb` did.
 #[must_use]
-pub fn label(verb: &str) -> &'static str {
+pub fn done(verb: &str) -> &'static str {
     match verb {
         SET_TEMPO => "set the tempo",
         REMOVE_TEMPO => "remove a tempo change",

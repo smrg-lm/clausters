@@ -129,6 +129,7 @@ The verdict is one of three:
 | `audio` | `toggle_panel:processes` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("processes")`, the processes' panel beside the take, the multitrack's effects browser over a list of effects, which `AudioEditor.processes` reads and sets (`processes()`, `setProcesses`) |
 | `audio` | `analyze` | `AudioEditor.analyze` | `AudioEditor.analyze` | **api** — the statistics of the take as it is, which the inspector under the file list shows; `file_info` (`fileInfo`) reads them back with the file's header |
 | `multitrack` | `stop_at_end` | `MultitrackEditor.stop_at_end` | `MultitrackEditor.stopAtEnd` | **api** |
+| `multitrack` | `metronome` | `MultitrackEditor.metronome` | `MultitrackEditor.metronome` | **api** |
 | `multitrack` | `delete_time` | `MultitrackEditor.delete_time` | `MultitrackEditor.deleteTime` | **api**: over the time range and the rows a sweep left; on the structure, `Multitrack.delete(area, ripple=)` |
 | `multitrack` | `insert_time` | `MultitrackEditor.insert_time` | `MultitrackEditor.insertTime` | **api**: on the structure, `Multitrack.insert(area)` |
 | `multitrack` | `crop` | `MultitrackEditor.crop` | `MultitrackEditor.crop` | **api**: on the structure, `Multitrack.crop(area)` |
@@ -312,6 +313,7 @@ The verdict is one of three:
 | `multitrack` | `view_wave` | `MultitrackEditor.view_wave` | `MultitrackEditor.viewWave` | **api** |
 | `multitrack` | `view_spectrogram` | `MultitrackEditor.view_spectrogram` | `MultitrackEditor.viewSpectrogram` | **api** |
 | `notes` | `stop_at_end` | `NotesEditor.stop_at_end` | `NotesEditor.stopAtEnd` | **api** |
+| `notes` | `metronome` | `NotesEditor.metronome` | `NotesEditor.metronome` | **api** |
 | `notes` | `settings_default` | — | — | **n/a** — the display settings made what a new roll starts with, a choice of the reader's for every window; a client sets the same with `GuiHost.set_preferences` (`setPreferences`), and `verb("settings_default")` makes it |
 | `notes` | `show_panel` | `HostedEditor.show_panel` | `HostedEditor.showPanel` | **api** — `show_panel(name)`: a panel of the window shown by its name, which `panels` lists with whether each is shown; a name the window has none by is refused |
 | `notes` | `hide_panel` | `HostedEditor.hide_panel` | `HostedEditor.hidePanel` | **api** — `hide_panel(name)`, as its close mark |
@@ -405,6 +407,7 @@ The verdict is one of three:
 | `score` | `toggle_panel` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel(name)`, as its entry of View > Palettes |
 | `score` | `toggle_panel:history` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("history")`, the entries of the history as a list; a row chosen is `go_to_state` |
 | `score` | `stop_at_end` | `ScoreEditor.stop_at_end` | `ScoreEditor.stopAtEnd` | **api** |
+| `score` | `metronome` | `ScoreEditor.metronome` | `ScoreEditor.metronome` | **api** |
 | `score` | `entry` | `ScoreEditor.entry` | `ScoreEditor.entry` | **api** |
 | `score` | `delete` | `ScoreEditor.delete` | `ScoreEditor.delete` | **api** |
 | `score` | `deselect` | `ScoreEditor.select` | `ScoreEditor.select` | **api** — with no elements |

@@ -58,6 +58,7 @@ use serde_json::{Map, Value, json};
 
 use crate::apply::{Applier, Endpoint, Medium, Step};
 use crate::instance::Op;
+use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::pass::{self, Held, Pass, Passes, View, samples};
 use crate::playback::End;
@@ -394,7 +395,8 @@ pub fn data(placed: &[Placed], rate: f64, slots: &[Option<SlotNote>]) -> EventLa
     data
 }
 
-fn map(sequence: &EventSequence) -> TempoMap {
+/// Which second each beat of `sequence` is: its own map, or a beat a second.
+pub(crate) fn map(sequence: &EventSequence) -> TempoMap {
     sequence
         .tempo_map
         .clone()
@@ -430,6 +432,8 @@ pub struct NotesPlayback<M: Medium = Applier> {
     length: Option<f64>,
     /// The graphs, readers and tables the sequence's curves play through.
     curves: NoteCurves,
+    /// Its metronome.
+    metronome: Metronome,
 }
 
 impl NotesPlayback {
@@ -463,6 +467,7 @@ impl<M: Medium> NotesPlayback<M> {
             end: End::Open,
             length: None,
             curves: NoteCurves::new(CURVES),
+            metronome: Metronome::default(),
         }
     }
 
@@ -486,6 +491,53 @@ impl<M: Medium> NotesPlayback<M> {
     pub fn ending(mut self, end: End) -> Self {
         self.end = end;
         self
+    }
+
+    /// Its metronome: its switch.
+    pub fn metronome(&self) -> &Metronome {
+        &self.metronome
+    }
+
+    /// How many outputs it plays through, which its metronome clicks on.
+    pub fn set_outputs(&mut self, outputs: Option<usize>) {
+        self.metronome.set_outputs(outputs.unwrap_or(2));
+    }
+
+    /// **The metronome's switch turned**: the beats of `sequence` sound from
+    /// here on, or no more.
+    pub fn turn_metronome(
+        &mut self,
+        sequence: &EventSequence,
+        rate: f64,
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        self.metronome.turn();
+        self.clicks(sequence, 0.0, rate, ids)
+    }
+
+    /// **The metronome's clicks where the beats now are**, laid past second
+    /// `at` and past the notes ([`Metronome::lay`]). Nothing before there is a
+    /// structure to play on.
+    pub fn clicks(
+        &mut self,
+        sequence: &EventSequence,
+        at: f64,
+        rate: f64,
+        ids: &mut IdSpaces,
+    ) -> Result<Vec<Step>, IdError> {
+        let (Some(transport), Some(_)) = (self.transport.get(), self.lane) else {
+            return Ok(Vec::new());
+        };
+        let end = self.end_of(sequence, rate, true).unwrap_or(0) as f64 / rate;
+        self.metronome.lay(
+            &mut self.applier,
+            ids,
+            transport,
+            EDITOR,
+            || Counts::of_sequence(sequence),
+            end.max(at),
+            rate,
+        )
     }
 
     /// **Where a pass ends** ([`End`]): open by default -- the transport rolls
@@ -691,6 +743,7 @@ impl<M: Medium> NotesPlayback<M> {
     ) -> Result<Vec<Step>, IdError> {
         let mut steps = self.structure(ids)?;
         steps.extend(self.lane_set(sequence, rate, true, ids)?);
+        steps.extend(self.clicks(sequence, map(sequence).secs_at(from), rate, ids)?);
         let at = |beat| Self::frame(sequence, beat, rate);
         self.view = View {
             selection: range.map(|(a, b)| (at(a), at(b.max(a)))),
@@ -758,6 +811,7 @@ impl<M: Medium> NotesPlayback<M> {
             return Ok(Vec::new());
         }
         let mut steps = self.lane_set(sequence, rate, false, ids)?;
+        steps.extend(self.clicks(sequence, 0.0, rate, ids)?);
         if self.passes.rolling() {
             steps.extend(self.remark(sequence, rate));
         }
@@ -827,6 +881,7 @@ impl<M: Medium> NotesPlayback<M> {
         let mut steps = Vec::new();
         if let Some(lane) = self.lane.take() {
             steps.extend(self.pause());
+            steps.extend(self.metronome.clear(&mut self.applier, ids)?);
             steps.extend(self.plain(vec![Op::LaneFree { lane }]));
             steps.extend(self.command("/transport_loop", vec![]));
             steps.extend(self.command("/transport_end", vec![]));

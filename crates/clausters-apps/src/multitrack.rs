@@ -559,6 +559,7 @@ mod tests {
                 "to_end",
                 "loop",
                 "stop_at_end",
+                "metronome",
                 "snap",
                 "zoom_time_out",
                 "zoom_time_in",

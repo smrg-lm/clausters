@@ -35,6 +35,7 @@ use serde_json::{Value, json};
 
 use crate::apply::{Applier, Endpoint, Medium, Step, steps_json};
 use crate::instance::{Instance, Op};
+use crate::metronome::{Counts, Metronome};
 use crate::note_curves::{self, NoteCurves};
 use crate::notes_playback::Placement;
 use crate::pass::{self, Held, Pass, Passes, samples};
@@ -177,6 +178,8 @@ pub struct MultitrackPlayback<M: Medium = Applier> {
     /// **The tables of its curves**, kept from a plan to the next, which makes
     /// the ones that moved ([`Tables`]).
     tables: Tables,
+    /// Its metronome, and the bars before a recording.
+    metronome: Metronome,
 }
 
 impl MultitrackPlayback {
@@ -211,6 +214,7 @@ impl<M: Medium> MultitrackPlayback<M> {
             effect_defs: HashMap::new(),
             unplayed: Vec::new(),
             tables: Tables::default(),
+            metronome: Metronome::default(),
         }
     }
 
@@ -219,6 +223,42 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// `None`, every channel of the master.
     pub fn set_outputs(&mut self, outputs: Option<usize>) {
         self.instance.set_outputs(outputs);
+        self.metronome.set_outputs(outputs.unwrap_or(2));
+    }
+
+    /// Its metronome: its switch, and the bars before a recording.
+    pub fn metronome(&self) -> &Metronome {
+        &self.metronome
+    }
+
+    /// The bars before a recording, to set.
+    pub fn metronome_mut(&mut self) -> &mut Metronome {
+        &mut self.metronome
+    }
+
+    /// **The metronome's switch turned**: the beats sound from here on, or no
+    /// more.
+    pub fn turn_metronome(&mut self, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        self.metronome.turn();
+        self.clicks(0.0, ids)
+    }
+
+    /// **The metronome's clicks where the beats now are**, laid past second
+    /// `at` and past the contents ([`Metronome::lay`]). Nothing before a
+    /// [`Self::sync`].
+    pub fn clicks(&mut self, at: f64, ids: &mut IdSpaces) -> Result<Vec<Step>, IdError> {
+        let (Some(synced), Some(transport)) = (&self.synced, self.transport.get()) else {
+            return Ok(Vec::new());
+        };
+        self.metronome.lay(
+            &mut self.applier,
+            ids,
+            transport,
+            crate::instance::TRANSPORT,
+            || Counts::of_multitrack(&synced.multitrack),
+            self.content_end.max(at),
+            self.rate,
+        )
     }
 
     /// **What each def an effect may name is**: how many channels it reads
@@ -448,6 +488,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.measured = true;
         self.content_end = now;
         steps.extend(self.remark());
+        steps.extend(self.clicks(0.0, ids)?);
         Ok(steps)
     }
 
@@ -580,7 +621,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// zeroes its meters, because a frozen meter gets no time to fall and would
     /// go on claiming the last level it wrote.
     pub fn pause(&mut self) -> Vec<Step> {
-        let mut ops = self.passes.pause(self.transport.get());
+        let mut ops = self.metronome.call_off();
+        ops.extend(self.passes.pause(self.transport.get()));
         ops.extend(self.zeroed());
         self.plain(ops)
     }
@@ -588,7 +630,8 @@ impl<M: Medium> MultitrackPlayback<M> {
     /// **Halts and goes back to `back`**, the position cursor in samples: the
     /// next play starts from it, not from where the pass got to.
     pub fn stop(&mut self, back: u64) -> Vec<Step> {
-        let mut ops = self.passes.stop(self.transport.get(), back, &samples);
+        let mut ops = self.metronome.call_off();
+        ops.extend(self.passes.stop(self.transport.get(), back, &samples));
         ops.extend(self.zeroed());
         self.plain(ops)
     }
@@ -674,6 +717,7 @@ impl<M: Medium> MultitrackPlayback<M> {
         self.pass = None;
         self.fade_sent = None;
         steps.extend(self.free_lane());
+        steps.extend(self.metronome.clear(&mut self.applier, ids)?);
         self.voiced.clear();
         self.synced = None;
         let mut ops = self.curves.teardown();
@@ -1233,6 +1277,36 @@ mod tests {
         assert!(!playback.paused(), "a stop is not a pause");
         playback.set_rolling(true);
         assert!(playback.cue(48_000).is_empty(), "another client rolled it");
+    }
+
+    /// **The metronome is a lane of its own on the multitrack's transport**,
+    /// made beside the multitrack and freed with its switch, and laid again
+    /// when the meter moves -- never by an edit that leaves the beats alone.
+    #[test]
+    fn the_metronome_is_a_lane_beside_the_multitrack() {
+        let mut playback = synced(4.0);
+        let mut ids = spaces();
+        ids.alloc(clausters_core::wire::ids::Space::Nodes, 400)
+            .unwrap();
+        let laid = playback.turn_metronome(&mut ids).unwrap();
+        assert!(addrs(&laid).contains(&"/lane_new".to_string()));
+        assert!(playback.metronome().on());
+        assert!(
+            playback.clicks(0.0, &mut ids).unwrap().is_empty(),
+            "nothing moved"
+        );
+        let mut edited = ending_at(4.0);
+        edited.meter.push(clausters_document::multitrack::Meter::at(
+            clausters_document::Beat(0.0),
+            3,
+            4,
+        ));
+        let again = playback
+            .sync(&edited, 48_000.0, &HashMap::new(), 1.0, &mut ids)
+            .unwrap();
+        assert!(addrs(&again).contains(&"/lane_set".to_string()));
+        let off = playback.turn_metronome(&mut ids).unwrap();
+        assert_eq!(addrs(&off)[0], "/lane_free");
     }
 
     /// **The boxes over sequences play from one lane in the tracks' group**,

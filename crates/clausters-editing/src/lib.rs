@@ -41,6 +41,7 @@ pub mod events;
 pub mod instance;
 pub mod intake;
 pub mod markers;
+pub mod metronome;
 pub mod multitrack;
 pub mod note_curves;
 pub mod notes;

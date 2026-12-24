@@ -79,6 +79,50 @@ fn two_rolls_over_one_sequence_each_sound_it() {
     }
 }
 
+/// **The metronome clicks on every beat while the roll plays**, on the
+/// samples the beats are at and in the meter it states, and stops with its
+/// switch: a note a bar long that sounds nothing leaves the clicks alone.
+#[test]
+fn a_roll_s_metronome_clicks_on_its_beats() {
+    let mut s = EventSequence::new(vec![Event::new(
+        0.0,
+        json!({"midinote": 60, "dur": 3.0, "amp": 0.0}),
+    )]);
+    s.tempo_map = Some(clausters_core::timing::tempomap::TempoMap::new(4.0));
+    let (mut engine, handle) = engine_pair(SR as f32, 2);
+    let app = Arc::new(Mutex::new(AppEngine::over(handle)));
+    let mut ids = IdSpaces::new(ServerShape::DEFAULT, IdShare::WHOLE);
+    let mut roll = NotesPlayback::in_medium(EngineMedium::new(Arc::clone(&app)));
+    roll.turn_metronome(&s, SR, &mut ids).unwrap();
+    roll.play(&s, 0.0, SR, &mut ids).unwrap();
+    // a beat is 12000 samples: where each click starts, over a second
+    let mut heard = Vec::new();
+    let mut out = vec![0.0f32; BLOCK_SIZE * 2];
+    let (mut silent, mut started) = (0usize, None);
+    for block in 0..900 {
+        engine.process_block(&mut out);
+        app.lock().unwrap().pump();
+        for (i, f) in out.as_chunks::<2>().0.iter().enumerate() {
+            let at = block * BLOCK_SIZE + i;
+            if f[0].abs() < 1e-7 {
+                silent += 1;
+                continue;
+            }
+            if silent > 1000 || heard.is_empty() {
+                let from = *started.get_or_insert(at);
+                heard.push(at - from);
+            }
+            silent = 0;
+        }
+        std::thread::sleep(Duration::from_micros(200));
+    }
+    assert!(heard.len() >= 4, "{heard:?}");
+    assert_eq!(heard[..4], [0, 12_000, 24_000, 36_000]);
+    roll.turn_metronome(&s, SR, &mut ids).unwrap();
+    blocks(&mut engine, &app, 60);
+    assert_eq!(blocks(&mut engine, &app, 300), 0.0, "off: nothing sounds");
+}
+
 /// **A roll's pass that ends on its own is taken in**, as the audio
 /// editor's is: with its end switch on, the pass stops where the last note
 /// ends, the roll hears it on the application's turn with nothing asked of

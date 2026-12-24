@@ -76,7 +76,7 @@ impl NotesEditor {
     ) -> Option<String> {
         let asked: Asked = crate::turn::verb_args(values).unwrap_or_default();
         match self.tempo_edit(verb, &asked) {
-            Ok(edit) => self.record(edit, tempo_panel::label(verb), out),
+            Ok(edit) => self.record(edit, tempo_panel::done(verb), out),
             Err(why) => Some(why),
         }
     }
@@ -113,7 +113,7 @@ impl NotesEditor {
             Ok(edit) => edit,
             Err(why) => return Some(why),
         };
-        let label = tempo_panel::label(said.verb);
+        let label = tempo_panel::done(said.verb);
         let field = i32::try_from(widget).ok().filter(|_| said.field);
         let was = field.map(|id| (id, self.gestures.makes(id, None)));
         let why = self.record(edit, label, out);

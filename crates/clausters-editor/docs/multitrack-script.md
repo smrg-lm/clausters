@@ -802,7 +802,7 @@ Beside the members every application shares
 | `multitrack`, `file`, `path` | the same | what the window edits, and its file |
 | `transport.play(start, end, looping=...)`, `pause()`, `stop(mark)`, `locate(at)`, `wait()` | `transport.play(start, end, { looping })`, ... | the transport, in seconds |
 | `selected`, `select(regions)`, `unselect()` | `selected()`, ... | the boxes the hand holds |
-| `split()`, `join()`, `quantize()`, `stop_at_end()` | `split()`, ... | the Edit and Transport menus |
+| `split()`, `join()`, `quantize()`, `stop_at_end()`, `metronome()` | `split()`, ... | the Edit and Transport menus |
 | `nudge`, `spot`, `spot_stamp`, `duplicate`, `repeat`, `fill`, `mute_regions`, `lock`, `unlock` | `nudge`, `spot`, `spotStamp`, ... | the Region menu: where the boxes are, copies of them, what holds them |
 | `trim_to_range`, `trim_start`, `trim_end`, `slip`, `align`, `snap_point` | `trimToRange`, ... | the Region menu: their edges and what they show |
 | `split_grid`, `split_transients`, `strip_silence` | `splitGrid`, ... | the Region menu: cuts |

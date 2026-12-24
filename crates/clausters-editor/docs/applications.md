@@ -138,6 +138,11 @@ past them. The score starts with it on, the multitrack and the roll with it
 off. A sound file always ends with its last sample, so the audio editor does
 not have it.
 
+The same three have the **Metronome** (`K`): a click on every beat while it
+plays, a higher one where a bar starts, at the tempo and in the meter of the
+document. It is heard on the device only: it moves no meter and is in no
+render.
+
 A pass that reaches its end stops by itself, and the window stops too: going
 to the start afterwards moves the cursor and plays nothing.
 

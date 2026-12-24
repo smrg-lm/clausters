@@ -192,10 +192,25 @@ impl Passes {
         pass: Pass,
         at: &dyn Fn(u64) -> i64,
     ) -> Vec<Op> {
+        let mut ops = self.stand(transport, start, pass, at);
+        ops.extend(self.resume(transport));
+        ops
+    }
+
+    /// **A pass ready to roll from `start`**, all of [`Self::play`] but the
+    /// roll: something else rolls the transport, a count before it
+    /// ([`crate::metronome`]), and the pass counts as playing from here.
+    pub fn stand(
+        &mut self,
+        transport: Option<i32>,
+        start: u64,
+        pass: Pass,
+        at: &dyn Fn(u64) -> i64,
+    ) -> Vec<Op> {
         self.looping = matches!(pass, Pass::Loop { .. });
+        self.rolling = true;
+        self.paused = false;
         let Some(transport) = transport else {
-            self.rolling = true;
-            self.paused = false;
             return Vec::new();
         };
         let mut ops = pass_ops(transport, pass, at);
@@ -204,7 +219,6 @@ impl Passes {
             sample: at(start),
         });
         ops.push(Op::TransportCue { transport });
-        ops.extend(self.resume(Some(transport)));
         ops
     }
 

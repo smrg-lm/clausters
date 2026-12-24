@@ -24,7 +24,7 @@ use crate::turn::{Event, Kind};
 #[derive(Debug)]
 pub(super) struct Roll {
     pub(super) playback: NotesPlayback<Box<dyn Medium + Send>>,
-    rate: f64,
+    pub(super) rate: f64,
     /// The position cursor, a beat of the sequence: where a play starts and
     /// a stop goes back to.
     cursor: f64,
@@ -37,9 +37,11 @@ impl Roll {
     pub(super) fn new(editing: &mut Editing, member: MemberId) -> Option<Roll> {
         let end = editing.roll_start_end(member);
         let engine = editing.engine.as_mut()?;
+        let mut playback = NotesPlayback::in_medium(engine.medium()).ending(end);
+        playback.set_outputs(engine.outputs());
         Some(Roll {
             rate: engine.rate(),
-            playback: NotesPlayback::in_medium(engine.medium()).ending(end),
+            playback,
             cursor: 0.0,
         })
     }
@@ -575,6 +577,14 @@ impl Editing {
             let rate = roll.rate;
             self.roll_with(member, |sequence| {
                 roll.playback.set_end(end, sequence, rate)
+            });
+            return;
+        }
+        if transport == Some(crate::transport::Asked::Metronome) {
+            let rate = roll.rate;
+            self.roll_with(member, |sequence| {
+                // an id space run out leaves it silent
+                let _ = roll.playback.turn_metronome(sequence, rate, ids);
             });
             return;
         }

@@ -24,7 +24,9 @@ from pathlib import Path
 
 # The icons the host carries, by Lucide's name: the editor's tools and its
 # components', the host's chrome, the transport an application's toolbar
-# shows (its end switch, arrow-right-to-line), and the applications a bar
+# shows (its end switch, arrow-right-to-line; metronome; the recording's
+# circle-dot, its count-in, timer, its pre-roll, rewind, and its punch,
+# brackets), and the applications a bar
 # opens (audio-waveform, keyboard-music, layers, music), the applications'
 # edit tools (the roll's, which its pointer is drawn from too:
 # mouse-pointer-2, pencil, eraser, scissors, unfold-horizontal; the snap
@@ -38,16 +40,16 @@ from pathlib import Path
 # locked box's mark, lock, and a frozen track's, snowflake).
 SUBSET = [
     "arrow-down-to-line", "arrow-left", "arrow-right", "arrow-right-to-line",
-    "audio-waveform",
+    "audio-waveform", "brackets",
     "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
-    "circle", "clipboard-paste", "copy", "download", "ellipsis-vertical",
+    "circle", "circle-dot", "clipboard-paste", "copy", "download", "ellipsis-vertical",
     "eraser", "eye", "eye-off", "file-plus", "file-text",
     "fold-vertical", "folder", "folder-open", "folder-plus", "folder-up",
     "grip-vertical", "house",
-    "keyboard-music", "layers", "list-video", "lock", "magnet", "menu", "minus",
+    "keyboard-music", "layers", "list-video", "lock", "magnet", "menu", "metronome", "minus",
     "mouse-pointer-2", "music", "pause", "pencil", "play", "plus",
-    "refresh-cw", "repeat", "rotate-ccw", "scissors", "search", "skip-back",
-    "skip-forward", "snowflake", "square", "sun-moon", "trash", "unfold-horizontal",
+    "refresh-cw", "repeat", "rewind", "rotate-ccw", "scissors", "search", "skip-back",
+    "skip-forward", "snowflake", "square", "sun-moon", "timer", "trash", "unfold-horizontal",
     "unfold-vertical", "upload", "x", "zoom-in", "zoom-out",
 ]
 

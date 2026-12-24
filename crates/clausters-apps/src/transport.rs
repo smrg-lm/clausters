@@ -9,6 +9,7 @@
 //! | `to_start`, `to_end` | the position cursor to either end |
 //! | `loop` | the loop switch, the window's own |
 //! | `stop_at_end` | the end switch: a pass stops where the contents end, or rolls on |
+//! | `metronome` | the metronome's switch: a click on every beat while it rolls |
 //!
 //! The play tool is the `pause` verb, and **it shows what a press does**:
 //! the play icon while the transport stands, the pause icon while it rolls
@@ -21,6 +22,10 @@
 //! name it): beside the loop switch, its reading the playback's end
 //! ([`show_end`]). A take always ends with its last frame, so the audio
 //! editor has none.
+//!
+//! **The metronome** ([`clausters_editing::metronome`]) is the playback's
+//! too, and its switch reads it ([`show_metronome`]). It is in every
+//! application that counts beats, which a take does not.
 
 use serde_json::{Value, json};
 
@@ -37,6 +42,17 @@ pub enum Asked {
     /// The end switch: a pass that is not looped stops where the contents
     /// end, or rolls on past them.
     StopAtEnd,
+    /// The metronome's switch: the beats sound, or do not.
+    Metronome,
+}
+
+impl Asked {
+    /// Whether it turns a switch of the playback's, and so neither plays nor
+    /// stops: one a take's playback has none of.
+    #[must_use]
+    pub fn is_switch(self) -> bool {
+        matches!(self, Asked::StopAtEnd | Asked::Metronome)
+    }
 }
 
 /// The transport button a window verb names, if it names one.
@@ -46,6 +62,7 @@ pub fn asked(verb: &str) -> Option<Asked> {
         PAUSE => Some(Asked::Toggle),
         STOP => Some(Asked::Stop),
         STOP_AT_END => Some(Asked::StopAtEnd),
+        METRONOME => Some(Asked::Metronome),
         _ => None,
     }
 }
@@ -56,6 +73,8 @@ pub const PAUSE: &str = "pause";
 pub const STOP: &str = "stop";
 /// The end switch's verb.
 pub const STOP_AT_END: &str = "stop_at_end";
+/// The metronome's verb.
+pub const METRONOME: &str = "metronome";
 
 /// The icons the tools are drawn with, by the name the host carries them
 /// under.
@@ -66,19 +85,22 @@ const HALT: &str = "square";
 const TO_END: &str = "skip-forward";
 const LOOP: &str = "repeat";
 const END: &str = "arrow-right-to-line";
+const CLICKS: &str = "metronome";
 
-/// Whether `scope` has the end switch.
-fn ends(scope: &[Verb]) -> bool {
-    verbs::find(scope, STOP_AT_END).is_some()
+/// **The switches `scope` has of its own**, each with its icon: where a pass
+/// ends and the metronome, in the applications that have them.
+fn switches(scope: &[Verb]) -> impl Iterator<Item = (&'static str, &'static str)> {
+    [(STOP_AT_END, END), (METRONOME, CLICKS)]
+        .into_iter()
+        .filter(|(verb, _)| verbs::find(scope, verb).is_some())
 }
 
 /// **The transport's tools**, in the order every application shows them:
 /// back to the start, play or pause, stop, on to the end, the loop switch,
-/// and the end switch where `scope` has it. Their tips are the verbs' words
+/// and the end switch and the metronome where `scope` has them. Their tips are the verbs' words
 /// in `scope` (or the window's).
 #[must_use]
 pub fn tools(scope: &[Verb]) -> Vec<Value> {
-    let end = ends(scope).then_some((STOP_AT_END, END));
     [
         ("to_start", TO_START),
         (PAUSE, PLAY),
@@ -87,7 +109,7 @@ pub fn tools(scope: &[Verb]) -> Vec<Value> {
         ("loop", LOOP),
     ]
     .into_iter()
-    .chain(end)
+    .chain(switches(scope))
     .map(|(verb, icon)| {
         json!({"type": "button", "flat": true, "verb": verb, "icon": icon,
             "tip": verbs::label(scope, verb)})
@@ -97,7 +119,7 @@ pub fn tools(scope: &[Verb]) -> Vec<Value> {
 
 /// **The Transport menu's entries**, every application's: play, pause and
 /// stop, the cursor to either end, the loop switch and, where `scope` has
-/// it, the end switch -- in the words of `scope` (or the window's).
+/// them, the end switch and the metronome -- in the words of `scope` (or the window's).
 #[must_use]
 pub fn entries(scope: &[Verb]) -> Vec<Value> {
     let word = |verb: &str| crate::chrome::word(scope, verb);
@@ -111,9 +133,7 @@ pub fn entries(scope: &[Verb]) -> Vec<Value> {
         json!("-"),
         word("loop"),
     ];
-    if ends(scope) {
-        entries.push(word(STOP_AT_END));
-    }
+    entries.extend(switches(scope).map(|(verb, _)| word(verb)));
     entries
 }
 
@@ -133,6 +153,14 @@ pub fn show(states: &mut Value, rolling: bool) {
 pub fn show_end(states: &mut Value, ends: Option<bool>) {
     if let Some(state) = states.get_mut(STOP_AT_END).filter(|s| s.is_object()) {
         state["checked"] = json!(ends.unwrap_or(false));
+    }
+}
+
+/// **The metronome's switch reads the playback's**: on while the beats
+/// sound; a window with no `metronome` reading is left alone.
+pub fn show_metronome(states: &mut Value, on: bool) {
+    if let Some(state) = states.get_mut(METRONOME).filter(|s| s.is_object()) {
+        state["checked"] = json!(on);
     }
 }
 
@@ -182,9 +210,9 @@ mod tests {
         };
         for scope in [verbs::MULTITRACK, verbs::NOTES, verbs::SCORE] {
             let tools = verbs_of(tools(scope));
-            assert_eq!(tools[4..], ["loop", "stop_at_end"]);
+            assert_eq!(tools[4..], ["loop", "stop_at_end", "metronome"]);
             let entries = verbs_of(entries(scope));
-            assert_eq!(entries.last().map(String::as_str), Some("stop_at_end"));
+            assert_eq!(entries[entries.len() - 2..], ["stop_at_end", "metronome"]);
         }
         assert!(!verbs_of(tools(verbs::AUDIO)).contains(&"stop_at_end".into()));
         assert!(!verbs_of(entries(verbs::AUDIO)).contains(&"stop_at_end".into()));

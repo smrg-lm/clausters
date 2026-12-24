@@ -80,6 +80,10 @@ impl MultitrackEditor {
             out.transport = Some(TransportVerb::StopAtEnd);
             return (None, Vec::new());
         }
+        if self.window.map(i64::from) == Some(widget) && tag == crate::transport::METRONOME {
+            out.transport = Some(TransportVerb::Metronome);
+            return (None, Vec::new());
+        }
         // **What an overlap does**: a crossfade or layers is the multitrack's
         // own default, so an edit (recorded and undone, and saved with it);
         // a replace is the window's. It moves no fade: it decides what the

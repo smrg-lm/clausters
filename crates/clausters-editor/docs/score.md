@@ -179,7 +179,7 @@ staves keeps them. In note entry the cursor goes on past what was pasted.
 | File | New, Open..., Open Recent, Close File, Save, Save As..., Page Setup..., Page Text..., Paper, Orientation, Export MIDI..., Export Clip..., Close |
 | Edit | undo, redo, cut, copy and paste, select all, delete, silence |
 | View | Page or Continuous |
-| Transport | the transport, and Stop at end |
+| Transport | the transport, Stop at end and the metronome |
 | Notes | note entry, the value, a step or an octave, the length, a tie, a tuplet, the other voice |
 | Notation | slur, crescendo, diminuendo, dynamics, articulations, ornaments |
 | Measures | insert and remove, the meter, the barline, a system or page break |

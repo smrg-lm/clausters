@@ -136,8 +136,10 @@ pub fn bars(sequence: &EventSequence) -> Vec<f64> {
     out
 }
 
-/// The bars of `sequence`, those of a 4/4 where it states none.
-fn bars_read(sequence: &EventSequence) -> Vec<f64> {
+/// The bars of `sequence`, as [`bars`] says them, those of a 4/4 where it
+/// states none.
+#[must_use]
+pub fn bars_read(sequence: &EventSequence) -> Vec<f64> {
     let stated = bars(sequence);
     if !stated.is_empty() {
         return stated;

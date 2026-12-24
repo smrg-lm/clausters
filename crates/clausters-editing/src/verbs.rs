@@ -452,6 +452,11 @@ pub const SETTINGS_DEFAULT: Verb = verb("settings_default", &[], "Use as default
 /// frame.
 pub const STOP_AT_END: Verb = toggle("stop_at_end", &["Shift+L"], "Stop at end, on or off");
 
+/// **The metronome's switch**: a click on every beat of the meter while the
+/// transport rolls. Every application whose contents are counted in beats has
+/// it, and no render does.
+pub const METRONOME: Verb = toggle("metronome", &["K"], "Metronome");
+
 /// The multitrack window's scope.
 pub const MULTITRACK_SCOPE: &str = "multitrack";
 
@@ -460,6 +465,7 @@ pub const MULTITRACK_SCOPE: &str = "multitrack";
 /// sweep left, and the policies the window passes to every verb.
 pub const MULTITRACK: &[Verb] = &[
     STOP_AT_END,
+    METRONOME,
     // over the time range and the rows a sweep left
     verb("delete_time", &[], "Delete time"),
     verb("insert_time", &[], "Insert time"),
@@ -717,6 +723,7 @@ pub const NOTES_SCOPE: &str = "notes";
 /// line. They are the roll's in both of its modes.
 pub const NOTES: &[Verb] = &[
     STOP_AT_END,
+    METRONOME,
     SETTINGS_DEFAULT,
     SHOW_PANEL,
     HIDE_PANEL,
@@ -882,6 +889,7 @@ pub const SCORE: &[Verb] = &[
     TOGGLE_PANEL,
     toggle("toggle_panel:history", &[], "History"),
     STOP_AT_END,
+    METRONOME,
     toggle("entry", &["N"], "Note entry on or off"),
     // over the selection: what note entry's own rows, read first while the
     // window is in it, give the cursor and the note written

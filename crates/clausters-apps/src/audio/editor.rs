@@ -847,9 +847,9 @@ impl Converse for AudioEditor {
         // **The space bar over the window is a play**, the window's own verb
         // and the application's to read (the window says `plays`): what it
         // asks of the playback, with the loop switch the host sends beside it.
-        // a take always ends with its last frame, so it has no end switch
-        let asked = crate::transport::asked(&message.tag)
-            .filter(|asked| *asked != crate::transport::Asked::StopAtEnd);
+        // a take always ends with its last frame and is counted in none, so
+        // it has no switch of its playback's
+        let asked = crate::transport::asked(&message.tag).filter(|asked| !asked.is_switch());
         if asked.is_some() || message.tag == "play" || message.tag == "loop" {
             out.turn = Kind::Route;
             // the loop switch the host sends beside the space bar and `L`;

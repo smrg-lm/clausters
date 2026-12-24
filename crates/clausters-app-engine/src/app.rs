@@ -284,6 +284,8 @@ impl App {
             let playing = json!({"verb": "playing", "window": true});
             out.push(self.act(editing, member, playing, 0, None));
         }
+        // the metronome of a pass that rolls on and on goes on with it
+        editing.metronomes(&mut self.ids);
         // **A play that began with notes nobody can sound** says so
         for (member, reason) in editing.unfound() {
             out.push(Ran {

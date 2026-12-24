@@ -257,6 +257,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
         return this.verb("stop_at_end");
     }
 
+    /**
+     * Turn the metronome on or off: a click on every beat of the meter while
+     * the transport rolls, a higher one where a bar starts -- the window's
+     * `metronome` (K). It goes straight to the device, so no meter shows it
+     * and no render has it.
+     */
+    metronome(): Promise<boolean> {
+        return this.verb("metronome");
+    }
+
     /** Give every track its default height back: the window's `reset_heights`. */
     resetHeights(): Promise<boolean> {
         return this.verb("reset_heights");

@@ -420,6 +420,13 @@ class ScoreEditor(SequenceHandler):
         past them: the window's ``stop_at_end`` (`verb`, Shift+L)."""
         return self.verb("stop_at_end")
 
+    def metronome(self) -> bool:
+        """Turn the metronome on or off: a click on every beat of the meter
+        while the transport rolls, a higher one where a bar starts -- the
+        window's ``metronome`` (`verb`, K). It goes straight to the device, so
+        no meter shows it and no render has it."""
+        return self.verb("metronome")
+
     def select_left(self) -> bool:
         """Select previous item -- the window's ``select_left`` (`verb`)."""
         return self.verb("select_left")

@@ -917,6 +917,52 @@ impl Editing {
             .collect()
     }
 
+    /// **Whether member `member`'s metronome is on**: its playback's, a
+    /// multitrack's or a roll's.
+    pub(super) fn metronome_on(&self, member: MemberId) -> bool {
+        let tracks = self.tracks.get(&member).map(|t| t.playback.metronome());
+        let roll = self.rolls.get(&member).map(|r| r.playback.metronome());
+        tracks.or(roll).is_some_and(|m| m.on())
+    }
+
+    /// **The clicks of the metronomes that roll laid further**, where a pass
+    /// got near the end of them: an open one rolls on past the contents for as
+    /// long as it is left to.
+    pub fn metronomes(&mut self, ids: &mut IdSpaces) {
+        let Some(engine) = self.engine.as_ref() else {
+            return;
+        };
+        let at = |transport: Option<i32>, rate: f64| {
+            let transport = transport.filter(|t| engine.rolling(*t))?;
+            Some(engine.position(transport)? as f64 / rate)
+        };
+        for tracks in self.tracks.values_mut() {
+            let here = at(tracks.playback.transport(), tracks.rate);
+            if let Some(here) = here.filter(|at| tracks.playback.metronome().runs_short(*at)) {
+                let _ = tracks.playback.clicks(here, ids);
+            }
+        }
+        let short: Vec<(MemberId, f64)> = self
+            .rolls
+            .iter()
+            .filter_map(|(member, roll)| {
+                let here = at(roll.playback.transport(), roll.rate)?;
+                let short = roll.playback.metronome().runs_short(here);
+                short.then_some((*member, here))
+            })
+            .collect();
+        for (member, here) in short {
+            let Some(mut roll) = self.rolls.remove(&member) else {
+                continue;
+            };
+            let rate = roll.rate;
+            self.roll_with(member, |sequence| {
+                let _ = roll.playback.clicks(sequence, here, rate, ids);
+            });
+            self.rolls.insert(member, roll);
+        }
+    }
+
     /// Whether the multitrack's transport rolls, as the engine says now.
     /// **Where a rolling transport is**, in seconds of the multitrack;
     /// `None` while it is stopped or on an engine that cannot tell.
@@ -1225,6 +1271,10 @@ impl Editing {
                     _ => clausters_editing::playback::End::Open,
                 };
                 tracks.playback.set_end(end);
+            }
+            Some(TransportVerb::Metronome) => {
+                // an id space run out leaves it silent
+                let _ = tracks.playback.turn_metronome(ids);
             }
             Some(TransportVerb::Cue { secs }) => {
                 // a pass may have ended on its own: stopped, the transport

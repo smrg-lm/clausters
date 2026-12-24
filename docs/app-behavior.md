@@ -1400,6 +1400,15 @@ code that keeps it lives.
   alike, one events and the other audio, so both start with it off; a page
   starts with it on, since a score ends with its last bar. A take always ends
   with its last frame, so the audio editor has none.
+- **The metronome is the transport's, and no part of the document.** The
+  multitrack, the roll and the score have `metronome` (K) after the end
+  switch: while the transport rolls, a click on every beat of the meter in
+  force, a higher one where a bar starts, from the document's own tempo and
+  meter, so a change of either moves the clicks of a pass in progress, and a
+  locate and a loop take them along. The clicks go straight to the device:
+  past the tracks and the master, so no meter moves for them, no solo or
+  mute reaches them and no render has them. The switch is the window's and
+  starts off. A take is counted in no beats, so the audio editor has none.
 - **The loop switch is each window's.** A key or a tool flips it from where
   that window has it (its owner's `loop` reading), and a play carries that
   window's: the host's one switch had been flipped from wherever another

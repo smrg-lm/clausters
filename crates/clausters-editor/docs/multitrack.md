@@ -873,6 +873,7 @@ of the list dragged onto the tracks place their whole files there.
 |---|---|
 | `Space` | play or stop |
 | `L`, `Shift+L` | loop on or off, stop at end on or off |
+| `K` | the metronome on or off |
 | `Home`, `End` | go to start, go to end |
 | `R` | zoom to fit: the time from the start to the end of the last box, and the tracks as tall as the window shares out |
 | `E`, `J`, `Q` | split, join, quantize |

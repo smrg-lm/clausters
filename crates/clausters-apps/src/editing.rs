@@ -879,6 +879,7 @@ impl Editing {
         if let Some(ends) = self.roll_ends(member) {
             crate::transport::show_end(&mut states, Some(ends));
         }
+        crate::transport::show_metronome(&mut states, self.metronome_on(member));
         states
     }
 

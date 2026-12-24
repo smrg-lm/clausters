@@ -200,6 +200,7 @@ at once.
 |---|---|
 | `Space` | play or stop |
 | `L`, `Shift+L` | loop, stop at end |
+| `K` | the metronome |
 | `Home`, `End` | go to start, go to end |
 | `R` | zoom to fit |
 | `1` to `5` | pointer, pencil, eraser, scissors, stretch |

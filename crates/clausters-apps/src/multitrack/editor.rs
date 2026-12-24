@@ -1124,6 +1124,7 @@ impl MultitrackEditor {
                         | PAUSE_VERB
                         | STOP_VERB
                         | STOP_AT_END_VERB
+                        | crate::transport::METRONOME
                         | crate::notes::editor::SNAP_VERB
                         | GRID_RELATIVE_VERB
                         | VIEW_WAVE_VERB

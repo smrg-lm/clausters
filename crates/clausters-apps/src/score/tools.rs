@@ -509,7 +509,15 @@ mod tests {
             .collect();
         assert_eq!(
             verbs,
-            ["to_start", "pause", "stop", "to_end", "loop", "stop_at_end"]
+            [
+                "to_start",
+                "pause",
+                "stop",
+                "to_end",
+                "loop",
+                "stop_at_end",
+                "metronome"
+            ]
         );
         // a window that numbered no tool has no toolbar
         assert!(toolbar(&Ids::new(), &state(), &Outlines::new()).is_none());

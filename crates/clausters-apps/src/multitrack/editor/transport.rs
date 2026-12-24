@@ -49,6 +49,9 @@ pub enum TransportVerb {
     /// or the contents -- which is where the switch is kept; the editor holds
     /// no copy of it.
     StopAtEnd,
+    /// **The metronome's switch turned** (the window's `metronome`), kept in
+    /// the caller's playback as the end switch is.
+    Metronome,
     /// Cue a stopped transport at `secs`, and leave a rolling one alone.
     Cue {
         /// Where, in seconds.

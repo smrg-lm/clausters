@@ -56,7 +56,7 @@ impl MultitrackEditor {
         let asked: counted::Asked = verb_args(values).unwrap_or_default();
         match self.tempo_edits(tag, &asked) {
             Ok(edits) => {
-                let label = tempo_panel::label(tag).into();
+                let label = tempo_panel::done(tag).into();
                 self.edited(landing::to_payloads(&edits), label, out)
             }
             Err(why) => (Some(why), Vec::new()),
@@ -113,7 +113,7 @@ impl MultitrackEditor {
     ) -> (Option<String>, Vec<Correction>) {
         let answered = self.tempo_edits(said.verb, &said.asked).map(|edits| {
             let payloads = landing::to_payloads(&edits);
-            let label = tempo_panel::label(said.verb).into();
+            let label = tempo_panel::done(said.verb).into();
             match i32::try_from(widget) {
                 Ok(id) if said.field => self.run(id, payloads, label, Drawn::Owner, None, out),
                 _ => self.edited(payloads, label, out),

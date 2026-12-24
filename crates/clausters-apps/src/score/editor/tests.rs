@@ -1691,7 +1691,15 @@ fn the_window_has_the_toolbar_when_its_tools_are_numbered() {
     let verbs: Vec<&str> = row.iter().filter_map(|t| t["verb"].as_str()).collect();
     assert_eq!(
         verbs,
-        ["to_start", "pause", "stop", "to_end", "loop", "stop_at_end"]
+        [
+            "to_start",
+            "pause",
+            "stop",
+            "to_end",
+            "loop",
+            "stop_at_end",
+            "metronome"
+        ]
     );
 }
 

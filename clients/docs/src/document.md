@@ -102,7 +102,7 @@ it: no file behind it until the first `save(path)` names one. What comes back,
 {{alt `clausters.gui.editing.MultitrackEditor`, || `gui.editing.MultitrackEditor`,}} is its handler:
 `transport.play(start, end, {{alt looping=True)`, || { looping: true })`,}} `pause`, `stop(mark)`,
 `locate(at)`, {{alt `playing`; || `playing()`;}} `undo`, `redo`, `split`, `join`, `quantize`,
-`{{api stop_at_end}}`, `{{api reset_heights}}`, `{{api compact_tracks}}` and any window verb by name
+`{{api stop_at_end}}`, `{{api metronome}}`, `{{api reset_heights}}`, `{{api compact_tracks}}` and any window verb by name
 (`verb`); {{alt `selected`, || `selected()`,}} the boxes the hand holds as the multitrack's `Region`
 objects, `select(regions)` and `unselect()`, which are the window's and enter
 no history; {{alt `grid` and `snap_to_grid`, which a script sets too; `output`, || `grid()` and `snapToGrid()`, each with
