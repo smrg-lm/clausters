@@ -86,6 +86,10 @@ What to do in the window:
   a box dropped over another does to it (layer, replace, crossfade), and with
   **Edit > Automation follows edits** a box moved takes its track's curves
   along.
+- **Drop a box over the end of another on its track** and they crossfade.
+  **View > Crossfade** shows the two large, each with its fade: drag a corner
+  for the length, a slope to bend it, or choose a shape in the lists, there or
+  with the secondary button over a fade. `crossfade()` does it from here.
 - **Double click the box on the keys track** to open its **roll**. That box
   holds notes -- an `EventSequence` -- and the roll opens over the very same
   sequence, in the multitrack's undo order: drag a note there and the box redraws
@@ -253,7 +257,7 @@ first = noise.active_take_lane.regions.add(0.0, TAKE_DUR, window(1), name="white
 noise.active_take_lane.regions.add(6.0, TAKE_DUR, window(4), name="pink")
 tone.active_take_lane.regions.add(2.0, TAKE_DUR, window(2), name="glide")
 tone.active_take_lane.regions.add(8.0, TAKE_DUR, window(5), name="comp")
-tone.active_take_lane.regions.add(10.0, TAKE_DUR, window(6), name="loud")
+loud_box = tone.active_take_lane.regions.add(10.0, TAKE_DUR, window(6), name="loud")
 saw_box = bass.active_take_lane.regions.add(4.0, TAKE_DUR, window(3), name="saw")
 #: **A box's own level, pan and color**: the level before the track's fader,
 #: so the two multiply, and drawn as the top of the box's fade envelope.
@@ -374,6 +378,21 @@ def regions():
     """The saw box reversed, and two linked copies after it."""
     editor.reverse(regions=[saw_box])
     editor.repeat(2, linked=True, regions=[saw_box])
+
+# %% [markdown]
+# ## A crossfade, from the script
+# The loud box nudged half a second into the one before it, which crossfades
+# them, and the panel that shows the two where they cross. The shape of each
+# fade is the box's: the loud one comes in along an S-curve, and keeps it when
+# a hand moves the box further in.
+
+# %%
+def crossfade():
+    """The loud box over the end of the one before it, in the crossfade's panel."""
+    editor.nudge(-0.5, regions=[loud_box])
+    editor.fade_shape("in", "sin", regions=[loud_box])
+    editor.select([loud_box])
+    editor.show_panel("crossfade")
 
 # %% [markdown]
 # ## The box's roll, from the script

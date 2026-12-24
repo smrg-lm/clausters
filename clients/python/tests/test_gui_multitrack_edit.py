@@ -286,6 +286,8 @@ def test_a_verb_over_regions_is_the_window_s_event_with_its_numbers():
     assert sent() == ("nudge", {"at": 0.25})
     editor.repeat(3, linked=True)
     assert sent() == ("repeat", {"times": 3, "linked": True})
+    editor.fade_shape("in", "curve", 2.0)
+    assert sent() == ("fade_shape", {"edge": "in", "shape": "curve", "curve": 2.0})
     editor.strip_silence(-40.0)
     assert sent() == ("strip_silence", {"threshold": -40.0, "shortest": 0.1, "pad": 0.01})
     editor.channels("swap")

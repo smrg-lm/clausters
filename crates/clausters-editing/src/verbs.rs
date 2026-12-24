@@ -515,6 +515,17 @@ pub const MULTITRACK: &[Verb] = &[
     verb("split_grid", &[], "Split at the grid"),
     verb("split_transients", &[], "Split at the transients"),
     verb("strip_silence", &[], "Strip silence..."),
+    // the shape of the fades of the boxes held, from silence and to it
+    choice("fade_in", "fade_in_equal_power", &[], "Equal power"),
+    choice("fade_in", "fade_in_linear", &[], "Linear"),
+    choice("fade_in", "fade_in_s_curve", &[], "S-curve"),
+    choice("fade_in", "fade_in_squared", &[], "Squared"),
+    choice("fade_in", "fade_in_cubed", &[], "Cubed"),
+    choice("fade_out", "fade_out_equal_power", &[], "Equal power"),
+    choice("fade_out", "fade_out_linear", &[], "Linear"),
+    choice("fade_out", "fade_out_s_curve", &[], "S-curve"),
+    choice("fade_out", "fade_out_squared", &[], "Squared"),
+    choice("fade_out", "fade_out_cubed", &[], "Cubed"),
     verb("reverse", &[], "Reverse"),
     verb("keep_pitch", &[], "Keep the pitch"),
     verb("keep_formants", &[], "Keep the formants"),
@@ -574,6 +585,8 @@ pub const MULTITRACK: &[Verb] = &[
     toggle("toggle_panel:arrange", &[], "Arrange"),
     // the markers of the time ruler, as a list beside the work
     toggle("toggle_panel:markers", &[], "Markers"),
+    // the two boxes that cross at the one held, each over its own row
+    toggle("toggle_panel:crossfade", &[], "Crossfade"),
     // the strips of the tracks and the master's under the tracks, and the
     // routing as sources against destinations
     toggle("toggle_panel:mixer", &["Alt+M"], "Mixer"),

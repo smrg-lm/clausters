@@ -535,6 +535,16 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
+     * **Give the regions' fades a shape**: their fade `"in"` or `"out"`, which
+     * keeps its length. `shape` is an envelope segment's, by name (`"wel"` is
+     * equal power, `"lin"`, `"sin"`, `"sqr"`, `"cub"`), and `curve` the
+     * curvature a `"curve"` one has. The window's `fade_in_*` and `fade_out_*`.
+     */
+    fadeShape(side: "in" | "out", shape: string, curve = 0, { regions }: RegionVerbOptions = {}): Promise<boolean> {
+        return this.regionVerb("fade_shape", regions, { edge: side, shape, curve: Number(curve) });
+    }
+
+    /**
      * **Keep the regions at their pitch** when their speed changes, or read
      * them as a tape again (`on` false); with no `on`, on unless every one
      * has it. Linked copies follow. The window's `keep_pitch`.

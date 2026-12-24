@@ -4196,3 +4196,30 @@ in a panel that has little width.
 **One panel and not a list in the Arrange panel**, whose lists each act on what
 is held in the tracks: the roll and the audio editor have no such panel, and
 three applications have one list.
+
+## A crossfade is edited on the boxes themselves, in a panel (2026-12-23)
+
+**Context.** The shape of a fade was a number only a script wrote, and a
+crossfade was seen as large as its boxes are on the tracks. The editors of the
+field open a crossfade in a dialog with a copy of it, a list of named shapes
+and a button that accepts them.
+
+**Decision.** A shape is chosen where the box is: over the fade, in the Region
+menu and in the inspector, by one verb over the boxes held. The crossfade's
+panel is a second `multitrack` widget over the two boxes that cross, `fixed`,
+so its fades are drawn and dragged by the one implementation there is, and an
+edit there is the multitrack's, one step of its history. There is nothing to
+accept and nothing to give up: undo is that.
+
+*The alternative, a dialog over a copy*, stops the work to change what the
+tracks show, and needs a drawing of a fade of its own and a second history.
+
+**What is heard is the multitrack.** The panel's Play is the transport's, over
+the crossing and a second on each side. Playing the two boxes alone would be a
+second playback; soloing the track does it.
+
+**The shapes a hand is offered are five**, the ones whose fade reaches
+silence and unity: a step and a hold are no fade, and an exponential has no
+ratio from silence. The rest is one gesture, the slope bent, which starts
+from the shape the fade has. Shapes under names of the reader's own are not
+kept: a bent shape is copied with the box's attributes.

@@ -1157,7 +1157,8 @@ code that keeps it lives.
   crossfades) is an edit of the document.
 - **An edit of boxes changes the tracks it reaches.** A box moved, trimmed
   or faded writes the crossfades of its track, and of the one it went to,
-  and no fade on another.
+  and no fade on another. A crossfade's length is the overlap's and its shape
+  is each fade's own, which no move changes.
 - **An edit of a sequence corrects the windows that show it**, the rolls and
   pages over it and the multitracks with a box of it, made by a hand or by a
   script, and no window over anything else.
@@ -1595,6 +1596,12 @@ code that keeps it lives.
   (`host::elements::in_place`). *(Found 2026-12-12:
   a track's name field drew the old name under the new one, its chords
   reached the multitrack behind it, and each key was told to the owner.)*
+- **A click that leaves a field typed in place gives what was typed and does
+  what a click there does**, another row of the same list included. It only
+  gives it where giving it moves what was clicked: a marker's time that puts
+  its row in another place.
+- **A time before the axis' start is no time**, and sets nothing wherever a
+  time is typed.
 - **A menu entry and its key are one verb, with or without a pointer.** A key
   addresses the view under the pointer; a menu entry has no pointer over the
   take, so it addresses the window's last selection or its one take, and a

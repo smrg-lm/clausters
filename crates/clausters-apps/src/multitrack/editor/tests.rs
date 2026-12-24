@@ -119,6 +119,183 @@ fn editor() -> MultitrackEditor {
     editor
 }
 
+/// An editor whose first track holds box 12 (0 to 4 s) crossed by box 13
+/// (3 to 7 s), its panels numbered.
+fn crossed() -> MultitrackEditor {
+    let mut ed = editor();
+    {
+        let mut multitrack = ed.multitrack();
+        let regions = &mut multitrack.tracks[0].take_lanes[0].regions;
+        regions[0].length = Second(4.0);
+        regions[1].position = Second(3.0);
+        regions[1].length = Second(4.0);
+    }
+    ed.dialogs.ids = crate::multitrack::dialogs::names()
+        .into_iter()
+        .enumerate()
+        .map(|(n, name)| (name, 1000 + n as i32))
+        .collect();
+    ed
+}
+
+/// The node of `def` whose id is `id`.
+fn node(def: &Value, id: i32) -> Option<&Value> {
+    if def["id"] == json!(id) {
+        return Some(def);
+    }
+    let children = def["children"].as_array()?;
+    children.iter().find_map(|child| node(child, id))
+}
+
+/// **A fade's shape is a verb, a check of the menu and a field of the
+/// inspector over the boxes held**, one edit each; a shape no list offers is
+/// said as bent, and choosing that starts from the curve nearest to the one
+/// the fade has.
+#[test]
+fn a_fade_s_shape_is_chosen_over_the_boxes_held() {
+    use clausters_core::math::envshape::{SHAPE_CURVE, SHAPE_LINEAR, SHAPE_WELCH};
+    let mut ed = crossed();
+    let shape = |ed: &MultitrackEditor, id: u64| {
+        let m = ed.multitrack();
+        let (_, lane, region) = m.locate(NodeId(id)).expect("there");
+        lane.edges(region, &m.defaults).0
+    };
+    let checked = |ed: &MultitrackEditor, verb: &str| {
+        let actions = ed.actions(true, true, None);
+        serde_json::to_value(&actions[verb]).unwrap()["checked"].clone()
+    };
+    ed.held = vec![NodeId(12), NodeId(13)];
+    assert_eq!(checked(&ed, "fade_in_equal_power"), json!(true));
+    let out = ed.event(&event(39, 1, 1, "fade_in_linear", vec![]), 1);
+    assert!(out.changed);
+    assert_eq!(shape(&ed, 12).shape, SHAPE_LINEAR);
+    assert_eq!(shape(&ed, 13).shape, SHAPE_LINEAR);
+    assert_eq!(checked(&ed, "fade_in_linear"), json!(true));
+    assert_eq!(checked(&ed, "fade_out_linear"), json!(false));
+    // a script names its fade, its shape and its curvature
+    let args = json!({"regions": [13], "edge": "in", "shape": "curve", "curve": 3.0});
+    ed.event(&event(39, 2, 2, "fade_shape", vec![args]), 2);
+    assert_eq!(
+        (shape(&ed, 13).shape, shape(&ed, 13).curve),
+        (SHAPE_CURVE, 3.0)
+    );
+    assert_eq!(checked(&ed, "fade_in_linear"), json!(false), "they differ");
+    let wrong = json!({"edge": "in", "shape": "round"});
+    let refused = ed.event(&event(39, 3, 3, "fade_shape", vec![wrong]), 3);
+    assert!(!refused.changed);
+
+    // the list of the inspector: the place after its shapes is a bent one
+    let bent = projection::FADE_SHAPES.len();
+    assert_eq!(regions_panel::shape_index(SHAPE_CURVE), bent);
+    let edge = clausters_document::multitrack::Edge {
+        length: 1.0,
+        shape: SHAPE_WELCH,
+        curve: 0.0,
+    };
+    let (to, curve) = regions_panel::shape_at(bent as f64, &edge, true);
+    assert!(
+        to == SHAPE_CURVE && curve < -1.0,
+        "bowed as it was: {curve}"
+    );
+}
+
+/// **The crossfade's panel shows the crossing of the box held**: the two
+/// boxes over a row each, fixed, on an axis around where they cross. A fade
+/// changed there is the multitrack's edit, which the tracks are told; its
+/// shapes are lists; it is played from before it to after it; and a box that
+/// crosses nothing leaves the last crossing shown.
+#[test]
+fn the_crossfade_s_panel_edits_the_two_boxes_that_cross() {
+    use clausters_core::math::envshape::SHAPE_SINE;
+    let mut ed = crossed();
+    let id = |ed: &MultitrackEditor, name: &str| ed.dialogs.ids[name];
+    let (boxes, into) = (id(&ed, "crossfade:boxes"), id(&ed, "crossfade:into"));
+    let play = id(&ed, "crossfade:play");
+    let shown = ed.event(&event(39, 1, 1, "toggle_panel:crossfade", vec![]), 1);
+    assert!(shown.restructure);
+    let def = ed.window(40, 41);
+    assert!(node(&def, boxes).is_none(), "no box is held");
+    let held = ed.event(&event(40, 2, 1, "marked", vec![json!("13")]), 1);
+    assert!(held.restructure, "another crossing is another panel");
+    let def = ed.window(40, 41);
+    let view = node(&def, boxes).expect("the two boxes");
+    assert_eq!(view["fixed"], json!(true));
+    assert_eq!(
+        view["clips"].as_array().map(Vec::len),
+        Some(2 * projection::SEPTUPLE)
+    );
+    assert_eq!(view["view_start"], json!(2.5 * SR), "half of it before it");
+    assert_eq!(view["view_len"], json!(2.0 * SR));
+    // composed again over the same crossing, the view is the reader's
+    let def = ed.window(40, 41);
+    assert!(
+        node(&def, boxes)
+            .expect("there")
+            .get("view_start")
+            .is_none()
+    );
+
+    // the fade in of 13 made half a second longer, as the widget reports it
+    let mut points = view_points(&def, boxes);
+    let end = points
+        .iter()
+        .position(|v| v == &json!("fade:13"))
+        .expect("its fade")
+        + 5;
+    points[end + 1] = json!(0.5 * SR);
+    let out = ed.event(&event(boxes.into(), 3, 1, "points", points), 1);
+    assert!(out.changed, "{out:?}");
+    let fade = ed
+        .multitrack()
+        .locate(NodeId(13))
+        .unwrap()
+        .2
+        .fade_in
+        .clone();
+    assert!((fade.expect("its own").length.get() - 0.5).abs() < 1e-9);
+    let said = serde_json::to_string(&out.answer).unwrap();
+    assert!(
+        said.contains(r#""widget":40"#),
+        "the tracks are told: {said}"
+    );
+
+    // its shape, chosen in the list
+    let index = regions_panel::shape_index(SHAPE_SINE);
+    let out = ed.event(&event(into.into(), 4, 2, "value", vec![json!(index)]), 2);
+    assert!(out.changed);
+    let fade = ed
+        .multitrack()
+        .locate(NodeId(13))
+        .unwrap()
+        .2
+        .fade_in
+        .clone();
+    assert_eq!(fade.map(|f| f.shape), Some(SHAPE_SINE));
+
+    let out = ed.event(&event(play.into(), 5, 3, "click", vec![]), 3);
+    assert_eq!(
+        out.transport,
+        Some(TransportVerb::PlayStop {
+            mark: 0.0,
+            range: Some((2.0, 5.0)),
+            looping: false
+        })
+    );
+    // box 22 crosses nothing: the crossing shown stays
+    let held = ed.event(&event(40, 6, 3, "marked", vec![json!("22")]), 3);
+    assert!(!held.restructure);
+    // and a box that no longer crosses it takes it away
+    ed.multitrack().tracks[0].take_lanes[0].regions[1].position = Second(5.0);
+    let def = ed.window(40, 41);
+    assert!(node(&def, boxes).is_none());
+}
+
+/// The `points` the widget `id` of `def` is drawn with.
+fn view_points(def: &Value, id: i32) -> Vec<Value> {
+    let points = &node(def, id).expect("drawn")["points"];
+    points.as_array().expect("a list").clone()
+}
+
 /// **The master's two loudness readings are two meters**, each captioned with
 /// its window and on its own bus: side by side in one meter they read as the
 /// left and the right of a pair.

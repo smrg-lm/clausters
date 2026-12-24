@@ -130,7 +130,8 @@ pub struct Fade {
     /// **Written by the automatic crossfade** rather than by a hand or a
     /// script ([`Defaults::crossfade`]): a later edit that moves the overlap
     /// moves this fade with it, and one that ends the overlap takes it away and
-    /// gives the region its own edge back. A fade anybody states is not one.
+    /// gives the region its own edge back. A length anybody states is not one;
+    /// a shape chosen on it is kept and its length still follows the overlap.
     #[serde(default, skip_serializing_if = "crate::value::omit_false")]
     pub crossfade: bool,
 }
@@ -197,6 +198,17 @@ pub struct Edge {
     pub length: f64,
     pub shape: i32,
     pub curve: f64,
+}
+
+impl Edge {
+    /// **The fade that sounds at this edge with another shape**: `own`, the
+    /// region's, which stays a crossfade's if it is one, or one of its own as
+    /// long as the multitrack's default gives it.
+    pub fn shaped(&self, own: &Option<Fade>, shape: i32, curve: f64) -> Fade {
+        own.clone()
+            .unwrap_or_else(|| Fade::of(Second(self.length)))
+            .shaped(shape, curve)
+    }
 }
 
 /// **A window onto a source**: which one, from where, for how long.
@@ -933,10 +945,12 @@ impl TakeLane {
             match reach {
                 // A crossfade already there follows whichever overlap holds
                 // it; a new one is only made by an overlap the edit made.
+                // Its length is the overlap's and its shape is its own, so a
+                // shape chosen on it stays as the overlap moves.
                 Some((overlap, counted)) if auto || counted => Some(Fade {
                     length: Second(base.length.get().max(overlap)),
                     crossfade: true,
-                    ..base.clone()
+                    ..own.clone().unwrap_or_else(|| base.clone())
                 }),
                 Some(_) => own.clone(),
                 None => None,

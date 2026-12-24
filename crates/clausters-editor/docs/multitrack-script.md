@@ -178,6 +178,7 @@ editor.reverse(regions=[kick])
 editor.stretch(2.0, regions=[vocal])  # twice as long, at its pitch
 editor.transpose(-3, regions=[vocal]) # three semitones down
 editor.keep_formants(True, regions=[vocal])
+editor.fade_shape("out", "lin", regions=[kick])
 editor.channels("swap")
 editor.polarity(channel=1)
 editor.strip_silence(-40.0, shortest=0.2)
@@ -197,6 +198,7 @@ await editor.reverse({ regions: [kick] });
 await editor.stretch(2.0, { regions: [vocal] });  // twice as long, at its pitch
 await editor.transpose(-3, { regions: [vocal] }); // three semitones down
 await editor.keepFormants(true, { regions: [vocal] });
+await editor.fadeShape("out", "lin", 0, { regions: [kick] });
 await editor.channels("swap");
 await editor.polarity(1);
 await editor.stripSilence(-40, 0.2);
@@ -715,6 +717,7 @@ Beside the members every application shares
 | `nudge`, `spot`, `spot_stamp`, `duplicate`, `repeat`, `fill`, `mute_regions`, `lock`, `unlock` | `nudge`, `spot`, `spotStamp`, ... | the Region menu: where the boxes are, copies of them, what holds them |
 | `trim_to_range`, `trim_start`, `trim_end`, `slip`, `align`, `snap_point` | `trimToRange`, ... | the Region menu: their edges and what they show |
 | `split_grid`, `split_transients`, `strip_silence` | `splitGrid`, ... | the Region menu: cuts |
+| `fade_shape(side, shape, curve=...)` | `fadeShape(side, shape, curve)` | the Region menu: the shape of their fades |
 | `reverse`, `channels`, `polarity`, `normalize` | the same | the Region menu: how they sound |
 | `stretch`, `transpose`, `keep_pitch`, `keep_formants` | `stretch`, `transpose`, `keepPitch`, `keepFormants` | Ctrl on an edge, the inspector's Pitch and the Region menu: how long and how high |
 | `paste_attributes`, `propagate`, `replace_source` | `pasteAttributes`, ... | the Region menu: from one box to others |

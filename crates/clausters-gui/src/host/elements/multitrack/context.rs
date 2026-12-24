@@ -80,10 +80,13 @@ fn addressed(mut entries: Vec<Entry>, what: &str) -> Vec<Entry> {
 }
 
 /// **The props of the menus of the items' kinds**, each the owner's list
-/// the context menu over that kind ends with: a box's, a track's, a take
-/// lane's, an automation row's and the time range's.
-pub(super) const ITEM_MENUS: [&str; 5] = [
+/// the context menu over that kind ends with: a box's, its fade in's and its
+/// fade out's, a track's, a take lane's, an automation row's and the time
+/// range's.
+pub(super) const ITEM_MENUS: [&str; 7] = [
     "box_menu",
+    "fade_in_menu",
+    "fade_out_menu",
     "track_menu",
     "lane_menu",
     "curve_menu",
@@ -175,7 +178,13 @@ impl Multitrack {
                     self.selected = vec![clip];
                     self.let_go_tracks();
                 }
-                vec![menu(self, "box_menu")]
+                // **over a fade, what is the fade's first**, then its box's
+                let fade = match self.fade_under(clip, at, input) {
+                    Some(Part::Start) => menu(self, "fade_in_menu"),
+                    Some(_) => menu(self, "fade_out_menu"),
+                    None => Vec::new(),
+                };
+                vec![fade, menu(self, "box_menu")]
             }
             Item::Track(i, curve, lane) => {
                 let name = self.tracks[i].name.clone();
@@ -217,6 +226,22 @@ impl Multitrack {
             out.extend(list);
         }
         out
+    }
+
+    /// **The fade of box `clip` under `at`**: the one whose span of the box
+    /// the pointer is over, at any height, by its side. Where the two meet it
+    /// is the nearest end's.
+    fn fade_under(&self, clip: usize, at: (f64, f64), input: &Input) -> Option<Part> {
+        let clip = &self.clips[clip];
+        let (fade_in, fade_out, _) = self.fade_edges(&clip.name)?;
+        let into = self.time_at(input, at.0) - clip.place.offset;
+        let left = clip.place.dur - into;
+        match (into < fade_in.length, left < fade_out.length) {
+            (true, true) if into > left => Some(Part::End),
+            (true, _) => Some(Part::Start),
+            (_, true) => Some(Part::End),
+            _ => None,
+        }
     }
 
     /// The curve and the break-point of it under `at`.

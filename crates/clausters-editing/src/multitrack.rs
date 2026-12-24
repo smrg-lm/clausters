@@ -66,6 +66,35 @@ pub const TAKE_H: f64 = 48.0;
 /// fixed on beats is placed by too.
 pub use clausters_document::multitrack::beats::DEFAULT_TEMPO;
 
+/// **The shapes a hand chooses for a fade**, each by its name, what a menu
+/// and a list call it and its `envshape` number. A shape bent by hand is none
+/// of them, and neither is what only a script writes.
+pub const FADE_SHAPES: [(&str, &str, i32); 5] = {
+    use clausters_core::math::envshape::{
+        SHAPE_CUBED, SHAPE_LINEAR, SHAPE_SINE, SHAPE_SQUARED, SHAPE_WELCH,
+    };
+    [
+        ("equal_power", "Equal power", SHAPE_WELCH),
+        ("linear", "Linear", SHAPE_LINEAR),
+        ("s_curve", "S-curve", SHAPE_SINE),
+        ("squared", "Squared", SHAPE_SQUARED),
+        ("cubed", "Cubed", SHAPE_CUBED),
+    ]
+};
+
+/// **What a verb that chooses a fade's shape chooses**: `fade_in_<name>` or
+/// `fade_out_<name>`, by a name of [`FADE_SHAPES`]. Whether it is the fade in,
+/// and the shape.
+#[must_use]
+pub fn fade_shape_of(verb: &str) -> Option<(bool, i32)> {
+    let (rise, name) = match verb.strip_prefix("fade_in_") {
+        Some(name) => (true, name),
+        None => (false, verb.strip_prefix("fade_out_")?),
+    };
+    let found = FADE_SHAPES.iter().find(|(n, ..)| *n == name)?;
+    Some((rise, found.2))
+}
+
 /// What a caller knows that the document does not.
 ///
 /// The rate that puts a second on the shared axis, and the table saying which

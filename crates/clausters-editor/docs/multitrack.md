@@ -51,7 +51,7 @@ project's ([Files](files.md#where-an-application-writes-what-it-makes)).
 - **The inspector** (View → Inspector), on the right: the boxes held as
   fields (where they are and how long, their level in dB, pan, fades, their
   transposition in semitones, mute, whether they keep their pitch and their
-  formants, and color). Where they are, how long and their fades are
+  formants, and color, and the [shape of each fade](#fades)). Where they are, how long and their fades are
   [times](applications.md#times), written as the window's ruler counts. Over several boxes a field
   shows the value they share, or [how far they are
   moved](applications.md#several-things-at-once). A value typed is one step of the history, and so is a whole
@@ -87,7 +87,8 @@ still shows it is held.
 | Drag a box | moves it, with the rest of the selection, along the time and across tracks |
 | Drag the edge of a box | trims it: its start or its end, without moving what it plays |
 | `Ctrl` and a drag on the edge of a box | stretches it: what it plays fills its new length, at its pitch |
-| Drag the fade drawn at a box's start or end | makes the fade in or out longer or shorter |
+| Drag the corner of the fade drawn at a box's start or end | makes the fade in or out longer or shorter |
+| Drag the slope of a fade up or down | bends it ([Fades](#fades)) |
 | Drag the top of the fade, between its corners, up or down | sets the box's level: its samples are drawn and heard turned down, before the track's level |
 | Drag on empty space | selects the boxes the rectangle crosses |
 | Click on empty space | places the position cursor, and lets go of the selection |
@@ -115,6 +116,35 @@ fades each box over the overlap; **Replace what is behind** cuts the box
 underneath away where the new one covers it. Layer and Crossfade are saved
 with the multitrack; Replace is the window's. Every box also fades in and out
 over 10 ms unless you set its fades.
+
+### Fades
+
+A fade has a length and a shape. The shape is chosen with the secondary button
+over the fade (**Fade in** or **Fade out**), in the same two entries of the
+Region menu, for every box held, or in the inspector:
+
+| Shape | How it goes up |
+|---|---|
+| **Equal power** | fast at first. Two different sounds that cross keep the loudness they had: the default |
+| **Linear** | by the same amount all along. Two takes of one sound that cross keep the level they had |
+| **S-curve** | slowly at both ends |
+| **Squared**, **Cubed** | slowly at first, the second more so |
+
+A fade out goes down as its fade in goes up. A slope dragged up or down bends
+the shape it has, and the inspector then calls it **Bent**.
+
+A crossfade is a fade out and a fade in over the same time, each with its own
+shape, which it keeps when a box is moved and the time they share changes.
+**View → Crossfade** (also in the Region menu) shows it large, under the
+tracks: the box that ends over the one that begins, each with its samples and
+its fade. Hold a box that crosses another, and there:
+
+- the corner and the slope of each fade are dragged as on the tracks;
+- **Fade out** and **Fade in** choose their shapes;
+- **Play** plays the crossfade, from a second before it to a second after,
+  with the rest of the multitrack. Solo the track to hear it alone.
+
+What is changed there is changed on the tracks, a step of the history each.
 
 With **Edit → Automation follows edits** on, a box that is moved, copied or
 pasted takes the stretch of its track's curves under it: where it lands, the
@@ -197,6 +227,9 @@ a box. A verb that finds nothing to change says so in the status bar.
 - **Split at the grid**, **Split at the transients** (where something starts
   in its samples) and **Strip silence...**, which asks what is silent: a
   threshold, the shortest silence and a pad kept at each edge of what stays.
+- **Fade in** and **Fade out** choose the shape of the boxes' fades, and
+  **Crossfade** shows the panel where two of them are edited
+  ([Fades](#fades)).
 - **Reverse** plays the box backwards, and draws its picture mirrored;
   what is written over the picture (a peak figure, a ruler, the loudness
   numbers) still reads forwards.

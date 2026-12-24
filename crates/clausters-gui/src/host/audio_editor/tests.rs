@@ -5266,12 +5266,18 @@ fn a_multitrack_s_mixer_stands_over_the_tracks_and_takes_no_room() {
             "inspector",
             "effects",
             "arrange",
+            "markers",
+            "crossfade",
             "mixer",
             "routing",
             "links"
         ]
     );
-    let mixer = leaves[5].1.expect("numbered");
+    let leaf = |name: &str| {
+        let found = leaves.iter().find(|(n, _)| n == name);
+        found.and_then(|(_, id)| *id).expect("numbered")
+    };
+    let mixer = leaf("mixer");
     // the tracks, under the ruler in the dock's work
     let tracks = |host: &Host| {
         let (dock, _) = dock_of(host, window).unwrap();
@@ -5324,7 +5330,7 @@ fn a_multitrack_s_mixer_stands_over_the_tracks_and_takes_no_room() {
     // a panel beside them takes its room
     verb(&mut host, "show_panel:inspector");
     until(&mut host, "the inspector was never shown", |h| {
-        placed(h, leaves[2].1.unwrap()).is_some()
+        placed(h, leaf("inspector")).is_some()
     });
     let (beside, _) = placed(&host, tracks(&host)).unwrap();
     assert!(beside.w < alone.w, "{beside:?} beside the inspector");

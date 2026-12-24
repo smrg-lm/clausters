@@ -502,6 +502,9 @@ impl Multitrack {
                 return Some(p);
             }
         }
+        if self.fixed {
+            return Some(Pointer::Default);
+        }
         // a take lane is swept, as a span is
         if matches!(self.row_kind(input, at.1), Some(stack::Row::Lane(_))) {
             return Some(Pointer::Text);
@@ -558,6 +561,9 @@ impl Multitrack {
         }
         // The header band first: it is drawn over the gutter, and nothing of
         // the axis is there.
+        if self.fixed && at.0 < f64::from(input.rect.x + input.indent) {
+            return Claim::take();
+        }
         if let Some((track, part)) = self.header_at(input, at) {
             return self.press_header(track, part, at, input);
         }
@@ -594,7 +600,12 @@ impl Multitrack {
         if let Some(claim) = self.press_curve(at, input) {
             return claim;
         }
-        let claim = self.press_under(at, input);
+        // the boxes of a fixed view are another's to hold
+        let claim = if self.fixed {
+            Claim::take()
+        } else {
+            self.press_under(at, input)
+        };
         if self.layer == layer {
             return claim;
         }

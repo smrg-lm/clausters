@@ -230,9 +230,13 @@ pub fn bend_curve(points: &mut [BpfPoint], i: usize, dy_frac: f64, from: &BpfPoi
     }
     let rising = points[i + 1].value >= points[i].value;
     let delta = (dy_frac * 16.0) as f32;
+    // **it bends from where its shape has it**, an equal-power fade from its
+    // own bow, and not from a straight line it would jump to first
+    let (a, b) = (points[i].value, points[i + 1].value);
+    let bent = clausters_core::math::envshape::bend_like(from.shape, from.curve, a, b);
     let p = &mut points[i];
     p.shape = SHAPE_CURVE;
-    p.curve = (from.curve + if rising { -delta } else { delta }).clamp(-CURVE_LIMIT, CURVE_LIMIT);
+    p.curve = (bent + if rising { -delta } else { delta }).clamp(-CURVE_LIMIT, CURVE_LIMIT);
 }
 
 /// The breakpoint list as the flat OSC argument tail of the edit-back event

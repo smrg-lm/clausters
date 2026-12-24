@@ -5,7 +5,7 @@
 //! held share, or where they differ how far it moves all of them
 //! (*Relative*, on by default), in one entry of the history; with the switch
 //! off it shows none and the value typed is set on each. Where the box is and how long, its two fades
-//! (times, written as the window's ruler counts), its level (dB), its pan, its
+//! (times, written as the window's ruler counts, and a shape each), its level (dB), its pan, its
 //! transposition (semitones), its mute, whether it keeps its pitch and its
 //! formants, and its color. The window tells which boxes the hand holds (`"marked"`, the
 //! roll's report), so the inspector follows a click, a marquee and a
@@ -17,7 +17,7 @@ use crate::fields;
 use clausters_document::NodeId;
 use clausters_document::multitrack::effects::ChainOwner;
 use clausters_document::multitrack::parameters::{Parameter, Values};
-use clausters_document::multitrack::{Fade, Region};
+use clausters_document::multitrack::{Edge, Fade, Region};
 use clausters_document::timebase::Second;
 
 /// The inspector of the boxes held, View > Inspector.
@@ -31,7 +31,9 @@ const RELATIVE: &str = "region:relative";
 const BY_CURVE: &str = ": curve";
 
 /// What the fields that are no number are called.
-const SWITCHES: [(Field, &str); 4] = [
+const SWITCHES: [(Field, &str); 6] = [
+    (Field::FadeInShape, "Fade in shape"),
+    (Field::FadeOutShape, "Fade out shape"),
     (Field::Mute, "Mute"),
     (Field::KeepPitch, "Keep the pitch"),
     (Field::Formants, "Keep the formants"),
@@ -116,6 +118,50 @@ const COLORS: [(&str, Option<&str>); 9] = [
     ("Purple", Some("#8a5ac8")),
     ("Pink", Some("#d05a9a")),
 ];
+
+/// **What a fade is called whose shape is none a hand chooses**: bent on the
+/// fade itself, or written by a script.
+const BENT: &str = "Bent";
+
+/// What the list of `field` offers, for one that is a list.
+fn options(field: Field) -> Option<Vec<&'static str>> {
+    match field {
+        Field::Color => Some(COLORS.iter().map(|(name, _)| *name).collect()),
+        Field::FadeInShape | Field::FadeOutShape => Some(shape_names()),
+        _ => None,
+    }
+}
+
+/// The shapes a list offers a fade.
+pub(super) fn shape_names() -> Vec<&'static str> {
+    let shapes = projection::FADE_SHAPES.iter().map(|(_, label, _)| *label);
+    shapes.chain([BENT]).collect()
+}
+
+/// Where a fade's shape is in its list: the last, [`BENT`], for one that is
+/// not a hand's to choose.
+pub(super) fn shape_index(shape: i32) -> usize {
+    let shapes = &projection::FADE_SHAPES;
+    let found = shapes.iter().position(|(.., s)| *s == shape);
+    found.unwrap_or(shapes.len())
+}
+
+/// **The shape and the curvature the place `index` of the list gives an
+/// edge**: [`BENT`] takes the curve nearest to the shape it has, to be bent
+/// from there on the fade.
+pub(super) fn shape_at(index: f64, edge: &Edge, rise: bool) -> (i32, f64) {
+    use clausters_core::math::envshape::{SHAPE_CURVE, bend_like};
+    let index = index.round().max(0.0) as usize;
+    if let Some((.., shape)) = projection::FADE_SHAPES.get(index) {
+        return (*shape, 0.0);
+    }
+    if shape_index(edge.shape) == index {
+        return (edge.shape, edge.curve);
+    }
+    let (from, to) = if rise { (0.0, 1.0) } else { (1.0, 0.0) };
+    let curve = bend_like(edge.shape, edge.curve as f32, from, to);
+    (SHAPE_CURVE, f64::from(curve))
+}
 
 /// **Every widget of the inspector, by name**, for the holder to number
 /// with the dialogs'.
@@ -212,6 +258,8 @@ impl MultitrackEditor {
                     Field::Pan => region.pan,
                     Field::FadeIn => edges().0.length,
                     Field::FadeOut => edges().1.length,
+                    Field::FadeInShape => shape_index(edges().0.shape) as f64,
+                    Field::FadeOutShape => shape_index(edges().1.shape) as f64,
                     Field::Pitch => region.pitch,
                     Field::Mute => on(region.muted),
                     Field::KeepPitch => on(region.keep_pitch),
@@ -221,6 +269,19 @@ impl MultitrackEditor {
                 Some((*id, number))
             })
             .collect()
+    }
+
+    /// **The shape the fades in (`rise`) or out of the boxes held share**, as
+    /// an `envshape` number: `None` where they differ or none is held.
+    pub(super) fn held_fade_shape(&self, rise: bool) -> Option<i32> {
+        let multitrack = self.multitrack();
+        let mut shapes = self.held.iter().filter_map(|id| {
+            let (_, lane, region) = multitrack.locate(*id)?;
+            let (fade_in, fade_out) = lane.edges(region, &multitrack.defaults);
+            Some(if rise { fade_in.shape } else { fade_out.shape })
+        });
+        let first = shapes.next()?;
+        shapes.all(|s| s == first).then_some(first)
     }
 
     /// **What `field` is over the boxes held**, for one that is a number.
@@ -354,7 +415,7 @@ impl MultitrackEditor {
                     props.insert("enabled".into(), json!(false));
                 }
             }
-            if field == Field::Color
+            if options(field).is_some()
                 && let Some(shows) = props.remove("value")
             {
                 props.insert("index".into(), shows);
@@ -417,12 +478,10 @@ impl MultitrackEditor {
                 numbers.push(fields::widget(*id, number, props, ruler));
                 continue;
             }
-            if widget.contains_key("index") {
+            let field = Field::ALL.iter().find(|(_, n)| field == Some(*n));
+            if let Some(offered) = field.and_then(|(field, _)| options(*field)) {
                 widget.insert("type".into(), json!("choice"));
-                widget.insert(
-                    "options".into(),
-                    json!(COLORS.iter().map(|(n, _)| *n).collect::<Vec<_>>()),
-                );
+                widget.insert("options".into(), json!(offered));
             } else {
                 widget.insert("type".into(), json!("toggle"));
             }
@@ -479,6 +538,9 @@ impl MultitrackEditor {
             Panel::beside(ARRANGE_PANEL, "Arrange", Edge::Right, width)
                 .showing(self.arrange_contents()),
             crate::ruler::list::panel(&self.dialogs.ids, Some(ruler), self.markers_panel),
+            Panel::band(CROSSFADE_PANEL, "Crossfade")
+                .fixed()
+                .showing(self.crossfade_contents()),
             Panel::band(MIXER_PANEL, "Mixer").showing(mixer),
             Panel::band(ROUTING_PANEL, "Routing").showing(routing),
             Panel::band(LINKS_PANEL, "Links").showing(links),
@@ -633,6 +695,16 @@ impl MultitrackEditor {
                 Field::FadeOut => {
                     let edge = edges().1;
                     slot.fade_out = Some(Fade::of(fade).shaped(edge.shape, edge.curve));
+                }
+                Field::FadeInShape => {
+                    let edge = edges().0;
+                    let (shape, curve) = shape_at(to, &edge, true);
+                    slot.fade_in = Some(edge.shaped(&slot.fade_in, shape, curve));
+                }
+                Field::FadeOutShape => {
+                    let edge = edges().1;
+                    let (shape, curve) = shape_at(to, &edge, false);
+                    slot.fade_out = Some(edge.shaped(&slot.fade_out, shape, curve));
                 }
                 Field::KeepPitch => slot.keep_pitch = to != 0.0,
                 Field::Formants => slot.formants = to != 0.0,

@@ -276,6 +276,7 @@ quoted title lands here, on the link to the entry.
 - [A slider's handle is held where it was taken (2026-12-23)](decisions/gui.md#a-sliders-handle-is-held-where-it-was-taken-2026-12-23)
 - [A clock is a field over a mark of the ruler's axis (2026-12-23)](decisions/gui.md#a-clock-is-a-field-over-a-mark-of-the-rulers-axis-2026-12-23)
 - [The markers' list is a table that shows its ruler's (2026-12-23)](decisions/gui.md#the-markers-list-is-a-table-that-shows-its-rulers-2026-12-23)
+- [A crossfade is edited on the boxes themselves, in a panel (2026-12-23)](decisions/gui.md#a-crossfade-is-edited-on-the-boxes-themselves-in-a-panel-2026-12-23)
 
 ## [The document and the applications](decisions/apps.md)
 

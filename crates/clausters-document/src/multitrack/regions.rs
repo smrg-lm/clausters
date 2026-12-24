@@ -32,7 +32,7 @@ use super::edit::MultitrackIntent;
 use super::effects::ChainOwner;
 use super::lock::{self, Held};
 use super::parameters::{Parameter, Values};
-use super::{Content, Lock, Matrix, Multitrack, Region, Timebase};
+use super::{Content, Fade, Lock, Matrix, Multitrack, Region, Timebase};
 use crate::timebase::Second;
 use crate::{NodeId, SourceId, SourceRef};
 
@@ -417,6 +417,89 @@ pub fn mute(multitrack: &Multitrack, ids: &[NodeId], muted: Option<bool>) -> Edi
             .all(|r| r.muted)
     });
     Ok(each(multitrack, &all, |r| r.muted = muted))
+}
+
+/// **The fade in (`rise`) or the fade out of each region given its shape**,
+/// each group whole: an `envshape` number, and the curvature the bent shape
+/// reads. The length stays, and with it whether it is a crossfade's; a region
+/// on the multitrack's default takes a fade of its own.
+pub fn shape_fade(
+    multitrack: &Multitrack,
+    ids: &[NodeId],
+    rise: bool,
+    shape: i32,
+    curve: f64,
+) -> Edits {
+    if ids.is_empty() {
+        return Err("no region is given".into());
+    }
+    let mut out = Vec::new();
+    for id in grouped(multitrack, ids) {
+        let Some((_, lane, held)) = multitrack.locate(id) else {
+            continue;
+        };
+        let (fade_in, fade_out) = lane.edges(held, &multitrack.defaults);
+        let shaped = |own: &Option<Fade>, edge: &super::Edge| Some(edge.shaped(own, shape, curve));
+        let (own_in, own_out) = (held.fade_in.clone(), held.fade_out.clone());
+        let (edge, fades) = if rise {
+            (fade_in, (shaped(&own_in, &fade_in), own_out))
+        } else {
+            (fade_out, (own_in, shaped(&own_out, &fade_out)))
+        };
+        // an edge that sounds so already is left as the region states it
+        if edge.shape != shape || (edge.curve - curve).abs() > 1e-9 {
+            out.push(MultitrackIntent::FadeRegion {
+                region: id,
+                fade_in: fades.0,
+                fade_out: fades.1,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// **Two regions of one take lane that cross**: one fades out while the other
+/// fades in, over `[start, end)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Crossing {
+    /// The region that ends in it.
+    pub out: NodeId,
+    /// The region that begins in it.
+    pub into: NodeId,
+    pub start: Second,
+    pub end: Second,
+}
+
+/// **The crossing the regions `ids` name**: the one between two of them, or
+/// the one at the end of the first that has a neighbour over it, or else at
+/// its start. A region inside another crosses it nowhere, as the automatic
+/// crossfade has it ([`TakeLane::crossfaded`](super::TakeLane::crossfaded)),
+/// and so does a muted one.
+pub fn crossing(multitrack: &Multitrack, ids: &[NodeId]) -> Option<Crossing> {
+    let mut found: Vec<Crossing> = Vec::new();
+    for id in ids {
+        let Some((_, lane, held)) = multitrack.locate(*id) else {
+            continue;
+        };
+        let across = |out: &Region, into: &Region| {
+            (!out.muted
+                && !into.muted
+                && out.position < into.position
+                && into.position < out.end()
+                && out.end() < into.end())
+            .then(|| Crossing {
+                out: out.id,
+                into: into.id,
+                start: into.position,
+                end: out.end(),
+            })
+        };
+        let others = || lane.regions.iter().filter(|r| r.id != *id);
+        found.extend(others().filter_map(|r| across(held, r)));
+        found.extend(others().filter_map(|r| across(r, held)));
+    }
+    let both = |c: &&Crossing| ids.contains(&c.out) && ids.contains(&c.into);
+    found.iter().find(both).or(found.first()).copied()
 }
 
 /// **The regions locked** as `lock` says, each group whole: [`Lock::OPEN`]

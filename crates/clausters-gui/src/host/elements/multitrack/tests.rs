@@ -5128,6 +5128,80 @@ fn a_context_menu_holds_its_item_and_offers_its_kinds_menu() {
     assert_eq!(last(&menu).as_deref(), Some("compact_tracks"));
 }
 
+/// Box `a` (0 to 500) under a fade in of 100 and a fade out of 200.
+fn faded() -> Multitrack {
+    let mut mt = multitrack();
+    let layers = serde_json::json!(["fade:a", "a", "fade", 0, 1]);
+    assert!(mt.set("layers", &layers));
+    let points = serde_json::json!([
+        "fade:a", 0, 0, 4, 0, "fade:a", 100, 1, 1, 0, "fade:a", 300, 1, 4, 0, "fade:a", 500, 0, 1,
+        0
+    ]);
+    assert!(mt.set("points", &points));
+    mt
+}
+
+/// **Over a fade of a box, what is that fade's comes first**, by the side of
+/// the box the pointer is over; over the rest of it only the box's menu.
+#[test]
+fn a_menu_over_a_fade_offers_the_fade_first() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = faded();
+    for (prop, verb) in [
+        ("box_menu", "nudge_later"),
+        ("fade_in_menu", "fade_in_linear"),
+        ("fade_out_menu", "fade_out_linear"),
+    ] {
+        mt.set(prop, &serde_json::json!([{"label": prop, "verb": verb}]));
+    }
+    let inp = input(&m, rect, 1000.0);
+    let mut fades = |t: f64| -> Vec<String> {
+        let menu = mt.context_held(xy(&mt, &m, rect, t, 1000.0, 0), &inp);
+        let verbs = menu.iter().filter_map(|e| e.verb.clone());
+        verbs.filter(|v| v.starts_with("fade")).collect()
+    };
+    assert_eq!(fades(50.0), ["fade_in_linear"]);
+    assert_eq!(fades(400.0), ["fade_out_linear"]);
+    assert!(fades(200.0).is_empty());
+}
+
+/// **A fixed view holds no box**: a press on one, on a header or on the bare
+/// stack takes nothing and says nothing, and it opens no menu; a fade over a
+/// box is edited as anywhere.
+#[test]
+fn a_fixed_view_edits_the_fades_and_nothing_else() {
+    let m = Metrics::default();
+    let rect = Rect::new(0.0, 0.0, 600.0, 400.0);
+    let mut mt = faded();
+    assert!(mt.set("fixed", &Value::from(1)));
+    let inp = input(&m, rect, 1000.0);
+    let on_box = xy(&mt, &m, rect, 750.0, 1000.0, 1);
+    let was = mt.clips.clone();
+    assert!(matches!(mt.press(on_box, &inp), Claim::Take(_)));
+    assert!(mt.grab.is_none() && mt.selected.is_empty());
+    mt.drag((on_box.0 + 60.0, on_box.1), &inp);
+    let told = mt.release((on_box.0 + 60.0, on_box.1), true, &inp);
+    assert!(told.into_messages().is_empty());
+    assert_eq!(format!("{:?}", mt.clips), format!("{was:?}"));
+    assert!(mt.context_menu(on_box, &inp).is_none());
+    assert!(!mt.accepts_focus());
+
+    // the corner of the fade in, pulled
+    let (over, _) = mt.curve_place("fade:a", &inp).expect("its fade");
+    let x = f64::from(over.x) + 100.0 / 500.0 * f64::from(over.w);
+    let corner = (x, f64::from(over.y) + 1.0);
+    assert!(matches!(mt.press(corner, &inp), Claim::Take(_)));
+    mt.drag((corner.0 + 30.0, corner.1), &inp);
+    let told = mt.release((corner.0 + 30.0, corner.1), true, &inp);
+    let told = told.into_messages();
+    assert!(
+        told.iter()
+            .any(|m| m.first() == Some(&OscType::String("points".into()))),
+        "{told:?}"
+    );
+}
+
 /// **Inside the time range, the range's menu**: over a box or the slack
 /// between, what the owner offers over a range (`area_menu`), with nothing
 /// held or let go; outside it, the box's. Over a dial of a header, its

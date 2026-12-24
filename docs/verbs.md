@@ -172,6 +172,16 @@ The verdict is one of three:
 | `multitrack` | `split_grid` | `MultitrackEditor.split_grid` | `MultitrackEditor.splitGrid` | **api** |
 | `multitrack` | `split_transients` | `MultitrackEditor.split_transients` | `MultitrackEditor.splitTransients` | **api**: read off the takes' peaks |
 | `multitrack` | `strip_silence` | `MultitrackEditor.strip_silence` | `MultitrackEditor.stripSilence` | **api**: `strip_silence(threshold, shortest, pad)`; in the window, a form asks them |
+| `multitrack` | `fade_in_equal_power` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("in", "wel")`; on the structure, `Region.fade_in` |
+| `multitrack` | `fade_in_linear` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("in", "lin")` |
+| `multitrack` | `fade_in_s_curve` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("in", "sin")` |
+| `multitrack` | `fade_in_squared` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("in", "sqr")` |
+| `multitrack` | `fade_in_cubed` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("in", "cub")` |
+| `multitrack` | `fade_out_equal_power` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("out", "wel")`; on the structure, `Region.fade_out` |
+| `multitrack` | `fade_out_linear` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("out", "lin")` |
+| `multitrack` | `fade_out_s_curve` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("out", "sin")` |
+| `multitrack` | `fade_out_squared` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("out", "sqr")` |
+| `multitrack` | `fade_out_cubed` | `MultitrackEditor.fade_shape` | `MultitrackEditor.fadeShape` | **api**: `fade_shape("out", "cub")` |
 | `multitrack` | `reverse` | `MultitrackEditor.reverse` | `MultitrackEditor.reverse` | **api**: on the structure, `Region.reverse` reads it |
 | `multitrack` | `keep_pitch` | `MultitrackEditor.keep_pitch` | `MultitrackEditor.keepPitch` | **api**: on the structure, `Region.keep_pitch` reads it |
 | `multitrack` | `keep_formants` | `MultitrackEditor.keep_formants` | `MultitrackEditor.keepFormants` | **api**: on the structure, `Region.formants` reads it |
@@ -207,6 +217,7 @@ The verdict is one of three:
 | `multitrack` | `toggle_panel:effects` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("effects")`, the effects' panel; a chain is edited by `insert_effect`, `remove_effect`, `move_effect`, `bypass_effect`, `set_effect`, `copy_effects` and shown by `show_effects` (on the web `insertEffect` ...), a plugin's own editor opened by `open_effect_editor` (`openEffectEditor`), the panel's buttons' verbs, and is each holder's `effects` (`Track`, `Region`, `Multitrack.master`) |
 | `multitrack` | `toggle_panel:arrange` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("arrange")`, the panel of the sections; its buttons are `copy_section`, `delete_section`, `set_chain`, `flatten_chain`, `take_snapshot`, `recall_snapshot`, `remove_snapshot`, `play_lane`, `promote`, `explode_lanes` and `crop_to_comp` |
 | `multitrack` | `toggle_panel:markers` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("markers")`, the list of the time ruler's markers; what it edits is `Multitrack.markers` |
+| `multitrack` | `toggle_panel:crossfade` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("crossfade")`, the two boxes that cross at the one held; what it edits is their fades (`MultitrackEditor.fade_shape`, `Region.fade_in`, `Region.fade_out`) |
 | `multitrack` | `toggle_panel:mixer` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("mixer")`, the mixer; what its strips edit is each `Track` (`level`, `pan`, `muted`, `soloed`, `solo_safe`, `feed`, `output`, `sends`) and `Multitrack.master` (`level`, `pan`) |
 | `multitrack` | `toggle_panel:routing` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("routing")`, the routing grid, in the band with the mixer; a cell is a track's `output` or a send |
 | `multitrack` | `toggle_panel:links` | `HostedEditor.toggle_panel` | `HostedEditor.togglePanel` | **api** — `toggle_panel("links")`, the links, in the band with the mixer; made and changed by `make_link`, `set_link`, `remove_link`, `make_vca` and `quick_link` |

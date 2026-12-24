@@ -33,6 +33,9 @@ impl MultitrackEditor {
                 VIEW_WAVE_VERB => Some(self.samples_view == WAVE),
                 VIEW_SPECTROGRAM_VERB => Some(self.samples_view == SPECTROGRAM),
                 _ if crate::panels::entry_of(verb).is_some() => crate::panels::checked(self, verb),
+                _ if let Some((rise, shape)) = projection::fade_shape_of(verb) => {
+                    Some(self.held_fade_shape(rise) == Some(shape))
+                }
                 mixer_panel::SOLO_EXCLUSIVE_VERB => Some(self.solo_exclusive),
                 links_panel::QUICK_LINK_VERB => Some(self.quick.is_some()),
                 _ => policy::chosen(&self.policies(), verb)

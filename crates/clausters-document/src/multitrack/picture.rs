@@ -510,13 +510,14 @@ fn read_fades(
                 was: &crate::multitrack::Edge,
                 own: &Option<Fade>| {
         let length = length.max(0.0);
-        let same = (length - was.length).abs() < 1e-6
-            && shape == was.shape
-            && (curve - was.curve).abs() < 1e-6;
-        if same {
-            own.clone()
-        } else {
-            Some(Fade::of(Second(length)).shaped(shape, curve))
+        let as_long = (length - was.length).abs() < 1e-6;
+        let as_shaped = shape == was.shape && (curve - was.curve).abs() < 1e-6;
+        match own {
+            _ if as_long && as_shaped => own.clone(),
+            // **a side only bent keeps the length it has**, and with it
+            // whether that length is the overlap's
+            Some(fade) if as_long => Some(fade.clone().shaped(shape, curve)),
+            _ => Some(Fade::of(Second(length)).shaped(shape, curve)),
         }
     };
     let (was_in, was_out) = lane.edges(held, &multitrack.defaults);

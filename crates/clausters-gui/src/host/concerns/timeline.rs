@@ -1089,6 +1089,18 @@ impl Host {
                 self.set_follow(m.id, mode);
             }
         }
+        // **And the window a def states is the def's**, over what the axis was
+        // showing: the one channel a def has to put a view somewhere
+        for m in members.iter().filter(|m| redefined == Some(m.root)) {
+            let stated = |key: &str| {
+                let props = &self.registry.get(m.id)?.props;
+                props.get(key).and_then(Value::as_f64)
+            };
+            let (start, len) = (stated("view_start"), stated("view_len"));
+            if start.is_some() || len.is_some() {
+                self.set_timeline_view(m.id, start, len);
+            }
+        }
         self.prune_timeline_groups();
     }
 
@@ -1541,6 +1553,29 @@ mod tests {
         );
         assert_eq!(chrome_of(&host, 11).playhead_loop(), None);
         assert_eq!(chrome_of(&host, 11).head_at(9.0), Some(9.0));
+    }
+
+    /// **The window a def states is where its axis opens**, on an axis of its
+    /// own or one it shares, and one that states none leaves the reader's.
+    #[test]
+    fn a_def_puts_its_axis_where_it_says() {
+        let mut host = Host::new();
+        let define = |host: &mut Host, window: &str| {
+            let def = format!(
+                r#"{{"type":"window","children":[
+                    {{"id":10,"type":"multitrack","link":10,"sample_rate":48000,
+                      {window} "tracks":["one","",100,1],
+                      "clips":["a","one",0,9000,0,"",0]}}]}}"#
+            );
+            host.handle_packet(def_msg(1, &def), from());
+            let nav = host.timeline_nav(10).expect("an axis").0;
+            (nav.start, nav.len)
+        };
+        let stated = r#""view_start":2000,"view_len":3000,"#;
+        assert_eq!(define(&mut host, stated), (2000.0, 3000.0));
+        host.set_timeline_view(10, Some(100.0), Some(500.0));
+        assert_eq!(define(&mut host, ""), (100.0, 500.0));
+        assert_eq!(define(&mut host, stated), (2000.0, 3000.0));
     }
 
     #[test]

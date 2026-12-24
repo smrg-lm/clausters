@@ -112,6 +112,11 @@ says what a box dropped over another does to it (layer, replace, crossfade), and
 with <b>Edit &gt; Automation follows edits</b> a box moved takes its track's
 curves along.
 
+<b>Drop a box over the end of another on its track</b> and they crossfade.
+<b>View &gt; Crossfade</b> shows the two large, each with its fade: drag a corner
+for the length, a slope to bend it, or choose a shape in the lists, there or with
+the secondary button over a fade. The <b>crossfade</b> button does it from here.
+
 <b>Double click the box on the keys track</b> to open its <b>roll</b>. That box
 holds notes -- an <code>EventSequence</code> -- and the roll opens over the very
 same sequence, in the multitrack's undo order: drag a note there and the box
@@ -180,6 +185,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
       <div id="stage"></div>
       <button id="area" disabled>area</button>
       <button id="regions" disabled>regions</button>
+      <button id="crossfade" disabled>crossfade</button>
       <button id="roll" disabled>roll</button>
       <pre id="log"></pre>
     </main>
@@ -297,7 +303,7 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         noise.activeTakeLane.regions.add(6.0, TAKE_DUR, window(4), { name: "pink" });
         tone.activeTakeLane.regions.add(2.0, TAKE_DUR, window(2), { name: "glide" });
         tone.activeTakeLane.regions.add(8.0, TAKE_DUR, window(5), { name: "comp" });
-        tone.activeTakeLane.regions.add(10.0, TAKE_DUR, window(6), { name: "loud" });
+        const loudBox = tone.activeTakeLane.regions.add(10.0, TAKE_DUR, window(6), { name: "loud" });
         const sawBox = bass.activeTakeLane.regions.add(4.0, TAKE_DUR, window(3), { name: "saw" });
         // **A box's own level, pan and color**: the level before the track's
         // fader, so the two multiply, and drawn as the top of the box's fade
@@ -406,6 +412,19 @@ moves its first note an octave up: Ctrl+Z in either window takes it back.</div>
         $("regions").onclick = async () => {
           await editor.reverse({ regions: [sawBox] });
           await editor.repeat(2, { linked: true, regions: [sawBox] });
+        };
+
+        // ---- a crossfade, from the page ----
+        // The loud box nudged half a second into the one before it, which
+        // crossfades them, and the panel that shows the two where they cross.
+        // The shape of each fade is the box's: the loud one comes in along an
+        // S-curve, and keeps it when a hand moves the box further in.
+        $("crossfade").disabled = false;
+        $("crossfade").onclick = async () => {
+          await editor.nudge(-0.5, { regions: [loudBox] });
+          await editor.fadeShape("in", "sin", 0, { regions: [loudBox] });
+          await editor.select([loudBox]);
+          await editor.showPanel("crossfade");
         };
 
         // ---- the box's roll, from the page ----

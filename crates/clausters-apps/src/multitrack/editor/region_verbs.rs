@@ -46,6 +46,16 @@ pub const VERBS: &[&str] = &[
     "split_grid",
     "split_transients",
     "strip_silence",
+    "fade_in_equal_power",
+    "fade_in_linear",
+    "fade_in_s_curve",
+    "fade_in_squared",
+    "fade_in_cubed",
+    "fade_out_equal_power",
+    "fade_out_linear",
+    "fade_out_s_curve",
+    "fade_out_squared",
+    "fade_out_cubed",
     "reverse",
     "keep_pitch",
     "keep_formants",
@@ -74,15 +84,16 @@ pub const VERBS: &[&str] = &[
 pub const NO_GRID: &str = "this multitrack has no grid to quantize to";
 
 /// Whether `tag` is a verb over regions: one of [`VERBS`]; a script's
-/// `nudge`, `slip` and `align`, which name their distance or edge, and
+/// `nudge`, `slip` and `align`, which name their distance or edge,
 /// `stretch` and `transpose`, which name their factor and their semitones
-/// (a hand stretches by an edge and transposes in the inspector); or
+/// (a hand stretches by an edge and transposes in the inspector), and
+/// `fade_shape`, which names its fade, a shape and a curvature; or
 /// `quantize`, the host's verb (Q) its multitrack hands to its owner.
 pub fn is_verb(tag: &str) -> bool {
     VERBS.contains(&tag)
         || matches!(
             tag,
-            "nudge" | "slip" | "align" | "stretch" | "transpose" | "quantize"
+            "nudge" | "slip" | "align" | "stretch" | "transpose" | "fade_shape" | "quantize"
         )
         || real_time_stretch_of(tag).is_some()
 }
@@ -144,9 +155,16 @@ pub struct Args {
     /// The source a replacement reads.
     #[serde(default)]
     pub source: Option<u64>,
-    /// An align's edge, `"start"`, `"end"` or `"snap"`, for the `align` verb.
+    /// An align's edge, `"start"`, `"end"` or `"snap"`, for the `align` verb;
+    /// a fade's, `"in"` or `"out"`, for `fade_shape`.
     #[serde(default)]
     pub edge: Option<String>,
+    /// A fade's shape, by the name an envelope's segment has.
+    #[serde(default)]
+    pub shape: Option<String>,
+    /// A fade's curvature, which its `"curve"` shape reads.
+    #[serde(default)]
+    pub curve: Option<f64>,
     /// A stretch's factor: how many times as long.
     #[serde(default)]
     pub factor: Option<f64>,
@@ -404,6 +422,27 @@ impl MultitrackEditor {
                 }
                 (regions::reverse(m, ids)?, "reverse")
             }
+            "fade_shape" => {
+                use clausters_core::math::envshape::{SHAPE_HOLD, SHAPE_STEP, shape_name};
+                let rise = match args.edge.as_deref() {
+                    Some("in") => true,
+                    Some("out") => false,
+                    _ => return Err("a fade's shape names its fade, in or out".into()),
+                };
+                let named = args.shape.as_deref().ok_or("a fade's shape is named")?;
+                let shape = (SHAPE_STEP..=SHAPE_HOLD)
+                    .find(|n| shape_name(*n) == named)
+                    .ok_or_else(|| format!("no shape is called {named:?}"))?;
+                let curve = args.curve.unwrap_or(0.0);
+                (
+                    regions::shape_fade(m, ids, rise, shape, curve)?,
+                    "shape the fade",
+                )
+            }
+            _ if let Some((rise, shape)) = clausters_editing::multitrack::fade_shape_of(tag) => (
+                regions::shape_fade(m, ids, rise, shape, 0.0)?,
+                "shape the fade",
+            ),
             "stretch" | "transpose" | "keep_pitch" | "keep_formants"
                 if ids.iter().any(|id| self.is_notes(*id)) =>
             {

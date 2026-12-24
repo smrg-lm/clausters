@@ -490,6 +490,11 @@ pub fn item_menus(app: App) -> Map<String, Value> {
     of_box.push(sep());
     of_box.extend(region_menu(app));
     out.insert("box_menu".into(), verbs::titled(Value::Array(of_box)));
+    // over a fade of a box, that fade's shapes before what is its box's
+    for (prop, title, side) in FADES {
+        let shapes = vec![sub(title, fade_shapes(app, side))];
+        out.insert(prop.into(), verbs::titled(Value::Array(shapes)));
+    }
     let mut of_track = vec![entry(app, "paste"), entry(app, "delete"), sep()];
     of_track.extend(track_menu(app));
     out.insert("track_menu".into(), verbs::titled(Value::Array(of_track)));
@@ -506,6 +511,21 @@ pub fn item_menus(app: App) -> Map<String, Value> {
         verbs::titled(Value::Array(area_verbs(app))),
     );
     out
+}
+
+/// **The two fades of a box**, by the prop their menu is, what it is called
+/// and what the verbs of its shapes begin with.
+const FADES: [(&str, &str, &str); 2] = [
+    ("fade_in_menu", "Fade in", "fade_in"),
+    ("fade_out_menu", "Fade out", "fade_out"),
+];
+
+/// The shapes a fade is given, by the verbs that begin with `side`.
+fn fade_shapes(app: App, side: &str) -> Vec<Value> {
+    clausters_editing::multitrack::FADE_SHAPES
+        .iter()
+        .map(|(name, ..)| entry(app, &format!("{side}_{name}")))
+        .collect()
 }
 
 /// **The multitrack's Region menu**: the verbs over the boxes held, in
@@ -543,6 +563,9 @@ fn region_menu(app: App) -> Vec<Value> {
         "split_transients",
         "strip_silence",
     ]));
+    menu.push(sep());
+    menu.extend(FADES.map(|(_, title, side)| sub(title, fade_shapes(app, side))));
+    menu.push(entry(app, "toggle_panel:crossfade"));
     menu.push(sep());
     menu.push(entry(app, "reverse"));
     menu.extend(entries(&["keep_pitch", "keep_formants"]));
@@ -847,6 +870,7 @@ fn entries(app: App, files: bool, saves: bool) -> Value {
             entry(app, "toggle_panel:effects"),
             entry(app, "toggle_panel:arrange"),
             entry(app, "toggle_panel:markers"),
+            entry(app, "toggle_panel:crossfade"),
             entry(app, "toggle_panel:mixer"),
             entry(app, "toggle_panel:routing"),
             entry(app, "toggle_panel:links"),

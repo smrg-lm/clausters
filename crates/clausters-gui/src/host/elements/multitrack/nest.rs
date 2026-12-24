@@ -47,8 +47,12 @@ impl Multitrack {
 
     /// **Each track's number**, by its place among the tracks of its kind in
     /// the stack's order, folded away or not: `t` a track, `g` a group, `f`
-    /// a folder.
+    /// a folder. The rows of a [`fixed`](super::Multitrack::fixed) view are
+    /// not the stack's and have none.
     pub(super) fn numbers(&self) -> Vec<String> {
+        if self.fixed {
+            return vec![String::new(); self.tracks.len()];
+        }
         let (mut t, mut g, mut f) = (0, 0, 0);
         self.tracks
             .iter()

@@ -513,6 +513,16 @@ class MultitrackEditor(Marking, HostedEditor):
         Pitch."""
         return self._region_verb("transpose", regions, semitones=float(semitones))
 
+    def fade_shape(self, side: str, shape: str, curve: float = 0.0, *,
+                   regions=None) -> bool:
+        """**Give the regions' fades a shape**: their fade ``"in"`` or
+        ``"out"``, which keeps its length. ``shape`` is an envelope
+        segment's, by name (``"wel"`` is equal power, ``"lin"``, ``"sin"``,
+        ``"sqr"``, ``"cub"``), and ``curve`` the curvature a ``"curve"`` one
+        has. The window's ``fade_in_*`` and ``fade_out_*``."""
+        return self._region_verb("fade_shape", regions, edge=side, shape=shape,
+                                 curve=float(curve))
+
     def keep_pitch(self, on: "bool | None" = None, *, regions=None) -> bool:
         """**Keep the regions at their pitch** when their speed changes, or
         read them as a tape again (``on=False``); with no ``on``, on unless

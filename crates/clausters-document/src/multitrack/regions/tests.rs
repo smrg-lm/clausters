@@ -515,3 +515,60 @@ fn a_timebase_is_set_and_time_is_none() {
     let time = run(&beats, timebase(&beats, &ids(&[10]), Some(Timebase::Time)));
     assert_eq!(get(&time, 10).timebase, None);
 }
+
+/// **A fade is given its shape and keeps its length**: one on the default
+/// takes a fade of its own, and one the crossfade wrote stays the crossfade's,
+/// so its length goes on following the overlap with the shape chosen.
+#[test]
+fn a_fade_takes_a_shape_and_keeps_its_length() {
+    use clausters_core::math::envshape::{SHAPE_LINEAR, SHAPE_SINE};
+    let mut m = holding();
+    let base = m.defaults.fade.clone().expect("a default fade");
+    m = run(&m, shape_fade(&m, &ids(&[10]), true, SHAPE_LINEAR, 0.0));
+    let held = get(&m, 10);
+    let fade = held.fade_in.expect("a fade of its own");
+    assert_eq!((fade.length, fade.shape), (base.length, SHAPE_LINEAR));
+    assert_eq!(held.fade_out, None, "the other edge is left as it was");
+    // the shape it has already changes nothing
+    let again = shape_fade(&m, &ids(&[10]), true, SHAPE_LINEAR, 0.0).expect("done");
+    assert!(again.is_empty(), "{again:?}");
+
+    let crossed = Fade {
+        crossfade: true,
+        ..Fade::of(Second(1.0))
+    };
+    m.tracks[0].take_lanes[0].regions = vec![region(10, 0.0, 4.0), region(11, 3.0, 4.0)];
+    m.tracks[0].take_lanes[0].regions[1].fade_in = Some(crossed);
+    m = run(&m, shape_fade(&m, &ids(&[11]), true, SHAPE_SINE, 0.0));
+    m.tracks[0].take_lanes[0].regions[1].position = Second(2.0);
+    let lane = &m.tracks[0].take_lanes[0];
+    let (fade_in, _) = lane.crossfaded(&lane.regions[1], &m.defaults, &|_| true);
+    let fade_in = fade_in.expect("a crossfade");
+    assert_eq!((fade_in.length, fade_in.shape), (Second(2.0), SHAPE_SINE));
+    assert!(shape_fade(&m, &[], true, SHAPE_SINE, 0.0).is_err());
+}
+
+/// **The crossing of a region is the one at its end, then the one at its
+/// start**, and with two regions named the one between them; a region apart,
+/// inside another or muted has none.
+#[test]
+fn a_crossing_is_found_from_its_regions() {
+    let mut m = holding();
+    m.tracks[0].take_lanes[0].regions = vec![
+        region(10, 0.0, 4.0),
+        region(11, 3.0, 4.0),
+        region(12, 6.5, 4.0),
+        region(13, 7.5, 1.0),
+    ];
+    let of = |m: &Multitrack, list: &[u64]| {
+        crossing(m, &ids(list)).map(|c| (c.out.0, c.into.0, c.start.get(), c.end.get()))
+    };
+    assert_eq!(of(&m, &[10]), Some((10, 11, 3.0, 4.0)));
+    assert_eq!(of(&m, &[11]), Some((11, 12, 6.5, 7.0)), "at its end first");
+    assert_eq!(of(&m, &[11, 10]), Some((10, 11, 3.0, 4.0)), "between them");
+    assert_eq!(of(&m, &[12]), Some((11, 12, 6.5, 7.0)), "at its start");
+    assert_eq!(of(&m, &[13]), None, "inside another");
+    assert_eq!(of(&m, &[20]), None, "alone on its lane");
+    m.tracks[0].take_lanes[0].regions[0].muted = true;
+    assert_eq!(of(&m, &[10]), None, "muted");
+}

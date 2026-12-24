@@ -42,6 +42,31 @@ pub fn shape_name(shape: i32) -> &'static str {
     }
 }
 
+/// The steepest curvature [`bend_like`] answers: past it a segment is a step
+/// to the eye and to the ear.
+const STEEPEST: f32 = 32.0;
+
+/// **The curvature nearest to a shape**: the one at which the
+/// custom-curvature shape is where `shape` is half way from `a` to `b`. What a
+/// segment starts from when a hand bends it, so it does not jump first. The
+/// step and the hold have no such half way, and answer a straight line.
+pub fn bend_like(shape: i32, c: f32, a: f32, b: f32) -> f32 {
+    match shape {
+        SHAPE_CURVE => c,
+        SHAPE_STEP | SHAPE_HOLD | SHAPE_LINEAR | SHAPE_SINE => 0.0,
+        _ if a == b => 0.0,
+        _ => {
+            let half = (shape_value(shape, c, a, b, 0.5) - a) / (b - a);
+            // half way, a curvature of `c` is at 1 / (1 + e^(c/2))
+            if half > 0.0 && half < 1.0 {
+                (2.0 * (1.0 / half - 1.0).ln()).clamp(-STEEPEST, STEEPEST)
+            } else {
+                0.0
+            }
+        }
+    }
+}
+
 /// SuperCollider envelope shape number, `t` in `[0, 1)` the position within the
 /// segment, `a` the start level, `b` the target, `c` the curve value (only used
 /// by the custom-curvature shape). Returns the interpolated level.
@@ -230,6 +255,30 @@ mod tests {
         SHAPE_CUBED,
         SHAPE_HOLD,
     ];
+
+    /// A segment bent from a shape is half way where the shape was, rising
+    /// and falling, so a hand that bends it finds it where it stood.
+    #[test]
+    fn a_bend_starts_where_its_shape_is() {
+        for (a, b) in [(0.0, 1.0), (1.0, 0.0), (0.2, 0.7)] {
+            for shape in [
+                SHAPE_LINEAR,
+                SHAPE_SINE,
+                SHAPE_WELCH,
+                SHAPE_SQUARED,
+                SHAPE_CUBED,
+            ] {
+                let c = bend_like(shape, 0.0, a, b);
+                let (was, bent) = (
+                    shape_value(shape, 0.0, a, b, 0.5),
+                    shape_value(SHAPE_CURVE, c, a, b, 0.5),
+                );
+                assert!((was - bent).abs() < 1e-3, "{shape} {a}..{b}: {was} {bent}");
+            }
+        }
+        assert_eq!(bend_like(SHAPE_CURVE, 3.0, 0.0, 1.0), 3.0);
+        assert_eq!(bend_like(SHAPE_HOLD, 0.0, 0.0, 1.0), 0.0);
+    }
 
     #[test]
     fn endpoints_hold_for_every_shape() {

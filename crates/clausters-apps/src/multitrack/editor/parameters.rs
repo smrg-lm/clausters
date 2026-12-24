@@ -60,6 +60,10 @@ pub(super) enum Field {
     FadeIn,
     /// How long their fade out is, in seconds.
     FadeOut,
+    /// The shape of their fade in, by its place in the inspector's list.
+    FadeInShape,
+    /// The shape of their fade out.
+    FadeOutShape,
     /// What they are transposed by, in semitones.
     Pitch,
     /// Their mute.
@@ -75,13 +79,15 @@ pub(super) enum Field {
 impl Field {
     /// Every field, with what its widget is called under the inspector's
     /// prefix and its parameter among the window's.
-    pub(super) const ALL: [(Field, &'static str); 11] = [
+    pub(super) const ALL: [(Field, &'static str); 13] = [
         (Field::Position, "position"),
         (Field::Length, "length"),
         (Field::Level, "level"),
         (Field::Pan, "pan"),
         (Field::FadeIn, "fade_in"),
         (Field::FadeOut, "fade_out"),
+        (Field::FadeInShape, "fade_in_shape"),
+        (Field::FadeOutShape, "fade_out_shape"),
         (Field::Pitch, "pitch"),
         (Field::Mute, "mute"),
         (Field::KeepPitch, "keep_pitch"),
@@ -113,6 +119,7 @@ impl Field {
             Field::KeepPitch => "keep the pitch",
             Field::Formants => "keep the formants",
             Field::Color => "color the clips",
+            Field::FadeInShape | Field::FadeOutShape => "shape the fade",
             _ => "set the clips",
         }
     }

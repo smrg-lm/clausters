@@ -370,6 +370,8 @@ test("a verb over regions is the window's event with its numbers", async () => {
     assert.deepEqual(sent(), ["nudge", { at: 0.25 }]);
     await editor.repeat(3, { linked: true });
     assert.deepEqual(sent(), ["repeat", { times: 3, linked: true }]);
+    await editor.fadeShape("in", "curve", 2);
+    assert.deepEqual(sent(), ["fade_shape", { edge: "in", shape: "curve", curve: 2 }]);
     await editor.stripSilence(-40);
     assert.deepEqual(sent(), ["strip_silence", { threshold: -40, shortest: 0.1, pad: 0.01 }]);
     await editor.channels("swap");
