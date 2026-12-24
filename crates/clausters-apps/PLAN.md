@@ -4195,21 +4195,6 @@ reproduced by another from a fresh session; the scenes are those of the
   track says or refuses. Missing test: the row of a frozen track is drawn with
   its mark.
 
-- ⬜ **A strip's buttons open the effects' panel as it was left**
-  *(2026-12-24, exploring a track's instrument)*. Misleads, a little. The panel
-  of the effects scrolled down and closed, and then the button: the browser is
-  above what is seen, where the manual says that it opens "with the instruments
-  to choose from". A programming error, since `91865bc93`: the button chooses the
-  kind and the row and not the scroll (`src/multitrack/editor/mixer_panel.rs`).
-  Missing test: after the button the browser is in view.
-
-  The effects' button beside it has the other half: once an instrument was
-  chosen anywhere, "No effects" of a group or of the master opens the browser at
-  Instruments, with the last one chosen and Insert enabled, over a chain that
-  plays no notes. It sets neither the kind nor the scroll (`show_chain`,
-  `mixer_panel.rs:1227`). Missing test: after a track's instrument button, the
-  effects' button leaves the kind at Effects.
-
 - ⬜ **No curve over an instrument's control** *(2026-12-24, exploring a track's
   instrument)*. A curve drives any control of an effect, the instrument is an
   effect in the document, and no menu offers its controls (`fx_ports`,
@@ -4231,15 +4216,6 @@ reproduced by another from a fresh session; the scenes are those of the
   ends at the cut. Missing test, once it is settled: what plays before and after
   a cut inside a note.
 
-- ⬜ **A bypass undone leaves its mark in the chain's row** *(2026-12-24,
-  exploring the mixer's strip whole)*. Misleads. Steps (scene
-  `multitrack_sounds`): "drive" in the master, Bypass, `Ctrl+Z`: the row keeps
-  the "-" with the box clear. A programming error: what says that the panel is
-  composed again (`effects_layout`,
-  `src/multitrack/editor/effects_panel.rs:251`) leaves the bypass out, and what
-  the hand's own path asks (`reshapes`, `src/effects.rs:730`) has it: two lists
-  of what makes a row. Missing test: an undo of a bypass corrects the row.
-
 - ⬜ **Showing a track's curves is an edit** *(2026-12-24, exploring the mixer's
   strip whole)*. Misleads. Steps: the `A` of a track with curves: the title gets
   its star, the undo walks through it, and the status line says "Automation off",
@@ -4251,15 +4227,6 @@ reproduced by another from a fresh session; the scenes are those of the
   lanes shown are the view's (`TrackView`, `src/multitrack/view.rs`). To settle:
   what the first `A` of a track with no curve records, since it makes one.
   Missing test: the `A` of a track with curves adds nothing to the history.
-
-- ⬜ **The effects' panel does not say what it moves, and cuts its values**
-  *(2026-12-24, exploring the mixer's strip whole)*. Cosmetic. A control dragged
-  leaves the status line as it was, since the control has neither a label nor a
-  tip (`Effects::sections`, `src/effects.rs:376`), where a strip's has one; and
-  "2792 Hz" is cut to "2792 ...", since the name and the value share what the
-  slider leaves whatever they hold. Programming errors. Missing tests: every
-  control of the panel has its name as its tip; the value's label is as wide as
-  the longest text of its control's range.
 
 - ⬜ **`Alt+R` closes the routing grid when it is behind the mixer**
   *(2026-12-24, exploring the mixer's strip whole)*. Steps: `Alt+M`, `Alt+R`, the

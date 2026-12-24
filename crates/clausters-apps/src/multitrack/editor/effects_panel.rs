@@ -255,10 +255,7 @@ impl MultitrackEditor {
         }
         let (owner, _, chain) = self.shown_chain();
         let owners: Vec<String> = self.chain_owners().into_iter().map(|(n, _)| n).collect();
-        let rows: Vec<(u64, &str, Option<&str>)> = chain
-            .iter()
-            .map(|e| (e.id, e.def.as_str(), e.name.as_deref()))
-            .collect();
+        let rows: Vec<_> = chain.iter().map(crate::effects::row_of).collect();
         Some(format!(
             "{owner:?} {owners:?} {rows:?} {:?}",
             self.fx_unplayed

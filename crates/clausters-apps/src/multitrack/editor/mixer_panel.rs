@@ -18,6 +18,7 @@ use super::tracks_panel::{
     HIDE_TRACKS_VERB, HOLD_TRACKS_VERB, MOVE_TRACKS_VERB, SHOW_EVERY_TRACK_VERB,
 };
 use super::*;
+use crate::effects::{EFFECTS, INSTRUMENTS};
 use clausters_core::graphs::mixer::{GAIN, MUTE, PAN, ports::strip_port};
 use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
@@ -1171,7 +1172,7 @@ impl MultitrackEditor {
         let buses = self.multitrack().buses.clone();
         if who == "m" {
             if part == "fx" {
-                return Some(self.show_chain(ChainOwner::Master, out));
+                return Some(self.show_chain(ChainOwner::Master, EFFECTS, out));
             }
             if part == "width" {
                 let channels = index?.min(WIDTHS.len() - 1) + 1;
@@ -1198,17 +1199,12 @@ impl MultitrackEditor {
         let bus_at =
             |index: usize| -> Option<NodeId> { buses.get(index.checked_sub(1)?).map(|b| b.id) };
         let edited = match part {
-            "fx" => return Some(self.show_chain(ChainOwner::Track(id), out)),
+            "fx" => return Some(self.show_chain(ChainOwner::Track(id), EFFECTS, out)),
             // the panel over the track, its instrument chosen and the
             // browser at what may take its place
             "instrument" => {
-                let shown = self.show_chain(ChainOwner::Track(id), out);
+                let shown = self.show_chain(ChainOwner::Track(id), INSTRUMENTS, out);
                 self.fx.selected = 0;
-                if self.fx.kind != crate::effects::INSTRUMENTS {
-                    self.fx.kind = crate::effects::INSTRUMENTS;
-                    self.fx.tag = 0;
-                    self.fx.chosen = None;
-                }
                 return Some(shown);
             }
             "input" => {
@@ -1262,19 +1258,28 @@ impl MultitrackEditor {
         Some(self.mixed(payloads, label, out))
     }
 
-    /// **The effects' panel over `owner`'s chain**, shown.
+    /// **The effects' panel over `owner`'s chain**, shown from its top, its
+    /// browser at `kind`: what the button asked of is what is seen, however
+    /// the panel was left.
     fn show_chain(
         &mut self,
         owner: ChainOwner,
+        kind: usize,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
         self.chain_chosen(owner);
+        self.fx.browse(kind);
         if !self.effects_panel {
             self.effects_panel = true;
             out.catalog = true;
         }
         out.restructure = true;
-        (None, Vec::new())
+        let panel = crate::panels::id(&self.dialogs.ids, super::EFFECTS_PANEL);
+        let top = panel.map(|widget| Correction {
+            widget: i64::from(widget),
+            props: json!({"view_y": 0.0}),
+        });
+        (None, top.into_iter().collect())
     }
 
     /// **A track soloed or let go**, and with an exclusive solo every other

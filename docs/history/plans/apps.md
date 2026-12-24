@@ -8115,3 +8115,48 @@ spectrogram's settings or a roll's display were remade in each window.
   was told (`Put`), and a picture dropped for a whole one asked for after it
   says so (`untold`), so the next states the view again. Test:
   `a_step_back_to_a_crossing_puts_the_panel_s_view_on_it`.
+
+- ✅ **A strip's buttons open the effects' panel as it was left**
+  *(2026-12-24, exploring a track's instrument)*. Misleads, a little. The panel
+  of the effects scrolled down and closed, and then the button: the browser is
+  above what is seen, where the manual says that it opens "with the instruments
+  to choose from". A programming error, since `91865bc93`: the button chooses the
+  kind and the row and not the scroll (`src/multitrack/editor/mixer_panel.rs`).
+  Missing test: after the button the browser is in view.
+
+  The effects' button beside it has the other half: once an instrument was
+  chosen anywhere, "No effects" of a group or of the master opens the browser at
+  Instruments, with the last one chosen and Insert enabled, over a chain that
+  plays no notes. It sets neither the kind nor the scroll (`show_chain`,
+  `mixer_panel.rs:1227`). Missing test: after a track's instrument button, the
+  effects' button leaves the kind at Effects.
+  **Fixed 2026-12-24:** both buttons go by one rule: the panel is shown from its
+  top, with its browser at the effects or at the instruments (`show_chain`,
+  `Effects::browse`). Test: `a_track_s_instrument_is_chosen_in_its_strip_and_by_a_script`, in
+  `src/editing/multitrack_operations/tests.rs`.
+
+- ✅ **A bypass undone leaves its mark in the chain's row** *(2026-12-24,
+  exploring the mixer's strip whole)*. Misleads. Steps (scene
+  `multitrack_sounds`): "drive" in the master, Bypass, `Ctrl+Z`: the row keeps
+  the "-" with the box clear. A programming error: what says that the panel is
+  composed again (`effects_layout`,
+  `src/multitrack/editor/effects_panel.rs:251`) leaves the bypass out, and what
+  the hand's own path asks (`reshapes`, `src/effects.rs:730`) has it: two lists
+  of what makes a row. Missing test: an undo of a bypass corrects the row.
+  **Fixed 2026-12-24:** what makes a row of the chain is one list (`row_of`),
+  read by what the hand asks and by what says that the panel is composed again.
+  Test: the effects' panel's, where a bypass is undone, in
+  `src/editing/multitrack_operations/tests.rs`.
+
+- ✅ **The effects' panel does not say what it moves, and cuts its values**
+  *(2026-12-24, exploring the mixer's strip whole)*. Cosmetic. A control dragged
+  leaves the status line as it was, since the control has neither a label nor a
+  tip (`Effects::sections`, `src/effects.rs:376`), where a strip's has one; and
+  "2792 Hz" is cut to "2792 ...", since the name and the value share what the
+  slider leaves whatever they hold. Programming errors. Missing tests: every
+  control of the panel has its name as its tip; the value's label is as wide as
+  the longest text of its control's range.
+  **Fixed 2026-12-24:** each control has its name as its tip, which is also what
+  the status line calls it, and the value's text has the width of the longest
+  its control's range writes (`text_width`). Test:
+  `a_value_has_room_for_the_longest_of_its_range`.

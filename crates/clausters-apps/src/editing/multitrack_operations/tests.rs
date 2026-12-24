@@ -3809,6 +3809,10 @@ fn a_chain_is_edited_by_the_panel_and_by_a_script() {
     assert_eq!(chain(&f, ChainOwner::Track(track))[0].values["room"], 0.25);
     f.gesture(ids["fx:bypass"], 6, "1", json!([1]));
     assert!(chain(&f, ChainOwner::Track(track))[0].bypass);
+    // undone, the row of the chain loses its mark: the panel is made again
+    let undone = f.import(json!({"verb":"undo"}));
+    assert!(json!(undone.effects).to_string().contains("publish"));
+    f.gesture(ids["fx:bypass"], 6, "1", json!([1]));
 
     f.gesture(39, 7, "copy_effects", json!([{"into": "master"}]));
     let master = chain(&f, ChainOwner::Master);
@@ -3873,7 +3877,22 @@ fn a_track_s_instrument_is_chosen_in_its_strip_and_by_a_script() {
         json!([{"owner": {"track": track.0}, "def": "verb"}]),
     );
 
-    // the strip's button, and the panel's control over what it chose
+    // the strip's button, and the panel's control over what it chose: its
+    // browser at the instruments, from the panel's top
+    let top = json!({"widget": ids["panel:effects"], "props": {"view_y": 0.0}}).to_string();
+    let index = |f: &Fixture, id: &str| {
+        let window = f.editor().clone().window(40, 41);
+        find(&window, &|n| n["id"] == ids[id]).expect("shown")["index"].clone()
+    };
+    let pressed = f.gesture(ids["mx:0:fx"], 6, "click", json!([]));
+    assert!(json!(pressed.effects).to_string().contains(&top));
+    assert_eq!(index(&f, "fx:kind"), crate::effects::EFFECTS);
+    let pressed = f.gesture(ids["mx:0:instrument"], 7, "click", json!([]));
+    assert!(json!(pressed.effects).to_string().contains(&top));
+    assert_eq!(index(&f, "fx:kind"), crate::effects::INSTRUMENTS);
+    // and the effects' button leaves the instruments for the effects
+    f.gesture(ids["mx:0:fx"], 7, "click", json!([]));
+    assert_eq!(index(&f, "fx:kind"), crate::effects::EFFECTS);
     f.gesture(ids["mx:0:instrument"], 7, "click", json!([]));
     f.gesture(ids["fx:ctl:0"], 8, "0.25", json!([0.25]));
     assert_eq!(held(&f).unwrap().values["room"], 0.25);

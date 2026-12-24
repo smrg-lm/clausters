@@ -56,6 +56,9 @@ pub const KINDS: [(&str, Option<&str>); 5] = [
     ("All kinds", None),
 ];
 
+/// The kind of [`KINDS`] an effect is chosen among, the one shown at first.
+pub const EFFECTS: usize = 0;
+
 /// The kind of [`KINDS`] an instrument is chosen among.
 pub const INSTRUMENTS: usize = 1;
 
@@ -95,6 +98,28 @@ fn control_name(n: usize) -> String {
 fn text_name(n: usize) -> String {
     format!("fx:val:{n}")
 }
+
+/// How wide a character of a value is given, in logical pixels.
+const CHARACTER: f64 = 8.0;
+
+/// **How wide the text of `control`'s value is given**: what the longest of its
+/// range takes, so none is cut and the slider does not move as it changes.
+fn text_width(control: &Control) -> f64 {
+    let (min, max, _) = control.range();
+    let within = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0].map(|at| min + (max - min) * at);
+    let longest = within
+        .iter()
+        .map(|value| node_editor::text(control, *value))
+        .chain(control.labels.iter().cloned())
+        .chain([DRIVEN.to_string()])
+        .map(|text| text.chars().count())
+        .max()
+        .unwrap_or(0);
+    CHARACTER * longest as f64 + CHARACTER
+}
+
+/// What a control a curve drives says in place of its value.
+const DRIVEN: &str = "Curve";
 
 /// How wide the panel stands.
 pub const WIDTH: f64 = 300.0;
@@ -193,7 +218,7 @@ fn drawn(control: &Control, value: f64, view: &View) -> (Value, String) {
         if widget["type"] == "slider" {
             widget["readout"] = json!(true);
         }
-        text = "Curve".to_string();
+        text = DRIVEN.to_string();
     }
     (widget, text)
 }
@@ -307,6 +332,16 @@ impl Effects {
         Effect {
             plugin: self.reference_of(def),
             ..Effect::new(INSTRUMENT, def)
+        }
+    }
+
+    /// **The browser at kind `kind`** of [`KINDS`], as it is where it shows
+    /// that one already.
+    pub fn browse(&mut self, kind: usize) {
+        if self.kind != kind {
+            self.kind = kind;
+            self.tag = 0;
+            self.chosen = None;
         }
     }
 
@@ -456,6 +491,8 @@ impl Effects {
                 let value = value_of(effect, control);
                 let (mut widget, text) = drawn(control, value, &view(effect.id, &control.name));
                 widget["id"] = json!(id(&control_name(n)));
+                // its name whole, and what the status line says it moved by
+                widget["tip"] = json!(control.label());
                 // as tall as its control: a row that said no height would
                 // leave the panel with none, and nothing to scroll
                 controls.push(
@@ -463,7 +500,7 @@ impl Effects {
                         {"type": "label", "text": control.label(), "weight": 1},
                         widget,
                         {"type": "label", "id": id(&text_name(n)),
-                         "text": text, "weight": 1},
+                         "text": text, "w": text_width(control)},
                     ]}),
                 );
             }
@@ -728,14 +765,28 @@ pub fn moved(chain: &[Effect], from: usize, to: usize) -> Vec<Effect> {
 /// a slider drawn again under the hand that drags it is let go of.
 #[must_use]
 pub fn reshapes(before: &[Effect], after: &[Effect]) -> bool {
-    before.len() != after.len()
-        || before.iter().zip(after).any(|(a, b)| {
-            a.id != b.id
-                || a.def != b.def
-                || a.name != b.name
-                || a.bypass != b.bypass
-                || a.plugin != b.plugin
-        })
+    !before.iter().map(row_of).eq(after.iter().map(row_of))
+}
+
+/// **What makes `effect`'s row of the panel**, and what it is made of: a chain
+/// with one of these moved is a panel composed again, whoever moved it.
+#[must_use]
+pub fn row_of(
+    effect: &Effect,
+) -> (
+    u64,
+    &str,
+    Option<&str>,
+    bool,
+    Option<&plugin_catalog::PluginReference>,
+) {
+    (
+        effect.id,
+        &effect.def,
+        effect.name.as_deref(),
+        effect.bypass,
+        effect.plugin.as_ref(),
+    )
 }
 
 /// **`chain` with its effect `at` bypassed, or not.**
@@ -807,6 +858,22 @@ mod tests {
             catalog: catalog(),
             ..Effects::default()
         }
+    }
+
+    /// **A value has room for the longest its control writes**, and a control
+    /// is named by its tip.
+    #[test]
+    fn a_value_has_room_for_the_longest_of_its_range() {
+        let control: Control = serde_json::from_value(json!({
+            "name": "freq", "default": 440.0, "min": 20.0, "max": 20000.0, "warp": "exp", "unit": "Hz",
+        }))
+        .unwrap();
+        let room = text_width(&control);
+        for value in [20.0, 2792.0, 12345.0, 20000.0] {
+            let text = node_editor::text(&control, value);
+            assert!(CHARACTER * text.chars().count() as f64 <= room, "{text}");
+        }
+        assert!(room < WIDTH / 3.0, "{room}");
     }
 
     /// **The browser shows effects first, then by tag, family and name.**
