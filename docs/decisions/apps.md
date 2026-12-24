@@ -2925,6 +2925,36 @@ the master has no bus id to name. Turning a track's parent send off is a
 design of its own, written in the apps plan's "Future directions" ("A
 track's send to its parent, turned off").
 
+## A track's output is one choice, its parent among them (2026-12-24)
+
+**Context.** A track a group sums could stop feeding the group only by
+leaving it, and a track could not be heard by its sends alone. Editors
+answer it in one of two ways: a switch for the send to the parent beside the
+sends, or an output that lists every place a track may go. The document had
+the second already, with its parent as the value not said.
+
+**Decision.** `Track::output` is one of four (`routing::Output`): the
+**parent** (the group that sums it, else the master), the **master**, a
+**bus**, or **none**. There is no switch beside it, since "the parent, turned
+off" and "no output" would be two ways to write one state, and a switch off
+under an output that names a bus would say nothing.
+
+- **The parent is told as what it is.** The strip's choice lists it first,
+  by the group's name or as the master, and the master again only where it is
+  not the parent. What is stored is the relation, so a track dragged into a
+  group follows it.
+- **No press of the routing grid is refused any more.** The cell a track's
+  output lights, turned off, leaves it at none; its group's, turned on,
+  brings the parent back.
+- **A solo follows the signal**: a track with no output reaches what its
+  sends reach, and nothing else.
+- **It is written as it was**: the parent as nothing and a bus as its id, so
+  a file from before reads as it did; the two new ones are `"master"` and
+  `"none"`.
+
+This replaces what the decision above says of a track its group sums: it is
+sent to the master by its output, and stays in the group.
+
 ## A group is frozen by the tracks it holds (2026-12-12)
 
 **Context.** Freezing moved from a toggle on every header to a track's

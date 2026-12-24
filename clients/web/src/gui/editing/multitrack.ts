@@ -1121,10 +1121,12 @@ export class MultitrackEditor extends HostedEditor implements WindowOver {
     }
 
     /**
-     * **Where** `track`'s **output goes**: the bus `bus` (an id), or the master
-     * with `null`. One edit.
+     * **Where** `track`'s **output goes**: the bus `bus` (an id), its parent
+     * with `null` (the group that sums it, or the master), `"master"`, the
+     * master past its group, or `"none"`, nowhere, the track heard by its sends
+     * alone. One edit.
      */
-    setOutput(track: Track, bus: number | null): Promise<boolean> {
+    setOutput(track: Track, bus: number | "master" | "none" | null): Promise<boolean> {
         return this.mixerVerb("set_output", track, { bus });
     }
 

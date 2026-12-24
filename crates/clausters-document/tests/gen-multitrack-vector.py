@@ -117,8 +117,10 @@ def build() -> Multitrack:
     returned = multitrack.tracks[3]
     returned.feed = verb.id
     returned.solo_safe = True
+    returned.output = "master"
     returned.meter_tap = "pre_fader"
     guitars.sends = [Send(verb.id, tap="pre_fader", level=0.5)]
+    guitars.output = "none"
     multitrack.tracks[0].output = verb.id
     multitrack.master.level = 0.8
     # Groups: the guitars and the vocals linked in their mix, absolute; a

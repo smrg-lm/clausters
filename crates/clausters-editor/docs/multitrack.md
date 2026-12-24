@@ -427,7 +427,7 @@ pan or a send's level puts it back at its default: unity, or the centre.
   or *Post fader*. **Add a send...** opens a menu: a bus there is, or
   **New bus**: a bus, a track fed by it, and the send to it, in one step.
   A strip says what it reads (*In: regions*, or a bus's track *In:* its
-  bus) and where it goes (*Out: Master*, or a bus).
+  bus) and where it goes (*Out: Master*, its group, a bus or *Out: None*).
 - **Pan**, **M** (mute), **S** (solo) and **Safe** (a solo elsewhere never
   silences it), and the **fader** beside the **meter**. The fader goes from
   silence at its foot to 6 dB over unity, with its scale in decibels at its
@@ -444,8 +444,13 @@ pan or a send's level puts it back at its default: unity, or the centre.
   (what its fader is given, whatever the fader says) or *Pre effects*
   (what its regions or its bus give it). It changes what is read, never
   what is heard, and is saved with the multitrack.
-- **Output**, at its foot: the master, or a bus. The master sums every
-  output that goes nowhere else, through its own effects, pan and fader.
+- **Output**, at its foot: where the track goes after its fader. The first
+  entry is its **parent**, the group that sums it or, outside one, the
+  master, and a track moved into a group or out of it follows. *Out: Master*
+  sends a track of a group past the group's sum and leaves it in the group; a
+  bus sends it there; and *Out: None* sends it nowhere, so it is heard by its
+  sends alone, or not at all. The master sums every output that reaches it,
+  through its own effects, pan and fader.
 - **The master's width**, the choice under its effects: *Mono*, *Stereo*,
   *3.0*, *Quad*, *5.0*, *5.1*, *7 channels* or *7.1*. Every track's output
   is mixed into it (a stereo track into 5.1 by its pan, a 5.1 track into
@@ -495,7 +500,9 @@ own mute is kept under a solo.
 own, chosen as it is shown: a row per track against a column per destination, the master and
 each bus, each named over its column; a cell is lit where the track
 reaches that destination, by its output or a send. Turning a bus's cell on adds a
-send after the fader; turning it off takes the send away.
+send after the fader; turning it off takes the send away. Turning off the
+cell its output lights, the master's or its group's, leaves the output at
+*None* and the sends as they are, and turning it on brings the output back.
 
 **Links.** A link is tracks that share what is done to one of them; it
 carries no signal, which is a bus track's. **Track → Link the held tracks**
@@ -535,8 +542,8 @@ long as it is on, sharing everything, and is never saved.
 **bus track**, where the tracks that reach the bus are summed and processed.
 
 **Groups and folders.** A **group** holds tracks and sums them: a bus of its
-own feeds it, the tracks it holds that name no output of their own are heard
-through it, and it is a bus track with its strip, its effects and its fader.
+own feeds it, the tracks it holds are heard through it unless their output says
+otherwise, and it is a bus track with its strip, its effects and its fader.
 A **folder** is a group that does not sum: it only holds its tracks, has no
 strip in the mixer, and its header has no dials, meter or automation. Both
 show, hide, mute, solo and select what they hold together, and a group or a
@@ -564,9 +571,10 @@ track's own toggles as they were.
 and **Convert to Group** in its menu, or **Track → Convert between group and
 folder**. Converted to a folder, it only holds its tracks again, and its bus
 goes when nothing else uses it. A track that names an output keeps it, in a
-group or a folder, and sends to other buses as any track does; a track a
-group sums is sent to the master by taking it out of the group, and the
-mixer's routing says so rather than taking the press.
+group or a folder, and sends to other buses as any track does. A track stops
+feeding the group and stays in it with its **output**: *Out: Master* past the
+group, or *Out: None* to be heard by its sends alone, and a group inside a
+group does the same with its own.
 
 **The nesting band** down the left of the headers says what holds each
 track. Every track has a thin column with its number, by its place among

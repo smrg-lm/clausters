@@ -943,7 +943,7 @@ fn source_track(id: u64, channels: usize, long: f64) -> Track {
 #[test]
 fn sends_outputs_a_group_and_a_solo_are_heard() {
     use clausters_document::multitrack::nodes::EffectDef;
-    use clausters_document::multitrack::{Bus, Effect, Feed, Send, Tap};
+    use clausters_document::multitrack::{Bus, Effect, Feed, Output, Send, Tap};
 
     let (mut s, long) = routed_session(2, 1, 0.5);
     let sources = HashMap::from([(
@@ -1022,7 +1022,7 @@ fn sends_outputs_a_group_and_a_solo_are_heard() {
     // **its output to the group**: not on the master but through the group
     multitrack.tracks[0].level = 1.0;
     multitrack.tracks[0].sends.clear();
-    multitrack.tracks[0].output = Some(NodeId(50));
+    multitrack.tracks[0].output = Output::Bus(NodeId(50));
     sync(&mut s, &multitrack, &mut playback);
     let through = level(&mut s);
     assert!(
@@ -1033,6 +1033,20 @@ fn sends_outputs_a_group_and_a_solo_are_heard() {
     sync(&mut s, &multitrack, &mut playback);
     assert!(level(&mut s).abs() < 1e-4, "the group muted silences it");
     multitrack.tracks[1].muted = false;
+
+    // **no output**: silent, and with a send heard by the send alone
+    multitrack.tracks[0].output = Output::Off;
+    sync(&mut s, &multitrack, &mut playback);
+    assert!(level(&mut s).abs() < 1e-4, "nowhere to go");
+    multitrack.tracks[0].sends = vec![Send {
+        level: 0.5,
+        ..Send::new(1, NodeId(50))
+    }];
+    sync(&mut s, &multitrack, &mut playback);
+    let sent = level(&mut s);
+    assert!((sent - centre * 0.5).abs() < 0.01, "its send alone: {sent}");
+    multitrack.tracks[0].sends.clear();
+    multitrack.tracks[0].output = Output::Bus(NodeId(50));
 
     // **a solo keeps its path**: a lone track goes, the group stays
     multitrack.tracks.push(source_track(70, 1, long));

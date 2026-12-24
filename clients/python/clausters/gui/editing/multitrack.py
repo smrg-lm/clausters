@@ -907,10 +907,13 @@ class MultitrackEditor(Marking, HostedEditor):
         """**A new bus** of the session, ``channels`` wide: one edit."""
         return self._mixer_verb("add_bus", channels=int(channels), name=name)
 
-    def set_output(self, track, bus: "int | None") -> bool:
-        """**Where** ``track``'s **output goes**: the bus ``bus`` (an id), or
-        the master with ``None``. One edit."""
-        return self._mixer_verb("set_output", track, bus=None if bus is None else int(bus))
+    def set_output(self, track, bus: "int | str | None") -> bool:
+        """**Where** ``track``'s **output goes**: the bus ``bus`` (an id), its
+        parent with ``None`` (the group that sums it, or the master),
+        ``"master"``, the master past its group, or ``"none"``, nowhere, the
+        track heard by its sends alone. One edit."""
+        return self._mixer_verb("set_output", track,
+                                bus=bus if bus is None or isinstance(bus, str) else int(bus))
 
     def set_input(self, track, bus: "int | None") -> bool:
         """**What** ``track`` **is fed by**: the bus ``bus``, which makes it

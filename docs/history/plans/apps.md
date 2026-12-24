@@ -3615,6 +3615,25 @@ spectrogram's settings or a roll's display were remade in each window.
   triplets. What it turned up is the manual's: a line all at one velocity is
   written with no dynamic and comes back an `mf`, which it did not say.
 
+- ✅ **A track's send to its parent, turned off** *(the user, 2026-12-12,
+  landing `X70`)*. The field's editors give a track two independent ways
+  out: its send to its parent (the group that holds it, or the master) and
+  its sends to other tracks' buses; a track in a group can stop feeding the
+  group and still be heard elsewhere. Here a track's `output: None` is its
+  parent, and the master has no bus to name, so a track a group sums is
+  sent to the master only by leaving the group (the routing refuses the
+  rest, `X71`). What it has to settle: a switch on the track (its parent
+  send on or off) against an output that may name the master; how the
+  mixer's strip and the routing grid show it; what a nested group's own
+  parent send does to the submix.
+  **Done 2026-12-24:** the second, with no switch: a track's output is its
+  parent (the group that sums it, else the master), the master by name, a bus
+  or none (`routing::Output`), and its sends are its own whatever it says. The
+  strip's choice lists the parent first by what it is, the routing grid refuses
+  no press, and a group inside a group sends its submix by the same choice. A
+  solo and a plan follow it. `docs/decisions/apps.md`, "A track's output is one
+  choice, its parent among them".
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

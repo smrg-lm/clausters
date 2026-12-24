@@ -1663,11 +1663,8 @@ impl Instance {
                     // what its VCAs scale it by, beside its fader
                     (mixer::VCA, track.vca),
                     // **its way into the master**, shut while its output goes
-                    // to a bus
-                    (
-                        mixer::SEND_GAIN,
-                        if track.output.is_some() { 0.0 } else { 1.0 },
-                    ),
+                    // to a bus or nowhere
+                    (mixer::SEND_GAIN, if track.to_master { 1.0 } else { 0.0 }),
                 ],
                 &strip_curves(&track.curves),
             );

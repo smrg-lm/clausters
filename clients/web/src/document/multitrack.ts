@@ -1759,16 +1759,18 @@ export class Track extends Held {
     }
 
     /**
-     * **The bus its output goes to**, by id; `undefined` is the master, unless
-     * a folder that routes its children holds it.
+     * **Where its output goes**: a bus, by id; `undefined`, its parent (the
+     * group that sums it, or the master); `"master"`, the master past the
+     * group; or `"none"`, nowhere, the track heard by its sends alone.
      */
-    get output(): number | undefined {
+    get output(): number | "master" | "none" | undefined {
         const output = this.found(true).output;
+        if (output === "master" || output === "none") return output;
         return output === undefined || output === null ? undefined : num(output);
     }
 
-    set output(bus: number | undefined) {
-        this.#set("output", bus === undefined ? undefined : Number(bus), "set a track's output");
+    set output(to: number | "master" | "none" | undefined) {
+        this.#set("output", to === undefined || typeof to === "string" ? to : Number(to), "set a track's output");
     }
 
     /** **Its sends**, each its signal at one tap carried to a bus. One edit. */

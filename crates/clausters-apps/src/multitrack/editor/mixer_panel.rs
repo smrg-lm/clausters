@@ -19,7 +19,7 @@ use clausters_document::NodeId;
 use clausters_document::multitrack::parameters::Parameter;
 use clausters_document::multitrack::picture;
 use clausters_document::multitrack::routing::{self, mint_send};
-use clausters_document::multitrack::{Bus, ChainOwner, Feed, Send, Tap, Track};
+use clausters_document::multitrack::{Bus, ChainOwner, Feed, Output, Send, Tap, Track};
 
 /// The mixer, View > Mixer.
 pub const MIXER_PANEL: &str = "mixer";
@@ -211,10 +211,11 @@ struct Args {
     /// The track, by id.
     #[serde(default)]
     track: Option<u64>,
-    /// A bus, by id: an output's or an input's; `null` is the master, or
-    /// the track's regions.
+    /// Where an output goes: a bus by id, `"master"`, `"none"`, or `null`,
+    /// its parent; or the bus an input reads, `null` being the track's
+    /// regions.
     #[serde(default)]
-    bus: Option<u64>,
+    bus: Output,
     /// The bus a send writes.
     #[serde(default)]
     to: Option<u64>,
@@ -300,6 +301,40 @@ fn bus_label(buses: &[Bus], at: usize) -> String {
 
 fn bus_labels(buses: &[Bus]) -> Vec<String> {
     (0..buses.len()).map(|i| bus_label(buses, i)).collect()
+}
+
+/// **What a track's output may be**, in the order its choice lists them, each
+/// with its name: its parent, said by what that is (its group, or the
+/// master), the master when that is not its parent, each bus it is not fed
+/// by, and none.
+fn outputs(multitrack: &Multitrack, track: &Track) -> Vec<(String, Output)> {
+    let parent = routing::parent_of(multitrack, track);
+    let buses = &multitrack.buses;
+    let summed = parent
+        .bus()
+        .and_then(|bus| buses.iter().position(|b| b.id == bus));
+    let mut out = vec![(
+        summed.map_or_else(|| "Master".to_string(), |at| bus_label(buses, at)),
+        Output::Parent,
+    )];
+    if summed.is_some() {
+        out.push(("Master".to_string(), Output::Master));
+    }
+    out.extend(
+        buses
+            .iter()
+            .enumerate()
+            .filter(|(at, bus)| Some(*at) != summed && track.feed.bus() != Some(bus.id))
+            .map(|(at, bus)| (bus_label(buses, at), Output::Bus(bus.id))),
+    );
+    out.push(("None".to_string(), Output::Off));
+    out
+}
+
+/// Which of `outputs` a track that names `named`, heard at `heard`, is at.
+fn output_at(outputs: &[(String, Output)], named: Output, heard: Output) -> usize {
+    let at = |output: Output| outputs.iter().position(|(_, o)| *o == output);
+    at(named).or_else(|| at(heard)).unwrap_or(0)
 }
 
 /// A fader's or a knob's range, as the strip's table states it.
@@ -565,12 +600,10 @@ impl MultitrackEditor {
             ));
         }
         // each strip
-        // **what a strip's input and output are**, said on each choice: a
-        // bus's track reads its bus where a track reads its regions
+        // **what a strip's input is**, said on its choice: a bus's track reads
+        // its bus where a track reads its regions
         let mut inputs = vec!["In: regions".to_string()];
         inputs.extend(labels.iter().map(|l| format!("In: {l}")));
-        let mut outputs = vec!["Out: Master".to_string()];
-        outputs.extend(labels.iter().map(|l| format!("Out: {l}")));
         // **a send is added from a menu**: a new bus, or one there is; the
         // button's caption is what it does, never one of its entries
         let mut adds = vec![json!({"label": "New bus", "verb": NEW_BUS_VERB})];
@@ -582,14 +615,17 @@ impl MultitrackEditor {
         );
         let bus_index = |id: NodeId| buses.iter().position(|b| b.id == id);
         let vcas = self.vca_tracks();
-        // **where each track's output goes**, as it is heard: the bus it
-        // names, else its group's, else the master ([`routing::output_of`])
-        let reaches: std::collections::HashMap<NodeId, Option<NodeId>> = {
+        // **where each track's output goes**, as it is heard, and what it may
+        // be ([`outputs`])
+        let reaches: std::collections::HashMap<NodeId, (Output, Vec<(String, Output)>)> = {
             let multitrack = self.multitrack();
             multitrack
                 .tracks
                 .iter()
-                .map(|t| (t.id, routing::output_of(&multitrack, t)))
+                .map(|t| {
+                    let heard = routing::output_of(&multitrack, t);
+                    (t.id, (heard, outputs(&multitrack, t)))
+                })
                 .collect()
         };
         for (n, (_, track)) in self.mixer_page().into_iter().enumerate() {
@@ -709,12 +745,16 @@ impl MultitrackEditor {
                 ]),
             ));
             out.extend(SWITCHES.iter().map(|switch| switched(&track, switch)));
-            let goes = reaches.get(&track.id).copied().flatten();
-            let output = goes.and_then(bus_index).map_or(0, |i| i + 1);
+            let (goes, choices) = &reaches[&track.id];
+            let options: Vec<String> = choices.iter().map(|(l, _)| format!("Out: {l}")).collect();
             out.push((
                 at("output"),
                 "choice",
-                props(&[("options", json!(outputs)), ("index", json!(output))]),
+                props(&[
+                    ("options", json!(options)),
+                    ("index", json!(output_at(choices, track.output, *goes))),
+                    ("tip", json!("Output")),
+                ]),
             ));
             // the routing grid's row: the master, then each bus
             if self.routing_panel {
@@ -731,7 +771,7 @@ impl MultitrackEditor {
                     } else {
                         labels[c - 1].as_str()
                     };
-                    let by_output = goes == dest;
+                    let by_output = *goes == dest.map_or(Output::Master, Output::Bus);
                     let by_send = dest.is_some_and(|bus| track.sends.iter().any(|s| s.to == bus));
                     let how = match (by_output, by_send) {
                         (true, _) => "Out",
@@ -1070,12 +1110,7 @@ impl MultitrackEditor {
                     .map(|p| (vec![p], "set a track's input"))
             }
             "output" => {
-                let output = bus_at(index?);
-                if output.is_none()
-                    && let Some(why) = self.summed_by_group(id)
-                {
-                    return Some((Some(why), self.mixer_corrections()));
-                }
+                let output = outputs(&self.multitrack(), &track).get(index?)?.1;
                 self.tracks_with(id, |t| t.output = output)
                     .map(|p| (vec![p], "set a track's output"))
             }
@@ -1187,34 +1222,11 @@ impl MultitrackEditor {
         }
     }
 
-    /// **Why `id`'s output cannot be the master**: a track a group sums
-    /// that names no output goes to the group's bus, so naming none is the
-    /// group and the master is reached by taking it out of the group.
-    /// `None` where naming no output is the master.
-    fn summed_by_group(&self, id: NodeId) -> Option<String> {
-        let multitrack = self.multitrack();
-        let mut track = multitrack.track(id)?.clone();
-        track.output = None;
-        routing::output_of(&multitrack, &track).map(|_| {
-            "the track's group sums it: take it out of the group to send it to the master".into()
-        })
-    }
-
-    /// **Whether `id` reaches `bus` by its group alone**: it names no
-    /// output and sends nothing there, and its group sums into `bus`.
-    fn reached_by_group(&self, id: NodeId, bus: NodeId) -> bool {
-        let multitrack = self.multitrack();
-        multitrack.track(id).is_some_and(|t| {
-            t.output.is_none()
-                && !t.sends.iter().any(|s| s.to == bus)
-                && routing::output_of(&multitrack, t) == Some(bus)
-        })
-    }
-
     /// **A cell of the routing grid**: `dest` (`None`, the master) reached
-    /// by the track or not. The master is reached by the track's output;
-    /// a bus by its output or a send, and reaching one adds a send after
-    /// the fader.
+    /// by the track or not. Its output is turned to the master or to the group
+    /// that sums it; any other bus is reached by a send after the fader. A
+    /// cell turned off takes its sends there away, and its output where that
+    /// is what reaches it: the track is then heard by its sends alone.
     fn routed(
         &mut self,
         id: NodeId,
@@ -1222,40 +1234,35 @@ impl MultitrackEditor {
         on: bool,
         out: &mut Outcome,
     ) -> (Option<String>, Vec<Correction>) {
-        let edit = match (dest, on) {
-            (None, true) => {
-                if let Some(why) = self.summed_by_group(id) {
-                    return (Some(why), self.mixer_corrections());
-                }
-                self.tracks_with(id, |t| t.output = None)
-            }
-            (None, false) => {
-                return (
-                    Some("a track's output goes somewhere: route it to a bus".into()),
-                    self.mixer_corrections(),
-                );
-            }
-            (Some(bus), true) => self.tracks_with(id, |t| {
-                if t.output != Some(bus) && !t.sends.iter().any(|s| s.to == bus) {
+        let dest = dest.map_or(Output::Master, Output::Bus);
+        let Some((goes, parent)) = ({
+            let multitrack = self.multitrack();
+            multitrack.track(id).map(|t| {
+                (
+                    routing::output_of(&multitrack, t),
+                    routing::parent_of(&multitrack, t),
+                )
+            })
+        }) else {
+            return (Some("no such track".into()), Vec::new());
+        };
+        let edit = self.tracks_with(id, |t| match (on, dest) {
+            (true, _) if goes == dest => {}
+            (true, _) if dest == parent => t.output = Output::Parent,
+            (true, Output::Bus(bus)) => {
+                if !t.sends.iter().any(|s| s.to == bus) {
                     let send = Send::new(mint_send(&t.sends), bus);
                     t.sends.push(send);
                 }
-            }),
-            // the group's bus a track reaches by naming no output is left
-            // by leaving the group, not by a cell
-            (Some(bus), false) if self.reached_by_group(id, bus) => {
-                return (
-                    Some("the track's group sums it: take it out of the group".into()),
-                    self.mixer_corrections(),
-                );
             }
-            (Some(bus), false) => self.tracks_with(id, |t| {
-                t.sends.retain(|s| s.to != bus);
-                if t.output == Some(bus) {
-                    t.output = None;
+            (true, _) => t.output = dest,
+            (false, _) => {
+                t.sends.retain(|s| Some(s.to) != dest.bus());
+                if goes == dest {
+                    t.output = Output::Off;
                 }
-            }),
-        };
+            }
+        });
         match edit {
             Some(payload) => self.mixed(vec![payload], "route a track", out),
             None => (None, Vec::new()),
@@ -1533,7 +1540,7 @@ impl MultitrackEditor {
             if let Some(bus) = bus {
                 let used = tracks.iter().any(|t| {
                     t.feed.bus() == Some(bus)
-                        || t.output == Some(bus)
+                        || t.output == Output::Bus(bus)
                         || t.sends.iter().any(|s| s.to == bus)
                 });
                 if !used {
@@ -1657,11 +1664,11 @@ impl MultitrackEditor {
         let Some(track) = self.multitrack().track(id).cloned() else {
             return (Some("no such track".into()), Vec::new());
         };
-        let known = |bus: Option<u64>| -> Result<Option<NodeId>, String> {
+        let known = |bus: Option<NodeId>| -> Result<Option<NodeId>, String> {
             match bus {
                 None => Ok(None),
-                Some(b) if self.multitrack().bus(NodeId(b)).is_some() => Ok(Some(NodeId(b))),
-                Some(b) => Err(format!("no bus {b}")),
+                Some(b) if self.multitrack().bus(b).is_some() => Ok(Some(b)),
+                Some(b) => Err(format!("no bus {}", b.0)),
             }
         };
         let send_at = |send: Option<u64>| -> Result<u64, String> {
@@ -1672,23 +1679,20 @@ impl MultitrackEditor {
             }
         };
         let edited: Result<(Option<Value>, &str), String> = match tag {
-            "set_output" => match known(args.bus) {
-                Ok(None) if let Some(why) = self.summed_by_group(id) => Err(why),
-                known => known.map(|bus| {
-                    (
-                        self.tracks_with(id, |t| t.output = bus),
-                        "set a track's output",
-                    )
-                }),
-            },
-            "set_input" => known(args.bus).map(|bus| {
+            "set_output" => known(args.bus.bus()).map(|_| {
+                (
+                    self.tracks_with(id, |t| t.output = args.bus),
+                    "set a track's output",
+                )
+            }),
+            "set_input" => known(args.bus.bus()).map(|bus| {
                 let feed = bus.map_or(Feed::Regions, Feed::Bus);
                 (
                     self.tracks_with(id, |t| t.feed = feed),
                     "set a track's input",
                 )
             }),
-            "add_send" => match known(args.to) {
+            "add_send" => match known(args.to.map(NodeId)) {
                 Ok(Some(to)) => {
                     let mut send = Send::new(mint_send(&track.sends), to);
                     if let Some(tap) = args.tap {
@@ -1707,7 +1711,7 @@ impl MultitrackEditor {
                 Err(why) => Err(why),
             },
             "set_send" => send_at(args.send).and_then(|s| {
-                let to = known(args.to)?;
+                let to = known(args.to.map(NodeId))?;
                 Ok((
                     self.tracks_with(id, |t| {
                         let Some(send) = t.sends.iter_mut().find(|x| x.id == s) else {
@@ -1819,7 +1823,8 @@ impl MultitrackEditor {
 }
 
 /// **`folder` made to sum**: a bus named for it, `bus`, feeds it, and the
-/// tracks it holds that name no output go to it ([`routing::output_of`]).
+/// tracks it holds whose output is their parent go to it
+/// ([`routing::output_of`]).
 fn sum_on(tracks: &mut [Track], buses: &mut Vec<Bus>, folder: NodeId, bus: NodeId) {
     let Some(held) = tracks.iter_mut().find(|t| t.id == folder) else {
         return;

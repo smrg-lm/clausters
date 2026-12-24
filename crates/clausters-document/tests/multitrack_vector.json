@@ -235,6 +235,7 @@
    ],
    "id": 30,
    "name": "guitars",
+   "output": "none",
    "sends": [
     {
      "id": 1,
@@ -365,6 +366,7 @@
    "id": 36,
    "meter_tap": "pre_fader",
    "name": "verb",
+   "output": "master",
    "solo_safe": true,
    "take_lanes": [
     {
@@ -382,5 +384,5 @@
    ]
   }
  ],
- "version": 20
+ "version": 22
 }

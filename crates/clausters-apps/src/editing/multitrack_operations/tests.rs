@@ -4365,18 +4365,17 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     let soloed: Vec<bool> = tracks(&f).iter().map(|t| t.soloed).collect();
     assert_eq!(soloed, [false, true, false]);
 
-    // the routing grid: the master let go of is refused, a bus reached adds
-    // a send, and the output to the bus
-    let refused = f.gesture(ids["mx:r0:0"], 11, "0", json!([0]));
-    assert!(
-        json!(refused.effects)
-            .to_string()
-            .contains("goes somewhere")
-    );
+    // the routing grid: the master let go of leaves the track's output
+    // nowhere and its sends as they are, and a script sends it to the bus
+    use clausters_document::multitrack::Output;
+    f.gesture(ids["mx:r0:0"], 11, "0", json!([0]));
+    assert_eq!(tracks(&f)[0].output, Output::Off);
     f.gesture(39, 12, "set_output", json!([{"track": a.0, "bus": bus.0}]));
-    assert_eq!(tracks(&f)[0].output, Some(bus));
+    assert_eq!(tracks(&f)[0].output, Output::Bus(bus));
     f.gesture(ids["mx:r0:0"], 13, "1", json!([1]));
-    assert_eq!(tracks(&f)[0].output, None, "back to the master");
+    assert_eq!(tracks(&f)[0].output, Output::Parent, "back to the master");
+    let refused = f.gesture(39, 13, "set_output", json!([{"track": a.0, "bus": 999}]));
+    assert!(json!(refused.effects).to_string().contains("no bus 999"));
 
     // where a strip is metered: before its fader by a script, before its
     // effects by the strip's choice, a verb with no tap refused
@@ -4409,8 +4408,7 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
     assert_eq!(f.editor().multitrack().buses.len(), 2);
 
     // **the routing says where a track is heard**: a track the group sums
-    // goes to the group's bus, its output and its cell say so, and the
-    // master is reached by taking it out of the group, never by a cell
+    // goes to the group's bus, and its output and its cell say so
     f.gesture(39, 26, "toggle_panel:routing", json!([]));
     let window = f.editor().clone().window(40, 41);
     let output = find(&window, &|n| n["id"] == ids["mx:1:output"]).expect("an output");
@@ -4425,17 +4423,38 @@ fn the_routing_is_edited_by_the_mixer_and_by_a_script() {
         (group["value"].clone(), group["label"].clone()),
         (json!(1), json!("Out"))
     );
-    let refused = f.gesture(ids["mx:r1:0"], 27, "1", json!([1]));
-    assert!(
-        json!(refused.effects)
-            .to_string()
-            .contains("take it out of the group")
+    // **and it leaves the group's sum without leaving the group**: to the
+    // master by its cell, to nothing with the group's let go of, and back by
+    // the choice's first entry, the group
+    let group_bus = folder.feed.bus().unwrap();
+    let heard = |f: &Fixture| {
+        let multitrack = f.editor().multitrack();
+        clausters_document::multitrack::routing::output_of(&multitrack, &multitrack.tracks[1])
+    };
+    let track = |f: &Fixture| tracks(f)[1].clone();
+    f.gesture(ids["mx:r1:0"], 27, "1", json!([1]));
+    assert_eq!(
+        (track(&f).output, heard(&f)),
+        (Output::Master, Output::Master)
     );
-    let refused = f.gesture(ids["mx:r1:2"], 28, "0", json!([0]));
+    f.gesture(ids["mx:r1:2"], 28, "1", json!([1]));
+    assert_eq!(
+        (track(&f).output, heard(&f)),
+        (Output::Parent, Output::Bus(group_bus))
+    );
+    f.gesture(ids["mx:r1:2"], 28, "0", json!([0]));
+    assert_eq!((track(&f).output, heard(&f)), (Output::Off, Output::Off));
+    let window = f.editor().clone().window(40, 41);
+    let output = find(&window, &|n| n["id"] == ids["mx:1:output"]).expect("an output");
+    let options = output["options"].as_array().unwrap();
+    assert_eq!(options[1], "Out: Master");
+    assert_eq!(output["index"], options.len() - 1, "none, the last");
+    assert_eq!(options.last().unwrap(), "Out: None");
+    f.gesture(ids["mx:1:output"], 28, "0", json!([0]));
+    assert_eq!(track(&f).output, Output::Parent);
     assert!(
-        json!(refused.effects)
-            .to_string()
-            .contains("take it out of the group")
+        tracks(&f)[0].children.contains(&track(&f).id),
+        "in it still"
     );
     f.gesture(39, 29, "toggle_panel:routing", json!([]));
 
@@ -4568,7 +4587,7 @@ fn a_folder_is_filled_emptied_and_summed_by_the_hand_and_by_a_script() {
     let child = tracks(&f)[1].clone();
     let routed =
         clausters_document::multitrack::routing::output_of(&f.editor().multitrack(), &child);
-    assert_eq!(routed, Some(bus));
+    assert_eq!(routed, clausters_document::multitrack::Output::Bus(bus));
     // and off from the header's menu: no strip, no bus
     f.gesture(40, 14, "folder_sum", json!([folder.id.0.to_string()]));
     assert!(!tracks(&f)[0].has_strip());

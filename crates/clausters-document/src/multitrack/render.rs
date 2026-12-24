@@ -543,7 +543,7 @@ fn tapped(
             out.buses.clear();
             neutral_master(&mut out);
             for track in out.tracks.iter_mut().filter(|t| mine.contains(&t.id)) {
-                track.output = None;
+                track.output = super::Output::Master;
                 track.sends.clear();
                 track.soloed = false;
                 track.solo_safe = false;

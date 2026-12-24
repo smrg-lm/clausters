@@ -178,7 +178,12 @@ fn the_routing_the_client_wrote_is_read_here() {
     assert_eq!(guitars.sends[0].to, verb.id);
     assert_eq!(guitars.sends[0].tap, Tap::PreFader);
     assert_eq!(guitars.sends[0].level, 0.5);
-    assert_eq!(multitrack.track(NodeId(10)).unwrap().output, Some(verb.id));
+    assert_eq!(guitars.output, Output::Off);
+    assert_eq!(returned.output, Output::Master);
+    assert_eq!(
+        multitrack.track(NodeId(10)).unwrap().output,
+        Output::Bus(verb.id)
+    );
     assert_eq!(multitrack.master.level, 0.8);
 }
 

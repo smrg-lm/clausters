@@ -504,6 +504,11 @@ await editor.makeGroup([track, other]);
 await editor.fold();
 ```
 
+A track's `output`, and `set_output`, take a bus's id, `None` (`undefined` on
+the structure and `null` in the verb, in JavaScript) for its parent, the group
+that sums it or the master, `"master"` to go past the group, and `"none"` for a
+track heard by its sends alone.
+
 `set_master_width(channels)` (`setMasterWidth`) makes the master one to
 eight channels wide, as the choice in its strip does; on the structure it
 is the multitrack's `channels`, set like any edit.

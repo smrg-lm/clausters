@@ -11,10 +11,11 @@
 //! - **A bus is the session's** ([`Bus`]): named, of a width, and named by
 //!   its identity wherever something reads or writes it, never by a number;
 //!   the node plan has it allocated and hands it to both ends.
-//! - **A track's output** is the master unless it names a bus; a folder that
-//!   routes its children ([`super::Track::route_children`]) is where the
-//!   children that name none go, through the bus it is fed by
-//!   ([`output_of`]).
+//! - **A track's output** ([`Output`]) is its parent unless it names another:
+//!   the folder that routes its children ([`super::Track::route_children`]),
+//!   through the bus it is fed by, or the master where none does
+//!   ([`output_of`]). It may name the master past the folder, a bus, or
+//!   nothing, which leaves it heard by its sends alone.
 //! - **A send** ([`Send`]) carries a track's signal to a bus at its own level,
 //!   pan and mute, from one of three taps: before the effects, before the
 //!   fader, after it ([`Tap`]).
@@ -104,6 +105,77 @@ impl Feed {
     /// Whether it is the default, which is not written.
     pub fn is_regions(&self) -> bool {
         crate::value::omits() && *self == Self::Regions
+    }
+}
+
+/// **Where a track's output goes**, one of four: written as nothing, as
+/// `"master"`, as `"none"` or as the bus's id.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Output {
+    /// **Its parent**: the bus of the nearest folder that routes its
+    /// children, else the master.
+    #[default]
+    Parent,
+    /// The master, past the folder that would sum it.
+    Master,
+    /// **Nowhere**: the track is heard by its sends, or not at all.
+    Off,
+    /// The bus with this id; its parent when the multitrack holds none.
+    Bus(NodeId),
+}
+
+impl Output {
+    /// The bus it names, when it names one.
+    pub fn bus(self) -> Option<NodeId> {
+        match self {
+            Self::Bus(bus) => Some(bus),
+            _ => None,
+        }
+    }
+
+    /// Whether it is the default, which is not written.
+    pub fn is_default(&self) -> bool {
+        crate::value::omits() && *self == Self::Parent
+    }
+}
+
+/// [`Output`] as it is written.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum WrittenOutput {
+    Bus(NodeId),
+    Named(OutputName),
+    Parent(()),
+}
+
+/// The outputs written by a name.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OutputName {
+    Master,
+    None,
+}
+
+impl Serialize for Output {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        match *self {
+            Self::Parent => WrittenOutput::Parent(()),
+            Self::Master => WrittenOutput::Named(OutputName::Master),
+            Self::Off => WrittenOutput::Named(OutputName::None),
+            Self::Bus(bus) => WrittenOutput::Bus(bus),
+        }
+        .serialize(to)
+    }
+}
+
+impl<'de> Deserialize<'de> for Output {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Ok(match WrittenOutput::deserialize(from)? {
+            WrittenOutput::Parent(()) => Self::Parent,
+            WrittenOutput::Named(OutputName::Master) => Self::Master,
+            WrittenOutput::Named(OutputName::None) => Self::Off,
+            WrittenOutput::Bus(bus) => Self::Bus(bus),
+        })
     }
 }
 
@@ -486,13 +558,20 @@ pub fn silenced(multitrack: &Multitrack) -> BTreeSet<NodeId> {
     out
 }
 
-/// **Where `track`'s output goes**: the bus it names, else the bus of the
-/// folder that routes its children (the nearest one up), else the master
-/// (`None`). A bus the multitrack does not hold is the master.
-pub fn output_of(multitrack: &Multitrack, track: &Track) -> Option<NodeId> {
-    if let Some(bus) = track.output.filter(|b| multitrack.bus(*b).is_some()) {
-        return Some(bus);
+/// **Where `track`'s output goes, as it is heard**: what it names, its
+/// parent told as the bus or the master it is ([`parent_of`]) and never as
+/// [`Output::Parent`]. A bus the multitrack does not hold is its parent.
+pub fn output_of(multitrack: &Multitrack, track: &Track) -> Output {
+    match track.output {
+        Output::Bus(bus) if multitrack.bus(bus).is_none() => parent_of(multitrack, track),
+        Output::Parent => parent_of(multitrack, track),
+        named => named,
     }
+}
+
+/// **The parent of `track`**: the bus of the folder that routes its children
+/// (the nearest one up), else the master.
+pub fn parent_of(multitrack: &Multitrack, track: &Track) -> Output {
     let mut seen = BTreeSet::from([track.id]);
     let mut at = track.id;
     while let Some(folder) = folder_of(multitrack, at) {
@@ -503,16 +582,17 @@ pub fn output_of(multitrack: &Multitrack, track: &Track) -> Option<NodeId> {
             && let Some(bus) = folder.feed.bus().filter(|b| multitrack.bus(*b).is_some())
             && folder.feed.bus() != track.feed.bus()
         {
-            return Some(bus);
+            return Output::Bus(bus);
         }
         at = folder.id;
     }
-    None
+    Output::Master
 }
 
 /// **The buses `track` writes**: its output's and its sends'.
 pub fn writes(multitrack: &Multitrack, track: &Track) -> BTreeSet<NodeId> {
     output_of(multitrack, track)
+        .bus()
         .into_iter()
         .chain(
             track
@@ -771,20 +851,59 @@ mod tests {
         let a = multitrack.tracks[0].clone();
         assert_eq!(
             output_of(&multitrack, &a),
-            None,
+            Output::Master,
             "the folder does not route"
         );
         multitrack.tracks[3].route_children = true;
-        assert_eq!(output_of(&multitrack, &a), Some(NodeId(60)));
+        assert_eq!(output_of(&multitrack, &a), Output::Bus(NodeId(60)));
         let mut own = a.clone();
-        own.output = Some(NodeId(50));
-        assert_eq!(output_of(&multitrack, &own), Some(NodeId(50)));
-        own.output = Some(NodeId(99));
+        own.output = Output::Bus(NodeId(50));
+        assert_eq!(output_of(&multitrack, &own), Output::Bus(NodeId(50)));
+        own.output = Output::Bus(NodeId(99));
         assert_eq!(
             output_of(&multitrack, &own),
-            Some(NodeId(60)),
+            Output::Bus(NodeId(60)),
             "no such bus"
         );
+        // past the folder to the master, and nowhere
+        own.output = Output::Master;
+        assert_eq!(output_of(&multitrack, &own), Output::Master);
+        own.output = Output::Off;
+        own.sends = vec![Send::new(1, NodeId(50))];
+        assert_eq!(output_of(&multitrack, &own), Output::Off);
+        assert_eq!(
+            writes(&multitrack, &own),
+            BTreeSet::from([NodeId(50)]),
+            "its send alone"
+        );
+        multitrack.tracks[0] = own;
+        let plan = crate::multitrack::nodes::plan(
+            &multitrack,
+            48_000.0,
+            &std::collections::HashMap::new(),
+        );
+        assert_eq!(
+            (plan.tracks[0].output, plan.tracks[0].to_master),
+            (None, false)
+        );
+        assert_eq!(plan.tracks[0].sends.len(), 1);
+    }
+
+    /// **An output is written as what it is**, its parent as nothing, and a
+    /// bus's as the id a file always held.
+    #[test]
+    fn an_output_is_written_as_nothing_a_name_or_a_bus() {
+        for (output, written) in [
+            (Output::Parent, serde_json::Value::Null),
+            (Output::Master, serde_json::json!("master")),
+            (Output::Off, serde_json::json!("none")),
+            (Output::Bus(NodeId(50)), serde_json::json!(50)),
+        ] {
+            assert_eq!(serde_json::to_value(output).unwrap(), written);
+            assert_eq!(serde_json::from_value::<Output>(written).unwrap(), output);
+        }
+        let plain = serde_json::to_value(track(1)).unwrap();
+        assert!(plain.get("output").is_none(), "{plain}");
     }
 
     /// **A routing writes only what it says**: a regions feed, a post-fader
@@ -813,7 +932,7 @@ mod tests {
         multitrack.buses = vec![Bus::new(NodeId(50), 2), Bus::new(NodeId(51), 2)];
         let mut a = track(1);
         a.feed = Feed::Bus(NodeId(50));
-        a.output = Some(NodeId(51));
+        a.output = Output::Bus(NodeId(51));
         let mut b = track(2);
         b.feed = Feed::Bus(NodeId(51));
         b.sends = vec![Send::new(1, NodeId(50))];

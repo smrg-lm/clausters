@@ -354,7 +354,7 @@ pub enum MultitrackIntent {
     },
     /// **The session's buses, whole** ([`super::routing::Bus`]): adding,
     /// naming, widening and removing one are this verb. A bus a track still
-    /// names when it goes is the master to that track's output and no
+    /// names when it goes is its parent to that track's output and no
     /// destination to its sends, until an undo brings it back.
     SetBuses {
         /// Every bus, in order.

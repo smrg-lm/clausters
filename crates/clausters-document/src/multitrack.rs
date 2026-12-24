@@ -53,7 +53,7 @@ use crate::{NodeId, Opaque, Seconds, SourceId, SourceRef};
 pub use crate::marker::Marker;
 pub use effects::{ChainOwner, Effect};
 pub use links::{EditLink, LinkSet, MixLink};
-pub use routing::{Bus, Feed, Send, Tap};
+pub use routing::{Bus, Feed, Output, Send, Tap};
 
 /// **The widest a bus is**, in channels: a track's width
 /// (`clausters_core::graphs::mixer::MAX_TRACK_CHANNELS`).
@@ -1207,10 +1207,10 @@ pub struct Track {
     /// tracks write -- a bus track, a return.
     #[serde(default, skip_serializing_if = "Feed::is_regions")]
     pub feed: Feed,
-    /// **Where its output goes**: the bus with this id, or the master
-    /// (`None`, unless a folder routes it: [`routing::output_of`]).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub output: Option<NodeId>,
+    /// **Where its output goes** ([`routing::Output`]): its parent (the
+    /// group that sums it, or the master), the master, a bus, or nowhere.
+    #[serde(default, skip_serializing_if = "routing::Output::is_default")]
+    pub output: routing::Output,
     /// **Its sends**, each its signal at one of three taps carried to a bus.
     #[serde(default, skip_serializing_if = "crate::value::omit_empty")]
     pub sends: Vec<Send>,
@@ -1286,7 +1286,7 @@ impl Track {
             channels: stereo(),
             config: Opaque::none(),
             feed: Feed::Regions,
-            output: None,
+            output: routing::Output::Parent,
             sends: Vec::new(),
             children: Vec::new(),
             folder: false,

@@ -1477,15 +1477,16 @@ class Track(_Held):
         self._set("feed", None if bus is None else {"bus": int(bus)}, "set a track's feed")
 
     @property
-    def output(self) -> "int | None":
-        """**The bus its output goes to**, by id; ``None`` is the master,
-        unless a folder that routes its children holds it."""
-        output = self._field("output")
-        return None if output is None else int(output)
+    def output(self) -> "int | str | None":
+        """**Where its output goes**: a bus, by id; ``None``, its parent (the
+        group that sums it, or the master); ``"master"``, the master past the
+        group; or ``"none"``, nowhere, the track heard by its sends alone."""
+        return self._field("output")
 
     @output.setter
-    def output(self, bus: "int | None") -> None:
-        self._set("output", None if bus is None else int(bus), "set a track's output")
+    def output(self, to: "int | str | None") -> None:
+        self._set("output", to if to is None or isinstance(to, str) else int(to),
+                  "set a track's output")
 
     @property
     def sends(self) -> "list[Send]":

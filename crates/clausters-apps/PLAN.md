@@ -3525,17 +3525,6 @@ holds what is open.
   take's waveform and spectrogram are (whose state, which verb in both
   clients); and the sum's peaks read from the mix itself, rendered or
   measured as the group plays, rather than added from the boxes' peaks.
-- ⬜ **A track's send to its parent, turned off** *(the user, 2026-12-12,
-  landing `X70`)*. The field's editors give a track two independent ways
-  out: its send to its parent (the group that holds it, or the master) and
-  its sends to other tracks' buses; a track in a group can stop feeding the
-  group and still be heard elsewhere. Here a track's `output: None` is its
-  parent, and the master has no bus to name, so a track a group sums is
-  sent to the master only by leaving the group (the routing refuses the
-  rest, `X71`). What it has to settle: a switch on the track (its parent
-  send on or off) against an output that may name the master; how the
-  mixer's strip and the routing grid show it; what a nested group's own
-  parent send does to the submix.
 - ⬜ **An effect heard live before it is applied** *(the user, 2026-10-23,
   removing the gain envelope's preview)*. An effect that runs in real time
   can be heard on the take as it plays and then rendered into it, with

@@ -84,7 +84,7 @@ pub fn template_of(multitrack: &Multitrack, track: NodeId, curves: bool) -> Opti
         }
     }
     let mut named: Vec<NodeId> = held.sends.iter().map(|s| s.to).collect();
-    named.extend(held.output);
+    named.extend(held.output.bus());
     named.extend(held.feed.bus());
     let buses = multitrack
         .buses
@@ -149,7 +149,9 @@ pub fn instantiate(
     if let Some(name) = name {
         track.name = Some(name);
     }
-    track.output = track.output.and_then(bus_of);
+    if let super::Output::Bus(bus) = track.output {
+        track.output = bus_of(bus).map_or(super::Output::Parent, super::Output::Bus);
+    }
     track.feed = match track.feed.bus() {
         Some(bus) => bus_of(bus).map_or(super::Feed::Regions, super::Feed::Bus),
         None => track.feed,

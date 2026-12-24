@@ -312,6 +312,14 @@ fn unity() -> f32 {
     1.0
 }
 
+fn to_master() -> bool {
+    true
+}
+
+fn goes_to_master(to_master: &bool) -> bool {
+    *to_master
+}
+
 /// **A track's own take**, read by whoever holds the multitrack's engine:
 /// the buffer each channel's reader plays, and how long the take lasts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -353,9 +361,13 @@ pub struct PlannedTrack {
     /// **The bus it is fed by**, for a bus track or a return.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<PlannedRoute>,
-    /// **The bus its output goes to**; the master when none.
+    /// **The bus its output goes to**, when it goes to one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<PlannedRoute>,
+    /// **Whether its output goes to the master**; one that goes neither there
+    /// nor to a bus is heard by its sends alone.
+    #[serde(default = "to_master", skip_serializing_if = "goes_to_master")]
+    pub to_master: bool,
     /// **Its sends**, each a strip in its tap's slot.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sends: Vec<PlannedSend>,
@@ -931,6 +943,7 @@ fn planned_track(
             })
         })
         .collect();
+    let output = super::routing::output_of(multitrack, track);
     PlannedTrack {
         track: track.id,
         channels,
@@ -946,7 +959,8 @@ fn planned_track(
         },
         vca,
         input,
-        output: super::routing::output_of(multitrack, track).and_then(route),
+        output: output.bus().and_then(route),
+        to_master: output == super::Output::Master,
         sends,
         clips: if input.is_some() { Vec::new() } else { clips },
         curves,
