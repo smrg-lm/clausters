@@ -4092,39 +4092,6 @@ reproduced by another from a fresh session; the scenes are those of the
   **The question** for the second: whether the copy says that its lengths are
   not the page's, or the save does, or the conversion leaves them out.
 
-- ⬜ **An automatic crossfade stays when its overlap is gone, in Layer and in
-  Replace** *(2026-12-24, exploring the fades)*. **A wrong result**, heard and
-  saved. Steps (scene `multitrack`): `drag 830 440 774 440` ("loud" a beat over
-  "comp"), Edit > Overlap > Replace What Is Behind, `Alt+Left`: "comp" is cut
-  where "loud" starts, nothing overlaps, and "loud" still comes in over a whole
-  second. With Layer, "loud" moved clear of "comp" leaves both with their long
-  fades. A programming error: `settle`
-  (`crates/clausters-document/src/multitrack/area.rs:798`) calls
-  `picture::crossfaded` only where the policy is `Crossfade`, and that function
-  is also what takes a crossfade away. Missing test: a move settled with
-  `Replace` and with `Layer`, and no region without an overlap keeps a fade
-  that is a crossfade's.
-
-  The same is left by verbs that never settle the track, in every mode:
-  - a box cut out of a crossing with `Ctrl+X` leaves the other with a fade as
-    long as the crossing was, which Delete does not (`copy::cut`,
-    `crates/clausters-document/src/multitrack/copy.rs:178`, sent by
-    `src/multitrack/editor/selection.rs:112`);
-  - a box of a crossing stretched has a fade longer than the overlap (1.25 and
-    1), since the fades are scaled and nothing more (`stretch` and `stretch_to`,
-    `crates/clausters-document/src/multitrack/regions.rs:785`);
-  - Trim the Start to the Cursor leaves both fades on boxes that no longer touch
-    (`trim_to`, `regions.rs:518`), and a box muted leaves the other fading,
-    where the code says that a muted box crosses nobody (`regions.rs:412`):
-    whether a mute writes fades is to be settled. Deleting an area is to be read
-    with them.
-
-  A design error: each verb chooses whether it settles the track, against "An
-  edit of boxes changes the tracks it reaches" in `docs/app-behavior.md`, where
-  a crossfade is as long as its overlap. The rule belongs where every edit of a
-  lane passes. Missing tests: after a cut, a stretch and a trim of a box of a
-  crossing, both crossfades are the overlap's or are gone.
-
 - ⬜ **Automatic fades turned off and on take the preference's length**
   *(2026-12-24, exploring the fades)*. **A wrong result.** Steps (scene
   `multitrack`): Preferences > Editing > Automatic fades at 200 ms, then Edit >
@@ -4420,3 +4387,13 @@ effect, templates, links and VCAs over a mix, the real window and a page.*
   sounds: the server's curve goes straight in the control's own unit, so on an
   exponential lane that segment is drawn bent, or is written with the
   exponential shape.
+- ⬜ **A muted box and its crossfade: the question** *(2026-12-24, fixing the
+  crossfades that outlived their overlap)*. A muted box crosses nobody
+  (`TakeLane::crossfaded`), so the box it crossed goes on fading into silence
+  after a mute, until the next edit of the track takes the crossfade away, and
+  then an unmute does not bring it back. **The question:** either a mute writes
+  no fades and no later edit does for it (the crossfade stays while the boxes
+  overlap, muted or not, and an unmute sounds as before), or a mute takes the
+  crossfade away at once and an unmute makes it again. The first loses nothing
+  and leaves the fade heard; the second is heard right and rewrites the fades'
+  shapes unless they are kept somewhere.

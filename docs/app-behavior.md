@@ -1168,7 +1168,10 @@ code that keeps it lives.
 - **An edit of boxes changes the tracks it reaches.** A box moved, trimmed
   or faded writes the crossfades of its track, and of the one it went to,
   and no fade on another. A crossfade's length is the overlap's and its shape
-  is each fade's own, which no move changes.
+  is each fade's own, which no move changes. Whatever an overlap is told to do,
+  and whichever verb moved an edge (a cut, a trim, a stretch, a delete of time),
+  a crossfade whose overlap is gone goes with it: the policy says only whether
+  new ones are made. One owner, `area::stated` and `area::settle`.
 - **A cut inside a fade makes new ones.** The half the fade is on keeps it, as
   long as the half and its own from there on; the two edges of the cut take the
   multitrack's default; and the box that crossfaded with the one cut keeps its

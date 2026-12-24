@@ -725,6 +725,12 @@ impl Matrix {
 }
 
 impl Region {
+    /// Whether an edge of the region is a crossfade's.
+    pub(crate) fn crossfades(&self) -> bool {
+        let sides = [&self.fade_in, &self.fade_out];
+        sides.into_iter().flatten().any(|fade| fade.crossfade)
+    }
+
     /// **The edges this region sounds and is drawn with**, `(in, out)`: its
     /// own fade where it states one, the multitrack's default where it does
     /// not, and a butt edge where neither has one. Two that would overlap
@@ -979,6 +985,23 @@ impl TakeLane {
             side(&region.fade_in, reach_in),
             side(&region.fade_out, reach_out),
         )
+    }
+
+    /// **Every crossfade of the lane made as long as its overlap**, and taken
+    /// away where there is none ([`crossfaded`](Self::crossfaded)). It makes
+    /// no crossfade and writes no fade a region states.
+    pub(crate) fn follow_overlaps(&mut self, defaults: &Defaults) {
+        let followed: Vec<_> = self
+            .regions
+            .iter()
+            .enumerate()
+            .filter(|(_, region)| region.crossfades())
+            .map(|(i, region)| (i, self.crossfaded(region, defaults, &|_| false)))
+            .collect();
+        for (i, (fade_in, fade_out)) in followed {
+            self.regions[i].fade_in = fade_in;
+            self.regions[i].fade_out = fade_out;
+        }
     }
 
     /// Where `region` starts and ends **with the pieces it was cut from still

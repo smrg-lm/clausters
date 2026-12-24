@@ -358,8 +358,13 @@ fn a_stretched_region_renders_at_its_pitch_in_both_tiers() {
         tracks: vec![track(10, 0.0, 1.0)],
         ..Multitrack::default()
     };
-    let edits = clausters_document::multitrack::regions::stretch(&multitrack, &[NodeId(12)], 2.0)
-        .expect("it stretches");
+    let edits = clausters_document::multitrack::regions::stretch(
+        &multitrack,
+        &[NodeId(12)],
+        2.0,
+        &Default::default(),
+    )
+    .expect("it stretches");
     for edit in &edits {
         clausters_document::multitrack::edit::apply(
             &mut multitrack,

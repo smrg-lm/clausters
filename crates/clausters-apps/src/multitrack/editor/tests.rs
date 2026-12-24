@@ -1367,7 +1367,8 @@ fn the_grid_is_the_windows_choice() {
 /// **The window's crossfade verb is an edit of the multitrack's
 /// defaults** -- recorded, undone -- and it acts on the edits that follow:
 /// the overlap a move made while it was on keeps the crossfade the move
-/// wrote into its fades, and a move made while it is off writes none. The
+/// wrote into its fades, and a move made while it is off makes none, though
+/// one that is there goes when its boxes part. The
 /// state is the document's: the verb arrives here from the Edit menu, and
 /// a client sets the same default through `Multitrack.crossfade` with no
 /// window at all.
@@ -1399,8 +1400,10 @@ fn the_crossfade_switch_acts_on_the_edits_that_follow() {
     );
     let apart = boxes(&[("12", "10", 9.0), ("13", "10", 4.0), ("22", "20", 0.0)]);
     ed.event(&event(40, 7, 3, "clips", apart), 3);
-    let crossed = fade_out(&ed, 12).expect("off, a move leaves the fades it finds");
-    assert!(crossed.crossfade);
+    assert_eq!(fade_out(&ed, 12), None, "gone with its overlap");
+    let over = boxes(&[("12", "10", 3.0), ("13", "10", 4.0), ("22", "20", 0.0)]);
+    ed.event(&event(40, 8, 4, "clips", over), 4);
+    assert_eq!(fade_out(&ed, 12), None, "off, a move makes none");
     assert!(ed.apply(&record.legs[0].backward).applied);
     assert!(ed.multitrack().defaults.crossfade, "undone");
 }

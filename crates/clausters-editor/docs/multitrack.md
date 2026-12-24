@@ -147,7 +147,9 @@ the shape it has, and the lists of shapes then say **Bent**, which is how the
 fade is and not a shape to choose.
 
 A crossfade is a fade out and a fade in over the same time, each with its own
-shape, which it keeps when a box is moved and the time they share changes.
+shape, which it keeps when a box is moved and the time they share changes. When
+the boxes share no time any more, the crossfade goes and each has its own fade
+back, in any of the three modes of **Overlap**.
 **View → Crossfade** (also in the Region menu) shows it large, under the
 tracks: the box that ends over the one that begins, each with its samples and
 its fade. Hold a box that crosses another, and there:

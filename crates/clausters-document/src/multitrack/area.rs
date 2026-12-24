@@ -771,6 +771,8 @@ pub(super) fn make_room(
 /// where it went, and the span it left keeps the values around it; the
 /// overlap policy then cuts away what is behind a region that moved
 /// ([`Overlap::Replace`]) or crossfades the two ([`Overlap::Crossfade`]).
+/// Whatever the policy, a crossfade already there follows its overlap and
+/// goes with it.
 /// Answers `intents` with what they made follow, in one transaction.
 pub fn settle(
     before: &Multitrack,
@@ -795,10 +797,8 @@ pub fn settle(
         }
         intents.extend(stated(&middle, &after));
     }
-    if overlap == Overlap::Crossfade {
-        let crossed = super::picture::crossfaded(before, &intents);
-        intents.extend(crossed);
-    }
+    let crossed = super::picture::crossfaded(before, &intents, overlap == Overlap::Crossfade);
+    intents.extend(crossed);
     intents
 }
 
@@ -899,21 +899,41 @@ fn replace_behind(before: &Multitrack, after: &mut Multitrack) {
     }
 }
 
+/// Where each of `regions` is, in the order of their ids.
+fn spans_of(regions: &[Region]) -> Vec<(NodeId, Second, Second)> {
+    let mut out: Vec<_> = regions
+        .iter()
+        .map(|r| (r.id, r.position, r.length))
+        .collect();
+    out.sort_by_key(|(id, ..)| *id);
+    out
+}
+
 /// **What changed from `before` to `after`, stated whole**: each take lane
 /// whose regions differ, each track curve whose points differ, each marker
 /// that moved and each that went, the sections when they moved, and the
 /// tracks whole when a curve's regions moved. The one way a verb here
 /// answers, so what it did is the edits that undo it.
+///
+/// **A lane whose regions changed place is stated with its crossfades
+/// following** ([`TakeLane::follow_overlaps`]): each as long as the overlap
+/// left, and none where there is no overlap, so no verb leaves a crossfade
+/// behind.
 pub fn stated(before: &Multitrack, after: &Multitrack) -> Vec<MultitrackIntent> {
     let mut out = Vec::new();
     for lane in after.tracks.iter().flat_map(|t| t.take_lanes.iter()) {
         let was = before.take_lane(lane.id).map(|(_, l)| &l.regions);
-        if was != Some(&lane.regions) {
-            out.push(MultitrackIntent::SetTakeLane {
-                take_lane: lane.id,
-                regions: lane.regions.clone(),
-            });
+        if was == Some(&lane.regions) {
+            continue;
         }
+        let mut lane = lane.clone();
+        if was.is_none_or(|was| spans_of(was) != spans_of(&lane.regions)) {
+            lane.follow_overlaps(&after.defaults);
+        }
+        out.push(MultitrackIntent::SetTakeLane {
+            take_lane: lane.id,
+            regions: lane.regions,
+        });
     }
     for curve in after.tracks.iter().flat_map(|t| t.automation.iter()) {
         let was = before.automation(curve.id).map(|c| &c.points);

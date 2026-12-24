@@ -861,12 +861,15 @@ pub fn read(
 /// edit touches one of its regions. The regions an edit touches are the ones
 /// it placed, resized or made.
 ///
-/// **What this answers does not read the switch**: [`super::area::settle`] asks
-/// for it where the switch is on, and where the edit was told to crossfade
-/// whatever it says (`area::Overlap::Crossfade`).
+/// **What this answers does not read the switch**: [`super::area::settle`] says
+/// whether it `makes` crossfades, where the switch is on and where the edit was
+/// told to crossfade whatever it says (`area::Overlap::Crossfade`). One that
+/// makes none still has the crossfades that are there follow their overlaps,
+/// and go with them.
 pub(crate) fn crossfaded(
     before: &Multitrack,
     intents: &[MultitrackIntent],
+    makes: bool,
 ) -> Vec<MultitrackIntent> {
     if intents.is_empty() {
         return Vec::new();
@@ -894,17 +897,24 @@ pub(crate) fn crossfaded(
             .map(|(lane, region)| (region.id, (lane, region.position, region.length)))
             .collect()
     };
-    let was = placements(before);
-    let cut = cut_pieces(before, &after);
-    let touched: HashSet<NodeId> = placements(&after)
-        .into_iter()
-        .filter(|(id, now)| was.get(id) != Some(now) && !cut.contains(id))
-        .map(|(id, _)| id)
-        .collect();
+    let touched: HashSet<NodeId> = if makes {
+        let was = placements(before);
+        let cut = cut_pieces(before, &after);
+        placements(&after)
+            .into_iter()
+            .filter(|(id, now)| was.get(id) != Some(now) && !cut.contains(id))
+            .map(|(id, _)| id)
+            .collect()
+    } else {
+        HashSet::new()
+    };
     let counts = |id: NodeId| touched.contains(&id);
     let mut out = Vec::new();
     for lane in every_take_lane(&after) {
         for region in &lane.regions {
+            if !makes && !region.crossfades() {
+                continue;
+            }
             let (fade_in, fade_out) = lane.crossfaded(region, &after.defaults, &counts);
             if fade_in != region.fade_in || fade_out != region.fade_out {
                 out.push(MultitrackIntent::FadeRegion {

@@ -1864,6 +1864,7 @@ pub fn reading(multitrack: &Multitrack, tag: &str, values: &[Value], look: &Look
                 NodeId(id),
                 Second(look.secs_at(at)),
                 Second(look.secs_over(at, dur)),
+                &look.policies,
             ) {
                 Ok(intents) => Reading::of(intents),
                 Err(_) => Reading::refused("this box cannot be stretched"),

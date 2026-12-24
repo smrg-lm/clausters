@@ -176,21 +176,11 @@ fn block(
 /// of an area is the area's delete ([`area::delete`]), under the ripple the
 /// caller says.
 pub fn cut(multitrack: &Multitrack, regions: &[NodeId]) -> Vec<MultitrackIntent> {
-    multitrack
-        .tracks
-        .iter()
-        .flat_map(|track| track.take_lanes.iter())
-        .filter(|lane| lane.regions.iter().any(|r| regions.contains(&r.id)))
-        .map(|lane| MultitrackIntent::SetTakeLane {
-            take_lane: lane.id,
-            regions: lane
-                .regions
-                .iter()
-                .filter(|r| !regions.contains(&r.id))
-                .cloned()
-                .collect(),
-        })
-        .collect()
+    let mut after = multitrack.clone();
+    for lane in after.tracks.iter_mut().flat_map(|t| &mut t.take_lanes) {
+        lane.regions.retain(|r| !regions.contains(&r.id));
+    }
+    area::stated(multitrack, &after)
 }
 
 /// **Where a paste lands**: the instant the block's start goes to, and the

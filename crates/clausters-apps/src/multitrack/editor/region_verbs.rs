@@ -352,16 +352,16 @@ impl MultitrackEditor {
             "trim_to_range" => {
                 let (start, end) = self.range.ok_or("no time range is selected")?;
                 (
-                    regions::trim_to(m, ids, Some(Second(start)), Some(Second(end)))?,
+                    regions::trim_to(m, ids, Some(Second(start)), Some(Second(end)), &policies)?,
                     "trim to the range",
                 )
             }
             "trim_start" => (
-                regions::trim_to(m, ids, Some(cursor), None)?,
+                regions::trim_to(m, ids, Some(cursor), None, &policies)?,
                 "trim the start",
             ),
             "trim_end" => (
-                regions::trim_to(m, ids, None, Some(cursor))?,
+                regions::trim_to(m, ids, None, Some(cursor), &policies)?,
                 "trim the end",
             ),
             "slip" | "slip_earlier" | "slip_later" => {
@@ -451,7 +451,7 @@ impl MultitrackEditor {
             }
             "stretch" => {
                 let factor = args.factor.ok_or("a stretch names its factor")?;
-                (regions::stretch(m, ids, factor)?, "stretch")
+                (regions::stretch(m, ids, factor, &policies)?, "stretch")
             }
             "transpose" => {
                 let semitones = args

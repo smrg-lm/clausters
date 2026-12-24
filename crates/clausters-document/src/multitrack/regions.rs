@@ -520,6 +520,7 @@ pub fn trim_to(
     ids: &[NodeId],
     start: Option<Second>,
     end: Option<Second>,
+    policies: &Policies,
 ) -> Edits {
     let all = reach(multitrack, ids, Held::Length, false)?;
     let mut out = Vec::new();
@@ -544,7 +545,7 @@ pub fn trim_to(
             content: (from != held.position).then_some(moved.content),
         });
     }
-    Ok(out)
+    Ok(area::settle(multitrack, out, policies))
 }
 
 /// **The content slid under the regions by `by` seconds of the timeline**:
@@ -751,8 +752,9 @@ pub fn strip(
 
 /// **The regions read the other way**: a region read forwards is read
 /// backwards from the end of what it shows, and the other way round, so it
-/// shows the same span of its source; its fades change ends, and its curves
-/// and its snap point are mirrored. Linked copies are reversed with it.
+/// shows the same span of its source; its fades change ends, unless one is a
+/// crossfade, which is its edge's; and its curves and its snap point are
+/// mirrored. Linked copies are reversed with it.
 pub fn reverse(multitrack: &Multitrack, ids: &[NodeId]) -> Edits {
     let all = reach(multitrack, ids, Held::Rest, true)?;
     Ok(each(multitrack, &all, reversed))
@@ -766,7 +768,9 @@ pub fn reversed(r: &mut Region) {
         window.start += length * rate;
     }
     r.reverse = !r.reverse;
-    std::mem::swap(&mut r.fade_in, &mut r.fade_out);
+    if !r.crossfades() {
+        std::mem::swap(&mut r.fade_in, &mut r.fade_out);
+    }
     r.snap = Second(length - r.snap.get());
     for curve in &mut r.automation {
         curve.points.reverse();
@@ -782,19 +786,26 @@ pub fn reversed(r: &mut Region) {
 /// it sounds; its fades, its curves and its snap point scale with it
 /// ([`super::beats::stretch`]). A stretch is this copy's alone, as a trim
 /// is: its linked copies keep their length.
-pub fn stretch(multitrack: &Multitrack, ids: &[NodeId], k: f64) -> Edits {
+pub fn stretch(multitrack: &Multitrack, ids: &[NodeId], k: f64, policies: &Policies) -> Edits {
     if !(k.is_finite() && k > 0.0) {
         return Err(format!("a stretch by {k} is not one"));
     }
     let all = reach(multitrack, ids, Held::Length, false)?;
-    Ok(each(multitrack, &all, |r| stretched(r, k)))
+    let done = each(multitrack, &all, |r| stretched(r, k));
+    Ok(area::settle(multitrack, done, policies))
 }
 
 /// **Region `id` stretched to fill `position..position + length`**: what a
 /// hand does pulling an edge with the contents stretched under it, the
 /// other edge held. Refused where a lock holds its length, or its position
 /// when the edge pulled was the left one.
-pub fn stretch_to(multitrack: &Multitrack, id: NodeId, position: Second, length: Second) -> Edits {
+pub fn stretch_to(
+    multitrack: &Multitrack,
+    id: NodeId,
+    position: Second,
+    length: Second,
+    policies: &Policies,
+) -> Edits {
     let r = region(multitrack, id).ok_or("there is no such region")?;
     if !(length.get() > 0.0 && r.length.get() > 0.0) {
         return Err("a stretch leaves the region some length".into());
@@ -806,10 +817,11 @@ pub fn stretch_to(multitrack: &Multitrack, id: NodeId, position: Second, length:
     {
         return Err("the region's lock holds it".into());
     }
-    Ok(each(multitrack, &[id], |r| {
+    let done = each(multitrack, &[id], |r| {
         stretched(r, k);
         r.position = position;
-    }))
+    });
+    Ok(area::settle(multitrack, done, policies))
 }
 
 /// One region stretched by `k` ([`stretch`]).
