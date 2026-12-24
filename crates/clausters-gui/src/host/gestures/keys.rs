@@ -371,8 +371,8 @@ impl Gestures {
         {
             let why = state
                 .reason
-                .unwrap_or_else(|| format!("{name} is not available now"));
-            host.say(ctx.def_id, Line::of_reason(None, &format!("{name}: {why}")));
+                .unwrap_or_else(|| "it is not available now".to_string());
+            host.refuse_verb(ctx.def_id, name, &why);
             return vec![GestureEffect::Redraw(ctx.def_id)];
         }
         // **A name typed in place takes the text's verbs**, before anything
@@ -1471,6 +1471,6 @@ fn nothing_held(
         return None;
     }
     let why = state.reason.unwrap_or_default();
-    host.say(ctx.def_id, Line::of_reason(None, &format!("{name}: {why}")));
+    host.refuse_verb(ctx.def_id, name, &why);
     Some(vec![GestureEffect::Redraw(ctx.def_id)])
 }

@@ -14923,3 +14923,29 @@ module of its own.
   is put before the first of them that is there (`Stood::then`), among the tabs
   beside the work and in a band. Test:
   `tab_mates_hidden_and_shown_again_are_tabs_again`.
+
+- ✅ **A chord is typed into a time's field** *(2026-12-24, exploring the fades
+  without a screen)*. Steps: a time field of the inspector with the keyboard,
+  `Ctrl+,`: Preferences does not open and the field takes a separator. A
+  programming error: the keys of `src/host/elements/number/time.rs` and
+  `number/mod.rs` do not look at Ctrl. Missing test: a chord a field has no use
+  for reaches the window. Beside it, a small one of words: `Ctrl+A` in a
+  number's field of a dialog, with no figure typed, is refused by a verb's
+  internal name ("select_all: a dialog is open").
+  **Fixed 2026-12-24:** a number's field leaves every chord to the window,
+  whatever its key writes alone. Test: `a_chord_is_no_figure`. A verb that is
+  not performed is said by its label and not by its name ("Select all: a dialog
+  is open"), by the function that names an edit (`status::verb_label`).
+
+- ✅ **An entry picked in a track's menu is said by another name** *(2026-12-24,
+  exploring the mixer's strip whole, without a screen)*. Cosmetic. "Take Out of
+  Group 1" leaves "Set folder" in the status line: `Line::of_edit`
+  (`src/host/status.rs:260`) asks for the verb's label among the window's verbs
+  and not the multitrack's (`src/host/keymap.rs:132`), and the verb is also the
+  one of Put in Group, so its label would be wrong for one of them. A programming
+  error: the line says the label of the entry picked. Missing test: a pick of an
+  element's menu is said by its entry's label.
+  **Fixed 2026-12-24:** a pick of a widget's own menu or of a ruler's is said by
+  the entry's label, after the entry that opened its list when it stands in one
+  ("Put in Group: Drums"), as `Host::as_picked`. Test:
+  `an_entry_picked_is_said_by_its_own_words`.

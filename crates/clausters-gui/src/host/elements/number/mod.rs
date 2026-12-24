@@ -540,6 +540,10 @@ impl Element for Number {
     }
 
     fn key(&mut self, key: &Key, input: &mut KeyInput) -> Option<Events> {
+        // a chord is no figure, whatever its key writes alone
+        if matches!(key, Key::Char(_)) && (input.mods.ctrl || input.mods.alt) {
+            return None;
+        }
         // **A field that reads a bus is moved by a hand on it**
         // (`control::control`): a figure typed over it is refused with the
         // reason, and so is what would correct one, which never reaches what
@@ -1095,6 +1099,31 @@ mod tests {
             assert!(n.key(&Key::Char(c), &mut input).is_some(), "{c}");
         }
         n.key(&Key::Enter, &mut input).expect("taken")
+    }
+
+    /// **A chord reaches the window**, whatever its key writes alone: a
+    /// comma, a point and a digit are figures of a time and of a number, and
+    /// `Ctrl+,` is neither's.
+    #[test]
+    fn a_chord_is_no_figure() {
+        let mut clip = crate::host::clipboard::Clip::default();
+        let mut input = KeyInput {
+            mods: Mods {
+                ctrl: true,
+                ..Mods::default()
+            },
+            clipboard: &mut clip,
+            cursor: None,
+            range: None,
+            now_ms: 0.0,
+        };
+        for field in [r#"{"value":0.5}"#, r#"{"value":4800,"unit":"time"}"#] {
+            let mut n = from_props(&props(field));
+            for c in [',', '.', '-', '1'] {
+                assert_eq!(n.key(&Key::Char(c), &mut input), None, "Ctrl+{c}");
+            }
+            assert!(n.typed.is_none(), "nothing typed in {field}");
+        }
     }
 
     /// **A field a bus drives refuses what is typed over it**, a figure and

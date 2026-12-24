@@ -702,7 +702,7 @@ fn an_unavailable_action_is_refused_by_a_tool_a_command_and_a_key() {
     assert!(selected_notes(&host, 90).is_empty(), "nothing was selected");
     assert_eq!(
         said(&host).last().map(String::as_str),
-        Some("refused: select_all: the file has pending work"),
+        Some("refused: Select all: the file has pending work"),
         "and the refusal is said, with its reason"
     );
     let mut entries = host.window_def(1).unwrap().menu.clone().unwrap();
@@ -873,7 +873,7 @@ fn a_paste_refused_for_the_clipboard_says_why() {
     assert!(emitted(&effects).is_empty(), "nothing is pasted");
     assert_eq!(
         said(&host).last().map(String::as_str),
-        Some("refused: paste: the clipboard holds no samples")
+        Some("refused: Paste: the clipboard holds no samples")
     );
 }
 

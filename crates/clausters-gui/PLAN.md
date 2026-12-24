@@ -1610,15 +1610,6 @@ finished work, where a pending item reads as done.
   (`src/host/apps.rs:197`), nor does a save. Missing test: an application opened
   by `path` has its file in the recent list.
 
-- ⬜ **A chord is typed into a time's field** *(2026-12-24, exploring the fades
-  without a screen)*. Steps: a time field of the inspector with the keyboard,
-  `Ctrl+,`: Preferences does not open and the field takes a separator. A
-  programming error: the keys of `src/host/elements/number/time.rs` and
-  `number/mod.rs` do not look at Ctrl. Missing test: a chord a field has no use
-  for reaches the window. Beside it, a small one of words: `Ctrl+A` in a
-  number's field of a dialog, with no figure typed, is refused by a verb's
-  internal name ("select_all: a dialog is open").
-
 - ⬜ **An edit in a box's roll leaves the multitrack's title without its star**
   *(2026-12-24, exploring a track's instrument without a screen)*. Misleads; a
   close does ask. Steps (scene `multitrack`): `double 950 520`, a note moved in
@@ -1643,11 +1634,3 @@ finished work, where a pending item reads as done.
   and do not reach the window. **The question:** whether the lists of a panel
   leave the letters to the window, as those of files do, or keep them.
 
-- ⬜ **An entry picked in a track's menu is said by another name** *(2026-12-24,
-  exploring the mixer's strip whole, without a screen)*. Cosmetic. "Take Out of
-  Group 1" leaves "Set folder" in the status line: `Line::of_edit`
-  (`src/host/status.rs:260`) asks for the verb's label among the window's verbs
-  and not the multitrack's (`src/host/keymap.rs:132`), and the verb is also the
-  one of Put in Group, so its label would be wrong for one of them. A programming
-  error: the line says the label of the entry picked. Missing test: a pick of an
-  element's menu is said by its entry's label.
