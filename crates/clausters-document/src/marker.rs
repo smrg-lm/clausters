@@ -94,8 +94,9 @@ impl<T: Copy> Said<T> {
     }
 }
 
-/// **The time from `start` to `end` taken out**: the markers inside it go,
-/// and those after it move earlier by its length.
+/// **The time from `start` to `end` taken out**: the markers inside it go, one
+/// at its very start with them, and those after it move earlier by its
+/// length, one at its very end to where it started.
 pub fn close<T: Axis>(markers: &mut Vec<Marker<T>>, start: T, end: T) {
     let by = end.number() - start.number();
     markers.retain(|m| m.at < start || m.at >= end);
@@ -130,15 +131,15 @@ mod tests {
     /// what is put in moves with it, as a region starting there does.
     #[test]
     fn markers_follow_the_time_that_moves_under_them() {
-        let mut markers: Vec<Marker> = [1.0, 2.0, 3.0, 5.0]
+        let mut markers: Vec<Marker> = [1.0, 2.0, 3.0, 4.0, 5.0]
             .iter()
             .enumerate()
             .map(|(i, s)| Marker::new(NodeId(i as u64 + 1), Second(*s)))
             .collect();
         close(&mut markers, Second(2.0), Second(4.0));
-        assert_eq!(at(&markers), [1.0, 3.0]);
+        assert_eq!(at(&markers), [1.0, 2.0, 3.0]);
         open(&mut markers, Second(1.0), 0.5);
-        assert_eq!(at(&markers), [1.5, 3.5]);
-        assert_eq!(fresh(&markers), NodeId(5));
+        assert_eq!(at(&markers), [1.5, 2.5, 3.5]);
+        assert_eq!(fresh(&markers), NodeId(6));
     }
 }

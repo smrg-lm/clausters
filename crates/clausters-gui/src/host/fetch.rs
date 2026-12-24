@@ -403,10 +403,26 @@ impl BufferFetches {
             widget_id,
             shape_only,
         });
+        if self.reads_span(bufnum) {
+            self.ask_later(bufnum);
+        }
         (first && !self.fetches.contains_key(&bufnum)).then(|| OscMessage {
             addr: "/buffer_query".into(),
             args: vec![OscType::Int(bufnum)],
         })
+    }
+
+    /// Whether what is in flight over `bufnum` is a span of it, which ends
+    /// with nothing said of its shape, and not the whole.
+    fn reads_span(&self, bufnum: i32) -> bool {
+        let fetch = self.fetches.get(&bufnum);
+        fetch.is_some_and(|f| f.window.1 != SpanUse::Whole)
+    }
+
+    /// **The shape of `bufnum` asked for again on the frame clock**, for a
+    /// want nothing in flight will answer.
+    fn ask_later(&mut self, bufnum: i32) {
+        self.absent.entry(bufnum).or_insert((0, 0));
     }
 
     /// Whether anything is still waiting on the server.
@@ -456,13 +472,16 @@ impl BufferFetches {
         channels: usize,
         sample_rate: f64,
     ) -> FetchStep {
-        if !self.wants.contains_key(&bufnum) || self.fetches.contains_key(&bufnum) {
+        let whole = self.fetches.contains_key(&bufnum) && !self.reads_span(bufnum);
+        if !self.wants.contains_key(&bufnum) || whole {
             return FetchStep::None;
         }
         self.absent.remove(&bufnum);
         let channels = channels.max(1);
         let total = frames * channels;
         if total == 0 {
+            // a span of it in flight reads what is not there any more
+            self.fetches.remove(&bufnum);
             return self.finish(bufnum, Vec::new(), channels, sample_rate);
         }
         let being_written = self
@@ -473,6 +492,11 @@ impl BufferFetches {
         // here: the server keeps no summary to ask. One being written is
         // pushed its overview; a list is answered by the host's own answerer.
         if !being_written && !crate::host::disk::is_list_key(bufnum) {
+            // one read of a buffer at a time: the whole waits for the span
+            if self.reads_span(bufnum) {
+                self.ask_later(bufnum);
+                return FetchStep::None;
+            }
             let mut fetch = BufferFetch::new(channels, 0, total, (0, SpanUse::Whole));
             fetch.sample_rate = sample_rate;
             self.fetches.insert(bufnum, fetch);
@@ -503,7 +527,7 @@ impl BufferFetches {
         if !self.wants.contains_key(&bufnum) || self.fetches.contains_key(&bufnum) {
             return;
         }
-        self.absent.entry(bufnum).or_insert((0, 0));
+        self.ask_later(bufnum);
     }
 
     /// The chunk replies in the air, over every download and span.
@@ -1196,6 +1220,29 @@ mod tests {
                 other => panic!("expected int args, got {other:?}"),
             })
             .collect()
+    }
+
+    /// **A shape that lands while a span of the buffer is read is not lost**:
+    /// an empty take answers its view at once, and one with samples is asked
+    /// for again once the span is in.
+    #[test]
+    fn a_shape_answered_during_a_span_reaches_its_view() {
+        let mut f = BufferFetches::default();
+        assert!(f.want(1, 2, 7).is_some());
+        assert!(f.want_span(7, 0, 100, 1, window(1, 2)).is_some());
+        assert!(matches!(
+            f.on_info(7, 0, 1, 48_000.0),
+            FetchStep::Done { samples, wants, .. } if samples.is_empty() && wants.len() == 1
+        ));
+        assert!(!f.pending(), "nothing is owed");
+
+        assert!(f.want(1, 2, 7).is_some());
+        let span = f.want_span(7, 0, 100, 1, window(1, 2)).expect("a read");
+        assert!(matches!(f.on_info(7, 500, 1, 0.0), FetchStep::None));
+        let (landed, _) = serve(&mut f, vec![span], 0.5);
+        assert!(matches!(landed, FetchStep::Window { .. }));
+        let again: Vec<OscMessage> = (0..=STALLED_ASKS).flat_map(|_| f.tick()).collect();
+        assert!(again.iter().any(|m| m.addr == "/buffer_query"), "{again:?}");
     }
 
     /// One `/buffer_getRange.reply` range, in the shape the server sends it:

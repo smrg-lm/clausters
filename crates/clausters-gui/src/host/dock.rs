@@ -1846,7 +1846,7 @@ impl Dock {
     pub fn at_area(&self, area: PaneRect, metrics: Metrics) -> std::borrow::Cow<'_, Dock> {
         if (self.origin, self.size) == ((area.x, area.y), (area.w, area.h))
             && self.metrics == metrics
-            && self.within.to_size.is_empty()
+            && !self.sizes_owed()
         {
             return std::borrow::Cow::Borrowed(self);
         }

@@ -229,24 +229,22 @@ confirmed is fixed before the entry closes, or written in "Found by use" of
 the plan that owns it. What the skill cannot see (the wheel, sound, what a
 partial redraw leaves) is said in the report, not taken as checked.
 
-1. **Time, read and typed.**
-   - ⬜ "The markers as a list".
-2. **Editing choices only a script has.**
+1. **Editing choices only a script has.**
    - ⬜ "A fade's shape chosen by hand".
    - ⬜ "Tuplets when a roll is converted to notation by hand".
-3. **The mixer's strip.**
+2. **The mixer's strip.**
    - ⬜ "A track's instrument chosen by hand".
    - ⬜ "A track's send to its parent, turned off".
    - ⬜ "The loudness of a master past stereo, and its integrated reading".
    - ⬜ "A steady goniometer, and what a phase view should read" (GUI): the
      element exists, and what is open is what it reads.
-4. **Panels and lists.**
+3. **Panels and lists.**
    - ⬜ "The history as a list".
    - ⬜ "A list of the tracks, and tracks hidden".
    - ⬜ "A group's sum and its minimap, views of one track".
    - ⬜ "A file heard before it is added".
    - ⬜ "Notes written on a track".
-5. **Effects and processes.** The first two are one design: what an applied
+4. **Effects and processes.** The first two are one design: what an applied
    process is in the audio editor, and the panel it is edited in.
    - ⬜ "A process edited in a panel of its own: the gain envelope first".
    - ⬜ "The audio editor's Edit menu names one entry per kind of edit".
@@ -256,7 +254,7 @@ partial redraw leaves) is said in the report, not taken as checked.
    - ⬜ "An equalizer's curve, edited by its points" (GUI) and "A meter of
      gain reduction" (GUI), both on what a def says of its controls and its
      outputs.
-6. **Tempo, and recording.** Each comes with its function, and the
+5. **Tempo, and recording.** Each comes with its function, and the
    transport's buttons with it.
    - ⬜ "The tempo and meter maps edited by hand", with "A roll may need its
      tempo and its barlines as parameters".
@@ -265,12 +263,12 @@ partial redraw leaves) is said in the report, not taken as checked.
      controls; the engine's half is "Recording, monitoring and playback
      aligned as one model of the transport's latencies"
      (`crates/clausters-server/PLAN.md`, Future directions).
-7. **What a hand selects in a take.**
+6. **What a hand selects in a take.**
    - ⬜ "Working on one channel of a take".
    - ⬜ `D5`, the spectral selection, then `D6`, the lasso, and `D7`, spectral
      drawing and resynthesis (GUI, "D track"). `D7` is experimental, kept or
      dropped on what it sounds like.
-8. **Waiting on the server.**
+7. **Waiting on the server.**
    - ⬜ "Scrub and shuttle", on "A play that runs backwards"
      (`crates/clausters-server/PLAN.md`, Future directions).
 

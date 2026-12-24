@@ -1069,6 +1069,15 @@ impl Host {
                         state.sel_start = old.sel_start;
                         state.sel_len = old.sel_len;
                     }
+                    // and so is the **position cursor**, unless the def says
+                    // where it is
+                    let states_cursor = members.iter().any(|o| {
+                        let record = self.registry.get(o.id).filter(|_| o.key == m.key);
+                        record.is_some_and(|w| w.props.contains_key("cursor"))
+                    });
+                    if let Some((old, _)) = held.filter(|_| !states_cursor) {
+                        state.cursor = old.cursor;
+                    }
                     let rate = self.group_rate(m.key);
                     self.timelines
                         .states
@@ -1574,7 +1583,9 @@ mod tests {
         let stated = r#""view_start":2000,"view_len":3000,"#;
         assert_eq!(define(&mut host, stated), (2000.0, 3000.0));
         host.set_timeline_view(10, Some(100.0), Some(500.0));
+        host.set_timeline_cursor(10, 700.0);
         assert_eq!(define(&mut host, ""), (100.0, 500.0));
+        assert_eq!(chrome_of(&host, 10).cursor(), Some(700.0), "nor the cursor");
         assert_eq!(define(&mut host, stated), (2000.0, 3000.0));
     }
 

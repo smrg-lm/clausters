@@ -3522,6 +3522,33 @@ spectrogram's settings or a roll's display were remade in each window.
   confirmed is fixed, and is in the commit "Times: what exploring the clock
   and the figures turned up".
 
+- ✅ **The markers as a list** *(found 2026-12-14)*. Markers are seen and
+  edited on the ruler alone; the multitrack's Arrange panel lists the
+  sections, the snapshots and the take lanes, and not them. A `table` of
+  number, name, time and color in the multitrack and in the audio editor:
+  a click puts the cursor there, a name and a time are edited in the row,
+  and the ones chosen are removed together. One component for both
+  applications, over the marker verbs there are.
+
+  *(done 2026-12-23)* View > Markers in the multitrack, the roll and the audio
+  editor: a panel with the ruler's markers, which is a `table` that shows a
+  ruler's (`shows` `"markers"`). The design is in `docs/decisions/gui.md`, "The
+  markers' list is a table that shows its ruler's".
+
+  Explored with the clock and the selection's figures by two musicians' tasks,
+  one in the multitrack and one in the audio editor and the roll, each verified
+  from fresh sessions. Fixed in what it touched: the text under a field typed in
+  place, the click that left one, a time before the start, the words of the
+  status line, the marker followed when its card moves it, and the markers
+  chosen kept when the window is drawn again. Fixed in what was there before: a
+  panel shown after the pointer had crossed the work opened at half the window,
+  a new empty file could show the sound of the one before it, and the roll's
+  position cursor went back to the start when a panel was shown. Settled: a cut
+  takes a marker at its very start, as it takes what starts there.
+
+  Not seen by an exploration: the wheel over a time, the sound, and what a
+  partial redraw leaves.
+
 ## Found by use: the entries that were fixed
 
 - ✅ **The multitrack's score boxes come out** *(2026-11-09, from the

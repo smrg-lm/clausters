@@ -4,18 +4,19 @@
 use super::*;
 use crate::host::world::HeadClocks;
 
-/// A ruler of 48 kHz with four markers over four hundred seconds, and 80 the
-/// list of them.
-fn window() -> Host {
-    let mut host = host_from(
-        r##"{"type":"window","margin":0,"layout":"col","children":[
+/// What [`window`] is defined as.
+const WINDOW: &str = r##"{"type":"window","margin":0,"layout":"col","children":[
             {"id":60,"type":"field","link":9,"sample_rate":48000,"ruler":"time",
              "h":40,"markers":[480000,"verse","", 48000,"intro","#ff0000",
                         9600000,"","", 960000,"solo",""]},
             {"id":70,"type":"signal","link":9,"sample_rate":48000,"data":[0,0],
              "h":40},
-            {"id":80,"type":"table","ruler":60,"shows":"markers"}]}"##,
-    );
+            {"id":80,"type":"table","ruler":60,"shows":"markers"}]}"##;
+
+/// A ruler of 48 kHz with four markers over four hundred seconds, and 80 the
+/// list of them.
+fn window() -> Host {
+    let mut host = host_from(WINDOW);
     host.set_timeline_total(70, 19_200_000);
     host.stand_times(1, &HeadClocks::default());
     host
@@ -164,6 +165,21 @@ fn a_name_and_a_time_are_typed_in_the_row() {
     assert!(!has_emit_tag(&out, 60, "markers"));
     key(&Gestures::default(), &mut host, &ctx(), Key::Escape);
     assert_eq!(rows(&mut host)[0], LISTED[0]);
+}
+
+/// **A window defined again leaves the list as a hand has it**: a panel shown
+/// beside it, or a view changed, lets go of no marker chosen.
+#[test]
+fn a_window_drawn_again_keeps_the_markers_chosen() {
+    let mut host = window();
+    let mut ctrl = ctx();
+    ctrl.ctrl = true;
+    click(&mut host, 1, 1, 1, &ctx());
+    click(&mut host, 3, 1, 1, &ctrl);
+    assert_eq!(chosen(&host), "[1,3]");
+    define_as(&mut host, 1, WINDOW);
+    assert_eq!(rows(&mut host), LISTED);
+    assert_eq!(chosen(&host), "[1,3]");
 }
 
 /// **A time before the axis' start is no time of it**, refused where it is

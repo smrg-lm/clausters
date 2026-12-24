@@ -222,6 +222,12 @@ impl Rows {
     }
 
     /// Replaces the rows, and with them which are showing.
+    /// **What a hand made of the view of `was`, carried**: how far it is
+    /// scrolled.
+    pub(crate) fn carry(&mut self, was: &Rows) {
+        self.scroll.set(was.scroll.get());
+    }
+
     pub(crate) fn replace_rows(&mut self, rows: Vec<Row>) {
         self.rows = rows;
         self.shown = table::visible(&self.rows);
@@ -800,6 +806,17 @@ impl Table {
 }
 
 impl Element for Table {
+    /// How far the rows are scrolled, which no def states.
+    fn carry_view(&mut self, from: &dyn Element) {
+        if let Some(was) = from.as_any().and_then(|a| a.downcast_ref::<Table>()) {
+            self.rows.carry(&was.rows);
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn kept(&self) -> &'static [&'static str] {
         &[]
     }

@@ -767,13 +767,21 @@ impl Dock {
         self.carry(&was);
     }
 
+    /// Whether a panel on the screen is not laid out at a size yet. One that is
+    /// hidden waits until it is shown.
+    pub(super) fn sizes_owed(&self) -> bool {
+        let owed = &self.within.to_size;
+        owed.iter().any(|p| !self.within.hidden.contains(p))
+    }
+
     /// **The panels not laid out at a size yet take their length**: the part
     /// of each split that holds one, and not the work, as long across the
     /// split as the longest such panel asks, the other parts sharing the
-    /// rest as they did. Outer splits first, since an inner one's length is
+    /// rest as they did. A part with a panel laid out already keeps the
+    /// length it has, a hand's perhaps, and the new one takes it. Outer splits first, since an inner one's length is
     /// what the outer gave it.
     pub(crate) fn fit_lengths(&mut self) {
-        if self.within.to_size.is_empty() || self.size.0 == 0 || self.size.1 == 0 {
+        if !self.sizes_owed() || self.size.0 == 0 || self.size.1 == 0 {
             return;
         }
         let scale = self.metrics.ui_scale.max(0.01);
@@ -805,7 +813,7 @@ impl Dock {
                     .map(|(_, p)| {
                         let panes = p.panes();
                         if panes.iter().any(|q| work.contains(q))
-                            || !panes.iter().any(|q| self.within.to_size.contains(q))
+                            || !panes.iter().all(|q| self.within.to_size.contains(q))
                         {
                             return None;
                         }
@@ -842,7 +850,9 @@ impl Dock {
             }
             self.arrange();
         }
-        self.within.to_size.clear();
+        // a hidden one stands nowhere: it takes its length when it is shown
+        let hidden = &self.within.hidden;
+        self.within.to_size.retain(|p| hidden.contains(p));
     }
 
     /// **The dock laid out in `area`** with `metrics`, sized as its panels
@@ -858,7 +868,7 @@ impl Dock {
         if changed {
             self.arrange();
         }
-        if !self.within.to_size.is_empty() {
+        if self.sizes_owed() {
             self.fit_lengths();
             changed = true;
         }

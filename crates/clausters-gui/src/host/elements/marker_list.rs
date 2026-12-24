@@ -329,6 +329,24 @@ impl Element for MarkerList {
         }
     }
 
+    /// The rows chosen, the scroll and a cell being typed in stay on the
+    /// markers they were on, which the ruler states again after this.
+    fn carry_view(&mut self, from: &dyn Element) {
+        let was = from.as_any().and_then(|a| a.downcast_ref::<MarkerList>());
+        if let Some(was) = was.filter(|was| was.ruler == self.ruler) {
+            self.held.clone_from(&was.held);
+            self.count = was.count.clone();
+            self.refill();
+            self.rows.selected.clone_from(&was.rows.selected);
+            self.rows.carry(&was.rows);
+            self.typing.clone_from(&was.typing);
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn counts_by(&self) -> Option<i32> {
         Some(self.ruler)
     }

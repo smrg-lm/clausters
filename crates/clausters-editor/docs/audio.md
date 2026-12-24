@@ -79,7 +79,7 @@ on it; zoomed out, the tags overlap and keep their size. Drag a marker's tag to 
 the ruler adds a marker there, with no text, or removes the one under the
 pointer, and a double click on one opens its card where it was clicked: its name, its [time](applications.md#times) and its colour (`Auto` is the one its place gives it), which `OK` keeps and `Cancel`, `Escape` or a click off the card leave as they were: each is one step of
 the file's history, and can be done while the file plays. A cut takes the
-markers inside it and pulls the later ones in; a paste pushes the ones after
+markers inside it, one at its very start too, and pulls the later ones in; a paste pushes the ones after
 the cursor out by what it put in. **View → Markers** lists
 them all ([The markers as a list](applications.md#the-markers-as-a-list)).
 

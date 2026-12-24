@@ -238,6 +238,36 @@ fn a_panel_hidden_and_shown_again_keeps_its_width() {
     assert_eq!(rect(&host, 13), Some(wide));
 }
 
+/// **A panel hidden from the start takes the length it asks for when it is
+/// shown**, whatever a hand did over the dock before; and one hidden before
+/// any hand came keeps the length it had.
+#[test]
+fn a_panel_shown_later_takes_the_length_it_asks() {
+    let shown = |host: &mut Host, id: i32, on: i32| {
+        let shown = OscType::String("shown".into());
+        send(
+            host,
+            GUI_SET,
+            vec![OscType::Int(id), shown, OscType::Int(on)],
+        );
+    };
+    let asked = rect(&window(), 13).expect("placed").w;
+    let hidden = WINDOW.replace(
+        r#""side":"left","w":140,"#,
+        r#""side":"left","w":140,"shown":0,"#,
+    );
+    for def in [hidden.as_str(), WINDOW] {
+        let mut host = Host::new();
+        let args = vec![OscType::Int(1), OscType::String(def.into())];
+        send(&mut host, GUI_DEF, args);
+        shown(&mut host, 13, 0);
+        assert_eq!(rect(&host, 13), None);
+        Gestures::default().hover(&mut host, &ctx(), Some((400.0, 300.0)));
+        shown(&mut host, 13, 1);
+        assert_eq!(rect(&host, 13).expect("placed").w, asked);
+    }
+}
+
 /// **Panels of one side hidden and shown again one by one stand in one
 /// column**: the second shown stands under the first, as when both were
 /// there, rather than between the first and the work.

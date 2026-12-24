@@ -3911,14 +3911,6 @@ holds what is open.
   needs a design: a dialog or a panel, whether it is a view of the two boxes
   or a copy until accepted, and shapes kept by name.
 
-- ⬜ **The markers as a list** *(found 2026-12-14)*. Markers are seen and
-  edited on the ruler alone; the multitrack's Arrange panel lists the
-  sections, the snapshots and the take lanes, and not them. A `table` of
-  number, name, time and color in the multitrack and in the audio editor:
-  a click puts the cursor there, a name and a time are edited in the row,
-  and the ones chosen are removed together. One component for both
-  applications, over the marker verbs there are.
-
 - ⬜ **The history as a list** *(found 2026-12-14)*. Every entry of a
   document's history has a label and no window shows them, so going back ten
   steps is ten undos. A panel of the entries with the current one marked,

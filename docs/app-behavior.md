@@ -1446,8 +1446,8 @@ code that keeps it lives.
   and the list keeps its widget across switches, so a hand clicking down it
   lands on the file it clicked last.
 - **The letters are the window's shortcuts in a list of files too.** The audio
-  editor's files and the multitrack's sources find no row by a name typed over
-  them; the arrows, Home, End and Enter are the list's. *(Decided 2026-12-23:
+  editor's files, the multitrack's sources and a ruler's markers find no row by a name
+  typed over them; the arrows, Home, End and Enter are the list's. *(Decided 2026-12-23:
   after a click in the list the views' and the loop's letters did nothing.)*
 - **An edit is in the history; a view state is not.** Cuts, pastes, strokes,
   curve points and Apply are history entries; which layer is shown, which

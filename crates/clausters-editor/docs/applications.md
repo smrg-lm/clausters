@@ -201,6 +201,9 @@ its color, its name and its [time](#times).
 | `Delete` | removes the ones chosen, in one step of the history |
 | Secondary button | the marker's menu, as over its tag on the ruler |
 
+The other keys are a list's: `Home` and `End` go to the first marker and the
+last, and `Space` still plays.
+
 A time typed moves the marker there, and the list puts it in its new place. A
 click elsewhere keeps what was typed too, and then does what a click there
 does, unless the time typed moves the rows under it.
