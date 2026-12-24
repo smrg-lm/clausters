@@ -4092,20 +4092,6 @@ reproduced by another from a fresh session; the scenes are those of the
   **The question** for the second: whether the copy says that its lengths are
   not the page's, or the save does, or the conversion leaves them out.
 
-- ⬜ **Automatic fades turned off and on take the preference's length**
-  *(2026-12-24, exploring the fades)*. **A wrong result.** Steps (scene
-  `multitrack`): Preferences > Editing > Automatic fades at 200 ms, then Edit >
-  Automatic Fades twice: every box that states no fade goes from 15 ms to 200,
-  in a multitrack with work in it, which `docs/app-behavior.md` says keeps its
-  own. A design error: off is the absence of the document's fade
-  (`Defaults::fade`, `crates/clausters-document/src/multitrack.rs:1660`), so
-  there is nowhere to keep the length and the shape while it is off, and
-  turning it on asks the preference (`fade_to_turn_on`,
-  `src/multitrack/editor/document.rs:383`). What it takes: whether the fades
-  are on, apart from what they are, in the document and in its file. Missing
-  test: `the_automatic_fades_are_the_multitrack_s_default`, with work in the
-  multitrack and a preference of another length.
-
 - ⬜ **A box cut under another comes over it, and `layer` says what neither the
   picture nor the sound does** *(2026-12-24, exploring the fades)*. Misleads;
   what is heard does not change. Steps (scene `multitrack`): "loud" a beat over

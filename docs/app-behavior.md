@@ -1181,7 +1181,8 @@ code that keeps it lives.
 - **The automatic fades are the multitrack's default** (`Defaults::fade`), which
   Edit > Automatic fades turns off and on as an edit. The preference is what a
   new multitrack starts with: one already open with work in it keeps its own,
-  since it is the document's.
+  since it is the document's, turned off and on again too
+  (`Defaults::fade_kept`).
 - **An edit of a sequence corrects the windows that show it**, the rolls and
   pages over it and the multitracks with a box of it, made by a hand or by a
   script, and no window over anything else.

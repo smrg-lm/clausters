@@ -1433,6 +1433,17 @@ fn the_automatic_fades_are_the_multitrack_s_default() {
         start,
         "a multitrack with work in it keeps its own"
     );
+    ed.event(&menu(2), 2);
+    assert_eq!(length(&ed), None);
+    let saved = serde_json::to_value(&*ed.multitrack()).expect("written");
+    let read: Multitrack = serde_json::from_value(saved).expect("read back");
+    *ed.multitrack() = read;
+    ed.event(&menu(3), 3);
+    assert_eq!(
+        length(&ed),
+        start,
+        "turned off, saved, opened and turned on, still its own"
+    );
     ed.replace_document_binding();
     ed.set_checkpoint(Some(ed.document_snapshot()));
     assert_eq!(
@@ -1451,7 +1462,7 @@ fn the_automatic_fades_are_the_multitrack_s_default() {
     ed.set_new_fade(40.0);
     assert_eq!(length(&ed), None, "one with a file keeps the file's");
     ed.set_new_fade(0.0);
-    ed.event(&menu(2), 2);
+    ed.event(&menu(4), 4);
     assert_eq!(
         length(&ed),
         start,

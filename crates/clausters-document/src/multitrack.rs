@@ -1692,6 +1692,11 @@ pub struct Defaults {
     /// step unless somebody asked for one.
     #[serde(default = "default_fade")]
     pub fade: Option<Fade>,
+    /// The fade [`fade`](Self::fade) was when the automatic fades were turned
+    /// off, kept so that turning them on gives back this multitrack's own
+    /// ([`turn_fades`](Self::turn_fades)). It sounds nowhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_kept: Option<Fade>,
     /// **Whether an edit that makes two regions overlap crossfades them**: on,
     /// the edit writes the crossfade into the earlier one's fade out and the
     /// later one's fade in ([`TakeLane::crossfaded`]); off, each keeps the
@@ -1738,6 +1743,7 @@ impl Default for Defaults {
     fn default() -> Self {
         Self {
             fade: default_fade(),
+            fade_kept: None,
             crossfade: true,
             real_time_stretch: RealTimeStretch::Vocoder,
             extra: Extra::new(),
@@ -1746,6 +1752,20 @@ impl Default for Defaults {
 }
 
 impl Defaults {
+    /// **The automatic fades turned off, or on again as they were**; `new` is
+    /// the fade of a multitrack that never had one.
+    pub fn turn_fades(&mut self, on: bool, new: Option<&Fade>) {
+        if on == self.fade.is_some() {
+            return;
+        }
+        if on {
+            let kept = self.fade_kept.take().or_else(|| new.cloned());
+            self.fade = Some(kept.unwrap_or_default());
+        } else {
+            self.fade_kept = self.fade.take();
+        }
+    }
+
     fn is_default(&self) -> bool {
         crate::value::omits() && *self == Self::default()
     }

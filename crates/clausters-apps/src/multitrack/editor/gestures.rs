@@ -112,11 +112,13 @@ impl MultitrackEditor {
         // default, an edit as the crossfade's is
         if self.window.map(i64::from) == Some(widget) && tag == policy::AUTO_FADES {
             let mut defaults = self.multitrack().defaults.clone();
-            let (fade, label) = match defaults.fade {
-                Some(_) => (None, "turn automatic fades off"),
-                None => (Some(self.fade_to_turn_on()), "turn automatic fades on"),
+            let on = defaults.fade.is_none();
+            defaults.turn_fades(on, self.new_fade.as_ref());
+            let label = if on {
+                "turn automatic fades on"
+            } else {
+                "turn automatic fades off"
             };
-            defaults.fade = fade;
             let payload = serde_json::to_value(MultitrackIntent::SetDefaults { defaults })
                 .unwrap_or_default();
             return self.edited(vec![payload], label.into(), out);

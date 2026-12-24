@@ -7980,3 +7980,22 @@ spectrogram's settings or a roll's display were remade in each window.
   crossfade: the question". Tests:
   `no_verb_leaves_a_crossfade_its_overlap_does_not_have`,
   `a_crossfade_is_left_alone_where_no_edge_moves`.
+
+- ✅ **Automatic fades turned off and on take the preference's length**
+  *(2026-12-24, exploring the fades)*. **A wrong result.** Steps (scene
+  `multitrack`): Preferences > Editing > Automatic fades at 200 ms, then Edit >
+  Automatic Fades twice: every box that states no fade goes from 15 ms to 200,
+  in a multitrack with work in it, which `docs/app-behavior.md` says keeps its
+  own. A design error: off is the absence of the document's fade
+  (`Defaults::fade`, `crates/clausters-document/src/multitrack.rs:1660`), so
+  there is nowhere to keep the length and the shape while it is off, and
+  turning it on asks the preference (`fade_to_turn_on`,
+  `src/multitrack/editor/document.rs:383`). What it takes: whether the fades
+  are on, apart from what they are, in the document and in its file. Missing
+  test: `the_automatic_fades_are_the_multitrack_s_default`, with work in the
+  multitrack and a preference of another length.
+  **Fixed 2026-12-24:** the fade that stood when the automatic fades were turned
+  off is kept in the document beside the one that sounds
+  (`Defaults::fade_kept`) and saved with it, and turning them on gives it back
+  (`Defaults::turn_fades`). The preference is asked only by a multitrack that
+  never had one. Test: `the_automatic_fades_are_the_multitrack_s_default`.

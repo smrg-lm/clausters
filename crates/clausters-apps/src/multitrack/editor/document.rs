@@ -382,12 +382,6 @@ impl MultitrackEditor {
         }
     }
 
-    /// The default fade [`AUTO_FADES`](super::policy::AUTO_FADES) turns on: a
-    /// new multitrack's, else the document's own.
-    pub(super) fn fade_to_turn_on(&self) -> Fade {
-        self.new_fade.clone().unwrap_or_default()
-    }
-
     /// Whether this window has a multitrack, including a new, empty one.
     pub fn has_document(&self) -> bool {
         self.document_open
