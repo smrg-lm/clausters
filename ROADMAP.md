@@ -251,8 +251,7 @@ entries are in "Found by use" of the plan named, each with its steps, its cause
 and the test it lacks, and they are taken by what they do to a user:
 
 1. **What loses work** (`crates/clausters-apps/PLAN.md`).
-   - ⬜ "A sequence that ends inside a triplet's beat converts to a copy that
-     cannot be saved", with "A converted copy closes without asking".
+   - ⬜ "A converted copy closes without asking".
    - ⬜ "A render leaves the notes out", which a Glue makes a loss.
 2. **What sounds wrong** (`crates/clausters-apps/PLAN.md`, but for the last).
    - ⬜ "A master of another width after a play silences the tracks of samples".

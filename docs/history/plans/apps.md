@@ -7764,3 +7764,25 @@ spectrogram's settings or a roll's display were remade in each window.
   each reads on from the one before". Joining them into one sequence stays a
   feature to decide. Test: `boxes_of_notes_that_do_not_read_on_are_not_joined`
   (`crates/clausters-editing/src/multitrack.rs`).
+
+- ✅ **A sequence that ends inside a triplet's beat converts to a copy that
+  cannot be saved** *(2026-12-24, exploring the tuplets of a conversion)*.
+  **Loses work.** Steps (scene `notes`): the grid at 1/8 T, two notes drawn at
+  2:2.0 and 2:2.33, File > Convert to Notation..., OK with the form as it
+  opens, `Ctrl+Shift+S` in the copy: no file, and "a group of 3 in the time of
+  2 lasts 1/6, which is not a written value". One, two, four or five triplet
+  eighths fail and three or six save. A played phrase whose last note is alone
+  on its beat fails too, where the values chosen read that note as a triplet
+  (scene `notes_played`, `Eighth` and `Triplets`). A programming error: after
+  the last note only the rests the section already states are written, so the
+  tuplet of the last beat is not filled
+  (`crates/clausters-document/src/events/transcription.rs:808` for voices and
+  `:1181` for one voice with ties), and the emitter refuses it (`filled`,
+  `crates/clausters-notation/src/mei.rs:1123`). Missing tests: one to six
+  triplet eighths, in both writings, make a page that `sheet_to_mei` accepts;
+  a converted copy is saved.
+  **Fixed 2026-12-24:** the rests that end the tuplet of the last note are
+  written where the section states none (`Grids::rest_of_tuplet`), for voices
+  and for one voice with ties. Test:
+  `a_sequence_that_ends_inside_a_tuplet_makes_a_page`, one to seven triplet
+  eighths in both writings.

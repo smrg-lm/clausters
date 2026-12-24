@@ -4032,23 +4032,6 @@ of `499d26ae8`, without a screen). Each was reported by one agent and
 reproduced by another from a fresh session; the scenes are those of the
 `app-exploration` skill, and the lines cited are that build's.*
 
-- ⬜ **A sequence that ends inside a triplet's beat converts to a copy that
-  cannot be saved** *(2026-12-24, exploring the tuplets of a conversion)*.
-  **Loses work.** Steps (scene `notes`): the grid at 1/8 T, two notes drawn at
-  2:2.0 and 2:2.33, File > Convert to Notation..., OK with the form as it
-  opens, `Ctrl+Shift+S` in the copy: no file, and "a group of 3 in the time of
-  2 lasts 1/6, which is not a written value". One, two, four or five triplet
-  eighths fail and three or six save. A played phrase whose last note is alone
-  on its beat fails too, where the values chosen read that note as a triplet
-  (scene `notes_played`, `Eighth` and `Triplets`). A programming error: after
-  the last note only the rests the section already states are written, so the
-  tuplet of the last beat is not filled
-  (`crates/clausters-document/src/events/transcription.rs:808` for voices and
-  `:1181` for one voice with ties), and the emitter refuses it (`filled`,
-  `crates/clausters-notation/src/mei.rs:1123`). Missing tests: one to six
-  triplet eighths, in both writings, make a page that `sheet_to_mei` accepts;
-  a converted copy is saved.
-
 - ⬜ **The first note of a tuplet sounds shorter than the others where it was
   played early** *(2026-12-24, exploring the tuplets of a conversion)*. A wrong
   result, a small one. Steps (scene `notes_played`): convert with `Sixteenth`
