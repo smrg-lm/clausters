@@ -10,7 +10,7 @@
 //! as companion chrome. Pure (no GPU, no shm), so both fronts
 //! share it and it is unit-testable.
 //!
-//! The tick stores the trail's pairs interleaved `[l0, r0, l1, r1, ...]` and the
+//! The tick stores the [`Trail`] and the
 //! correlation read over a longer stretch under the element itself (its `live`
 //! state); the render draws both verbatim, so a `hold` phasescope simply keeps
 //! its last ones.
@@ -27,19 +27,61 @@ use clausters_gui_draw::rect::Rect;
 /// at mid `(1+1)/sqrt(2) = sqrt(2)`. The field is scaled so that extent just fits, with a
 /// little margin.
 const MAX_EXTENT: f32 = std::f32::consts::SQRT_2;
-/// The most pairs a trail is drawn through, so a long one stays a bounded mesh:
-/// every one of the default trail's at 48 kHz. The tick keeps one in so many of
-/// a trail with more.
+/// The width of the figure's line, and of a point of it.
+const STROKE: f32 = 1.2;
+/// The most pairs a trail's line goes through, and the most points before it, so
+/// a long one stays a bounded mesh: every pair of the default trail at 48 kHz.
 pub const MAX_PAIRS: usize = 4800;
 
-/// Draws a phasescope from an interleaved `[l, r, l, r, ...]` trail: the framed
-/// goniometer field with the Lissajous figure fading with age, from nothing at
-/// its oldest pair, a faint mid/side center cross, and a bar of `correlation`
-/// beneath. An empty trail draws just the field.
+/// **What a phasescope draws of the last moments of a pair of buses**, each
+/// half interleaved `[l0, r0, l1, r1, ...]`, the oldest first.
+///
+/// The newest pairs are all there and are one line. What is older is one pair
+/// in so many and is drawn as points: a line through them would cut across the
+/// turns between one and the next, a figure the signal never drew.
+#[derive(Clone, Debug, Default)]
+pub struct Trail {
+    /// The pairs kept of what is older than the line.
+    pub older: Vec<f32>,
+    /// How many pairs of the stream there are from one of `older` to the next.
+    pub every: usize,
+    /// The newest pairs, every one.
+    pub line: Vec<f32>,
+}
+
+impl Trail {
+    /// The trail of the pairs `l` and `r`, the first of them at `first` in the
+    /// stream. The points kept are chosen by that place, the same ones from one
+    /// tick to the next.
+    pub fn new(l: &[f32], r: &[f32], first: u64) -> Self {
+        let n = l.len().min(r.len());
+        let split = n.saturating_sub(MAX_PAIRS);
+        let every = split.div_ceil(MAX_PAIRS).max(1);
+        let pairs = |from: usize, to: usize| l[from..to].iter().zip(&r[from..to]);
+        let mut older = Vec::with_capacity(2 * (split / every + 1));
+        for (at, (l, r)) in (first..).zip(pairs(0, split)) {
+            if at.is_multiple_of(every as u64) {
+                older.extend([*l, *r]);
+            }
+        }
+        let line = pairs(split, n).flat_map(|(l, r)| [*l, *r]).collect();
+        Trail { older, every, line }
+    }
+
+    /// The pairs drawn, of both halves.
+    pub fn pairs(&self) -> usize {
+        (self.older.len() + self.line.len()) / 2
+    }
+}
+
+/// Draws a phasescope from its [`Trail`]: the framed goniometer field with the
+/// Lissajous figure fading with age, from nothing at its oldest pair, a faint
+/// mid/side center cross, the channel each upper corner is, and a bar of
+/// `correlation` beneath. An empty trail draws just the field.
 pub fn draw_phasescope(
     d: &mut Draw,
     rect: Rect,
-    interleaved: &[f32],
+    trail: &Trail,
     correlation: Option<f32>,
     label: Option<&str>,
 ) {
@@ -69,26 +111,43 @@ pub fn draw_phasescope(
     mesh.line([cx, field.y], [cx, field.y + side], m.divider_w, theme.grid);
     mesh.line([field.x, cy], [field.x + side, cy], m.divider_w, theme.grid);
 
+    // Which way each channel leans, said in the corner it leans to.
+    let pad = m.pad;
+    let right = field.x + side - pad - font::width("R", m.caption_scale);
+    for (letter, x) in [("L", field.x + pad), ("R", right)] {
+        font::text(
+            mesh,
+            letter,
+            x,
+            field.y + pad,
+            m.caption_scale,
+            theme.text_dim,
+        );
+    }
+
     let scale = (side * 0.5 / MAX_EXTENT) * 0.95;
-    let n = interleaved.len() / 2;
-    if n >= 2 {
-        let point = |i: usize| -> [f32; 2] {
-            let [x, y] = lissajous_point(interleaved[2 * i], interleaved[2 * i + 1]);
-            [cx + x * scale, cy - y * scale] // screen y grows downward
-        };
-        let mut prev = point(0);
-        for i in 1..n {
-            let p = point(i);
-            // it fades to nothing, so a pair leaves the trail unseen
-            let age = i as f32 / (n - 1) as f32;
-            let color = [
-                theme.trace_bright[0],
-                theme.trace_bright[1],
-                theme.trace_bright[2],
-                age * theme.trace_bright[3],
-            ];
-            mesh.line(prev, p, 1.2, color);
-            prev = p;
+    let place = |pair: &[f32; 2]| -> [f32; 2] {
+        let [x, y] = lissajous_point(pair[0], pair[1]);
+        [cx + x * scale, cy - y * scale] // screen y grows downward
+    };
+    let points = trail.older.len() / 2;
+    let n = points * trail.every + trail.line.len() / 2;
+    // it fades to nothing, so a pair leaves the trail unseen
+    let ink = |i: usize| {
+        let [r, g, b, a] = theme.trace_bright;
+        [r, g, b, a * i as f32 / n.saturating_sub(1).max(1) as f32]
+    };
+    for (i, pair) in trail.older.as_chunks::<2>().0.iter().enumerate() {
+        let [x, y] = place(pair);
+        let half = STROKE * 0.5;
+        let dot = Rect::new(x - half, y - half, STROKE, STROKE);
+        mesh.rect(dot, ink(i * trail.every));
+    }
+    let mut prev = None;
+    for (i, pair) in trail.line.as_chunks::<2>().0.iter().enumerate() {
+        let p = place(pair);
+        if let Some(prev) = prev.replace(p) {
+            mesh.line(prev, p, STROKE, ink(points * trail.every + i));
         }
     }
 
@@ -142,9 +201,35 @@ mod tests {
     use clausters_gui_draw::paint::Mesh;
     use clausters_gui_draw::theme::Theme;
 
-    /// An interleaved window of `n` pairs from two channel functions.
-    fn window(n: usize, l: impl Fn(usize) -> f32, r: impl Fn(usize) -> f32) -> Vec<f32> {
-        (0..n).flat_map(|i| [l(i), r(i)]).collect()
+    /// The trail of `n` pairs from two channel functions.
+    fn window(n: usize, l: impl Fn(usize) -> f32, r: impl Fn(usize) -> f32) -> Trail {
+        let l: Vec<f32> = (0..n).map(l).collect();
+        let r: Vec<f32> = (0..n).map(r).collect();
+        Trail::new(&l, &r, 0)
+    }
+
+    /// **A long trail goes through the points of a short one**: the newest
+    /// pairs are the same line, and what is older is pairs of the signal, never
+    /// joined to one another.
+    #[test]
+    fn a_long_trail_is_the_short_one_s_figure_and_points_before_it() {
+        let l = |i: usize| (i as f32 * 0.044).sin();
+        let r = |i: usize| (i as f32 * 0.066).sin();
+        let long = window(48_000, l, r);
+        assert_eq!(long.line.len(), 2 * MAX_PAIRS);
+        assert!(long.older.len() <= 2 * MAX_PAIRS && long.every > 1);
+        for (k, pair) in long.older.chunks(2).enumerate() {
+            let at = k * long.every;
+            assert_eq!(pair, [l(at), r(at)]);
+        }
+        let from = 48_000 - MAX_PAIRS;
+        assert_eq!(
+            long.line,
+            window(MAX_PAIRS, |i| l(from + i), |i| r(from + i)).line
+        );
+        let short = window(MAX_PAIRS, l, r);
+        assert!(short.older.is_empty(), "the default trail is all line");
+        assert_eq!(short.pairs(), MAX_PAIRS);
     }
 
     #[test]
@@ -171,7 +256,7 @@ mod tests {
         draw_phasescope(
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
             Rect::new(0.0, 0.0, 200.0, 240.0),
-            &[],
+            &Trail::default(),
             None,
             None,
         );
@@ -187,7 +272,10 @@ mod tests {
         draw_phasescope(
             &mut Draw::new(&mut mesh, &Metrics::default(), &Theme::default()),
             Rect::new(0.0, 0.0, 120.0, 160.0),
-            &[0.1, 0.2, 0.3],
+            &Trail {
+                line: vec![0.1, 0.2, 0.3],
+                ..Trail::default()
+            },
             None,
             None,
         );

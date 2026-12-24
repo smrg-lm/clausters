@@ -4237,7 +4237,9 @@ a cycle and a half of a low tone.
 **Decision.** The view reads the two buses' positioned histories, the ones a
 retained view already had. A pair is matched by its place in the stream, is
 drawn from the tick it is written until it has faded, and where not every pair
-is drawn the ones kept are chosen by that place. The correlation is read over
+is drawn the ones kept are chosen by that place and stand as points: joined,
+they would draw chords the signal never went through. The newest pairs are
+always all of them, and one line. The correlation is read over
 0.6 s, what such a meter integrates, whatever the trail. `window_ms` is the time
 a pair takes to fade.
 

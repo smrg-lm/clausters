@@ -3202,10 +3202,12 @@ def phasescope(bus: int = 0, *, window_ms: float | None = None, hold: bool | Non
     """A ``phasescope`` (goniometer) of the stereo pair ``bus`` (left) and
     ``bus + 1`` (right) -- the adjacent-channel layout the whole family uses --
     drawn as the 45-degree Lissajous figure: vertical is the mid
-    ``(L + R)/sqrt(2)``, horizontal the side ``(L - R)/sqrt(2)``, the audio-engineering
-    convention where mono reads as a vertical line, anti-phase as horizontal
-    and a wide field fills the lozenge. Each pair fades off the trail in
-    ``window_ms`` (default 100 ms, at most two seconds) and a **correlation**
+    ``(L + R)/sqrt(2)``, horizontal the side ``(R - L)/sqrt(2)``, the audio-engineering
+    convention where mono reads as a vertical line, anti-phase as horizontal,
+    the left alone leans up to the left, the right alone up to the right, and a
+    wide field fills the lozenge. Each pair fades off the trail in
+    ``window_ms`` (default 100 ms, at most two seconds; what is older than the
+    newest 4800 pairs is drawn as separate points) and a **correlation**
     read-out (Pearson's r over the last 0.6 s, whatever the trail) sits under
     the field. ``hold`` freezes both. Audio rate only. Reads the segment natively (zero
     messages) and ``/bus_tapStream`` in the browser, like the oscilloscope."""

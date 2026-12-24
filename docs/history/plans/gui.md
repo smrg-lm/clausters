@@ -14747,3 +14747,51 @@ module of its own.
   stack, and none when they are let go. Test:
   `a_paste_names_where_the_block_lands`, over a hold told and an element made
   with one.
+
+- ✅ **A goniometer leans a sound on the left to the right** *(2026-12-24,
+  exploring the goniometer without a screen)*. **A wrong picture**, which a hand
+  that mixes reads backwards. Steps (scene `goniometer`): `click 380 553`, which
+  leaves the right channel silent: the line goes from the lower left to the
+  upper right. The field's meters turn the pair the other way, the left channel
+  up to the left and the right one up to the right (Sound On Sound, "What, why
+  and how of stereo audio metering": the positive half of the left channel at
+  the top left). A design error: `lissajous_point`
+  (`crates/clausters-core/src/analysis/measure.rs:80`) puts the side `L - R` to
+  the right, and that is what `docs/gui-protocol.md` and the builders' docs of
+  both clients say. What it takes: the horizontal is `R - L`, in the one function
+  (which both clients bind) and in what is written of it, and an `L` and an `R`
+  at the corners, since nothing in the view says which side is which. Missing test: a pair with the
+  left alone is drawn up and to the left.
+  **Fixed 2026-12-24:** the horizontal is `(R - L)/sqrt(2)` in
+  `lissajous_point`, which the host and both clients bind, and in what is
+  written of it, and the field has an `L` and an `R` in its upper corners. Test:
+  `a_sound_on_the_left_alone_leans_to_the_left`.
+
+- ✅ **A goniometer with a long trail draws a figure that is not the signal's**
+  *(2026-12-24, exploring the goniometer without a screen)*. **A wrong
+  picture.** Steps (scene `goniometer`): `click 743 504`, `click 743 455`,
+  `click 270 406` (a tone of 338 Hz on the left and its fifth on the right): the
+  view of 100 ms has a smooth curve, and the one of a second has corners that
+  creep round, and at 879 Hz a band 35 pixels wide. Past 4800 pairs, 100 ms at
+  48 kHz, one pair in so many is kept (`tick_phase`,
+  `src/host/elements/signal/live.rs:335`, and `phasescope::MAX_PAIRS`), and the
+  ones kept are joined by straight lines: at one in ten a turn of that tone is
+  fourteen of them. A design error of the entry this view was made by: choosing
+  the pairs by their place in the stream holds them still from tick to tick and
+  leaves a curve sampled at a tenth of its rate. `docs/gui-protocol.md` says that
+  every pair is drawn once, which holds up to 100 ms alone. To settle: every pair
+  drawn whatever the trail (an accumulation in a texture, which the decision set
+  aside, or a mesh that grows), the older part drawn as points and not lines, or
+  a trail with a shorter limit. Missing test: a trail of a second over a tone
+  goes through the points of the same tone's trail of 100 ms.
+
+  To look at with it: the old figure of a steady tone stays at full brightness
+  for most of the trail and goes out at the end, since each pair fades by its age
+  and hundreds of turns are drawn over one another. What a sound was half a
+  second ago reads as present, which is not what a trail is for.
+  **Fixed 2026-12-24:** the newest 4800 pairs are always every one and are one
+  line, and what is older is one pair in so many, chosen by its place in the
+  stream as before and drawn as points, so nothing joins two pairs that the
+  signal did not (`phasescope::Trail`). A steady tone's older turns are then a
+  few points each, and no longer cover one another up to full brightness. Test:
+  `a_long_trail_is_the_short_one_s_figure_and_points_before_it`.

@@ -39,9 +39,10 @@ export function correlation(
 
 /**
  * The **Lissajous** (goniometer) projection of a stereo pair: one `[x, y]`
- * point per frame, `x` the side signal and `y` the mid, interleaved. Mono
- * draws a vertical line, anti-phase a horizontal one, a wide field fills the
- * lozenge. Empty when the channels differ in length.
+ * point per frame, `x` the side signal `(R - L)/sqrt(2)` and `y` the mid
+ * `(L + R)/sqrt(2)`, interleaved. Mono draws a vertical line, anti-phase a
+ * horizontal one, the left alone leans up to the left and the right alone up to
+ * the right, a wide field fills the lozenge. Empty when the channels differ in length.
  */
 export function lissajous(left: Float32Array, right: Float32Array): Float32Array {
     return coreLissajous(left, right);

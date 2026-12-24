@@ -70,8 +70,9 @@ pub fn correlation(x: &[f32], y: &[f32]) -> Option<f32> {
 /// figure rotated 45 degrees into the **mid/side** plane, so a mono signal reads as a
 /// vertical line and an anti-phase one as horizontal:
 ///
-/// - `x` (horizontal) is the **side** component `(L - R) / sqrt(2)` -- the stereo
-///   width;
+/// - `x` (horizontal) is the **side** component `(R - L) / sqrt(2)` -- the stereo
+///   width, with a sound on the left alone leaning up to the left and one on
+///   the right up to the right, as the field's meters turn the pair;
 /// - `y` (vertical) is the **mid** component `(L + R) / sqrt(2)` -- the mono sum.
 ///
 /// The `1/sqrt(2)` keeps the transform an isometry (a hard-panned channel reaches
@@ -79,7 +80,7 @@ pub fn correlation(x: &[f32], y: &[f32]) -> Option<f32> {
 /// figure's shape is read directly. Returned as `[x, y]`.
 pub fn lissajous_point(left: f32, right: f32) -> [f32; 2] {
     const INV_SQRT2: f32 = std::f32::consts::FRAC_1_SQRT_2;
-    [(left - right) * INV_SQRT2, (left + right) * INV_SQRT2]
+    [(right - left) * INV_SQRT2, (left + right) * INV_SQRT2]
 }
 
 /// Maps a block of stereo pairs to their Lissajous / goniometer coordinates.
@@ -145,7 +146,14 @@ mod tests {
     fn anti_phase_maps_to_the_horizontal_axis() {
         let [x, y] = lissajous_point(0.7, -0.7);
         assert!(y.abs() < 1e-6, "anti-phase has no mid component");
-        assert!((x - 0.7 * std::f32::consts::SQRT_2).abs() < 1e-6);
+        assert!((x + 0.7 * std::f32::consts::SQRT_2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sound_on_the_left_alone_leans_to_the_left() {
+        let ([lx, ly], [rx, ry]) = (lissajous_point(1.0, 0.0), lissajous_point(0.0, 1.0));
+        assert!(lx < 0.0 && ly > 0.0, "up and to the left");
+        assert!(rx > 0.0 && ry > 0.0, "and the right to the right");
     }
 
     #[test]
